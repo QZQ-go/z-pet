@@ -149,64 +149,6 @@ describe("pet-chat-app locateMessage (quick input entry)", () => {
 		controller.dispose();
 	});
 
-	it("catches up to a hidden quick follow-up and shows partial text before it settles", async () => {
-		const conversationStore = seedStore();
-		const { root, controller } = await mountChat({ conversationStore });
-		const sessionId = "session-active";
-		await vi.waitFor(() => expect(root.querySelector('[data-chat-message-id="message-a1"]')).not.toBeNull());
-		controller.setWindowHidden(true);
-		const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
-		input.value = "已保留的草稿";
-		input.dispatchEvent(new Event("input", { bubbles: true }));
-		await conversationStore.appendMessage({
-			id: "quick-follow-up",
-			sessionId,
-			role: "user",
-			content: "我想要更多桌宠",
-			includeInAiHistory: true,
-			parentId: "message-a1",
-		});
-		controller.refreshQuickInputHistory({ sessionId, streaming: false, sequence: 1 });
-		const assistantMessageId = "quick-assistant";
-		await conversationStore.appendMessage({
-			id: assistantMessageId,
-			sessionId,
-			role: "assistant",
-			content: "",
-			includeInAiHistory: false,
-			parentId: "quick-follow-up",
-			metadata: { status: "streaming" },
-		});
-		controller.refreshQuickInputHistory({ sessionId, assistantMessageId, streaming: true, sequence: 2 });
-		expect(root.querySelector('[data-chat-message-id="quick-follow-up"]')).toBeNull();
-
-		controller.setWindowHidden(false);
-		await vi.waitFor(() => expect(root.querySelector('[data-chat-message-id="quick-follow-up"]')?.textContent).toContain("我想要更多桌宠"));
-		expect(root.querySelector('[data-chat-typing]')).not.toBeNull();
-		expect(root.querySelector('[data-chat-stop]')).toBeNull();
-		expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
-		expect(root.querySelector('[data-chat-session-active="true"]')?.getAttribute("data-chat-session-status")).toBe("running");
-		expect(controller.getDraftText()).toBe("已保留的草稿");
-
-		await conversationStore.updateMessageContent({
-			sessionId, messageId: assistantMessageId, content: "我先去看看", metadata: { status: "streaming" },
-		});
-		controller.refreshQuickInputHistory({ sessionId, assistantMessageId, streaming: true, sequence: 3 });
-		await vi.waitFor(() => expect(root.querySelector('[data-chat-message-id="quick-assistant"]')?.textContent).toContain("我先去看看"));
-		expect(root.querySelector('[data-chat-typing]')).not.toBeNull();
-		expect(root.querySelector('[data-chat-message-id="quick-assistant"]')?.textContent).not.toContain("已中断");
-
-		await conversationStore.updateMessageContent({
-			sessionId, messageId: assistantMessageId, content: "找到更多桌宠了", metadata: { status: "completed" }, includeInAiHistory: true,
-		});
-		controller.refreshQuickInputHistory({ sessionId, assistantMessageId, streaming: false, sequence: 4 });
-		controller.refreshQuickInputHistory({ sessionId, assistantMessageId, streaming: true, sequence: 3 });
-		await vi.waitFor(() => expect(root.querySelector('[data-chat-message-id="quick-assistant"]')?.textContent).toContain("找到更多桌宠了"));
-		expect(root.querySelector('[data-chat-typing]')).toBeNull();
-		expect(root.querySelectorAll('[data-chat-message-id="quick-follow-up"][data-chat-message]')).toHaveLength(1);
-		controller.dispose();
-	});
-
 	it("reloads an existing conversation on reveal when its invalidation was missed", async () => {
 		const conversationStore = seedStore();
 		const { root, controller } = await mountChat({ conversationStore });

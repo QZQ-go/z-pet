@@ -14,7 +14,12 @@ type ConversationStoreFactory = () => ConversationStore;
 export function runConversationStoreContractTests(
 	name: string,
 	createStore: ConversationStoreFactory,
+	options: { messageWrites?: boolean } = {},
 ): void {
+	// ZP-2026-0195.7：桌面消息正文只由宿主轮次写入；不提供窗口写历史的 store
+	// 只跑会话元数据合同，依赖追加消息的用例由内存 store 与浏览器适配器覆盖。
+	const messageWriteTest = options.messageWrites === false ? test.skip : test;
+
 	describe(name, () => {
 		test('creates, lists, renames, and deletes sessions through async domain operations', async () => {
 			const store = createStore();
@@ -146,7 +151,7 @@ export function runConversationStoreContractTests(
 			}));
 		});
 
-		test('rejects an automatic title from an older history revision even when timestamps match', async () => {
+		messageWriteTest('rejects an automatic title from an older history revision even when timestamps match', async () => {
 			const store = createStore();
 			await store.createSession({ id: 'title-history', titleSource: 'first-user-message', title: '原题' });
 			await store.appendMessage({ id: 'title-user', sessionId: 'title-history', role: 'user', content: '旧问题' });
@@ -191,7 +196,7 @@ export function runConversationStoreContractTests(
 			}));
 		});
 
-		test('appends ordered messages and supports content updates', async () => {
+		messageWriteTest('appends ordered messages and supports content updates', async () => {
 			const store = createStore();
 
 			await store.createSession({
@@ -271,7 +276,7 @@ export function runConversationStoreContractTests(
 			]);
 		});
 
-		test('persists image attachment metadata on user messages without putting image data in content', async () => {
+		messageWriteTest('persists image attachment metadata on user messages without putting image data in content', async () => {
 			const store = createStore();
 
 			await store.createSession({
@@ -323,7 +328,7 @@ export function runConversationStoreContractTests(
 			expect(JSON.stringify(session?.messages[0]?.content)).not.toContain('data:image');
 		});
 
-		test('searches message content without exposing raw SQL to callers', async () => {
+		messageWriteTest('searches message content without exposing raw SQL to callers', async () => {
 			const store = createStore();
 
 			await store.createSession({
@@ -364,7 +369,7 @@ export function runConversationStoreContractTests(
 			expect(await store.searchMessages({ query: '  ' })).toEqual([]);
 		});
 
-		test('scopes session listing and message search to the requested suite while keeping unassigned sessions visible', async () => {
+		messageWriteTest('scopes session listing and message search to the requested suite while keeping unassigned sessions visible', async () => {
 			const store = createStore();
 
 			await store.createSession({ id: 'session-liuying', suiteId: 'suite-liuying', createdAt: '2026-05-25T01:00:00.000Z' });
@@ -393,7 +398,7 @@ export function runConversationStoreContractTests(
 				.toEqual(['session-liuying']);
 		});
 
-		test('summarizes low-sensitivity AI failure metadata without returning message content', async () => {
+		messageWriteTest('summarizes low-sensitivity AI failure metadata without returning message content', async () => {
 			const store = createStore();
 
 			await store.createSession({
@@ -457,7 +462,7 @@ export function runConversationStoreContractTests(
 			expect(JSON.stringify(await store.getAiFailureDiagnostics())).not.toContain('凭据缺失');
 		});
 
-		test('appends and lists controlled action events without raw tool payloads', async () => {
+		messageWriteTest('appends and lists controlled action events without raw tool payloads', async () => {
 			const store = createStore();
 
 			await store.createSession({
@@ -518,7 +523,7 @@ export function runConversationStoreContractTests(
 			expect(JSON.stringify(await store.listActionEvents())).not.toContain('Authorization');
 		});
 
-		test('replaces a linear tail atomically, rejects stale writes, and searches only retained messages', async () => {
+		messageWriteTest('replaces a linear tail atomically, rejects stale writes, and searches only retained messages', async () => {
 			const store = createStore();
 			await store.createSession({ id: 'linear' });
 			await store.appendMessage({ sessionId: 'linear', id: 'u1', role: 'user', content: 'original', createdAt: '2026-09-19T10:00:00Z' });
@@ -541,7 +546,7 @@ export function runConversationStoreContractTests(
 			expect(retried.historyRevision).toBe(2);
 		});
 
-		test('forks an independent prefix with fresh IDs, inherited settings, and immutable work provenance', async () => {
+		messageWriteTest('forks an independent prefix with fresh IDs, inherited settings, and immutable work provenance', async () => {
 			const store = createStore();
 			await store.createSession({ id: 'source', suiteId: 'pet-1', modelSelection: { configurationId: 'provider-1', modelId: 'model-1' } });
 			await store.appendMessage({ sessionId: 'source', id: 'source-u', role: 'user', content: 'look', attachments: [{ id: 'source-image', kind: 'image', mediaType: 'image/png', displayName: 'one.png', sizeBytes: 3, storageRef: 'data:image/png;base64,AAAA', dataUrl: 'data:image/png;base64,AAAA' }] });
@@ -561,7 +566,7 @@ export function runConversationStoreContractTests(
 			expect((await store.getSession({ sessionId: fork.id }))?.messages[0].attachments?.[0].dataUrl).toBe('data:image/png;base64,AAAA');
 		});
 
-		test('returns defensive clones so callers cannot mutate persisted state by reference', async () => {
+		messageWriteTest('returns defensive clones so callers cannot mutate persisted state by reference', async () => {
 			const store = createStore();
 
 			await store.createSession({

@@ -7,9 +7,8 @@ import {
 	type PetChatConnectionIntent,
 } from "../chat/pet-chat-connection-intent";
 import { PET_CHAT_WINDOW_HIDDEN_EVENT, PET_CHAT_WINDOW_SHOWN_EVENT } from "../shell/pet-chat-window-visibility";
-import { PET_QUICK_HISTORY_CHANGED_EVENT } from "../chat/pet-quick-history-events";
 
-const { mountChatMock, contextMock, listenMock, emitMock, applyIntentMock, disposeMock, setWindowHiddenMock, refreshQuickHistoryMock, listeners, unlistenMock, unlistenVisibilityMock, turnSettledEmitMock } = vi.hoisted(() => ({
+const { mountChatMock, contextMock, listenMock, emitMock, applyIntentMock, disposeMock, setWindowHiddenMock, listeners, unlistenMock, unlistenVisibilityMock, turnSettledEmitMock } = vi.hoisted(() => ({
 	turnSettledEmitMock: vi.fn(),
 	mountChatMock: vi.fn(),
 	contextMock: vi.fn(),
@@ -18,7 +17,6 @@ const { mountChatMock, contextMock, listenMock, emitMock, applyIntentMock, dispo
 	applyIntentMock: vi.fn(async () => ({ intentId: "intent-b", status: "applied" })),
 	disposeMock: vi.fn(),
 	setWindowHiddenMock: vi.fn(),
-	refreshQuickHistoryMock: vi.fn(),
 	listeners: new Map<string, (event: { payload: unknown }) => void>(),
 	unlistenMock: vi.fn(),
 	unlistenVisibilityMock: vi.fn(),
@@ -67,7 +65,6 @@ describe("chat view connection handoff", () => {
 		mountChatMock.mockResolvedValue({
 			controller: {
 				applyConnectionIntent: applyIntentMock, dispose: disposeMock, setWindowHidden: setWindowHiddenMock,
-				refreshQuickInputHistory: refreshQuickHistoryMock,
 			},
 		});
 		listenMock.mockImplementation(async (eventName: string, handler: (event: { payload: unknown }) => void) => {
@@ -151,24 +148,6 @@ describe("chat view connection handoff", () => {
 		expect(disposeMock).toHaveBeenCalledOnce();
 	});
 
-	it("buffers the latest authenticated quick history change during bootstrap", async () => {
-		let resolveContext!: (context: unknown) => void;
-		contextMock.mockReturnValue(new Promise((resolve) => { resolveContext = resolve; }));
-		const mounting = mountChatView(document.createElement("div"));
-		await vi.waitFor(() => expect(contextMock).toHaveBeenCalled());
-		const handler = listeners.get(PET_QUICK_HISTORY_CHANGED_EVENT)!;
-		const latest = { sessionId: "session-1", assistantMessageId: "assistant-1", streaming: true, sequence: 2 };
-		handler({ payload: latest });
-		handler({ payload: { sessionId: "session-1", streaming: false, sequence: 1 } });
-		handler({ payload: { ...latest, sequence: "3" } });
-		resolveContext({ installedAssetRegistry: {}, appearance: {} });
-		await mounting;
-		expect(refreshQuickHistoryMock).toHaveBeenCalledExactlyOnceWith(latest);
-		const terminal = { ...latest, streaming: false, sequence: 3 };
-		handler({ payload: terminal });
-		expect(refreshQuickHistoryMock).toHaveBeenLastCalledWith(terminal);
-	});
-
 	it("forwards a settled full chat turn to the native relay and traces the outcome (ZP-2026-0194)", async () => {
 		await mountChatView(document.createElement("div"));
 		const options = mountChatMock.mock.calls[0]![1] as { onTurnSettled: (payload: PetChatTurnSettledPayload) => Promise<void> };
@@ -227,6 +206,6 @@ describe("chat view connection handoff", () => {
 		expect(mountChatMock).toHaveBeenCalledOnce();
 		expect(disposeMock).not.toHaveBeenCalled();
 		window.dispatchEvent(new Event("beforeunload"));
-		expect(unlistenVisibilityMock).toHaveBeenCalledTimes(3);
+		expect(unlistenVisibilityMock).toHaveBeenCalledTimes(2);
 	});
 });

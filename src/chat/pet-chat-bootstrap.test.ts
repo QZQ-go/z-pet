@@ -15,7 +15,6 @@ import { createMemoryConversationStore } from './conversation-memory-store';
 import { defaultLocalDiagnosticStore } from '../diagnostics/local-diagnostics';
 import type {
   ActiveSessionInput,
-  AppendMessageInput,
   CreateSessionInput,
   DeleteSessionInput,
   GetSessionInput,
@@ -25,7 +24,6 @@ import type {
   SetCurrentMessageInput,
   SetSessionModelInput,
   UpdateSessionTitleInput,
-  UpdateMessageContentInput,
 } from './conversation-store';
 import { OBSOLETE_PET_CHAT_HISTORY_KEY, PET_CHAT_HISTORY_KEY } from './pet-chat-history-store';
 import type { PetChatResponder } from './pet-chat-app';
@@ -101,10 +99,6 @@ function installMemoryTauriChatDatabase(options: { failOn?: string } = {}) {
       case 'chat_delete_session':
         await store.deleteSession(input as DeleteSessionInput);
         return undefined;
-      case 'chat_append_message':
-        return await store.appendMessage(input as AppendMessageInput);
-      case 'chat_update_message_content':
-        return await store.updateMessageContent(input as UpdateMessageContentInput);
       case 'chat_set_current_message':
         await store.setCurrentMessage(input as SetCurrentMessageInput);
         return undefined;
@@ -636,31 +630,27 @@ describe('pet chat bootstrap', () => {
     expect(invokeMock.mock.calls.some(([command]) => /local_storage_v1|linearize|archive/.test(command))).toBe(false);
   });
 
-  it('preserves new SQLite sessions across bootstrap reloads without importing localStorage', async () => {
+  it('restores host-written SQLite sessions across bootstrap reloads without importing localStorage', async () => {
+    // ZP-2026-0195.7：桌面消息正文只由宿主轮次写入，窗口不再有写历史的命令；
+    // 这里由数据库造数模拟宿主投影，验证两次挂载都从 SQLite 恢复同一会话。
     const root = document.createElement('div');
     const store = installMemoryTauriChatDatabase();
     await store.createSession({ id: 'current', title: 'New conversation' });
     await store.appendMessage({ id: 'message', sessionId: 'current', role: 'user', content: 'New SQLite message' });
     Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
-    const createResponder = vi.fn<() => Promise<PetChatResponder>>(async () => () => streamEvents([]));
+    enableHostedChat(invokeMock.getMockImplementation()!);
+    const preferences = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
+    await preferences.mount();
     const aiSettingsStore = createMemoryAiSettingsStore();
     aiSettingsStore.saveConfiguration({ providerId: 'openai', serviceName: 'Test', modelId: 'model', modelIds: ['model'] });
-    const mountOptions = { createResponder, aiSettingsStore, readCredentialStatus: async () => 'available' as const };
+    const mountOptions = { aiSettingsStore, petPreferencesRepositoryService: preferences, readCredentialStatus: async () => 'available' as const };
     const first = await mountDefaultPetChatApp(root, mountOptions);
     await vi.waitFor(() => expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('New SQLite message'));
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
-    input.value = 'Persisted before closing';
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-    root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
-    await vi.waitFor(async () => {
-      const sessions = await Promise.all((await store.listSessions()).map(session => store.getSession({ sessionId: session.id })));
-      expect(sessions.some(session => session?.messages.some(message => message.content === 'Persisted before closing'))).toBe(true);
-    });
     first.controller?.dispose();
     const second = await mountDefaultPetChatApp(root, mountOptions);
-    await vi.waitFor(() => expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('Persisted before closing'));
+    await vi.waitFor(() => expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('New SQLite message'));
     second.controller?.dispose();
-    expect(invokeMock.mock.calls.some(([command]) => /local_storage_v1/.test(command))).toBe(false);
+    expect(invokeMock.mock.calls.some(([command]) => /local_storage_v1|chat_append_message|chat_update_message_content|chat_replace_tail|chat_fork_session/.test(command))).toBe(false);
   });
 
   it('blocks native initialization failure and retries SQLite with the draft preserved', async () => {

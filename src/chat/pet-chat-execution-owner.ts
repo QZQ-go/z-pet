@@ -80,7 +80,6 @@ export interface PetChatExecutionOwnerViewHooks {
 	dispatchStageAction: (event: AiPetActionSuggestedEvent) => Promise<void>;
 	onAssistantStatusChange: (status: AssistantTaskStatus | undefined) => void;
 	onAssistantResourceSelected: (path: string) => void;
-	getNavigatorLocks?: () => LockManager | undefined;
 }
 
 export interface CreatePetChatExecutionOwnerOptions {
@@ -171,7 +170,6 @@ export function createPetChatExecutionOwner(
 ): PetChatExecutionOwner {
 	const sessions: PetChatSession[] = [];
 	const thinkingSessionIds = new Set<string>();
-	const releaseBackgroundLocks = new Map<string, () => void>();
 	const sessionRuntimeStatuses = new Map<string, PetChatRuntimeStatus>();
 	const presenceFeedbackStates = new Map<string, ReturnType<typeof createAiChatPresenceFeedbackRouterState>>();
 	const feedbackPresentations = new Map<string, ReturnType<typeof createPetChatFeedbackPresentation>>();
@@ -241,23 +239,8 @@ export function createPetChatExecutionOwner(
 	}
 
 	function setSessionThinking(sessionId: string, isThinking: boolean): void {
-		if (isThinking && thinkingSessionIds.has(sessionId)) return;
-		if (!isThinking && !thinkingSessionIds.delete(sessionId)) return;
-		if (isThinking) {
-			thinkingSessionIds.add(sessionId);
-			if (!isAssistantDesktopAvailable()) return;
-			const locks = viewHooks?.getNavigatorLocks?.()
-				?? (typeof navigator !== 'undefined' ? navigator.locks : undefined);
-			if (locks) {
-				const held = new Promise<void>((resolve) => {
-					releaseBackgroundLocks.set(sessionId, resolve);
-				});
-				void locks.request('z-pet-full-chat-turn', { mode: 'shared' }, () => held).catch(() => {});
-			}
-			return;
-		}
-		releaseBackgroundLocks.get(sessionId)?.();
-		releaseBackgroundLocks.delete(sessionId);
+		if (isThinking) thinkingSessionIds.add(sessionId);
+		else thinkingSessionIds.delete(sessionId);
 	}
 
 	const defaultIdleRuntimeStatus = getIdleRuntimeStatus({
@@ -714,8 +697,6 @@ export function createPetChatExecutionOwner(
 			assistant.dispose();
 			for (const presentation of feedbackPresentations.values()) presentation.dispose();
 			feedbackPresentations.clear();
-			for (const release of releaseBackgroundLocks.values()) release();
-			releaseBackgroundLocks.clear();
 			thinkingSessionIds.clear();
 			void persistence.flush().catch(() => undefined);
 			traceStore.flush();

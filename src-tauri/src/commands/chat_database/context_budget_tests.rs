@@ -410,55 +410,6 @@ fn context_budget_filters_invalid_values_on_write_update_and_read() {
 }
 
 #[test]
-fn forked_session_keeps_context_budget_with_independent_message_ids() {
-    let (root, mut connection) = create_database();
-    let mut parent: Option<String> = None;
-    for (index, value) in ["full", "summarized", "trimmed"].iter().enumerate() {
-        let id = format!("message-{index}");
-        append_chat_message(
-            &mut connection,
-            &message_input(Some(&id), parent.as_deref(), Some(value)),
-        )
-        .unwrap();
-        parent = Some(id);
-    }
-    let source = get_chat_session(&connection, "session-1").unwrap().unwrap();
-    let forked = fork_chat_session(
-        &mut connection,
-        &root,
-        &ChatForkSessionInput {
-            session_id: source.id.clone(),
-            message_id: "message-2".into(),
-            expected_history_revision: source.history_revision,
-            expected_message_ids: source
-                .messages
-                .iter()
-                .map(|message| message.id.clone())
-                .collect(),
-            title: None,
-        },
-    )
-    .unwrap();
-    assert_eq!(
-        forked.messages.iter().map(budget).collect::<Vec<_>>(),
-        vec![Some("full"), Some("summarized"), Some("trimmed")]
-    );
-    for (copy, original) in forked.messages.iter().zip(&source.messages) {
-        assert_ne!(copy.id, original.id);
-        assert_eq!(copy.origin.as_ref().unwrap().message_id, original.id);
-    }
-    drop(connection);
-    let reopened = Connection::open(root.join("chat.sqlite")).unwrap();
-    let recovered = get_chat_session(&reopened, &forked.id).unwrap().unwrap();
-    assert_eq!(
-        recovered.messages.iter().map(budget).collect::<Vec<_>>(),
-        vec![Some("full"), Some("summarized"), Some("trimmed")]
-    );
-    drop(reopened);
-    fs::remove_dir_all(root).unwrap();
-}
-
-#[test]
 fn terminal_status_and_interruption_reason_survive_update_and_reopen() {
     let (root, mut connection) = create_database();
     let mut input = message_input(Some("assistant-terminal"), None, None);

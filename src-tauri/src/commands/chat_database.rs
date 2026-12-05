@@ -1,9 +1,6 @@
 use serde::{Deserialize, Serialize};
-use std::{
-    sync::atomic::{AtomicU64, Ordering},
-    time::Instant,
-};
-use tauri::{Manager, WebviewWindow};
+use std::time::Instant;
+use tauri::WebviewWindow;
 
 use super::diagnostics;
 use super::policy;
@@ -27,7 +24,6 @@ use attachments::{
     write_chat_image_attachment_file,
 };
 use connection::*;
-use linear_history::*;
 use messages::*;
 use schema::*;
 use sessions::*;
@@ -347,24 +343,14 @@ pub(crate) struct ChatMessageOrigin {
     pub(crate) message_id: String,
 }
 
+/// One synthetic legacy-style session the isolated chat-history E2E seeds.
+/// ZP-2026-0195.7 retired the window history-write commands, so this payload
+/// is the only remaining seeding path and only for test runs.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ChatReplaceTailInput {
-    session_id: String,
-    from_message_id: String,
-    expected_history_revision: i64,
-    expected_message_ids: Vec<String>,
-    replacement: Option<ChatAppendMessageInput>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ChatForkSessionInput {
-    session_id: String,
-    message_id: String,
-    expected_history_revision: i64,
-    expected_message_ids: Vec<String>,
-    title: Option<String>,
+pub(crate) struct E2eSeedChatSession {
+    session: ChatCreateSessionInput,
+    messages: Vec<ChatAppendMessageInput>,
 }
 
 #[derive(Serialize)]
@@ -530,18 +516,34 @@ pub(crate) fn delete_hosted_conversation(
     delete_session_attachment_files(conversation_id)
 }
 
-/// A conversation bound to a Pi session has one message writer: the turn host.
-/// Window commands may still rename it or change its model selection.
-fn guard_window_write(
-    connection: &rusqlite::Connection,
-    conversation_id: &str,
+/// Writes legacy-style history for the isolated chat-history E2E. Sessions that
+/// already carry a Pi session are refused: the host is their only writer.
+pub(crate) fn seed_legacy_chat_history(sessions: &[E2eSeedChatSession]) -> Result<(), String> {
+    let _lifecycle = crate::commands::suite_lifecycle::write_guard();
+    let mut connection = open_chat_database_connection()?;
+    seed_legacy_chat_history_in_connection(&mut connection, sessions)
+}
+
+fn seed_legacy_chat_history_in_connection(
+    connection: &mut rusqlite::Connection,
+    sessions: &[E2eSeedChatSession],
 ) -> Result<(), String> {
-    match hosted_conversation_suite(connection, conversation_id)? {
-        Some(Some(suite_id)) => {
-            crate::commands::chat_turns::guard_window_write(&suite_id, conversation_id)
+    for seed in sessions {
+        let session_id = seed
+            .session
+            .id
+            .as_deref()
+            .and_then(|id| sanitize::sanitize_optional_string(Some(id)))
+            .ok_or_else(|| "e2e-history-seed-session-id-required".to_string())?;
+        if hosted_conversation_suite(connection, &session_id)?.is_some() {
+            return Err("e2e-history-seed-hosted-conversation".into());
         }
-        _ => Ok(()),
+        create_chat_session(connection, &seed.session)?;
+        for message in &seed.messages {
+            append_chat_message(connection, message)?;
+        }
     }
+    Ok(())
 }
 
 #[tauri::command]
@@ -556,88 +558,6 @@ pub(crate) fn chat_delete_session(input: ChatDeleteSessionInput) -> Result<(), S
         }
         delete_chat_session(&mut connection, &session_id)
     })
-}
-
-#[tauri::command]
-pub(crate) fn chat_replace_tail(input: ChatReplaceTailInput) -> Result<ChatSession, String> {
-    run_chat_database_command("chat_replace_tail", None, || {
-        let mut connection = open_chat_database_connection()?;
-        guard_window_write(&connection, &input.session_id)?;
-        replace_chat_tail(&mut connection, &input)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn chat_fork_session(input: ChatForkSessionInput) -> Result<ChatSession, String> {
-    run_chat_database_command("chat_fork_session", None, || {
-        let root = chat_data_root()?;
-        let mut connection = open_chat_database_connection()?;
-        guard_window_write(&connection, &input.session_id)?;
-        fork_chat_session(&mut connection, &root, &input)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn chat_append_message(
-    window: WebviewWindow,
-    input: ChatAppendMessageInput,
-) -> Result<ChatMessage, String> {
-    let payload = serde_json::json!({
-        "contentLength": input.content.len(),
-        "attachmentCount": input.attachments.as_ref().map_or(0, Vec::len),
-        "includeInAiHistory": input.include_in_ai_history,
-        "hasMetadata": input.metadata.is_some()
-    });
-    let message = run_chat_database_command("chat_append_message", Some(payload), || {
-        let mut connection = open_chat_database_connection()?;
-        guard_window_write(&connection, &input.session_id)?;
-        append_chat_message(&mut connection, &input)
-    })?;
-    notify_quick_input_history_changed(&window, &message);
-    Ok(message)
-}
-
-#[tauri::command]
-pub(crate) fn chat_update_message_content(
-    window: WebviewWindow,
-    input: ChatUpdateMessageContentInput,
-) -> Result<Option<ChatMessage>, String> {
-    let payload = serde_json::json!({
-        "contentLength": input.content.len(),
-        "hasMetadata": input.metadata.is_some()
-    });
-    let message = run_chat_database_command("chat_update_message_content", Some(payload), || {
-        let mut connection = open_chat_database_connection()?;
-        guard_window_write(&connection, &input.session_id)?;
-        update_chat_message_content(&mut connection, &input)
-    })?;
-    if let Some(message) = &message {
-        notify_quick_input_history_changed(&window, message);
-    }
-    Ok(message)
-}
-
-fn notify_quick_input_history_changed(window: &WebviewWindow, message: &ChatMessage) {
-    const CHAT_WINDOW: &str = "pet-chat";
-    static NEXT_SEQUENCE: AtomicU64 = AtomicU64::new(1);
-    if window.label() != "pet-quick-input" || window.get_webview_window(CHAT_WINDOW).is_none() {
-        return;
-    }
-    let streaming = message
-        .metadata
-        .as_ref()
-        .is_some_and(|metadata| metadata.status.as_deref() == Some("streaming"));
-    let _ = super::chat_event_relay::emit_native_event(
-        window,
-        CHAT_WINDOW,
-        "z-pet://chat/quick-history-changed",
-        serde_json::json!({
-            "sessionId": message.session_id,
-            "assistantMessageId": (message.role == "assistant").then_some(&message.id),
-            "streaming": streaming,
-            "sequence": NEXT_SEQUENCE.fetch_add(1, Ordering::Relaxed),
-        }),
-    );
 }
 
 #[tauri::command]

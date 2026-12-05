@@ -20,7 +20,6 @@ use super::{
     ChatMessageOrigin, ChatModelSelection, ChatSession, ChatUpdateMessageContentInput,
 };
 
-pub(crate) const HOSTED_WRITE_REQUIRED: &str = "hosted-conversation-write-required";
 const MAX_HOSTED_ATTACHMENTS: usize = 4;
 
 /// The chat index timestamp format, shared with the turn store.

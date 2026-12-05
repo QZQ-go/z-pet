@@ -18,7 +18,6 @@ import {
 	type PetChatExecutionOwner,
 } from './pet-chat-execution-owner';
 import type { PetChatTurnSettledPayload } from './pet-quick-turn-events';
-import type { PetQuickHistoryChanged } from './pet-quick-history-events';
 import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
 import {
 	createPetChatCompanionStageLifecycleController,
@@ -212,7 +211,6 @@ export interface MountPetChatAppOptions {
 
 export interface PetChatAppController {
   setWindowHidden(hidden: boolean): void;
-  refreshQuickInputHistory(change: PetQuickHistoryChanged): void;
   setCompanionStagePreferences(preferences: PetPreferences): void;
   setCompanionIdentity(companionIdentity: PetChatCompanionIdentity): void;
   cancelReply(): void;
@@ -779,8 +777,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     ? (executionOwner.getHasHydratedHistory() || executionOwner.hasActiveExecutions() ? 'ready' : 'loading')
     : 'idle';
   const dirtyQuickHistory = new Set<string>();
-  const quickHistorySequences = new Map<string, number>();
-  const quickStreamingMessageIds = new Map<string, string>();
   let quickHistoryRefreshScheduled = false;
   let quickHistoryRefreshInFlight = false;
 	let isSessionSearchComposing = false;
@@ -1292,10 +1288,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     if (!session) return undefined;
     const tail = session.messages[session.messages.length - 1];
-    const liveReplyId = tail
-      && (quickStreamingMessageIds.get(sessionId) === tail.id || assistant.hasActiveTaskForConversation(sessionId))
-      ? tail.id
-      : undefined;
+    const liveReplyId = tail && assistant.hasActiveTaskForConversation(sessionId) ? tail.id : undefined;
     const hydrated = hydrateConversationSession(session, liveReplyId);
     const projected = projectHostedChatSession(hydrated, hosted?.turns ?? []);
     const firstUser = projected.messages.find((message) => message.role === 'user');
@@ -1616,20 +1609,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     } catch {
       // A missed refresh can be retried on the next change or window reveal.
     }
-  }
-
-  function refreshQuickInputHistory(change: PetQuickHistoryChanged): void {
-    if (isDemoMode || readinessDisposed
-      || change.sequence <= (quickHistorySequences.get(change.sessionId) ?? 0)) return;
-    quickHistorySequences.set(change.sessionId, change.sequence);
-    if (change.assistantMessageId) {
-      if (change.streaming) quickStreamingMessageIds.set(change.sessionId, change.assistantMessageId);
-      else if (quickStreamingMessageIds.get(change.sessionId) === change.assistantMessageId) {
-        quickStreamingMessageIds.delete(change.sessionId);
-      }
-    }
-    dirtyQuickHistory.add(change.sessionId);
-    scheduleQuickHistoryRefresh();
   }
 
   async function hydrateFromConversationStore(): Promise<void> {
@@ -4394,7 +4373,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         input.focus();
       }
     },
-    getNavigatorLocks: () => root.ownerDocument.defaultView?.navigator.locks,
   });
 
   function teardownView(): void {
@@ -4458,7 +4436,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         void mergeMissingSuiteSessionsFromStore(captureSuiteHistoryIdentity());
       }
     },
-    refreshQuickInputHistory,
     setCompanionStagePreferences(preferences) {
       const snapshot = options.companionStageSnapshot;
       if (!snapshot || readinessDisposed) return;
@@ -4501,7 +4478,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         hostedHistory.clear();
         hostedHistoryReads.clear();
         dirtyQuickHistory.clear();
-        quickStreamingMessageIds.clear();
         suiteHistoryGeneration += 1;
         invalidateChatOperationIdentity();
         companionIdentity = nextIdentity;

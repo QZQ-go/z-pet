@@ -45,48 +45,6 @@ import { DEFAULT_PET_SUITE_ID, type PetPreferences } from "../state/pet-preferen
 const EMPTY_PLACEHOLDER = "聊点什么，或是交给我一件小事…";
 const BUSY_MESSAGE = "当前正在处理上一件事";
 const BLOCKED_MESSAGE = "暂时无法发送，请稍后再试";
-const QUICK_INPUT_TURN_LOCK_NAME = "z-pet-quick-input-turn";
-
-interface QuickInputBackgroundLock {
-	ready: Promise<void>;
-	release: () => void;
-}
-
-function createQuickInputBackgroundLock(locks: LockManager | undefined): QuickInputBackgroundLock | undefined {
-	if (!locks) return undefined;
-
-	const abortController = new AbortController();
-	let releaseHold!: () => void;
-	let markReady!: () => void;
-	let released = false;
-	const hold = new Promise<void>((resolve) => { releaseHold = resolve; });
-	const ready = new Promise<void>((resolve) => { markReady = resolve; });
-
-	try {
-		void locks.request(
-			QUICK_INPUT_TURN_LOCK_NAME,
-			{ mode: "shared", signal: abortController.signal },
-			async () => {
-				markReady();
-				await hold;
-			},
-		).then(markReady, markReady);
-	} catch {
-		markReady();
-	}
-
-	return {
-		ready,
-		release() {
-			if (released) return;
-			released = true;
-			abortController.abort();
-			releaseHold();
-			markReady();
-		},
-	};
-}
-
 export interface MountQuickInputViewOptions {
 	conversationStore?: ConversationStore;
 	createResponder?: PetChatResponderFactory;
@@ -99,7 +57,6 @@ export interface MountQuickInputViewOptions {
 	installedAssetRegistry?: InstalledAssetRegistry;
 	assistantClient?: AssistantClient;
 	hostedChat?: HostedChatClient | null;
-	getNavigatorLocks?: () => LockManager | undefined;
 	onSubmitted?: (turn: CompanionTurnDescriptor) => void;
 	onTurnSettled?: (event: CompanionTurnSettledEvent) => void;
 	onPresenceSignal?: (signal: AiChatPresenceFeedbackSignal) => void | Promise<void>;
@@ -262,33 +219,9 @@ export async function mountQuickInputView(
 	const assistantClient = options.assistantClient
 		?? (isAssistantDesktopAvailable() ? createTauriAssistantClient() : undefined);
 
-	let lazyCreateResponder: PetChatResponderFactory | undefined = options.createResponder;
-	function createDefaultResponderFactory(): void {
-		if (lazyCreateResponder || !aiSettingsStore) return;
-		lazyCreateResponder = async (settings, turnContext) => {
-			const { createDefaultPetChatAiResponder } = await import("../chat/pet-chat-ai-responder");
-			// ZP-2026-0151 A2：responder 只消费提交时随回合传递的不可变上下文；
-			// 上下文缺失显式失败，绝不回退 ambient 当前身份。
-			const context = turnContext as QuickInputResponderTurnContext | undefined;
-			if (!context) {
-				throw new Error("Quick input turn identity context is missing");
-			}
-			const identity = context.identity;
-			return createDefaultPetChatAiResponder({
-				aiSettings: settings,
-				suiteId: identity.suiteId,
-				aiPersona: identity.aiPersona,
-				knowledgeSkill: identity.knowledgeSkill,
-				petPreferencesSnapshot: identity.petPreferencesSnapshot,
-				installedAssetRegistry: context.installedAssetRegistry,
-				imageAnalysisRoute: context.imageAnalysisRoute,
-				memorySnapshot: await context.memory,
-				memoryClient: null,
-			});
-		};
-	}
-	createDefaultResponderFactory();
-
+	// ZP-2026-0195.7：桌面上只有宿主执行轮次。窗口内执行只保留给注入 responder 的
+	// 浏览器演示与测试，快捷输入不再自行构造 Tauri 窗口流 responder。
+	const windowResponder: PetChatResponderFactory | undefined = options.createResponder;
 	const hideWindow = options.hideWindow ?? (() => { void hidePetQuickInputWindow(); });
 	const onOpenChat = options.onOpenChat ?? ((focusTarget) => { void openPetChatWindow({ focusTarget }); });
 	const onOpenDemoChat = options.onOpenDemoChat ?? (() => { void openPetChatWindow({ demoMode: true }); });
@@ -321,41 +254,14 @@ export async function mountQuickInputView(
 	}
 
 	let coordinator: ReturnType<typeof createCompanionTurnCoordinator> | undefined;
-	let pendingTurnLock: QuickInputBackgroundLock | undefined;
-	const activeTurnLocks = new Map<string, QuickInputBackgroundLock>();
-
-	function releaseTurnLock(turnId: string): void {
-		const lock = activeTurnLocks.get(turnId);
-		if (!lock) return;
-		activeTurnLocks.delete(turnId);
-		lock.release();
-	}
-
-	function releaseBackgroundLocks(): void {
-		pendingTurnLock?.release();
-		pendingTurnLock = undefined;
-		for (const lock of activeTurnLocks.values()) lock.release();
-		activeTurnLocks.clear();
-	}
-
-	function createBackgroundLock(): QuickInputBackgroundLock | undefined {
-		try {
-			const locks = options.getNavigatorLocks
-				? options.getNavigatorLocks()
-				: isAssistantDesktopAvailable() && typeof navigator !== "undefined" ? navigator.locks : undefined;
-			return createQuickInputBackgroundLock(locks);
-		} catch {
-			return undefined;
-		}
-	}
 
 	function createCoordinator(): void {
-		if (hostedChat || coordinator || !conversationStore || !lazyCreateResponder) return;
+		if (hostedChat || coordinator || !conversationStore || !windowResponder) return;
 		coordinator = createCompanionTurnCoordinator({
 			conversationStore,
 			getSuiteId: () => currentIdentity.suiteId,
 			getNewSessionModelSelection: () => getInitialChatModelSelection(aiSettingsStore),
-			createResponder: lazyCreateResponder,
+			createResponder: windowResponder,
 			getAiSettings: (session) => resolveCurrentAiSettings(aiSettingsStore, session?.modelSelection),
 			isActiveWorkTask: assistantClient
 				? async () => {
@@ -375,18 +281,7 @@ export async function mountQuickInputView(
 			async onPetActionSuggested(event) {
 				await emitPetChatActionSuggested(event, { sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL });
 			},
-			onTurnStarted(turn) {
-				if (!pendingTurnLock) return;
-				activeTurnLocks.set(turn.turnId, pendingTurnLock);
-				pendingTurnLock = undefined;
-			},
-			onTurnSettled(event) {
-				try {
-					(options.onTurnSettled ?? defaultOnTurnSettled)(event);
-				} finally {
-					releaseTurnLock(event.turn.turnId);
-				}
-			},
+			onTurnSettled: (event) => (options.onTurnSettled ?? defaultOnTurnSettled)(event),
 		});
 	}
 	createCoordinator();
@@ -568,7 +463,6 @@ export async function mountQuickInputView(
 		if (outcome.status === "ready") {
 			aiSettingsStore = outcome.aiSettingsStore;
 			aiPersistenceFailure = undefined;
-			createDefaultResponderFactory();
 			createCoordinator();
 			if (statusElement.dataset.state === "blocked") setStatus("");
 			return;
@@ -631,7 +525,7 @@ export async function mountQuickInputView(
 			);
 			return false;
 		}
-		if (!conversationStore || (!hostedChat && (!coordinator || !lazyCreateResponder))) {
+		if (!conversationStore || (!hostedChat && !coordinator)) {
 			if (!renderFirstRunSetupStatus()) {
 				setStatus("还没有可用的聊天配置", { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
 			}
@@ -735,7 +629,6 @@ export async function mountQuickInputView(
 		newChatButton.disabled = true;
 		input.setAttribute("aria-busy", "true");
 		let submission: CompanionTurnSubmission | undefined;
-		let turnLock: QuickInputBackgroundLock | undefined;
 		try {
 			if (suiteIdOverride === undefined) {
 				const latestPreferences = preferencesService?.getSnapshot();
@@ -772,23 +665,11 @@ export async function mountQuickInputView(
 			if (hostedChat) {
 				submission = await submitHostedDraft(hostedChat, text.trim(), newSession, responderTurnContext);
 			} else {
-				turnLock = createBackgroundLock();
-				pendingTurnLock = turnLock;
-				await turnLock?.ready;
-				if (disposed) return;
 				submission = await coordinator!.submit({ text, newSession, entryPoint: "quick-input", responderContext: responderTurnContext });
 			}
 		} catch {
 			submission = { status: "blocked", reason: "store-unavailable" };
 		} finally {
-			if (pendingTurnLock === turnLock) {
-				pendingTurnLock = undefined;
-				if (submission?.status === "submitted" && turnLock) {
-					activeTurnLocks.set(submission.turn.turnId, turnLock);
-				} else {
-					turnLock?.release();
-				}
-			}
 			submitting = false;
 			submitButton.disabled = false;
 			newChatButton.disabled = false;
@@ -861,7 +742,6 @@ export async function mountQuickInputView(
 		hide,
 		dispose() {
 			disposed = true;
-			releaseBackgroundLocks();
 			root.removeEventListener("keydown", onKeyDown);
 			window.removeEventListener("focus", focusListener);
 			document.removeEventListener("visibilitychange", visibilityListener);

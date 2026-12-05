@@ -585,9 +585,6 @@ export async function mountDefaultPetChatApp(
 			windowHidden = hidden;
 			activeController?.setWindowHidden(hidden);
 		},
-		refreshQuickInputHistory(change) {
-			activeController?.refreshQuickInputHistory(change);
-		},
 		setCompanionStagePreferences(preferences) {
 			activeController?.setCompanionStagePreferences(preferences);
 		},

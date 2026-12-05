@@ -57,15 +57,23 @@ export type ConversationTauriSqliteDriver = {
 	listActionEvents(input?: ListActionEventsInput): Promise<ConversationActionEvent[]>;
 };
 
+/**
+ * ZP-2026-0195.7：消息正文只由宿主轮次写入，WebView 写历史的 IPC 已删除。
+ * 这四个方法只为满足 ConversationStore 形状而保留，调用即拒绝。
+ */
+function retiredWindowHistoryWrite(method: string): Promise<never> {
+	return Promise.reject(new Error(`window-history-write-retired: ${method}`));
+}
+
 export function createConversationTauriSqliteDriver(
 	invokeCommand: ConversationTauriSqliteInvoke = invoke,
 ): ConversationTauriSqliteDriver {
 	return {
-		replaceTail(input) {
-			return invokeCommand<ConversationSession>('chat_replace_tail', { input });
+		replaceTail() {
+			return retiredWindowHistoryWrite('replaceTail');
 		},
-		forkSession(input) {
-			return invokeCommand<ConversationSession>('chat_fork_session', { input });
+		forkSession() {
+			return retiredWindowHistoryWrite('forkSession');
 		},
 		initialize() {
 			return invokeCommand<ChatDatabaseStatus>('initialize_chat_database');
@@ -91,11 +99,11 @@ export function createConversationTauriSqliteDriver(
 		deleteSession(input) {
 			return invokeCommand<void>('chat_delete_session', { input });
 		},
-		appendMessage(input) {
-			return invokeCommand<ConversationMessage>('chat_append_message', { input });
+		appendMessage() {
+			return retiredWindowHistoryWrite('appendMessage');
 		},
-		updateMessageContent(input) {
-			return invokeCommand<ConversationMessage | undefined>('chat_update_message_content', { input });
+		updateMessageContent() {
+			return retiredWindowHistoryWrite('updateMessageContent');
 		},
 		setCurrentMessage(input) {
 			return invokeCommand<void>('chat_set_current_message', { input });

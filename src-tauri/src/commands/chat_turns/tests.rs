@@ -1218,9 +1218,18 @@ async fn display_index_follows_the_turns_and_is_rebuilt_from_the_records() {
     );
 
     // Only a conversation with admitted turns belongs to the host.
-    assert!(host.owns("pet", "a").unwrap());
-    assert!(!host.owns("pet", "b").unwrap());
-    assert!(!host.owns("other", "a").unwrap());
+    let owned = |suite: &str, conversation: &str| {
+        !host
+            .lock()
+            .unwrap()
+            .store
+            .conversation(suite, conversation)
+            .unwrap()
+            .is_empty()
+    };
+    assert!(owned("pet", "a"));
+    assert!(!owned("pet", "b"));
+    assert!(!owned("other", "a"));
 
     // A stale index is rebuilt: a finished reply returns from Pi and a saved
     // partial body stays as it was.

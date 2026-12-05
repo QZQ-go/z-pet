@@ -404,15 +404,6 @@ impl TurnHost {
         }
     }
 
-    /// Whether this host owns a conversation's messages.
-    fn owns(&self, suite_id: &str, conversation_id: &str) -> Result<bool, String> {
-        Ok(!self
-            .lock()?
-            .store
-            .conversation(suite_id, conversation_id)?
-            .is_empty())
-    }
-
     fn is_live(&self, target: &TurnTarget) -> bool {
         self.lock()
             .is_ok_and(|state| state.live.contains_key(target))
@@ -862,17 +853,6 @@ pub(crate) fn check_suite_drained(suite_id: &str) -> Result<(), String> {
 pub(crate) async fn drain_suite(suite_id: &str) -> Result<(), String> {
     if let Some(host) = HOST.get() {
         host.drain_suite(suite_id, STOP_TIMEOUT).await?;
-    }
-    Ok(())
-}
-
-/// A conversation with admitted turns has one message writer: the turn host.
-/// Window commands may still rename it or change its model selection.
-pub(crate) fn guard_window_write(suite_id: &str, conversation_id: &str) -> Result<(), String> {
-    if let Some(host) = HOST.get() {
-        if host.owns(suite_id, conversation_id)? {
-            return Err(crate::commands::chat_database::hosted::HOSTED_WRITE_REQUIRED.into());
-        }
     }
     Ok(())
 }

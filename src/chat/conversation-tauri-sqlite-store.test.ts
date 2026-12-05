@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import { runConversationStoreContractTests } from './conversation-store.contract.test';
 import type {
-	ReplaceTailInput,
-	ForkSessionInput,
 	ActiveSessionInput,
 	AppendActionEventInput,
 	AppendMessageInput,
@@ -19,7 +17,6 @@ import type {
 	SetCurrentMessageInput,
 	SetSessionModelInput,
 	UpdateSessionTitleInput,
-	UpdateMessageContentInput,
 } from './conversation-store';
 import type { ConversationTauriSqliteInvoke } from './conversation-tauri-sqlite-store';
 
@@ -138,6 +135,21 @@ describe('conversation-tauri-sqlite-store', () => {
 		});
 	});
 
+	it('retires the window history writes without invoking a retired command', async () => {
+		const store = createConversationTauriSqliteStore(createConversationTauriSqliteDriver());
+		const message: AppendMessageInput = { sessionId: 'session-1', role: 'user', content: '旧路径写入' };
+
+		await expect(store.appendMessage(message)).rejects.toThrow('window-history-write-retired: appendMessage');
+		await expect(store.updateMessageContent({ sessionId: 'session-1', messageId: 'message-1', content: '改写' }))
+			.rejects.toThrow('window-history-write-retired: updateMessageContent');
+		const guard = { expectedHistoryRevision: 0, expectedMessageIds: ['message-1'] };
+		await expect(store.replaceTail({ ...guard, sessionId: 'session-1', fromMessageId: 'message-1' }))
+			.rejects.toThrow('window-history-write-retired: replaceTail');
+		await expect(store.forkSession({ ...guard, sessionId: 'session-1', messageId: 'message-1' }))
+			.rejects.toThrow('window-history-write-retired: forkSession');
+		expect(invokeMock).not.toHaveBeenCalled();
+	});
+
 	it('maps chat attachment file operations to native chat attachment commands', async () => {
 		invokeMock.mockResolvedValueOnce({
 			storageRef: 'chat/attachments/session-1/attachment-1.png',
@@ -186,10 +198,6 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 		const input = args?.input;
 
 		switch (command) {
-			case 'chat_replace_tail':
-				return await memoryStore.replaceTail(input as ReplaceTailInput) as T;
-			case 'chat_fork_session':
-				return await memoryStore.forkSession(input as ForkSessionInput) as T;
 			case 'initialize_chat_database':
 				return {
 					path: '/Users/example/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
@@ -212,10 +220,6 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 			case 'chat_delete_session':
 				await memoryStore.deleteSession(input as DeleteSessionInput);
 				return undefined as T;
-			case 'chat_append_message':
-				return await memoryStore.appendMessage(input as AppendMessageInput) as T;
-			case 'chat_update_message_content':
-				return await memoryStore.updateMessageContent(input as UpdateMessageContentInput) as T;
 			case 'chat_set_current_message':
 				await memoryStore.setCurrentMessage(input as SetCurrentMessageInput);
 				return undefined as T;
@@ -239,4 +243,4 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 }
 
 runConversationStoreContractTests('tauri sqlite conversation store adapter', () =>
-	createConversationTauriSqliteStore(createConversationTauriSqliteDriver(createContractInvoke())));
+	createConversationTauriSqliteStore(createConversationTauriSqliteDriver(createContractInvoke())), { messageWrites: false });

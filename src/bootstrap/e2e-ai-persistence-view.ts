@@ -2434,12 +2434,6 @@ export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void
 		}
 		return;
 	}
-	if (action === 'chat-recovery-seed' || action === 'chat-recovery-reopen') {
-		const { runChatRecoveryE2e } = await import('./e2e-chat-recovery-view');
-		await runChatRecoveryE2e(root, action === 'chat-recovery-seed' ? 'seed' : 'reopen');
-		return;
-	}
-
 	if (action === 'observe') {
 		await runObserveRole(root, fixtureBase);
 		return;

@@ -235,9 +235,9 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 2026-09-19 起，schema v7 使用 `linear_history`、`history_revision` 和消息 `sequence` 表达单会话顺序历史；`parent_id` / `current_message_id` 仅保留兼容及邻接引用，不承担新版本分叉。顺序会话仅允许在当前尾部追加，摘要、计数、搜索和模型上下文均来自同一有效消息列表。
 
-`ConversationStore.replaceTail()` 经 `chat_replace_tail` 在 SQLite IMMEDIATE transaction 内校验预期 revision 与完整消息 ID 列表，删除含目标消息的后缀并可选插入新身份的替换消息。编辑、重生成和重试共用此边界；正常追加和流式更新也携带预期 revision。前端等待已有写入和用户消息持久化成功才更新当前历史并发起请求，失败保留草稿。标题回调校验生成时的消息身份 / revision，数据库标题更新同时条件检查 revision、更新时间和标题来源，避免迟到更新覆盖新的路线。
+窗口路径曾用 `ConversationStore.replaceTail()` 经 `chat_replace_tail` 在 SQLite IMMEDIATE transaction 内校验预期 revision 与完整消息 ID 列表后替换消息后缀，编辑、重生成和重试共用这条边界。ZP-2026-0195.7 起该命令随 WebView 写历史的 IPC 一并删除：桌面编辑与重试经 `chat_turn_submit` 由宿主从原尝试边界分支，内存 store 的同名方法只服务浏览器演示与测试。顺序历史的 revision 校验仍用于追加与流式更新。前端等待已有写入和用户消息持久化成功才更新当前历史并发起请求，失败保留草稿。标题回调校验生成时的消息身份 / revision，数据库标题更新同时条件检查 revision、更新时间和标题来源，避免迟到更新覆盖新的路线。
 
-`forkSession()` / `chat_fork_session` 复制截至指定消息的前缀，产生新会话、消息和附件 ID，继承 suite / model selection，以 `forkedFrom` 与消息 `origin` 保存来源。native 先准备独立附件文件，数据库事务成功后提交；失败清理文件，pending 标记支持启动回收，清理失败保留重试标记。删除会话附件目录前核对活跃引用。同会话编辑可复用原附件文件；被移除尾部的孤立文件暂留至会话删除，不因一次编辑误删其他引用。
+窗口路径的 `forkSession()` / `chat_fork_session` 曾复制截至指定消息的前缀并准备独立附件文件，ZP-2026-0195.7 起连同其原生实现删除；桌面的分支由 `fork_hosted_chat_session` 在 Pi 会话上创建，见[宿主会话创建分支](chat-persistence-boundary.done.md#宿主会话创建分支)。旧版本留下的 `pending-history-files` 标记仍在数据库打开时回收，清理失败保留重试标记。删除会话附件目录前核对活跃引用。同会话编辑可复用原附件文件；被移除尾部的孤立文件暂留至会话删除，不因一次编辑误删其他引用。
 
 2026-09-19 维护者决定在开发期放弃旧会话兼容，schema v8 一次性删除此前全部 session、message、attachment metadata、chat action event 和 active marker。删除事务提交后写入 `chat_history_v8_cleanup_pending`；所有 native 数据库打开和附件写入口先在写锁内清理 `chat/attachments`、`chat/history-backups`、`chat/pending-history-files`，成功后才移除标记。文件清理失败阻止后续命令并保留标记以便重试，不会在新会话保存后再清理其附件。目录链接只解除链接，不跟随目标。独立 native 工作审计、工作区产物、桌宠素材、AI 设置及凭据不在删除范围内。v8 后的新会话再次启动正常保留。
 

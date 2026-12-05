@@ -255,6 +255,48 @@ mod tests {
     }
 
     #[test]
+    fn window_history_writes_stay_unregistered() {
+        // ZP-2026-0195.7：WebView 写聊天历史的四条 IPC 已退役，宿主（turn
+        // host）是聊天消息历史的唯一写者。命令、generate_handler 注册与策略
+        // 分组都已删除；把任一侧加回来都会让一致性检查或本测试失败。
+        let retired = [
+            "chat_append_message",
+            "chat_replace_tail",
+            "chat_fork_session",
+            "chat_update_message_content",
+        ];
+        let source = include_str!("../lib.rs");
+        for command in retired {
+            assert!(!source.contains(command));
+            assert!(manifest()
+                .groups
+                .iter()
+                .all(|group| !group.commands.iter().any(|name| name == command)));
+
+            // 原允许窗口与原拒绝窗口都必须落到默认拒绝，不能靠某一侧白名单兜底。
+            for label in [
+                "main",
+                "pet-chat",
+                "pet-quick-input",
+                "pet-story",
+                "pet-console",
+                "pet-gallery-preview",
+                "pet-lab",
+                "pet-resize-editor",
+                "pet-assistant-space",
+                "remote",
+                "untrusted",
+            ] {
+                assert_eq!(
+                    authorize_command(command, label).unwrap_err().code,
+                    "command-not-allowed",
+                    "{command} / {label}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn host_commands_deny_tools_and_unknown_callers() {
         for command in [
             "exit_app",
@@ -354,7 +396,6 @@ mod tests {
             "chat_get_ai_failure_diagnostics",
             "chat_get_session",
             "chat_search_messages",
-            "chat_append_message",
         ] {
             assert_eq!(
                 authorize_command(command, "pet-console").unwrap_err().code,
@@ -365,7 +406,7 @@ mod tests {
         for command in [
             "initialize_chat_database",
             "chat_get_session",
-            "chat_append_message",
+            "chat_search_messages",
         ] {
             assert!(authorize_command(command, "pet-chat").is_ok());
         }

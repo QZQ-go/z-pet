@@ -83,7 +83,8 @@ async function reject(operation, pattern, label) {
   try {
     await operation;
   } catch (error) {
-    check(pattern.test(String(error)), label + ': ' + String(error));
+    const matched = typeof pattern === 'function' ? pattern(error) : pattern.test(String(error));
+    check(matched, label + ': ' + JSON.stringify(error));
     return;
   }
   throw new Error('Unexpected success: ' + label);
@@ -187,11 +188,9 @@ async function seed(client) {
 async function create(state) {
   const { source, originalImage } = state;
   const before = await toolkitFacts();
-  const revision = await current();
-  await reject(invoke('chat_fork_session', { input: {
-    sessionId: source.sessionId, messageId: source.b, expectedHistoryRevision: revision.historyRevision,
-    expectedMessageIds: revision.messages.map(message => message.id),
-  } }), /hosted-conversation-write-required/, 'legacy writer guard');
+  // ZP-2026-0195.7：窗口写历史的命令已从 IPC 面删除，命令策略对任何窗口一律拒绝。
+  await reject(invoke('chat_fork_session', { input: { sessionId: source.sessionId, messageId: source.b } }),
+    (error) => error?.code === 'command-not-allowed', 'legacy writer command is unregistered');
   await reject(hostedFork(source.sessionId, source.b, crypto.randomUUID(), 'other-suite'), /suite|not-found/, 'foreign suite');
   await reject(hostedFork(originalImage.sessionId, source.b, crypto.randomUUID()), /hosted-fork-reply-unavailable/, 'foreign conversation attempt');
   await reject(hostedFork(source.sessionId, source.failed, crypto.randomUUID()), /succeeded|completed|eligible|attempt|reply/, 'failed attempt');
