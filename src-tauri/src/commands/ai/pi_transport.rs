@@ -841,6 +841,114 @@ fn unavailable() -> AiNativeChatError {
     AiNativeChatError::with_stage("provider-unavailable", "chat-request")
 }
 
+/// The Pi session one hosted attempt is dispatched against (ZP-2026-0195.4).
+/// The host chooses the branch boundary; the worker alone writes the file.
+#[derive(Clone, Debug)]
+pub(crate) struct PiSessionBinding {
+    pub(crate) directory: std::path::PathBuf,
+    /// Known once the first durable entry exists; absent for a new session.
+    pub(crate) file: Option<String>,
+    pub(crate) cwd: std::path::PathBuf,
+    /// Entry the attempt continues from, or `None` for a new root.
+    pub(crate) branch_from: Option<String>,
+    pub(crate) attempt_id: String,
+    pub(crate) submission_id: String,
+    pub(crate) message_id: String,
+    pub(crate) retry_of: Option<String>,
+}
+
+impl PiSessionBinding {
+    pub(crate) fn validate(&self, pi_session_id: &str) -> Result<(), AiNativeChatError> {
+        let invalid = || AiNativeChatError::with_stage("invalid-pi-session", "request-build");
+        let record = |id: &str| {
+            !id.is_empty()
+                && id.len() <= 128
+                && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
+        };
+        let entry = |id: &str| {
+            (id.len() == 8 || id.len() == 36) && id.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+        };
+        if !self.directory.is_absolute()
+            || !self.cwd.is_absolute()
+            || self.file.as_ref().is_some_and(|file| {
+                file.len() > 240
+                    || file
+                        .bytes()
+                        .any(|byte| byte.is_ascii_control() || matches!(byte, b'/' | b'\\'))
+                    || !file.ends_with(&format!("_{pi_session_id}.jsonl"))
+            })
+            || self.branch_from.as_deref().is_some_and(|id| !entry(id))
+            || !record(&self.attempt_id)
+            || !record(&self.submission_id)
+            || !record(&self.message_id)
+            || self.retry_of.as_deref().is_some_and(|id| !record(id))
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    fn wire(&self, pi_session_id: &str) -> Value {
+        let mut wire = json!({
+            "dir": self.directory,
+            "cwd": self.cwd,
+            "id": pi_session_id,
+            "branchFrom": self.branch_from,
+            "attempt": {
+                "attemptId": self.attempt_id,
+                "submissionId": self.submission_id,
+                "messageId": self.message_id,
+                "retryOf": self.retry_of,
+            },
+        });
+        // `file` is absent, not null, until the first durable entry exists.
+        if let Some(file) = &self.file {
+            wire["file"] = json!(file);
+        }
+        wire
+    }
+}
+
+fn valid_commit(commit: &SessionCommit) -> bool {
+    let entry = |id: &str| {
+        (id.len() == 8 || id.len() == 36) && id.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+    };
+    let fields = usize::from(commit.entry.role.is_some())
+        + usize::from(commit.entry.stop_reason.is_some())
+        + usize::from(commit.entry.tool_call_ids.is_some())
+        + usize::from(commit.entry.tool_call_id.is_some())
+        + usize::from(commit.entry.is_error.is_some())
+        + usize::from(commit.entry.custom_type.is_some());
+    entry(&commit.entry.id)
+        && commit.entry.parent_id.as_deref().is_none_or(entry)
+        && !commit.file.is_empty()
+        && commit.file.len() <= 240
+        && !commit.file.bytes().any(|byte| byte.is_ascii_control() || b"/\\".contains(&byte))
+        && commit.file.ends_with(".jsonl")
+        && match (commit.entry.kind.as_str(), commit.entry.role.as_deref()) {
+            ("custom", None) => {
+                commit.entry.custom_type.as_deref() == Some("zpet-attempt") && fields == 1
+            }
+            ("message", Some(role @ ("user" | "assistant" | "toolResult"))) => match role {
+                "user" => fields == 1,
+                "assistant" => {
+                    commit.entry.stop_reason.is_some()
+                        && commit.entry.tool_call_ids.as_ref().is_some_and(|ids| {
+                            ids.len() <= MAX_WORK_CALLS
+                                && ids.iter().all(|id| !id.is_empty() && id.len() <= 256)
+                        })
+                        && fields == 3
+                }
+                _ => {
+                    commit.entry.tool_call_id.as_deref().is_some_and(|id| !id.is_empty() && id.len() <= 256)
+                        && commit.entry.is_error.is_some()
+                        && fields == 3
+                }
+            },
+            _ => false,
+        }
+}
+
 #[cfg(test)]
 fn request(
     model: &str,
@@ -1047,6 +1155,12 @@ fn request_with_route(
             return Err(AiNativeChatError::with_stage("invalid-pi-session-id", "request-build"));
         }
         payload["piSessionId"] = json!(pi_session_id);
+        if let Some(session) = &model_request_options.session {
+            session.validate(pi_session_id)?;
+            payload["session"] = session.wire(pi_session_id);
+        }
+    } else if model_request_options.session.is_some() {
+        return Err(AiNativeChatError::with_stage("invalid-pi-session-id", "request-build"));
     }
     if let Some(context_window) = model_request_options.context_window.filter(|value| *value > 0) {
         payload["modelContextWindow"] = json!(context_window);
@@ -1144,10 +1258,57 @@ enum Event {
         arguments: Value,
     },
     Completed,
+    /// One durable Pi session entry (ZP-2026-0195.4). It carries no message
+    /// body: text still travels as `TextDelta` ahead of its commit.
+    SessionCommit {
+        file: String,
+        entry: CommitEntry,
+    },
     Error {
         kind: String,
         status: Option<u16>,
     },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct CommitEntry {
+    id: String,
+    parent_id: Option<String>,
+    #[serde(rename = "type")]
+    kind: String,
+    role: Option<String>,
+    stop_reason: Option<String>,
+    tool_call_ids: Option<Vec<String>>,
+    tool_call_id: Option<String>,
+    is_error: Option<bool>,
+    custom_type: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SessionCommit {
+    file: String,
+    entry: CommitEntry,
+}
+
+impl SessionCommit {
+    pub(super) fn file(&self) -> &str {
+        &self.file
+    }
+
+    pub(super) fn id(&self) -> &str {
+        &self.entry.id
+    }
+
+    pub(super) fn parent_id(&self) -> Option<&str> {
+        self.entry.parent_id.as_deref()
+    }
+
+    /// `Some(role)` for a durable message, `None` for the attempt marker.
+    pub(super) fn role(&self) -> Option<&str> {
+        self.entry.role.as_deref()
+    }
 }
 
 #[derive(Debug)]
@@ -1176,6 +1337,7 @@ pub(super) enum StreamItem {
         name: String,
         arguments: Value,
     },
+    SessionCommit(SessionCommit),
 }
 
 #[derive(Debug)]
@@ -1502,6 +1664,7 @@ pub(super) struct TextStream {
     app_tool_count: usize,
     pending_tool: Option<PendingTool>,
     has_text: bool,
+    session_turn: bool,
     bytes: usize,
     frames: usize,
     finished: bool,
@@ -1585,6 +1748,8 @@ impl TextStream {
             app_tool_count: 0,
             pending_tool: None,
             has_text: false,
+            // Only the session worker may report durable session entries.
+            session_turn: script.file_name().is_some_and(|name| name == super::pi_runtime::SESSION_WORKER),
             bytes: 0,
             frames: 0,
             finished: false,
@@ -1788,6 +1953,13 @@ impl TextStream {
                     arguments,
                 }))
             }
+            Event::SessionCommit { file, entry } if self.session_turn => {
+                let commit = SessionCommit { file, entry };
+                if !valid_commit(&commit) {
+                    return Err(unavailable());
+                }
+                Ok(Some(StreamItem::SessionCommit(commit)))
+            }
             Event::Completed if self.has_text => {
                 self.stdin.take();
                 // Completion requires a clean process exit and no extra protocol output.
@@ -1820,6 +1992,7 @@ impl TextStream {
                         | "model-unavailable"
                         | "rate-limited"
                         | "request-timeout"
+                        | "session-unavailable"
                 ) || status.is_some_and(|status| !(400..=599).contains(&status))
                 {
                     return Err(unavailable());
@@ -2066,7 +2239,12 @@ pub(super) async fn verify_runtime() -> Result<(), AiNativeChatError> {
         for worker_name in ["probe-worker.mjs", "auth-status-worker.mjs"] {
             super::pi_runtime::operation_worker_at(operation_directory, worker_name)?;
         }
+        // The session worker hosts application-owned chat turns; check that it
+        // starts as well, without opening any session or reaching a model.
+        let session = super::pi_runtime::session_worker_at(operation_directory)?;
         let mut stream = TextStream::launch(&node, &script, TurnToolCapabilities::default()).await?;
+        stream.cancel().await;
+        let mut stream = TextStream::launch(&node, &session, TurnToolCapabilities::default()).await?;
         stream.cancel().await;
         Ok(())
     })
@@ -2089,6 +2267,7 @@ pub(super) async fn start_stream_with_route(
     model_request_options: AiModelRequestOptions,
     cancel: Option<&mut tokio::sync::watch::Receiver<bool>>,
 ) -> Result<TextStream, AiNativeChatError> {
+    let session_turn = model_request_options.session.is_some();
     let bytes = request_with_route(
         model,
         key,
@@ -2103,7 +2282,11 @@ pub(super) async fn start_stream_with_route(
         api_format,
         model_request_options,
     )?;
-    let (node, script) = super::pi_runtime::resolve().await?;
+    let (node, script) = if session_turn {
+        super::pi_runtime::resolve_session_worker().await?
+    } else {
+        super::pi_runtime::resolve().await?
+    };
     chat_diagnostics::record("turn-tool-capabilities", json!({ "tools": capabilities.names() }));
     let Some(cancel) = cancel else {
         return TextStream::spawn(&node, &script, &bytes, capabilities).await;

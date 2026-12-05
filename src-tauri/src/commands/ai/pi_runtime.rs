@@ -317,9 +317,28 @@ pub(super) fn operation_worker_at(
     if manifest.operation_protocol_version != Some(OPERATION_PROTOCOL_VERSION) {
         return Err(invalid());
     }
+    verified_worker_at(directory, filename, &manifest, 8 * 1024 * 1024)
+}
+
+// ZP-2026-0195.4: hosted chat turns run on the session worker, the only
+// bundle that carries Pi's session store. It shares the chat protocol version.
+pub(super) const SESSION_WORKER: &str = "session-worker.mjs";
+
+pub(super) fn session_worker_at(directory: &Path) -> Result<PathBuf, AiNativeChatError> {
+    let manifest = read_manifest(directory)?;
+    verified_worker_at(directory, SESSION_WORKER, &manifest, 16 * 1024 * 1024)
+}
+
+fn verified_worker_at(
+    directory: &Path,
+    filename: &str,
+    manifest: &Manifest,
+    max_bytes: u64,
+) -> Result<PathBuf, AiNativeChatError> {
+    let invalid = || error("pi-runtime-invalid");
     let file = manifest.files.get(filename).ok_or_else(invalid)?;
     let worker = directory.join(filename);
-    if file.bytes > 8 * 1024 * 1024
+    if file.bytes > max_bytes
         || std::fs::metadata(&worker).map_err(|_| invalid())?.len() != file.bytes
     {
         return Err(invalid());
@@ -422,6 +441,12 @@ pub(super) async fn resolve_operation_worker(
         filename,
     )?;
     Ok((node, operation))
+}
+
+pub(super) async fn resolve_session_worker() -> Result<(PathBuf, PathBuf), AiNativeChatError> {
+    let (node, worker) = resolve().await?;
+    let session = session_worker_at(worker.parent().ok_or_else(|| error("pi-runtime-invalid"))?)?;
+    Ok((node, session))
 }
 
 /// Read-only authoring readiness probe of the private Node runtime

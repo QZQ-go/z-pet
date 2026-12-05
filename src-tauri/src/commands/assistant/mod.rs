@@ -1325,7 +1325,7 @@ fn begin_task_at_with_scope(
     })
 }
 impl TaskGuard {
-    #[cfg(test)]
+    /// Where this task's file tools operate. The Pi session records it.
     pub(crate) fn workspace_path(&self) -> &Path {
         &self.workspace
     }

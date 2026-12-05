@@ -75,7 +75,7 @@ quick-submit → turn-started → model-started → text-delta → stream-paused
 | 工具成功且最终模型步骤尚在流式输出 | 1 → 1 → 1 | 模型、思考、system、user、assistant tool call、tool result。最终片段未进入 Pi | 轮次 `interrupted`，保留已批准、执行成功及已收到片段，旧审批失效 |
 | 待审批、工具尚未执行 | 0 → 0 → 0 | 模型、思考、system、user、assistant tool call | 轮次 `interrupted`，保留曾请求审批的事实，旧审批失效 |
 
-无界面探针在派发前写受理事件，并逐条 flush 宿主日志中的待审批、批准、工具成功和正文片段。恢复用已记录的身份和结果重建展示，两次读取均没有发起模型或工具。生产持久化还需覆盖副作用已生效但回执未落盘的间隙，记录结果未知并禁止自动执行。 [.4 持久化与恢复](../../tasks/deferred/ZP-2026-0195.4-session-persistence-and-recovery.md)
+无界面探针在派发前写受理事件，并逐条 flush 宿主日志中的待审批、批准、工具成功和正文片段。恢复用已记录的身份和结果重建展示，两次读取均没有发起模型或工具。生产持久化还需覆盖副作用已生效但回执未落盘的间隙，记录结果未知并禁止自动执行。 [.4 持久化与恢复](../../tasks/verifying/ZP-2026-0195.4-session-persistence-and-recovery.md)
 
 ## 启动耗时与内存
 
@@ -96,4 +96,4 @@ quick-submit → turn-started → model-started → text-delta → stream-paused
 ## 后续实现取舍
 
 - 由应用持有 worker，复用热进程并按空闲状态回收，确保每个 Pi 会话只有一个写入者。现有 Gemini 路线按轮次替换进程级 `globalThis.fetch`，早期接入可按 worker 隔离活动轮次并复用空闲的 worker。消除共享可变状态后，再验证多会话共用一个 worker。空闲时长和容量按集成实测确定。 [当前 provider 适配](../../architecture/ai/pi-execution-layer.done.md#请求与进程生命周期)
-- 采用同一 profile 内的 Pi JSONL 作为候选有效历史，产品存储按轮次记录受理、缓冲正文、Pi 提交位置和 broker 审计。重开先走只读，核对文件和宿主提交位置并补投影。最终可读后发布产品完成通知。中断时用宿主记录还原已存片段、撤销审批，并从有效历史边界开始新的显式尝试。 [.4 持久化与恢复](../../tasks/deferred/ZP-2026-0195.4-session-persistence-and-recovery.md)
+- 采用同一 profile 内的 Pi JSONL 作为候选有效历史，产品存储按轮次记录受理、缓冲正文、Pi 提交位置和 broker 审计。重开先走只读，核对文件和宿主提交位置并补投影。最终可读后发布产品完成通知。中断时用宿主记录还原已存片段、撤销审批，并从有效历史边界开始新的显式尝试。 [.4 持久化与恢复](../../tasks/verifying/ZP-2026-0195.4-session-persistence-and-recovery.md)

@@ -488,4 +488,63 @@ mod tests {
             "interrupted"
         );
     }
+
+    #[tokio::test]
+    async fn an_approval_left_by_an_exited_host_is_revoked_when_the_broker_reloads() {
+        let first = tempfile::tempdir().unwrap();
+        let root = first.path().join("profile");
+        let note = first.path().join("note.txt");
+        fs::write(&note, "approved read content").unwrap();
+        let (_stop, mut cancel) = watch::channel(false);
+        let mut guard = begin(&root, "conversation", "attempt", "task", cancel.clone());
+        let state = guard.state.clone();
+        let target = note.clone();
+        let waiting = tokio::spawn(async move {
+            guard.authorize("read", &json!({"path": target}), &mut cancel).await
+        });
+        let approval = pending(&state, "conversation", "attempt", "task").await;
+        // What a process leaves on disk when it exits at the approval gate.
+        state.lock().unwrap().persist().unwrap();
+        let stored = fs::read(state.lock().unwrap().directory.join("state.json")).unwrap();
+        let stored: serde_json::Value = serde_json::from_slice(&stored).unwrap();
+        assert_eq!(stored["tasks"][0]["status"], "waiting-approval");
+        let stored_approval = stored["tasks"][0]["approval"]["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        assert_eq!(stored_approval, approval);
+        waiting.abort();
+        let _ = waiting.await;
+
+        // A later process loads exactly that file under a new profile root.
+        let second = tempfile::tempdir().unwrap();
+        let home = second.path().join("profile");
+        fs::create_dir_all(&home).unwrap();
+        let home = home.canonicalize().unwrap();
+        let directory = super::super::layout::suite_directory(&home, "pet").unwrap();
+        fs::create_dir_all(&directory).unwrap();
+        fs::write(directory.join("state.json"), stored.to_string()).unwrap();
+        let state = super::super::suite(&home, "pet").unwrap();
+        {
+            let locked = state.lock().unwrap();
+            assert!(locked.active.is_empty());
+            assert_eq!(
+                task_status(&locked, "conversation", "attempt", "task").unwrap().status,
+                "interrupted"
+            );
+            assert!(locked.tasks[0].approval.is_none());
+        }
+        // The old approval resolves nothing: the read is not run by a later host.
+        assert!(resolve_approval_for_window(
+            &state,
+            "pet-chat",
+            "conversation",
+            "attempt",
+            "task",
+            &approval,
+            true
+        )
+        .is_err());
+        assert_eq!(fs::read_to_string(&note).unwrap(), "approved read content");
+    }
 }

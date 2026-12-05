@@ -136,6 +136,10 @@ async fn forward_items(
             return Err(StreamError::Cancelled);
         }
         let result = match result {
+            Some(pi_transport::StreamItem::SessionCommit(commit)) => {
+                channel.session_commit(&commit).map_err(|_| StreamError::Channel)?;
+                continue;
+            }
             Some(pi_transport::StreamItem::WorkToolCall {
                 id,
                 name,

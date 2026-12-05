@@ -8,7 +8,7 @@ use crate::{
 use tauri::{Manager, WebviewWindow};
 
 const CHAT_WINDOWS: &[&str] = &["pet-chat", "pet-quick-input"];
-const MAX_LIVE_REPLY_BYTES: usize = 1024 * 1024;
+pub(super) const MAX_LIVE_REPLY_BYTES: usize = 1024 * 1024;
 
 fn open_host(
     window: &WebviewWindow,
@@ -110,8 +110,10 @@ async fn run_turn(
     }
 }
 
+/// Runs one admitted attempt. The message is shown before anything is
+/// dispatched; Pi's history is checked before the attempt is reported complete.
 async fn execute(
-    host: &TurnHost,
+    host: &Arc<TurnHost>,
     app: &tauri::AppHandle,
     owner: &str,
     turn: &TurnSnapshot,
@@ -120,6 +122,11 @@ async fn execute(
     cancel: &mut watch::Receiver<bool>,
 ) -> Result<(), String> {
     let target = &turn.target;
+    if let Err(error) = host.project_opening(turn) {
+        host.mark_projection_pending(target)?;
+        record_projection_failure("admission", &error);
+        return Err("chat-projection-failed".into());
+    }
     let mut task = assistant::hosted::begin_task(
         app,
         &target.suite_id,
@@ -131,18 +138,36 @@ async fn execute(
         context.skills_snapshot_id.as_deref(),
         cancel.clone(),
     )?;
-    let binding = host.lock()?.store.set_task(target, task.hosted_id());
-    let observe = |delta: String| {
-        if let Ok(mut state) = host.lock() {
-            if let Some(live) = state.live.get_mut(target) {
-                if live.reply.len() + delta.len() <= MAX_LIVE_REPLY_BYTES && live.stop.is_none() {
-                    live.reply.push_str(&delta);
+    let bound = host.lock()?.store.set_task(target, task.hosted_id());
+    // Text is saved while it streams, so a later start can show what arrived.
+    let flusher = tokio::spawn({
+        let host = Arc::clone(host);
+        let target = target.clone();
+        async move {
+            loop {
+                tokio::time::sleep(REPLY_FLUSH_INTERVAL).await;
+                if !host.is_live(&target) {
+                    break;
                 }
+                let _ = host.flush(&target);
+            }
+        }
+    });
+    // A frame the cursor refuses ends the stream; its reason ends the attempt.
+    let refused = Arc::new(std::sync::Mutex::new(None));
+    let commit = {
+        let refused = Arc::clone(&refused);
+        move |commit: TurnCommit| match host.record_commit(target, &commit) {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                *refused.lock().unwrap() = Some(error.clone());
+                Err(error)
             }
         }
     };
-    let result = match binding {
-        Ok(()) => {
+    let observe = |delta: String| host.observe(target, delta);
+    let mut result = match bound.and_then(|()| host.session_binding(turn, task.workspace_path())) {
+        Ok(binding) => {
             ai::run_hosted_pi(
                 route,
                 turn,
@@ -151,11 +176,19 @@ async fn execute(
                 cancel,
                 Some(&mut task),
                 &observe,
+                Some(ai::HostedSession {
+                    binding,
+                    commit: &commit,
+                }),
             )
             .await
         }
         Err(error) => Err(error),
     };
+    flusher.abort();
+    if let Some(error) = refused.lock().unwrap().clone() {
+        result = Err(error);
+    }
     let outcome = match host.begin_finishing(target)? {
         Some(StopReason::Exit | StopReason::SuiteSwitch) => "interrupted",
         Some(_) => "cancelled",
@@ -164,10 +197,11 @@ async fn execute(
     };
     loop {
         if task.finish_hosted(outcome).await.is_ok() {
-            return result;
+            break;
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
+    host.finish(turn, result).await
 }
 
 #[derive(Serialize)]
@@ -186,6 +220,10 @@ pub(crate) fn chat_turn_list(
     conversation_id: String,
 ) -> Result<Vec<TurnView>, String> {
     let host = open_host(&window, CHAT_WINDOWS, "chat_turn_list")?;
+    // A conversation whose last write failed is brought level before it is shown.
+    if let Err(error) = host.repair(Some(&suite_id), Some(&conversation_id)) {
+        record_projection_failure("list", &error);
+    }
     let snapshots = {
         let state = host.lock()?;
         state
@@ -285,6 +323,28 @@ pub(crate) async fn chat_turn_delete(
         .any(|turn| turn.target.conversation_id == conversation_id)
     {
         return Err("turn-delete-confirmation-required".into());
+    }
+    // The model history goes first: a conversation that cannot lose its file
+    // is not deleted at all, and a retry finds the file already gone.
+    let session_file = state
+        .store
+        .conversation(&suite_id, &conversation_id)?
+        .first()
+        .map(|turn| (turn.pi_session_id.clone(), turn.pi_session_file.clone()));
+    if let Some((pi_session_id, bound)) = &session_file {
+        let directory = state.store.sessions_directory();
+        let file = bound.clone().or_else(|| {
+            pi_history::PiHistory::discover(directory, pi_session_id)
+                .ok()
+                .flatten()
+        });
+        if let Some(file) = file {
+            match std::fs::remove_file(directory.join(file)) {
+                Ok(()) => {}
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => return Err("pi-session-delete-failed".into()),
+            }
+        }
     }
     chat_database::delete_hosted_conversation(&conversation_id, &suite_id)?;
     state.store.delete(&suite_id, &conversation_id)?;

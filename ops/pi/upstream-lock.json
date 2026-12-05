@@ -46,6 +46,13 @@
           "version": "1.5.2"
         },
         {
+          "integrity": "sha512-mUWI04rqF1Vd/m1q+Ps1XeWsTXEVvRUnsmRa83I3Dzua0Tx5bYS93imeqtIfrXf7PkkaR6ERz+AuQhIJlom5yA==",
+          "license": "MIT",
+          "name": "@earendil-works/pi-coding-agent",
+          "resolved": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.5.2.tgz",
+          "version": "1.5.2"
+        },
+        {
           "integrity": "sha512-hJoyCXWUhsSrXY5wJo2Q4kHXUsR51pNhkJHAMkWRwVMLDRtMDPkKNaa+JlVRVqTw1hjdSxcVVaFLSDbKlaTXEQ==",
           "license": "MIT",
           "name": "@earendil-works/pi-schema",
@@ -100,6 +107,13 @@
           "name": "buffer-equal-constant-time",
           "resolved": "https://registry.npmjs.org/buffer-equal-constant-time/-/buffer-equal-constant-time-1.0.1.tgz",
           "version": "1.0.1"
+        },
+        {
+          "integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+          "license": "MIT",
+          "name": "cross-spawn",
+          "resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
+          "version": "7.0.6"
         },
         {
           "integrity": "sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==",
@@ -186,6 +200,13 @@
           "version": "7.0.6"
         },
         {
+          "integrity": "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==",
+          "license": "ISC",
+          "name": "isexe",
+          "resolved": "https://registry.npmjs.org/isexe/-/isexe-2.0.0.tgz",
+          "version": "2.0.0"
+        },
+        {
           "integrity": "sha512-SiPv/8VpZuWbvLSMtTDU8hEfrZWg/mH/nV/b4o0CYbSxu1UIQPLdwKOCIyLQX+VIPO5vrLX3i8qtqFyhdPSUSQ==",
           "license": "MIT",
           "name": "json-bigint",
@@ -249,6 +270,13 @@
           "version": "0.1.7"
         },
         {
+          "integrity": "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==",
+          "license": "MIT",
+          "name": "path-key",
+          "resolved": "https://registry.npmjs.org/path-key/-/path-key-3.1.1.tgz",
+          "version": "3.1.1"
+        },
+        {
           "integrity": "sha512-XQBQ3I8W1Cge0Seh+6gjj03LbmRFWuoszgK9ooCpwYIrhhoO80pfq4cUkU5DkknwfOfFteRwlZ56PYOGYyFWdg==",
           "license": "MIT",
           "name": "retry",
@@ -263,6 +291,20 @@
           "version": "5.2.1"
         },
         {
+          "integrity": "sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==",
+          "license": "MIT",
+          "name": "shebang-command",
+          "resolved": "https://registry.npmjs.org/shebang-command/-/shebang-command-2.0.0.tgz",
+          "version": "2.0.0"
+        },
+        {
+          "integrity": "sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==",
+          "license": "MIT",
+          "name": "shebang-regex",
+          "resolved": "https://registry.npmjs.org/shebang-regex/-/shebang-regex-3.0.0.tgz",
+          "version": "3.0.0"
+        },
+        {
           "integrity": "sha512-bCbX9ZEyFkWPsRz7Bl3NuQUJohmwGSev/yhr7vhaGPlc4AfIrspIRa6cPTBuI1ItmrTDJ4d/S2hCsfe4+vQGnQ==",
           "license": "MIT",
           "name": "standardwebhooks",
@@ -275,6 +317,13 @@
           "name": "web-streams-polyfill",
           "resolved": "https://registry.npmjs.org/web-streams-polyfill/-/web-streams-polyfill-3.3.3.tgz",
           "version": "3.3.3"
+        },
+        {
+          "integrity": "sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==",
+          "license": "ISC",
+          "name": "which",
+          "resolved": "https://registry.npmjs.org/which/-/which-2.0.2.tgz",
+          "version": "2.0.2"
         },
         {
           "integrity": "sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==",
@@ -353,6 +402,15 @@
         },
         {
           "attributionFiles": [],
+          "integrity": "sha512-mUWI04rqF1Vd/m1q+Ps1XeWsTXEVvRUnsmRa83I3Dzua0Tx5bYS93imeqtIfrXf7PkkaR6ERz+AuQhIJlom5yA==",
+          "license": "MIT",
+          "licenseOverride": "pi-1.5.2.LICENSE",
+          "licenseSource": "https://github.com/earendil-works/pi/blob/v1.5.2/LICENSE",
+          "name": "@earendil-works/pi-coding-agent",
+          "version": "1.5.2"
+        },
+        {
+          "attributionFiles": [],
           "integrity": "sha512-hJoyCXWUhsSrXY5wJo2Q4kHXUsR51pNhkJHAMkWRwVMLDRtMDPkKNaa+JlVRVqTw1hjdSxcVVaFLSDbKlaTXEQ==",
           "license": "MIT",
           "licenseOverride": "pi-1.5.2.LICENSE",
@@ -422,6 +480,15 @@
           "licenseSource": null,
           "name": "buffer-equal-constant-time",
           "version": "1.0.1"
+        },
+        {
+          "attributionFiles": [],
+          "integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+          "license": "MIT",
+          "licenseOverride": null,
+          "licenseSource": null,
+          "name": "cross-spawn",
+          "version": "7.0.6"
         },
         {
           "attributionFiles": [],
@@ -533,6 +600,15 @@
         },
         {
           "attributionFiles": [],
+          "integrity": "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==",
+          "license": "ISC",
+          "licenseOverride": null,
+          "licenseSource": null,
+          "name": "isexe",
+          "version": "2.0.0"
+        },
+        {
+          "attributionFiles": [],
           "integrity": "sha512-SiPv/8VpZuWbvLSMtTDU8hEfrZWg/mH/nV/b4o0CYbSxu1UIQPLdwKOCIyLQX+VIPO5vrLX3i8qtqFyhdPSUSQ==",
           "license": "MIT",
           "licenseOverride": null,
@@ -617,6 +693,15 @@
         },
         {
           "attributionFiles": [],
+          "integrity": "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==",
+          "license": "MIT",
+          "licenseOverride": null,
+          "licenseSource": null,
+          "name": "path-key",
+          "version": "3.1.1"
+        },
+        {
+          "attributionFiles": [],
           "integrity": "sha512-XQBQ3I8W1Cge0Seh+6gjj03LbmRFWuoszgK9ooCpwYIrhhoO80pfq4cUkU5DkknwfOfFteRwlZ56PYOGYyFWdg==",
           "license": "MIT",
           "licenseOverride": null,
@@ -635,6 +720,24 @@
         },
         {
           "attributionFiles": [],
+          "integrity": "sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==",
+          "license": "MIT",
+          "licenseOverride": null,
+          "licenseSource": null,
+          "name": "shebang-command",
+          "version": "2.0.0"
+        },
+        {
+          "attributionFiles": [],
+          "integrity": "sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==",
+          "license": "MIT",
+          "licenseOverride": null,
+          "licenseSource": null,
+          "name": "shebang-regex",
+          "version": "3.0.0"
+        },
+        {
+          "attributionFiles": [],
           "integrity": "sha512-bCbX9ZEyFkWPsRz7Bl3NuQUJohmwGSev/yhr7vhaGPlc4AfIrspIRa6cPTBuI1ItmrTDJ4d/S2hCsfe4+vQGnQ==",
           "license": "MIT",
           "licenseOverride": "standardwebhooks-1.1.1.LICENSE",
@@ -650,6 +753,15 @@
           "licenseSource": null,
           "name": "web-streams-polyfill",
           "version": "3.3.3"
+        },
+        {
+          "attributionFiles": [],
+          "integrity": "sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==",
+          "license": "ISC",
+          "licenseOverride": null,
+          "licenseSource": null,
+          "name": "which",
+          "version": "2.0.2"
         },
         {
           "attributionFiles": [],
@@ -702,6 +814,13 @@
           "license": "MIT",
           "name": "@earendil-works/pi-ai",
           "resolved": "https://registry.npmjs.org/@earendil-works/pi-ai/-/pi-ai-1.5.2.tgz",
+          "version": "1.5.2"
+        },
+        {
+          "integrity": "sha512-mUWI04rqF1Vd/m1q+Ps1XeWsTXEVvRUnsmRa83I3Dzua0Tx5bYS93imeqtIfrXf7PkkaR6ERz+AuQhIJlom5yA==",
+          "license": "MIT",
+          "name": "@earendil-works/pi-coding-agent",
+          "resolved": "https://registry.npmjs.org/@earendil-works/pi-coding-agent/-/pi-coding-agent-1.5.2.tgz",
           "version": "1.5.2"
         },
         {
@@ -759,6 +878,13 @@
           "name": "buffer-equal-constant-time",
           "resolved": "https://registry.npmjs.org/buffer-equal-constant-time/-/buffer-equal-constant-time-1.0.1.tgz",
           "version": "1.0.1"
+        },
+        {
+          "integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+          "license": "MIT",
+          "name": "cross-spawn",
+          "resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
+          "version": "7.0.6"
         },
         {
           "integrity": "sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==",
@@ -845,6 +971,13 @@
           "version": "7.0.6"
         },
         {
+          "integrity": "sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==",
+          "license": "ISC",
+          "name": "isexe",
+          "resolved": "https://registry.npmjs.org/isexe/-/isexe-2.0.0.tgz",
+          "version": "2.0.0"
+        },
+        {
           "integrity": "sha512-SiPv/8VpZuWbvLSMtTDU8hEfrZWg/mH/nV/b4o0CYbSxu1UIQPLdwKOCIyLQX+VIPO5vrLX3i8qtqFyhdPSUSQ==",
           "license": "MIT",
           "name": "json-bigint",
@@ -908,6 +1041,13 @@
           "version": "0.1.7"
         },
         {
+          "integrity": "sha512-ojmeN0qd+y0jszEtoY48r0Peq5dwMEkIlCOu6Q5f41lfkswXuKtYrhgoTpLnyIcHm24Uhqx+5Tqm2InSwLhE6Q==",
+          "license": "MIT",
+          "name": "path-key",
+          "resolved": "https://registry.npmjs.org/path-key/-/path-key-3.1.1.tgz",
+          "version": "3.1.1"
+        },
+        {
           "integrity": "sha512-XQBQ3I8W1Cge0Seh+6gjj03LbmRFWuoszgK9ooCpwYIrhhoO80pfq4cUkU5DkknwfOfFteRwlZ56PYOGYyFWdg==",
           "license": "MIT",
           "name": "retry",
@@ -922,6 +1062,20 @@
           "version": "5.2.1"
         },
         {
+          "integrity": "sha512-kHxr2zZpYtdmrN1qDjrrX/Z1rR1kG8Dx+gkpK1G4eXmvXswmcE1hTWBWYUzlraYw1/yZp6YuDY77YtvbN0dmDA==",
+          "license": "MIT",
+          "name": "shebang-command",
+          "resolved": "https://registry.npmjs.org/shebang-command/-/shebang-command-2.0.0.tgz",
+          "version": "2.0.0"
+        },
+        {
+          "integrity": "sha512-7++dFhtcx3353uBaq8DDR4NuxBetBzC7ZQOhmTQInHEd6bSrXdiEyzCvG07Z44UYdLShWUyXt5M/yhz8ekcb1A==",
+          "license": "MIT",
+          "name": "shebang-regex",
+          "resolved": "https://registry.npmjs.org/shebang-regex/-/shebang-regex-3.0.0.tgz",
+          "version": "3.0.0"
+        },
+        {
           "integrity": "sha512-bCbX9ZEyFkWPsRz7Bl3NuQUJohmwGSev/yhr7vhaGPlc4AfIrspIRa6cPTBuI1ItmrTDJ4d/S2hCsfe4+vQGnQ==",
           "license": "MIT",
           "name": "standardwebhooks",
@@ -934,6 +1088,13 @@
           "name": "web-streams-polyfill",
           "resolved": "https://registry.npmjs.org/web-streams-polyfill/-/web-streams-polyfill-3.3.3.tgz",
           "version": "3.3.3"
+        },
+        {
+          "integrity": "sha512-BLI3Tl1TW3Pvl70l3yq3Y64i+awpwXqsGBYWkkqMtnbXgrMD+yj7rhW0kuEDxzJaYXGjEW5ogapKNMEKNMjibA==",
+          "license": "ISC",
+          "name": "which",
+          "resolved": "https://registry.npmjs.org/which/-/which-2.0.2.tgz",
+          "version": "2.0.2"
         },
         {
           "integrity": "sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==",

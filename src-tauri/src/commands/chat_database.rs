@@ -12,6 +12,7 @@ mod action_events;
 mod attachments;
 mod connection;
 pub(crate) mod history_view;
+pub(crate) mod hosted;
 mod linear_history;
 mod messages;
 mod reset_history;
@@ -523,6 +524,15 @@ pub(crate) fn delete_hosted_conversation(conversation_id: &str, suite_id: &str) 
     }
 }
 
+/// A conversation bound to a Pi session has one message writer: the turn host.
+/// Window commands may still rename it or change its model selection.
+fn guard_window_write(connection: &rusqlite::Connection, conversation_id: &str) -> Result<(), String> {
+    match hosted_conversation_suite(connection, conversation_id)? {
+        Some(Some(suite_id)) => crate::commands::chat_turns::guard_window_write(&suite_id, conversation_id),
+        _ => Ok(()),
+    }
+}
+
 #[tauri::command]
 pub(crate) fn chat_delete_session(
     input: ChatDeleteSessionInput,
@@ -544,6 +554,7 @@ pub(crate) fn chat_replace_tail(
 ) -> Result<ChatSession, String> {
     run_chat_database_command("chat_replace_tail", None, || {
         let mut connection = open_chat_database_connection()?;
+        guard_window_write(&connection, &input.session_id)?;
         replace_chat_tail(&mut connection, &input)
     })
 }
@@ -555,6 +566,7 @@ pub(crate) fn chat_fork_session(
     run_chat_database_command("chat_fork_session", None, || {
         let root = chat_data_root()?;
         let mut connection = open_chat_database_connection()?;
+        guard_window_write(&connection, &input.session_id)?;
         fork_chat_session(&mut connection, &root, &input)
     })
 }
@@ -572,6 +584,7 @@ pub(crate) fn chat_append_message(
     });
     let message = run_chat_database_command("chat_append_message", Some(payload), || {
         let mut connection = open_chat_database_connection()?;
+        guard_window_write(&connection, &input.session_id)?;
         append_chat_message(&mut connection, &input)
     })?;
     notify_quick_input_history_changed(&window, &message);
@@ -589,6 +602,7 @@ pub(crate) fn chat_update_message_content(
     });
     let message = run_chat_database_command("chat_update_message_content", Some(payload), || {
         let mut connection = open_chat_database_connection()?;
+        guard_window_write(&connection, &input.session_id)?;
         update_chat_message_content(&mut connection, &input)
     })?;
     if let Some(message) = &message {

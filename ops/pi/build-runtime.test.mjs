@@ -195,6 +195,67 @@ function runCatalogWorker(directory, request, entrypoint = "model-catalog-worker
   });
 }
 
+const sessionFixture = `import fs from "node:fs";
+const seen = process.env.ZPET_SESSION_SEEN;
+const sse = (frames) => frames.map((frame) => "data: " + JSON.stringify(frame) + "\\n\\n").join("") + "data: [DONE]\\n\\n";
+const chunk = (delta, finish_reason = null) => ({ choices: [{ delta, finish_reason }] });
+globalThis.fetch = async (_url, init) => {
+  const request = JSON.parse(init.body);
+  const dialogue = request.messages.filter((message) => message.role !== "system");
+  fs.appendFileSync(seen, JSON.stringify({ model: request.model, dialogue }) + "\\n");
+  if (dialogue.at(-1).role === "tool") {
+    // The final reply never arrives; the host kills this worker first.
+    return new Promise(() => {});
+  }
+  if (request.model === "tool-model") {
+    return new Response(sse([
+      chunk({ tool_calls: [{ index: 0, id: "tool-call-1", type: "function", function: { name: "read", arguments: JSON.stringify({ path: "note.txt" }) } }] }),
+      chunk({}, "tool_calls"),
+    ]), { headers: { "content-type": "text/event-stream" } });
+  }
+  return new Response(sse([chunk({ content: request.model === "first-model" ? "first reply" : "retry reply" }), chunk({}, "stop")]),
+    { headers: { "content-type": "text/event-stream" } });
+};
+`;
+
+// One packaged session worker process. `killAfter` ends it with SIGKILL once a
+// frame arrives, which models a host that exits between two durable writes.
+function runSessionWorker(directory, request, killAfter = () => false) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ["--import", pathToFileURL(path.join(directory, "session-fixture.mjs")).href, path.join(directory, "pi", "session-worker.mjs")], {
+      cwd: directory, env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "",
+        ZPET_SESSION_SEEN: path.join(directory, "seen.jsonl"), ...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR } : {}) },
+      windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
+    });
+    const frames = [];
+    let stderr = "";
+    let buffer = "";
+    const timeout = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("Session worker timed out")); }, 15000);
+    child.on("error", (error) => { clearTimeout(timeout); reject(error); });
+    child.stdin.on("error", () => {});
+    child.stderr.on("data", (bytes) => { stderr += bytes; });
+    child.stdout.on("data", (bytes) => {
+      buffer += bytes;
+      for (;;) {
+        const newline = buffer.indexOf("\n");
+        if (newline < 0) break;
+        const frame = JSON.parse(buffer.slice(0, newline));
+        buffer = buffer.slice(newline + 1);
+        frames.push(frame.event);
+        if (frame.event.type === "tool-call") child.stdin.write(`${JSON.stringify({
+          version: PROTOCOL_VERSION, type: "tool-result", id: frame.event.id, result: { ok: true, code: "ok", content: "note body" },
+        })}\n`);
+        if (killAfter(frame.event)) child.kill("SIGKILL");
+      }
+    });
+    child.stdin.write(`${JSON.stringify(request)}\n`);
+    child.on("close", (code, signal) => {
+      clearTimeout(timeout);
+      resolve({ code, signal, frames, stderr });
+    });
+  });
+}
+
 describe("Pi resource distribution", () => {
   let directory;
   let built;
@@ -203,6 +264,7 @@ describe("Pi resource distribution", () => {
     built = await buildRuntime({ outputDirectory: path.join(directory, "pi") });
     await writeFile(path.join(directory, "fixture.mjs"), fixture);
     await writeFile(path.join(directory, "build-fixture.mjs"), buildFixture);
+    await writeFile(path.join(directory, "session-fixture.mjs"), sessionFixture);
     await writeFile(path.join(directory, "responses-fixture.mjs"), `
       import assert from "node:assert/strict";
       globalThis.fetch = async (url, init) => {
@@ -230,20 +292,32 @@ describe("Pi resource distribution", () => {
     expect(built.manifest.files["model-catalog-worker.mjs"]).toBeDefined();
     expect(built.manifest.files["auth-status-worker.mjs"]).toBeDefined();
     expect(built.manifest.files["probe-worker.mjs"]).toBeDefined();
+    expect(built.manifest.files["session-worker.mjs"]).toBeDefined();
     expect(built.manifest.packages.map(({ name, version }) => `${name}@${version}`)).toEqual([
       // The Anthropic / Gemini text slice adds the Pi public Messages and
       // GenerateContent adapters plus their transitive dependency trees.
       "@anthropic-ai/sdk@0.129.0", "@earendil-works/pi-agent-core@1.5.2", "@earendil-works/pi-ai@1.5.2",
+      // ZP-2026-0195.4: the session worker reaches only Pi's session store.
+      "@earendil-works/pi-coding-agent@1.5.2",
       "@earendil-works/pi-schema@1.5.2", "@earendil-works/pi-telemetry@1.5.2",
       "@google/genai@2.21.0", "@stablelib/base64@1.0.1", "agent-base@7.1.4", "base64-js@1.5.1",
-      "bignumber.js@9.3.1", "buffer-equal-constant-time@1.0.1", "data-uri-to-buffer@4.0.1",
+      "bignumber.js@9.3.1", "buffer-equal-constant-time@1.0.1", "cross-spawn@7.0.6", "data-uri-to-buffer@4.0.1",
       "debug@4.4.3", "ecdsa-sig-formatter@1.0.11", "extend@3.0.2", "fast-sha256@1.3.0",
       "fetch-blob@3.2.0", "formdata-polyfill@4.0.10", "gaxios@7.3.1", "gcp-metadata@8.1.2",
-      "google-auth-library@10.9.1", "google-logging-utils@1.1.3", "https-proxy-agent@7.0.6",
+      "google-auth-library@10.9.1", "google-logging-utils@1.1.3", "https-proxy-agent@7.0.6", "isexe@2.0.0",
       "json-bigint@1.0.0", "jwa@2.0.1", "jws@4.0.1", "ms@2.1.3", "node-domexception@1.0.0",
-      "node-fetch@3.3.2", "openai@7.19.0", "p-retry@4.6.2", "partial-json@0.1.7",
-      "retry@0.13.1", "safe-buffer@5.2.1", "standardwebhooks@1.1.1",
-      "web-streams-polyfill@3.3.3", "ws@8.21.0",
+      "node-fetch@3.3.2", "openai@7.19.0", "p-retry@4.6.2", "partial-json@0.1.7", "path-key@3.1.1",
+      "retry@0.13.1", "safe-buffer@5.2.1", "shebang-command@2.0.0", "shebang-regex@3.0.0",
+      "standardwebhooks@1.1.1", "web-streams-polyfill@3.3.3", "which@2.0.2", "ws@8.21.0",
+    ]);
+    await expectCompleteRuntime(built.directory, built.manifest);
+    // The narrow session surface must stay narrow: the package root would ship
+    // the coding agent's TUI, MCP and Codemode as well.
+    const codingAgent = Object.keys(built.bundles.sourceHashes)
+      .filter((filename) => filename.includes("node_modules/@earendil-works/pi-coding-agent/")).sort();
+    expect(codingAgent.map((filename) => filename.slice(filename.indexOf("dist/")))).toEqual([
+      "dist/config.js", "dist/core/messages.js", "dist/core/session-manager.js",
+      "dist/utils/child-process.js", "dist/utils/paths.js", "dist/utils/text.js",
     ]);
     await expectCompleteRuntime(built.directory, built.manifest);
     for (const pkg of built.manifest.packages) {
@@ -317,6 +391,97 @@ describe("Pi resource distribution", () => {
     expect(diagnostic.at(-1).stage).toBe("operation.completed");
     expect(probe.stdout + probe.stderr).not.toContain("never-send-key");
   });
+
+  it("keeps the effective history in the Pi session and branches past an interrupted attempt", async () => {
+    const sessions = path.join(directory, "sessions");
+    await mkdir(sessions);
+    const seenPath = path.join(directory, "seen.jsonl");
+    const id = "session-0123456789abcdef0123456789abcdef";
+    const request = (model, session) => ({
+      version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions", model, apiKey: "",
+      baseUrl: "https://session.invalid/v1", assistantContext: "Full pet-chat; suite fixture.", fileTools: true, webSearch: false,
+      petFeedback: false, appTools: false, piSessionId: id, session,
+      messages: [{ role: "system", content: "SESSION_SYSTEM_CANARY" }, { role: "user", content: session.attempt.messageId === "user-1" ? "first question" : "second question" }],
+    });
+    const attempt = (attemptId, messageId, retryOf = null) => ({ attemptId, submissionId: `send-${attemptId}`, messageId, retryOf });
+    const commits = (result) => result.frames.filter((frame) => frame.type === "session-commit").map((frame) => frame.entry);
+    const seen = async () => (await readFile(seenPath, "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+    let file;
+    const entries = async () => (await readFile(path.join(sessions, file), "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+
+    // A brand-new session: the file appears with the first user message.
+    const first = await runSessionWorker(directory, request("first-model", { dir: sessions, id, cwd: directory, branchFrom: null, attempt: attempt("turn-1", "user-1") }));
+    expect(first.code, JSON.stringify(first.frames)).toBe(0);
+    expect(first.frames.map((frame) => frame.type)).toEqual(["ready", "session-commit", "session-commit", "text-delta", "session-commit", "completed"]);
+    expect((await readdir(sessions)).filter((name) => name.endsWith(`_${id}.jsonl`))).toHaveLength(1);
+    [file] = await readdir(sessions);
+    let lines = await entries();
+    expect(lines[0]).toMatchObject({ type: "session", version: 3, id, cwd: directory });
+    expect(lines.map((line) => [line.type, line.message?.role, line.parentId])).toEqual([
+      ["session", undefined, undefined], ["custom", undefined, null], ["message", "user", lines[1].id], ["message", "assistant", lines[2].id],
+    ]);
+    expect(lines[1]).toMatchObject({ customType: "zpet-attempt", data: attempt("turn-1", "user-1") });
+    expect(commits(first)).toEqual([
+      { id: lines[1].id, parentId: null, type: "custom", customType: "zpet-attempt" },
+      { id: lines[2].id, parentId: lines[1].id, type: "message", role: "user" },
+      { id: lines[3].id, parentId: lines[2].id, type: "message", role: "assistant", stopReason: "stop", toolCallIds: [] },
+    ]);
+    expect(first.frames.find((frame) => frame.type === "session-commit").file).toBe(file);
+    expect((await seen())[0].dialogue.map((message) => message.role)).toEqual(["user"]);
+    const firstLeaf = lines[3].id;
+
+    // The second turn reads the first turn from disk, runs one tool and is
+    // killed after the tool result is durable but before the final reply.
+    const interrupted = await runSessionWorker(directory, request("tool-model", { dir: sessions, id, cwd: directory, file, branchFrom: firstLeaf, attempt: attempt("turn-2", "user-2") }),
+      (frame) => frame.type === "session-commit" && frame.entry.role === "toolResult");
+    expect(interrupted.signal).toBe("SIGKILL");
+    expect(interrupted.frames.map((frame) => frame.type + (frame.entry ? `:${frame.entry.role ?? frame.entry.type}` : frame.name ? `:${frame.name}` : ""))).toEqual([
+      "ready", "session-commit:custom", "session-commit:user", "session-commit:assistant", "tool-call:read", "session-commit:toolResult",
+    ]);
+    lines = await entries();
+    expect(lines.slice(4).map((line) => [line.type, line.message?.role, line.message?.stopReason])).toEqual([
+      ["custom", undefined, undefined], ["message", "user", undefined], ["message", "assistant", "toolUse"], ["message", "toolResult", undefined],
+    ]);
+    expect(lines[4].parentId).toBe(firstLeaf);
+    expect(lines[7].message).toMatchObject({ toolCallId: "tool-call-1", toolName: "read", isError: false });
+    expect(commits(interrupted).at(-1)).toMatchObject({ id: lines[7].id, parentId: lines[6].id, role: "toolResult", toolCallId: "tool-call-1", isError: false });
+    const secondInput = (await seen())[1].dialogue;
+    expect(secondInput.map((message) => message.role)).toEqual(["user", "assistant", "user"]);
+    expect(JSON.stringify(secondInput)).toContain("first reply");
+    expect(await readFile(path.join(sessions, file), "utf8")).not.toContain("SESSION_SYSTEM_CANARY");
+
+    // An explicit retry starts a new branch at the interrupted attempt's own
+    // boundary. The interrupted segment stays in the file for display only.
+    const retry = await runSessionWorker(directory, request("retry-model", { dir: sessions, id, cwd: directory, file, branchFrom: firstLeaf, attempt: attempt("turn-3", "user-2", "turn-2") }));
+    expect(retry.code, JSON.stringify(retry.frames)).toBe(0);
+    const retryInput = (await seen()).at(-1).dialogue;
+    expect(retryInput.map((message) => message.role)).toEqual(["user", "assistant", "user"]);
+    expect(retryInput.filter((message) => message.role === "user").map((message) => message.content)).toEqual(["first question", "second question"]);
+    for (const leftover of ["tool-call-1", "note body", "tool_calls"]) expect(JSON.stringify(retryInput)).not.toContain(leftover);
+    lines = await entries();
+    expect(lines).toHaveLength(11);
+    expect(lines.slice(8).map((line) => [line.type, line.message?.role, line.parentId])).toEqual([
+      ["custom", undefined, firstLeaf], ["message", "user", lines[8].id], ["message", "assistant", lines[9].id],
+    ]);
+    expect(lines[8].data).toEqual(attempt("turn-3", "user-2", "turn-2"));
+
+    // A boundary the file does not hold, or a bound file that is gone, never
+    // dispatches the model and never rewrites the store.
+    const before = await readFile(path.join(sessions, file), "utf8");
+    const calls = (await seen()).length;
+    for (const session of [
+      { dir: sessions, id, cwd: directory, file, branchFrom: "00000000", attempt: attempt("turn-4", "user-4") },
+      { dir: sessions, id, cwd: directory, file: `2000-01-01T00-00-00-000Z_${id}.jsonl`, branchFrom: null, attempt: attempt("turn-5", "user-5") },
+    ]) {
+      const refused = await runSessionWorker(directory, request("retry-model", session));
+      // A chat worker reports failure as its final frame and still exits cleanly.
+      expect(refused.frames.at(-1)).toEqual({ type: "error", kind: "session-unavailable" });
+      expect(refused.frames.some((frame) => frame.type === "completed" || frame.type === "session-commit")).toBe(false);
+    }
+    expect(await seen()).toHaveLength(calls);
+    expect(await readFile(path.join(sessions, file), "utf8")).toBe(before);
+    expect(await readdir(sessions)).toHaveLength(1);
+  }, 60000);
 
   it.each([
     ["aarch64-apple-darwin", "zpet-node", "darwin"],

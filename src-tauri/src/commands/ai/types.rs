@@ -59,6 +59,9 @@ pub(super) struct AiModelRequestOptions {
     pub(super) reasoning_toggle: Option<bool>,
     pub(super) reasoning_catalog_selection: bool,
     pub(super) reasoning_profile: Option<Value>,
+    // Host-assigned only (ZP-2026-0195.4); never accepted from a WebView.
+    #[serde(skip)]
+    pub(super) session: Option<super::pi_transport::PiSessionBinding>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]

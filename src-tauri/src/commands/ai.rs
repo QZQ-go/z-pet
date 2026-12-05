@@ -19,14 +19,14 @@ mod types;
 
 pub(crate) use pi_runtime::check_installed_runtime as check_pi_runtime;
 pub(crate) use pi_runtime::initialize as initialize_pi_runtime;
-pub(crate) use pi_transport::{FrozenImageAnalysisRoute, ImageAnalysisRoute};
+pub(crate) use pi_transport::{FrozenImageAnalysisRoute, ImageAnalysisRoute, PiSessionBinding};
 pub(crate) use streaming::{
     active_stream_requests_for_suite, cancel_stream_for_request, cancel_stream_for_suite_request,
     cancel_streams_for_window, has_active_streams, is_shutting_down,
     is_suite_stream_request_active, shutdown_streams, wait_for_stream_shutdown,
     wait_for_suite_stream_request_drain,
 };
-pub(crate) use streaming::{run_hosted_pi, HostedPiRoute, HostedPiTurnContext};
+pub(crate) use streaming::{run_hosted_pi, HostedPiRoute, HostedPiTurnContext, HostedSession};
 #[cfg(test)]
 pub(crate) use streaming::{cancellation_reason, register_test_stream_for_suite};
 
@@ -211,6 +211,7 @@ pub(crate) async fn ai_stream_text_chat(
             reasoning_toggle,
             reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
             reasoning_profile,
+            session: None,
         },
     ));
     let mut result = trace.scope(stream).await;
@@ -285,6 +286,7 @@ pub(crate) async fn ai_complete_text_chat(
             reasoning_toggle,
             reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
             reasoning_profile,
+            session: None,
         },
     )
     .await;

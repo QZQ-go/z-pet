@@ -1,0 +1,280 @@
+//! Display index of application-hosted turns (ZP-2026-0195.4).
+//!
+//! The Pi session file owns the effective history and the turn store owns
+//! admission. `chat.sqlite` keeps what the product shows and searches: the user
+//! message, the streaming or finished reply, and attachment rows. This is the
+//! only writer of those rows, so it can also rebuild them.
+
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
+
+use rusqlite::Connection;
+
+use crate::commands::chat_database::{
+    hosted::{
+        hosted_conversation_rows, hosted_projection_differences, hosted_reply_metadata,
+        open_hosted_index, project_hosted_message, rebuild_hosted_conversation,
+        update_hosted_message, HostedMessageProjection,
+    },
+    ChatMessageMetadata,
+};
+
+use super::{
+    pi_history::{classify_segment, EntryKind, PiHistory, Role},
+    TurnSnapshot, TurnState,
+};
+
+/// The two rows one attempt owns: the user message it answers and its reply.
+pub(super) struct Projection {
+    user: HostedMessageProjection,
+    reply: HostedMessageProjection,
+}
+
+impl Projection {
+    /// An admitted attempt: its message and a streaming reply.
+    pub(super) fn opening(turn: &TurnSnapshot) -> Self {
+        Self {
+            user: user_row(turn),
+            reply: reply_row(turn, turn.state, turn.detail.as_deref(), ""),
+        }
+    }
+
+    /// A settled attempt, or one still running, with the reply text to show.
+    pub(super) fn settled(
+        turn: &TurnSnapshot,
+        state: TurnState,
+        detail: Option<&str>,
+        text: &str,
+    ) -> Self {
+        Self {
+            user: user_row(turn),
+            reply: reply_row(turn, state, detail, text),
+        }
+    }
+}
+
+/// Status the reply row carries for an attempt in this state.
+pub(super) fn reply_metadata(state: TurnState, detail: Option<&str>) -> ChatMessageMetadata {
+    let interruption_reason = match (state, detail) {
+        (TurnState::Cancelled, Some("user-stop")) => Some("user-stop"),
+        (TurnState::Interrupted, Some("suite-switch")) => Some("suite-switch"),
+        (TurnState::Cancelled | TurnState::Interrupted, _) => Some("unknown"),
+        _ => None,
+    };
+    let status = match state {
+        TurnState::Succeeded => "completed",
+        TurnState::Failed => "failed",
+        TurnState::Cancelled => "cancelled",
+        TurnState::Interrupted => "interrupted",
+        _ => "streaming",
+    };
+    // A tool call without a committed result is the one outcome the product
+    // cannot settle, so the row says so.
+    hosted_reply_metadata(
+        status,
+        interruption_reason,
+        (detail == Some(super::RESULT_UNCONFIRMED)).then_some(super::RESULT_UNCONFIRMED),
+    )
+}
+
+/// The reply Pi committed for a finished attempt, with its entry id. The
+/// attempt's marker must name its submission and message, so a segment that
+/// belongs to another attempt is never taken for this one.
+pub(super) fn committed_reply(
+    history: Option<&PiHistory>,
+    turn: &TurnSnapshot,
+) -> Option<(String, String)> {
+    classify_segment(history?.segment(
+        &turn.target.attempt_id,
+        &turn.submission_id,
+        &turn.message_id,
+    )?)
+    .final_reply
+}
+
+/// Text the reply row shows. A finished attempt shows what Pi committed. Any
+/// other attempt keeps the body that was already saved, or what Pi holds of it
+/// when the index lost the row.
+pub(super) fn reply_text(
+    turn: &TurnSnapshot,
+    saved: Option<&str>,
+    history: Option<&PiHistory>,
+) -> String {
+    if turn.state == TurnState::Succeeded {
+        return committed_reply(history, turn)
+            .map(|(_, text)| text)
+            .or_else(|| saved.filter(|text| !text.is_empty()).map(str::to_owned))
+            .unwrap_or_default();
+    }
+    if let Some(text) = saved.filter(|text| !text.is_empty()) {
+        return text.to_owned();
+    }
+    history
+        .and_then(|history| {
+            history.segment(&turn.target.attempt_id, &turn.submission_id, &turn.message_id)
+        })
+        .map(|segment| {
+            segment
+                .iter()
+                .filter_map(|entry| match &entry.kind {
+                    EntryKind::Message(message) if message.role == Role::Assistant => {
+                        (!message.text.is_empty()).then(|| message.text.as_str())
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n\n")
+        })
+        .unwrap_or_default()
+}
+
+fn user_row(turn: &TurnSnapshot) -> HostedMessageProjection {
+    // A message sent with only attachments is shown by their names.
+    let content = if turn.message.trim().is_empty() && !turn.attachments.is_empty() {
+        turn.attachments
+            .iter()
+            .map(|attachment| attachment.display_name.as_str())
+            .collect::<Vec<_>>()
+            .join(", ")
+    } else {
+        turn.message.clone()
+    };
+    HostedMessageProjection {
+        id: turn.message_id.clone(),
+        conversation_id: turn.target.conversation_id.clone(),
+        role: "user".into(),
+        content,
+        include_in_ai_history: true,
+        created_at: turn.user_created_at.clone(),
+        metadata: ChatMessageMetadata::default(),
+        attachments: turn.attachments.clone(),
+    }
+}
+
+fn reply_row(
+    turn: &TurnSnapshot,
+    state: TurnState,
+    detail: Option<&str>,
+    text: &str,
+) -> HostedMessageProjection {
+    HostedMessageProjection {
+        id: turn.target.attempt_id.clone(),
+        conversation_id: turn.target.conversation_id.clone(),
+        role: "assistant".into(),
+        content: text.into(),
+        // Only a finished reply belongs to the history the read-only tools see.
+        include_in_ai_history: state == TurnState::Succeeded,
+        created_at: turn.created_at.clone(),
+        metadata: reply_metadata(state, detail),
+        attachments: Vec::new(),
+    }
+}
+
+fn expected_rows(
+    turns: &[TurnSnapshot],
+    saved: &HashMap<String, String>,
+    sessions: &Path,
+) -> Result<Vec<HostedMessageProjection>, String> {
+    let mut histories: HashMap<String, Option<PiHistory>> = HashMap::new();
+    let mut messages = HashSet::new();
+    let mut rows = Vec::with_capacity(turns.len() * 2);
+    for turn in turns {
+        if messages.insert(turn.message_id.as_str()) {
+            rows.push(user_row(turn));
+        }
+        let history = match turn.pi_session_file.as_deref() {
+            Some(file) => match histories.get(file) {
+                Some(history) => history.as_ref(),
+                None => {
+                    let history = PiHistory::read(sessions, file)?;
+                    histories.insert(file.to_owned(), history);
+                    histories.get(file).and_then(Option::as_ref)
+                }
+            },
+            None => None,
+        };
+        let text = reply_text(turn, saved.get(&turn.target.attempt_id).map(String::as_str), history);
+        rows.push(reply_row(turn, turn.state, turn.detail.as_deref(), &text));
+    }
+    Ok(rows)
+}
+
+pub(super) struct Index {
+    connection: Connection,
+}
+
+impl Index {
+    pub(super) fn open(path: &Path) -> Result<Self, String> {
+        Ok(Self {
+            connection: open_hosted_index(path)?,
+        })
+    }
+
+    /// Write one attempt's rows. The user message is written once; the reply
+    /// row is created when it is missing and updated afterwards.
+    pub(super) fn project(&mut self, projection: &Projection) -> Result<(), String> {
+        project_hosted_message(&mut self.connection, &projection.user)?;
+        let reply = &projection.reply;
+        if update_hosted_message(
+            &mut self.connection,
+            &reply.id,
+            &reply.conversation_id,
+            &reply.content,
+            reply.metadata.clone(),
+            reply.include_in_ai_history,
+        )?
+        .is_none()
+        {
+            project_hosted_message(&mut self.connection, reply)?;
+        }
+        Ok(())
+    }
+
+    /// Save the streaming body as it is now.
+    pub(super) fn flush(
+        &mut self,
+        conversation_id: &str,
+        attempt_id: &str,
+        reply: &str,
+    ) -> Result<(), String> {
+        update_hosted_message(
+            &mut self.connection,
+            attempt_id,
+            conversation_id,
+            reply,
+            reply_metadata(TurnState::Running, None),
+            false,
+        )?
+        .map(|_| ())
+        .ok_or_else(|| "hosted-reply-row-missing".to_owned())
+    }
+
+    /// Bring a conversation's rows level with its attempts, then read them
+    /// back. Bodies already on disk are kept; only a finished reply is taken
+    /// from Pi, so live and rebuilt indexes show the same text.
+    pub(super) fn repair(&mut self, turns: &[TurnSnapshot], sessions: &Path) -> Result<(), String> {
+        let Some(first) = turns.first() else {
+            return Ok(());
+        };
+        let conversation_id = &first.target.conversation_id;
+        let saved = hosted_conversation_rows(&self.connection, conversation_id)?
+            .into_iter()
+            .map(|row| (row.id, row.content))
+            .collect::<HashMap<_, _>>();
+        let expected = expected_rows(turns, &saved, sessions)?;
+        if hosted_projection_differences(&self.connection, conversation_id, &expected)?.is_empty() {
+            return Ok(());
+        }
+        rebuild_hosted_conversation(&mut self.connection, conversation_id, &expected)?;
+        let left = hosted_projection_differences(&self.connection, conversation_id, &expected)?;
+        if !left.is_empty() {
+            return Err(format!(
+                "hosted-projection-mismatch: {} row(s) differ",
+                left.len()
+            ));
+        }
+        Ok(())
+    }
+}

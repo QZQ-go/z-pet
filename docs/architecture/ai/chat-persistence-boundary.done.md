@@ -1,7 +1,7 @@
 # Chat Persistence Boundary
 
 > 状态：done
-> Verified: 2026-11-03
+> Verified: 2026-12-05
 > Code-Anchor: src/chat/conversation-persistence-bootstrap.ts#resolveConversationPersistence
 > Code-Anchor: src/chat/pet-chat-bootstrap.ts#mountDefaultPetChatApp
 > Code-Anchor: src/chat/pet-chat-persistence-controller.ts#createPetChatPersistenceController
@@ -10,6 +10,7 @@
 > Code-Anchor: src-tauri/src/commands/chat_database/connection.rs#initialize_chat_database_at_path
 > Code-Anchor: src-tauri/src/commands/chat_database/messages.rs#append_chat_message
 > Code-Anchor: src-tauri/src/commands/chat_database/history_view.rs#execute
+> Code-Anchor: src-tauri/src/commands/chat_turns/projection.rs#repair
 
 ## 存储所有权
 
@@ -45,6 +46,16 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 用户主动停止为 `cancelled / user-stop`；已知 provider、网络和空结果失败为 `failed`；controller 销毁、切换取消及未知终态为 `interrupted`。重开时遗留 `streaming` 只在可见投影中归一为 `interrupted / unknown`，保留已保存正文，不推断成功或重新发起请求。退出后的最后一次写入仍为尽力提交；强杀只恢复成功落盘部分。
 
 重试引用原 user ID、附件和截至该用户消息的上下文，创建新的 turn 和 assistant ID，在同一用户回合追加尝试，保留旧失败 / 停止 / 中断记录。已有后续用户消息时须确认移除后续路线；已有成功回复时旧失败入口禁用。未完成回复不进入初始 AI 投影或原生只读历史工具，即便旧数据的 `includeInAiHistory` 为 true；停止 / 失败 / 中断只清理 thinking，不触发完成动作。
+
+## 宿主轮次的 Pi 历史与展示索引
+
+[ZP-2026-0195.4](../../tasks/verifying/ZP-2026-0195.4-session-persistence-and-recovery.md) 起，隔离开发实例的宿主轮次把跨轮有效历史交给 Pi 会话文件。`data/conversations/pi-sessions/<时间>_<piSessionId>.jsonl` 只由宿主派发的尝试经随包 `session-worker.mjs` 写入，是 append-only 树，不原地改写。`hosted-turns.sqlite` 保存受理、原用户消息、尝试、重试与编辑引用，以及指回文件内条目的恢复游标（会话文件、分支起点、标记与叶子）。`chat.sqlite` 在这条路径上是展示与检索索引，由宿主投影器写入：每条消息一行用户行，身份是受理时生成的消息 ID；每次尝试一行助手行，身份是尝试 ID。
+
+派发前先投影用户消息与空 `streaming` 占位，投影被拒绝时不调用模型。worker 从宿主指定的边界条目分支，先写一条不进模型上下文的尝试标记，再逐条提交消息；每个提交帧推进游标，不衔接该尝试链的帧立即终止流。正文沿用 300 毫秒合并写入。收到最终事件后宿主只读核对 Pi 段末是完整助手消息，核对不通过记 `failed / session-unverified`。投影终态先于尝试终态写入：投影失败留下待补标记，在下次启动或读取该会话时补齐，不会留下已成功却仍显示流式的记录。
+
+冷启动只按 Pi 文件实际留下的内容结算，不重新派发。段末是完整助手消息的尝试补投影为 `succeeded`；助手工具调用没有已提交结果的尝试记 `interrupted`，并在行上写 `errorCode: result-unconfirmed`；其余记 `interrupted`。标记必须指名该尝试自己的提交与消息，别的尝试的回复不算数。已保存的半稿保留在助手行，从不进入下一轮模型历史。重试只接受会话的最新尝试，复用原用户消息并从原尝试的边界新建分支；`editsMessageId` 让新消息从被编辑消息首次尝试的边界分支。两者都保留旧记录。会话文件不再含边界条目时，后续派发以 `session-boundary-missing` 失败关闭。
+
+索引可重建：已完成回复的正文取自 Pi，未完成正文只存在于 `chat.sqlite`，附件行与时间取自轮次存储；重建在单个事务内替换整会话并逐行读回核对。有受理记录的会话由宿主独占消息写入，窗口的 append、replace-tail、fork 与 update 命令对它返回 `hosted-conversation-write-required`，重命名与模型选择不受影响。删除会话先移除 Pi 文件，移除失败则整个删除不发生。崩溃点对照表、冷启动后的模型输入与重建清单见[验收回执](../../material/reports/pi-session-recovery-acceptance-2026-12-05.md)。
 
 ## 并发与套组
 
@@ -86,6 +97,8 @@ browser-only store 仅接受 schema 2，构造时按既有开发期规则清除�
 - `src-tauri/src/commands/chat_database/linear_history/tests.rs`：双连接同时竞争写与重新打开保留赢家。
 - `src-tauri/src/commands/chat_database/reset_history/tests.rs`：v8 一次性重置、清理重试、新会话重启保留。
 - `src-tauri/src/commands/chat_database/history_view/tests.rs` 与 `src-tauri/src/commands/assistant/history.rs` 的测试：合成会话只读查询、有效历史 / suite 隔离、日期与稳定排序、分页 / 超长消息、过期定位、取消和累计预算。
+- `src-tauri/src/commands/chat_turns/store.rs`、`tests.rs` 与 `chat_database/hosted.rs`：列迁移、提交链、重试与编辑边界、冷启动分类、投影重建、套组过滤，以及随包 `session-worker` 的丢失宿主集成。
+- `src-tauri/src/commands/assistant/hosted.rs`：broker 重载后留在磁盘上的待决审批被撤销。
 - `node ops/run-chat-recovery-e2e.mjs`：macOS 隔离 debug WebView，合成回复配合真实 SQLite 分两次进程启动验证恢复与重试；独立 profile 验收后清理，低敏回执写入忽略的 `local/e2e/chat-recovery/`。
 
 ## 私人记忆与聊天历史分离（ZP-2026-0130）

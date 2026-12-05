@@ -14,6 +14,7 @@ application executable. Preserve the directory as a unit:
 ```text
 pi/
   worker.mjs
+  session-worker.mjs
   runtime-manifest.json
   THIRD-PARTY-NOTICES.txt
   licenses/
@@ -88,6 +89,23 @@ same target, lockfile and input bytes produce identical output.
 `worker.mjs` communicates with its host using bounded JSONL over stdin/stdout.
 The protocol declares `fileTools`, `webSearch`, `assistantContext`, `petFeedback`, and `appTools` independently.
 For host-owned turns, v12 carries an optional `piSessionId` assigned by the host and passed to the Pi Agent.
+A request with a `session` object is served by `session-worker.mjs` instead of
+`worker.mjs` (ZP-2026-0195.4): it names the Pi session directory, the bound file
+once it exists, the entry the attempt branches from and the attempt identity. The
+worker opens that session with Pi's `SessionManager`, writes one attempt marker
+that never enters the model context, and reports every durable entry as a
+`session-commit` frame before the turn's final frame. An unusable store answers
+`session-unavailable` without calling the model. The general worker does not
+carry the session store, so its package set and start time stay as they were.
+
+The session worker reaches `@earendil-works/pi-coding-agent` 1.5.2 through the
+narrow `pi-session-surface.mjs` re-export of two internal modules, not the
+package root, which would ship the coding agent's TUI, MCP and Codemode as well.
+Those internal paths are pinned by the exact SDK version and hashed in the
+manifest; an SDK upgrade that moves them fails the build and the distribution
+test. See [third-party/README.md](./third-party/README.md) for the delivered set
+and its known advisories.
+
 The host supplies the current suite workspace and permission context; this never
 comes from imported persona or file contents. The primary operations match Pi's
 `read`, `write`, `edit`, `bash`, `grep`, `find`, and `ls` surface. Native owns

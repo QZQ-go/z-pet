@@ -1,24 +1,42 @@
 mod ipc;
+mod pi_history;
+mod projection;
 mod store;
 #[cfg(test)]
 mod tests;
 
 pub(crate) use ipc::*;
 
+use projection::Projection;
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
-    path::Path,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex, MutexGuard, OnceLock},
     time::Duration,
 };
 use store::TurnStore;
 use tokio::sync::watch;
 
+use crate::commands::{
+    ai::PiSessionBinding,
+    chat_database::hosted::HostedAttachmentRecord,
+    diagnostics::append_native_diagnostic_event_with_payload,
+};
+
 pub(crate) const DATABASE_FILE: &str = "hosted-turns.sqlite";
 
 const STOP_TIMEOUT: Duration = Duration::from_secs(5);
 const POLL_INTERVAL: Duration = Duration::from_millis(20);
+/// Streaming text reaches the display index at most this often.
+const REPLY_FLUSH_INTERVAL: Duration = Duration::from_millis(300);
+
+/// Recovery detail: Pi holds the finished reply.
+const RECOVERED_COMMITTED: &str = "recovered-committed";
+/// Recovery detail: a tool call has no committed result, so its effect is unknown.
+const RESULT_UNCONFIRMED: &str = "result-unconfirmed";
+/// Recovery detail: the previous host exited before this attempt finished.
+const HOST_EXITED: &str = "host-exited";
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -28,8 +46,14 @@ pub(crate) struct TurnSubmission {
     submission_id: String,
     message: Option<String>,
     retry_attempt_id: Option<String>,
+    /// The new message replaces this user message and what follows it on the
+    /// effective path. The replaced attempts stay on record.
+    #[serde(default)]
+    edits_message_id: Option<String>,
     #[serde(skip)]
     has_attachments: bool,
+    #[serde(default)]
+    attachment_records: Vec<HostedAttachmentRecord>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -54,6 +78,19 @@ enum TurnState {
     Interrupted,
 }
 
+impl TurnState {
+    fn is_active(self) -> bool {
+        matches!(
+            self,
+            Self::Accepted
+                | Self::Running
+                | Self::AwaitingApproval
+                | Self::Stopping
+                | Self::StopFailed
+        )
+    }
+}
+
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TurnSnapshot {
@@ -65,6 +102,27 @@ pub(crate) struct TurnSnapshot {
     state: TurnState,
     detail: Option<String>,
     task_id: Option<String>,
+    /// The attempt this one retries, when it is a retry.
+    pub(crate) retry_of: Option<String>,
+    /// The user message this attempt's message replaced, when it is an edit.
+    pub(crate) edits_message_id: Option<String>,
+    /// When the attempt was admitted; the reply row keeps this time.
+    pub(crate) created_at: String,
+    /// When the user message was first admitted.
+    #[serde(skip_serializing)]
+    pub(crate) user_created_at: String,
+    #[serde(skip_serializing)]
+    pub(crate) attachments: Vec<HostedAttachmentRecord>,
+    #[serde(skip_serializing)]
+    pub(crate) pi_session_file: Option<String>,
+    /// Pi entry the attempt's segment starts from; `None` is the session root.
+    #[serde(skip_serializing)]
+    pub(crate) pi_branch_from: Option<String>,
+    /// Newest Pi entry the worker reported for this attempt.
+    #[serde(skip_serializing)]
+    pi_leaf: Option<String>,
+    /// The display index still owes this attempt a write.
+    pub(crate) projection_pending: bool,
 }
 
 #[derive(Debug, Serialize)]
@@ -73,6 +131,30 @@ pub(crate) enum TurnAdmission {
     Accepted(TurnSnapshot),
     Replay(TurnSnapshot),
     Busy(TurnSnapshot),
+}
+
+/// One durable Pi session entry, reported by the session worker in file order.
+/// `role` is `None` for the attempt marker that opens a segment.
+#[derive(Clone, Debug)]
+pub(crate) struct TurnCommit {
+    pub(crate) file: String,
+    pub(crate) id: String,
+    pub(crate) parent_id: Option<String>,
+    pub(crate) role: Option<String>,
+}
+
+/// What a cold start proves about the attempts a previous host left open.
+/// Attempts are counted by outcome only; no message text leaves the store.
+#[derive(Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct RecoveryReceipt {
+    pub(crate) settled: usize,
+    /// Pi holds the finished reply. Recovered as complete; the model is not asked again.
+    pub(crate) committed: usize,
+    /// Stopped before a reply, with every started tool call accounted for.
+    pub(crate) interrupted: usize,
+    /// A tool call has no committed result, or the session file is unreadable.
+    pub(crate) result_unconfirmed: usize,
 }
 
 #[derive(Clone, Copy)]
@@ -94,33 +176,99 @@ impl StopReason {
     }
 }
 
+fn outcome_of(stop: Option<StopReason>, result: &Result<(), String>) -> (TurnState, Option<String>) {
+    match (stop, result) {
+        (Some(reason), _) => {
+            let (state, detail) = reason.outcome();
+            (state, Some(detail.into()))
+        }
+        (None, Ok(())) => (TurnState::Succeeded, None),
+        (None, Err(error)) => (TurnState::Failed, Some(error.clone())),
+    }
+}
+
 struct LiveTurn {
     cancel: watch::Sender<bool>,
     stop: Option<StopReason>,
     finishing: bool,
     reply: String,
+    /// Length of `reply` already saved to the display index.
+    flushed: usize,
+    /// A save is in flight; the final row must wait for it.
+    writing: bool,
+    /// A display index write failed, so the attempt settles with a repair owed.
+    projection_pending: bool,
     result: Option<Result<(), String>>,
 }
 
 struct HostState {
     store: TurnStore,
     live: HashMap<TurnTarget, LiveTurn>,
+    recovery: RecoveryReceipt,
 }
 
-struct TurnHost(Mutex<HostState>);
+struct TurnHost {
+    state: Mutex<HostState>,
+    /// One connection to the display index. Its writes never hold `state`, so
+    /// stop and list stay responsive while a body is saved.
+    index: Mutex<Option<projection::Index>>,
+    chat_database: PathBuf,
+}
 
 impl TurnHost {
     fn open(path: &Path) -> Result<Self, String> {
         let mut store = TurnStore::open(path)?;
-        store.recover_interrupted()?;
-        Ok(Self(Mutex::new(HostState {
-            store,
-            live: HashMap::new(),
-        })))
+        let chat_database = store.chat_database_path().to_path_buf();
+        let recovery = recover(&mut store)?;
+        let host = Self {
+            state: Mutex::new(HostState {
+                store,
+                live: HashMap::new(),
+                recovery,
+            }),
+            index: Mutex::new(None),
+            chat_database,
+        };
+        if host.lock()?.recovery.settled > 0 {
+            host.record_recovery()?;
+        }
+        // Bring the display index level with the store. What fails stays
+        // pending and is retried when the conversation is listed.
+        if let Err(error) = host.repair(None, None) {
+            record_projection_failure("startup", &error);
+        }
+        Ok(host)
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, HostState>, String> {
-        self.0.lock().map_err(|_| "turn-host-unavailable".into())
+        self.state.lock().map_err(|_| "turn-host-unavailable".into())
+    }
+
+    fn write_index<T>(
+        &self,
+        operation: impl FnOnce(&mut projection::Index) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let mut slot = self.index.lock().map_err(|_| "turn-host-unavailable")?;
+        if slot.is_none() {
+            *slot = Some(projection::Index::open(&self.chat_database)?);
+        }
+        operation(slot.as_mut().ok_or("turn-host-unavailable")?)
+    }
+
+    fn sessions_directory(&self) -> Result<PathBuf, String> {
+        Ok(self.lock()?.store.sessions_directory().to_path_buf())
+    }
+
+    fn record_recovery(&self) -> Result<(), String> {
+        let receipt = serde_json::to_value(&self.lock()?.recovery).map_err(|error| error.to_string())?;
+        append_native_diagnostic_event_with_payload(
+            "chat-turn-recovery",
+            "info",
+            "hosted chat attempts settled after a previous exit",
+            None,
+            Some(receipt),
+        );
+        Ok(())
     }
 
     fn admit(
@@ -143,6 +291,9 @@ impl TurnHost {
                     stop: None,
                     finishing: false,
                     reply: String::new(),
+                    flushed: 0,
+                    writing: false,
+                    projection_pending: false,
                     result: None,
                 },
             );
@@ -157,6 +308,115 @@ impl TurnHost {
         self.lock()?
             .store
             .set_state(target, TurnState::Accepted, TurnState::Running, None)
+    }
+
+    /// Show the admitted message and a streaming reply before anything is
+    /// dispatched. The attempt fails without a model call when this is refused.
+    fn project_opening(&self, turn: &TurnSnapshot) -> Result<(), String> {
+        self.write_index(|index| index.project(&Projection::opening(turn)))
+    }
+
+    /// The Pi session an attempt is dispatched against. A conversation whose
+    /// boundary is missing from the file fails here, before the worker starts.
+    fn session_binding(
+        &self,
+        turn: &TurnSnapshot,
+        cwd: &Path,
+    ) -> Result<PiSessionBinding, String> {
+        let directory = self.sessions_directory()?;
+        let file = match &turn.pi_session_file {
+            Some(file) => Some(file.clone()),
+            None => pi_history::PiHistory::discover(&directory, &turn.pi_session_id)?,
+        };
+        if let Some(boundary) = &turn.pi_branch_from {
+            let history = file
+                .as_deref()
+                .map(|file| pi_history::PiHistory::read(&directory, file))
+                .transpose()?
+                .flatten()
+                .ok_or("session-boundary-missing")?;
+            if !history.contains(boundary) {
+                return Err("session-boundary-missing".into());
+            }
+        }
+        Ok(PiSessionBinding {
+            directory,
+            file,
+            cwd: cwd.to_path_buf(),
+            branch_from: turn.pi_branch_from.clone(),
+            attempt_id: turn.target.attempt_id.clone(),
+            submission_id: turn.submission_id.clone(),
+            message_id: turn.message_id.clone(),
+            retry_of: turn.retry_of.clone(),
+        })
+    }
+
+    /// Record one durable Pi entry. A frame that does not continue the
+    /// attempt's chain stops the stream: the file and the cursor must agree.
+    fn record_commit(&self, target: &TurnTarget, commit: &TurnCommit) -> Result<(), String> {
+        self.lock()?.store.record_commit(target, commit)
+    }
+
+    fn observe(&self, target: &TurnTarget, delta: String) {
+        if let Ok(mut state) = self.lock() {
+            if let Some(live) = state.live.get_mut(target) {
+                if live.reply.len() + delta.len() <= ipc::MAX_LIVE_REPLY_BYTES && live.stop.is_none() {
+                    live.reply.push_str(&delta);
+                }
+            }
+        }
+    }
+
+    /// Whether this host owns a conversation's messages.
+    fn owns(&self, suite_id: &str, conversation_id: &str) -> Result<bool, String> {
+        Ok(!self
+            .lock()?
+            .store
+            .conversation(suite_id, conversation_id)?
+            .is_empty())
+    }
+
+    fn is_live(&self, target: &TurnTarget) -> bool {
+        self.lock().is_ok_and(|state| state.live.contains_key(target))
+    }
+
+    /// Save the reply body as it is now. Nothing happens while an earlier save
+    /// is in flight or after the attempt began finishing; the final row carries
+    /// the complete body.
+    fn flush(&self, target: &TurnTarget) -> Result<bool, String> {
+        let reply = {
+            let mut host = self.lock()?;
+            let Some(live) = host.live.get_mut(target) else {
+                return Ok(false);
+            };
+            if live.finishing || live.writing || live.flushed == live.reply.len() {
+                return Ok(false);
+            }
+            live.writing = true;
+            live.reply.clone()
+        };
+        let outcome = self.write_index(|index| index.flush(&target.conversation_id, &target.attempt_id, &reply));
+        if let Ok(mut host) = self.lock() {
+            if let Some(live) = host.live.get_mut(target) {
+                live.writing = false;
+                match &outcome {
+                    Ok(()) => live.flushed = reply.len(),
+                    Err(_) => live.projection_pending = true,
+                }
+            }
+        }
+        outcome.map(|()| true)
+    }
+
+    /// Mark that the display index owes this attempt its rows.
+    fn mark_projection_pending(&self, target: &TurnTarget) -> Result<(), String> {
+        let mut host = self.lock()?;
+        if let Some(live) = host.live.get_mut(target) {
+            live.projection_pending = true;
+        } else {
+            host.store.set_projection_pending(target, true)?;
+        }
+        Ok(())
     }
 
     fn request_stop(&self, target: &TurnTarget, reason: StopReason) -> Result<(), String> {
@@ -245,13 +505,175 @@ impl TurnHost {
         Ok(live.stop)
     }
 
+    /// End an attempt from the worker's result and what Pi committed. The
+    /// reply is only complete when the session file holds it, and the display
+    /// index is written before the attempt settles.
+    async fn finish(&self, turn: &TurnSnapshot, result: Result<(), String>) -> Result<(), String> {
+        let stop = self.begin_finishing(&turn.target)?;
+        let current = self.lock()?.store.get(&turn.target)?.ok_or("turn-not-found")?;
+        let (state, detail, text) = match (stop, &result) {
+            (Some(reason), _) => {
+                let (state, detail) = reason.outcome();
+                (state, Some(detail.into()), None)
+            }
+            (None, Err(error)) => (TurnState::Failed, Some(error.clone()), None),
+            (None, Ok(())) => {
+                let history = match &current.pi_session_file {
+                    Some(file) => pi_history::PiHistory::read(self.sessions_directory()?.as_path(), file)?,
+                    None => None,
+                };
+                let committed = projection::committed_reply(history.as_ref(), &current)
+                    .filter(|(entry, _)| Some(entry) == current.pi_leaf.as_ref());
+                match committed {
+                    Some((_, text)) => (TurnState::Succeeded, None, Some(text)),
+                    // The worker reported completion, but the session does not
+                    // hold the reply: the next turn must not continue from it.
+                    _ => (TurnState::Failed, Some("session-unverified".into()), None),
+                }
+            }
+        };
+        // Let an in-flight body save land first: the final row must be the last write.
+        while self
+            .lock()?
+            .live
+            .get(&turn.target)
+            .is_some_and(|live| live.writing)
+        {
+            tokio::time::sleep(POLL_INTERVAL).await;
+        }
+        let text = text.unwrap_or_else(|| {
+            self.lock()
+                .ok()
+                .and_then(|state| state.live.get(&turn.target).map(|live| live.reply.clone()))
+                .unwrap_or_default()
+        });
+        let written = self.write_index(|index| {
+            index.project(&Projection::settled(&current, state, detail.as_deref(), &text))
+        });
+        if let Err(error) = &written {
+            record_projection_failure("settle", error);
+        }
+        self.mark_projection_written(&turn.target, written.is_ok())?;
+        let mut host = self.lock()?;
+        if let Some(live) = host.live.get_mut(&turn.target) {
+            live.result = Some(Ok(()));
+        }
+        host.settle_with(&turn.target, state, detail, !written.is_ok())
+    }
+
+    fn mark_projection_written(&self, target: &TurnTarget, written: bool) -> Result<(), String> {
+        let mut host = self.lock()?;
+        if let Some(live) = host.live.get_mut(target) {
+            live.projection_pending = !written;
+        } else {
+            host.store.set_projection_pending(target, !written)?;
+        }
+        Ok(())
+    }
+
+    /// Settle an attempt that ended before `finish` wrote its final row. The
+    /// display index is then owed that row and repairs it later.
     fn complete(&self, target: &TurnTarget, outcome: Result<(), String>) -> Result<(), String> {
         let mut host = self.lock()?;
         if let Some(live) = host.live.get_mut(target) {
             live.result = Some(outcome);
+            live.projection_pending = true;
         }
         host.settle(target)
     }
+
+    /// Bring the display index level with the attempts that owe it a write.
+    /// A conversation is only marked current after its rows read back equal.
+    fn repair(&self, suite_id: Option<&str>, conversation_id: Option<&str>) -> Result<usize, String> {
+        let pending = self.lock()?.store.pending_projection(suite_id, conversation_id)?;
+        let sessions = self.sessions_directory()?;
+        let mut repaired = 0;
+        let mut visited = Vec::new();
+        for turn in &pending {
+            let conversation = (turn.target.suite_id.clone(), turn.target.conversation_id.clone());
+            if visited.contains(&conversation) {
+                continue;
+            }
+            visited.push(conversation.clone());
+            let turns = self.lock()?.store.conversation(&conversation.0, &conversation.1)?;
+            self.write_index(|index| index.repair(&turns, &sessions))?;
+            let mut host = self.lock()?;
+            for turn in pending
+                .iter()
+                .filter(|turn| turn.target.suite_id == conversation.0 && turn.target.conversation_id == conversation.1)
+            {
+                host.store.set_projection_pending(&turn.target, false)?;
+                repaired += 1;
+            }
+        }
+        Ok(repaired)
+    }
+}
+
+/// Settle the attempts a previous host left open, from what Pi committed.
+/// Nothing is dispatched again: an attempt either holds a finished reply, or
+/// it is interrupted, and it is interrupted with an unknown result when a tool
+/// call has no committed result or the session file cannot be read.
+fn recover(store: &mut TurnStore) -> Result<RecoveryReceipt, String> {
+    let mut receipt = RecoveryReceipt::default();
+    for turn in store.unfinished()? {
+        if !turn.state.is_active() {
+            continue;
+        }
+        let sessions = store.sessions_directory();
+        let file = match &turn.pi_session_file {
+            Some(file) => Some(file.clone()),
+            None => pi_history::PiHistory::discover(sessions, &turn.pi_session_id)?,
+        };
+        let mut unreadable = false;
+        let outcome = match file.as_deref() {
+            Some(file) => match pi_history::PiHistory::read(sessions, file) {
+                Ok(Some(history)) => history
+                    .segment(&turn.target.attempt_id, &turn.submission_id, &turn.message_id)
+                    .map(pi_history::classify_segment),
+                Ok(None) => None,
+                Err(_) => {
+                    unreadable = true;
+                    None
+                }
+            },
+            None => None,
+        };
+        let (detail, leaf) = if unreadable {
+            (RESULT_UNCONFIRMED, None)
+        } else {
+            match outcome {
+                Some(outcome) if outcome.final_reply.is_some() => (RECOVERED_COMMITTED, outcome.leaf),
+                Some(outcome) if outcome.unresolved_tool_calls == 0 => (HOST_EXITED, outcome.leaf),
+                Some(outcome) => (RESULT_UNCONFIRMED, outcome.leaf),
+                // No marker in the file: the model was never asked.
+                None => (HOST_EXITED, None),
+            }
+        };
+        let state = if detail == RECOVERED_COMMITTED {
+            TurnState::Succeeded
+        } else {
+            TurnState::Interrupted
+        };
+        store.mark_recovered(&turn.target, state, detail, leaf.as_deref())?;
+        receipt.settled += 1;
+        match detail {
+            RECOVERED_COMMITTED => receipt.committed += 1,
+            RESULT_UNCONFIRMED => receipt.result_unconfirmed += 1,
+            _ => receipt.interrupted += 1,
+        }
+    }
+    Ok(receipt)
+}
+
+fn record_projection_failure(stage: &str, error: &str) {
+    append_native_diagnostic_event_with_payload(
+        "chat-turn-projection",
+        "warn",
+        "hosted chat display index write failed",
+        Some("projection-write-failed"),
+        Some(serde_json::json!({ "stage": stage, "detail": error })),
+    );
 }
 
 impl HostState {
@@ -262,18 +684,23 @@ impl HostState {
         let Some(result) = &live.result else {
             return Ok(());
         };
-        let (state, detail) = match (live.stop, result) {
-            (Some(reason), _) => {
-                let (state, detail) = reason.outcome();
-                (state, Some(detail))
-            }
-            (None, Ok(())) => (TurnState::Succeeded, None),
-            (None, Err(error)) => (TurnState::Failed, Some(error.as_str())),
-        };
+        let (state, detail) = outcome_of(live.stop, result);
+        let projection_pending = live.projection_pending;
+        self.settle_with(target, state, detail, projection_pending)
+    }
+
+    fn settle_with(
+        &mut self,
+        target: &TurnTarget,
+        state: TurnState,
+        detail: Option<String>,
+        projection_pending: bool,
+    ) -> Result<(), String> {
         let turn = self.store.get(target)?.ok_or("turn-not-found")?;
-        if !self.store.set_state(target, turn.state, state, detail)? {
+        if !self.store.set_state(target, turn.state, state, detail.as_deref())? {
             return Err("turn-state-write-conflict".into());
         }
+        self.store.set_projection_pending(target, projection_pending)?;
         self.live.remove(target);
         Ok(())
     }
@@ -299,6 +726,17 @@ pub(crate) fn check_suite_drained(suite_id: &str) -> Result<(), String> {
 pub(crate) async fn drain_suite(suite_id: &str) -> Result<(), String> {
     if let Some(host) = HOST.get() {
         host.drain_suite(suite_id, STOP_TIMEOUT).await?;
+    }
+    Ok(())
+}
+
+/// A conversation with admitted turns has one message writer: the turn host.
+/// Window commands may still rename it or change its model selection.
+pub(crate) fn guard_window_write(suite_id: &str, conversation_id: &str) -> Result<(), String> {
+    if let Some(host) = HOST.get() {
+        if host.owns(suite_id, conversation_id)? {
+            return Err(crate::commands::chat_database::hosted::HOSTED_WRITE_REQUIRED.into());
+        }
     }
     Ok(())
 }

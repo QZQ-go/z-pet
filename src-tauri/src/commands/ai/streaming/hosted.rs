@@ -3,12 +3,12 @@ use crate::commands::{
     ai::{
         credentials::validate_ai_credential_ref,
         messages::validate_ai_chat_image_parts,
-        pi_transport::{self, ImageAnalysisRoute, TurnToolCapabilities},
+        pi_transport::{self, ImageAnalysisRoute, PiSessionBinding, SessionCommit, TurnToolCapabilities},
         routing,
         types::{AiChatMessagePart, AiModelRequestOptions, AiTextOnlyChatMessage},
     },
     assistant::TaskGuard,
-    chat_turns::TurnSnapshot,
+    chat_turns::{TurnCommit, TurnSnapshot},
 };
 use serde::Deserialize;
 use tokio::sync::watch;
@@ -90,7 +90,7 @@ impl HostedPiRoute {
 }
 
 /// The current turn assembled by the caller. The host supplies user text and
-/// session identity from admission, and .4 supplies effective Pi history.
+/// session identity from admission; the Pi session owns the effective history.
 #[derive(Default, Deserialize)]
 #[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct HostedPiTurnContext {
@@ -135,17 +135,41 @@ impl HostedPiTurnContext {
     }
 }
 
-struct HostedTextSink<'a>(&'a (dyn Fn(String) + Send + Sync));
+/// The Pi session this attempt is dispatched against and the host's cursor sink.
+pub(crate) struct HostedSession<'a> {
+    pub(crate) binding: PiSessionBinding,
+    /// Records one durable entry. An error stops the stream: the worker is
+    /// not followed past a frame that breaks the attempt's chain.
+    pub(crate) commit: &'a (dyn Fn(TurnCommit) -> Result<(), String> + Send + Sync),
+}
+
+struct HostedTextSink<'a> {
+    delta: &'a (dyn Fn(String) + Send + Sync),
+    commit: Option<&'a (dyn Fn(TurnCommit) -> Result<(), String> + Send + Sync)>,
+}
 
 impl StreamEventSink for HostedTextSink<'_> {
     fn send_event(&self, event: AiStreamEvent) -> Result<(), ()> {
         if let Some(delta) = event.delta {
-            (self.0)(delta);
+            (self.delta)(delta);
         }
         Ok(())
     }
+
+    // The worker flushes text before a commit, so every delta is already saved.
+    fn session_commit(&self, commit: &SessionCommit) -> Result<(), ()> {
+        let sink = self.commit.ok_or(())?;
+        sink(TurnCommit {
+            file: commit.file().to_owned(),
+            id: commit.id().to_owned(),
+            parent_id: commit.parent_id().map(str::to_owned),
+            role: commit.role().map(str::to_owned),
+        })
+        .map_err(|_| ())
+    }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) async fn run_hosted_pi(
     route: &HostedPiRoute,
     turn: &TurnSnapshot,
@@ -154,6 +178,7 @@ pub(crate) async fn run_hosted_pi(
     cancel: &mut watch::Receiver<bool>,
     mut task: Option<&mut TaskGuard>,
     observe: &(dyn Fn(String) + Send + Sync),
+    session: Option<HostedSession<'_>>,
 ) -> Result<(), String> {
     let HostedPiTurnContext {
         system_blocks,
@@ -203,9 +228,13 @@ pub(crate) async fn run_hosted_pi(
         has_analysis_route,
     );
     model_request_options.pi_session_id = Some(turn.pi_session_id.clone());
+    model_request_options.session = session.as_ref().map(|session| session.binding.clone());
     Box::pin(stream_impl(
         cancel,
-        &HostedTextSink(observe),
+        &HostedTextSink {
+            delta: observe,
+            commit: session.as_ref().map(|session| session.commit),
+        },
         &turn.target.attempt_id,
         route.provider_id.clone(),
         route.model_id.clone(),

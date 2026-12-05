@@ -1,10 +1,19 @@
-use std::{fs, path::Path, time::Duration};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::Duration,
+};
 
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 
-use super::{TurnAdmission, TurnSnapshot, TurnState, TurnSubmission, TurnTarget};
+use super::{TurnAdmission, TurnCommit, TurnSnapshot, TurnState, TurnSubmission, TurnTarget};
+use crate::commands::chat_database::hosted::{chat_timestamp, HostedAttachmentRecord};
 
 const MAX_USER_MESSAGE_BYTES: usize = 64 * 1024;
+
+/// Pi session files live beside this store, under the conversation root.
+pub(super) const SESSION_DIRECTORY: &str = "pi-sessions";
+const CHAT_DATABASE_FILE: &str = "chat.sqlite";
 
 const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS turn_sessions (
@@ -42,20 +51,48 @@ CREATE UNIQUE INDEX IF NOT EXISTS one_active_attempt_per_conversation
     ON turn_attempts(conversation_id) WHERE active = 1;
 ";
 
+/// Columns of stores created before ZP-2026-0195.4. A fresh store gains them
+/// right after `SCHEMA`, so every store ends with the same shape.
+const COLUMNS: &[(&str, &str)] = &[
+    ("turn_sessions", "pi_session_file TEXT"),
+    ("turn_user_messages", "created_at TEXT NOT NULL DEFAULT ''"),
+    ("turn_user_messages", "attachments_json TEXT"),
+    ("turn_attempts", "created_at TEXT NOT NULL DEFAULT ''"),
+    ("turn_attempts", "pi_branch_from TEXT"),
+    ("turn_attempts", "pi_marker TEXT"),
+    ("turn_attempts", "pi_leaf TEXT"),
+    ("turn_attempts", "projection_pending INTEGER NOT NULL DEFAULT 0"),
+    ("turn_attempts", "edits_message_id TEXT"),
+];
+
 const SNAPSHOTS: &str = "
 SELECT s.suite_id, s.conversation_id, a.attempt_id, s.pi_session_id,
-       a.submission_id, m.message_id, m.body, a.state, a.detail, a.retry_attempt_id, a.task_id
+       a.submission_id, m.message_id, m.body, a.state, a.detail, a.retry_attempt_id, a.task_id,
+       s.pi_session_file, a.created_at, a.pi_branch_from, a.pi_marker, a.pi_leaf,
+       a.projection_pending, m.created_at, m.attachments_json, a.edits_message_id
 FROM turn_attempts a
 JOIN turn_sessions s ON s.conversation_id = a.conversation_id
 JOIN turn_user_messages m ON m.conversation_id = a.conversation_id AND m.message_id = a.message_id
 ";
 
+/// Tail of an update for one active attempt; `?3` is the suite.
+const ACTIVE_ATTEMPT: &str = " AND active = 1
+   AND EXISTS (SELECT 1 FROM turn_sessions
+               WHERE conversation_id = turn_attempts.conversation_id AND suite_id = ?3)";
+
 pub(super) struct TurnStore {
     connection: Connection,
+    sessions: PathBuf,
+    chat_database: PathBuf,
 }
 
 impl TurnStore {
     pub(super) fn open(path: &Path) -> Result<Self, String> {
+        let parent = path.parent().ok_or("Missing chat turn store directory")?;
+        Self::open_at(path, parent.join(SESSION_DIRECTORY), parent.join(CHAT_DATABASE_FILE))
+    }
+
+    fn open_at(path: &Path, sessions: PathBuf, chat_database: PathBuf) -> Result<Self, String> {
         let parent = path.parent().ok_or("Missing chat turn store directory")?;
         fs::create_dir_all(parent).map_err(|error| error.to_string())?;
         let mut connection = Connection::open(path).map_err(database_error)?;
@@ -77,24 +114,28 @@ impl TurnStore {
             .transaction_with_behavior(TransactionBehavior::Exclusive)
             .map_err(database_error)?;
         transaction.execute_batch(SCHEMA).map_err(database_error)?;
+        add_missing_columns(&transaction)?;
         transaction.commit().map_err(database_error)?;
-        Ok(Self { connection })
+        Ok(Self {
+            connection,
+            sessions,
+            chat_database,
+        })
     }
 
-    pub(super) fn recover_interrupted(&mut self) -> Result<(), String> {
-        self.connection
-            .execute(
-                "UPDATE turn_attempts SET state = 'interrupted', detail = 'host-exited'
-                 WHERE active = 1",
-                [],
-            )
-            .map_err(database_error)?;
-        Ok(())
+    pub(super) fn sessions_directory(&self) -> &Path {
+        &self.sessions
+    }
+
+    pub(super) fn chat_database_path(&self) -> &Path {
+        &self.chat_database
     }
 
     pub(super) fn admit(&mut self, input: &TurnSubmission) -> Result<TurnAdmission, String> {
         let message = input.message.as_deref();
         let retry = input.retry_attempt_id.as_deref();
+        let edit = input.edits_message_id.as_deref();
+        let with_attachments = has_attachments(input);
         validate_payload(input)?;
 
         let transaction = self
@@ -119,7 +160,7 @@ impl TurnStore {
         if let Some(snapshot) = replay_submission(&transaction, input)? {
             return Ok(TurnAdmission::Replay(snapshot));
         }
-        if !input.has_attachments && message.is_some_and(|body| body.trim().is_empty()) {
+        if !with_attachments && message.is_some_and(|body| body.trim().is_empty()) {
             return Err("Supply a user message or an attachment".into());
         }
 
@@ -135,7 +176,7 @@ impl TurnStore {
             return Ok(TurnAdmission::Busy(snapshot));
         }
 
-        let message_id: String = if let Some(retry_id) = retry {
+        let (message_id, branch_from, created_at) = if let Some(retry_id) = retry {
             let original = get_snapshot(
                 &transaction,
                 &TurnTarget {
@@ -151,12 +192,40 @@ impl TurnStore {
             ) {
                 return Err("This chat attempt cannot be retried".into());
             }
-            if !input.has_attachments && original.message.trim().is_empty() {
+            // A retry continues from its own attempt's boundary and leaves the
+            // earlier segment in the file, so it can only replace the newest attempt.
+            let latest: Option<String> = transaction
+                .query_row(
+                    "SELECT attempt_id FROM turn_attempts
+                     WHERE conversation_id = ?1 ORDER BY sequence DESC LIMIT 1",
+                    [&input.conversation_id],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(database_error)?;
+            if latest.as_deref() != Some(retry_id) {
+                return Err("Only the latest chat attempt can be retried".into());
+            }
+            if !with_attachments && original.message.trim().is_empty() {
                 return Err("Supply a user message or an attachment".into());
             }
-            original.message_id
+            (original.message_id, original.pi_branch_from, chat_timestamp())
+        } else if let Some(edited) = edit {
+            // The edited message reopens where its own first attempt began.
+            let branch_from: Option<Option<String>> = transaction
+                .query_row(
+                    "SELECT pi_branch_from FROM turn_attempts
+                     WHERE conversation_id = ?1 AND message_id = ?2 ORDER BY sequence ASC LIMIT 1",
+                    params![input.conversation_id, edited],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(database_error)?;
+            let branch_from = branch_from.ok_or("Chat edit target was not found")?;
+            let (message_id, created_at) = insert_user_message(&transaction, input, message)?;
+            (message_id, branch_from, created_at)
         } else {
-            if binding.is_none() {
+            let branch_from = if binding.is_none() {
                 transaction
                     .execute(
                         "INSERT INTO turn_sessions (conversation_id, suite_id, pi_session_id)
@@ -164,24 +233,30 @@ impl TurnStore {
                         params![input.conversation_id, input.suite_id],
                     )
                     .map_err(database_error)?;
-            }
-            transaction
-                .query_row(
-                    "INSERT INTO turn_user_messages (conversation_id, message_id, body)
-                     VALUES (?1, 'user-' || lower(hex(randomblob(16))), ?2) RETURNING message_id",
-                    params![input.conversation_id, message],
-                    |row| row.get(0),
-                )
-                .map_err(database_error)?
+                None
+            } else {
+                effective_leaf(&transaction, &input.conversation_id)?
+            };
+            let (message_id, created_at) = insert_user_message(&transaction, input, message)?;
+            (message_id, branch_from, created_at)
         };
 
         let attempt_id = transaction
             .query_row(
                 "INSERT INTO turn_attempts
-                    (conversation_id, attempt_id, message_id, submission_id, retry_attempt_id, state)
-                 VALUES (?1, 'turn-' || lower(hex(randomblob(16))), ?2, ?3, ?4, 'accepted')
+                    (conversation_id, attempt_id, message_id, submission_id, retry_attempt_id,
+                     state, created_at, pi_branch_from, edits_message_id)
+                 VALUES (?1, 'turn-' || lower(hex(randomblob(16))), ?2, ?3, ?4, 'accepted', ?5, ?6, ?7)
                  RETURNING attempt_id",
-                params![input.conversation_id, message_id, input.submission_id, retry],
+                params![
+                    input.conversation_id,
+                    message_id,
+                    input.submission_id,
+                    retry,
+                    created_at,
+                    branch_from,
+                    edit
+                ],
                 |row| row.get(0),
             )
             .map_err(database_error)?;
@@ -233,6 +308,139 @@ impl TurnStore {
             .query_map(params![suite_id, conversation_id], read_snapshot)
             .map_err(database_error)?;
         rows.collect::<Result<_, _>>().map_err(database_error)
+    }
+
+    /// Attempts a previous host left open, or whose display index still owes a write.
+    pub(super) fn unfinished(&self) -> Result<Vec<TurnSnapshot>, String> {
+        let mut statement = self
+            .connection
+            .prepare(&format!("{SNAPSHOTS} WHERE a.active = 1 OR a.projection_pending = 1 ORDER BY a.sequence"))
+            .map_err(database_error)?;
+        let rows = statement.query_map([], read_snapshot).map_err(database_error)?;
+        rows.collect::<Result<_, _>>().map_err(database_error)
+    }
+
+    pub(super) fn pending_projection(
+        &self,
+        suite_id: Option<&str>,
+        conversation_id: Option<&str>,
+    ) -> Result<Vec<TurnSnapshot>, String> {
+        let mut statement = self
+            .connection
+            .prepare(&format!(
+                "{SNAPSHOTS} WHERE a.projection_pending = 1
+                 AND (?1 IS NULL OR s.suite_id = ?1) AND (?2 IS NULL OR s.conversation_id = ?2)
+                 ORDER BY a.sequence"
+            ))
+            .map_err(database_error)?;
+        let rows = statement
+            .query_map(params![suite_id, conversation_id], read_snapshot)
+            .map_err(database_error)?;
+        rows.collect::<Result<_, _>>().map_err(database_error)
+    }
+
+    /// Record one durable Pi entry in arrival order. The marker opens the
+    /// attempt's segment at its boundary; each later entry advances the cursor.
+    pub(super) fn record_commit(
+        &mut self,
+        target: &TurnTarget,
+        commit: &TurnCommit,
+    ) -> Result<(), String> {
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(database_error)?;
+        let (file, branch_from, marker, leaf): (
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        ) = transaction
+            .query_row(
+                "SELECT s.pi_session_file, a.pi_branch_from, a.pi_marker, a.pi_leaf
+                 FROM turn_attempts a
+                 JOIN turn_sessions s ON s.conversation_id = a.conversation_id
+                 WHERE a.conversation_id = ?1 AND a.attempt_id = ?2 AND a.active = 1
+                   AND s.suite_id = ?3",
+                params![target.conversation_id, target.attempt_id, target.suite_id],
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+            )
+            .optional()
+            .map_err(database_error)?
+            .ok_or("turn-not-running")?;
+        let opens_segment = commit.role.is_none();
+        // The marker opens the segment at its boundary, once. A message
+        // continues the chain the marker started.
+        let breaks_chain = if opens_segment {
+            marker.is_some() || commit.parent_id != branch_from
+        } else {
+            marker.is_none() || commit.parent_id != leaf
+        };
+        if breaks_chain {
+            return Err("pi-session-chain-broken".into());
+        }
+        let file = match file {
+            Some(file) if file != commit.file => return Err("pi-session-file-conflict".into()),
+            Some(file) => file,
+            None => commit.file.clone(),
+        };
+        transaction
+            .execute(
+                "UPDATE turn_sessions SET pi_session_file = ?2 WHERE conversation_id = ?1",
+                params![target.conversation_id, file],
+            )
+            .map_err(database_error)?;
+        transaction
+            .execute(
+                &format!(
+                    "UPDATE turn_attempts
+                     SET pi_leaf = ?4, pi_marker = COALESCE(pi_marker, ?4)
+                     WHERE conversation_id = ?1 AND attempt_id = ?2{ACTIVE_ATTEMPT}"
+                ),
+                params![target.conversation_id, target.attempt_id, target.suite_id, commit.id],
+            )
+            .map_err(database_error)?;
+        transaction.commit().map_err(database_error)
+    }
+
+    /// Settle an attempt a previous host left open. `leaf` is the newest Pi
+    /// entry found for it, which can be later than the recorded cursor.
+    pub(super) fn mark_recovered(
+        &mut self,
+        target: &TurnTarget,
+        state: TurnState,
+        detail: &str,
+        leaf: Option<&str>,
+    ) -> Result<(), String> {
+        let count = self.connection.execute(
+            &format!(
+                "UPDATE turn_attempts
+                 SET state = ?4, detail = ?5, pi_leaf = COALESCE(?6, pi_leaf), projection_pending = 1
+                 WHERE conversation_id = ?1 AND attempt_id = ?2{ACTIVE_ATTEMPT}"
+            ),
+            params![target.conversation_id, target.attempt_id, target.suite_id, state_code(state), detail, leaf],
+        ).map_err(database_error)?;
+        if count != 1 {
+            return Err("turn-state-write-conflict".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn set_projection_pending(
+        &mut self,
+        target: &TurnTarget,
+        pending: bool,
+    ) -> Result<(), String> {
+        self.connection
+            .execute(
+                "UPDATE turn_attempts SET projection_pending = ?4
+                 WHERE conversation_id = ?1 AND attempt_id = ?2
+                   AND EXISTS (SELECT 1 FROM turn_sessions
+                               WHERE conversation_id = ?1 AND suite_id = ?3)",
+                params![target.conversation_id, target.attempt_id, target.suite_id, pending],
+            )
+            .map_err(database_error)?;
+        Ok(())
     }
 
     pub(super) fn set_state(
@@ -295,15 +503,88 @@ impl TurnStore {
     }
 }
 
-fn validate_payload(input: &TurnSubmission) -> Result<(), String> {
-    match (input.message.as_deref(), input.retry_attempt_id.as_deref()) {
-        (Some(body), None) if body.len() > MAX_USER_MESSAGE_BYTES => {
-            Err("Chat user message exceeds 64 KiB".into())
+/// The entry after the newest attempt that finished with a reply. Attempts
+/// that failed or were stopped stay in the file, off the effective path.
+fn effective_leaf(connection: &Connection, conversation_id: &str) -> Result<Option<String>, String> {
+    connection
+        .query_row(
+            "SELECT pi_leaf FROM turn_attempts
+             WHERE conversation_id = ?1 AND state = 'succeeded' AND pi_leaf IS NOT NULL
+             ORDER BY sequence DESC LIMIT 1",
+            [conversation_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(database_error)
+}
+
+fn insert_user_message(
+    connection: &Connection,
+    input: &TurnSubmission,
+    body: Option<&str>,
+) -> Result<(String, String), String> {
+    connection
+        .query_row(
+            "INSERT INTO turn_user_messages (conversation_id, message_id, body, created_at, attachments_json)
+             VALUES (?1, 'user-' || lower(hex(randomblob(16))), ?2, ?3, ?4)
+             RETURNING message_id, created_at",
+            params![
+                input.conversation_id,
+                body,
+                chat_timestamp(),
+                attachments_json(&input.attachment_records)
+            ],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .map_err(database_error)
+}
+
+fn add_missing_columns(transaction: &rusqlite::Transaction<'_>) -> Result<(), String> {
+    for (table, definition) in COLUMNS {
+        let name = definition.split_whitespace().next().unwrap_or_default();
+        let present = {
+            let mut statement = transaction
+                .prepare(&format!("PRAGMA table_info({table})"))
+                .map_err(database_error)?;
+            let names = statement
+                .query_map([], |row| row.get::<_, String>(1))
+                .map_err(database_error)?;
+            names.collect::<Result<Vec<_>, _>>().map_err(database_error)?
+        };
+        if !present.iter().any(|column| column == name) {
+            transaction
+                .execute_batch(&format!("ALTER TABLE {table} ADD COLUMN {definition};"))
+                .map_err(database_error)?;
         }
-        (Some(_), None) => Ok(()),
-        (None, Some(attempt)) if !attempt.trim().is_empty() => Ok(()),
-        _ => Err("Supply a user message or an attempt to retry".into()),
     }
+    Ok(())
+}
+
+fn has_attachments(input: &TurnSubmission) -> bool {
+    input.has_attachments || !input.attachment_records.is_empty()
+}
+
+fn attachments_json(records: &[HostedAttachmentRecord]) -> Option<String> {
+    (!records.is_empty())
+        .then(|| serde_json::to_string(records).ok())
+        .flatten()
+}
+
+fn validate_payload(input: &TurnSubmission) -> Result<(), String> {
+    let message = input.message.as_deref();
+    let retry = input.retry_attempt_id.as_deref();
+    let edit = input.edits_message_id.as_deref();
+    let shape = match (message, retry, edit) {
+        (Some(body), None, _) if body.len() <= MAX_USER_MESSAGE_BYTES => Ok(()),
+        (Some(_), None, _) => Err("Chat user message exceeds 64 KiB"),
+        (None, Some(attempt), None) if !attempt.trim().is_empty() => Ok(()),
+        _ => Err("Supply a user message or an attempt to retry"),
+    };
+    shape?;
+    crate::commands::chat_database::hosted::validate_hosted_attachments(
+        &input.conversation_id,
+        &input.attachment_records,
+    )
 }
 
 fn replay_submission(
@@ -323,6 +604,7 @@ fn replay_submission(
             .message
             .as_ref()
             .is_some_and(|body| *body != snapshot.message)
+        || attachments_json(&input.attachment_records) != attachments_json(&snapshot.attachments)
     {
         return Err("Chat submission ID was already used with different input".into());
     }
@@ -344,6 +626,7 @@ fn get_snapshot(
 }
 
 fn read_snapshot(row: &Row<'_>) -> rusqlite::Result<TurnSnapshot> {
+    let attachments_json: Option<String> = row.get(18)?;
     Ok(TurnSnapshot {
         target: TurnTarget {
             suite_id: row.get(0)?,
@@ -368,6 +651,18 @@ fn read_snapshot(row: &Row<'_>) -> rusqlite::Result<TurnSnapshot> {
         },
         detail: row.get(8)?,
         task_id: row.get(10)?,
+        retry_of: row.get(9)?,
+        created_at: row.get(12)?,
+        user_created_at: row.get(17)?,
+        attachments: match attachments_json {
+            Some(json) => serde_json::from_str(&json).map_err(|_| rusqlite::Error::InvalidQuery)?,
+            None => Vec::new(),
+        },
+        pi_session_file: row.get(11)?,
+        pi_branch_from: row.get(13)?,
+        pi_leaf: row.get(15)?,
+        projection_pending: row.get::<_, i64>(16)? == 1,
+        edits_message_id: row.get(19)?,
     })
 }
 
@@ -392,6 +687,7 @@ fn database_error(error: rusqlite::Error) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::chat_database::hosted::HostedAttachmentRecord;
 
     fn submission(suite: &str, conversation: &str, id: &str, body: &str) -> TurnSubmission {
         TurnSubmission {
@@ -400,7 +696,9 @@ mod tests {
             submission_id: id.into(),
             message: Some(body.into()),
             retry_attempt_id: None,
+            edits_message_id: None,
             has_attachments: false,
+            attachment_records: Vec::new(),
         }
     }
 
@@ -422,6 +720,36 @@ mod tests {
                 |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
             )
             .unwrap()
+    }
+
+    fn commit(id: &str, parent: Option<&str>, role: Option<&str>) -> TurnCommit {
+        TurnCommit {
+            file: "session-file.jsonl".into(),
+            id: id.into(),
+            parent_id: parent.map(str::to_owned),
+            role: role.map(str::to_owned),
+        }
+    }
+
+    /// Drive an attempt through the frames a finished turn reports, then
+    /// settle it. Returns the entry the next attempt continues from.
+    fn finish(store: &mut TurnStore, turn: &TurnSnapshot, suffix: &str) -> String {
+        let (marker, user, reply) = (
+            format!("marker-{suffix}"),
+            format!("user-{suffix}"),
+            format!("reply-{suffix}"),
+        );
+        for frame in [
+            commit(&marker, turn.pi_branch_from.as_deref(), None),
+            commit(&user, Some(&marker), Some("user")),
+            commit(&reply, Some(&user), Some("assistant")),
+        ] {
+            store.record_commit(&turn.target, &frame).unwrap();
+        }
+        assert!(store
+            .set_state(&turn.target, TurnState::Accepted, TurnState::Succeeded, None)
+            .unwrap());
+        reply
     }
 
     #[test]
@@ -454,6 +782,7 @@ mod tests {
 
         let first = accepted(store.admit(&input).unwrap());
         assert_eq!(counts(&store), (1, 1, 1));
+        assert!(!first.created_at.is_empty() && !first.user_created_at.is_empty());
         assert_eq!(store.replay(&input).unwrap().unwrap().target, first.target);
         let different_shape = TurnSubmission {
             message: None,
@@ -472,7 +801,17 @@ mod tests {
 
         drop(store);
         let mut reopened = TurnStore::open(&path).unwrap();
-        reopened.recover_interrupted().unwrap();
+        // The previous host left the attempt open with nothing dispatched.
+        let open = reopened.unfinished().unwrap();
+        assert_eq!(open.len(), 1);
+        assert_eq!(open[0].target, first.target);
+        reopened
+            .mark_recovered(&first.target, TurnState::Interrupted, "host-exited", None)
+            .unwrap();
+        assert!(reopened.active(None).unwrap().is_empty());
+        let owed = reopened.unfinished().unwrap();
+        assert_eq!(owed.len(), 1);
+        assert!(owed[0].projection_pending);
         let TurnAdmission::Replay(replay) = reopened.admit(&input).unwrap() else {
             panic!("expected replay");
         };
@@ -480,8 +819,11 @@ mod tests {
         assert_eq!(replay.message_id, first.message_id);
         assert_eq!(replay.pi_session_id, first.pi_session_id);
         assert_eq!(replay.state, TurnState::Interrupted);
+        assert!(replay.projection_pending);
         assert_eq!(counts(&reopened), (1, 1, 1));
         assert!(reopened.active(None).unwrap().is_empty());
+        reopened.set_projection_pending(&first.target, false).unwrap();
+        assert!(reopened.pending_projection(None, None).unwrap().is_empty());
     }
 
     #[test]
@@ -521,6 +863,54 @@ mod tests {
         assert_eq!(counts(&store), (1, 1, 2));
         retry.has_attachments = false;
         assert_eq!(store.replay(&retry).unwrap().unwrap().target, next.target);
+    }
+
+    fn attachment(id: &str) -> HostedAttachmentRecord {
+        HostedAttachmentRecord {
+            id: id.into(),
+            kind: "image".into(),
+            media_type: "image/png".into(),
+            display_name: format!("{id}.png"),
+            size_bytes: 68,
+            width: Some(1),
+            height: Some(1),
+            storage_ref: format!("chat/attachments/A/{id}.png"),
+        }
+    }
+
+    #[test]
+    fn attachment_records_are_checked_before_admission_and_kept_with_the_message() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = TurnStore::open(&directory.path().join("turns.sqlite")).unwrap();
+        let mut input = submission("suite", "A", "send", "");
+        // Another conversation's file, a foreign kind and a duplicate id are refused
+        // before anything is written.
+        input.attachment_records = vec![HostedAttachmentRecord {
+            storage_ref: "chat/attachments/B/one.png".into(),
+            ..attachment("one")
+        }];
+        assert!(store.admit(&input).is_err());
+        input.attachment_records = vec![HostedAttachmentRecord {
+            kind: "file".into(),
+            ..attachment("one")
+        }];
+        assert!(store.admit(&input).is_err());
+        input.attachment_records = vec![attachment("one"), attachment("one")];
+        assert!(store.admit(&input).is_err());
+        input.attachment_records = (1..=5).map(|_| attachment("one")).collect();
+        assert!(store.admit(&input).is_err());
+        assert_eq!(counts(&store), (0, 0, 0));
+
+        input.attachment_records = vec![attachment("one")];
+        let first = accepted(store.admit(&input).unwrap());
+        assert_eq!(first.attachments, input.attachment_records);
+        // The same submission id with other attachments is not a replay.
+        let mut other = input.clone();
+        other.attachment_records = vec![attachment("two")];
+        assert!(store.replay(&other).is_err());
+        other.attachment_records.clear();
+        assert!(store.replay(&other).is_err());
+        assert_eq!(store.replay(&input).unwrap().unwrap().target, first.target);
     }
 
     #[test]
@@ -563,6 +953,8 @@ mod tests {
         let next = accepted(store.admit(&retry).unwrap());
         assert_eq!(next.message_id, first.message_id);
         assert_eq!(next.pi_session_id, first.pi_session_id);
+        assert_eq!(next.retry_of.as_deref(), Some(first.target.attempt_id.as_str()));
+        assert_eq!(next.pi_branch_from, first.pi_branch_from);
         assert_ne!(next.target.attempt_id, first.target.attempt_id);
         assert!(next.task_id.is_none());
         assert_eq!(
@@ -625,9 +1017,271 @@ mod tests {
         let mut reopened = TurnStore::open(&path).unwrap();
         // The lock still holds when schema initialization visits an existing database.
         assert!(TurnStore::open(&path).is_err());
-        reopened.recover_interrupted().unwrap();
+        reopened
+            .mark_recovered(&turn.target, TurnState::Interrupted, "host-exited", None)
+            .unwrap();
         let interrupted = reopened.get(&turn.target).unwrap().unwrap();
         assert_eq!(interrupted.state, TurnState::Interrupted);
+        assert_eq!(interrupted.detail.as_deref(), Some("host-exited"));
         assert_eq!(interrupted.task_id.as_deref(), Some("task-a"));
+        assert!(interrupted.projection_pending);
+    }
+
+    #[test]
+    fn store_from_before_sessions_keeps_its_attempts_and_gains_recovery_columns() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("turns.sqlite");
+        let before = Connection::open(&path).unwrap();
+        before.execute_batch(SCHEMA).unwrap();
+        for sql in [
+            "INSERT INTO turn_sessions (conversation_id, suite_id, pi_session_id)
+             VALUES ('a', 'pet', 'session-old')",
+            "INSERT INTO turn_user_messages (conversation_id, message_id, body)
+             VALUES ('a', 'user-old', 'Earlier body')",
+            "INSERT INTO turn_attempts (conversation_id, attempt_id, message_id, submission_id, state)
+             VALUES ('a', 'turn-old', 'user-old', 'send-old', 'interrupted')",
+        ] {
+            before.execute(sql, []).unwrap();
+        }
+        drop(before);
+
+        let mut store = TurnStore::open(&path).unwrap();
+        let old = store.conversation("pet", "a").unwrap().remove(0);
+        assert_eq!(old.state, TurnState::Interrupted);
+        assert_eq!(old.message, "Earlier body");
+        assert_eq!((old.created_at.as_str(), old.user_created_at.as_str()), ("", ""));
+        assert_eq!(old.pi_session_file, None);
+        assert_eq!(old.pi_branch_from, None);
+        assert!(!old.projection_pending);
+        let next = accepted(store.admit(&submission("pet", "a", "send-next", "Continue")).unwrap());
+        // Nothing was ever committed for a conversation hosted before sessions existed.
+        assert_eq!(next.pi_branch_from, None);
+        assert_eq!(store.conversation("pet", "a").unwrap().len(), 2);
+        drop(store);
+
+        // Opening again finds the columns present and leaves the records alone.
+        let reopened = TurnStore::open(&path).unwrap();
+        assert_eq!(reopened.conversation("pet", "a").unwrap().len(), 2);
+        let columns: i64 = reopened
+            .connection
+            .query_row(
+                "SELECT count(*) FROM pragma_table_info('turn_attempts')
+                 WHERE name IN ('created_at', 'pi_branch_from', 'pi_marker', 'pi_leaf',
+                                'projection_pending', 'edits_message_id')",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(columns, 6);
+        let bound: i64 = reopened
+            .connection
+            .query_row(
+                "SELECT count(*) FROM pragma_table_info('turn_sessions') WHERE name = 'pi_session_file'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(bound, 1);
+    }
+
+    #[test]
+    fn commits_follow_one_chain_and_bind_the_session_file() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = TurnStore::open(&directory.path().join("turns.sqlite")).unwrap();
+        let turn = accepted(store.admit(&submission("pet", "a", "send", "body")).unwrap());
+        assert_eq!(turn.pi_session_file, None);
+        // A message cannot arrive before the attempt's marker.
+        assert_eq!(
+            store
+                .record_commit(&turn.target, &commit("user", None, Some("user")))
+                .unwrap_err(),
+            "pi-session-chain-broken"
+        );
+        store
+            .record_commit(&turn.target, &commit("marker", None, None))
+            .unwrap();
+        let bound = store.get(&turn.target).unwrap().unwrap();
+        assert_eq!(bound.pi_session_file.as_deref(), Some("session-file.jsonl"));
+        // A second marker is not part of the attempt.
+        assert_eq!(
+            store
+                .record_commit(&turn.target, &commit("marker-2", None, None))
+                .unwrap_err(),
+            "pi-session-chain-broken"
+        );
+        store
+            .record_commit(&turn.target, &commit("user", Some("marker"), Some("user")))
+            .unwrap();
+        // Frames must continue the chain and name the bound file.
+        assert_eq!(
+            store
+                .record_commit(&turn.target, &commit("reply", Some("marker"), Some("assistant")))
+                .unwrap_err(),
+            "pi-session-chain-broken"
+        );
+        assert_eq!(
+            store
+                .record_commit(
+                    &turn.target,
+                    &TurnCommit {
+                        file: "other-file.jsonl".into(),
+                        ..commit("reply", Some("user"), Some("assistant"))
+                    }
+                )
+                .unwrap_err(),
+            "pi-session-file-conflict"
+        );
+        store
+            .record_commit(&turn.target, &commit("reply", Some("user"), Some("assistant")))
+            .unwrap();
+        assert_eq!(
+            store.get(&turn.target).unwrap().unwrap().pi_leaf.as_deref(),
+            Some("reply")
+        );
+        // Another attempt cannot continue this chain.
+        let other = accepted(store.admit(&submission("pet", "b", "send", "body")).unwrap());
+        assert_eq!(
+            store
+                .record_commit(&other.target, &commit("stray", Some("reply"), Some("user")))
+                .unwrap_err(),
+            "pi-session-chain-broken"
+        );
+        // Nothing is recorded once the attempt has settled.
+        assert!(store
+            .set_state(&turn.target, TurnState::Accepted, TurnState::Succeeded, None)
+            .unwrap());
+        assert_eq!(
+            store
+                .record_commit(&turn.target, &commit("late", Some("reply"), Some("user")))
+                .unwrap_err(),
+            "turn-not-running"
+        );
+    }
+
+    #[test]
+    fn retry_continues_from_the_original_boundary_and_only_replaces_the_latest_attempt() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = TurnStore::open(&directory.path().join("turns.sqlite")).unwrap();
+        let first = accepted(store.admit(&submission("pet", "a", "one", "First")).unwrap());
+        let first_leaf = finish(&mut store, &first, "1");
+
+        let second = accepted(store.admit(&submission("pet", "a", "two", "Second")).unwrap());
+        assert_eq!(second.pi_branch_from.as_deref(), Some(first_leaf.as_str()));
+        // The second turn stops after its message reached the file.
+        store
+            .record_commit(&second.target, &commit("marker-2", Some(&first_leaf), None))
+            .unwrap();
+        store
+            .record_commit(&second.target, &commit("user-2", Some("marker-2"), Some("user")))
+            .unwrap();
+        assert!(store
+            .set_state(
+                &second.target,
+                TurnState::Accepted,
+                TurnState::Interrupted,
+                Some("host-exited")
+            )
+            .unwrap());
+
+        let retry = accepted(store
+            .admit(&TurnSubmission {
+                submission_id: "retry".into(),
+                message: None,
+                retry_attempt_id: Some(second.target.attempt_id.clone()),
+                ..submission("pet", "a", "retry", "Second")
+            })
+            .unwrap());
+        assert_eq!(retry.message_id, second.message_id);
+        assert_eq!(retry.message, "Second");
+        assert_ne!(retry.target.attempt_id, second.target.attempt_id);
+        assert_eq!(retry.retry_of.as_deref(), Some(second.target.attempt_id.as_str()));
+        // The retry starts where the stopped attempt started, not after its half segment.
+        assert_eq!(retry.pi_branch_from.as_deref(), Some(first_leaf.as_str()));
+        store
+            .record_commit(&retry.target, &commit("marker-3", Some(&first_leaf), None))
+            .unwrap();
+        assert!(store
+            .set_state(&retry.target, TurnState::Accepted, TurnState::Cancelled, None)
+            .unwrap());
+
+        // A retry can only replace the newest attempt of the conversation.
+        let again = TurnSubmission {
+            submission_id: "again".into(),
+            message: None,
+            retry_attempt_id: Some(second.target.attempt_id.clone()),
+            ..submission("pet", "a", "again", "Second")
+        };
+        assert_eq!(
+            store.admit(&again).unwrap_err(),
+            "Only the latest chat attempt can be retried"
+        );
+        // A finished attempt is never retried; it keeps its place on the path.
+        let earlier = TurnSubmission {
+            submission_id: "earlier".into(),
+            message: None,
+            retry_attempt_id: Some(first.target.attempt_id.clone()),
+            ..submission("pet", "a", "earlier", "First")
+        };
+        assert_eq!(
+            store.admit(&earlier).unwrap_err(),
+            "This chat attempt cannot be retried"
+        );
+        // The failed turn stays on record and off the path the next message continues.
+        assert_eq!(store.conversation("pet", "a").unwrap().len(), 3);
+        let next = accepted(store.admit(&submission("pet", "a", "three", "Third")).unwrap());
+        assert_eq!(next.pi_branch_from.as_deref(), Some(first_leaf.as_str()));
+    }
+
+    #[test]
+    fn editing_an_earlier_message_reopens_where_that_message_started() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = TurnStore::open(&directory.path().join("turns.sqlite")).unwrap();
+        let first = accepted(store.admit(&submission("pet", "a", "one", "First")).unwrap());
+        let first_leaf = finish(&mut store, &first, "1");
+        let second = accepted(store.admit(&submission("pet", "a", "two", "Second")).unwrap());
+        let second_leaf = finish(&mut store, &second, "2");
+
+        let edit = TurnSubmission {
+            edits_message_id: Some(second.message_id.clone()),
+            ..submission("pet", "a", "edit", "Second, corrected")
+        };
+        let edited = accepted(store.admit(&edit).unwrap());
+        // A new message row: the replaced message and its reply stay on record.
+        assert_ne!(edited.message_id, second.message_id);
+        assert_eq!(edited.message, "Second, corrected");
+        assert_eq!(edited.edits_message_id.as_deref(), Some(second.message_id.as_str()));
+        assert_eq!(edited.pi_branch_from.as_deref(), Some(first_leaf.as_str()));
+        assert!(edited.retry_of.is_none());
+        let edited_leaf = finish(&mut store, &edited, "e");
+        let next = accepted(store.admit(&submission("pet", "a", "three", "Third")).unwrap());
+        assert_eq!(next.pi_branch_from.as_deref(), Some(edited_leaf.as_str()));
+        assert_ne!(next.pi_branch_from.as_deref(), Some(second_leaf.as_str()));
+        finish(&mut store, &next, "3");
+
+        // The first message starts at the root, and an unknown message is refused.
+        let head = accepted(store
+            .admit(&TurnSubmission {
+                edits_message_id: Some(first.message_id.clone()),
+                ..submission("pet", "a", "edit-head", "First, corrected")
+            })
+            .unwrap());
+        assert_eq!(head.pi_branch_from, None);
+        assert!(store
+            .set_state(&head.target, TurnState::Accepted, TurnState::Cancelled, None)
+            .unwrap());
+        assert_eq!(
+            store
+                .admit(&TurnSubmission {
+                    edits_message_id: Some("user-missing".into()),
+                    ..submission("pet", "a", "edit-missing", "Nothing")
+                })
+                .unwrap_err(),
+            "Chat edit target was not found"
+        );
+        let mut both = submission("pet", "a", "both", "Ambiguous");
+        both.retry_attempt_id = Some(first.target.attempt_id.clone());
+        both.edits_message_id = Some(first.message_id.clone());
+        assert!(store.admit(&both).is_err());
+        assert_eq!(store.conversation("pet", "a").unwrap().len(), 5);
     }
 }

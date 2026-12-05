@@ -19,6 +19,7 @@ import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
 import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
+import { isAbsolute } from "node:path";
 import { piBaseUrlForRoute, providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
 import { PROTOCOL_VERSION } from "./protocol-versions.mjs";
 import {
@@ -54,8 +55,37 @@ const REQUEST_KEYS = new Set([
   "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis", "dailyTools",
   "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
   "modelContextWindow", "modelMaxOutputTokens", "reasoning",
-  "reasoningProfile", "reasoningBudget", "reasoningToggle", "reasoningCatalogSelection", "piSessionId",
+  "reasoningProfile", "reasoningBudget", "reasoningToggle", "reasoningCatalogSelection", "piSessionId", "session",
 ]);
+
+// A session turn is dispatched by the host against the Pi session file that
+// owns the effective history. `file` is absent only before the first entry.
+const SESSION_KEYS = new Set(["dir", "file", "id", "cwd", "branchFrom", "attempt"]);
+const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
+const SESSION_RECORD_ID = /^[A-Za-z0-9._:-]{1,128}$/;
+// Pi entry ids are the first eight hex characters of a UUID, or the full UUID
+// as a collision fallback.
+const SESSION_ENTRY_ID = /^([a-f0-9]{8}|[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})$/;
+
+export function validSession(value, piSessionId) {
+  if (value === undefined) return true;
+  const attempt = value?.attempt;
+  const absolute = (path) => typeof path === "string" && path.length <= 1024 && isAbsolute(path);
+  const record = (text) => typeof text === "string" && SESSION_RECORD_ID.test(text);
+  return Boolean(value && typeof value === "object" && !Array.isArray(value)
+    && Object.keys(value).every((key) => SESSION_KEYS.has(key))
+    && typeof value.id === "string" && SESSION_ID.test(value.id) && value.id === piSessionId
+    && absolute(value.dir) && absolute(value.cwd)
+    && (value.file === undefined
+      || (typeof value.file === "string" && value.file.length <= 240
+        && !/[\\/\u0000-\u001f]/.test(value.file) && value.file.endsWith(`_${value.id}.jsonl`)))
+    && (value.branchFrom === null
+      || (typeof value.branchFrom === "string" && SESSION_ENTRY_ID.test(value.branchFrom)))
+    && attempt && typeof attempt === "object" && !Array.isArray(attempt)
+    && Object.keys(attempt).length === 4
+    && [attempt.attemptId, attempt.submissionId, attempt.messageId].every(record)
+    && (attempt.retryOf === null || record(attempt.retryOf)));
+}
 
 function isPositiveSafeInteger(value) {
   return Number.isSafeInteger(value) && value > 0;
@@ -215,6 +245,7 @@ export function validateRequest(value) {
     || (value.servicePresetId !== undefined && (typeof value.servicePresetId !== "string" || !/^[a-z0-9-]{1,96}$/.test(value.servicePresetId)))
     || (value.credentialPolicy !== undefined && (typeof value.credentialPolicy !== "string" || !["required", "optional", "none"].includes(value.credentialPolicy)))
     || (Object.hasOwn(value, "piSessionId") && (typeof value.piSessionId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(value.piSessionId)))
+    || !validSession(value.session, value.piSessionId)
     || (value.maxOutputTokens !== undefined && (!isPositiveSafeInteger(value.maxOutputTokens) || value.maxOutputTokens > MAX_EXPLICIT_OUTPUT_TOKENS))
     || (value.modelContextWindow !== undefined && !isPositiveSafeInteger(value.modelContextWindow))
     || (value.modelMaxOutputTokens !== undefined && !isPositiveSafeInteger(value.modelMaxOutputTokens))

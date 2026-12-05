@@ -5,13 +5,49 @@ It is not a license declaration for z-pet or an audit of the whole application.
 
 `runtime-dependencies.json` is the reviewed version, license and archive-integrity allowlist for
 packages that actually contribute to the worker resources. esbuild's output
-contribution map determines the delivered package set. The Pi 1.5.2 set contains
+contribution map determines the delivered package set. Entries are keyed by
+`name@version`, so two locked versions of one package each need their own review.
+The main worker's Pi 1.5.2 set contains
 Pi AI, Agent Core, pi-schema and Pi Telemetry 1.5.2, OpenAI 7.19.0 and the
 transitive packages listed in `runtime-dependencies.json`. TypeBox is no longer
 a runtime dependency. Chord, ignore and yaml are not redistributed by this worker.
 Provider packages not present in the worker are not redistributed by this
 resource build. Dependencies may remain in development dependencies because they
 are installed and transformed at build time; npm is not used after installation.
+
+## Session worker (ZP-2026-0195.4)
+
+`session-worker.mjs` is a separate entry for application-hosted chat turns and is
+the only bundle that reaches `@earendil-works/pi-coding-agent` 1.5.2. It does so
+through `ops/pi/pi-session-surface.mjs`, which re-exports two internal modules
+of the pinned package (`dist/core/session-manager.js` and
+`dist/core/messages.js`) instead of its public root. The root would contribute
+about 8.5 MB and 28 further packages, including the coding agent's TUI, MCP and
+Codemode implementations that z-pet does not load. The narrow surface adds seven
+delivered packages:
+
+| Package | Version | License | Reached through |
+| --- | --- | --- | --- |
+| `@earendil-works/pi-coding-agent` | 1.5.2 | MIT | the session store and its `config` / `paths` / `text` helpers |
+| `cross-spawn` | 7.0.6 | MIT | `pi-coding-agent`'s `utils/child-process.js`, imported by `config.js` |
+| `isexe`, `which` | 2.0.0, 2.0.2 | ISC | `cross-spawn` |
+| `path-key`, `shebang-command`, `shebang-regex` | 3.1.1, 2.0.0, 3.0.0 | MIT | `cross-spawn` |
+
+The internal module paths are not a supported upstream interface. They are held
+in place by the exact SDK pin, by the per-file hashes in the manifest's
+`build.sourceSha256`, and by a distribution test that fails if the set of
+`pi-coding-agent` files in the bundle changes. Treat an SDK upgrade as a reason
+to re-evaluate this surface rather than a routine bump.
+
+`npm audit` reports advisories for two of these packages as of 2026-12-04:
+`cross-spawn` 7.0.0–7.0.6 (command and argument injection when spawning Windows
+batch files) and, through the public root only, `minimatch` 11.0.3 (quadratic
+compile time for long patterns); the latter is not delivered by the narrow
+surface. z-pet never calls the `cross-spawn` code path: the session worker opens
+a session file and runs model and host-tool turns, and does not start processes
+through Pi. The code is nevertheless shipped, so this stays a release-review
+item and is not resolved here. The pre-existing `ws` 8.21.0 advisory is
+unchanged by this work.
 
 The Pi 1.5.2 npm packages omit their license files. `pi-1.5.2.LICENSE` preserves
 the full MIT text and Mario Zechner copyright notice from the

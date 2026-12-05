@@ -1,0 +1,8 @@
+// The session kernel needs only Pi's append-only session store. The package
+// root would pull the whole coding agent (TUI, MCP, Codemode, undici) into the
+// shipped bundle, so this surface re-exports the two internal 1.5.2 modules
+// instead. The relative path bypasses the package `exports` map on purpose:
+// the SDK version is pinned and the build manifest hashes every file reached
+// from here.
+export { SessionManager } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js";
+export { convertToLlm } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/messages.js";
