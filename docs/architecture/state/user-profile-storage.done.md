@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-05
-> Verified: 2026-12-05
+> 最后更新：2026-12-06
+> Verified: 2026-12-06
 > 更新触发：profile 分区、隔离规则、各 store 的物理路径或备份 / 恢复边界变化
 > Code-Anchor: src-tauri/src/profile.rs#Profile
 > Code-Anchor: src-tauri/src/profile.rs#resolve_aliases
@@ -80,6 +80,7 @@ ZP-2026-0181 已完成；本文只记录已落地并经测试的事实。
 - 恢复：先校验整份导出（格式与版本、回执里的清单哈希、每个文件的大小与哈希、没有清单外的文件或链接、SQLite 快照可用），再把要恢复的文件复制到暂存目录逐个核对，然后按单元（分区目录、单个工作区、`data/` 下其他条目或凭据文件）用一次改名整体替换；被替换的原件移到 `pre-restore-<时间>-<随机>/`，替换后逐文件复核，失败按相反顺序回滚。只替换导出里有的单元，当前 profile 里导出中没有的目录保持不动；单元名必须是宿主生成的形式（专属工作区按目录名形式校验），不能借恢复写出任意目录。
 - 回执：导出回执随目录落位；恢复回执写入 `data/backups/restore-receipt-<时间>-<随机>.json`，列出分区、单元、文件数、字节数、清单哈希、原件位置与校验结果。命令行成功时把回执（附 `ok` / `code`）以 JSON 打印到标准输出，失败时把错误码打印到标准错误（`export-not-found`、`export-invalid`、`export-incomplete`、`integrity-mismatch`、`part-not-in-export`、`credentials-opt-in-required`、`restore-failed`、`backup-unavailable`）。
 - application support（诊断、运行状态、安装 job、Hatch 任务）与 WebView profile 是可重建的运行状态，不进入导出。
+- 跨版本回退：恢复按单元整体替换，升级前的导出不包含升级后新增的数据。回到不认识宿主会话的旧版本之前，先用新版本 `--export-profile` 留一份升级后的导出；旧版本恢复升级前导出后，升级后新建的宿主会话整体不可见（`hosted-turns.sqlite` 与 Pi 会话文件随 `conversations` 分区一起被替换，原件在 `pre-restore-*`）。再次切回新版本时用新版本恢复升级后的导出。每次切换之前都要用当时正在运行的版本导出一次：两次导出之间新增的内容不在任何一份导出里，恢复时随单元一起被替换（原件同样保留在 `pre-restore-*`）。触发条件、保存方法与再切换条件见 [ZP-2026-0195.7 验收报告](../../material/reports/pi-hosted-chat-rollout-acceptance-2026-12-06.md#升级与回退演练)。
 
 ## 各 store 的提交与删除语义
 

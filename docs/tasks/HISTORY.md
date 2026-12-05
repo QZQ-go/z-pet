@@ -8,6 +8,8 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0195](./done/ZP-2026-0195-pi-session-kernel-roadmap.md) | Pi 托管桌宠聊天会话的实施路线 | 2026-12-06 |
+| [ZP-2026-0195.7](./done/ZP-2026-0195.7-session-rollout.md) | 双平台验收并切换默认聊天路径 | 2026-12-06 |
 | [ZP-2026-0195.4](./done/ZP-2026-0195.4-session-persistence-and-recovery.md) | 接通 Pi 历史、展示记录与中断恢复 | 2026-12-05 |
 | [ZP-2026-0195.5](./done/ZP-2026-0195.5-chat-and-pet-projections.md) | 让聊天窗与桌宠接入同一轮 | 2026-12-05 |
 | [ZP-2026-0195.6](./done/ZP-2026-0195.6-conversation-migration.md) | 演练在用历史的一次性升级与恢复 | 2026-12-05 |

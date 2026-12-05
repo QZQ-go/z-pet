@@ -17,7 +17,7 @@
 - 本地打包：只能在对应主机执行。`npm run tauri:build:macos` 生成 `.app` / `.dmg`，唯一目标是 `aarch64-apple-darwin`，明确拒绝 Intel / Universal；`npm run tauri:build:windows` 生成 NSIS `setup.exe`。签名、门禁、资产清单与更新源以 [发行检查清单](docs/ops/release-checklist.md) 为唯一事实源；本地打包入口本身不含代码签名、notarization 或正式发布流程，也不含 GitHub Actions。
 - 桌宠包运维：把开放 `.zpet` / `.zip` 转成可检查目录 `npm run ops:zpet-to-directory -- /path/Pet.zpet --output /path/Pet`；把旧 `format: "z-pet-suite"` / `version: 1` 包转成当前 v1 载体 `npm run ops:convert-legacy-zpet -- /path/Old.zpet [--output-format zpet|zip|directory]`（默认 `zpet`）。
 - 清理开发期旧聊天（仅 schema 8 之前的历史）：`npm run ops:prune-old-chat-sessions`，加 `-- --apply` 才会执行；执行前退出桌面应用，工具不备份，也不改桌宠素材、AI 设置、凭据或工作空间产物。日志只读；`--db` 指定的数据库必须位于 `chat/chat.sqlite`，需要 `sqlite3` 在 PATH 中。背景见 [开发期历史重置记录](docs/tasks/done/ZP-2026-0055-chat-development-history-reset.md)。
-- 安装包自检 Pi 运行时（不访问模型或凭据，只确认各 worker 能启动并握手）：`/Applications/z-pet.app/Contents/MacOS/z-pet --check-pi-runtime`。
+- 安装包自检 Pi 运行时（不访问模型或凭据，只确认各 worker 能启动并握手）：macOS `/Applications/z-pet.app/Contents/MacOS/z-pet --check-pi-runtime`，Windows 为安装目录下的 `z-pet.exe --check-pi-runtime`。
 - 停机导出 / 恢复用户 profile（先退出桌面应用）：`z-pet --export-profile [--with-credentials] [--to <父目录>]` 与 `z-pet --restore-profile <导出目录> [--with-credentials] [--parts settings,suite-library,conversations,assets,skills,assistant-private,workspace,data-other,credentials]`。导出落在 `~/.zpet/data/backups/`（版本化清单 + 回执，聊天库取 SQLite 一致快照），恢复前整份校验、被替换的原件保留在 `pre-restore-*`；凭据默认不导出，导出与恢复都要显式 `--with-credentials`。回执以 JSON 打印到标准输出，`ZPET_PROFILE_HOME` 可指向别的 profile。
 
 ## 仓库结构
@@ -44,6 +44,7 @@
 - E2E 默认只验证 WebView 模式；除非用户专门要求，否则跳过 DComp 模式，不把 DComp 实机验收作为交付门禁。
 - 测试文件与源码共置，位于 `src/*.test.ts`；依赖 DOM 的测试通过文件内的 `// @vitest-environment jsdom` pragma 指定环境，而不是单独维护 Vitest 配置。
 - `npm run build` 实际执行的是 `tsc && vite build`，应视为必须通过的类型检查与构建验证步骤。
+- Windows 上 `cargo test --lib` 不能直接运行：库测试可执行文件没有嵌入 common-controls v6 清单，进程以 `0xC0000139` 启动失败。先 `cargo test --lib --no-run`，在生成的 `z_pet_lib-<hash>.exe` 旁放一份同名 `.manifest`（声明 `Microsoft.Windows.Common-Controls` 6.0，首次启动前放好），再直接运行该文件，不要把它移出 target 目录。步骤与清单内容见[发行检查清单](docs/ops/release-checklist.md)的仓库通用门禁。
 
 ## Tauri 与配置注意事项
 - `src-tauri/tauri.conf.json` 是 shell 行为的最终事实来源。当前它会从 `../dist` 读取前端构建产物，在 Tauri 钩子中运行 `npm run dev` / `npm run build`，并把开发地址指向 `http://127.0.0.1:1420`（显式 IPv4 回环；Node 把 `localhost` 解析为 `::1` 会导致 Tauri CLI 探测挂起）。
@@ -51,10 +52,10 @@
 - `README.md` 只讲用户视角的产品与安装，不再重复 shell 行为约束；窗口事实来源是 `src-tauri/tauri.conf.json` 与 `src/tauri-config.test.ts`，当前要求无边框、透明、置顶。若为调试临时切换成可见窗口，必须同步更新配置与测试。
 - 应用窗口能打开但桌宠显示不对时，先用 `npm run dev` 在浏览器确认前端正常，再继续排查 Tauri 壳层。
 
-## 文件助理与 Pi（macOS）
-- 普通 `npm run dev:pet` 会在受支持的聊天路线自动启用文件助理；`npm run dev:pet:pi -- --open-chat` 可显式选择 Pi。两者默认使用构建钩子准备的私有 Node，`ZPET_PI_NODE` 只用于高级运行时覆盖。
-- 安装包包含 Pi 执行资源与固定版本 Node 24.22.3；配置模型后，兼容 Chat Completions 的纯文本桌宠对话自动获得文件工具，外部文件按本轮请求及平台执行边界处理。Windows / Linux 暂不启用 Pi。高级覆盖与显式 native 回滚见 [Pi 配置说明](docs/architecture/ai/pi-execution-layer.done.md)。
-- Pi 第三方完整许可随包放在 `Contents/Resources/pi/licenses/`，清单见 [许可范围](ops/pi/third-party/README.md)；该清单不替代项目自身与素材的许可决定，也不代表已经批准公开发行。
+## 文件助理与 Pi（macOS / Windows x64）
+- 普通 `npm run dev:pet` 会在受支持的聊天路线自动启用文件助理，`npm run dev:pet -- --open-chat` 可直接打开聊天窗。开发实例默认使用构建准备的私有 Node，`ZPET_PI_NODE` 只用于高级运行时覆盖。
+- 安装包包含 Pi 执行资源与固定版本 Node 24.22.3，macOS Apple Silicon 与 Windows x64 随包的 Pi SDK 与依赖清单相同；配置模型后，兼容 Chat Completions 的纯文本桌宠对话自动获得文件工具，外部文件按本轮请求及平台执行边界处理。两平台的完整聊天与快捷输入只走宿主轮次，没有窗口执行路径或回退开关（[会话生命周期](docs/architecture/ai/conversation-execution-lifecycle.done.md#宿主轮次默认聊天路径)）。Linux 暂不支持 Pi。高级覆盖见 [Pi 执行层](docs/architecture/ai/pi-execution-layer.done.md)。
+- Pi 第三方完整许可随包放在 macOS 的 `Contents/Resources/pi/licenses/` 或 Windows 安装目录的 `pi\licenses\`，清单见 [许可范围](ops/pi/third-party/README.md)；该清单不替代项目自身与素材的许可决定，也不代表已经批准公开发行。
 
 ## 聊天故障排查
 - 开发环境聊天失败先运行 `npm run ops:chat-diagnostics -- --latest`，读取最近失败尝试的 requestId、阶段与覆盖范围；再用 `npm run ops:chat-diagnostics -- --request <requestId> --details` 查看该次私有请求 / 响应证据。需要机器可读结果时用 `node ops/read-chat-diagnostics.mjs --request <requestId> --details --json`。

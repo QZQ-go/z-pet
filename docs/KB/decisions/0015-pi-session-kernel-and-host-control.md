@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-04
 - Deciders: qzq（本次架构讨论确认）
-- Sources: [实施路线](../../tasks/ready/ZP-2026-0195-pi-session-kernel-roadmap.md)、[原有框架边界](./0001-own-companion-chat-framework.md)、[会话生命周期](./0014-conversation-execution-lifecycle.md)
+- Sources: [实施路线](../../tasks/done/ZP-2026-0195-pi-session-kernel-roadmap.md)、[原有框架边界](./0001-own-companion-chat-framework.md)、[会话生命周期](./0014-conversation-execution-lifecycle.md)
 
 ## Context
 

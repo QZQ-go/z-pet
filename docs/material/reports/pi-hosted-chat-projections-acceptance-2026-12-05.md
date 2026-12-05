@@ -28,7 +28,7 @@
 
 ## 验证边界
 
-掉包后对账、跨套组迟到事件、隐藏桌宠及保存失败不弹、草稿、未读和表情去重由定向测试覆盖。实机焦点证据来自 Tauri 主窗的聚焦状态，气泡几何和其他应用持续接收键盘输入仍沿用 ZP-2026-0194 的单独验收记录。Windows x64 安装包和默认路径由 .7 验收。 [快照测试](../../../src/chat/hosted-chat.test.ts) · [桌宠投影测试](../../../src/pet-app/hosted-chat-pet-projection.test.ts) · [双平台切换](../../tasks/doing/ZP-2026-0195.7-session-rollout.md)
+掉包后对账、跨套组迟到事件、隐藏桌宠及保存失败不弹、草稿、未读和表情去重由定向测试覆盖。实机焦点证据来自 Tauri 主窗的聚焦状态，气泡几何和其他应用持续接收键盘输入仍沿用 ZP-2026-0194 的单独验收记录。Windows x64 安装包和默认路径由 .7 验收。 [快照测试](../../../src/chat/hosted-chat.test.ts) · [桌宠投影测试](../../../src/pet-app/hosted-chat-pet-projection.test.ts) · [双平台切换](../../tasks/done/ZP-2026-0195.7-session-rollout.md)
 
 ## 工程检查
 

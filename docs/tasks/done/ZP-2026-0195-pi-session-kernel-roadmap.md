@@ -2,7 +2,7 @@ ID: ZP-2026-0195
 Kind: maintenance
 Title: Pi 托管桌宠聊天会话的实施路线
 Created: 2026-12-04
-Updated: 2026-12-05
+Updated: 2026-12-06
 Children: ZP-2026-0195.1, ZP-2026-0195.2, ZP-2026-0195.3, ZP-2026-0195.4, ZP-2026-0195.5, ZP-2026-0195.6, ZP-2026-0195.7, ZP-2026-0195.8
 Related: ZP-2026-0193, ZP-2026-0194, ZP-2026-0118.4, ZP-2026-0181
 
@@ -10,7 +10,7 @@ Related: ZP-2026-0193, ZP-2026-0194, ZP-2026-0118.4, ZP-2026-0181
 
 ## 当前交接摘要
 
-2026-12-04 完成 .1、.2 和 .3。Pi SDK 1.5.2 探针验证了历史重开和跨窗停止。隔离开发实例的宿主轮次服务可事务受理、按尝试停止并排空旧套组。受理入口接收逐轮上下文与附件，按实际发起窗口及原生任务声明可用的基础工具。.4 已接入 Pi 有效历史与正文恢复，经维护者确认两项合并前提（hosted-turns.sqlite 迁移、cross-spawn 公告残余风险）后关档。.5 已归档，跨窗接管、停止、应用工具回执与桌宠投影沉淀为隔离 macOS WebView 开发回归。维护者已确认 IPC 范围与权限边界改动，双平台候选构建验收归 .7。.6 的一次性迁移工具已合入 `dev`，维护者决定个人设备不执行迁移；.8 承接宿主会话的创建分支，须在 .7 切换默认路径前完成。[架构决策 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md) · [.1 实测回执](../../material/reports/pi-session-spike-2026-12-04.md) · [.2 验收回执](../done/ZP-2026-0195.2-host-turn-control.md#验收回执) · [.3 验收回执](../done/ZP-2026-0195.3-session-context-and-tools.md)
+2026-12-04 完成 .1、.2 和 .3。Pi SDK 1.5.2 探针验证了历史重开和跨窗停止。隔离开发实例的宿主轮次服务可事务受理、按尝试停止并排空旧套组。受理入口接收逐轮上下文与附件，按实际发起窗口及原生任务声明可用的基础工具。.4 已接入 Pi 有效历史与正文恢复，经维护者确认两项合并前提（hosted-turns.sqlite 迁移、cross-spawn 公告残余风险）后关档。.5 已归档，跨窗接管、停止、应用工具回执与桌宠投影沉淀为隔离 macOS WebView 开发回归。维护者已确认 IPC 范围与权限边界改动，双平台候选构建验收归 .7。.6 的一次性迁移工具已合入 `dev`，维护者决定个人设备不执行迁移。.8 已完成宿主会话的创建分支。.7 于 2026-12-06 完成：macOS Apple Silicon 与 Windows x64 的桌面聊天默认只走宿主轮次，窗口执行路径的写历史 IPC 退役，双平台 WebView 验收、候选安装包核对、真实 provider 回执、性能对照与升级 / 回退演练齐全（[.7 验收报告](../../material/reports/pi-hosted-chat-rollout-acceptance-2026-12-06.md)）。八个切片全部关闭，父任务随 .7 收尾；桌面不再到达的窗口执行代码由 [ZP-2026-0197](../ready/ZP-2026-0197-window-execution-path-cleanup.md) 清理。[架构决策 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md) · [.1 实测回执](../../material/reports/pi-session-spike-2026-12-04.md) · [.2 验收回执](../done/ZP-2026-0195.2-host-turn-control.md#验收回执) · [.3 验收回执](../done/ZP-2026-0195.3-session-context-and-tools.md)
 
 ## 用户验收主线
 
@@ -35,14 +35,14 @@ Related: ZP-2026-0193, ZP-2026-0194, ZP-2026-0118.4, ZP-2026-0181
 | 4 | [接通 Pi 历史、展示记录与中断恢复](../done/ZP-2026-0195.4-session-persistence-and-recovery.md) | .2，使用 .1 的存储结论 | 在指定强退点重开，已存正文可读，工具未重放 |
 | 5 | [让聊天窗与桌宠接入同一轮](../done/ZP-2026-0195.5-chat-and-pet-projections.md) | .2、.3、.4 | 两个窗口可从任意入口接手；桌宠姿态和气泡与该轮一致 |
 | 6 | [演练在用历史的一次性升级与恢复](../done/ZP-2026-0195.6-conversation-migration.md) | .4，默认切换前与 .5 汇合 | 旧版恢复、升级后续聊、新版分区恢复均通过 |
-| 7 | [双平台验收并切换默认聊天路径](../doing/ZP-2026-0195.7-session-rollout.md) | .3、.4、.5、.6、.8 | 两端 WebView 验收并保留可演练的回退路径 |
+| 7 | [双平台验收并切换默认聊天路径](../done/ZP-2026-0195.7-session-rollout.md) | .3、.4、.5、.6、.8 | 两端 WebView 验收并保留可演练的回退路径 |
 | 8 | [让宿主会话支持创建分支](../done/ZP-2026-0195.8-hosted-session-fork.md) | .4、.5，默认切换前完成 | 从已完成的桌宠回复创建独立宿主会话，冷开后可从所选回复续聊 |
 
-.1 用受限 SDK 配置、Pi JSONL 和宿主日志证明接入可行。早期接入由应用持有并复用热 worker，使用进程隔离当前 provider 的全局状态，空闲时长和容量按集成实测确定。同一会话在任一时刻只有一条可写执行路径。开发期新路径在隔离 profile 逐步开放，现有历史的升级放在 .6。 [生命周期和写入建议](../../material/reports/pi-session-spike-2026-12-04.md#后续实现取舍)
+.1 用受限 SDK 配置、Pi JSONL 和宿主日志证明接入可行。接入由应用持有，使用进程隔离当前 provider 的全局状态；集成后的实际形态是每次尝试启动一个会话 worker，轮次结束即退出，没有空闲 worker 池（.7 的性能对照）。同一会话在任一时刻只有一条可写执行路径。开发期新路径先在隔离 profile 逐步开放，现有历史的升级放在 .6；默认路径在 .6 的升级恢复演练与 .8 齐备后由 .7 切换，.7 另用新旧两版应用在两平台演练了升级 / 回退 / 再切换。 [生命周期和写入建议](../../material/reports/pi-session-spike-2026-12-04.md#后续实现取舍)
 
 ## 启动与交接
 
 - 默认桌面基线是 macOS Apple Silicon 与 Windows x64 的 WebView；浏览器预览按现有 adapter 做确定性测试。外部 Harness 插件、注入执行中消息或跨宿主搬运活动任务可另行立项。自动标题、probe 和认证检查作为内部请求保留原有语义。
 - 每个切片在原任务中记录工作分支／提交、平台、测试命令、通过与未覆盖项、脱敏回执、回退点和可开始的后续切片。开工时用 git mv 调整任务目录，同步链接及 Updated，运行 npm run docs:index。未取得结果的场景保留为待验收。
 - 提交前执行 npm test、npm run build、npm run docs:check。Rust、Pi worker、WebView 的改动另跑各切片对应测试。UI 触及布局或交互时按仓库 UI 工作流验证。涉及数据迁移、Tauri 权限或安全策略的 PR 说明风险并由维护者确认；正式发布单独遵循发行检查清单。
-- 当前实现入口是[会话生命周期](../../architecture/ai/conversation-execution-lifecycle.done.md)、[Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)、[持久化恢复](../../architecture/ai/chat-persistence-boundary.done.md)和[用户 profile](../../architecture/state/user-profile-storage.done.md)。实际行为变更随对应切片回填，父任务待 .7 双端回执和回退演练齐全后收尾。
+- 当前实现入口是[会话生命周期](../../architecture/ai/conversation-execution-lifecycle.done.md)、[Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)、[持久化恢复](../../architecture/ai/chat-persistence-boundary.done.md)和[用户 profile](../../architecture/state/user-profile-storage.done.md)。实际行为变更已随各切片回填到上述文档；.7 的双端回执与回退演练于 2026-12-06 齐全，父任务随之收尾。

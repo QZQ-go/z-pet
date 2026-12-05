@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；全部受支持 AI 路线的唯一默认执行层）
 > 维护人：qzq
-> 最后更新：2026-12-04（ZP-2026-0195.2 宿主轮次与 Pi 会话身份；ZP-2026-0195.3 逐轮上下文与工具能力）
+> 最后更新：2026-12-06（ZP-2026-0195.7 桌面默认路径切到宿主轮次并完成双平台验收；ZP-2026-0195.2 宿主轮次与 Pi 会话身份；ZP-2026-0195.3 逐轮上下文与工具能力）
 
 ## 所有权与支持范围
 
@@ -78,9 +78,9 @@ Pi 1.5.2 运行时 manifest 精确记录构建时实际参与 bundle 的 44 个 
 
 ## 请求与进程生命周期
 
-`ai_stream_text_chat` 在诊断 scope 外用 `Box::pin` 将流式聊天 future 放到堆上，使 Tauri 在 Windows UI 线程提交异步任务时只传递轻量的命令状态。完整聊天和快捷输入共用该入口。宿主轮次通过同一 Pi transport 派发到独立的 `session-worker.mjs`：请求携带会话目录、已绑定的文件、分支边界与尝试身份，worker 用 Pi `SessionManager` 从边界分支、逐条提交消息并上报 `session-commit` 帧，宿主以这些帧推进恢复游标。边界或文件缺失时 worker 返回 `session-unavailable`，不调用模型。会话 worker 只再导出 `pi-coding-agent` 的 `SessionManager` 与 `convertToLlm` 两个内部模块，不带入其 TUI、MCP 或 Codemode 依赖。正文观察者脱离发起窗口，宿主停止确认涵盖握手和写入请求阶段，只有子进程和原生任务排空后才释放轮次。有效历史与恢复的存储归属见 [ZP-2026-0195.4](../../tasks/done/ZP-2026-0195.4-session-persistence-and-recovery.md)。排查请求尚未发出就发生的 Windows 栈溢出时，应使用 release 构建复测。
+`ai_stream_text_chat` 在诊断 scope 外用 `Box::pin` 将流式聊天 future 放到堆上，使 Tauri 在 Windows UI 线程提交异步任务时只传递轻量的命令状态。完整聊天和快捷输入共用该入口。自 ZP-2026-0195.7 起，macOS Apple Silicon 与 Windows x64 的桌面完整聊天和快捷输入只经宿主轮次执行：该入口在桌面上只服务标题请求，其余调用者是浏览器演示与注入 responder 的测试，发行包没有窗口执行路径或回退开关（[会话生命周期](conversation-execution-lifecycle.done.md#宿主轮次默认聊天路径)）。宿主轮次通过同一 Pi transport 派发到独立的 `session-worker.mjs`：请求携带会话目录、已绑定的文件、分支边界与尝试身份，worker 用 Pi `SessionManager` 从边界分支、逐条提交消息并上报 `session-commit` 帧，宿主以这些帧推进恢复游标。边界或文件缺失时 worker 返回 `session-unavailable`，不调用模型。会话 worker 只再导出 `pi-coding-agent` 的 `SessionManager` 与 `convertToLlm` 两个内部模块，不带入其 TUI、MCP 或 Codemode 依赖。正文观察者脱离发起窗口，宿主停止确认涵盖握手和写入请求阶段，只有子进程和原生任务排空后才释放轮次。有效历史与恢复的存储归属见 [ZP-2026-0195.4](../../tasks/done/ZP-2026-0195.4-session-persistence-and-recovery.md)。排查请求尚未发出就发生的 Windows 栈溢出时，应使用 release 构建复测。
 
-每次请求启动一个可信 Node 子进程；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL。debug 原生流式请求或 Pi operation 开启独立详细日志时，宿主显式设置 worker 的 `ZPET_CHAT_DIAGNOSTICS=detailed` 并接收受限 stderr；其他情况下 stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
+每次请求启动一个可信 Node 子进程，轮次结束即退出，没有空闲 worker 池；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL。debug 原生流式请求或 Pi operation 开启独立详细日志时，宿主显式设置 worker 的 `ZPET_CHAT_DIAGNOSTICS=detailed` 并接收受限 stderr；其他情况下 stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
 
 模型活跃等待预算 120 秒，工具 RPC 等待不消耗这项预算。Node 版本探测另有限时 3 秒且包含在请求时限内。请求上限为 512 KiB / 128 消息，普通帧上限为 64 KiB，工具调用帧上限为 2 MiB，以容纳写入参数的 JSON 转义。worker 到宿主的累计输出上限为 4 MiB / 65536 帧。聊天协议 v12 可接收模型配置的上下文窗口、最大输出与可选的思考强度、开关或预算（ZP-2026-0188），并显式声明 webSearch、appTools、imageTools、imageAnalysis 与 dailyTools。短文本增量按 4096 个 UTF-16 码元或 16 毫秒合并发送，工具调用和终态之前会先发送已缓冲文本。文件、终端、搜索和应用工具 RPC 共享工作预算，搜索另限 8 次。桌宠动作 RPC 独立计数，`suggest_pet_action` 最多一次。完成必须有可见文本、唯一完成事件、无额外协议输出和干净进程退出。
 
@@ -129,6 +129,8 @@ Anthropic / Gemini 文本由 Pi 公开 `anthropicMessagesApi` / `googleGenerativ
 2026-10-20 的 operation 诊断、Go / DeepSeek 固定预算 probe、显式 compatible Responses 实网切片和新版 macOS 工件证据见 [切片验收报告](../../material/reports/pi-responses-slice-acceptance-2026-10-20.md)。同日后续 [WebView 验收报告](../../material/reports/pi-responses-webview-acceptance-2026-10-20.md)补齐 macOS 生产设置保存 → probe → 聊天 → 自动标题及冷启动历史，覆盖真实表情反馈、取消、503 失败和五次请求各一次。该全链路使用真实 SDK / native 与 loopback fixture，Windows、官方账号和默认推广仍是独立门禁；其中 Windows x64 已于 2026-10-21 补验通过（同一 runner 的 win32/x64 分支，见 [Windows WebView 验收报告](../../material/reports/pi-windows-x64-webview-e2e-acceptance-2026-10-21.md)）。
 
 2026-10-21 的 Anthropic / Gemini 文本切片以构建产物 worker + 私有 Node 在 macOS 完成用户授权的真实有预算实测（OpenCode Go 原生协议端点，A/G 各 probe 16 / 聊天 128 / 标题 128），证据与边界见 [P3 A/G 切片报告](../../material/reports/pi-anthropic-gemini-slice-acceptance-2026-10-20.md)；官方 Anthropic / Google 账号端点与 Windows x64 未实测。生产 worker 依赖清单因此扩至 36 个分发包（新增 `@anthropic-ai/sdk`、`@google/genai` 及传递树），资源目录约 12.85 MB。
+
+2026-12-06 完成 Pi 会话内核路线的默认切换与双平台验收：macOS Apple Silicon 与 Windows x64 的桌面聊天只走宿主轮次，窗口执行路径的写历史 IPC 与窗口间协调退役，宿主轮次每次尝试写入聊天诊断。双平台隔离 WebView 验收、候选安装包核对、真实 provider（DeepSeek `deepseek-flash`）、新旧路径性能对照与升级 / 回退演练见 [ZP-2026-0195.7 验收报告](../../material/reports/pi-hosted-chat-rollout-acceptance-2026-12-06.md)。
 
 2026-10-22 完成默认切换与退役：openai 家族图片与 openai-compatible 单模型 A/G 覆盖显式迁到 Pi（[图片切片报告](../../material/reports/pi-anthropic-gemini-image-slice-acceptance-2026-10-22.md)），随后全局默认路由到 Pi 并删除 genai / 四种手写 native wire adapter / WebView AI SDK 执行器及其依赖；`ZPET_AI_BACKEND` 与 `backend` 回滚开关同步删除。Windows x64 新版安装包实测、真实 provider 回执（openai 家族图片与单模型 A/G 覆盖路线）与官方 Anthropic / Google 账号端点登记为后续补验项，回滚方式为回退整个已验收应用版本。
 

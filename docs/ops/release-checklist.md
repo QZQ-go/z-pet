@@ -1,7 +1,8 @@
 # 开源发行 Release Checklist
 
 > 维护人：qzq
-> 最后更新：2026-12-05（ZP-2026-0190：发行资产迁到京东云 OSS；发布计划新增 oss provider、下载页索引、存量迁移、归档重建与同版本 feed 改写）
+> 最后更新：2026-12-06（ZP-2026-0195.7：新增宿主聊天 WebView 验收硬门禁；跨版本升级与回退的数据边界）
+> 上次更新：2026-12-05（ZP-2026-0190：发行资产迁到京东云 OSS；发布计划新增 oss provider、下载页索引、存量迁移、归档重建与同版本 feed 改写）
 > 上次更新：2026-11-26（新增版本、分支与 tag 约定：不设 release 分支，发布以 main 上的 vX.Y.Z tag 标记）
 > 上次更新：2026-11-23（ZP-2026-0161 首发验收归档）
 > 上次更新：2026-11-02（ZP-2026-0161：首发采用单一自有 stable endpoint 与公开 Gitea 版本资产，新增发布计划、资产 inventory 和 Gitea 发布适配）
@@ -108,6 +109,7 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
 - 首期只有一个 endpoint：不可达时必须明确报错并可手动重试，不循环切自己、不自动退出，已安装版本保持可用。验收网络中可以完全阻断 GitHub 域名并断言首期 updater 不发任何 GitHub 请求。Linux 自行构建时更新服务应返回 `unsupported` 且不访问官方清单。
 - 旧客户端迁移边界：已经分发的旧包按其自身配置查询源。旧包主源成功返回"无更新"时不会再查镜像，因此不能声称换静态 feed 就覆盖所有旧包；核清已分发版本，必要时在主源保留过渡清单或提供人工安装入口。
 - 更新前确认 app local data、套组、偏好、聊天历史和凭据已持久化；更新后读取结果与更新前一致。未完成真实 macOS / Windows 包验收时不得把任务或发行标记为完成。
+- 从窗口执行路径的旧版本（0.2.4 及更早）升级到宿主轮次版本：旧会话只读保留，发送落入当前套组的新宿主会话；需要保留上下文的旧历史用一次性迁移工具处理。回退旧版本之前必须先用新版本 `--export-profile` 留一份升级后的导出——恢复按分区整体替换，升级后新增的宿主会话不在升级前的备份里。每次切换（回退或再切回）之前都要用当时正在运行的版本导出一次，两次导出之间新增的内容才会被带过去。[ZP-2026-0195.7 验收报告](../material/reports/pi-hosted-chat-rollout-acceptance-2026-12-06.md#升级与回退演练)
 
 ### 发布回执
 
@@ -139,14 +141,24 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
    - 通过后把脱敏报告（`local/e2e/ai-release-e2e/<timestamp>/report.md`）的关键结论摘录进发布说明草稿：平台、版本 / commit、入口命令、通过的动作与检查数、未覆盖平台与剩余风险。原始报告与截图不入 Git；持久脱敏摘要可按 material 规则入库。
    - 覆盖矩阵与边界见 [ZP-2026-0093](../tasks/done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)；fixture 行为契约见 `ops/ai-loopback-provider-fixture.mjs` 与其测试。
 
-2. **既有持久化门禁**：
+2. **宿主聊天 WebView 验收（ZP-2026-0195.7）**：
+
+   ```bash
+   npm run ops:hosted-chat-webview-e2e
+   ```
+
+   - macOS Apple Silicon 与 Windows x64 各跑一次当前源码。Windows 需要在交互式会话里运行（WebView2 不在会话 0 创建窗口）。使用隔离 identifier、隔离 profile 与回环 Chat Completions 夹具，不访问真实网络。
+   - 覆盖完整聊天与快捷输入的新建两轮、真实窗口销毁后重开并回复普通询问、跨窗停止、A/B 并行与桌宠投影、切换桌宠、删除活动会话、流式回复中强制结束应用进程后以同一 profile 重开。发行包没有窗口执行路径，开关只能让聊天不可用，这项失败等同聊天不可用。
+   - 跨版本升级与回退用 `node ops/upgrade-drill/run.mjs --old-tree <上一发行版本的源码树>` 演练，旧树须是仍在窗口执行路径上运行的版本。
+
+3. **既有持久化门禁**：
 
    ```bash
    npm run ops:ai-persistence-e2e   # 保存 → 冷重启读回（ZP-2026-0084）
    npm run ops:preferences-e2e     # preferences 隔离 canonical（ZP-2026-0069）
    ```
 
-3. **仓库通用门禁**：
+4. **仓库通用门禁**：
 
    ```bash
    npm test
@@ -155,6 +167,8 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
    ```
 
    Rust 侧按变更范围补 `cargo test --lib`（发行前至少在打包目标平台各跑一次）。
+
+   Windows x64 上 `cargo test --lib` 目前不能直接运行：库测试可执行文件没有嵌入 common-controls v6 清单，导入 `TaskDialogIndirect` 失败，进程以 `0xC0000139` 退出。先 `cargo test --lib --no-run`，在生成的 `z_pet_lib-<hash>.exe` 旁放一份声明 `Microsoft.Windows.Common-Controls` 6.0 的同名 `.manifest`（必须在首次启动前放好），再直接运行该文件；它要留在 cargo target 目录里，因为测试按可执行文件的位置判断开发检出。会话 0 里另有 22 项依赖符号链接权限或 POSIX 路径语义的既有测试失败，按名称登记即可。实测见 [ZP-2026-0195.7 验收报告](../material/reports/pi-hosted-chat-rollout-acceptance-2026-12-06.md#工程检查)。
 
 ## 真实 Provider 补充验收（可选，不能替代门禁）
 
@@ -169,6 +183,7 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
 ## 当前已知边界（发布说明需如实声明）
 
 - 2026-10-26 的 macOS Apple Silicon / Windows x64 当前 Pi 路线均已完整通过 11 动作；版本、工作区状态与剩余范围见[持久报告](../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。此回执不替代候选发行 commit 的重新构建与验收。Linux 不在官方发行安装包范围。
+- ZP-2026-0195.7（2026-12-06）：双平台 WebView 场景、性能对照与升级 / 回退演练在隔离标识的调试构建上完成；安装包级只做了 `z-pet-ci` 验收包的安装、随包运行时核对与真实 provider 验收，正式标识的候选安装包只记录了哈希，没有做安装器级的升级 / 降级。宿主路径每轮拉起会话 worker，首段正文比旧窗口路径慢约 60–65 ms（macOS）与 120–290 ms（Windows），每个会话 worker 的常驻内存高约 1–1.6 MiB。
 - DComp 渲染模式按仓库约定不作为默认发行门禁。
 - 安装器级安装 → 卸载 → 重装链路未纳入本门禁（使用隔离 debug .app / 独立 Windows 工件布局）。
 - 聊天窗口 GUI 级键盘输入自动化未纳入（消息经生产 DOM composer 与 Pi streaming 发送）。
