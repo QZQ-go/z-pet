@@ -599,7 +599,9 @@ async function handleReport(state, req, res) {
   if (id === 'error' || id === 'driver-error') {
     state.outcome = 'fail';
     state.failure = `[${receipt.where ?? receipt.label ?? 'window'}] ${receipt.message ?? 'driver error'}`
-      + (receipt.source ? ` (${String(receipt.source).split('/').slice(-2).join('/')}:${receipt.line ?? 0})` : '');
+      + (receipt.source ? ` (${String(receipt.source).split('/').slice(-2).join('/')}:${receipt.line ?? 0})` : '')
+      // The chat window's state at the failure separates a stuck composer from a rejected turn.
+      + (receipt.probe ? `; chat window: ${receipt.probe}` : '');
     stop(state);
   }
   if (id === 'complete') {

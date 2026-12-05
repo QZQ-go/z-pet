@@ -124,7 +124,16 @@ function waitForAssistantText(marker: string, clickTs: number, timeoutMs = 30000
   });
 }
 
+/** Both chat paths mark the shell while stored conversations are still being read. The window-path composer
+ *  drops a send that arrives before the read settles, so nothing is sent until then; the wait lies outside
+ *  the timed region, which starts at the send click. */
+async function historySettled(): Promise<void> {
+  await until(() => (document.querySelector('.pet-chat-shell')?.getAttribute('data-chat-history-load-status') === 'loading'
+    ? undefined : true), 'stored conversations were not read', 60000);
+}
+
 async function sendText(text: string): Promise<number> {
+  await historySettled();
   await typeInto(composerSelector, text);
   await until(() => (sendEnabled() ? true : undefined), 'send enabled for ' + text, 30000);
   const clickTs = performance.now();
@@ -267,6 +276,8 @@ async function runChatWindow(params: URLSearchParams) {
         session: chatSessionId(),
         composerUsable: composerUsable(),
         sendDisabled: (document.querySelector<HTMLButtonElement>(sendSelector))?.disabled ?? null,
+        historyLoadStatus: document.querySelector('.pet-chat-shell')?.getAttribute('data-chat-history-load-status') ?? null,
+        draftLength: document.querySelector<HTMLTextAreaElement>(composerSelector)?.value.length ?? null,
         stopVisible: Boolean(button(stopSelector)),
         notice: document.querySelector('.pet-chat-history-notice')?.textContent ?? null,
         alert: document.querySelector('[role="alert"]')?.textContent?.slice(0, 160) ?? null,
