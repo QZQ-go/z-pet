@@ -4890,7 +4890,7 @@ describe("pet-chat-app", () => {
 		expect(snapshot.sessions[0]?.messages.some((message) => originalMessageIds.includes(message.id))).toBe(false);
 		expect(snapshot.sessions[0]?.currentMessageId).toBe(snapshot.sessions[0]?.messages[1]?.id);
 		expect(root.querySelector("[data-chat-branch-switcher]")).toBeNull();
-		expect(root.querySelector('[data-chat-message="user"] [data-chat-fork-message]')).not.toBeNull();
+		expect(root.querySelector('[data-chat-message="user"] [data-chat-fork-message]')).toBeNull();
 	});
 
 	it("regenerates the latest assistant reply from the same model context", async () => {

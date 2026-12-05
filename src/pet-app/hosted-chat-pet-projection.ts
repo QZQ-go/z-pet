@@ -2,7 +2,6 @@ import { createEmojiEmotionPetActionIntent, extractEmojiEmotionSignal } from "..
 import {
 	isHostedTurnActive,
 	type HostedChatClient,
-	type HostedChatSnapshot,
 	type HostedTurn,
 } from "../chat/hosted-chat";
 import type { PetDesktopReplyBubbleOrigin } from "../chat/pet-desktop-reply-bubble";
@@ -56,10 +55,10 @@ export function attachHostedChatPetProjection({
 		});
 	}
 
-	function reconcilePresence(snapshot: HostedChatSnapshot): void {
+	function reconcilePresence(turns: readonly HostedTurn[]): void {
 		const active = new Map<string, StartedPresence>();
-		const terminalById = new Map(snapshot.turns.map((turn) => [turn.target.attemptId, turn]));
-		const activeTurns = snapshot.turns.filter(isHostedTurnActive);
+		const terminalById = new Map(turns.map((turn) => [turn.target.attemptId, turn]));
+		const activeTurns = turns.filter(isHostedTurnActive);
 		for (const turn of activeTurns) {
 			const { target, messageId } = turn;
 			const signal: StartedPresence = {
@@ -133,7 +132,7 @@ export function attachHostedChatPetProjection({
 		if (suiteId === nextSuiteId) return;
 		const generation = ++subscriptionGeneration;
 		unsubscribeTurns?.();
-		reconcilePresence({ suiteId: nextSuiteId ?? "", turns: [], revision: 0 });
+		reconcilePresence([]);
 		suiteId = nextSuiteId;
 		latestQuickAttempt = undefined;
 		if (!suiteId) return;
@@ -145,7 +144,7 @@ export function attachHostedChatPetProjection({
 			if (generation !== subscriptionGeneration || snapshot.suiteId !== suiteId || snapshot.revision <= revision) return;
 			revision = snapshot.revision;
 			const currentTurns = snapshot.turns.filter((turn) => turn.target.suiteId === suiteId);
-			reconcilePresence({ ...snapshot, turns: currentTurns });
+			reconcilePresence(currentTurns);
 			const completed = currentTurns
 				.filter((turn) => (turn.completedVersion ?? 0) > lastCompletion)
 				.sort((left, right) => left.completedVersion! - right.completedVersion!);

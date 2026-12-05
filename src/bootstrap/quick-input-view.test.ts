@@ -179,7 +179,7 @@ function createAcceptingHostedChat() {
 			createdAt: new Date().toISOString(), projectionPending: false, state: "accepted",
 		},
 	}));
-	const list = vi.fn<HostedChatClient["list"]>(async (suiteId) => ({ suiteId, revision: 1, turns: [] }));
+	const list = vi.fn<HostedChatClient["list"]>(async (suiteId) => ({ suiteId, revision: 1, turns: [], forkCreationEnabled: true }));
 	const client = { submit, list, subscribe: () => () => {} } as unknown as HostedChatClient;
 	return { client, list, submit };
 }
@@ -206,14 +206,14 @@ describe("hosted quick input", () => {
 		const client = { subscribe, stop } as unknown as HostedChatClient;
 		const h = await mountView({ hostedChat: client });
 		h.controller.getInput()!.value = "另一个草稿";
-		receive({ suiteId: "suite-a", revision: 1, turns: [turn] });
+		receive({ suiteId: "suite-a", revision: 1, turns: [turn], forkCreationEnabled: true });
 		const actions = () => [...h.root.querySelectorAll<HTMLButtonElement>("[data-quick-input-action]")];
 		expect(actions().map((button) => button.textContent)).toEqual(["查看详情", "停止"]);
 		actions()[0]!.click();
 		expect(h.openChat).toHaveBeenCalledWith({ sessionId: "session-a", messageId: "attempt-a" });
 		actions()[1]!.click();
 		expect(stop).toHaveBeenCalledWith(turn.target);
-		receive({ suiteId: "suite-a", revision: 2, turns: [{ ...turn, state: "cancelled" }] });
+		receive({ suiteId: "suite-a", revision: 2, turns: [{ ...turn, state: "cancelled" }], forkCreationEnabled: true });
 		expect(h.controller.getInput()!.value).toBe("另一个草稿");
 		expect(h.controller.getStatusText()).toBe("");
 		h.controller.dispose();

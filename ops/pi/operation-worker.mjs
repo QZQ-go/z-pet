@@ -65,6 +65,8 @@ export async function runOperationWorker({
   output = process.stdout,
   signal: externalSignal,
   deadlineMs = DEFAULT_OPERATION_DEADLINE_MS,
+  requestByteLimit = MAX_OPERATION_REQUEST_BYTES,
+  frameByteLimit = MAX_OPERATION_FRAME_BYTES,
   diagnostic = createDiagnosticWriter(),
   captureConsole = input === process.stdin && output === process.stdout,
 } = {}) {
@@ -100,7 +102,7 @@ export async function runOperationWorker({
     failIfAborted();
     await writeFrame(output, operationReadyFrame());
     failIfAborted();
-    const request = validate(await readSingleRequest(input));
+    const request = validate(await readSingleRequest(input, requestByteLimit));
     failIfAborted();
     if (request.operation !== operation) throw new Error("invalid-operation");
     acceptedRequest = request;
@@ -110,7 +112,7 @@ export async function runOperationWorker({
     failIfAborted();
     const frame = operationResultFrame(request.requestId, operation, result);
     terminalStarted = true;
-    await writeFrame(output, frame);
+    await writeFrame(output, frame, frameByteLimit);
     diagnose("operation.completed", { operation, requestId: request.requestId, status: result?.status });
     return frame;
   })();
@@ -138,13 +140,13 @@ export async function runOperationWorker({
   }
 }
 
-export async function readSingleRequest(input) {
+export async function readSingleRequest(input, byteLimit = MAX_OPERATION_REQUEST_BYTES) {
   const chunks = [];
   let bytes = 0;
   for await (const chunk of input) {
     const value = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     bytes += value.length;
-    if (bytes > MAX_OPERATION_REQUEST_BYTES) throw new Error("operation-request-budget");
+    if (bytes > byteLimit) throw new Error("operation-request-budget");
     chunks.push(value);
   }
   let source;
@@ -162,8 +164,8 @@ export async function readSingleRequest(input) {
   }
 }
 
-export function writeFrame(output, frame) {
+export function writeFrame(output, frame, byteLimit = MAX_OPERATION_FRAME_BYTES) {
   const line = `${JSON.stringify(frame)}\n`;
-  if (Buffer.byteLength(line) > MAX_OPERATION_FRAME_BYTES) throw new Error("operation-frame-budget");
+  if (Buffer.byteLength(line) > byteLimit) throw new Error("operation-frame-budget");
   return new Promise((resolve, reject) => output.write(line, (error) => error ? reject(error) : resolve()));
 }

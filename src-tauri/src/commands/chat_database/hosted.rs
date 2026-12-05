@@ -5,9 +5,9 @@
 //! message, the streaming or finished reply, and attachment rows. The host is
 //! the only writer of these rows, so window commands refuse hosted sessions.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use rusqlite::{Connection, OptionalExtension, TransactionBehavior};
+use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 
 use super::{
@@ -17,7 +17,7 @@ use super::{
         sanitize_chat_attachment_size, sanitize_optional_string,
     },
     ChatAppendMessageAttachmentInput, ChatAppendMessageInput, ChatMessage, ChatMessageMetadata,
-    ChatUpdateMessageContentInput,
+    ChatMessageOrigin, ChatModelSelection, ChatSession, ChatUpdateMessageContentInput,
 };
 
 pub(crate) const HOSTED_WRITE_REQUIRED: &str = "hosted-conversation-write-required";
@@ -69,6 +69,7 @@ pub(crate) struct HostedMessageProjection {
     pub(crate) created_at: String,
     pub(crate) metadata: ChatMessageMetadata,
     pub(crate) attachments: Vec<HostedAttachmentRecord>,
+    pub(crate) origin: Option<ChatMessageOrigin>,
 }
 
 /// What the host needs to read back from a projected row.
@@ -79,6 +80,9 @@ pub(crate) struct HostedMessageRow {
     pub(crate) content: String,
     pub(crate) include_in_ai_history: bool,
     pub(crate) metadata: Option<ChatMessageMetadata>,
+    origin: Option<ChatMessageOrigin>,
+    created_at: String,
+    attachment_refs: Vec<String>,
 }
 
 impl From<ChatMessage> for HostedMessageRow {
@@ -89,6 +93,13 @@ impl From<ChatMessage> for HostedMessageRow {
             content: message.content,
             include_in_ai_history: message.include_in_ai_history,
             metadata: message.metadata,
+            origin: message.origin,
+            created_at: message.created_at,
+            attachment_refs: message
+                .attachments
+                .into_iter()
+                .map(|attachment| attachment.storage_ref)
+                .collect(),
         }
     }
 }
@@ -371,6 +382,19 @@ pub(crate) fn hosted_projection_differences(
             row.id != projection.id
                 || row.role != projection.role
                 || row.content != projection.content.trim()
+                || row.origin != projection.origin
+                || (projection.origin.is_some()
+                    && row
+                        .metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.work_request_id.as_deref())
+                        != projection.metadata.work_request_id.as_deref())
+                || (!projection.created_at.is_empty() && row.created_at != projection.created_at)
+                || row.attachment_refs.len() != projection.attachments.len()
+                || projection
+                    .attachments
+                    .iter()
+                    .any(|record| !row.attachment_refs.contains(&record.storage_ref))
                 || row.include_in_ai_history != projection.include_in_ai_history
                 || row
                     .metadata
@@ -439,10 +463,179 @@ pub(crate) fn rebuild_hosted_conversation(
             rusqlite::params![conversation_id, current_timestamp()],
         )
         .map_err(|error| error.to_string())?;
+    append_projections(&transaction, projections)?;
+    transaction.commit().map_err(|error| error.to_string())
+}
+
+fn append_projections(
+    connection: &Connection,
+    projections: &[HostedMessageProjection],
+) -> Result<(), String> {
     let mut parent_id = None;
     for projection in projections {
-        append_chat_message_in_transaction(&transaction, &input(projection, parent_id.clone()))?;
-        parent_id = Some(projection.id.clone());
+        let message =
+            append_chat_message_in_transaction(connection, &input(projection, parent_id))?;
+        if message.id != projection.id {
+            return Err("Hosted message identity was not retained".into());
+        }
+        if let Some(origin) = &projection.origin {
+            connection.execute(
+                "UPDATE chat_messages SET origin_session_id = ?2, origin_message_id = ?3 WHERE id = ?1",
+                params![message.id, origin.session_id, origin.message_id],
+            ).map_err(|error| error.to_string())?;
+        }
+        parent_id = Some(message.id);
     }
-    transaction.commit().map_err(|error| error.to_string())
+    Ok(())
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize)]
+pub(crate) struct HostedForkSession {
+    pub(crate) source: ChatMessageOrigin,
+    pub(crate) suite_id: String,
+    pub(crate) id: String,
+    pub(crate) title: String,
+    pub(crate) created_at: String,
+    pub(crate) model_selection: Option<ChatModelSelection>,
+}
+
+pub(crate) fn hosted_fork_session(
+    connection: &Connection,
+    source: ChatMessageOrigin,
+    suite_id: &str,
+    id: String,
+) -> Result<HostedForkSession, String> {
+    let (title, model_selection) = connection
+        .query_row(
+            "SELECT title, selected_configuration_id, selected_model_id FROM chat_sessions
+             WHERE id = ?1 AND suite_id = ?2 AND linear_history = 1",
+            params![source.session_id, suite_id],
+            |row| {
+                Ok((
+                    row.get::<_, String>(0)?,
+                    super::rows::read_chat_model_selection(row, 1)?,
+                ))
+            },
+        )
+        .optional()
+        .map_err(|error| error.to_string())?
+        .ok_or("hosted-fork-source-missing")?;
+    Ok(HostedForkSession {
+        source,
+        suite_id: suite_id.to_owned(),
+        id,
+        title: format!("{title} · 分支"),
+        created_at: current_timestamp(),
+        model_selection,
+    })
+}
+
+pub(crate) fn read_hosted_fork(
+    connection: &Connection,
+    fork: &HostedForkSession,
+) -> Result<Option<ChatSession>, String> {
+    let session = super::sessions::get_chat_session(connection, &fork.id)?;
+    if session.as_ref().is_some_and(|session| {
+        session.suite_id.as_deref() != Some(&fork.suite_id)
+            || session.forked_from.as_ref() != Some(&fork.source)
+    }) {
+        return Err("hosted-fork-session-conflict".into());
+    }
+    Ok(session)
+}
+
+pub(crate) fn publish_hosted_fork(
+    connection: &mut Connection,
+    fork: &HostedForkSession,
+    projections: &[HostedMessageProjection],
+    before_commit: impl FnOnce(),
+) -> Result<ChatSession, String> {
+    let transaction = connection
+        .transaction_with_behavior(TransactionBehavior::Immediate)
+        .map_err(|error| error.to_string())?;
+    if let Some(existing) = read_hosted_fork(&transaction, fork)? {
+        return Ok(existing);
+    }
+    let selection = fork.model_selection.as_ref();
+    transaction
+        .execute(
+            "INSERT INTO chat_sessions (id, title, title_source, suite_id, created_at, updated_at,
+            selected_configuration_id, selected_model_id, linear_history, history_revision,
+            forked_from_session_id, forked_from_message_id)
+         VALUES (?1, ?2, 'user-renamed', ?3, ?4, ?4, ?5, ?6, 1, 0, ?7, ?8)",
+            params![
+                fork.id,
+                fork.title,
+                fork.suite_id,
+                fork.created_at,
+                selection.map(|value| &value.configuration_id),
+                selection.map(|value| &value.model_id),
+                fork.source.session_id,
+                fork.source.message_id,
+            ],
+        )
+        .map_err(|error| error.to_string())?;
+    append_projections(&transaction, projections)?;
+    transaction
+        .execute(
+            "UPDATE chat_sessions SET updated_at = ?2 WHERE id = ?1",
+            params![fork.id, fork.created_at],
+        )
+        .map_err(|error| error.to_string())?;
+    let session = read_hosted_fork(&transaction, fork)?.ok_or("hosted-fork-session-missing")?;
+    before_commit();
+    transaction.commit().map_err(|error| error.to_string())?;
+    Ok(session)
+}
+
+pub(crate) fn fork_attachment_record(
+    attachment: &HostedAttachmentRecord,
+    session_id: &str,
+    id: String,
+) -> Result<HostedAttachmentRecord, String> {
+    Ok(HostedAttachmentRecord {
+        storage_ref: super::sanitize::create_chat_attachment_storage_ref(
+            session_id,
+            &id,
+            &attachment.media_type,
+        )?,
+        id,
+        ..attachment.clone()
+    })
+}
+
+pub(crate) fn copy_hosted_fork_attachment(
+    root: &Path,
+    source: &HostedAttachmentRecord,
+    destination: &HostedAttachmentRecord,
+) -> Result<(), String> {
+    let source_path =
+        super::sanitize::resolve_chat_attachment_read_path(root, &source.storage_ref)?;
+    if std::fs::metadata(&source_path)
+        .map_err(|error| error.to_string())?
+        .len()
+        != source.size_bytes as u64
+    {
+        return Err("hosted-fork-attachment-size-mismatch".into());
+    }
+    let destination_path =
+        super::sanitize::resolve_chat_attachment_write_path(root, &destination.storage_ref)?;
+    super::linear_history::copy_durable(&source_path, &destination_path)
+}
+
+pub(crate) fn fork_attachment_directory(root: &Path, id: &str) -> Result<PathBuf, String> {
+    let storage_ref =
+        super::sanitize::create_chat_attachment_storage_ref(id, "probe", "image/png")?;
+    let path = super::sanitize::resolve_chat_attachment_write_path(root, &storage_ref)?;
+    Ok(path
+        .parent()
+        .ok_or("Invalid fork attachment directory")?
+        .to_path_buf())
+}
+
+impl ChatMessageMetadata {
+    pub(crate) fn with_work_request_id(mut self, id: Option<String>) -> Self {
+        self.work_request_id = id;
+        self
+    }
 }

@@ -6,7 +6,7 @@ afterEach(() => vi.useRealTimers());
 describe('hosted chat snapshots', () => {
 	it('catches a change during the initial read, ignores duplicates and repairs a lost event', async () => {
 		vi.useFakeTimers();
-		type Snapshot = { version: number; turns: [] };
+		type Snapshot = { version: number; turns: []; forkCreationEnabled: boolean };
 		let receiveHint: ((event: { payload: unknown }) => void) | undefined;
 		let resolveInitial: ((snapshot: Snapshot) => void) | undefined;
 		const initial = new Promise<Snapshot>((resolve) => { resolveInitial = resolve; });
@@ -17,7 +17,7 @@ describe('hosted chat snapshots', () => {
 		});
 		let version = 4;
 		const invoke = vi.fn().mockImplementationOnce(() => initial)
-			.mockImplementation(async () => ({ version, turns: [] }));
+			.mockImplementation(async () => ({ version, turns: [], forkCreationEnabled: false }));
 		const receive = vi.fn();
 		const stop = createHostedChatClient(invoke, listen, 1000).subscribe('pet-a', receive);
 		await vi.advanceTimersByTimeAsync(0);
@@ -25,9 +25,10 @@ describe('hosted chat snapshots', () => {
 		expect(invoke).toHaveBeenCalledTimes(1);
 
 		receiveHint?.({ payload: { suiteId: 'pet-a', version: 4 } });
-		resolveInitial?.({ version: 2, turns: [] });
+		resolveInitial?.({ version: 2, turns: [], forkCreationEnabled: false });
 		await vi.advanceTimersByTimeAsync(0);
 		expect(receive.mock.calls.map(([snapshot]) => snapshot.revision)).toEqual([2, 4]);
+		expect(receive.mock.calls.map(([snapshot]) => snapshot.forkCreationEnabled)).toEqual([false, false]);
 
 		receiveHint?.({ payload: { suiteId: 'pet-a', version: 4 } });
 		receiveHint?.({ payload: { suiteId: 'pet-b', version: 9 } });
@@ -42,7 +43,7 @@ describe('hosted chat snapshots', () => {
 	});
 
 	it('drops an in-flight snapshot after switching away', async () => {
-		let resolve: ((snapshot: { version: number; turns: [] }) => void) | undefined;
+		let resolve: ((snapshot: { version: number; turns: []; forkCreationEnabled: boolean }) => void) | undefined;
 		const pending = new Promise((complete) => { resolve = complete; });
 		const receive = vi.fn();
 		const listen = async () => () => {};
@@ -50,7 +51,7 @@ describe('hosted chat snapshots', () => {
 		const stop = createHostedChatClient(invoke, listen).subscribe('pet-a', receive);
 		await Promise.resolve();
 		stop();
-		resolve?.({ version: 1, turns: [] });
+		resolve?.({ version: 1, turns: [], forkCreationEnabled: true });
 		await pending;
 		expect(receive).not.toHaveBeenCalled();
 	});

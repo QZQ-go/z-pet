@@ -37,19 +37,21 @@ afterEach(() => {
 	invokeMock.mockReset();
 });
 
-function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraActiveSession?: ConversationSession) {
+function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraActiveSession?: ConversationSession, forkCreationEnabled = true) {
 	const listeners = new Set<(snapshot: HostedChatSnapshot) => void>();
-	let snapshot: HostedChatSnapshot = { revision: 1, suiteId: 'pet', turns: initialTurns };
+	let snapshot: HostedChatSnapshot = { revision: 1, suiteId: 'pet', turns: initialTurns, forkCreationEnabled };
 	const submit = vi.fn<HostedChatClient['submit']>();
 	const stop = vi.fn<HostedChatClient['stop']>().mockResolvedValue(undefined);
+	const fork = vi.fn<HostedChatClient['fork']>();
 	const hostedChat: HostedChatClient = {
-		list: async () => snapshot,
+		list: async (_suite, sessionId) => sessionId === undefined ? snapshot
+			: { ...snapshot, turns: snapshot.turns.filter((item) => item.target.conversationId === sessionId) },
 		subscribe(_suite, receive) {
 			listeners.add(receive);
 			receive(snapshot);
 			return () => { listeners.delete(receive); };
 		},
-		submit, stop, delete: vi.fn(),
+		submit, stop, fork, delete: vi.fn(),
 	};
 	const store = createMemoryConversationStore({
 		activeSessionId: extraActiveSession?.id ?? session.id,
@@ -71,7 +73,7 @@ function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraAct
 		openWorkspace: vi.fn(), openResult: vi.fn(), revealResult: vi.fn(), chooseResource: vi.fn(),
 	};
 	return {
-		submit, stop, legacyRespond, store, assistantClient, request,
+		submit, stop, fork, legacyRespond, store, assistantClient, request,
 		publish(turns: HostedTurn[]) {
 			snapshot = { ...snapshot, revision: snapshot.revision + 1, turns };
 			listeners.forEach((receive) => receive(snapshot));
@@ -152,12 +154,88 @@ describe('full chat hosted turns', () => {
 			state: 'succeeded', reply: '回复摘要' };
 		const persisted = hydrateConversationSession({ ...session, messages: [{
 			id: 'retry', sessionId: 'chat', createdAt: date, role: 'assistant',
-			content: '可读的完整回复', metadata: { status: 'completed' }, includeInAiHistory: true,
+			content: '可读的完整回复', metadata: { status: 'completed', workRequestId: 'original-work' }, includeInAiHistory: true,
+			origin: { sessionId: 'original', messageId: 'original-reply' },
 		}] });
-		const projected = projectHostedChatSession(persisted, [{ ...turn, state: 'cancelled', reply: '已停止片段' }, retry]);
+		const projected = projectHostedChatSession(persisted, [{ ...turn, state: 'cancelled', reply: '已停止片段' }, { ...retry, taskId: null }]);
 		expect(projected.messages.map(({ id, text }) => [id, text])).toEqual([
 			['message', turn.message], ['attempt', '已停止片段'], ['retry', '可读的完整回复'],
 		]);
+		expect(projected.messages[projected.messages.length - 1]).toMatchObject({
+			origin: { sessionId: 'original', messageId: 'original-reply' },
+			metadata: { workRequestId: 'original-work' },
+		});
+	});
+
+	it('forks the first completed reply, replays a lost receipt after remount, and starts an independent request on a later click', async () => {
+		const completed: HostedTurn = { ...turn, state: 'succeeded', reply: '首条完整回复' };
+		const latest: HostedTurn = {
+			...turn, target: { ...turn.target, attemptId: 'second-attempt' }, messageId: 'second-message',
+			message: '后续问题', state: 'failed', reply: '失败回复',
+		};
+		const fixture = harness([completed, latest]);
+		const branch = await fixture.store.createSession({ id: 'branch', title: '当前会话 · 分支', suiteId: 'pet' });
+		const branchTurn: HostedTurn = {
+			...completed, target: { ...turn.target, conversationId: branch.id, attemptId: 'branch-attempt' }, messageId: 'branch-message',
+		};
+		const forkButton = '[data-chat-fork-message][data-chat-message-id="attempt"]';
+		const sourceRow = '[data-chat-session-row][data-chat-session-id="chat"]';
+		fixture.fork.mockRejectedValueOnce(new Error('receipt lost')).mockResolvedValue(branch);
+		const first = await fixture.mount();
+		await vi.waitFor(() => expect(first.root.querySelectorAll('[data-chat-fork-message]')).toHaveLength(1));
+		const input = first.root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+		input.value = '保留草稿';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		first.root.querySelector<HTMLButtonElement>(forkButton)!.click();
+		await vi.waitFor(() => expect(first.root.textContent).toContain('创建分支失败'));
+		expect(first.root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('保留草稿');
+		expect(await fixture.store.getActiveSessionId()).toBe('chat');
+		expect(fixture.fork).toHaveBeenCalledExactlyOnceWith({ suiteId: 'pet', sessionId: 'chat', attemptId: 'attempt', requestId: expect.any(String) });
+
+		first.view.dispose();
+		first.root.remove();
+		fixture.publish([completed, latest, branchTurn]);
+		const second = await fixture.mount();
+		second.root.querySelector<HTMLButtonElement>(forkButton)!.click();
+		await vi.waitFor(() => expect(second.root.textContent).toContain('已创建独立分支'));
+		await vi.waitFor(async () => expect(await fixture.store.getActiveSessionId()).toBe(branch.id));
+		expect(fixture.fork.mock.calls[1]).toEqual(fixture.fork.mock.calls[0]);
+		expect(second.root.querySelector('[data-chat-messages]')?.textContent).toContain('首条完整回复');
+		expect(second.root.querySelector('[data-chat-messages]')?.textContent).not.toContain('后续问题');
+		expect(second.root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('');
+		expect(document.activeElement).toBe(second.root.querySelector('[data-chat-input]'));
+		expect(fixture.submit).not.toHaveBeenCalled();
+		expect(fixture.legacyRespond).not.toHaveBeenCalled();
+
+		second.root.querySelector<HTMLButtonElement>(sourceRow)!.click();
+		await vi.waitFor(() => expect(second.root.querySelector(forkButton)).not.toBeNull());
+		second.root.querySelector<HTMLButtonElement>(forkButton)!.click();
+		await vi.waitFor(() => expect(fixture.fork).toHaveBeenCalledTimes(3));
+		expect(fixture.fork.mock.calls[2][0].requestId).not.toBe(fixture.fork.mock.calls[0][0].requestId);
+	});
+
+	it('keeps an existing hosted branch open and able to continue while fork creation is disabled', async () => {
+		const branch: ConversationSession = {
+			...session, id: 'branch', forkedFrom: { sessionId: session.id, messageId: turn.target.attemptId },
+		};
+		const copied: HostedTurn = {
+			...turn, target: { ...turn.target, conversationId: branch.id }, state: 'succeeded', reply: '分支原有回复',
+		};
+		const fixture = harness([copied], undefined, branch, false);
+		fixture.submit.mockResolvedValue({ status: 'accepted', turn: copied });
+		const { root } = await fixture.mount();
+		await vi.waitFor(() => expect(root.textContent).toContain(copied.reply));
+		expect(root.querySelector('[data-chat-fork-message]')).toBeNull();
+
+		const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+		input.value = '在已有分支继续';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
+		await vi.waitFor(() => expect(fixture.submit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+			conversationId: branch.id, message: '在已有分支继续',
+		}), fixture.request));
+		expect(fixture.fork).not.toHaveBeenCalled();
+		expect(fixture.legacyRespond).not.toHaveBeenCalled();
 	});
 
 	it('remembers the exact reply read from the sidebar after recreating the window', async () => {

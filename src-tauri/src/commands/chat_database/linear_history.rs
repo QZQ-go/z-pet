@@ -367,7 +367,7 @@ fn sync_directory(path: &Path) -> Result<(), String> {
     let _ = path;
     Ok(())
 }
-fn copy_durable(source: &Path, destination: &Path) -> Result<(), String> {
+pub(super) fn copy_durable(source: &Path, destination: &Path) -> Result<(), String> {
     let parent = destination
         .parent()
         .ok_or_else(|| "Invalid history attachment destination".to_string())?;

@@ -6,6 +6,8 @@ use std::{
 
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 
+mod fork;
+
 use super::{TurnAdmission, TurnCommit, TurnSnapshot, TurnState, TurnSubmission, TurnTarget};
 use crate::commands::chat_database::hosted::{chat_timestamp, HostedAttachmentRecord};
 
@@ -66,13 +68,14 @@ const COLUMNS: &[(&str, &str)] = &[
         "projection_pending INTEGER NOT NULL DEFAULT 0",
     ),
     ("turn_attempts", "edits_message_id TEXT"),
+    ("turn_attempts", "fork_origins_json TEXT"),
 ];
 
 const SNAPSHOTS: &str = "
 SELECT s.suite_id, s.conversation_id, a.attempt_id, s.pi_session_id,
        a.submission_id, m.message_id, m.body, a.state, a.detail, a.retry_attempt_id, a.task_id,
        s.pi_session_file, a.created_at, a.pi_branch_from, a.pi_marker, a.pi_leaf,
-       a.projection_pending, m.created_at, m.attachments_json, a.edits_message_id
+       a.projection_pending, m.created_at, m.attachments_json, a.edits_message_id, a.fork_origins_json
 FROM turn_attempts a
 JOIN turn_sessions s ON s.conversation_id = a.conversation_id
 JOIN turn_user_messages m ON m.conversation_id = a.conversation_id AND m.message_id = a.message_id
@@ -121,6 +124,9 @@ impl TurnStore {
             .transaction_with_behavior(TransactionBehavior::Exclusive)
             .map_err(database_error)?;
         transaction.execute_batch(SCHEMA).map_err(database_error)?;
+        transaction
+            .execute_batch(fork::SCHEMA)
+            .map_err(database_error)?;
         add_missing_columns(&transaction)?;
         transaction.commit().map_err(database_error)?;
         Ok(Self {
@@ -689,6 +695,10 @@ fn read_snapshot(row: &Row<'_>) -> rusqlite::Result<TurnSnapshot> {
         pi_leaf: row.get(15)?,
         projection_pending: row.get::<_, i64>(16)? == 1,
         edits_message_id: row.get(19)?,
+        fork_origins: row
+            .get::<_, Option<String>>(20)?
+            .map(|json| serde_json::from_str(&json).map_err(|_| rusqlite::Error::InvalidQuery))
+            .transpose()?,
     })
 }
 

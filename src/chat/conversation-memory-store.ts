@@ -922,7 +922,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 					continue;
 				}
 				for (const message of session.messages) {
-					if (message.content.toLocaleLowerCase().includes(query)) {
+					if (!message.origin && message.content.toLocaleLowerCase().includes(query)) {
 						results.push({
 							sessionId: session.id,
 							sessionTitle: session.title,

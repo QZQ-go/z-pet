@@ -4,6 +4,7 @@ import { createTauriTextChatCommandArgs, readModelTokenLimit } from '../ai/ai-ta
 import { resolveAiModelSelection } from '../ai/ai-settings-store';
 import { listenAuthenticatedChatEvent } from '../shell/pet-chat-event-relay';
 import { invokeTauriCommand } from '../shell/tauri-command-policy';
+import type { ConversationSession } from './conversation-store';
 import {
 	createPetChatAiTurnAssembler,
 	resolvePetChatAiTurnInput,
@@ -57,6 +58,7 @@ export interface HostedChatSnapshot {
 	revision: number;
 	suiteId: string;
 	turns: HostedTurn[];
+	forkCreationEnabled: boolean;
 }
 
 export interface HostedChatSubmission {
@@ -158,6 +160,7 @@ export interface HostedChatClient {
 		turn: HostedTurn;
 	}>;
 	stop(target: HostedTurnTarget): Promise<void>;
+	fork(input: { suiteId: string; sessionId: string; attemptId: string; requestId: string }): Promise<ConversationSession>;
 	delete(suiteId: string, conversationId: string, confirmedAttemptId?: string): Promise<void>;
 }
 
@@ -167,8 +170,10 @@ export function createHostedChatClient(
 	reconcileIntervalMs = RECONCILE_INTERVAL_MS,
 ): HostedChatClient {
 	const list: HostedChatClient['list'] = async (suiteId, conversationId) => {
-		const { version, turns } = await invoke<{ version: number; turns: HostedTurn[] }>('chat_turn_list', { suiteId, conversationId });
-		return { revision: version, suiteId, turns };
+		const { version, turns, forkCreationEnabled } = await invoke<{
+			version: number; turns: HostedTurn[]; forkCreationEnabled: boolean;
+		}>('chat_turn_list', { suiteId, conversationId });
+		return { revision: version, suiteId, turns, forkCreationEnabled };
 	};
 	return {
 		list,
@@ -221,6 +226,7 @@ export function createHostedChatClient(
 		},
 		submit: (input, request) => invoke('chat_turn_submit', { input, ...request }),
 		stop: (target) => invoke('chat_turn_stop', { target }),
+		fork: (input) => invoke('fork_hosted_chat_session', { input }),
 		delete: (suiteId, conversationId, confirmedAttemptId) => invoke('chat_turn_delete', { suiteId, conversationId, confirmedAttemptId }),
 	};
 }

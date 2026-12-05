@@ -1,4 +1,4 @@
-use super::{HostState, TurnSnapshot, TurnState, TurnTarget};
+use super::{fork, HostState, TurnSnapshot, TurnState, TurnTarget};
 use crate::commands::{
     ai::{HostedActivity, OpenAiPetActionSuggestion},
     assistant::{app_tools::HostRequest, hosted::TaskStatus},
@@ -158,6 +158,7 @@ pub(crate) struct TurnView {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct TurnList {
     version: u64,
+    fork_creation_enabled: bool,
     turns: Vec<TurnView>,
 }
 
@@ -258,6 +259,7 @@ impl HostState {
             .collect();
         Ok(TurnList {
             version: self.views.version,
+            fork_creation_enabled: fork::creation_enabled(),
             turns,
         })
     }

@@ -2,7 +2,8 @@ import { PROTOCOL_VERSION } from "./agent.mjs";
 import { createHash } from "node:crypto";
 import { fork, spawn } from "node:child_process";
 import { once } from "node:events";
-import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, mkdtemp, readFile, readdir, rename, rm, writeFile } from "node:fs/promises";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
@@ -172,9 +173,9 @@ function runWorker(directory, fileTools = false, requestPatch = {}, fixtureName 
   });
 }
 
-function runCatalogWorker(directory, request, entrypoint = "model-catalog-worker.mjs", fixtureName, detailed = false) {
+function runCatalogWorker(directory, request, entrypoint = "model-catalog-worker.mjs", fixtureName, detailed = false, workerArgs = []) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [...(fixtureName ? ["--import", pathToFileURL(path.join(directory, fixtureName)).href] : []), path.join(directory, "pi", entrypoint)], {
+    const child = spawn(process.execPath, [...(fixtureName ? ["--import", pathToFileURL(path.join(directory, fixtureName)).href] : []), path.join(directory, "pi", entrypoint), ...workerArgs], {
       cwd: directory,
       env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "", ...(detailed ? { ZPET_CHAT_DIAGNOSTICS: "detailed" } : {}) },
       windowsHide: true,
@@ -220,9 +221,12 @@ globalThis.fetch = async (_url, init) => {
 
 // One packaged session worker process. `killAfter` ends it with SIGKILL once a
 // frame arrives, which models a host that exits between two durable writes.
-function runSessionWorker(directory, request, killAfter = () => false) {
+function runSessionWorker(directory, request, killAfter = () => false, {
+  loopback = false, toolResult = () => ({ ok: true, code: "ok", content: "note body" }),
+} = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["--import", pathToFileURL(path.join(directory, "session-fixture.mjs")).href, path.join(directory, "pi", "session-worker.mjs")], {
+    const loader = loopback ? [] : ["--import", pathToFileURL(path.join(directory, "session-fixture.mjs")).href];
+    const child = spawn(process.execPath, [...loader, path.join(directory, "pi", "session-worker.mjs")], {
       cwd: directory, env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "",
         ZPET_SESSION_SEEN: path.join(directory, "seen.jsonl"), ...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR } : {}) },
       windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
@@ -243,7 +247,7 @@ function runSessionWorker(directory, request, killAfter = () => false) {
         buffer = buffer.slice(newline + 1);
         frames.push(frame.event);
         if (frame.event.type === "tool-call") child.stdin.write(`${JSON.stringify({
-          version: PROTOCOL_VERSION, type: "tool-result", id: frame.event.id, result: { ok: true, code: "ok", content: "note body" },
+          version: PROTOCOL_VERSION, type: "tool-result", id: frame.event.id, result: toolResult(frame.event),
         })}\n`);
         if (killAfter(frame.event)) child.kill("SIGKILL");
       }
@@ -482,6 +486,153 @@ describe("Pi resource distribution", () => {
     expect(await readFile(path.join(sessions, file), "utf8")).toBe(before);
     expect(await readdir(sessions)).toHaveLength(1);
   }, 60000);
+
+  it("forks packaged Pi history from either regenerated reply and cold resumes through loopback", async () => {
+    const sessions = path.join(directory, "fork-sessions");
+    await mkdir(sessions);
+    const id = "session-0123456789abcdef0123456789abcdef";
+    const originalReference = "zpet-attachment:source/attachment-source";
+    const attachmentLine = (ref) => `[图片附件 sample.png（1x1）: ${ref}]`;
+    // The literal reference and identical-looking line inside user prose are preserved.
+    const user = `看图，保留我输入的 ${originalReference}\n${attachmentLine(originalReference)}`;
+    const prompt = `${user}\n${attachmentLine(originalReference)}`;
+    const imageResult = {
+      ok: true, code: "analyzed", path: originalReference, mimeType: "image/png",
+      hash: "a".repeat(64), bytes: 64, width: 1, height: 1, analysis: "blue square",
+    };
+    const bodies = [];
+    const toolCalls = [];
+    let responseMode = "A";
+    const server = createServer(async (incoming, response) => {
+      let raw = "";
+      for await (const chunk of incoming) raw += chunk;
+      const body = JSON.parse(raw);
+      bodies.push(body.messages.filter((message) => message.role !== "system"));
+      const isA = responseMode === "A";
+      const latest = body.messages.at(-1);
+      const tool = isA && latest.role === "user";
+      const delta = tool ? { tool_calls: [{
+        index: 0, id: "image-call-A", type: "function", function: {
+          name: "analyze_image", arguments: JSON.stringify({ path: originalReference, prompt: "Describe the image" }),
+        },
+      }] } : { content: responseMode };
+      const chunk = (delta, finish_reason) => `data: ${JSON.stringify({ choices: [{ delta, finish_reason }] })}\n\n`;
+      response.writeHead(200, { "content-type": "text/event-stream" });
+      response.end(`${chunk(delta, null)}${chunk({}, tool ? "tool_calls" : "stop")}data: [DONE]\n\n`);
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    try {
+      const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
+      const attempt = (attemptId, messageId, retryOf = null) => ({ attemptId, submissionId: `send-${attemptId}`, messageId, retryOf });
+      let file;
+      const run = (session, content, killAfter) => runSessionWorker(directory, {
+        version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
+        model: "loopback", apiKey: "", baseUrl, assistantContext: "Full pet-chat; suite fixture.",
+        fileTools: true, webSearch: false, petFeedback: false, appTools: false, imageAnalysis: true,
+        piSessionId: session.id, session: { dir: sessions, cwd: directory, ...session },
+        messages: [{ role: "user", content }],
+      }, killAfter, {
+        loopback: true,
+        toolResult(call) { toolCalls.push(call); return imageResult; },
+      });
+      const leaf = (result) => result.frames.filter((frame) => frame.type === "session-commit").at(-1);
+      const first = await run({ id, branchFrom: null, attempt: attempt("reply-A", "user-first") }, prompt);
+      expect(first.frames.at(-1)).toEqual({ type: "completed" });
+      file = leaf(first).file;
+      responseMode = "B";
+      const regen = await run({ id, file, branchFrom: null, attempt: attempt("reply-B", "user-first", "reply-A") }, prompt);
+      expect(regen.frames.at(-1)).toEqual({ type: "completed" });
+      responseMode = "source tail reply";
+      const tail = await run({ id, file, branchFrom: leaf(regen).entry.id, attempt: attempt("reply-tail", "user-tail") }, "source tail question");
+      expect(tail.frames.at(-1)).toEqual({ type: "completed" });
+      const half = await run({ id, file, branchFrom: leaf(tail).entry.id, attempt: attempt("reply-half", "user-half") }, "interrupted question",
+        (frame) => frame.type === "session-commit" && frame.entry.role === "user");
+      expect(half.signal).toBe("SIGKILL");
+
+      // Simulate an interrupted JSONL write after the last complete entry.
+      await appendFile(path.join(sessions, file), '{"type":"message"');
+      const sourceBytes = await readFile(path.join(sessions, file));
+      expect(toolCalls.map(({ name, arguments: args }) => [name, args.path])).toEqual([["analyze_image", originalReference]]);
+      for (const [point, history] of [["A", [["A", first]]], ["B", [["B", regen]]], ["tail", [["B", regen], ["tail", tail]]]]) {
+        const targetId = `session-fork-${point}`;
+        const target = { id: targetId, file: `fork_${targetId}.jsonl` };
+        const source = { id, file, leaf: leaf(history.at(-1)[1]).entry.id, attemptId: `reply-${point}` };
+        const replacement = `zpet-attachment:fork-${point}/attachment-${point}`;
+        const copies = history.map(([reply], index) => ({
+          ...attempt(`clone-${reply}`, `cloned-user-${reply}`), sourceAttemptId: `reply-${reply}`,
+          ...(index === 0 ? {
+            attachmentText: { original: attachmentLine(originalReference), replacement: attachmentLine(replacement), userTextBytes: Buffer.byteLength(user) },
+            attachmentRefs: [{ original: originalReference, replacement }],
+          } : {}),
+        }));
+        const request = { version: 7, operation: "fork-session", requestId: `fork-${point}`, directory: sessions, source, attempts: copies };
+        const stageName = (character) => `.fork-${targetId}-${character.repeat(32)}.tmp`;
+        const fork = (stage) => runCatalogWorker(directory, { ...request, target: { ...target, stage } }, "session-worker.mjs", undefined, false, ["--fork-session"]);
+        const initialStage = path.join(sessions, stageName("a"));
+        const unreserved = await fork(stageName("a"));
+        expect(unreserved.code).toBe(1);
+        await expect(readFile(initialStage)).rejects.toMatchObject({ code: "ENOENT" });
+        const requestsBefore = bodies.length;
+        let prior;
+        let receipt;
+        for (const nonce of ["a", "b"]) {
+          if (nonce === "b") await rm(initialStage);
+          const stage = path.join(sessions, stageName(nonce));
+          await writeFile(stage, "", { flag: "wx" });
+          const operation = await fork(stageName(nonce));
+          expect(operation.code, operation.stdout + operation.stderr).toBe(0);
+          receipt = operation.stdout.trim().split("\n").map(JSON.parse).at(-1).event.result;
+          expect(receipt).toEqual({ file: target.file, attempts: history.map(([name, result], index) => ({
+            sourceAttemptId: `reply-${name}`,
+            marker: result.frames.find((frame) => frame.type === "session-commit").entry.id,
+            leaf: leaf(result).entry.id,
+            branchFrom: index === 0 ? null : leaf(history[index - 1][1]).entry.id,
+          })) });
+          const bytes = await readFile(stage);
+          if (prior) expect(bytes).toEqual(prior);
+          prior = bytes;
+        }
+        expect(bodies).toHaveLength(requestsBefore);
+        expect(toolCalls).toHaveLength(1);
+        await expect(readFile(path.join(sessions, target.file))).rejects.toMatchObject({ code: "ENOENT" });
+        await rename(path.join(sessions, stageName("b")), path.join(sessions, target.file));
+        expect((await fork(stageName("a"))).code).toBe(1);
+        const copied = prior.toString().trim().split("\n").map(JSON.parse);
+        expect(copied[0]).toMatchObject({ type: "session", id: targetId });
+        expect(copied.filter((entry) => entry.customType === "zpet-attempt").map((entry) => entry.data))
+          .toEqual(history.map(([reply]) => attempt(`clone-${reply}`, `cloned-user-${reply}`)));
+        if (point === "A") expect(copied.find((entry) => entry.message?.role === "toolResult").message.details.path).toBe(replacement);
+
+        responseMode = "fork continuation";
+        const followed = await run({ id: targetId, file: target.file, branchFrom: receipt.attempts.at(-1).leaf, attempt: attempt("continued", "user-new") }, "fork question");
+        expect(followed.frames.at(-1)).toEqual({ type: "completed" });
+        const dialogue = bodies.at(-1);
+        expect(dialogue[0]).toMatchObject({ role: "user", content: `${user}\n${attachmentLine(replacement)}` });
+        expect(dialogue.at(-1)).toMatchObject({ role: "user", content: "fork question" });
+        if (point === "A") {
+          expect(dialogue.map((message) => message.role)).toEqual(["user", "assistant", "tool", "assistant", "user"]);
+          const [call] = dialogue[1].tool_calls;
+          expect(JSON.parse(call.function.arguments)).toMatchObject({ path: replacement });
+          expect(dialogue[2].tool_call_id).toBe(call.id);
+          expect(JSON.parse(dialogue[2].content)).toEqual({ ...imageResult, path: replacement });
+          expect(dialogue[3]).toMatchObject({ role: "assistant", content: "A" });
+        } else if (point === "tail") {
+          expect(dialogue.slice(1).map(({ role, content }) => [role, content])).toEqual([
+            ["assistant", "B"], ["user", "source tail question"], ["assistant", "source tail reply"], ["user", "fork question"],
+          ]);
+        } else {
+          expect(dialogue.map((message) => message.role)).toEqual(["user", "assistant", "user"]);
+          expect(dialogue[1]).toMatchObject({ role: "assistant", content: "B" });
+        }
+      }
+      expect(await readFile(path.join(sessions, file))).toEqual(sourceBytes);
+      expect(toolCalls).toHaveLength(1);
+    } finally {
+      server.closeAllConnections();
+      await new Promise((resolve) => server.close(resolve));
+    }
+  }, 60_000);
 
   it.each([
     ["aarch64-apple-darwin", "zpet-node", "darwin"],

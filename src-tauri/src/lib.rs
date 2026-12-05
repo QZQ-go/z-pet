@@ -540,6 +540,7 @@ pub fn run() {
                 chat_turns::chat_turn_list,
                 chat_turns::chat_turn_stop,
                 chat_turns::chat_turn_delete,
+                chat_turns::fork_hosted_chat_session,
                 commands::chat_event_relay::read_chat_event_relay_token,
                 commands::chat_event_relay::relay_chat_runtime_event,
                 commands::chat_event_relay::cancel_chat_runtime_handoff,

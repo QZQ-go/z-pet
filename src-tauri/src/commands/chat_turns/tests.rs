@@ -1909,3 +1909,115 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
     assert_eq!(executed, 1);
     server.finish().await;
 }
+
+#[tokio::test]
+async fn hosted_fork_validates_target_and_replays_identity_after_reopen() {
+    let (_directory, root, host) = host();
+    create_hosted_conversation_for_test(&root.join("chat.sqlite"), "a", "pet").unwrap();
+    let turn = open_turn(&host, &saying("pet", "a", "once", "Original"));
+    let file = commit_to_session(
+        &host,
+        &root,
+        &turn,
+        &[None, user("Original"), reply("Chosen answer")],
+    );
+    let task_id = "hosted-task-1234567890abcdef1234567890abcdef";
+    host.lock()
+        .unwrap()
+        .store
+        .set_task(&turn.target, task_id)
+        .unwrap();
+    let input = |suite: &str, request_id: &str| {
+        serde_json::from_value::<fork::ForkRequest>(json!({
+            "suiteId": suite, "sessionId": "a",
+            "attemptId": turn.target.attempt_id, "requestId": request_id,
+        }))
+        .unwrap()
+    };
+    let no_worker = |_| panic!("request must not reach worker");
+    let reject = |result: Result<chat_database::ChatSession, String>| result.err().unwrap();
+    assert_eq!(
+        reject(host.create_fork(input("pet", "req-1"), no_worker)),
+        "hosted-fork-source-active"
+    );
+    host.finish(&turn, Ok(())).await.unwrap();
+    assert_eq!(
+        reject(host.create_fork(input("foreign", "req-1"), no_worker)),
+        "hosted-fork-reply-unavailable"
+    );
+    assert_eq!(
+        reject(host.create_fork(input("pet", "req-1"), |_| Err("worker unavailable".into()))),
+        "worker unavailable"
+    );
+
+    let persisted = |host: &TurnHost| {
+        let state = host.lock().unwrap();
+        state
+            .store
+            .fork_intent("req-1")
+            .unwrap()
+            .unwrap()
+            .0
+            .session
+            .id
+    };
+    let target_id = persisted(&host);
+    let source_path = root.join(store::SESSION_DIRECTORY).join(&file);
+    let source_bytes = fs::read(&source_path).unwrap();
+    let write_worker = |payload: Value| {
+        let field = |value: &Value, property: &str| value[property].as_str().unwrap().to_owned();
+        let attempt = &payload["attempts"][0];
+        let target = &payload["target"];
+        let mut lines: Vec<Value> = source_bytes
+            .split(|byte| *byte == b'\n')
+            .filter(|line| !line.is_empty())
+            .map(|line| serde_json::from_slice(line).unwrap())
+            .collect();
+        lines[0]["id"] = target["id"].clone();
+        lines[1]["data"] = json!({
+            "attemptId": attempt["attemptId"], "submissionId": attempt["submissionId"],
+            "messageId": attempt["messageId"],
+        });
+        let staging = root
+            .join(store::SESSION_DIRECTORY)
+            .join(field(target, "stage"));
+        fs::write(
+            staging,
+            lines
+                .iter()
+                .map(|line| format!("{line}\n"))
+                .collect::<String>(),
+        )
+        .unwrap();
+        Ok(serde_json::from_value(json!({
+            "file": target["file"],
+            "attempts": [{
+                "sourceAttemptId": attempt["sourceAttemptId"],
+                "marker": lines[1]["id"], "leaf": lines[3]["id"], "branchFrom": null,
+            }],
+        }))
+        .unwrap())
+    };
+    let created = host
+        .create_fork(input("pet", "req-1"), write_worker)
+        .unwrap();
+    let created = serde_json::to_value(created).unwrap();
+    assert_eq!(created["id"], target_id);
+    assert_eq!(created["messages"][1]["content"], "Chosen answer");
+    assert_eq!(created["messages"][1]["metadata"]["workRequestId"], task_id);
+    assert_eq!(
+        created["messages"][1]["origin"]["messageId"],
+        turn.target.attempt_id
+    );
+    assert_eq!(fs::read(&source_path).unwrap(), source_bytes);
+    drop(host);
+    let restarted = TurnHost::open(&root.join("turns.sqlite")).unwrap();
+    let replay = restarted
+        .create_fork(input("pet", "req-1"), no_worker)
+        .unwrap();
+    assert_eq!(serde_json::to_value(replay).unwrap(), created);
+    let second = restarted
+        .create_fork(input("pet", "req-2"), write_worker)
+        .unwrap();
+    assert_ne!(serde_json::to_value(second).unwrap()["id"], target_id);
+}
