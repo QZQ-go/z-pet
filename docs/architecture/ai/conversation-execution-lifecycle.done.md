@@ -47,6 +47,8 @@
 
 两个聊天入口和桌宠主窗使用 `chat_turn_list` 的带版本快照。订阅按套组建立，先监听原生签名的 `z-pet://chat/hosted-turns-changed`，再读取快照。通知只携带套组、会话与版本。收到更高版本后读取快照，周期核对覆盖漏掉的通知。客户端忽略已读版本和其他套组，读取期间到达的新版本触发再次读取。完整聊天用套组快照更新侧栏和控件，用会话快照与展示索引恢复原会话正文。快捷输入显示所关联轮次的停止入口，并从待处理应用请求的状态跳回原会话。桌宠主窗只读当前套组的活动尝试和进程内近期终态，接收姿态状态和已保存答复的有界预览。
 
+运行 `npm run ops:hosted-chat-webview-e2e` 可在隔离 macOS 调试实例复现窗口销毁后的接管、停止和会话接续，以及并行轮次的桌宠投影。[E2E 范围](../../tasks/done/ZP-2026-0195.5-chat-and-pet-projections.md#开发-e2e-与验收证据)
+
 `conversations/hosted-turns.sqlite` 在一次事务中确定套组与产品会话对应的 Pi ID、写入用户消息和提交 ID，并占用会话的唯一活动槽。重复提交返回原尝试当前状态，收到忙碌回执的入口可以保留草稿。显式重试使用新提交 ID 指定旧尝试，只接受会话的最新尝试，复用用户消息并从原尝试的边界分配新的尝试和原生任务；`editsMessageId` 从被编辑消息的边界分支。宿主确认写入并投影用户消息与流式占位后才派发 Pi。原生任务绑定在派发前落盘，待处理应用请求由 broker 当前快照投影。派发使用随包 `session-worker.mjs`，Pi 会话文件是有效历史的唯一写入方。
 
 `chat_turn_submit` 的可选 `context` 按尝试传递已装配的系统消息 `systemBlocks`、图像部分 `attachments`、附件引用文字 `attachmentText`、技能快照 `skillsSnapshotId`、主路线视觉能力 `modelSupportsImages`、委托图像路线 `imageAnalysis` 及 `modelRequestOptions`。模型选项沿用普通聊天的 `modelContextWindow`、`modelMaxOutputTokens` 及推理配置。图像部分要求主路线有视觉能力，附件引用文字要求委托图像路线。宿主使用已受理用户原文和已绑定 Pi ID 构造请求，并将附件引用文字附在模型侧用户消息末尾。纯附件首发使用空字符串作为用户原文。显式重试复用原消息，调用方按新尝试提供当轮快照。同一提交 ID 的回执重取继续使用已受理轮次。[宿主 Pi 适配器](../../../src-tauri/src/commands/ai/streaming/hosted.rs)

@@ -31,7 +31,7 @@ Z-Pet 的核心体验是与桌宠相处。助理需要用户拿主意时，由�
 1. **清理执行层的审批逻辑。** 复核日常工具清理结果，移除付费生成和续作、外部脚本的宿主确认分支，以及专用于判断“是否批过”的记录。保留生成计划里的请求与重试上限、服务和凭据接收方绑定、参考图与脚本输入快照校验、执行去重和真实回执。[应用工具](../../../src-tauri/src/commands/assistant/app_tools.rs) · [Skill 执行](../../../src-tauri/src/commands/assistant/app_tools/skill_run.rs)
 2. **清理窗口、状态与接口。** 核对正式聊天和隔离实例宿主聊天两条路径，删除仅服务审批的卡片、允许/拒绝 IPC、持久化字段、快照状态、侧栏和桌宠姿态分支。宿主请求也用于自动执行和返回结果，清理时核对各调用方。重开窗口通过普通聊天记录接续问答。同步更新类型、命令策略、夹具及宿主 WebView 场景。[聊天控制器](../../../src/chat/pet-chat-assistant-controller.ts) · [宿主快照](../../../src-tauri/src/commands/chat_turns/updates.rs) · [命令策略](../../../contracts/tauri-command-policy.v1.json)
 3. **将对话规则放进实际使用的 Agent 上下文。** 按上表更新能力提示、Pi 工具说明和随包指南，覆盖完整聊天和快捷输入各自支持的能力。询问、用户回复和继续执行都走已有聊天轮次。[Agent 能力提示](../../../ops/pi/agent.mjs) · [工作区指南](../../../src-tauri/resources/workspace/AGENTS.md)
-4. **回填长期规范。** 实施时更新 ADR 0004、桌宠助理产品说明、工作空间与 Pi 执行架构、聊天 UI 规范。同步 0195.5 当前交接与验收场景，已有报告保留验收时的含义。[ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md) · [产品说明](../../product/桌宠助理产品说明.md) · [宿主投影任务](../verifying/ZP-2026-0195.5-chat-and-pet-projections.md)
+4. **回填长期规范。** 实施时更新 ADR 0004、桌宠助理产品说明、工作空间与 Pi 执行架构、聊天 UI 规范。同步 0195.5 当前交接与验收场景，已有报告保留验收时的含义。[ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md) · [产品说明](../../product/桌宠助理产品说明.md) · [宿主投影任务](./ZP-2026-0195.5-chat-and-pet-projections.md)
 
 ## 验收清单
 

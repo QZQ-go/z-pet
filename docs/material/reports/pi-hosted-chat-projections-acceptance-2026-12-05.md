@@ -1,6 +1,6 @@
 # Pi 宿主轮次的聊天与桌宠投影验收
 
-2026-12-05 在 macOS 27.2.1（26B131）、Apple Silicon arm64、WKWebView 上执行。基线为 `dev` 的 `ba4e2275`，叠加本次任务实现。使用 Pi 1.5.2 和私有 Node 24.22.3，模型是脚本控制的回环 Chat Completions 服务。独立调试 identifier、临时 profile 和合成凭据均由夹具创建。 [本任务](../../tasks/verifying/ZP-2026-0195.5-chat-and-pet-projections.md) · [后台回复规则](../../tasks/verifying/ZP-2026-0194-background-chat-reply-bubble.md)
+2026-12-05 在 macOS 27.2.1（26B131）、Apple Silicon arm64、WKWebView 上执行。基线为 `dev` 的 `ba4e2275`，叠加本次任务实现。使用 Pi 1.5.2 和私有 Node 24.22.3，模型是脚本控制的回环 Chat Completions 服务。独立调试 identifier、临时 profile 和合成凭据均由夹具创建。 [本任务](../../tasks/done/ZP-2026-0195.5-chat-and-pet-projections.md) · [后台回复规则](../../tasks/verifying/ZP-2026-0194-background-chat-reply-bubble.md)
 
 ## 复现
 

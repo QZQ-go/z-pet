@@ -9,6 +9,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0195.4](./done/ZP-2026-0195.4-session-persistence-and-recovery.md) | 接通 Pi 历史、展示记录与中断恢复 | 2026-12-05 |
+| [ZP-2026-0195.5](./done/ZP-2026-0195.5-chat-and-pet-projections.md) | 让聊天窗与桌宠接入同一轮 | 2026-12-05 |
 | [ZP-2026-0196](./done/ZP-2026-0196-retire-routine-assistant-approvals.md) | 移除桌宠助理的全部工具审批，需询问时通过对话处理 | 2026-12-05 |
 | [ZP-2026-0183](./done/ZP-2026-0183-assistant-chat-tool-approvals.md) | 移除助理聊天中的工具卡片，统一宿主授权入口 | 2026-12-04 |
 | [ZP-2026-0195.1](./done/ZP-2026-0195.1-pi-session-spike.md) | 验证 Pi 托管新会话的可行性 | 2026-12-04 |

@@ -49,7 +49,7 @@
 
 窗口接入与工具授权使用不同身份。打开完整聊天窗口本身不会改变已受理快捷轮次的清单。调试用 `suggest_pet_action` 仍由完整聊天的显式调试开关控制，并要求套组身份。 [逐轮上下文与工具验收](../../tasks/done/ZP-2026-0195.3-session-context-and-tools.md)
 
-隔离开发实例开启 `ZPET_HOSTED_CHAT=1` 后，宿主轮次按上表冻结工具清单。完整聊天窗从宿主快照接入待处理的应用工具请求。原生 broker 按套组、会话、宿主尝试、任务及 `hostRequestId` 校验。需要窗口执行的应用工具由完整聊天窗一次领取，回执写回同一次请求。未领取的请求可由重开的窗口接手。窗口销毁时，已领取但尚无回执的调用以 `result-unconfirmed` 结束，恢复时保留该结果。快捷输入可将用户引向原会话处理。[宿主轮次](./conversation-execution-lifecycle.done.md#隔离开发实例的宿主轮次) · [原生工具领取和回执](../../../src-tauri/src/commands/assistant/hosted.rs) · [.5 窗口接入](../../tasks/verifying/ZP-2026-0195.5-chat-and-pet-projections.md)
+隔离开发实例开启 `ZPET_HOSTED_CHAT=1` 后，宿主轮次按上表冻结工具清单。完整聊天窗从宿主快照接入待处理的应用工具请求。原生 broker 按套组、会话、宿主尝试、任务及 `hostRequestId` 校验。需要窗口执行的应用工具由完整聊天窗一次领取，回执写回同一次请求。未领取的请求可由重开的窗口接手。窗口销毁时，已领取但尚无回执的调用以 `result-unconfirmed` 结束，恢复时保留该结果。快捷输入可将用户引向原会话处理。[宿主轮次](./conversation-execution-lifecycle.done.md#隔离开发实例的宿主轮次) · [原生工具领取和回执](../../../src-tauri/src/commands/assistant/hosted.rs) · [.5 窗口接入](../../tasks/done/ZP-2026-0195.5-chat-and-pet-projections.md)
 
 日常工具直接处理当前工作区或用户指定的外部资源。助理任务只持久化任务信息和操作记录。应用请求在进行中的任务里等待，由原请求标识领取并提交结果。
 

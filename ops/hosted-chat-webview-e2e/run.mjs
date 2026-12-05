@@ -1,4 +1,5 @@
 import { spawn } from 'node:child_process';
+import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -6,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 import { createServer as createVite } from 'vite';
 import { createE2eCapabilityOverlay } from '../e2e-capability-overlay.mjs';
+import { prepareDevResources } from '../prepare-dev-resources.mjs';
 import { scriptConversation } from './conversation-fixture.mjs';
 
 if (process.platform !== 'darwin' || process.arch !== 'arm64') {
@@ -15,6 +17,7 @@ if (process.cwd() !== resolve(fileURLToPath(new URL('../..', import.meta.url))))
   throw new Error('Run this fixture from the repository root');
 }
 const standard = process.argv.includes('--standard');
+prepareDevResources();
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'zpet-hosted-e2e-')));
 const profile = join(directory, 'profile');
 mkdirSync(profile);
@@ -46,11 +49,25 @@ const scriptActions = new Map([
   [scriptConversation.scope, { file: '甲.txt', reply: scriptConversation.finished, priorQuestion: scriptConversation.question }],
   [scriptConversation.specific, { file: '丙.txt', reply: scriptConversation.specificFinished }],
 ]);
-let requests = 0;
+const requests = new Map();
+const expectedRequests = new Map([
+  ['direct-file-tools', 5],
+  ['direct-quick-tools', 4],
+  ...[...scriptReplies.keys()].map(turn => [turn, 1]),
+  ...[...scriptActions.keys()].map(turn => [turn, 3]),
+]);
+if (!standard) {
+  expectedRequests.set('cross-stop', 1);
+  expectedRequests.set('app-tool', 2);
+  expectedRequests.set('background-a', 1);
+  expectedRequests.set('work-b', 2);
+}
 let skillReceipts = 0;
 let directExitCode;
 const held = new Map();
+let advanceCrossStop;
 let processOutcome;
+let timeout;
 const receipts = new Map();
 const required = ['direct-file-tools', 'direct-quick-tools', 'script-question-reopened', 'script-scope-changed-and-declined',
   'script-specific-direct', 'complete'];
@@ -58,24 +75,38 @@ if (!standard) {
   required.push('quick-retried-after-setup', 'cross-window-stop', 'app-tool-receipt',
     'overlapping-poses-and-bubble', 'dedup', 'reverse-cross-window-stop');
 }
-function isPassed() {
+function failedChecks() {
   const overlap = receipts.get('overlapping-poses-and-bubble');
   const viewports = receipts.get('viewport') ?? [];
   const expectedWidths = [1100, 820, 560];
   const direct = receipts.get('direct-file-tools');
   const question = receipts.get('script-question-reopened');
   const decline = receipts.get('script-scope-changed-and-declined');
-  return required.every(id => receipts.has(id))
-    && (standard || (overlap?.worked && overlap?.workingPose && overlap?.focusUnchanged
-      && overlap?.b === 'running' && overlap?.bubble === true && receipts.get('dedup')?.absent))
-    && direct?.routineRequests === 0 && directExitCode === 0
-    && receipts.get('direct-quick-tools')?.exitCode === 0
-    && question?.before === 0 && decline?.after === 1 && skillReceipts === 2
-    && JSON.stringify(executions()) === JSON.stringify(['丙.txt', '甲.txt'])
-    && viewports.length === expectedWidths.length
-    && viewports.every((viewport, index) => viewport.width === expectedWidths[index]
-      && viewport.width >= viewport.scrollWidth && viewport.messagesClientWidth === viewport.messagesScrollWidth
-      && viewport.questionVisible && viewport.composerWithinWindow && viewport.composerFocused);
+  const checks = {
+    'model request counts': [...expectedRequests].every(([turn, count]) => requests.get(turn) === count),
+    'external file work': direct?.routineRequests === 0 && directExitCode === 0
+      && receipts.get('direct-quick-tools')?.exitCode === 0,
+    'clarification restored': question?.before === 0 && question.sameConversation
+      && (standard || (question.rebuiltWindow && question.newAttempt)),
+    'scoped scripts executed once': decline?.after === 1 && skillReceipts === 2
+      && JSON.stringify(executions()) === JSON.stringify(['丙.txt', '甲.txt']),
+    'three chat viewports': viewports.length === expectedWidths.length
+      && viewports.every((viewport, index) => viewport.width === expectedWidths[index]
+        && viewport.width >= viewport.scrollWidth && viewport.messagesClientWidth === viewport.messagesScrollWidth
+        && viewport.questionVisible && viewport.composerWithinWindow && viewport.composerFocused),
+  };
+  if (!standard) {
+    checks['cross-window streaming'] = receipts.has('cross-stream-continued');
+    checks['one application tool operation'] = receipts.get('app-tool-receipt')?.operations === 1;
+    checks['overlapping poses and reply bubble'] = overlap?.worked && overlap?.workingPose
+      && overlap?.focusUnchanged && overlap?.b === 'running' && overlap?.bubble === true;
+    checks['dismissed reply stays closed'] = receipts.get('dedup')?.absent;
+    checks['working pose released after stop'] = receipts.get('reverse-cross-window-stop')?.workingPoseReleased;
+  }
+  return [
+    ...required.filter(id => !receipts.has(id)).map(id => 'missing receipt: ' + id),
+    ...Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name),
+  ];
 }
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
@@ -88,15 +119,32 @@ async function handle(req, res) {
     else receipts.set(id, receipt);
     console.log('[receipt]', JSON.stringify(receipt));
     res.end();
+    if (id === 'configured') {
+      clearTimeout(timeout);
+      timeout = setTimeout(timedOut, 180_000);
+    }
     if (id === 'error' || id === 'complete') {
-      processOutcome = id === 'complete' && isPassed() ? 0 : 1;
+      const failures = failedChecks();
+      processOutcome = id === 'complete' && !failures.length ? 0 : 1;
+      const outcome = { status: processOutcome === 0 ? 'pass' : 'fail', requests: Object.fromEntries(requests), failures };
+      console.log('[outcome]', JSON.stringify(outcome));
       stop();
     }
     return;
   }
   if (url.pathname === '/release') {
-    held.get(url.searchParams.get('turn'))?.();
-    res.end(); return;
+    const releaseTurn = held.get(url.searchParams.get('turn'));
+    if (!releaseTurn) throw new Error('No held turn to release');
+    releaseTurn();
+    res.end();
+    return;
+  }
+  if (url.pathname === '/advance-cross-stop') {
+    if (!advanceCrossStop) throw new Error('Cross-window stream is not waiting for a continuation');
+    advanceCrossStop();
+    advanceCrossStop = undefined;
+    res.end();
+    return;
   }
   if (url.pathname === '/skill-executions') {
     res.setHeader('Content-Type', 'application/json');
@@ -112,7 +160,10 @@ async function handle(req, res) {
   const toolResults = body.messages.slice(body.messages.lastIndexOf(body.messages.findLast(x => x.role === 'user')) + 1)
     .filter(message => message.role === 'tool');
   const tools = body.tools?.map(x => x.function.name) ?? [];
-  console.log('[request]', ++requests, turn, toolResults.length, tools.length);
+  const count = (requests.get(turn) ?? 0) + 1;
+  if (count > (expectedRequests.get(turn) ?? 0)) throw new Error('Unexpected model request: ' + turn);
+  requests.set(turn, count);
+  console.log('[request]', turn, count, toolResults.length, tools.length);
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
   const send = (delta, finish = null) => res.write('data: ' + JSON.stringify({
     id: 'chatcmpl-fixture', object: 'chat.completion.chunk', created: 1, model: body.model,
@@ -183,17 +234,55 @@ async function handle(req, res) {
     }
     skillReceipts++;
     return reply(action.reply);
-  } else if (toolResults.length === 0) {
-    if (turn === 'work-b') return tool('read', { path: join(profile, 'workspace', 'AGENTS.md') });
-    if (turn === 'app-tool') return tool('ai_connection_list', {});
+  } else if (turn === 'app-tool') {
+    if (toolResults.length === 0) return tool('ai_connection_list', {});
+    const receipt = result(0);
+    const [connection] = receipt.connections ?? [];
+    if (toolResults.length !== 1 || receipt.ok !== true || receipt.connections?.length !== 1
+      || !connection?.connectionId || connection.name !== 'Hosted QA'
+      || connection.provider !== 'openai-compatible' || connection.defaultModel !== 'hosted-fixture'
+      || !connection.credentialPresent || !connection.available) {
+      throw new Error('Expected one successful application tool receipt for the fixture connection');
+    }
+    return reply('Application tool returned the fixture connection.');
+  } else if (turn === 'work-b') {
+    const path = join(profile, 'workspace', 'AGENTS.md');
+    if (toolResults.length === 0) return tool('read', { path });
+    if (toolResults.length !== 1 || result(0).content?.trim() !== readFileSync(path, 'utf8').trim()) {
+      throw new Error('Working turn did not receive the workspace file');
+    }
   }
   send({ role: 'assistant', content: 'begin ' + turn });
-  if (!['direct-file-tools', 'app-tool'].includes(turn)) await new Promise(resolve => {
+  if (turn === 'cross-stop') {
+    advanceCrossStop = () => send({ content: ' continued cross-stop' });
+  }
+  if (turn !== 'direct-file-tools') await new Promise(resolve => {
     held.set(turn, resolve);
     res.on('close', resolve);
   });
   held.delete(turn);
+  if (turn === 'cross-stop') advanceCrossStop = undefined;
   if (!res.destroyed) { send({ content: ' end ' + turn }); end('stop'); }
+}
+let child;
+let childClosed = false;
+let killTimeout;
+function signalChild(signal) {
+  if (!child?.pid || childClosed) return;
+  try { process.kill(-child.pid, signal); }
+  catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
+}
+function stop() {
+  if (killTimeout) return;
+  signalChild('SIGINT');
+  killTimeout = setTimeout(() => signalChild('SIGKILL'), 5000);
+}
+function timedOut() {
+  console.error('[timeout] Hosted chat WebView acceptance', failedChecks());
+  processOutcome = 1;
+  stop();
 }
 const model = createServer((req, res) => {
   void handle(req, res).catch(error => {
@@ -203,48 +292,65 @@ const model = createServer((req, res) => {
     stop();
   });
 });
-await new Promise(resolve => model.listen(0, '127.0.0.1', resolve));
-const origin = 'http://127.0.0.1:' + model.address().port;
-const dev = await createVite({ server: { port: 1420, strictPort: true, hmr: false, proxy: { '/hosted-qa': { target: origin, rewrite: path => path.slice('/hosted-qa'.length) } } }, plugins: [{
-  name: 'hosted-e2e', transformIndexHtml() {
-    const params = new URLSearchParams({ origin, standard: standard ? '1' : '0' });
-    return [{ tag: 'script', attrs: { type: 'module', src: '/ops/hosted-chat-webview-e2e/webview.ts?' + params } }];
-  },
-}] });
-await dev.listen();
-const config = createE2eCapabilityOverlay({ capabilitiesDirectory: 'src-tauri/capabilities', identifier: 'com.qzq.zpet.hosted-e2e-' + Date.now() });
-config.productName = 'z-pet Hosted QA';
-config.build = { beforeDevCommand: '', devUrl: 'http://127.0.0.1:1420' };
-config.app.security.capabilities.push({
-  identifier: 'hosted-e2e-destroy', local: true, windows: ['main', 'pet-chat', 'pet-quick-input'],
-  permissions: ['core:window:allow-destroy', 'core:window:allow-is-focused', 'core:window:allow-set-min-size', 'core:window:allow-set-max-size'],
-});
-const overlay = join(directory, 'tauri-qa.json');
-writeFileSync(overlay, JSON.stringify(config));
-const child = spawn(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'dev', '--no-watch', '--config', overlay], {
-  env: {
-    ...process.env, ZPET_HOSTED_CHAT: standard ? '0' : '1', ZPET_PROFILE_HOME: profile,
-    ZPET_CREDENTIALS_FILE: join(profile, 'credentials.json'), ZPET_CHAT_DIAGNOSTICS: 'off',
-    NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
-  },
-  detached: true,
-  stdio: 'inherit',
-});
-function stop() {
-  try { process.kill(-child.pid, 'SIGINT'); }
-  catch (error) {
-    if (error.code !== 'ESRCH') throw error;
+const identifier = `com.qzq.zpet.hosted-e2e-${Date.now()}-${process.pid}`;
+let dev;
+try {
+  model.listen(0, '127.0.0.1');
+  await once(model, 'listening');
+  const origin = 'http://127.0.0.1:' + model.address().port;
+  dev = await createVite({
+    cacheDir: join(directory, 'vite-cache'),
+    server: {
+      host: '127.0.0.1', port: 1421, strictPort: false, hmr: false,
+      proxy: { '/hosted-qa': { target: origin, rewrite: path => path.slice('/hosted-qa'.length) } },
+    },
+    plugins: [{
+      name: 'hosted-e2e',
+      transformIndexHtml() {
+        const params = new URLSearchParams({ origin, standard: standard ? '1' : '0' });
+        return [{ tag: 'script', attrs: { type: 'module', src: '/ops/hosted-chat-webview-e2e/webview.ts?' + params } }];
+      },
+    }],
+  });
+  await dev.listen();
+  const devUrl = 'http://127.0.0.1:' + dev.httpServer.address().port;
+  console.log('[fixture]', JSON.stringify({ mode: standard ? 'standard' : 'hosted', devUrl }));
+  const config = createE2eCapabilityOverlay({ capabilitiesDirectory: 'src-tauri/capabilities', identifier });
+  config.productName = 'z-pet Hosted QA';
+  config.build = { beforeDevCommand: '', devUrl };
+  config.app.security.capabilities.push({
+    identifier: 'hosted-e2e-destroy', local: true, windows: ['main', 'pet-chat', 'pet-quick-input'],
+    permissions: ['core:window:allow-destroy', 'core:window:allow-is-focused', 'core:window:allow-set-min-size', 'core:window:allow-set-max-size'],
+  });
+  const overlay = join(directory, 'tauri-qa.json');
+  writeFileSync(overlay, JSON.stringify(config));
+  child = spawn(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'dev', '--no-watch', '--config', overlay], {
+    env: {
+      ...process.env, ZPET_HOSTED_CHAT: standard ? '0' : '1', ZPET_PROFILE_HOME: profile,
+      ZPET_CREDENTIALS_FILE: join(profile, 'credentials.json'), ZPET_CHAT_DIAGNOSTICS: 'off',
+      NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
+    },
+    detached: true,
+    stdio: 'inherit',
+  });
+  timeout = setTimeout(timedOut, 600_000);
+  process.on('SIGINT', stop);
+  process.on('SIGTERM', stop);
+  const [code, signal] = await once(child, 'close');
+  childClosed = true;
+  if (processOutcome === undefined) {
+    console.error('[fixture] Tauri exited before acceptance finished', { code, signal });
   }
-}
-const timeout = setTimeout(stop, 180_000);
-process.on('SIGINT', stop);
-process.on('SIGTERM', stop);
-child.on('close', async () => {
+  process.exitCode = processOutcome ?? 1;
+} finally {
   clearTimeout(timeout);
-  await dev.close();
+  clearTimeout(killTimeout);
+  process.off('SIGINT', stop);
+  process.off('SIGTERM', stop);
+  signalChild('SIGKILL');
   model.closeAllConnections();
   model.close();
+  await dev?.close();
   rmSync(directory, { recursive: true, force: true });
-  rmSync(join(homedir(), 'Library/Application Support', config.identifier), { recursive: true, force: true, maxRetries: 3 });
-  process.exitCode = processOutcome ?? 1;
-});
+  rmSync(join(homedir(), 'Library/Application Support', identifier), { recursive: true, force: true, maxRetries: 3 });
+}
