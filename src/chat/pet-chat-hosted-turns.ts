@@ -44,10 +44,10 @@ export function projectHostedChatSession(session: PetChatSession, turns: readonl
 			id: turn.target.attemptId,
 			role: 'pet',
 			text: turn.liveReply ?? persistedReply?.text ?? turn.reply ?? '',
-			createdAt: time,
+			createdAt: persistedReply?.createdAt ?? time,
 			includeInAiHistory: turn.state === 'succeeded',
 			errorKind: turn.state === 'failed' ? isAiChatErrorKind(turn.detail) ? turn.detail : 'unknown' : undefined,
-			metadata: hostedReplyMetadata(turn),
+			metadata: { ...persistedReply?.metadata, ...hostedReplyMetadata(turn) },
 		});
 	}
 	const last = visible[visible.length - 1];

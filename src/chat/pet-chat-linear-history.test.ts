@@ -77,20 +77,20 @@ describe('linear conversation history', () => {
     expect(saved.messages[0].origin).toEqual({ sessionId: 'chat', messageId: 'u1' });
     expect(saved.messages[0].id).not.toBe('u1');
     expect(f.respond).not.toHaveBeenCalled();
+    expect((await f.store.searchMessages({ query: '旧回复' })).map((result) => result.message.id)).toEqual(['a1']);
     await f.store.deleteSession({ sessionId: 'chat' });
     expect((await f.store.getSession({ sessionId: branch.id }))!.messages).toHaveLength(2);
   });
 
-  it('can preserve the old route by forking directly from an unsaved edit', async () => {
-    const f = await setup(); edit(f.root, '分支的新想法'); click(f.root, '[data-chat-edit-fork]');
-    await vi.waitFor(() => expect(f.root.textContent).toContain('已创建独立分支'));
-    expect(f.root.querySelector<HTMLTextAreaElement>('[data-chat-edit-input]')?.value).toBe('分支的新想法');
-    expect((await f.store.getSession({ sessionId: 'chat' }))!.messages).toHaveLength(4);
-    expect(f.respond).not.toHaveBeenCalled();
+  it('edits and resends a later question in the same session', async () => {
+    const f = await setup(); edit(f.root, '后续的新想法', 'u2');
+    expect(f.root.querySelector('[data-chat-message-editor] [data-chat-edit-fork]')).toBeNull();
     click(f.root, '[data-chat-edit-save]');
     await vi.waitFor(() => expect(f.respond).toHaveBeenCalledOnce());
-    expect(f.respond.mock.calls[0][0].conversationId).not.toBe('chat');
-    expect(f.respond.mock.calls[0][0].messages).toEqual([{ role: 'user', content: '分支的新想法' }]);
+    expect(f.respond.mock.calls[0][0].conversationId).toBe('chat');
+    expect(f.respond.mock.calls[0][0].messages).toEqual([
+      { role: 'user', content: '旧问题' }, { role: 'assistant', content: '旧回复' }, { role: 'user', content: '后续的新想法' },
+    ]);
   });
 
   it('explains removal before regenerating an earlier answer and then truncates the suffix', async () => {

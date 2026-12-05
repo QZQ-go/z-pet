@@ -66,6 +66,7 @@ import { getLatestContextBudgetMessage, renderContextBudgetFeedback } from './pe
 import { resolvePetChatLayoutVariant } from './pet-chat-layout-variant';
 import { createPetChatSidebarResizeController } from './pet-chat-sidebar-resize';
 import {
+	canForkChatReply,
 	renderMessage,
 	renderPetChatMessageContent,
 	type PetChatMessageEditingState,
@@ -227,6 +228,7 @@ const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图�
 const IMAGE_ATTACHMENT_DELEGATED_MESSAGE = '当前模型不直接看图；附件将交给已配置的图像理解模型分析。';
 const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
 const HOSTED_READ_REPLIES_KEY = 'zpet.hosted-chat.read-replies';
+const HOSTED_FORK_REQUEST_KEY = 'zpet.hosted-chat.fork-request';
 const HOSTED_READ_REPLIES_LIMIT = 128;
 const connectionIntentStoreOwners = new WeakMap<ConversationStore, object>();
 
@@ -759,6 +761,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const hostedLatest = new Map<string, HostedTurn>();
   const hostedHistory = new Map<string, HostedTurn[]>();
   const hostedReadReplies = new Set<string>();
+  let hostedForkCreationEnabled = false;
   let unsubscribeHosted: (() => void) | undefined;
   const titleGenerator = options.titleGenerator;
   const attachmentStorage = options.attachmentStorage;
@@ -1278,6 +1281,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const hosted = hostedChat && identity.suiteId ? await hostedChat.list(identity.suiteId, sessionId) : undefined;
     if (hosted && isCurrentSuiteHistoryIdentity(identity)) {
       hostedHistory.set(sessionId, hosted.turns);
+      hostedForkCreationEnabled = hosted.forkCreationEnabled;
     }
     const session = await store.getSession({ sessionId });
 
@@ -1322,7 +1326,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     hostedLatest.clear();
     for (const turn of snapshot.turns) hostedLatest.set(turn.target.conversationId, turn);
     executionOwner.setHostedTurns([...hostedLatest.values()]);
-    let rerender = false;
+    let rerender = hostedForkCreationEnabled !== snapshot.forkCreationEnabled;
+    hostedForkCreationEnabled = snapshot.forkCreationEnabled;
     let refreshAssistant = false;
     for (const sessionId of new Set([...previousTurns.keys(), ...hostedLatest.keys()])) {
       const previous = previousTurns.get(sessionId);
@@ -1974,9 +1979,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     if (pendingRegeneration !== messageId) return '';
     const messages = getActiveSession().messages;
     const recovery = getChatRecoveryTarget(getActiveSession(), messageId);
-    if (recovery) return `<div class="pet-chat-history-notice" role="region" aria-label="重新生成确认">重试会移除后续 ${recovery.followingCount} 条消息，保留本轮未完成回复。已执行的操作不会撤销。<div class="pet-chat-history-notice__actions"><button class="pet-ui-pill-action" data-chat-regenerate-cancel type="button">取消</button><button class="pet-ui-pill-action" data-chat-fork-message data-chat-message-id="${escapeHtml(messageId)}" type="button">先创建分支</button><button class="pet-ui-pill-action" data-chat-regenerate-confirm type="button"${historyMutation ? ' disabled' : ''}>重试</button></div></div>`;
     const count = messages.length - messages.findIndex((message) => message.id === messageId) - 1;
-    return `<div class="pet-chat-history-notice" role="region" aria-label="重新生成确认">重新生成会移除这条回复和之后的 ${count} 条消息。已执行的操作不会撤销。<div class="pet-chat-history-notice__actions"><button class="pet-ui-pill-action" data-chat-regenerate-cancel type="button">取消</button><button class="pet-ui-pill-action" data-chat-fork-message data-chat-message-id="${escapeHtml(messageId)}" type="button">先创建分支</button><button class="pet-ui-pill-action" data-chat-regenerate-confirm type="button"${historyMutation ? ' disabled' : ''}>重新生成</button></div></div>`;
+    const effect = recovery
+      ? `重试会移除后续 ${recovery.followingCount} 条消息，保留本轮未完成回复。`
+      : `重新生成会移除这条回复和之后的 ${count} 条消息。`;
+    return `<div class="pet-chat-history-notice" role="region" aria-label="重新生成确认">${effect}已执行的操作不会撤销。<div class="pet-chat-history-notice__actions"><button class="pet-ui-pill-action" data-chat-regenerate-cancel type="button">取消</button><button class="pet-ui-pill-action" data-chat-regenerate-confirm type="button"${historyMutation ? ' disabled' : ''}>${recovery ? '重试' : '重新生成'}</button></div></div>`;
   }
 
   function getActiveRouteCapability(): PetChatRouteCapability {
@@ -2248,7 +2255,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     if (previousMessages?.dataset.conversationId === activeSession.id && sameVisibleUsers
       && previousMessages.scrollHeight - previousMessages.scrollTop - previousMessages.clientHeight > 48) preserveMessageScroll = true;
     assistant.rememberDisclosures();
-    assistant.setConversation(activeSession.id, activeMessages, usesHostedChat(activeSession));
+    const hosted = usesHostedChat(activeSession);
+    const latestAttempt = latestHostedTurn(activeSession.id);
+    const hostedForkPoints = hosted ? hostedForkAttemptIds(activeSession.id) : undefined;
+    assistant.setConversation(activeSession.id, activeMessages, hosted);
 		const isAiConnected = Boolean(respond || createResponder);
 		const allModelOptions = aiSettingsStore ? getModelSwitchOptions(aiSettingsStore) : [];
 		const intentConfigurationId = pendingConnectionIntent?.intent.configurationId;
@@ -2299,12 +2309,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				assistantActivityHtml: assistant.activityHtml(),
 				shouldShowIntro,
 				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => {
-					const hosted = usesHostedChat(activeSession);
-					const latestAttempt = latestHostedTurn(activeSession.id);
 					const rendered = renderMessage(message, companionIdentity, {
 						editing: messageEditing,
 						canRetry: hosted ? message.id === latestAttempt?.target.attemptId : Boolean(getChatRecoveryTarget(activeSession, message.id)),
-						canFork: !hosted,
+						canFork: !hosted || (hostedForkCreationEnabled && hostedForkPoints?.has(message.id) === true),
 						canRegenerate: !hosted || message.id === latestAttempt?.target.attemptId,
 						busy: Boolean(isSessionThinking() || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent),
 					});
@@ -3441,6 +3449,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     return hostedLatest.get(sessionId) ?? history?.[history.length - 1];
   }
 
+  function hostedForkAttemptIds(sessionId: string): Set<string> {
+    const ids = new Set((hostedHistory.get(sessionId) ?? [])
+      .filter((turn) => turn.state === 'succeeded' && !turn.projectionPending)
+      .map((turn) => turn.target.attemptId));
+    const latest = latestHostedTurn(sessionId);
+    if (latest) {
+      if (latest.state === 'succeeded' && !latest.projectionPending) ids.add(latest.target.attemptId);
+      else ids.delete(latest.target.attemptId);
+    }
+    return ids;
+  }
+
   async function submitHostedChat(
     session: PetChatSession,
     message: PetChatMessage,
@@ -3597,49 +3617,63 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     await retryFromMessage(messageId);
   }
 
-  async function forkFromMessage(messageId: string, editDraft?: string): Promise<void> {
-    if (historyMutation || isSessionThinking() || isCheckingSubmission || isConnectionIntentPending()) return;
+  async function forkFromMessage(messageId: string): Promise<void> {
+    if (messageEditing || historyMutation || isSessionThinking() || isCheckingSubmission || isConnectionIntentPending()) return;
     const session = getActiveSession();
-    if (usesHostedChat(session)) return;
+    const message = session.messages.find((candidate) => candidate.id === messageId);
+    if (!message || !canForkChatReply(message)) return;
+    const hosted = usesHostedChat(session);
+    if (hosted && (!hostedForkCreationEnabled || !hostedForkAttemptIds(session.id).has(messageId))) return;
     const operationIdentity = captureChatOperationIdentity(session.id);
-    const index = session.messages.findIndex((message) => message.id === messageId);
-    if (index < 0) return;
     const operationOwner = {};
     historyMutationOwner = operationOwner;
     historyMutation = true;
-    if (messageEditing) messageEditing.submitting = true;
     historyNotice = undefined;
     render({ preserveMessageScroll: true });
     let switchedToBranch = false;
     try {
-      const forked = await persistence.forkSession(session, messageId);
-      if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
-      const next = await resolveSessionAttachmentSources(forked);
-      if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
-      replaceSession(next);
-		switchActiveSession(next.id);
-		switchedToBranch = true;
-      persistence.persistActiveSession(next.id);
-      messageEditing = undefined;
-      pendingRegeneration = undefined;
-		clearSessionDraft(next.id);
-      resetRuntimeStatus();
-      if (editDraft !== undefined) {
-        const target = next.messages[index];
-        if (target?.role === 'user') messageEditing = { messageId: target.id, text: editDraft, submitting: false, followingCount: 0 };
+      let next: PetChatSession | undefined;
+      let acknowledge: (() => void) | undefined;
+      if (hosted && hostedChat && session.suiteId) {
+        await persistence.flush(session.id);
+        if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
+        const storage = root.ownerDocument.defaultView?.localStorage;
+        if (!storage) throw new Error('hosted-fork-storage-unavailable');
+        const key = `${HOSTED_FORK_REQUEST_KEY}:${JSON.stringify([session.suiteId, session.id, messageId])}`;
+        const requestId = storage.getItem(key) ?? crypto.randomUUID();
+        storage.setItem(key, requestId);
+        const forked = await hostedChat.fork({ suiteId: session.suiteId, sessionId: session.id, attemptId: messageId, requestId });
+        if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
+        next = await loadConversationSession(forked.id);
+        acknowledge = () => {
+          if (storage.getItem(key) === requestId) storage.removeItem(key);
+        };
+      } else {
+        const forked = await persistence.forkSession(session, messageId);
+        if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
+        next = await resolveSessionAttachmentSources(forked);
       }
+      if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
+      if (!next) throw new Error('forked-session-unavailable');
+      replaceSession(next);
+      switchActiveSession(next.id);
+      switchedToBranch = true;
+      persistence.persistActiveSession(next.id);
+      pendingRegeneration = undefined;
+      clearSessionDraft(next.id);
+      resetRuntimeStatus();
       historyNotice = '已创建独立分支，可以从这里继续。';
+      if (acknowledge) void persistence.flush(next.id).then(acknowledge).catch(() => {});
     } catch {
       if (isCurrentChatOperation(operationIdentity) && historyMutationOwner === operationOwner) {
-        historyNotice = '创建分支失败，原对话和编辑内容已保留，请重试。';
-        if (messageEditing) messageEditing.submitting = false;
+        historyNotice = '创建分支失败，原对话和草稿已保留，请重试。';
       }
     } finally {
       const released = finishHistoryMutationOperation(operationOwner);
       if (!readinessDisposed && (released || switchedToBranch)) {
-        render();
+        render({ preserveMessageScroll: !switchedToBranch });
         if (switchedToBranch) {
-          root.querySelector<HTMLTextAreaElement>(messageEditing ? '[data-chat-edit-input]' : '[data-chat-input]')?.focus();
+          root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.focus();
         }
       }
     }
@@ -3823,9 +3857,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 		scope.querySelectorAll<HTMLButtonElement>('[data-chat-fork-message]').forEach((button) => {
       button.addEventListener('click', () => { if (button.dataset.chatMessageId) void forkFromMessage(button.dataset.chatMessageId); });
-    });
-		scope.querySelector<HTMLButtonElement>('[data-chat-edit-fork]')?.addEventListener('click', () => {
-      if (messageEditing) void forkFromMessage(messageEditing.messageId, messageEditing.text);
     });
 		scope.querySelector<HTMLButtonElement>('[data-chat-regenerate-confirm]')?.addEventListener('click', () => {
       if (pendingRegeneration) void retryFromMessage(pendingRegeneration, true);

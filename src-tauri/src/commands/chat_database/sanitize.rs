@@ -76,7 +76,7 @@ pub(super) fn sanitize_chat_message_metadata(
         interruption_reason: sanitize_message_interruption_reason(
             metadata.interruption_reason.as_deref(),
         ),
-        work_request_id: sanitize_metadata_value(metadata.work_request_id.as_deref()),
+        work_request_id: sanitize_work_request_id(metadata.work_request_id.as_deref()),
         provider_id: sanitize_metadata_value(metadata.provider_id.as_deref()),
         model_id: sanitize_metadata_value(metadata.model_id.as_deref()),
         api_format: sanitize_metadata_value(metadata.api_format.as_deref()),
@@ -433,6 +433,20 @@ pub(super) fn ensure_path_inside_root(root: &Path, path: &Path) -> Result<(), St
     } else {
         Err("Invalid chat attachment path".to_string())
     }
+}
+
+fn sanitize_work_request_id(value: Option<&str>) -> Option<String> {
+    let value = value?;
+    // The host's generated task IDs contain "sk-" within the fixed prefix.
+    if value.strip_prefix("hosted-task-").is_some_and(|suffix| {
+        suffix.len() == 32
+            && suffix
+                .bytes()
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+    }) {
+        return Some(value.to_owned());
+    }
+    sanitize_metadata_value(Some(value))
 }
 
 pub(super) fn sanitize_metadata_value(value: Option<&str>) -> Option<String> {

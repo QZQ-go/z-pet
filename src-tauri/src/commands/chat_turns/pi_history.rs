@@ -4,7 +4,10 @@
 //! finished attempt, to classify an interrupted one and to rebuild the display
 //! index. Like Pi, a truncated final line left by a crash is ignored.
 
-use std::{collections::HashSet, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 use serde_json::Value;
 
@@ -40,7 +43,6 @@ pub(super) enum EntryKind {
 
 pub(super) struct Entry {
     pub(super) id: String,
-    #[cfg(test)]
     parent_id: Option<String>,
     pub(super) kind: EntryKind,
 }
@@ -124,7 +126,6 @@ impl PiHistory {
                 };
                 Entry {
                     id: value["id"].as_str().unwrap_or_default().into(),
-                    #[cfg(test)]
                     parent_id: value["parentId"].as_str().map(str::to_owned),
                     kind,
                 }
@@ -192,6 +193,32 @@ impl PiHistory {
         Some(&self.entries[start..end])
     }
 
+    /// Follow parent links from the selected reply. File order includes sibling
+    /// attempts and replaced tails, so it cannot define a fork prefix.
+    pub(super) fn path(&self, leaf: &str) -> Result<Vec<&Entry>, String> {
+        let by_id: HashMap<_, _> = self
+            .entries
+            .iter()
+            .map(|entry| (entry.id.as_str(), entry))
+            .collect();
+        if by_id.len() != self.entries.len() {
+            return Err("pi-session-chain-broken".into());
+        }
+        let mut path = Vec::new();
+        let mut seen = HashSet::new();
+        let mut current = Some(leaf);
+        while let Some(id) = current {
+            if !seen.insert(id) {
+                return Err("pi-session-chain-broken".into());
+            }
+            let entry = by_id.get(id).ok_or("pi-session-chain-broken")?;
+            path.push(*entry);
+            current = entry.parent_id.as_deref();
+        }
+        path.reverse();
+        Ok(path)
+    }
+
     /// Ids on the path from the newest entry back to the root.
     #[cfg(test)]
     pub(super) fn effective_ids(&self) -> HashSet<&str> {
@@ -222,13 +249,12 @@ pub(super) struct SegmentOutcome {
     pub(super) tool_results: usize,
 }
 
-pub(super) fn classify_segment(segment: &[Entry]) -> SegmentOutcome {
-    let mut outcome = SegmentOutcome {
-        leaf: segment.last().map(|entry| entry.id.clone()),
-        ..SegmentOutcome::default()
-    };
+pub(super) fn classify_segment<'a>(segment: impl IntoIterator<Item = &'a Entry>) -> SegmentOutcome {
+    let mut outcome = SegmentOutcome::default();
     let mut open_calls = HashSet::new();
+    let mut last = None;
     for entry in segment {
+        last = Some(entry);
         let EntryKind::Message(message) = &entry.kind else {
             continue;
         };
@@ -244,11 +270,12 @@ pub(super) fn classify_segment(segment: &[Entry]) -> SegmentOutcome {
         }
     }
     outcome.unresolved_tool_calls = open_calls.len();
+    outcome.leaf = last.map(|entry| entry.id.clone());
     if let Some(Entry {
         id,
         kind: EntryKind::Message(message),
         ..
-    }) = segment.last()
+    }) = last
     {
         if message.role == Role::Assistant
             && message.tool_call_ids.is_empty()

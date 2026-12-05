@@ -1,3 +1,4 @@
+mod fork;
 mod ipc;
 mod pi_history;
 mod projection;
@@ -122,6 +123,8 @@ pub(crate) struct TurnSnapshot {
     /// Newest Pi entry the worker reported for this attempt.
     #[serde(skip_serializing)]
     pi_leaf: Option<String>,
+    #[serde(skip_serializing)]
+    fork_origins: Option<fork::ForkOrigins>,
     /// The display index still owes this attempt a write.
     pub(crate) projection_pending: bool,
 }
@@ -241,6 +244,7 @@ impl TurnHost {
             index: Mutex::new(None),
             chat_database,
         };
+        host.recover_forks()?;
         if host.lock()?.recovery.settled > 0 {
             host.record_recovery()?;
         }

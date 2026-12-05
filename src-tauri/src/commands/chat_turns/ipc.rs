@@ -284,6 +284,32 @@ pub(crate) async fn chat_turn_stop(
 }
 
 #[tauri::command]
+pub(crate) async fn fork_hosted_chat_session(
+    window: WebviewWindow,
+    input: fork::ForkRequest,
+) -> Result<chat_database::ChatSession, String> {
+    let host = open_host(&window, &["pet-chat"], "fork_hosted_chat_session")?;
+    if !fork::creation_enabled() {
+        return Err("hosted-fork-disabled".into());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let _lifecycle = suite_lifecycle::read_guard();
+        require_active_suite(&Profile::detect()?, &input.suite_id)?;
+        if ai::is_shutting_down() || update_quiesce::is_install_active() {
+            return Err("app-quiescing".into());
+        }
+        let request_id = input.request_id.clone();
+        host.create_fork(input, |payload| {
+            let result =
+                tauri::async_runtime::block_on(ai::prepare_session_fork(&request_id, payload))?;
+            serde_json::from_value(result).map_err(|_| "hosted-fork-worker-receipt-invalid".into())
+        })
+    })
+    .await
+    .map_err(|_| "hosted-fork-unavailable".to_owned())?
+}
+
+#[tauri::command]
 pub(crate) async fn chat_turn_delete(
     window: WebviewWindow,
     suite_id: String,

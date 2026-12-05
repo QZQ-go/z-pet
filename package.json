@@ -37,6 +37,7 @@
     "ops:pi-images-webview-e2e": "node ops/run-pi-images-webview-e2e.mjs",
     "ops:pi-live-webview-e2e": "node ops/run-pi-live-webview-e2e.mjs",
     "ops:hosted-chat-webview-e2e": "node ops/hosted-chat-webview-e2e/run.mjs",
+    "ops:hosted-fork-webview-e2e": "node ops/hosted-chat-fork-webview-e2e/run.mjs",
     "ops:desktop-input-e2e": "node ops/run-desktop-input-e2e.mjs",
     "ops:perf-monitor": "node tools/z-pet-perf-monitor/src/cli.mjs",
     "ops:run-mac-idle-profile-matrix": "node ops/run-mac-idle-profile-matrix.mjs",

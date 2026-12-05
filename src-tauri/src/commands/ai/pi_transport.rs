@@ -351,8 +351,8 @@ fn operation_protocol_error() -> AiNativeChatError {
     AiNativeChatError::with_stage("pi-frame-invalid", "worker-protocol")
 }
 
-fn parse_operation_frame(bytes: &[u8]) -> Result<OperationFrame, AiNativeChatError> {
-    if bytes.len() > MAX_OPERATION_FRAME_BYTES as usize || bytes.last() != Some(&b'\n') {
+fn parse_operation_frame(bytes: &[u8], limit: usize) -> Result<OperationFrame, AiNativeChatError> {
+    if bytes.len() > limit || bytes.last() != Some(&b'\n') {
         return Err(operation_protocol_error());
     }
     let frame: OperationFrame =
@@ -364,7 +364,7 @@ fn parse_operation_frame(bytes: &[u8]) -> Result<OperationFrame, AiNativeChatErr
 }
 
 fn validate_operation_ready(bytes: &[u8]) -> Result<(), AiNativeChatError> {
-    match parse_operation_frame(bytes)?.event {
+    match parse_operation_frame(bytes, MAX_OPERATION_FRAME_BYTES as usize)?.event {
         OperationEvent::Ready { sdk, node }
             if sdk == super::pi_runtime::SDK_VERSION
                 && super::pi_runtime::supported_version(&format!("v{node}")) =>
@@ -387,7 +387,7 @@ fn parse_operation_output(
         return Err(operation_protocol_error());
     }
     validate_operation_ready(frames[0])?;
-    match parse_operation_frame(frames[1])?.event {
+    match parse_operation_frame(frames[1], operation_frame_limit(operation))?.event {
         OperationEvent::OperationResult {
             request_id: frame_request_id,
             operation: frame_operation,
@@ -454,7 +454,13 @@ async fn run_operation_worker_at(
     payload: Value,
 ) -> Result<Value, AiNativeChatError> {
     let bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
-    if bytes.len() > MAX_OPERATION_REQUEST_BYTES {
+    let is_fork = operation == "fork-session";
+    let request_limit = if is_fork {
+        FORK_OPERATION_BYTE_LIMIT
+    } else {
+        MAX_OPERATION_REQUEST_BYTES
+    };
+    if bytes.len() > request_limit {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
             "request-build",
@@ -465,19 +471,21 @@ async fn run_operation_worker_at(
     }
     chat_diagnostics::record("backend-selected", json!({"backend":"pi"}));
     chat_diagnostics::record("operation-start", json!({"operation":operation}));
-    if chat_diagnostics::is_detailed() {
+    if !is_fork && chat_diagnostics::is_detailed() {
         chat_diagnostics::record("request-assembled", payload.clone());
     }
     let mut command = super::pi_runtime::clean_command(node);
-    command
-        .arg(script)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(if chat_diagnostics::is_detailed() {
+    command.arg(script);
+    if is_fork {
+        command.arg("--fork-session");
+    }
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(
+        if chat_diagnostics::is_detailed() {
             Stdio::piped()
         } else {
             Stdio::null()
-        });
+        },
+    );
     if chat_diagnostics::is_detailed() {
         command.env("ZPET_CHAT_DIAGNOSTICS", "detailed");
     }
@@ -512,7 +520,7 @@ async fn run_operation_worker_at(
         validate_operation_ready(&output)?;
         chat_diagnostics::record("worker-ready", json!({"operation":operation}));
         let mut stdin = process.child_mut()?.stdin.take().ok_or_else(unavailable)?;
-        let execution_timeout = if operation == "probe" {
+        let execution_timeout = if matches!(operation, "probe" | "fork-session") {
             Duration::from_secs(30)
         } else {
             OPERATION_QUERY_TIMEOUT
@@ -522,13 +530,18 @@ async fn run_operation_worker_at(
             stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
             stdin.shutdown().await.map_err(|_| unavailable())?;
             drop(stdin);
-            let remaining = MAX_OPERATION_RESPONSE_BYTES.saturating_sub(output.len());
+            let response_limit = if is_fork {
+                FORK_OPERATION_BYTE_LIMIT + MAX_OPERATION_FRAME_BYTES as usize
+            } else {
+                MAX_OPERATION_RESPONSE_BYTES
+            };
+            let remaining = response_limit.saturating_sub(output.len());
             stdout
                 .take((remaining + 1) as u64)
                 .read_to_end(&mut output)
                 .await
                 .map_err(|_| unavailable())?;
-            if output.len() > MAX_OPERATION_RESPONSE_BYTES {
+            if output.len() > response_limit {
                 return Err(operation_protocol_error());
             }
             process.child_mut()?.wait().await.map_err(|_| unavailable())
@@ -562,6 +575,31 @@ async fn run_operation_worker_at(
         },
     );
     result
+}
+
+const FORK_OPERATION_BYTE_LIMIT: usize = 64 * 1024 * 1024;
+
+fn operation_frame_limit(operation: &str) -> usize {
+    if operation == "fork-session" {
+        FORK_OPERATION_BYTE_LIMIT
+    } else {
+        MAX_OPERATION_FRAME_BYTES as usize
+    }
+}
+
+pub(crate) async fn prepare_session_fork(
+    request_id: &str,
+    mut payload: Value,
+) -> Result<Value, String> {
+    let (node, script) = super::pi_runtime::resolve_session_worker()
+        .await
+        .map_err(|error| error.kind)?;
+    payload["version"] = json!(OPERATION_PROTOCOL_VERSION);
+    payload["requestId"] = json!(request_id);
+    payload["operation"] = json!("fork-session");
+    run_operation_worker_at(&node, &script, request_id, "fork-session", payload)
+        .await
+        .map_err(|error| format!("hosted-fork-worker-{}", error.kind))
 }
 
 /// Run the Pi auth-status operation. A key, when present, is scoped to this

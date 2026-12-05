@@ -35,7 +35,7 @@ function harness(initialSuite = "suite-a") {
 	return {
 		runtime, onSettled, dispose,
 		update(suiteId: string, revision: number, turns: HostedTurn[], listener = listeners.length - 1) {
-			listeners[listener]?.({ suiteId, revision, turns });
+			listeners[listener]?.({ suiteId, revision, turns, forkCreationEnabled: true });
 		},
 		switchSuite(activeSuiteId: string) {
 			updatePreferences({ ...preferences, suiteLibrary: { ...preferences.suiteLibrary, activeSuiteId } });

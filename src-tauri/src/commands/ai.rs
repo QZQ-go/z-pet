@@ -19,7 +19,7 @@ mod types;
 
 pub(crate) use pi_runtime::check_installed_runtime as check_pi_runtime;
 pub(crate) use pi_runtime::initialize as initialize_pi_runtime;
-pub(crate) use pi_transport::{FrozenImageAnalysisRoute, ImageAnalysisRoute, PiSessionBinding};
+pub(crate) use pi_transport::{prepare_session_fork, FrozenImageAnalysisRoute, ImageAnalysisRoute, PiSessionBinding};
 pub(crate) use streaming::{
     active_stream_requests_for_suite, cancel_stream_for_request, cancel_stream_for_suite_request,
     cancel_streams_for_window, has_active_streams, is_shutting_down,

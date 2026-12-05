@@ -28,7 +28,6 @@
 | --- | --- | --- |
 | [ZP-2026-0166](./ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-12-05 |
 | [ZP-2026-0195](./ready/ZP-2026-0195-pi-session-kernel-roadmap.md) | Pi 托管桌宠聊天会话的实施路线 | 2026-12-05 |
-| [ZP-2026-0195.8](./ready/ZP-2026-0195.8-hosted-session-fork.md) | 让宿主会话支持创建分支 | 2026-12-05 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 
 ## proposed

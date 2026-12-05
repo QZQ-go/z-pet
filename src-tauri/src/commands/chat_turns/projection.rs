@@ -16,9 +16,9 @@ use crate::commands::chat_database::{
     hosted::{
         hosted_conversation_rows, hosted_projection_differences, hosted_reply_metadata,
         open_hosted_index, project_hosted_message, rebuild_hosted_conversation,
-        update_hosted_message, HostedMessageProjection,
+        update_hosted_message, HostedForkSession, HostedMessageProjection,
     },
-    ChatMessageMetadata,
+    ChatMessageMetadata, ChatMessageOrigin, ChatSession,
 };
 
 use super::{
@@ -154,6 +154,10 @@ fn user_row(turn: &TurnSnapshot) -> HostedMessageProjection {
         created_at: turn.user_created_at.clone(),
         metadata: ChatMessageMetadata::default(),
         attachments: turn.attachments.clone(),
+        origin: turn
+            .fork_origins
+            .as_ref()
+            .map(|origins| origins.user.clone()),
     }
 }
 
@@ -163,6 +167,10 @@ fn reply_row(
     detail: Option<&str>,
     text: &str,
 ) -> HostedMessageProjection {
+    let mut metadata = reply_metadata(state, detail);
+    if let Some(origins) = &turn.fork_origins {
+        metadata = metadata.with_work_request_id(origins.work_request_id.clone());
+    }
     HostedMessageProjection {
         id: turn.target.attempt_id.clone(),
         conversation_id: turn.target.conversation_id.clone(),
@@ -171,8 +179,12 @@ fn reply_row(
         // Only a finished reply belongs to the history the read-only tools see.
         include_in_ai_history: state == TurnState::Succeeded,
         created_at: turn.created_at.clone(),
-        metadata: reply_metadata(state, detail),
+        metadata,
         attachments: Vec::new(),
+        origin: turn
+            .fork_origins
+            .as_ref()
+            .map(|origins| origins.reply.clone()),
     }
 }
 
@@ -199,11 +211,18 @@ fn expected_rows(
             },
             None => None,
         };
-        let text = reply_text(
-            turn,
-            saved.get(&turn.target.attempt_id).map(String::as_str),
-            history,
-        );
+        let text = if turn.fork_origins.is_some() {
+            committed_reply(history, turn)
+                .filter(|(leaf, _)| turn.pi_leaf.as_ref() == Some(leaf))
+                .map(|(_, text)| text)
+                .ok_or("hosted-fork-history-missing")?
+        } else {
+            reply_text(
+                turn,
+                saved.get(&turn.target.attempt_id).map(String::as_str),
+                history,
+            )
+        };
         rows.push(reply_row(turn, turn.state, turn.detail.as_deref(), &text));
     }
     Ok(rows)
@@ -218,6 +237,48 @@ impl Index {
         Ok(Self {
             connection: open_hosted_index(path)?,
         })
+    }
+
+    pub(super) fn prepare_fork(
+        &self,
+        source: ChatMessageOrigin,
+        suite_id: &str,
+        id: String,
+    ) -> Result<HostedForkSession, String> {
+        crate::commands::chat_database::hosted::hosted_fork_session(
+            &self.connection,
+            source,
+            suite_id,
+            id,
+        )
+    }
+
+    pub(super) fn read_fork(
+        &self,
+        fork: &HostedForkSession,
+    ) -> Result<Option<ChatSession>, String> {
+        crate::commands::chat_database::hosted::read_hosted_fork(&self.connection, fork)
+    }
+
+    pub(super) fn publish_fork(
+        &mut self,
+        fork: &HostedForkSession,
+        turns: &[TurnSnapshot],
+        sessions: &Path,
+    ) -> Result<ChatSession, String> {
+        if let Some(session) = self.read_fork(fork)? {
+            return Ok(session);
+        }
+        if turns.is_empty() {
+            return Err("hosted-fork-turns-missing".into());
+        }
+        let rows = expected_rows(turns, &HashMap::new(), sessions)?;
+        crate::commands::chat_database::hosted::publish_hosted_fork(
+            &mut self.connection,
+            fork,
+            &rows,
+            || super::fork::crash_at("projection-transaction"),
+        )
     }
 
     /// Write one attempt's rows. The user message is written once; the reply

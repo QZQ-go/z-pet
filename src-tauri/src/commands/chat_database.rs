@@ -340,11 +340,11 @@ pub(crate) struct ChatSessionSummary {
     preview: Option<String>,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessageOrigin {
-    session_id: String,
-    message_id: String,
+    pub(crate) session_id: String,
+    pub(crate) message_id: String,
 }
 
 #[derive(Deserialize)]
@@ -522,11 +522,12 @@ pub(crate) fn delete_hosted_conversation(
     let mut connection = open_chat_database_connection()?;
     match hosted_conversation_suite(&connection, conversation_id)? {
         Some(Some(owner)) if owner == suite_id => {
-            delete_chat_session(&mut connection, conversation_id)
+            delete_chat_session(&mut connection, conversation_id)?;
         }
-        Some(_) => Err("hosted-conversation-not-found".into()),
-        None => Ok(()),
+        Some(_) => return Err("hosted-conversation-not-found".into()),
+        None => {}
     }
+    delete_session_attachment_files(conversation_id)
 }
 
 /// A conversation bound to a Pi session has one message writer: the turn host.
