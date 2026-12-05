@@ -5,14 +5,20 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   assertChannelVersion,
+  assetUrl,
   collectReleaseAssets,
+  downloadIndexUrl,
   inspectMacAppArchive,
   inspectWindowsInstaller,
   loadReleasePlan,
+  normaliseAssetSource,
+  ossObjectKey,
   readTarEntry,
   validateReleasePlan,
 } from './release-plan.mjs';
 import {
+  OSS_BASE_URL,
+  OSS_SOURCE,
   artifactSet,
   buildTar,
   ephemeralSigner,
@@ -118,6 +124,132 @@ describe('release plan validation', () => {
     expect(() => assertChannelVersion('stable', '0.2.2-test.1')).toThrow(/finished versions only/);
     expect(() => assertChannelVersion('test', '0.2.2-test.1')).not.toThrow();
     expect(() => assertChannelVersion('stable', 'not-a-version')).toThrow(/semantic version/);
+  });
+});
+
+describe('release plan with an oss source', () => {
+  const ossPlan = (oss = {}, extra = {}, source = {}) => validateReleasePlan({
+    version: '0.2.5',
+    channel: 'stable',
+    sourceCommit: 'abc1234',
+    identifier: 'com.qzq.zpet',
+    artifactDir: tempDir(),
+    sources: [{ ...OSS_SOURCE, ...source, oss: { ...OSS_SOURCE.oss, ...oss } }],
+    ...extra,
+  });
+
+  it('keeps the committed oss example plan valid', () => {
+    const file = new URL('./plans/oss-release.example.json', import.meta.url);
+    const { plan } = loadReleasePlan(fileURLToPath(file));
+    expect(plan.task).toBe('ZP-2026-0190');
+    expect(plan.enabledSources[0].provider).toBe('oss');
+    expect(plan.enabledSources[0].oss.bucket).toBe('example-releases');
+  });
+
+  it('derives the public base from the bucket and names the credential variables', () => {
+    const source = ossPlan().enabledSources[0];
+    expect(source.assetBaseUrl).toBe(OSS_BASE_URL);
+    expect(source.oss).toEqual({
+      endpoint: 'https://s3.cn-north-1.jdcloud-oss.com',
+      bucket: 'z-pet-releases',
+      region: 'cn-north-1',
+      prefix: '',
+      accessKeyIdEnv: 'ZPET_OSS_ACCESS_KEY_ID',
+      secretAccessKeyEnv: 'ZPET_OSS_SECRET_ACCESS_KEY',
+    });
+    expect(source.gitea).toBeNull();
+  });
+
+  it('carries a prefix into both the object keys and the public base', () => {
+    const source = ossPlan({ prefix: '/stable/' }).enabledSources[0];
+    expect(source.oss.prefix).toBe('stable');
+    expect(source.assetBaseUrl).toBe(`${OSS_BASE_URL}/stable`);
+    expect(ossObjectKey(source, 'v0.2.5', 'index.json')).toBe('stable/v0.2.5/index.json');
+    expect(ossObjectKey(ossPlan().enabledSources[0], 'v0.2.5', 'a.dmg')).toBe('v0.2.5/a.dmg');
+  });
+
+  it('accepts another host only as a bound custom domain, never another path on the bucket', () => {
+    expect(ossPlan({}, {}, { assetBaseUrl: 'https://download.example.invalid' }).enabledSources[0].assetBaseUrl)
+      .toBe('https://download.example.invalid');
+    expect(() => ossPlan({}, {}, { assetBaseUrl: `${OSS_BASE_URL}/elsewhere` })).toThrow(/must be https:\/\/z-pet-releases\.s3\.cn-north-1\.jdcloud-oss\.com for this oss bucket and prefix/);
+    expect(() => ossPlan({}, {}, { assetBaseUrl: 'http://download.example.invalid' })).toThrow(/must use https/);
+  });
+
+  it('rejects the probe area, malformed names and inline credentials', () => {
+    expect(() => ossPlan({ prefix: '_probe' })).toThrow(/reserved _probe\/ area/);
+    expect(() => ossPlan({ prefix: 'a/../b' })).toThrow(/slash-separated object key prefix/);
+    expect(() => ossPlan({ bucket: 'Bad_Name' })).toThrow(/valid bucket name/);
+    expect(() => ossPlan({ region: 'cn north' })).toThrow(/region id/);
+    expect(() => ossPlan({ accessKeyIdEnv: 'lowercase' })).toThrow(/environment variable name/);
+    expect(() => ossPlan({ secretAccessKey: 'inline' })).toThrow(/never inline/);
+    expect(() => ossPlan({ token: 'inline' })).toThrow(/never inline/);
+  });
+
+  it('keeps controlled test packages off the public bucket', () => {
+    expect(() => ossPlan({}, { version: '0.2.5-test.1', channel: 'test' })).toThrow(/public oss provider on the test channel/);
+  });
+
+  it('keeps public releases out of scratch space and rehearsals inside it', () => {
+    const scratchFeed = {
+      url: 'https://updates.example.invalid/z-pet-updates/_verify/latest.json',
+      ssh: 'release-host',
+      remoteDir: '/srv/example-updates/_verify',
+    };
+    // Scratch prefixes are the only objects the publisher credential can delete.
+    expect(() => ossPlan({ prefix: '_verify' })).toThrow(/scratch space the publisher credential can delete/);
+    expect(() => ossPlan({ prefix: '_verify' }, { rehearsal: true })).toThrow(/feed\.remoteDir must name an underscore-led scratch directory/);
+    const rehearsal = ossPlan({ prefix: '_verify' }, { rehearsal: true }, { feed: scratchFeed });
+    expect(rehearsal.rehearsal).toBe(true);
+    expect(rehearsal.enabledSources[0].assetBaseUrl).toBe(`${OSS_BASE_URL}/_verify`);
+    expect(ossPlan().rehearsal).toBe(false);
+    expect(() => ossPlan({}, { rehearsal: true }, { feed: scratchFeed })).toThrow(/prefix must begin with an underscore/);
+    expect(() => ossPlan({}, { rehearsal: 'yes' }, { feed: scratchFeed })).toThrow(/rehearsal must be true or false/);
+    // The probe's own area stays off limits to rehearsals too.
+    expect(() => ossPlan({ prefix: '_probe/run' }, { rehearsal: true }, { feed: scratchFeed })).toThrow(/reserved _probe\/ area/);
+  });
+
+  it('needs the oss block only when the source is enabled', () => {
+    const withoutBlock = {
+      version: '0.2.5',
+      channel: 'stable',
+      sourceCommit: 'abc1234',
+      identifier: 'com.qzq.zpet',
+      artifactDir: tempDir(),
+    };
+    expect(() => validateReleasePlan({ ...withoutBlock, sources: [{ id: 'oss-primary', provider: 'oss', feed: OSS_SOURCE.feed }] }))
+      .toThrow(/needs an oss block/);
+    const disabled = validateReleasePlan({
+      ...withoutBlock,
+      sources: [
+        { ...planFor(tempDir()).sources[0], id: 'gitea-primary' },
+        { id: 'oss-mirror', provider: 'oss', enabled: false },
+      ],
+    });
+    expect(disabled.enabledSources.map((source) => source.id)).toEqual(['gitea-primary']);
+    expect(disabled.sources[1].oss).toBeNull();
+  });
+
+  it('attributes the run to a task id and refuses anything else', () => {
+    expect(ossPlan({}, { task: 'ZP-2026-0190' }).task).toBe('ZP-2026-0190');
+    expect(ossPlan().task).toBeNull();
+    expect(() => ossPlan({}, { task: '0190' })).toThrow(/task id/);
+  });
+
+  it('is the one rule that turns a source into a public address', () => {
+    const source = ossPlan().enabledSources[0];
+    expect(assetUrl(source, { version: '0.2.5', name: 'z-pet_0.2.5_aarch64.app.tar.gz' }))
+      .toBe(`${OSS_BASE_URL}/v0.2.5/z-pet_0.2.5_aarch64.app.tar.gz`);
+    expect(downloadIndexUrl(source)).toBe(`${OSS_BASE_URL}/index.json`);
+    const gitea = normaliseAssetSource({ id: 'gitea', provider: 'gitea', assetBaseUrl: 'https://gitea.example.invalid/download/v0.2.2' });
+    expect(assetUrl(gitea, { version: '0.2.2', name: 'a.dmg' })).toBe('https://gitea.example.invalid/download/v0.2.2/a.dmg');
+    expect(downloadIndexUrl(gitea)).toBeNull();
+  });
+
+  it('validates a manifest source by the same provider and URL rules', () => {
+    expect(normaliseAssetSource({ id: 'oss', provider: 'oss', assetBaseUrl: `${OSS_BASE_URL}/` }))
+      .toEqual({ id: 'oss', provider: 'oss', assetBaseUrl: OSS_BASE_URL });
+    expect(() => normaliseAssetSource({ id: 'x', provider: 's3', assetBaseUrl: OSS_BASE_URL })).toThrow(/unsupported provider "s3"/);
+    expect(() => normaliseAssetSource({ id: 'OSS', provider: 'oss', assetBaseUrl: OSS_BASE_URL })).toThrow(/lowercase letters/);
   });
 });
 

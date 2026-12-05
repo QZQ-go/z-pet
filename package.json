@@ -57,6 +57,9 @@
     "release:publish-release": "node ops/release/publish-release.mjs",
     "release:verify-feed": "node ops/release/verify-updater-feed.mjs",
     "release:publish-channel": "node ops/release/publish-update-channel.mjs",
+    "release:migrate": "node ops/release/migrate-release-assets.mjs",
+    "release:rebuild": "node ops/release/rebuild-releases.mjs",
+    "release:rewrite-feed": "node ops/release/rewrite-feed-urls.mjs",
     "release:verify-feed:fixture": "node ops/release/verify-updater-feed.mjs --github-dir ops/release/fixtures/updater/valid/github --gitea-dir ops/release/fixtures/updater/valid/gitea --current-version 0.1.0",
     "ops:prune-old-chat-sessions": "node ops/prune-old-chat-sessions.mjs",
     "ops:profile-paths": "node ops/profile-paths.mjs",
@@ -72,6 +75,7 @@
     "markdown-it": "^14.3.3"
   },
   "devDependencies": {
+    "@aws-sdk/client-s3": "3.1184.0",
     "@earendil-works/pi-agent-core": "1.5.2",
     "@earendil-works/pi-ai": "1.5.2",
     "@tauri-apps/cli": "^2",

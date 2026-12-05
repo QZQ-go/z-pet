@@ -4,7 +4,7 @@ Priority: P2
 Title: GitHub 发行镜像与双源更新接入
 Owner: qzq
 Created: 2026-11-03
-Updated: 2026-12-01
+Updated: 2026-12-05
 Scope: release-distribution, updater, release-tooling
 Source: 用户确认将 GitHub 第二发行渠道的咨询结论整理为工作计划并提交
 Depends-On: ZP-2026-0161（正式启用前完成自有源基线验收；本地开发与隔离验证可并行）, ZP-2026-0190（自有源改为 OSS 资产；阶段 B 的 GitHub 适配与阶段 C 的双源验收在其之后）
@@ -16,11 +16,13 @@ Related: ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-chann
 
 本任务承接 [ZP-2026-0161](../done/ZP-2026-0161-gitea-first-release-distribution.md) 的后续 GitHub 接入范围。用户希望保留 Gitea 发行渠道，同时利用 GitHub Releases 分发安装包；本轮只建立并提交计划，不实施发布适配、创建外部仓库、配置凭据或执行正式发布。目标与验收已明确，进入 `ready/`，尚无上线日期；实际开工时移动原文件到 `doing/`。
 
-2026-12-01 更新：维护者决定下线 Gitea 发行仓，发行资产改由京东云 OSS 承载，见 [ZP-2026-0190](./ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)。自该决定起，本任务中的“自有源”指 OSS 资产加 `qzq.zone` 静态清单，不再指 Gitea Release；下文沿用 2026-11-03 的 Gitea 表述，由 0190 的 D 段回填。阶段 B 的 provider 范围与阶段 C 的双源验收在 0190 完成后执行。
+2026-12-01 更新：维护者决定下线 Gitea 发行仓，发行资产改由京东云 OSS 承载，见 [ZP-2026-0190](../verifying/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)。自该决定起，本任务中的“自有源”指 OSS 资产加 `qzq.zone` 静态清单，不再指 Gitea Release；下文沿用 2026-11-03 的 Gitea 表述，由 0190 的 D 段回填。阶段 B 的 provider 范围与阶段 C 的双源验收在 0190 完成后执行。
+
+2026-12-05 更新：0190 把发布编排改成与 provider 无关（资产源接口在 `asset-source.mjs`，现有 `gitea` 与 `oss` 两个实现），清单里的包地址由 `release-plan.mjs` 的 `assetUrl` 统一推导。本任务的 GitHub 适配因此是在该接口上新增一个实现，而不是改动编排；下表的代码事实按此更新。
 
 交付分三段：先提供 GitHub 人工下载入口，再补统一发布自动化，最后接入应用内双源更新与旧客户端过渡。源码同步与 GitHub Actions 构建不作为前置条件；现有受控环境构建、签名一次，两站分发同一批产物。
 
-当前约定仍是自有源优先、GitHub 备用。它提升故障兜底能力，但正常下载仍消耗自有带宽；如果目标是让 GitHub 承担主要流量，需另行确定优先级策略。本计划不默认改为 GitHub 优先、不引入地区分流或用户选源 UI。下一步可先准备参数化发布适配与隔离测试，正式启用所需输入见下表。
+当前约定仍是自有源优先、GitHub 备用。它提升故障兜底能力，但正常下载仍消耗自有源的流量（2026-12-05 起是 OSS 的外网下行，按量计费，不再是 qzq.zone 主机带宽）；如果目标是让 GitHub 承担主要流量，需另行确定优先级策略。本计划不默认改为 GitHub 优先、不引入地区分流或用户选源 UI。下一步可先准备参数化发布适配与隔离测试，正式启用所需输入见下表。
 
 ## 目标与准备项
 
@@ -42,10 +44,11 @@ Related: ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-chann
 | 入口 | 已有能力与缺口 |
 | --- | --- |
 | [tauri.conf.json](../../../src-tauri/tauri.conf.json) | 正式 endpoints 仅有自有 stable 清单，已有 updater 公钥与更新产物配置；尚无 GitHub endpoint |
-| [app_update.rs](../../../src-tauri/src/commands/app_update.rs) | 顺序检查清单，错误才继续后源，成功报告无更新就停止；下载失败 / 低速最多切到下一源，要求 version / target / signature 匹配，坏签名拒绝安装 |
+| [app_update.rs](../../../src-tauri/src/commands/app_update.rs) | 顺序检查清单，错误才继续后源，成功报告无更新就停止；下载失败 / 低速最多切到下一源，要求 version / target / signature 匹配，坏签名拒绝安装。包地址只要求 HTTPS，不限域名 |
 | [generate-updater-manifests.mjs](../../../ops/release/generate-updater-manifests.mjs)、[verify-updater-feed.mjs](../../../ops/release/verify-updater-feed.mjs) | 支持同一签名资产生成多个来源的清单，并核对同版、同签名和同资源名；不等于已支持 GitHub 上传 |
-| [release-plan.mjs](../../../ops/release/release-plan.mjs)、[publish-release.mjs](../../../ops/release/publish-release.mjs) | 当前允许 provider 只有 Gitea，发布器直接创建 Gitea 客户端；逐 source 发布并推进 feed，完成判定使用 `some`，不能直接作为严格双源编排 |
-| [gitea-release.mjs](../../../ops/release/gitea-release.mjs)、[publish-update-channel.mjs](../../../ops/release/publish-update-channel.mjs) | 可复用 draft / 资产哈希 / 匿名回读模式及自有静态清单锁、版本保护和原子替换；GitHub API、清单承载和 latest 推进需独立适配 |
+| [release-plan.mjs](../../../ops/release/release-plan.mjs)、[publish-release.mjs](../../../ops/release/publish-release.mjs) | 发布计划的 provider 已有 `gitea` 与 `oss`；发布编排与 provider 无关，逐 source 发布并推进 feed，完成判定仍用 `some`，不能直接作为严格双源编排 |
+| [asset-source.mjs](../../../ops/release/asset-source.mjs) | 资产源接口：`authenticated`、`preflight`、`planVersion`、`ensureVersion`、`ensureAssets`、`publishDownloadIndex`。Gitea 实现在 `gitea-asset-source.mjs`，OSS 实现在 `oss-release.mjs`；GitHub 适配在此新增一个实现 |
+| [gitea-release.mjs](../../../ops/release/gitea-release.mjs)、[publish-update-channel.mjs](../../../ops/release/publish-update-channel.mjs) | 可复用 draft / 资产哈希 / 匿名回读模式，以及自有静态清单的锁、版本保护、原子替换与同版本改写；GitHub API、清单承载和 latest 推进需独立适配 |
 | [.gitea/workflows/ci.yml](../../../.gitea/workflows/ci.yml) | 现有 CI 用于检查，`--no-sign` 工件不能代替正式签名包；当前没有 GitHub 工作流，镜像上传无需先引入它 |
 
 ## 分步交付
@@ -60,14 +63,14 @@ Related: ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-chann
 
 ### B. 统一发布自动化与两源一致性
 
-- [ ] 扩展发布计划 schema 和 provider 分派，新增 GitHub Release 适配；复用资产 inventory、密码学验签、版本规则和脱敏回执，保持单 Gitea 来源合法，未启用 GitHub 时不要求其配置、凭据或网络。
+- [ ] 在资产源接口上新增 GitHub Release 适配，并把 `github` 加入发布计划的 `SUPPORTED_PROVIDERS`；复用资产 inventory、密码学验签、版本规则和脱敏回执，保持单来源（OSS 或 Gitea）合法，未启用 GitHub 时不要求其配置、凭据或网络。
 - [ ] 实现按 tag 查询 / 复用 draft、缺失附件上传、同名资产哈希比对、公开状态检查和匿名回读；上传超时先查已有结果，同名异内容停止，不覆盖已经公开的版本，纠错使用新版本。
 - [ ] 分开“准备并验证所有已启用源的资产”和“公告新版本”两个阶段；两站所有必需资产匿名下载、哈希及签名通过后才推进清单。完成判定覆盖全部已启用源，不沿用单源 `some` 成功判定。
 - [ ] 为 GitHub 生成 Tauri 格式 `latest.json`，包 URL 指向固定 tag 的持久附件地址；GitHub 清单入口采用经过隔离验证的 latest asset 路由。记录并验证 Release 公开与 latest 指向的先后关系，必要时显式控制 `make_latest`，不能让上传 / 公开动作意外提前公告新版。
 - [ ] 固定两份公告的推进顺序并记录回执。跨站清单无法原子提交：记录旧新版本、清单摘要、各站状态、短暂不一致窗口及恢复动作；任一源未完成不得报告双源发布成功。
 - [ ] 覆盖中断、重跑与并发推进：公告前失败保留旧公告；部分公告已推进时先回读真实状态，再续跑或按已验证条件恢复，不能假定两站同时成功或同时失败。持久 URL 可跳转，但不把临时下载签名 URL 或 token 保存进清单。
 
-**验收**：一份计划可重复执行，两个来源对 version / target / 文件名 / signature / SHA-256 一致；各阶段失败有明确回执且可恢复。GitHub 不可达不会影响仍未启用 GitHub 的 Gitea 发布；一旦启用，两源不同步必须阻止完成判定及尚未发生的公告推进。
+**验收**：一份计划可重复执行，两个来源对 version / target / 文件名 / signature / SHA-256 一致；各阶段失败有明确回执且可恢复。GitHub 不可达不会影响仍未启用 GitHub 的 OSS 发布；一旦启用，两源不同步必须阻止完成判定及尚未发生的公告推进。
 
 ### C. 应用内双源更新与旧版过渡
 
@@ -83,7 +86,7 @@ Related: ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-chann
 
 | 场景 | 必须观察到的结果 |
 | --- | --- |
-| GitHub 禁用 / 启用但不可达 | 前者 Gitea 流程独立完成；后者双源发布如实失败或保持可恢复的部分完成状态 |
+| GitHub 禁用 / 启用但不可达 | 前者自有源流程独立完成；后者双源发布如实失败或保持可恢复的部分完成状态 |
 | 上传中断、重复执行、同名异内容 | 可复用一致资产；不重复建版本，不覆盖异内容，不错误公告 |
 | 第二源缺平台 / 缺签名 / 内容不一致 | 资产阶段失败，两份新公告均不推进 |
 | 第一份公告成功、第二份失败 | 回执记录实际可见状态；客户端拒绝不匹配镜像，续跑前先回读；不虚报全完成 |

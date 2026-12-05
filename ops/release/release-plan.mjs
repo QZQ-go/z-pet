@@ -22,8 +22,18 @@ import { parseVersion } from './verify-updater-feed.mjs';
  */
 
 export const CHANNELS = ['stable', 'test'];
-export const SUPPORTED_PROVIDERS = ['gitea'];
+export const SUPPORTED_PROVIDERS = ['gitea', 'oss'];
+/** Every provider a generated manifest can point its package URLs at. */
+export const MANIFEST_PROVIDERS = ['gitea', 'github', 'static', 'oss'];
 export const FEED_PROVIDERS = ['static-ssh'];
+/** The probe's own scratch area; no plan writes there, rehearsals included. */
+export const OSS_RESERVED_PREFIX = '_probe';
+/**
+ * Underscore-led object prefixes and feed directories are scratch space. The
+ * publisher credential may delete them, so no public release may live there,
+ * and a rehearsal may live nowhere else.
+ */
+const isScratchName = (name) => name.startsWith('_');
 
 /**
  * A platform entry pairs the package a user installs once with the package the
@@ -48,12 +58,13 @@ export const PLATFORMS = [
 
 const PLAN_KEYS = new Set([
   'version', 'channel', 'sourceCommit', 'identifier', 'artifactDir',
-  'notesFile', 'notes', 'currentVersion', 'sources', 'targetPlatforms',
+  'notesFile', 'notes', 'currentVersion', 'sources', 'targetPlatforms', 'task', 'rehearsal',
 ]);
-const SOURCE_KEYS = new Set(['id', 'provider', 'enabled', 'gitea', 'assetBaseUrl', 'feed']);
+const SOURCE_KEYS = new Set(['id', 'provider', 'enabled', 'gitea', 'oss', 'assetBaseUrl', 'feed']);
 const GITEA_KEYS = new Set(['server', 'owner', 'repo', 'tag', 'targetCommitish', 'tokenEnv']);
+const OSS_KEYS = new Set(['endpoint', 'bucket', 'region', 'prefix', 'accessKeyIdEnv', 'secretAccessKeyEnv']);
 const FEED_KEYS = new Set(['url', 'ssh', 'remoteDir', 'provider']);
-const CREDENTIAL_KEY = /^(token|password|passphrase|secret|privatekey|apikey|accesskey)$/i;
+const CREDENTIAL_KEY = /^(token|password|passphrase|secret|secretkey|privatekey|apikey|accesskey|accesskeyid|secretaccesskey)$/i;
 const VERSION_IN_NAME = /\d+\.\d+\.\d+(?:-[0-9A-Za-z.]+)?/;
 
 function fail(message) {
@@ -122,7 +133,118 @@ export function assertChannelVersion(channel, version) {
   return parsed;
 }
 
-function normaliseSource(source, index) {
+/** Stable assets are filed under the source tag, so the two names cannot drift apart. */
+export function releaseTag(version) {
+  return `v${version}`;
+}
+
+/** The object key of a release file: `<prefix>/<segment>/...`, or without a prefix when the bucket root is used. */
+export function ossObjectKey(source, ...segments) {
+  return [source.oss.prefix, ...segments].filter(Boolean).join('/');
+}
+
+/**
+ * The one place a release file's public address is derived, shared by the
+ * manifest generator and every publisher. Gitea, GitHub and static directories
+ * serve all versions from one directory; the OSS source files each version
+ * under its own tag.
+ */
+export function assetUrl(source, { version, name }) {
+  const segments = source.provider === 'oss' ? [releaseTag(version), name] : [name];
+  return `${source.assetBaseUrl}/${segments.map(encodeURIComponent).join('/')}`;
+}
+
+/** The download page index; it only exists in an OSS bucket. */
+export function downloadIndexUrl(source) {
+  return source.provider === 'oss' ? `${source.assetBaseUrl}/index.json` : null;
+}
+
+/**
+ * A manifest source is just an id, a provider and the public directory its
+ * package URLs hang off. `validateReleasePlan` accepts richer sources; this is
+ * the part the manifest generator needs, validated by the same rules.
+ */
+export function normaliseAssetSource({ id, provider, assetBaseUrl }, { label = `source ${id}` } = {}) {
+  const sourceId = String(id ?? '');
+  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(sourceId)) {
+    throw new Error(`${label} id ${JSON.stringify(sourceId)} must be lowercase letters, digits and dashes`);
+  }
+  if (!MANIFEST_PROVIDERS.includes(provider)) {
+    throw new Error(`${label} uses unsupported provider ${JSON.stringify(provider)}`);
+  }
+  return { id: sourceId, provider, assetBaseUrl: normaliseHttpsUrl(assetBaseUrl, `${label} asset base URL`) };
+}
+
+function normaliseOss(ossInput, label, channel, { rehearsal = false } = {}) {
+  rejectUnknownKeys(ossInput, OSS_KEYS, `${label}.oss`);
+  // The bucket is public and formal. A controlled test package has no place in it.
+  if (channel === 'test') {
+    fail(`${label} uses the public oss provider on the test channel; controlled test packages stay on the static test channel`);
+  }
+  const bucket = String(ossInput.bucket ?? '').trim();
+  if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(bucket)) fail(`${label}.oss.bucket is not a valid bucket name`);
+  const region = String(ossInput.region ?? '').trim();
+  if (!/^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$/.test(region)) fail(`${label}.oss.region must be a region id such as cn-north-1`);
+  const endpoint = ossInput.endpoint == null || ossInput.endpoint === ''
+    ? `https://s3.${region}.jdcloud-oss.com`
+    : normaliseHttpsUrl(ossInput.endpoint, `${label}.oss.endpoint`);
+  const prefix = String(ossInput.prefix ?? '').trim().replace(/^\/+|\/+$/g, '');
+  if (prefix && prefix.split('/').some((part) => part === '.' || part === '..' || !/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(part))) {
+    fail(`${label}.oss.prefix must be a slash-separated object key prefix`);
+  }
+  if (prefix === OSS_RESERVED_PREFIX || prefix.startsWith(`${OSS_RESERVED_PREFIX}/`)) {
+    fail(`${label}.oss.prefix must not use the reserved ${OSS_RESERVED_PREFIX}/ area`);
+  }
+  // A release filed under scratch space could be deleted with the publisher's own key.
+  if (isScratchName(prefix) && !rehearsal) {
+    fail(`${label}.oss.prefix ${prefix}/ is scratch space the publisher credential can delete; a release files its assets next to the index. Set "rehearsal": true for an isolated run`);
+  }
+  if (rehearsal && !isScratchName(prefix)) {
+    fail(`${label}.oss.prefix must begin with an underscore: a rehearsal never writes next to public releases`);
+  }
+  const envName = (value, fallback, field) => {
+    const name = String(value ?? fallback).trim();
+    if (!/^[A-Z][A-Z0-9_]*$/.test(name)) fail(`${label}.oss.${field} must be an environment variable name`);
+    return name;
+  };
+  return {
+    endpoint,
+    bucket,
+    region,
+    prefix,
+    accessKeyIdEnv: envName(ossInput.accessKeyIdEnv, 'ZPET_OSS_ACCESS_KEY_ID', 'accessKeyIdEnv'),
+    secretAccessKeyEnv: envName(ossInput.secretAccessKeyEnv, 'ZPET_OSS_SECRET_ACCESS_KEY', 'secretAccessKeyEnv'),
+  };
+}
+
+/** The public address of the bucket's `<prefix>` on the endpoint's own domain. */
+function ossPublicBaseUrl(oss) {
+  const { host } = new URL(oss.endpoint);
+  return `https://${oss.bucket}.${host}${oss.prefix ? `/${oss.prefix}` : ''}`;
+}
+
+/** Where a bucket prefix is served from: the bucket's own domain, or a bound custom domain on another host. */
+function ossAssetBaseUrl(oss, explicit, label) {
+  const derived = ossPublicBaseUrl(oss);
+  if (explicit == null || explicit === '') return derived;
+  const base = normaliseHttpsUrl(explicit, `${label}.assetBaseUrl`);
+  if (base !== derived && new URL(base).host === new URL(derived).host) {
+    fail(`${label}.assetBaseUrl must be ${derived} for this oss bucket and prefix; another path is only valid behind a bound custom domain`);
+  }
+  return base;
+}
+
+/**
+ * An OSS store on its own, for a tool that moves release bytes without
+ * announcing anything. Same rules as a plan's oss source, scratch space
+ * included, so nothing can file a public release under a deletable prefix.
+ */
+export function normaliseOssSource(ossInput, { rehearsal = false, label = 'oss', assetBaseUrl = null } = {}) {
+  const oss = normaliseOss(ossInput ?? {}, label, 'stable', { rehearsal });
+  return { id: 'oss', provider: 'oss', assetBaseUrl: ossAssetBaseUrl(oss, assetBaseUrl, label), oss };
+}
+
+function normaliseSource(source, index, channel, { rehearsal = false } = {}) {
   const label = `sources[${index}]`;
   if (!source || typeof source !== 'object' || Array.isArray(source)) fail(`${label} must be an object`);
   rejectUnknownKeys(source, SOURCE_KEYS, label);
@@ -146,6 +268,16 @@ function normaliseSource(source, index) {
     }
     validateSshDestination(String(feed.ssh ?? ''));
     validateRemoteDirectory(String(feed.remoteDir ?? ''));
+    if (rehearsal) {
+      // A rehearsal replaces no real channel: the feed it may replace is scratch too.
+      const directory = String(feed.remoteDir).split('/').filter(Boolean).at(-1);
+      const served = new URL(feed.url).pathname.split('/').filter(Boolean).at(-2);
+      for (const [field, name] of [['remoteDir', directory], ['url', served]]) {
+        if (!isScratchName(String(name))) {
+          fail(`${label}.feed.${field} must name an underscore-led scratch directory in a rehearsal; ${name} could be a live channel`);
+        }
+      }
+    }
   }
   const giteaInput = source.gitea && typeof source.gitea === 'object' ? source.gitea : null;
   if (enabled && provider === 'gitea' && !giteaInput) fail(`${label} needs a gitea block`);
@@ -163,9 +295,15 @@ function normaliseSource(source, index) {
     const tokenEnv = String(giteaInput.tokenEnv ?? 'ZPET_GITEA_TOKEN').trim();
     if (!/^[A-Z][A-Z0-9_]*$/.test(tokenEnv)) fail(`${label}.gitea.tokenEnv must be an environment variable name`);
   }
-  const assetBaseUrl = source.assetBaseUrl == null || source.assetBaseUrl === ''
-    ? null
-    : normaliseHttpsUrl(source.assetBaseUrl, `${label}.assetBaseUrl`);
+  const ossInput = source.oss && typeof source.oss === 'object' ? source.oss : null;
+  if (enabled && provider === 'oss' && !ossInput) fail(`${label} needs an oss block`);
+  const oss = ossInput ? normaliseOss(ossInput, label, channel, { rehearsal }) : null;
+  // Without an explicit base an OSS source is served from the bucket's own domain.
+  const assetBaseUrl = oss
+    ? ossAssetBaseUrl(oss, source.assetBaseUrl, label)
+    : (source.assetBaseUrl == null || source.assetBaseUrl === ''
+      ? null
+      : normaliseHttpsUrl(source.assetBaseUrl, `${label}.assetBaseUrl`));
   return {
     id,
     provider,
@@ -189,6 +327,7 @@ function normaliseSource(source, index) {
         tokenEnv: String(giteaInput.tokenEnv ?? 'ZPET_GITEA_TOKEN').trim(),
       }
       : null,
+    oss,
   };
 }
 
@@ -209,8 +348,10 @@ export function validateReleasePlan(input) {
   if (!/^[A-Za-z0-9.-]+$/.test(identifier)) fail('release plan needs the application identifier');
   const artifactDir = String(input.artifactDir ?? '').trim();
   if (!artifactDir) fail('release plan needs an artifact directory');
+  if (input.rehearsal !== undefined && typeof input.rehearsal !== 'boolean') fail('rehearsal must be true or false');
+  const rehearsal = input.rehearsal === true;
   if (!Array.isArray(input.sources) || !input.sources.length) fail('release plan needs at least one source');
-  const sources = input.sources.map(normaliseSource);
+  const sources = input.sources.map((source, index) => normaliseSource(source, index, channel, { rehearsal }));
   const seen = new Set();
   for (const source of sources) {
     if (seen.has(source.id)) fail(`duplicate source id: ${source.id}`);
@@ -225,6 +366,8 @@ export function validateReleasePlan(input) {
   if (currentVersion !== null && !parseVersion(currentVersion)) {
     fail(`currentVersion must be a semantic version, received ${currentVersion}`);
   }
+  const task = input.task == null ? null : String(input.task).trim();
+  if (task !== null && !/^ZP-\d{4}-\d{4}(?:\.\d+)?$/.test(task)) fail('task must be a task id such as ZP-2026-0190');
   const targetPlatforms = input.targetPlatforms == null
     ? PLATFORMS.map((platform) => platform.key)
     : input.targetPlatforms;
@@ -243,6 +386,8 @@ export function validateReleasePlan(input) {
     notesFile: input.notesFile ? String(input.notesFile) : null,
     notes,
     currentVersion,
+    task,
+    rehearsal,
     sources,
     enabledSources: enabled,
     targetPlatforms,
