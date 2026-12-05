@@ -39,10 +39,10 @@ flowchart TD
 
 | 模块 | 当前职责 |
 | --- | --- |
-| `src/chat/pet-chat-ai-message-projection.ts` | 从可见分支提取 AI 历史，排除不进入上下文的提示；仅本轮图片进入请求；对历史应用消息 / 字符预算，超限时插入只读本轮临时摘要；必要块（人格、显式 Skill guide）与当前请求整块保留，可选块（lore、Skill index）只在近期对话留有余量时整块加入，无法共存时返回显式 `over-limit` 而不是裁切正文（ZP-2026-0149.1） |
+| `src/chat/pet-chat-ai-message-projection.ts` | 从可见分支提取 AI 历史，排除不进入上下文的提示；仅本轮图片进入请求；对历史应用消息 / 字符预算，超限时插入只读本轮临时摘要；必要块（人格、当前请求）整块保留，可选块（lore、Skill index）只在近期对话留有余量时整块加入，无法共存时返回显式 `over-limit` 而不是裁切正文（ZP-2026-0149.1） |
 | `src/ai/pet-ai-persona.ts` | 清洗 suite persona、编译系统提示；作者提供的 persona 是描述性数据；emoji 授权白名单从 `src/ai/emoji-emotion-router.ts` 的 `EMOJI_EMOTION_REGISTRY` 派生，与扫描器同源 |
-| `src/chat/pet-chat-ai-responder.ts` | 装配人格与完整消息，保持原 lifecycle / trace ID，分配每次调用的 turn ID，进入 bridge；每轮按最新用户消息对套组角色知识 Skill 做按段召回，命中片段追加到 system prompt（`suppressPersona` 不查阅，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)）；Agent Skill 在发送边界捕获快照后按轮装配——可见 Skill 短描述进入路由上下文，`$skill-name` 一次性指定正文，记录 `skill-metadata` / `skill-load` 低敏 trace（见 [助理工作空间架构](./companion-assistant-workspace.done.md#agent-skill-注册表-zp-2026-0081)）；最终按固定顺序把 persona（含宿主规则）、lore、Skill index 与显式 guide 组装成独立 system 块并限制在请求预算内：显式 guide 受剩余预算约束且保持 BEGIN/END 闭合，必要块与当前请求无法共存时本轮不发送并报告 `over-limit`；通用工具诚实性叙述只在 persona 侧保留一份（ZP-2026-0149.1） |
-| `src/skills/pet-skill-contract.ts`、`src/skills/pet-skill-chat-assembly.ts`、`src/skills/pet-skill-registry-client.ts` | Agent Skill 的 TS 契约、IPC 边界 sanitizer、发送边界快照客户端与按需装配（统一 metadata 预算、`$skill-name` 解析、正文边界声明）；原生 registry 事实源在 `src-tauri/src/commands/skills/`（ZP-2026-0081） |
+| `src/chat/pet-chat-ai-responder.ts` | 装配人格与完整消息，保持原 lifecycle / trace ID，分配每次调用的 turn ID，进入 bridge；每轮按最新用户消息对套组角色知识 Skill 做按段召回，命中片段追加到 system prompt（`suppressPersona` 不查阅，见 [Character Knowledge Skill](./character-knowledge-skill.done.md)）；Agent Skill 在发送边界捕获快照后按轮装配——可见 Skill 短描述进入路由上下文，模型按自然语言意图通过只读工具加载相关正文，记录 `skill-metadata` / `skill-load` 低敏 trace（见 [助理工作空间架构](./companion-assistant-workspace.done.md#agent-skill-注册表-zp-2026-0081)）；最终按固定顺序把 persona（含宿主规则）、lore 与 Skill index 组装成独立 system 块并限制在请求预算内；必要块与当前请求无法共存时本轮不发送并报告 `over-limit`；通用工具诚实性叙述只在 persona 侧保留一份（ZP-2026-0149.1） |
+| `src/skills/pet-skill-contract.ts`、`src/skills/pet-skill-chat-assembly.ts`、`src/skills/pet-skill-registry-client.ts` | Agent Skill 的 TS 契约、IPC 边界 sanitizer、发送边界快照客户端与按需装配（统一 metadata 预算、按需正文边界声明）；原生 registry 事实源在 `src-tauri/src/commands/skills/`（ZP-2026-0081） |
 | `src/ai/pet-knowledge-recall.ts`、`src/ai/pet-knowledge-skill.ts` | 角色知识 Skill 的 schema 校验与确定性按段召回（切片、关键词命中、预算截断、来源与不可执行声明、`knowledge-recall` 低敏 trace） |
 | `src/ai/companion-agent-bridge.ts` | 进程内请求与事件 envelope；过滤身份不匹配、空 delta、重复 start；首个终态后停止，异常 / 无终态转失败 |
 | `src/ai/companion-gateway-adapter.ts` | 当前唯一 adapter；将完整消息、suite、route、凭据引用和 trace 交给现有 Gateway，回传本轮事件 |
@@ -111,7 +111,7 @@ flowchart TD
 - **发送操作身份**：发送准备时固定 suiteId、sessionId 与 generation，并在每个异步边界验证仍有效。切宠、切会话或卸载后，旧 continuation 不启动回复、不改新会话草稿、错误或忙碌状态；已成功 append 的消息仍归原会话。忙碌清理由操作 token 约束，回复 controller 只接收当前活动 run 的事件。
 - **Gateway / Credential Boundary**：provider 协议和凭据访问；bridge 请求不新增明文 API key 字段。
 - **Assistant Tool Broker**：原生空间、任务内权限与操作记录，不归 Pet Runtime 管理；私人数据不进入可分享套组。
-- **跨会话历史检索**：`zpet-guide` 的 `references/chat-history.md` 指导按需加载与定位，先用 `skills_load` 读取入口，再用 `skills_read_reference` 读取历史 reference；`$chat-history` 仅作兼容回退 token，SQLite 仍是唯一事实源。每轮初始请求仍只投影当前会话；其他会话只有原生有界 `ls/read/grep` 结果进入本轮，不自动注入全部历史、不导出全文、不写 persona `memorySummary`。历史视图绑定当前 suite、任务本地日期与 revision，变更后旧定位过期；仅完整 `pet-chat` 的受支持纯文本 Pi 路线开放，quick-input、图片、普通路线、browser-only 与演示不宣称支持。逻辑路径、字符 / 次数预算、取消和只读存储细节见 [助理工作空间架构](./companion-assistant-workspace.done.md#跨会话只读历史视图-zp-2026-0115) 与 [持久化边界](./chat-persistence-boundary.done.md#只读历史查询)。
+- **跨会话历史检索**：`zpet-guide` 的 `references/chat-history.md` 指导按需加载与定位，先用 `skills_load` 读取入口，再用 `skills_read_reference` 读取历史 reference，SQLite 仍是唯一事实源。每轮初始请求仍只投影当前会话；其他会话只有原生有界 `ls/read/grep` 结果进入本轮，不自动注入全部历史、不导出全文、不写 persona `memorySummary`。历史视图绑定当前 suite、任务本地日期与 revision，变更后旧定位过期；仅完整 `pet-chat` 的受支持纯文本 Pi 路线开放，quick-input、图片、普通路线、browser-only 与演示不宣称支持。逻辑路径、字符 / 次数预算、取消和只读存储细节见 [助理工作空间架构](./companion-assistant-workspace.done.md#跨会话只读历史视图-zp-2026-0115) 与 [持久化边界](./chat-persistence-boundary.done.md#只读历史查询)。
 - **开发环境聊天日志**：debug 默认记录受限并脱敏的请求 / 回复 / worker 证据；`ZPET_CHAT_DIAGNOSTICS=off`、`0`、`false` 可关闭，release 无法开启正文。日志独立保存在 app local data 的 `diagnostics/chat`，通过 `npm run ops:chat-diagnostics -- --latest` 查询，按 requestId 加 `--details` 读取正文；各后端覆盖范围、保留期与缺失证据解释见 [本机诊断架构](../local-diagnostics.done.md)。浏览器 fallback 和非流式请求不在本次日志范围内。
 
 ## 已退役实现与范围边界

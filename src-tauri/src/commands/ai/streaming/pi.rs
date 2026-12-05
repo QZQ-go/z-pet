@@ -59,7 +59,9 @@ pub(super) async fn stream_request_with_preset(
         .as_ref()
         .map(|task| {
             let compact = capabilities.has_app_tools()
-                && model_request_options.context_window.is_some_and(|window| window <= 32_768);
+                && model_request_options
+                    .context_window
+                    .is_some_and(|window| window <= 32_768);
             task.capability_context(compact, capabilities.has_app_tools())
         })
         .unwrap_or_default();
@@ -137,7 +139,9 @@ async fn forward_items(
         }
         let result = match result {
             Some(pi_transport::StreamItem::SessionCommit(commit)) => {
-                channel.session_commit(&commit).map_err(|_| StreamError::Channel)?;
+                channel
+                    .session_commit(&commit)
+                    .map_err(|_| StreamError::Channel)?;
                 continue;
             }
             Some(pi_transport::StreamItem::WorkToolCall {
@@ -381,8 +385,8 @@ async fn forward_items(
                         continue;
                     }
                 };
-                let track_execution = !prepared.waits_for_host()
-                    || !channel.window_tool_executions_start_on_claim();
+                let track_execution =
+                    !prepared.waits_for_host() || !channel.window_tool_executions_start_on_claim();
                 execution_sequence += 1;
                 let execution_id = format!("execution-{execution_sequence}");
                 if track_execution {

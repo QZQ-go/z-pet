@@ -47,10 +47,7 @@ fn register_user_data_asset_scope(app: &tauri::App) -> Result<(), String> {
 /// asset protocol 可读取的用户数据子树：只有用户素材与聊天附件。会话库及其 WAL、
 /// 历史备份、套组库、AI 设置、凭据、助理私有数据与工作区都不在其中。
 fn user_data_asset_directories(resolved: &profile::Profile) -> [std::path::PathBuf; 2] {
-    [
-        resolved.assets_root(),
-        resolved.chat_attachments_root(),
-    ]
+    [resolved.assets_root(), resolved.chat_attachments_root()]
 }
 
 fn should_run_chat_transport_smoke() -> bool {
@@ -761,10 +758,7 @@ mod user_data_directory_tests {
         let directories = user_data_asset_directories(&profile);
         assert_eq!(
             directories,
-            [
-                profile.assets_root(),
-                profile.chat_attachments_root(),
-            ]
+            [profile.assets_root(), profile.chat_attachments_root(),]
         );
         let is_registered = |path: &Path| {
             directories
@@ -773,7 +767,9 @@ mod user_data_directory_tests {
         };
         for readable in [
             profile.assets_root().join("user/uploaded/image.webp"),
-            profile.chat_attachments_root().join("session-1/attachment-1.png"),
+            profile
+                .chat_attachments_root()
+                .join("session-1/attachment-1.png"),
         ] {
             assert!(is_registered(&readable), "{}", readable.display());
         }

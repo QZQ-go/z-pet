@@ -3,9 +3,14 @@ use crate::commands::{
     ai::{
         credentials::validate_ai_credential_ref,
         messages::validate_ai_chat_image_parts,
-        pi_transport::{self, ImageAnalysisRoute, PiSessionBinding, SessionCommit, TurnToolCapabilities},
+        pi_transport::{
+            self, ImageAnalysisRoute, PiSessionBinding, SessionCommit, TurnToolCapabilities,
+        },
         routing,
-        types::{AiChatMessagePart, AiModelRequestOptions, AiTextOnlyChatMessage, OpenAiPetActionSuggestion},
+        types::{
+            AiChatMessagePart, AiModelRequestOptions, AiTextOnlyChatMessage,
+            OpenAiPetActionSuggestion,
+        },
     },
     assistant::TaskGuard,
     chat_turns::{TurnCommit, TurnSnapshot},

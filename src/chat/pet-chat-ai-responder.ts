@@ -31,8 +31,6 @@ import {
 import { assemblePetKnowledgeContextForQuery } from '../ai/pet-knowledge-recall';
 import {
   assemblePetSkillMetadataSection,
-  assemblePetSkillInvocationSection,
-  resolvePetSkillInvocation,
 } from '../skills/pet-skill-chat-assembly';
 import type { PetChatSkillsSnapshot } from '../skills/pet-skill-contract';
 import type { PetChatResponder, PetChatResponderInput } from './pet-chat-reply-controller';
@@ -68,9 +66,8 @@ export interface CreatePetChatAiResponderInput {
   memorySnapshot?: CompanionMemorySnapshot;
   /** Suite-owned read-only lore skill; matched excerpts join the system prompt per turn. */
   knowledgeSkill?: PetKnowledgeSkill;
-  /** Send-boundary snapshot of enabled agent skills (auto metadata + explicit bodies). */
+  /** Send-boundary snapshot of enabled agent skills for natural-language routing. */
   skillsSnapshot?: PetChatSkillsSnapshot;
-  supportsSkillReadTools?: boolean;
   /** Internal non-character requests supply their own system instructions. */
   suppressPersona?: boolean;
   createId?: PetChatIdFactory;
@@ -96,7 +93,6 @@ export interface CreateDefaultPetChatAiResponderInput {
   memorySnapshot?: CompanionMemorySnapshot;
   knowledgeSkill?: PetKnowledgeSkill;
   skillsSnapshot?: PetChatSkillsSnapshot;
-  supportsSkillReadTools?: boolean;
   suppressPersona?: boolean;
   /** 发送边界捕获的 canonical snapshot；由 bootstrap 的 repository service 提供。 */
   memoryClient?: CompanionMemoryClient | null;
@@ -153,7 +149,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
 }
 
 type PetChatAiTurnContextInput = Pick<CreatePetChatAiResponderInput,
-  'suiteId' | 'aiPersona' | 'memorySnapshot' | 'knowledgeSkill' | 'skillsSnapshot' | 'model' | 'supportsSkillReadTools' | 'suppressPersona'>;
+  'suiteId' | 'aiPersona' | 'memorySnapshot' | 'knowledgeSkill' | 'skillsSnapshot' | 'model' | 'suppressPersona'>;
 
 /** Construct a turn's model context using the captured suite and route. */
 export function createPetChatAiTurnAssembler(input: PetChatAiTurnContextInput) {
@@ -180,7 +176,7 @@ export function createPetChatAiTurnAssembler(input: PetChatAiTurnContextInput) {
       ? currentMessage ? [currentMessage] : []
       : responderInput.messages;
     // The fixed prompt and current question have first claim on input space,
-    // followed by the explicit guide and the bounded routing index.
+    // followed by the bounded routing index.
     const systemBlocks: AiChatStreamMessage[] = [];
     // Internal non-character requests supply their own instructions and never
     // receive the pet conversation rules.
@@ -219,22 +215,9 @@ export function createPetChatAiTurnAssembler(input: PetChatAiTurnContextInput) {
       }
     }
 
-    const invocationMatch = latestUserQuery && skillsSnapshot
-      ? resolvePetSkillInvocation(latestUserQuery, skillsSnapshot)
-      : undefined;
     const remainingChars = maxContextChars - fixedSystemBlockChars - resolveCurrentTurnCharCount(history);
-    const invocationAssembly = invocationMatch
-      ? assemblePetSkillInvocationSection(invocationMatch, {
-          maxChars: remainingChars,
-          supportsReadTools: input.supportsSkillReadTools,
-        })
-      : undefined;
-    if (invocationAssembly) {
-      systemBlocks.push(createSystemAiChatMessage(invocationAssembly.systemPromptSection));
-    }
-
     const metadataAssembly = skillsSnapshot
-      ? assemblePetSkillMetadataSection(skillsSnapshot, remainingChars - (invocationAssembly?.systemPromptSection.length ?? 0))
+      ? assemblePetSkillMetadataSection(skillsSnapshot, remainingChars)
       : undefined;
     if (metadataAssembly) {
       systemBlocks.push(createSystemAiChatMessage(metadataAssembly.systemPromptSection));
@@ -257,7 +240,7 @@ export function createPetChatAiTurnAssembler(input: PetChatAiTurnContextInput) {
       },
     );
 
-    const requestFits = !assembledMessages.overLimit && (!invocationMatch || Boolean(invocationAssembly));
+    const requestFits = !assembledMessages.overLimit;
     if (knowledgeAssembly) {
       const injected = requestFits && loreBlockIndex !== undefined && assembledMessages.messages.includes(systemBlocks[loreBlockIndex]);
       appendTrace?.({
@@ -300,29 +283,6 @@ export function createPetChatAiTurnAssembler(input: PetChatAiTurnContextInput) {
       });
     }
 
-    if (invocationMatch) {
-      appendTrace?.({
-        traceId,
-        conversationId,
-        messageId,
-        step: 'skill-load',
-        result: invocationAssembly?.trace.loaded ? 'ok' : 'skipped',
-        ...(invocationMatch.skill.bodyError
-          ? { reason: invocationMatch.skill.bodyError }
-          : invocationAssembly ? {} : { reason: 'context-budget' }),
-        payloadSummary: invocationAssembly?.trace ?? {
-          skillId: invocationMatch.skill.skillId,
-          fingerprint: invocationMatch.skill.fingerprint,
-          sourceKind: invocationMatch.skill.skillId.split('/')[0] ?? 'unknown',
-          loaded: false,
-          truncated: false,
-          bodyChars: 0,
-          budgetChars: 0,
-          budgetLimited: false,
-        },
-      });
-    }
-
     // Required blocks and the current request either fit together or the turn is
     // refused with an explicit over-limit result; the request is never sent with
     // a shortened question or a silently missing guide.
@@ -334,12 +294,11 @@ export function createPetChatAiTurnAssembler(input: PetChatAiTurnContextInput) {
         messageId,
         step: 'request-assembly',
         result: 'rejected',
-        reason: invocationMatch && !invocationAssembly ? 'skill-guide-budget' : 'context-budget',
+        reason: 'context-budget',
         payloadSummary: {
           requiredChars: assembledMessages.totalCharCount,
           maxChars: assembledMessages.maxChars,
           requiredMessages: assembledMessages.messages.length,
-          guideRequested: Boolean(invocationMatch),
         },
       });
       return { status: 'over-limit' } as const;
@@ -350,8 +309,7 @@ export function createPetChatAiTurnAssembler(input: PetChatAiTurnContextInput) {
     const omittedOptionalBlocks = optionalBlockIndices
       .filter((index) => !assembledMessages.messages.includes(systemBlocks[index]))
       .length;
-    const guideTruncated = Boolean(invocationAssembly?.trace.truncated);
-    if (assembledMessages.contextBudget !== 'full' || omittedOptionalBlocks > 0 || guideTruncated) {
+    if (assembledMessages.contextBudget !== 'full' || omittedOptionalBlocks > 0) {
       appendTrace?.({
         traceId,
         conversationId,
@@ -362,8 +320,6 @@ export function createPetChatAiTurnAssembler(input: PetChatAiTurnContextInput) {
           contextBudget: assembledMessages.contextBudget,
           systemBlocks: systemBlocks.length,
           omittedOptionalBlocks,
-          guideIncluded: Boolean(invocationAssembly),
-          guideTruncated,
           totalCharCount: assembledMessages.totalCharCount,
           maxChars: assembledMessages.maxChars,
           // Scope: the WebView's initial request. Pi appends its own capability
@@ -499,7 +455,6 @@ export async function resolvePetChatAiTurnInput(
     aiPersona: input.aiPersona ?? companionIdentity?.aiPersona,
     knowledgeSkill: input.knowledgeSkill ?? companionIdentity?.knowledgeSkill,
     skillsSnapshot: input.skillsSnapshot,
-    supportsSkillReadTools: input.supportsSkillReadTools,
     suppressPersona: input.suppressPersona,
     createId: input.createId,
   };

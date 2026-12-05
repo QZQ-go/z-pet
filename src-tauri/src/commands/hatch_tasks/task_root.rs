@@ -5,7 +5,6 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-
 use super::constants::{HATCH_TASK_PACKAGE_FILE_NAME, HATCH_TASK_ROOT_DIRECTORY};
 
 pub(super) fn create_hatch_task_id(

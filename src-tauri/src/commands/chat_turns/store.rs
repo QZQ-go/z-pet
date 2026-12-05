@@ -61,7 +61,10 @@ const COLUMNS: &[(&str, &str)] = &[
     ("turn_attempts", "pi_branch_from TEXT"),
     ("turn_attempts", "pi_marker TEXT"),
     ("turn_attempts", "pi_leaf TEXT"),
-    ("turn_attempts", "projection_pending INTEGER NOT NULL DEFAULT 0"),
+    (
+        "turn_attempts",
+        "projection_pending INTEGER NOT NULL DEFAULT 0",
+    ),
     ("turn_attempts", "edits_message_id TEXT"),
 ];
 
@@ -89,7 +92,11 @@ pub(super) struct TurnStore {
 impl TurnStore {
     pub(super) fn open(path: &Path) -> Result<Self, String> {
         let parent = path.parent().ok_or("Missing chat turn store directory")?;
-        Self::open_at(path, parent.join(SESSION_DIRECTORY), parent.join(CHAT_DATABASE_FILE))
+        Self::open_at(
+            path,
+            parent.join(SESSION_DIRECTORY),
+            parent.join(CHAT_DATABASE_FILE),
+        )
     }
 
     fn open_at(path: &Path, sessions: PathBuf, chat_database: PathBuf) -> Result<Self, String> {
@@ -206,7 +213,11 @@ impl TurnStore {
             if !with_attachments && original.message.trim().is_empty() {
                 return Err("Supply a user message or an attachment".into());
             }
-            (original.message_id, original.pi_branch_from, chat_timestamp())
+            (
+                original.message_id,
+                original.pi_branch_from,
+                chat_timestamp(),
+            )
         } else if let Some(edited) = edit {
             // The edited message reopens where its own first attempt began.
             let branch_from: Option<Option<String>> = transaction
@@ -311,9 +322,13 @@ impl TurnStore {
     pub(super) fn unfinished(&self) -> Result<Vec<TurnSnapshot>, String> {
         let mut statement = self
             .connection
-            .prepare(&format!("{SNAPSHOTS} WHERE a.active = 1 OR a.projection_pending = 1 ORDER BY a.sequence"))
+            .prepare(&format!(
+                "{SNAPSHOTS} WHERE a.active = 1 OR a.projection_pending = 1 ORDER BY a.sequence"
+            ))
             .map_err(database_error)?;
-        let rows = statement.query_map([], read_snapshot).map_err(database_error)?;
+        let rows = statement
+            .query_map([], read_snapshot)
+            .map_err(database_error)?;
         rows.collect::<Result<_, _>>().map_err(database_error)
     }
 
@@ -394,7 +409,12 @@ impl TurnStore {
                      SET pi_leaf = ?4, pi_marker = COALESCE(pi_marker, ?4)
                      WHERE conversation_id = ?1 AND attempt_id = ?2{ACTIVE_ATTEMPT}"
                 ),
-                params![target.conversation_id, target.attempt_id, target.suite_id, commit.id],
+                params![
+                    target.conversation_id,
+                    target.attempt_id,
+                    target.suite_id,
+                    commit.id
+                ],
             )
             .map_err(database_error)?;
         transaction.commit().map_err(database_error)
@@ -434,7 +454,12 @@ impl TurnStore {
                  WHERE conversation_id = ?1 AND attempt_id = ?2
                    AND EXISTS (SELECT 1 FROM turn_sessions
                                WHERE conversation_id = ?1 AND suite_id = ?3)",
-                params![target.conversation_id, target.attempt_id, target.suite_id, pending],
+                params![
+                    target.conversation_id,
+                    target.attempt_id,
+                    target.suite_id,
+                    pending
+                ],
             )
             .map_err(database_error)?;
         Ok(())
@@ -502,7 +527,10 @@ impl TurnStore {
 
 /// The entry after the newest attempt that finished with a reply. Attempts
 /// that failed or were stopped stay in the file, off the effective path.
-fn effective_leaf(connection: &Connection, conversation_id: &str) -> Result<Option<String>, String> {
+fn effective_leaf(
+    connection: &Connection,
+    conversation_id: &str,
+) -> Result<Option<String>, String> {
     connection
         .query_row(
             "SELECT pi_leaf FROM turn_attempts
@@ -546,7 +574,9 @@ fn add_missing_columns(transaction: &rusqlite::Transaction<'_>) -> Result<(), St
             let names = statement
                 .query_map([], |row| row.get::<_, String>(1))
                 .map_err(database_error)?;
-            names.collect::<Result<Vec<_>, _>>().map_err(database_error)?
+            names
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(database_error)?
         };
         if !present.iter().any(|column| column == name) {
             transaction
@@ -744,7 +774,12 @@ mod tests {
             store.record_commit(&turn.target, &frame).unwrap();
         }
         assert!(store
-            .set_state(&turn.target, TurnState::Accepted, TurnState::Succeeded, None)
+            .set_state(
+                &turn.target,
+                TurnState::Accepted,
+                TurnState::Succeeded,
+                None
+            )
             .unwrap());
         reply
     }
@@ -819,7 +854,9 @@ mod tests {
         assert!(replay.projection_pending);
         assert_eq!(counts(&reopened), (1, 1, 1));
         assert!(reopened.active(None).unwrap().is_empty());
-        reopened.set_projection_pending(&first.target, false).unwrap();
+        reopened
+            .set_projection_pending(&first.target, false)
+            .unwrap();
         assert!(reopened.pending_projection(None, None).unwrap().is_empty());
     }
 
@@ -950,7 +987,10 @@ mod tests {
         let next = accepted(store.admit(&retry).unwrap());
         assert_eq!(next.message_id, first.message_id);
         assert_eq!(next.pi_session_id, first.pi_session_id);
-        assert_eq!(next.retry_of.as_deref(), Some(first.target.attempt_id.as_str()));
+        assert_eq!(
+            next.retry_of.as_deref(),
+            Some(first.target.attempt_id.as_str())
+        );
         assert_eq!(next.pi_branch_from, first.pi_branch_from);
         assert_ne!(next.target.attempt_id, first.target.attempt_id);
         assert!(next.task_id.is_none());
@@ -1046,11 +1086,18 @@ mod tests {
         let old = store.conversation("pet", "a").unwrap().remove(0);
         assert_eq!(old.state, TurnState::Interrupted);
         assert_eq!(old.message, "Earlier body");
-        assert_eq!((old.created_at.as_str(), old.user_created_at.as_str()), ("", ""));
+        assert_eq!(
+            (old.created_at.as_str(), old.user_created_at.as_str()),
+            ("", "")
+        );
         assert_eq!(old.pi_session_file, None);
         assert_eq!(old.pi_branch_from, None);
         assert!(!old.projection_pending);
-        let next = accepted(store.admit(&submission("pet", "a", "send-next", "Continue")).unwrap());
+        let next = accepted(
+            store
+                .admit(&submission("pet", "a", "send-next", "Continue"))
+                .unwrap(),
+        );
         // Nothing was ever committed for a conversation hosted before sessions existed.
         assert_eq!(next.pi_branch_from, None);
         assert_eq!(store.conversation("pet", "a").unwrap().len(), 2);
@@ -1085,7 +1132,11 @@ mod tests {
     fn commits_follow_one_chain_and_bind_the_session_file() {
         let directory = tempfile::tempdir().unwrap();
         let mut store = TurnStore::open(&directory.path().join("turns.sqlite")).unwrap();
-        let turn = accepted(store.admit(&submission("pet", "a", "send", "body")).unwrap());
+        let turn = accepted(
+            store
+                .admit(&submission("pet", "a", "send", "body"))
+                .unwrap(),
+        );
         assert_eq!(turn.pi_session_file, None);
         // A message cannot arrive before the attempt's marker.
         assert_eq!(
@@ -1112,7 +1163,10 @@ mod tests {
         // Frames must continue the chain and name the bound file.
         assert_eq!(
             store
-                .record_commit(&turn.target, &commit("reply", Some("marker"), Some("assistant")))
+                .record_commit(
+                    &turn.target,
+                    &commit("reply", Some("marker"), Some("assistant"))
+                )
                 .unwrap_err(),
             "pi-session-chain-broken"
         );
@@ -1129,14 +1183,21 @@ mod tests {
             "pi-session-file-conflict"
         );
         store
-            .record_commit(&turn.target, &commit("reply", Some("user"), Some("assistant")))
+            .record_commit(
+                &turn.target,
+                &commit("reply", Some("user"), Some("assistant")),
+            )
             .unwrap();
         assert_eq!(
             store.get(&turn.target).unwrap().unwrap().pi_leaf.as_deref(),
             Some("reply")
         );
         // Another attempt cannot continue this chain.
-        let other = accepted(store.admit(&submission("pet", "b", "send", "body")).unwrap());
+        let other = accepted(
+            store
+                .admit(&submission("pet", "b", "send", "body"))
+                .unwrap(),
+        );
         assert_eq!(
             store
                 .record_commit(&other.target, &commit("stray", Some("reply"), Some("user")))
@@ -1145,7 +1206,12 @@ mod tests {
         );
         // Nothing is recorded once the attempt has settled.
         assert!(store
-            .set_state(&turn.target, TurnState::Accepted, TurnState::Succeeded, None)
+            .set_state(
+                &turn.target,
+                TurnState::Accepted,
+                TurnState::Succeeded,
+                None
+            )
             .unwrap());
         assert_eq!(
             store
@@ -1159,17 +1225,28 @@ mod tests {
     fn retry_continues_from_the_original_boundary_and_only_replaces_the_latest_attempt() {
         let directory = tempfile::tempdir().unwrap();
         let mut store = TurnStore::open(&directory.path().join("turns.sqlite")).unwrap();
-        let first = accepted(store.admit(&submission("pet", "a", "one", "First")).unwrap());
+        let first = accepted(
+            store
+                .admit(&submission("pet", "a", "one", "First"))
+                .unwrap(),
+        );
         let first_leaf = finish(&mut store, &first, "1");
 
-        let second = accepted(store.admit(&submission("pet", "a", "two", "Second")).unwrap());
+        let second = accepted(
+            store
+                .admit(&submission("pet", "a", "two", "Second"))
+                .unwrap(),
+        );
         assert_eq!(second.pi_branch_from.as_deref(), Some(first_leaf.as_str()));
         // The second turn stops after its message reached the file.
         store
             .record_commit(&second.target, &commit("marker-2", Some(&first_leaf), None))
             .unwrap();
         store
-            .record_commit(&second.target, &commit("user-2", Some("marker-2"), Some("user")))
+            .record_commit(
+                &second.target,
+                &commit("user-2", Some("marker-2"), Some("user")),
+            )
             .unwrap();
         assert!(store
             .set_state(
@@ -1180,25 +1257,35 @@ mod tests {
             )
             .unwrap());
 
-        let retry = accepted(store
-            .admit(&TurnSubmission {
-                submission_id: "retry".into(),
-                message: None,
-                retry_attempt_id: Some(second.target.attempt_id.clone()),
-                ..submission("pet", "a", "retry", "Second")
-            })
-            .unwrap());
+        let retry = accepted(
+            store
+                .admit(&TurnSubmission {
+                    submission_id: "retry".into(),
+                    message: None,
+                    retry_attempt_id: Some(second.target.attempt_id.clone()),
+                    ..submission("pet", "a", "retry", "Second")
+                })
+                .unwrap(),
+        );
         assert_eq!(retry.message_id, second.message_id);
         assert_eq!(retry.message, "Second");
         assert_ne!(retry.target.attempt_id, second.target.attempt_id);
-        assert_eq!(retry.retry_of.as_deref(), Some(second.target.attempt_id.as_str()));
+        assert_eq!(
+            retry.retry_of.as_deref(),
+            Some(second.target.attempt_id.as_str())
+        );
         // The retry starts where the stopped attempt started, not after its half segment.
         assert_eq!(retry.pi_branch_from.as_deref(), Some(first_leaf.as_str()));
         store
             .record_commit(&retry.target, &commit("marker-3", Some(&first_leaf), None))
             .unwrap();
         assert!(store
-            .set_state(&retry.target, TurnState::Accepted, TurnState::Cancelled, None)
+            .set_state(
+                &retry.target,
+                TurnState::Accepted,
+                TurnState::Cancelled,
+                None
+            )
             .unwrap());
 
         // A retry can only replace the newest attempt of the conversation.
@@ -1225,7 +1312,11 @@ mod tests {
         );
         // The failed turn stays on record and off the path the next message continues.
         assert_eq!(store.conversation("pet", "a").unwrap().len(), 3);
-        let next = accepted(store.admit(&submission("pet", "a", "three", "Third")).unwrap());
+        let next = accepted(
+            store
+                .admit(&submission("pet", "a", "three", "Third"))
+                .unwrap(),
+        );
         assert_eq!(next.pi_branch_from.as_deref(), Some(first_leaf.as_str()));
     }
 
@@ -1233,22 +1324,36 @@ mod tests {
     fn regenerating_the_latest_success_preserves_the_original_user_and_branches() {
         let directory = tempfile::tempdir().unwrap();
         let mut store = TurnStore::open(&directory.path().join("turns.sqlite")).unwrap();
-        let first = accepted(store.admit(&submission("pet", "a", "one", "First")).unwrap());
+        let first = accepted(
+            store
+                .admit(&submission("pet", "a", "one", "First"))
+                .unwrap(),
+        );
         let first_leaf = finish(&mut store, &first, "1");
-        let second = accepted(store.admit(&submission("pet", "a", "two", "Second")).unwrap());
+        let second = accepted(
+            store
+                .admit(&submission("pet", "a", "two", "Second"))
+                .unwrap(),
+        );
         let second_leaf = finish(&mut store, &second, "2");
         let regen = accepted(
-            store.admit(&TurnSubmission {
-                message: None,
-                retry_attempt_id: Some(second.target.attempt_id.clone()),
-                ..submission("pet", "a", "regenerate", "Second")
-            }).unwrap()
+            store
+                .admit(&TurnSubmission {
+                    message: None,
+                    retry_attempt_id: Some(second.target.attempt_id.clone()),
+                    ..submission("pet", "a", "regenerate", "Second")
+                })
+                .unwrap(),
         );
         assert_eq!(regen.message_id, second.message_id);
         assert_eq!(regen.pi_branch_from.as_deref(), Some(first_leaf.as_str()));
         assert_ne!(regen.pi_branch_from.as_deref(), Some(second_leaf.as_str()));
         let regen_leaf = finish(&mut store, &regen, "3");
-        let next = accepted(store.admit(&submission("pet", "a", "next", "Next")).unwrap());
+        let next = accepted(
+            store
+                .admit(&submission("pet", "a", "next", "Next"))
+                .unwrap(),
+        );
         assert_eq!(next.pi_branch_from.as_deref(), Some(regen_leaf.as_str()));
     }
 
@@ -1256,9 +1361,17 @@ mod tests {
     fn editing_an_earlier_message_reopens_where_that_message_started() {
         let directory = tempfile::tempdir().unwrap();
         let mut store = TurnStore::open(&directory.path().join("turns.sqlite")).unwrap();
-        let first = accepted(store.admit(&submission("pet", "a", "one", "First")).unwrap());
+        let first = accepted(
+            store
+                .admit(&submission("pet", "a", "one", "First"))
+                .unwrap(),
+        );
         let first_leaf = finish(&mut store, &first, "1");
-        let second = accepted(store.admit(&submission("pet", "a", "two", "Second")).unwrap());
+        let second = accepted(
+            store
+                .admit(&submission("pet", "a", "two", "Second"))
+                .unwrap(),
+        );
         let second_leaf = finish(&mut store, &second, "2");
 
         let edit = TurnSubmission {
@@ -1269,25 +1382,39 @@ mod tests {
         // A new message row: the replaced message and its reply stay on record.
         assert_ne!(edited.message_id, second.message_id);
         assert_eq!(edited.message, "Second, corrected");
-        assert_eq!(edited.edits_message_id.as_deref(), Some(second.message_id.as_str()));
+        assert_eq!(
+            edited.edits_message_id.as_deref(),
+            Some(second.message_id.as_str())
+        );
         assert_eq!(edited.pi_branch_from.as_deref(), Some(first_leaf.as_str()));
         assert!(edited.retry_of.is_none());
         let edited_leaf = finish(&mut store, &edited, "e");
-        let next = accepted(store.admit(&submission("pet", "a", "three", "Third")).unwrap());
+        let next = accepted(
+            store
+                .admit(&submission("pet", "a", "three", "Third"))
+                .unwrap(),
+        );
         assert_eq!(next.pi_branch_from.as_deref(), Some(edited_leaf.as_str()));
         assert_ne!(next.pi_branch_from.as_deref(), Some(second_leaf.as_str()));
         finish(&mut store, &next, "3");
 
         // The first message starts at the root, and an unknown message is refused.
-        let head = accepted(store
-            .admit(&TurnSubmission {
-                edits_message_id: Some(first.message_id.clone()),
-                ..submission("pet", "a", "edit-head", "First, corrected")
-            })
-            .unwrap());
+        let head = accepted(
+            store
+                .admit(&TurnSubmission {
+                    edits_message_id: Some(first.message_id.clone()),
+                    ..submission("pet", "a", "edit-head", "First, corrected")
+                })
+                .unwrap(),
+        );
         assert_eq!(head.pi_branch_from, None);
         assert!(store
-            .set_state(&head.target, TurnState::Accepted, TurnState::Cancelled, None)
+            .set_state(
+                &head.target,
+                TurnState::Accepted,
+                TurnState::Cancelled,
+                None
+            )
             .unwrap());
         assert_eq!(
             store

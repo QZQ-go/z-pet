@@ -206,6 +206,7 @@ export function isAssistantCommandOperation(operation: AssistantOperation): bool
 }
 
 const OPERATION_FAILURE_MESSAGES: Record<string, string> = {
+  'private-app-data': '应用已阻止访问受保护的本机数据。',
   'permission-denied': '本次操作未获授权。',
   'permission-changed': '权限已变化，本次操作已停止。',
   'invalid-arguments': '操作参数无效。',

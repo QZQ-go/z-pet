@@ -7,9 +7,9 @@
 //! credentials; the broker never writes the registry source. These are
 //! same-user working copies, not an OS filesystem sandbox.
 
+use crate::commands::skills::ChatSkillSnapshot;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use crate::commands::skills::ChatSkillSnapshot;
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -389,7 +389,10 @@ struct ResolvedInput {
 /// 任意工作区文件不进入脚本运行。
 fn handoff_inputs(workspace: &Path, inputs: &[String]) -> Result<Vec<ResolvedInput>, &'static str> {
     let workspace = std::fs::canonicalize(workspace).map_err(|_| "workspace-unavailable")?;
-    inputs.iter().map(|input| handoff_input(&workspace, input)).collect()
+    inputs
+        .iter()
+        .map(|input| handoff_input(&workspace, input))
+        .collect()
 }
 
 fn handoff_input(workspace: &Path, input: &str) -> Result<ResolvedInput, &'static str> {
@@ -429,7 +432,10 @@ pub(crate) fn valid_project_reference(value: &str) -> bool {
         && !value.chars().any(char::is_control);
     bounded
         && if Path::new(value).is_absolute() {
-            !value.split('/').skip(1).any(|part| part.is_empty() || part == "..")
+            !value
+                .split('/')
+                .skip(1)
+                .any(|part| part.is_empty() || part == "..")
         } else {
             // 单独的目录名按工程 ID 处理；带分隔符的相对位置不能从隐藏目录开始。
             if value.contains('/') {
@@ -466,8 +472,7 @@ fn project_inputs(
                     if metadata.file_type().is_symlink() || !metadata.is_file() {
                         return Err("input-out-of-scope");
                     }
-                    let resolved =
-                        std::fs::canonicalize(&source).map_err(|_| "input-not-found")?;
+                    let resolved = std::fs::canonicalize(&source).map_err(|_| "input-not-found")?;
                     if !resolved.starts_with(project) {
                         return Err("input-out-of-scope");
                     }
@@ -491,8 +496,11 @@ fn project_inputs(
                 let granted = state.permission == "full"
                     || active.grants.iter().any(|scope| {
                         scope.operation == "read"
-                            && (super::super::within(&resolved.source, &scope.path, &scope.identity)
-                                || resolved.source.starts_with(&scope.path))
+                            && (super::super::within(
+                                &resolved.source,
+                                &scope.path,
+                                &scope.identity,
+                            ) || resolved.source.starts_with(&scope.path))
                     });
                 if !granted {
                     return Err("permission-denied");
@@ -518,7 +526,15 @@ pub(crate) fn prepare_snapshot(
         return Err("invalid-arguments");
     }
     let inputs = handoff_inputs(workspace, &request.inputs)?;
-    prepare_snapshot_with_inputs(env, suite_id, skills_snapshot, workspace, request, inputs, None)
+    prepare_snapshot_with_inputs(
+        env,
+        suite_id,
+        skills_snapshot,
+        workspace,
+        request,
+        inputs,
+        None,
+    )
 }
 
 /// 工程路线（ZP-2026-0181）：按当前任务的授权解析工程，输入可以引用工程内的文件。
@@ -531,7 +547,10 @@ pub(in crate::commands::assistant) fn prepare_project_snapshot(
     request: &SkillRunRequest,
 ) -> Result<PreparedSnapshot, &'static str> {
     let project = match request.project.as_deref() {
-        Some(reference) => Some(super::super::projects::resolve_target(state, task_id, reference).map_err(super::super::projects::code)?),
+        Some(reference) => Some(
+            super::super::projects::resolve_target(state, task_id, reference)
+                .map_err(super::super::projects::code)?,
+        ),
         None => None,
     };
     let inputs = project_inputs(state, task_id, &request.inputs, project.as_deref())?;
@@ -572,10 +591,12 @@ fn prepare_snapshot_with_inputs(
     inputs: Vec<ResolvedInput>,
     project: Option<PathBuf>,
 ) -> Result<PreparedSnapshot, &'static str> {
-    let (root, registry_fingerprint) =
-        crate::commands::skills::turn_skill_directory(
-            env, suite_id, skills_snapshot.as_deref(), &request.skill_id,
-        )?;
+    let (root, registry_fingerprint) = crate::commands::skills::turn_skill_directory(
+        env,
+        suite_id,
+        skills_snapshot.as_deref(),
+        &request.skill_id,
+    )?;
     if registry_fingerprint != request.revision {
         return Err("skill-revision-mismatch");
     }
@@ -676,10 +697,13 @@ fn prepare_snapshot_with_inputs(
     // source invalidates the whole snapshot.
     if entry_revision(&root)? != request.revision
         || crate::commands::skills::turn_skill_directory(
-            env, suite_id, skills_snapshot.as_deref(), &request.skill_id,
+            env,
+            suite_id,
+            skills_snapshot.as_deref(),
+            &request.skill_id,
         )
-            .map(|(resolved, _)| resolved != root)
-            .unwrap_or(true)
+        .map(|(resolved, _)| resolved != root)
+        .unwrap_or(true)
     {
         let _ = std::fs::remove_dir_all(&run_directory);
         return Err("skill-changed");
@@ -990,7 +1014,10 @@ pub(crate) async fn run_prepared(
     // stay pinned, but disabling a global source or changing SKILL.md cannot
     // spend an earlier card's approval on a newly discovered revision.
     match crate::commands::skills::turn_skill_directory(
-        env, suite_id, snapshot.skills_snapshot.as_deref(), &request.skill_id,
+        env,
+        suite_id,
+        snapshot.skills_snapshot.as_deref(),
+        &request.skill_id,
     ) {
         Ok((root, revision))
             if root == snapshot.source_directory
@@ -1064,7 +1091,10 @@ pub(super) async fn run_prepared_with_executable(
         "resourceCount": snapshot.files.len(),
     });
     if let Some(project) = snapshot.project.as_deref() {
-        result["projectPath"] = json!(super::super::projects::display_path(&snapshot.workspace, project));
+        result["projectPath"] = json!(super::super::projects::display_path(
+            &snapshot.workspace,
+            project
+        ));
         if outcome.exit_code == Some(0) {
             record_project_export(&snapshot);
         }

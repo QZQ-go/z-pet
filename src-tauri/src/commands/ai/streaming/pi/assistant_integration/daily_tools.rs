@@ -71,7 +71,8 @@ async fn bundled_worker_app_capabilities_round_trip() {
     let app = root.path().canonicalize().unwrap();
     let question = "查询应用能力";
     let mut guard =
-        assistant::begin_task_at(&app, "test-pet", "capability-task", "pet-chat", question).unwrap();
+        assistant::begin_task_at(&app, "test-pet", "capability-task", "pet-chat", question)
+            .unwrap();
     let (_sender, mut cancel) = watch::channel(false);
     let (event_tx, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
     let channel = Channel::new(move |body| {
@@ -106,7 +107,9 @@ async fn bundled_worker_app_capabilities_round_trip() {
     .unwrap();
     guard.finish("completed");
     let events: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
-    assert!(events.iter().any(|event| event["delta"] == "受控验收完成。"));
+    assert!(events
+        .iter()
+        .any(|event| event["delta"] == "受控验收完成。"));
     assert_eq!(events.last().unwrap()["type"], "completed");
     provider.finish().await;
 }
@@ -123,7 +126,11 @@ async fn bundled_worker_receives_complete_skill_and_escaped_continuations() {
     let escaped = format!("{}{tail}", "\\\"界".repeat(9_500));
     assert!((45 * 1024..48 * 1024).contains(&ordinary.len()));
     let oversized = "界".repeat(90_000);
-    for (name, body) in [("ordinary", &ordinary), ("escaped", &escaped), ("oversized", &oversized)] {
+    for (name, body) in [
+        ("ordinary", &ordinary),
+        ("escaped", &escaped),
+        ("oversized", &oversized),
+    ] {
         let directory = builtin.join(name);
         fs::create_dir_all(&directory).unwrap();
         fs::write(
@@ -132,8 +139,8 @@ async fn bundled_worker_receives_complete_skill_and_escaped_continuations() {
         )
         .unwrap();
     }
-    let mut guard = assistant::begin_task_at(&app, "test-pet", "long-skill", "pet-chat", question)
-        .unwrap();
+    let mut guard =
+        assistant::begin_task_at(&app, "test-pet", "long-skill", "pet-chat", question).unwrap();
     guard.set_test_skills_env(SkillsEnv {
         root: app.join("skills"),
         builtin_root: Some(builtin),
@@ -157,19 +164,25 @@ async fn bundled_worker_receives_complete_skill_and_escaped_continuations() {
                     first["nextOffset"].as_u64().unwrap() as usize,
                     first["body"].as_str().unwrap().len()
                 );
-                Some(("skills_load", json!({
-                    "skillId":"builtin/escaped",
-                    "offset":first["nextOffset"],
-                    "expectedFingerprint":first["fingerprint"],
-                })))
+                Some((
+                    "skills_load",
+                    json!({
+                        "skillId":"builtin/escaped",
+                        "offset":first["nextOffset"],
+                        "expectedFingerprint":first["fingerprint"],
+                    }),
+                ))
             }
             3 => {
                 let second = &results[2];
                 assert!(second["nextOffset"].is_null());
                 assert_eq!(results[1]["fingerprint"], second["fingerprint"]);
                 assert_eq!(
-                    format!("{}{}", results[1]["body"].as_str().unwrap(),
-                        second["body"].as_str().unwrap()),
+                    format!(
+                        "{}{}",
+                        results[1]["body"].as_str().unwrap(),
+                        second["body"].as_str().unwrap()
+                    ),
                     escaped
                 );
                 Some(("skills_load", json!({"skillId":"builtin/oversized"})))

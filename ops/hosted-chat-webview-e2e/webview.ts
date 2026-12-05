@@ -54,9 +54,23 @@ const appWin = (name) => WebviewWindow.getByLabel(name);
 async function run(fixtureOrigin) {
   if (!('__TAURI_INTERNALS__' in window)) return;
   origin = fixtureOrigin;
+  let quickMounted = false;
+  let setupOffered = false;
   await listen('hosted-e2e', async ({ payload: data }) => {
     try {
-      if (data.action === 'submit') {
+      if (data.action === 'quick-mounted') {
+        quickMounted = true;
+      } else if (data.action === 'setup-offered') {
+        setupOffered = true;
+      } else if (data.action === 'try-before-setup') {
+        await type('[data-quick-input-text]', data.text);
+        await click('[data-quick-input-submit]');
+        await until(() => button('[data-quick-input-status]')?.textContent.includes('还没有配置 AI'), 'quick input offers setup');
+        await tell('main', 'setup-offered');
+      } else if (data.action === 'retry-draft') {
+        if (button('[data-quick-input-text]')?.value !== data.text) throw new Error('quick input lost the blocked draft');
+        await click('[data-quick-input-submit]');
+      } else if (data.action === 'submit') {
         const quick = label === 'pet-quick-input';
         await type(quick ? '[data-quick-input-text]' : '[data-chat-input]', data.text);
         await click(quick ? '[data-quick-input-new]' : '[data-chat-send]');
@@ -90,6 +104,7 @@ async function run(fixtureOrigin) {
   }, { target: { kind: 'WebviewWindow', label } });
   if (label !== 'main') {
     report('real-window-mounted');
+    if (label === 'pet-quick-input') await tell('main', 'quick-mounted');
     return;
   }
   try {
@@ -97,6 +112,10 @@ async function run(fixtureOrigin) {
     if (!client) throw new Error('hosted-disabled');
     const p = await getDefaultAiPersistenceBootstrap().whenSettled();
     if (p.status !== 'ready') throw new Error('settings unavailable');
+    const quick = await openQuick();
+    await until(() => quickMounted, 'quick input listening');
+    await tell('pet-quick-input', 'try-before-setup', 'cross-stop');
+    await until(() => setupOffered, 'quick input blocked before the first model is saved');
     const modelId = 'hosted-fixture';
     const c = p.aiSettingsStore.saveConfiguration({
       providerId: 'openai-compatible', servicePresetId: 'custom-openai-compatible', serviceName: 'Hosted QA',
@@ -108,10 +127,9 @@ async function run(fixtureOrigin) {
     p.aiSettingsStore.setTitleTaskModel(null);
     await p.aiSettingsStore.flush();
     await report('configured');
-    const quick = await openQuick();
-    await new Promise(resolve => setTimeout(resolve, 1600));
-    await tell('pet-quick-input', 'submit', 'cross-stop');
+    await tell('pet-quick-input', 'retry-draft', 'cross-stop');
     const cross = await turn(client, t => t.origin === 'pet-quick-input' && t.state === 'running', 'quick submission');
+    await report('quick-retried-after-setup');
     await quick.destroy();
     await until(async () => !(await appWin('pet-quick-input')), 'quick was destroyed');
     report('quick-destroyed', { active: cross.state });
@@ -171,8 +189,9 @@ async function run(fixtureOrigin) {
     await click('[data-pet-reply-bubble-close]');
     await new Promise(resolve => setTimeout(resolve, 1800));
     report('dedup', { absent: !button('[data-pet-reply-bubble-open]') });
+    quickMounted = false;
     const reverse = await openQuick();
-    await new Promise(resolve => setTimeout(resolve, 1600));
+    await until(() => quickMounted, 'rebuilt quick input listening');
     await tell('pet-quick-input', 'quick-stop');
     await turn(client, t => t.target.attemptId === b.target.attemptId && t.state === 'cancelled', 'B stopped from quick input');
     report('reverse-cross-window-stop');

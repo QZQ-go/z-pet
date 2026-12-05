@@ -22,7 +22,7 @@ let requests = 0;
 const held = new Map();
 let processOutcome;
 const receipts = new Map();
-const required = ['cross-window-stop', 'approval-recovered', 'app-tool-receipt',
+const required = ['quick-retried-after-setup', 'cross-window-stop', 'approval-recovered', 'app-tool-receipt',
   'overlapping-poses-and-bubble', 'dedup', 'reverse-cross-window-stop', 'complete'];
 function isPassed() {
   const overlap = receipts.get('overlapping-poses-and-bubble');

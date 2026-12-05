@@ -4,7 +4,6 @@ import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../a
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { readCompanionMemoryForTurn } from '../assistant/companion-memory';
 import { resolveImageUnderstandingRoute } from './pet-chat-ai-routing-state';
-import { resolveAiModelRoute } from "../ai/ai-model-routing";
 import {
 	getDefaultAiPersistenceBootstrap,
 	type AiPersistenceBootstrapHandle,
@@ -106,7 +105,6 @@ function captureDefaultResponderContext(
 	installedAssetRegistry: InstalledAssetRegistry | undefined,
 	credentialStore: AiCredentialStore | undefined,
 	turnSuiteId: string | undefined,
-	query: string,
 ): PetChatResponderTurnContext {
 	const suiteId = turnSuiteId ?? preferences?.suiteLibrary.activeSuiteId ?? DEFAULT_PET_SUITE_ID;
 	const settings = structuredClone(aiSettings);
@@ -119,7 +117,7 @@ function captureDefaultResponderContext(
 		if (preferences && !identity) throw new Error('桌宠已切换，请重新发送。');
 		const [memorySnapshot, skillsSnapshot] = await Promise.all([
 			readCompanionMemoryForTurn(suiteId),
-			resolveDefaultSkillsSnapshot(suiteId, query),
+			resolveDefaultSkillsSnapshot(suiteId),
 		]);
 		return {
 			aiSettings: settings,
@@ -132,7 +130,6 @@ function captureDefaultResponderContext(
 			memoryClient: null,
 			imageAnalysisRoute: imageAnalysisRoute ?? null,
 			skillsSnapshot,
-			supportsSkillReadTools: skillsSnapshot?.selectedSkillId ? await resolveSkillReadTools(settings) : undefined,
 		};
 	})();
 	const responder = Promise.all([import('./pet-chat-ai-responder'), responderInput])
@@ -150,31 +147,13 @@ function captureDefaultResponderContext(
 
 async function resolveDefaultSkillsSnapshot(
 	suiteId: string,
-	query: string,
 ): Promise<PetChatSkillsSnapshot | undefined> {
 	if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window || '__TAURI__' in window)) {
 		return undefined;
 	}
 	try {
 		const { createTauriSkillRegistryClient } = await import('../skills/pet-skill-registry-client');
-		return await createTauriSkillRegistryClient().chatSnapshot(suiteId, query);
-	} catch {
-		return undefined;
-	}
-}
-
-async function resolveSkillReadTools(settings: AiSettingsSnapshot): Promise<boolean | undefined> {
-	try {
-		const { createTauriAssistantClient } = await import('../assistant/assistant-client');
-		const model = settings.models?.find((candidate) => candidate.id === settings.modelId);
-		const route = resolveAiModelRoute({ ...settings, model });
-		const capability = await createTauriAssistantClient().capability?.({
-			providerId: route.providerId,
-			modelId: route.modelId,
-			apiFormat: route.apiFormat,
-			baseURL: settings.baseURL,
-		});
-		return capability?.available;
+		return await createTauriSkillRegistryClient().chatSnapshot(suiteId);
 	} catch {
 		return undefined;
 	}
@@ -403,9 +382,9 @@ export async function mountDefaultPetChatApp(
 			executionOwner,
 			hostedChat: hostedChat ?? undefined,
 			createResponder: dynamicCreateResponder,
-			captureResponderContext: options.createResponder ? undefined : (suiteId, settings, query) =>
+			captureResponderContext: options.createResponder ? undefined : (suiteId, settings) =>
 				captureDefaultResponderContext(settings, aiSettingsStore, preferencesService?.getSnapshot(),
-					options.installedAssetRegistry, aiCredentialStore, suiteId, query),
+					options.installedAssetRegistry, aiCredentialStore, suiteId),
 			aiSettingsStore,
 			requireAiConfiguration: true,
 			...(initialDraftState ? { initialDraftState } : {}),

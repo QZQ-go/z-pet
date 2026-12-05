@@ -231,7 +231,6 @@ pub(super) fn scan_files(
     FileScan { files, truncated }
 }
 
-
 /// canonical 完整可读且目标 suite 已不在集合中 → `Ok(true)`。
 /// canonical 不可读、未初始化或损坏时返回 `Err(())`：未知不等于已删除，
 /// 调用方不能据此停止任务或标记保留。
@@ -256,7 +255,6 @@ pub(super) fn suite_removed_status(local_root: &Path, suite_id: &str) -> Result<
 pub(crate) fn suite_removed(local_root: &Path, suite_id: &str) -> bool {
     matches!(suite_removed_status(local_root, suite_id), Ok(true))
 }
-
 
 fn read_metadata(space_directory: &Path) -> SpaceMetadata {
     let path = space_directory.join(SPACE_METADATA_FILE);
@@ -330,8 +328,6 @@ fn verified_task_suite_id(space_directory: &Path, space_id: &str) -> Result<Opti
     }
     Ok(candidates.into_iter().next())
 }
-
-
 
 fn short_id(space_id: &str) -> String {
     space_id.chars().take(8).collect()
@@ -504,41 +500,43 @@ fn inspect_dedicated(
         _ => None,
     };
     let record_name = match &record {
-        SpaceMetadata::Valid { name, .. } => Some(name.clone()).filter(|value| !value.trim().is_empty()),
+        SpaceMetadata::Valid { name, .. } => {
+            Some(name.clone()).filter(|value| !value.trim().is_empty())
+        }
         _ => None,
     };
 
-    let (suite_id, name, ownership, task_directory) =
-        if let Some((id, canonical_name)) = canonical.by_short.get(space_id) {
-            // 现存套组优先：sidecar 只保留为恢复信息，不能推翻当前名称。
-            (
-                Some(id.clone()),
-                Some(canonical_name.clone()),
-                "attached",
-                layout::suite_directory(profile_home, id).ok(),
-            )
-        } else if canonical.status == "ready" {
-            let verified = private.as_deref().and_then(|directory| {
-                match &record {
-                    SpaceMetadata::Valid { suite_id, .. } => {
-                        (crate::profile::workspace_short_id(suite_id) == space_id)
-                            .then(|| suite_id.clone())
-                    }
-                    _ => verified_task_suite_id(directory, dir_name(directory)?).ok().flatten(),
-                }
-            });
-            match verified {
-                Some(id) => (Some(id), record_name, "preserved", private.clone()),
-                None => {
-                    reason = Some(reason.unwrap_or("owner-unverified"));
-                    (None, None, "unconfirmed", None)
-                }
+    let (suite_id, name, ownership, task_directory) = if let Some((id, canonical_name)) =
+        canonical.by_short.get(space_id)
+    {
+        // 现存套组优先：sidecar 只保留为恢复信息，不能推翻当前名称。
+        (
+            Some(id.clone()),
+            Some(canonical_name.clone()),
+            "attached",
+            layout::suite_directory(profile_home, id).ok(),
+        )
+    } else if canonical.status == "ready" {
+        let verified = private.as_deref().and_then(|directory| match &record {
+            SpaceMetadata::Valid { suite_id, .. } => {
+                (crate::profile::workspace_short_id(suite_id) == space_id).then(|| suite_id.clone())
             }
-        } else {
-            // canonical 不可读：可以展示已登记名称，但不能声称原套组已移除。
-            reason = Some("canonical-unavailable");
-            (None, record_name, "unconfirmed", None)
-        };
+            _ => verified_task_suite_id(directory, dir_name(directory)?)
+                .ok()
+                .flatten(),
+        });
+        match verified {
+            Some(id) => (Some(id), record_name, "preserved", private.clone()),
+            None => {
+                reason = Some(reason.unwrap_or("owner-unverified"));
+                (None, None, "unconfirmed", None)
+            }
+        }
+    } else {
+        // canonical 不可读：可以展示已登记名称，但不能声称原套组已移除。
+        reason = Some("canonical-unavailable");
+        (None, record_name, "unconfirmed", None)
+    };
 
     let (last_activity_at, activity_coverage) = activity(&workspace);
     Some(InspectedSpace {
@@ -794,14 +792,9 @@ pub(super) fn space_snapshot(
                     .iter()
                     .find(|(id, _)| id == requested)
                     .map(|(_, name)| name.clone());
-                let (tasks, task_state) = read_tasks(&layout::suite_directory(profile_home, requested)?);
-                (
-                    bound,
-                    Some(requested.to_owned()),
-                    name,
-                    tasks,
-                    task_state,
-                )
+                let (tasks, task_state) =
+                    read_tasks(&layout::suite_directory(profile_home, requested)?);
+                (bound, Some(requested.to_owned()), name, tasks, task_state)
             }
             None => {
                 let mut merged = Vec::new();
@@ -882,8 +875,8 @@ pub(crate) fn assistant_spaces_list(window: WebviewWindow) -> Result<SpaceList, 
     if window.label() != "pet-console" {
         return Err("assistant-window-not-allowed".into());
     }
-    let profile = crate::profile::Profile::detect()
-        .map_err(|_| "preferences-unavailable".to_owned())?;
+    let profile =
+        crate::profile::Profile::detect().map_err(|_| "preferences-unavailable".to_owned())?;
     list_spaces(profile.home(), &profile.data_root())
 }
 
@@ -908,8 +901,8 @@ pub(crate) fn assistant_space_snapshot(
     suite_id: Option<String>,
 ) -> Result<SpaceSnapshot, String> {
     reader(&window)?;
-    let profile = crate::profile::Profile::detect()
-        .map_err(|_| "preferences-unavailable".to_owned())?;
+    let profile =
+        crate::profile::Profile::detect().map_err(|_| "preferences-unavailable".to_owned())?;
     space_snapshot(
         profile.home(),
         &profile.data_root(),
@@ -1109,9 +1102,10 @@ mod tests {
         fixture.private("suite-legacy", true);
         // 没有任何私有记录可验证：归属待确认。
         let unknown = "0123456789ab";
-        std::fs::create_dir_all(
-            crate::profile::dedicated_workspace_directory_for_short_id(&fixture.home, unknown),
-        )
+        std::fs::create_dir_all(crate::profile::dedicated_workspace_directory_for_short_id(
+            &fixture.home,
+            unknown,
+        ))
         .unwrap();
 
         let list = fixture.list();
@@ -1302,15 +1296,14 @@ mod tests {
         fixture.dedicated(legacy_id);
         fixture.private(legacy_id, true);
         let unknown = "fedcba987654";
-        std::fs::create_dir_all(
-            crate::profile::dedicated_workspace_directory_for_short_id(&fixture.home, unknown),
-        )
+        std::fs::create_dir_all(crate::profile::dedicated_workspace_directory_for_short_id(
+            &fixture.home,
+            unknown,
+        ))
         .unwrap();
 
         std::fs::write(
-            fixture
-                .data_root()
-                .join("suite-library/preferences.json"),
+            fixture.data_root().join("suite-library/preferences.json"),
             "{ broken",
         )
         .unwrap();
@@ -1593,7 +1586,10 @@ mod tests {
                 .into_owned(),
             "notes.exe".to_owned(),
         ] {
-            assert!(checked_space_file(&fixture.home, &space_id, &path).is_err(), "{path}");
+            assert!(
+                checked_space_file(&fixture.home, &space_id, &path).is_err(),
+                "{path}"
+            );
         }
         // 共享标识只解析到共享工作区；非法标识不解析到任何目录。
         assert!(checked_space_file(&fixture.home, "../../etc", "notes.md").is_err());
@@ -1662,12 +1658,10 @@ mod tests {
         let fixture = Fixture::new("budget");
         fixture.canonical(&[("suite-a", "A")]);
         for index in 0..(MAX_SPACES + 1) {
-            std::fs::create_dir_all(
-                crate::profile::dedicated_workspace_directory_for_short_id(
-                    &fixture.home,
-                    &format!("{index:012x}"),
-                ),
-            )
+            std::fs::create_dir_all(crate::profile::dedicated_workspace_directory_for_short_id(
+                &fixture.home,
+                &format!("{index:012x}"),
+            ))
             .unwrap();
         }
         let list = fixture.list();

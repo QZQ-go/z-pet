@@ -94,12 +94,29 @@ pub(crate) fn attach_external_bytes(workspace: &Path, source: &Path, bytes: &[u8
 
 /// The native hatch resolver supplies already bounded, decoded bytes from a
 /// declared task slot. No path from the tool arguments is consumed here.
-pub(super) fn attach_hatch_image(workspace: &Path, root: Option<&Path>, task_id: &str, slot_id: &str) -> Value {
-    let Some(root) = root else { return fail("hatch-unavailable"); };
+pub(super) fn attach_hatch_image(
+    workspace: &Path,
+    root: Option<&Path>,
+    task_id: &str,
+    slot_id: &str,
+) -> Value {
+    let Some(root) = root else {
+        return fail("hatch-unavailable");
+    };
     match crate::commands::hatch_tasks::authoring_images::read(root, task_id, slot_id) {
         Ok(image) => {
-            let request = AttachRequest { attachment_id: format!("hatch-{}", &image.sha256[..32]), storage_ref: String::new() };
-            let mut receipt = write_artifact(workspace, &request, image.extension, image.media_type, &image.bytes, &image.sha256);
+            let request = AttachRequest {
+                attachment_id: format!("hatch-{}", &image.sha256[..32]),
+                storage_ref: String::new(),
+            };
+            let mut receipt = write_artifact(
+                workspace,
+                &request,
+                image.extension,
+                image.media_type,
+                &image.bytes,
+                &image.sha256,
+            );
             if receipt["ok"] == true {
                 receipt["slotId"] = json!(slot_id);
                 receipt["stage"] = json!(image.stage);
@@ -182,11 +199,7 @@ fn write_artifact(
 /// Copies one authorized chat attachment into `<workspace>/authoring/inputs/`.
 /// Idempotent for identical content; a different file under the same name is
 /// reported as `artifact-conflict` instead of being overwritten.
-pub(super) fn attach(
-    chat_root: Option<&Path>,
-    workspace: &Path,
-    request: &AttachRequest,
-) -> Value {
+pub(super) fn attach(chat_root: Option<&Path>, workspace: &Path, request: &AttachRequest) -> Value {
     let (extension, media_type) = match parse_storage_ref(request) {
         Ok(parsed) => parsed,
         Err(code) => return fail(code),

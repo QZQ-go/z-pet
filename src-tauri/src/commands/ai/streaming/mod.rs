@@ -1,7 +1,6 @@
 mod hosted;
 mod pi;
 mod registry;
-pub(crate) use hosted::{run_hosted_pi, HostedActivity, HostedPiRoute, HostedPiTurnContext, HostedSession};
 use super::chat_diagnostics;
 use super::credentials::ai_get_local_credential_for_ref;
 use super::pi_transport::TurnToolCapabilities;
@@ -15,6 +14,9 @@ use super::types::{
     AiTextOnlyChatMessage, OpenAiPetActionSuggestion,
 };
 use crate::commands::assistant::{self, TaskGuard};
+pub(crate) use hosted::{
+    run_hosted_pi, HostedActivity, HostedPiRoute, HostedPiTurnContext, HostedSession,
+};
 use serde::Serialize;
 use serde_json;
 use std::time::Duration;
@@ -123,7 +125,9 @@ fn register_suite_request(
     assistant::with_suite_stream_admission(suite_id, |suite_key| {
         registry::registry().register_for_suite(owner, request_id, Some(suite_key))
     })
-    .map_err(|_| super::types::AiNativeChatError::with_stage("provider-unavailable", "request-build"))?
+    .map_err(|_| {
+        super::types::AiNativeChatError::with_stage("provider-unavailable", "request-build")
+    })?
 }
 
 #[tauri::command]
@@ -222,14 +226,14 @@ pub(crate) async fn stream_chat(
         registry::registry().register(&owner, &request_id)
     })
     .map_err(|e| {
-            command_error(
-                &provider_id,
-                &model_id,
-                Some(normalized_format.as_str()),
-                base_url.as_deref(),
-                e,
-            )
-        })?;
+        command_error(
+            &provider_id,
+            &model_id,
+            Some(normalized_format.as_str()),
+            base_url.as_deref(),
+            e,
+        )
+    })?;
     let mut cancel = registration.receiver.clone();
     let assistant_eligible = assistant_candidate
         && tokio::select! {

@@ -1,7 +1,6 @@
 use super::*;
 use crate::commands::{
-    ai,
-    assistant,
+    ai, assistant,
     chat_database::{
         self,
         hosted::{create_hosted_conversation_for_test, HostedAttachmentRecord},
@@ -68,7 +67,10 @@ fn state(host: &TurnHost, target: &TurnTarget) -> TurnState {
 fn live_snapshots_version_body_and_work_and_keep_new_attempt_last() {
     let (_directory, _root, host) = host();
     let input = submission("pet", "a", "first");
-    let (TurnAdmission::Accepted(first), _) = host.admit_from(&input, "pet-quick-input", || Ok(())).unwrap() else {
+    let (TurnAdmission::Accepted(first), _) = host
+        .admit_from(&input, "pet-quick-input", || Ok(()))
+        .unwrap()
+    else {
         panic!("submission was not accepted");
     };
     host.start(&first.target).unwrap();
@@ -85,7 +87,10 @@ fn live_snapshots_version_body_and_work_and_keep_new_attempt_last() {
         locked.activity(&first.target, ai::HostedActivity::WorkStarted);
     }
     let after = snapshot("pet-chat");
-    assert_eq!(after["version"].as_u64(), before["version"].as_u64().map(|version| version + 2));
+    assert_eq!(
+        after["version"].as_u64(),
+        before["version"].as_u64().map(|version| version + 2)
+    );
     assert_eq!(after["turns"][0]["worked"], true);
     assert_eq!(after["turns"][0]["liveReply"], "片段");
     let desktop = snapshot("main");
@@ -93,7 +98,8 @@ fn live_snapshots_version_body_and_work_and_keep_new_attempt_last() {
     assert!(desktop["turns"][0]["liveReply"].is_null());
     assert_eq!(desktop["turns"][0]["message"], "");
 
-    host.complete(&first.target, Err("failure-before-durable-body".into())).unwrap();
+    host.complete(&first.target, Err("failure-before-durable-body".into()))
+        .unwrap();
     let (second, _) = accept(&host, &submission("pet", "a", "second"));
     let after = snapshot("pet-chat");
     assert!(after["turns"][0]["completedVersion"].is_number());
@@ -620,7 +626,9 @@ async fn hosted_pi_projects_each_turn_and_routes_file_approval_through_the_host(
         let tools = request["tools"].as_array().unwrap();
         assert!(tools.iter().any(|tool| tool["name"] == "read"));
         assert!(tools.iter().any(|tool| tool["name"] == "web_search"));
-        assert!(!tools.iter().any(|tool| tool["name"] == "suggest_pet_action"));
+        assert!(!tools
+            .iter()
+            .any(|tool| tool["name"] == "suggest_pet_action"));
     }
     let image_tool = |request: &serde_json::Value, name: &str| {
         request["tools"]
@@ -710,7 +718,8 @@ fn commit_to_session(
     let mut parent = turn.pi_branch_from.clone();
     for message in entries {
         let id = format!("{:08x}", NEXT_ENTRY.fetch_add(1, Ordering::Relaxed));
-        let mut entry = json!({"id": id, "parentId": parent, "timestamp": "2026-12-05T00:00:00.000Z"});
+        let mut entry =
+            json!({"id": id, "parentId": parent, "timestamp": "2026-12-05T00:00:00.000Z"});
         match message {
             None => {
                 entry["type"] = json!("custom");
@@ -738,10 +747,16 @@ fn commit_to_session(
     std::io::Write::write_all(&mut file_handle, lines.as_bytes()).unwrap();
     drop(file_handle);
 
-    let history = pi_history::PiHistory::read(&directory, &file).unwrap().unwrap();
+    let history = pi_history::PiHistory::read(&directory, &file)
+        .unwrap()
+        .unwrap();
     let mut parent = turn.pi_branch_from.clone();
     for entry in history
-        .segment(&turn.target.attempt_id, &turn.submission_id, &turn.message_id)
+        .segment(
+            &turn.target.attempt_id,
+            &turn.submission_id,
+            &turn.message_id,
+        )
         .unwrap()
     {
         host.record_commit(
@@ -750,7 +765,8 @@ fn commit_to_session(
                 file: file.clone(),
                 id: entry.id.clone(),
                 parent_id: parent.clone(),
-                role: matches!(entry.kind, pi_history::EntryKind::Message(_)).then(|| "message".into()),
+                role: matches!(entry.kind, pi_history::EntryKind::Message(_))
+                    .then(|| "message".into()),
             },
         )
         .unwrap();
@@ -806,17 +822,32 @@ fn attempt(host: &TurnHost, suite: &str, conversation: &str, index: usize) -> Tu
 fn cold_start_settles_open_attempts_from_what_pi_committed() {
     let (_dir, root, host) = host();
     let chat = root.join("chat.sqlite");
-    for conversation in ["committed", "unconfirmed", "resolved", "partial", "unsent", "foreign"] {
+    for conversation in [
+        "committed",
+        "unconfirmed",
+        "resolved",
+        "partial",
+        "unsent",
+        "foreign",
+    ] {
         create_hosted_conversation_for_test(&chat, conversation, "pet").unwrap();
     }
     // Pi holds the finished reply; the host exited before recording it.
     let committed = open_turn(&host, &saying("pet", "committed", "one", "First"));
-    let file =
-        commit_to_session(&host, &root, &committed, &[None, user("First"), reply("Committed reply")]);
+    let file = commit_to_session(
+        &host,
+        &root,
+        &committed,
+        &[None, user("First"), reply("Committed reply")],
+    );
     // A tool was asked for and the file holds no result for it.
     let unconfirmed = open_turn(&host, &saying("pet", "unconfirmed", "two", "Second"));
-    let unconfirmed_file =
-        commit_to_session(&host, &root, &unconfirmed, &[None, user("Second"), call("call_w")]);
+    let unconfirmed_file = commit_to_session(
+        &host,
+        &root,
+        &unconfirmed,
+        &[None, user("Second"), call("call_w")],
+    );
     // The tool ran and its result was committed; the reply never finished.
     let resolved = open_turn(&host, &saying("pet", "resolved", "three", "Third"));
     commit_to_session(
@@ -858,7 +889,10 @@ fn cold_start_settles_open_attempts_from_what_pi_committed() {
             lines.push_str(&format!("{entry}\n"));
         }
         std::fs::write(
-            directory.join(format!("2026-12-05T00-00-00-000Z_{}.jsonl", foreign.pi_session_id)),
+            directory.join(format!(
+                "2026-12-05T00-00-00-000Z_{}.jsonl",
+                foreign.pi_session_id
+            )),
             lines,
         )
         .unwrap();
@@ -899,37 +933,111 @@ fn cold_start_settles_open_attempts_from_what_pi_committed() {
     assert_eq!(
         rows(&root, "committed"),
         vec![
-            row(&committed.message_id, "user", "First", None, none, none, true),
-            row(&committed.target.attempt_id, "assistant", "Committed reply", Some("completed"), none, none, true),
+            row(
+                &committed.message_id,
+                "user",
+                "First",
+                None,
+                none,
+                none,
+                true
+            ),
+            row(
+                &committed.target.attempt_id,
+                "assistant",
+                "Committed reply",
+                Some("completed"),
+                none,
+                none,
+                true
+            ),
         ]
     );
     assert_eq!(
         rows(&root, "unconfirmed"),
         vec![
-            row(&unconfirmed.message_id, "user", "Second", None, none, none, true),
-            row(&unconfirmed.target.attempt_id, "assistant", "", Some("interrupted"), unknown, Some("result-unconfirmed"), false),
+            row(
+                &unconfirmed.message_id,
+                "user",
+                "Second",
+                None,
+                none,
+                none,
+                true
+            ),
+            row(
+                &unconfirmed.target.attempt_id,
+                "assistant",
+                "",
+                Some("interrupted"),
+                unknown,
+                Some("result-unconfirmed"),
+                false
+            ),
         ]
     );
     assert_eq!(
         rows(&root, "resolved"),
         vec![
-            row(&resolved.message_id, "user", "Third", None, none, none, true),
-            row(&resolved.target.attempt_id, "assistant", "", Some("interrupted"), unknown, none, false),
+            row(
+                &resolved.message_id,
+                "user",
+                "Third",
+                None,
+                none,
+                none,
+                true
+            ),
+            row(
+                &resolved.target.attempt_id,
+                "assistant",
+                "",
+                Some("interrupted"),
+                unknown,
+                none,
+                false
+            ),
         ]
     );
     assert_eq!(
         rows(&root, "partial"),
         vec![
-            row(&partial.message_id, "user", "Fourth", None, none, none, true),
-            row(&partial.target.attempt_id, "assistant", "Half a rep", Some("interrupted"), unknown, none, false),
+            row(
+                &partial.message_id,
+                "user",
+                "Fourth",
+                None,
+                none,
+                none,
+                true
+            ),
+            row(
+                &partial.target.attempt_id,
+                "assistant",
+                "Half a rep",
+                Some("interrupted"),
+                unknown,
+                none,
+                false
+            ),
         ]
     );
-    for (message, conversation, body) in [(unsent, "unsent", "Fifth"), (foreign, "foreign", "Sixth")] {
+    for (message, conversation, body) in
+        [(unsent, "unsent", "Fifth"), (foreign, "foreign", "Sixth")]
+    {
         assert_eq!(
             rows(&root, conversation),
             vec![
                 row(&message.message_id, "user", body, None, none, none, true),
-                row(&message.target.attempt_id, "assistant", "", Some("interrupted"), unknown, none, false),
+                row(
+                    &message.target.attempt_id,
+                    "assistant",
+                    "",
+                    Some("interrupted"),
+                    unknown,
+                    none,
+                    false
+                ),
             ]
         );
     }
@@ -938,19 +1046,37 @@ fn cold_start_settles_open_attempts_from_what_pi_committed() {
     // and a retry is an explicit new attempt at the stopped one's own boundary.
     let recovered = attempt(&reopened, "pet", "committed", 0);
     let (next_target, _cancel) = accept(&reopened, &saying("pet", "committed", "next", "And then"));
-    let next = reopened.lock().unwrap().store.get(&next_target).unwrap().unwrap();
+    let next = reopened
+        .lock()
+        .unwrap()
+        .store
+        .get(&next_target)
+        .unwrap()
+        .unwrap();
     assert_eq!(next.pi_branch_from, recovered.pi_leaf);
     let mut retry = saying("pet", "unconfirmed", "retry", "");
     retry.message = None;
     retry.retry_attempt_id = Some(unconfirmed.target.attempt_id.clone());
     let (retry_target, _cancel) = accept(&reopened, &retry);
-    let retry = reopened.lock().unwrap().store.get(&retry_target).unwrap().unwrap();
+    let retry = reopened
+        .lock()
+        .unwrap()
+        .store
+        .get(&retry_target)
+        .unwrap()
+        .unwrap();
     assert_eq!(retry.message_id, unconfirmed.message_id);
-    assert_eq!(retry.retry_of.as_deref(), Some(unconfirmed.target.attempt_id.as_str()));
+    assert_eq!(
+        retry.retry_of.as_deref(),
+        Some(unconfirmed.target.attempt_id.as_str())
+    );
     assert_eq!(retry.pi_branch_from, unconfirmed.pi_branch_from);
     // The retry branches inside the same file, at the root the stopped attempt began from.
     let retry_binding = reopened.session_binding(&retry, Path::new("/tmp")).unwrap();
-    assert_eq!(retry_binding.file.as_deref(), Some(unconfirmed_file.as_str()));
+    assert_eq!(
+        retry_binding.file.as_deref(),
+        Some(unconfirmed_file.as_str())
+    );
     assert_eq!(retry_binding.branch_from, None);
     let binding = reopened.session_binding(&next, Path::new("/tmp")).unwrap();
     assert_eq!(binding.file.as_deref(), Some(file.as_str()));
@@ -959,10 +1085,18 @@ fn cold_start_settles_open_attempts_from_what_pi_committed() {
 
     // A boundary the session file no longer holds fails here, before any
     // worker starts: the next turn must not continue from a missing entry.
-    let next = reopened.lock().unwrap().store.get(&next_target).unwrap().unwrap();
+    let next = reopened
+        .lock()
+        .unwrap()
+        .store
+        .get(&next_target)
+        .unwrap()
+        .unwrap();
     std::fs::remove_file(root.join(super::store::SESSION_DIRECTORY).join(&file)).unwrap();
     assert_eq!(
-        reopened.session_binding(&next, Path::new("/tmp")).unwrap_err(),
+        reopened
+            .session_binding(&next, Path::new("/tmp"))
+            .unwrap_err(),
         "session-boundary-missing"
     );
 }
@@ -978,14 +1112,24 @@ async fn display_index_follows_the_turns_and_is_rebuilt_from_the_records() {
 
     // Two finished turns; the second continues from the first reply.
     let first = open_turn(&host, &saying("pet", "a", "one", "First"));
-    commit_to_session(&host, &root, &first, &[None, user("First"), reply("First reply")]);
+    commit_to_session(
+        &host,
+        &root,
+        &first,
+        &[None, user("First"), reply("First reply")],
+    );
     host.observe(&first.target, "First re".into());
     host.finish(&first, Ok(())).await.unwrap();
     assert_eq!(state(&host, &first.target), TurnState::Succeeded);
     let first = attempt(&host, "pet", "a", 0);
     let second = open_turn(&host, &saying("pet", "a", "two", "Second"));
     assert_eq!(second.pi_branch_from, first.pi_leaf);
-    commit_to_session(&host, &root, &second, &[None, user("Second"), reply("Second reply")]);
+    commit_to_session(
+        &host,
+        &root,
+        &second,
+        &[None, user("Second"), reply("Second reply")],
+    );
     host.finish(&second, Ok(())).await.unwrap();
 
     // The worker's word is not enough: with no committed reply the attempt fails.
@@ -1010,25 +1154,83 @@ async fn display_index_follows_the_turns_and_is_rebuilt_from_the_records() {
     }];
     let failed = open_turn(&host, &input);
     host.observe(&failed.target, "Partial ans".into());
-    host.finish(&failed, Err("worker-crashed".into())).await.unwrap();
+    host.finish(&failed, Err("worker-crashed".into()))
+        .await
+        .unwrap();
 
-    let mut attached = row(&failed.message_id, "user", "note.png", None, none, none, true);
+    let mut attached = row(
+        &failed.message_id,
+        "user",
+        "note.png",
+        None,
+        none,
+        none,
+        true,
+    );
     attached.attachment_refs = vec!["chat/attachments/b/note.png".into()];
-    let lost_partial = row(&failed.target.attempt_id, "assistant", "", Some("failed"), none, none, false);
+    let lost_partial = row(
+        &failed.target.attempt_id,
+        "assistant",
+        "",
+        Some("failed"),
+        none,
+        none,
+        false,
+    );
     let history = vec![
         row(&first.message_id, "user", "First", None, none, none, true),
-        row(&first.target.attempt_id, "assistant", "First reply", Some("completed"), none, none, true),
+        row(
+            &first.target.attempt_id,
+            "assistant",
+            "First reply",
+            Some("completed"),
+            none,
+            none,
+            true,
+        ),
         row(&second.message_id, "user", "Second", None, none, none, true),
-        row(&second.target.attempt_id, "assistant", "Second reply", Some("completed"), none, none, true),
-        row(&unverified.message_id, "user", "Third", None, none, none, true),
-        row(&unverified.target.attempt_id, "assistant", "", Some("failed"), none, none, false),
+        row(
+            &second.target.attempt_id,
+            "assistant",
+            "Second reply",
+            Some("completed"),
+            none,
+            none,
+            true,
+        ),
+        row(
+            &unverified.message_id,
+            "user",
+            "Third",
+            None,
+            none,
+            none,
+            true,
+        ),
+        row(
+            &unverified.target.attempt_id,
+            "assistant",
+            "",
+            Some("failed"),
+            none,
+            none,
+            false,
+        ),
     ];
     assert_eq!(rows(&root, "a"), history);
     assert_eq!(
         rows(&root, "b"),
         vec![
             attached.clone(),
-            row(&failed.target.attempt_id, "assistant", "Partial ans", Some("failed"), none, none, false),
+            row(
+                &failed.target.attempt_id,
+                "assistant",
+                "Partial ans",
+                Some("failed"),
+                none,
+                none,
+                false
+            ),
         ]
     );
 
@@ -1053,7 +1255,11 @@ async fn display_index_follows_the_turns_and_is_rebuilt_from_the_records() {
         )
         .unwrap();
     for target in [&second.target, &failed.target] {
-        host.lock().unwrap().store.set_projection_pending(target, true).unwrap();
+        host.lock()
+            .unwrap()
+            .store
+            .set_projection_pending(target, true)
+            .unwrap();
     }
     assert_eq!(host.repair(Some("pet"), None).unwrap(), 1);
     assert_eq!(host.repair(None, None).unwrap(), 1);
@@ -1063,19 +1269,35 @@ async fn display_index_follows_the_turns_and_is_rebuilt_from_the_records() {
         rows(&root, "b"),
         vec![
             attached.clone(),
-            row(&failed.target.attempt_id, "assistant", "Saved partial", Some("failed"), none, none, false),
+            row(
+                &failed.target.attempt_id,
+                "assistant",
+                "Saved partial",
+                Some("failed"),
+                none,
+                none,
+                false
+            ),
         ]
     );
 
     // Losing the rows costs nothing the store and Pi hold, attachments included.
     // A body that only the index held is not recoverable.
-    connection.execute("DELETE FROM chat_messages WHERE session_id = 'a'", []).unwrap();
-    connection.execute("DELETE FROM chat_messages WHERE session_id = 'b'", []).unwrap();
+    connection
+        .execute("DELETE FROM chat_messages WHERE session_id = 'a'", [])
+        .unwrap();
+    connection
+        .execute("DELETE FROM chat_messages WHERE session_id = 'b'", [])
+        .unwrap();
     assert!(rows(&root, "a").is_empty());
     for (suite, conversation, count) in [("pet", "a", 3), ("other", "b", 1)] {
         for index in 0..count {
             let turn = attempt(&host, suite, conversation, index);
-            host.lock().unwrap().store.set_projection_pending(&turn.target, true).unwrap();
+            host.lock()
+                .unwrap()
+                .store
+                .set_projection_pending(&turn.target, true)
+                .unwrap();
         }
         assert_eq!(host.repair(Some(suite), Some(conversation)).unwrap(), count);
     }
@@ -1151,7 +1373,11 @@ async fn drive(
     )
     .unwrap();
     let task_id = task.hosted_id().to_owned();
-    host.lock().unwrap().store.set_task(&target, &task_id).unwrap();
+    host.lock()
+        .unwrap()
+        .store
+        .set_task(&target, &task_id)
+        .unwrap();
     let binding = host.session_binding(&turn, task.workspace_path()).unwrap();
 
     let refused = Arc::new(std::sync::Mutex::new(None));
@@ -1180,10 +1406,13 @@ async fn drive(
         let (task_id, attempt_id) = (task_id.clone(), turn.target.attempt_id.clone());
         tokio::spawn(async move {
             loop {
-                let snapshot = serde_json::to_value(assistant::test_snapshot(&profile, "pet")).unwrap();
-                let waiting = snapshot["tasks"].as_array().unwrap().iter().find(|task| {
-                    task["id"] == task_id && task["approval"]["id"].is_string()
-                });
+                let snapshot =
+                    serde_json::to_value(assistant::test_snapshot(&profile, "pet")).unwrap();
+                let waiting = snapshot["tasks"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .find(|task| task["id"] == task_id && task["approval"]["id"].is_string());
                 if let Some(task) = waiting {
                     assistant::hosted::resolve_approval_for_test(
                         &profile,
@@ -1206,9 +1435,12 @@ async fn drive(
     let approval_visible = async move {
         loop {
             let snapshot = serde_json::to_value(assistant::test_snapshot(profile, "pet")).unwrap();
-            if snapshot["tasks"].as_array().unwrap().iter().any(|task| {
-                task["id"] == watched && task["approval"]["id"].is_string()
-            }) {
+            if snapshot["tasks"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|task| task["id"] == watched && task["approval"]["id"].is_string())
+            {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -1265,9 +1497,13 @@ async fn drive(
     }
     if let Some(result) = &outcome {
         assert!(host.begin_finishing(&target).unwrap().is_none());
-        task.finish_hosted(if result.is_ok() { "completed" } else { "failed" })
-            .await
-            .unwrap();
+        task.finish_hosted(if result.is_ok() {
+            "completed"
+        } else {
+            "failed"
+        })
+        .await
+        .unwrap();
         if settle {
             host.finish(&turn, result.clone()).await.unwrap();
         }
@@ -1288,7 +1524,12 @@ fn task_record(profile: &Path, task_id: &str) -> Value {
 }
 
 fn retry_of(previous: &TurnSnapshot) -> TurnSubmission {
-    let mut input = saying("pet", "a", &format!("retry-{}", previous.target.attempt_id), "");
+    let mut input = saying(
+        "pet",
+        "a",
+        &format!("retry-{}", previous.target.attempt_id),
+        "",
+    );
     input.message = None;
     input.retry_attempt_id = Some(previous.target.attempt_id.clone());
     input
@@ -1301,7 +1542,7 @@ fn retry_of(previous: &TurnSnapshot) -> TurnSubmission {
 #[tokio::test]
 async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_reply() {
     use crate::commands::ai::{
-        loopback_tests::{sse_headers, serve_requests},
+        loopback_tests::{serve_requests, sse_headers},
         responses_stream, HostedPiRoute,
     };
     use std::io::Write;
@@ -1317,7 +1558,9 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
     let server = serve_requests(8, move |index, socket| {
         sse_headers(socket);
         let mut answer = |text: &str| {
-            socket.write_all(responses_stream(text, true).as_bytes()).unwrap();
+            socket
+                .write_all(responses_stream(text, true).as_bytes())
+                .unwrap();
         };
         let tool_call = || {
             let arguments = json!({"path": note}).to_string();
@@ -1386,11 +1629,12 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
     };
     // Model input items of these kinds only exist for a committed tool exchange.
     let holds_no_tool_exchange = |request: &Value| {
-        request["input"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .all(|item| !matches!(item["type"].as_str(), Some("function_call" | "function_call_output")))
+        request["input"].as_array().unwrap().iter().all(|item| {
+            !matches!(
+                item["type"].as_str(),
+                Some("function_call" | "function_call_output")
+            )
+        })
     };
 
     // Turn one finishes and is committed to the session file.
@@ -1432,7 +1676,13 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         .iter()
         .any(|tool| tool["name"] == "read"));
     assert!(request().to_string().contains("approved read content"));
-    assert_eq!(task_record(&profile, &second_task)["operations"].as_array().unwrap().len(), 1);
+    assert_eq!(
+        task_record(&profile, &second_task)["operations"]
+            .as_array()
+            .unwrap()
+            .len(),
+        1
+    );
     assert!(first_host.flush(&second.target).unwrap());
     drop(first_host);
     release.send(()).unwrap();
@@ -1444,8 +1694,14 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         receipt(&host),
         json!({"settled": 1, "committed": 0, "interrupted": 1, "resultUnconfirmed": 0})
     );
-    assert!(server.request.try_recv().is_err(), "reconnecting must not ask the model");
-    assert_eq!(fs::read_to_string(&unchecked).unwrap(), "approved read content");
+    assert!(
+        server.request.try_recv().is_err(),
+        "reconnecting must not ask the model"
+    );
+    assert_eq!(
+        fs::read_to_string(&unchecked).unwrap(),
+        "approved read content"
+    );
     let second = attempt(&host, "pet", "a", 1);
     assert_eq!(second.state, TurnState::Interrupted);
     assert_eq!(second.detail.as_deref(), Some("host-exited"));
@@ -1463,7 +1719,15 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         rows(&root, "a"),
         vec![
             row(&first.message_id, "user", "First", None, None, None, true),
-            row(&first.target.attempt_id, "assistant", "First reply", Some("completed"), None, None, true),
+            row(
+                &first.target.attempt_id,
+                "assistant",
+                "First reply",
+                Some("completed"),
+                None,
+                None,
+                true
+            ),
             row(&second.message_id, "user", "Second", None, None, None, true),
             interrupted.clone(),
         ]
@@ -1471,26 +1735,48 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
 
     // An explicit retry continues from the first reply. Its input holds neither
     // the interrupted attempt's tool exchange nor the tool's result.
-    let (retry, retry_task, outcome) =
-        drive(&host, &profile, &route, &retry_of(&second), None, false, true).await;
+    let (retry, retry_task, outcome) = drive(
+        &host,
+        &profile,
+        &route,
+        &retry_of(&second),
+        None,
+        false,
+        true,
+    )
+    .await;
     outcome.unwrap().unwrap();
     assert_eq!(state(&host, &retry.target), TurnState::Succeeded);
     let sent = request();
     let wire = sent.to_string();
-    assert!(wire.contains("First reply") && wire.contains("Second"), "{wire}");
+    assert!(
+        wire.contains("First reply") && wire.contains("Second"),
+        "{wire}"
+    );
     assert_eq!(wire.matches("Second").count(), 1, "{wire}");
     assert!(!wire.contains("approved read content"), "{wire}");
     assert!(holds_no_tool_exchange(&sent));
     assert_eq!(task_record(&profile, &retry_task)["operations"], json!([]));
     // The interrupted attempt stays on record, above the retry's reply.
     let retried = attempt(&host, "pet", "a", 2);
-    assert_eq!(retried.retry_of.as_deref(), Some(second.target.attempt_id.as_str()));
+    assert_eq!(
+        retried.retry_of.as_deref(),
+        Some(second.target.attempt_id.as_str())
+    );
     assert_eq!(retried.pi_branch_from, second.pi_branch_from);
     let shown = rows(&root, "a");
     assert_eq!(shown[3], interrupted);
     assert_eq!(
         shown[4],
-        row(&retried.target.attempt_id, "assistant", "Second reply", Some("completed"), None, None, true)
+        row(
+            &retried.target.attempt_id,
+            "assistant",
+            "Second reply",
+            Some("completed"),
+            None,
+            None,
+            true
+        )
     );
 
     // Turn three is lost while its tool waits for an approval. The approval
@@ -1533,7 +1819,10 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         receipt(&host),
         json!({"settled": 1, "committed": 0, "interrupted": 0, "resultUnconfirmed": 1})
     );
-    assert!(server.request.try_recv().is_err(), "reconnecting must not ask the model");
+    assert!(
+        server.request.try_recv().is_err(),
+        "reconnecting must not ask the model"
+    );
     let third = attempt(&host, "pet", "a", 3);
     assert_eq!(third.state, TurnState::Interrupted);
     assert_eq!(third.detail.as_deref(), Some("result-unconfirmed"));
@@ -1549,8 +1838,16 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
             false
         )
     );
-    let (_retry, retry_task, outcome) =
-        drive(&host, &profile, &route, &retry_of(&third), None, false, true).await;
+    let (_retry, retry_task, outcome) = drive(
+        &host,
+        &profile,
+        &route,
+        &retry_of(&third),
+        None,
+        false,
+        true,
+    )
+    .await;
     outcome.unwrap().unwrap();
     let sent = request();
     let wire = sent.to_string();
@@ -1581,7 +1878,12 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
     let items = turn_items(&sent);
     let spoken: Vec<(&str, &str)> = items
         .iter()
-        .map(|item| (item["role"].as_str().unwrap(), item["content"][0]["text"].as_str().unwrap()))
+        .map(|item| {
+            (
+                item["role"].as_str().unwrap(),
+                item["content"][0]["text"].as_str().unwrap(),
+            )
+        })
         .collect();
     assert_eq!(
         spoken,
@@ -1603,13 +1905,24 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         receipt(&host),
         json!({"settled": 1, "committed": 1, "interrupted": 0, "resultUnconfirmed": 0})
     );
-    assert!(server.request.try_recv().is_err(), "a committed reply must not be requested again");
+    assert!(
+        server.request.try_recv().is_err(),
+        "a committed reply must not be requested again"
+    );
     let fourth = attempt(&host, "pet", "a", 5);
     assert_eq!(fourth.state, TurnState::Succeeded);
     assert_eq!(fourth.detail.as_deref(), Some("recovered-committed"));
     assert_eq!(
         reply_row(&root, &fourth.target.attempt_id),
-        row(&fourth.target.attempt_id, "assistant", "Fourth reply", Some("completed"), None, None, true)
+        row(
+            &fourth.target.attempt_id,
+            "assistant",
+            "Fourth reply",
+            Some("completed"),
+            None,
+            None,
+            true
+        )
     );
 
     // A later turn continues down the effective path, across every restart.
@@ -1627,16 +1940,39 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
     let sent = request();
     let wire = sent.to_string();
     let mut position = 0;
-    for text in ["First", "First reply", "Second", "Second reply", "Third", "Third reply", "Fourth", "Fourth reply", "Fifth"] {
-        let found = wire[position..].find(text).unwrap_or_else(|| panic!("{text} missing: {wire}"));
+    for text in [
+        "First",
+        "First reply",
+        "Second",
+        "Second reply",
+        "Third",
+        "Third reply",
+        "Fourth",
+        "Fourth reply",
+        "Fifth",
+    ] {
+        let found = wire[position..]
+            .find(text)
+            .unwrap_or_else(|| panic!("{text} missing: {wire}"));
         position += found + text.len();
     }
     assert!(holds_no_tool_exchange(&sent));
-    assert!(server.request.try_recv().is_err(), "no request may follow a finished turn");
+    assert!(
+        server.request.try_recv().is_err(),
+        "no request may follow a finished turn"
+    );
 
     // Interrupted segments stay in the one session file, off the effective path
     // the next turn continues from.
-    assert_eq!(host.lock().unwrap().store.conversation("pet", "a").unwrap().len(), 7);
+    assert_eq!(
+        host.lock()
+            .unwrap()
+            .store
+            .conversation("pet", "a")
+            .unwrap()
+            .len(),
+        7
+    );
     assert!(host
         .lock()
         .unwrap()
@@ -1645,19 +1981,32 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         .unwrap()
         .iter()
         .all(|turn| turn.pi_session_file.as_deref() == Some(session_file.as_str())));
-    let history = pi_history::PiHistory::read(&root.join(super::store::SESSION_DIRECTORY), &session_file)
-        .unwrap()
-        .unwrap();
+    let history =
+        pi_history::PiHistory::read(&root.join(super::store::SESSION_DIRECTORY), &session_file)
+            .unwrap()
+            .unwrap();
     let effective = history.effective_ids();
     let on_path = |index: usize| {
         let turn = attempt(&host, "pet", "a", index);
         history
-            .segment(&turn.target.attempt_id, &turn.submission_id, &turn.message_id)
+            .segment(
+                &turn.target.attempt_id,
+                &turn.submission_id,
+                &turn.message_id,
+            )
             .unwrap()
             .iter()
             .all(|entry| effective.contains(entry.id.as_str()))
     };
-    for (index, expected) in [(0, true), (1, false), (2, true), (3, false), (4, true), (5, true), (6, true)] {
+    for (index, expected) in [
+        (0, true),
+        (1, false),
+        (2, true),
+        (3, false),
+        (4, true),
+        (5, true),
+        (6, true),
+    ] {
         assert_eq!(on_path(index), expected, "attempt {index}");
     }
 

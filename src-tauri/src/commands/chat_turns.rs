@@ -2,9 +2,9 @@ mod ipc;
 mod pi_history;
 mod projection;
 mod store;
-mod updates;
 #[cfg(test)]
 mod tests;
+mod updates;
 
 pub(crate) use ipc::*;
 
@@ -20,8 +20,7 @@ use store::TurnStore;
 use tokio::sync::watch;
 
 use crate::commands::{
-    ai::PiSessionBinding,
-    chat_database::hosted::HostedAttachmentRecord,
+    ai::PiSessionBinding, chat_database::hosted::HostedAttachmentRecord,
     diagnostics::append_native_diagnostic_event_with_payload,
 };
 
@@ -183,7 +182,10 @@ impl StopReason {
     }
 }
 
-fn outcome_of(stop: Option<StopReason>, result: &Result<(), String>) -> (TurnState, Option<String>) {
+fn outcome_of(
+    stop: Option<StopReason>,
+    result: &Result<(), String>,
+) -> (TurnState, Option<String>) {
     match (stop, result) {
         (Some(reason), _) => {
             let (state, detail) = reason.outcome();
@@ -256,7 +258,9 @@ impl TurnHost {
     }
 
     fn lock(&self) -> Result<MutexGuard<'_, HostState>, String> {
-        self.state.lock().map_err(|_| "turn-host-unavailable".into())
+        self.state
+            .lock()
+            .map_err(|_| "turn-host-unavailable".into())
     }
 
     fn write_index<T>(
@@ -275,7 +279,8 @@ impl TurnHost {
     }
 
     fn record_recovery(&self) -> Result<(), String> {
-        let receipt = serde_json::to_value(&self.lock()?.recovery).map_err(|error| error.to_string())?;
+        let receipt =
+            serde_json::to_value(&self.lock()?.recovery).map_err(|error| error.to_string())?;
         append_native_diagnostic_event_with_payload(
             "chat-turn-recovery",
             "info",
@@ -333,9 +338,9 @@ impl TurnHost {
 
     fn start(&self, target: &TurnTarget) -> Result<bool, String> {
         let mut host = self.lock()?;
-        let started = host
-            .store
-            .set_state(target, TurnState::Accepted, TurnState::Running, None)?;
+        let started =
+            host.store
+                .set_state(target, TurnState::Accepted, TurnState::Running, None)?;
         if started {
             host.views.changed(target);
         }
@@ -352,11 +357,7 @@ impl TurnHost {
 
     /// The Pi session an attempt is dispatched against. A conversation whose
     /// boundary is missing from the file fails here, before the worker starts.
-    fn session_binding(
-        &self,
-        turn: &TurnSnapshot,
-        cwd: &Path,
-    ) -> Result<PiSessionBinding, String> {
+    fn session_binding(&self, turn: &TurnSnapshot, cwd: &Path) -> Result<PiSessionBinding, String> {
         let directory = self.sessions_directory()?;
         let file = match &turn.pi_session_file {
             Some(file) => Some(file.clone()),
@@ -394,7 +395,9 @@ impl TurnHost {
     fn observe(&self, target: &TurnTarget, delta: String) {
         if let Ok(mut state) = self.lock() {
             if let Some(live) = state.live.get_mut(target) {
-                if live.reply.len() + delta.len() <= ipc::MAX_LIVE_REPLY_BYTES && live.stop.is_none() {
+                if live.reply.len() + delta.len() <= ipc::MAX_LIVE_REPLY_BYTES
+                    && live.stop.is_none()
+                {
                     live.reply.push_str(&delta);
                 }
             }
@@ -411,7 +414,8 @@ impl TurnHost {
     }
 
     fn is_live(&self, target: &TurnTarget) -> bool {
-        self.lock().is_ok_and(|state| state.live.contains_key(target))
+        self.lock()
+            .is_ok_and(|state| state.live.contains_key(target))
     }
 
     /// Save the reply body as it is now. Nothing happens while an earlier save
@@ -429,7 +433,8 @@ impl TurnHost {
             live.writing = true;
             live.reply.clone()
         };
-        let outcome = self.write_index(|index| index.flush(&target.conversation_id, &target.attempt_id, &reply));
+        let outcome = self
+            .write_index(|index| index.flush(&target.conversation_id, &target.attempt_id, &reply));
         if let Ok(mut host) = self.lock() {
             if let Some(live) = host.live.get_mut(target) {
                 live.writing = false;
@@ -546,7 +551,11 @@ impl TurnHost {
     /// index is written before the attempt settles.
     async fn finish(&self, turn: &TurnSnapshot, result: Result<(), String>) -> Result<(), String> {
         let stop = self.begin_finishing(&turn.target)?;
-        let current = self.lock()?.store.get(&turn.target)?.ok_or("turn-not-found")?;
+        let current = self
+            .lock()?
+            .store
+            .get(&turn.target)?
+            .ok_or("turn-not-found")?;
         let (state, detail, text) = match (stop, &result) {
             (Some(reason), _) => {
                 let (state, detail) = reason.outcome();
@@ -555,7 +564,9 @@ impl TurnHost {
             (None, Err(error)) => (TurnState::Failed, Some(error.clone()), None),
             (None, Ok(())) => {
                 let history = match &current.pi_session_file {
-                    Some(file) => pi_history::PiHistory::read(self.sessions_directory()?.as_path(), file)?,
+                    Some(file) => {
+                        pi_history::PiHistory::read(self.sessions_directory()?.as_path(), file)?
+                    }
                     None => None,
                 };
                 let committed = projection::committed_reply(history.as_ref(), &current)
@@ -584,7 +595,12 @@ impl TurnHost {
                 .unwrap_or_default()
         });
         let written = self.write_index(|index| {
-            index.project(&Projection::settled(&current, state, detail.as_deref(), &text))
+            index.project(&Projection::settled(
+                &current,
+                state,
+                detail.as_deref(),
+                &text,
+            ))
         });
         if let Err(error) = &written {
             record_projection_failure("settle", error);
@@ -596,7 +612,8 @@ impl TurnHost {
         if let Some(live) = host.live.get_mut(&turn.target) {
             live.result = Some(Ok(()));
             if written.is_ok() {
-                live.view.saved_reply = Some(text.chars().take(updates::REPLY_PREVIEW_CHARS).collect());
+                live.view.saved_reply =
+                    Some(text.chars().take(updates::REPLY_PREVIEW_CHARS).collect());
             }
             live.view.desktop_visible_at_completion = desktop_visible;
         }
@@ -626,24 +643,37 @@ impl TurnHost {
 
     /// Bring the display index level with the attempts that owe it a write.
     /// A conversation is only marked current after its rows read back equal.
-    fn repair(&self, suite_id: Option<&str>, conversation_id: Option<&str>) -> Result<usize, String> {
-        let pending = self.lock()?.store.pending_projection(suite_id, conversation_id)?;
+    fn repair(
+        &self,
+        suite_id: Option<&str>,
+        conversation_id: Option<&str>,
+    ) -> Result<usize, String> {
+        let pending = self
+            .lock()?
+            .store
+            .pending_projection(suite_id, conversation_id)?;
         let sessions = self.sessions_directory()?;
         let mut repaired = 0;
         let mut visited = Vec::new();
         for turn in &pending {
-            let conversation = (turn.target.suite_id.clone(), turn.target.conversation_id.clone());
+            let conversation = (
+                turn.target.suite_id.clone(),
+                turn.target.conversation_id.clone(),
+            );
             if visited.contains(&conversation) {
                 continue;
             }
             visited.push(conversation.clone());
-            let turns = self.lock()?.store.conversation(&conversation.0, &conversation.1)?;
+            let turns = self
+                .lock()?
+                .store
+                .conversation(&conversation.0, &conversation.1)?;
             self.write_index(|index| index.repair(&turns, &sessions))?;
             let mut host = self.lock()?;
-            for turn in pending
-                .iter()
-                .filter(|turn| turn.target.suite_id == conversation.0 && turn.target.conversation_id == conversation.1)
-            {
+            for turn in pending.iter().filter(|turn| {
+                turn.target.suite_id == conversation.0
+                    && turn.target.conversation_id == conversation.1
+            }) {
                 host.store.set_projection_pending(&turn.target, false)?;
                 host.views.changed(&turn.target);
                 repaired += 1;
@@ -672,7 +702,11 @@ fn recover(store: &mut TurnStore) -> Result<RecoveryReceipt, String> {
         let outcome = match file.as_deref() {
             Some(file) => match pi_history::PiHistory::read(sessions, file) {
                 Ok(Some(history)) => history
-                    .segment(&turn.target.attempt_id, &turn.submission_id, &turn.message_id)
+                    .segment(
+                        &turn.target.attempt_id,
+                        &turn.submission_id,
+                        &turn.message_id,
+                    )
                     .map(pi_history::classify_segment),
                 Ok(None) => None,
                 Err(_) => {
@@ -686,7 +720,9 @@ fn recover(store: &mut TurnStore) -> Result<RecoveryReceipt, String> {
             (RESULT_UNCONFIRMED, None)
         } else {
             match outcome {
-                Some(outcome) if outcome.final_reply.is_some() => (RECOVERED_COMMITTED, outcome.leaf),
+                Some(outcome) if outcome.final_reply.is_some() => {
+                    (RECOVERED_COMMITTED, outcome.leaf)
+                }
                 Some(outcome) if outcome.unresolved_tool_calls == 0 => (HOST_EXITED, outcome.leaf),
                 Some(outcome) => (RESULT_UNCONFIRMED, outcome.leaf),
                 // No marker in the file: the model was never asked.
@@ -740,10 +776,14 @@ impl HostState {
         projection_pending: bool,
     ) -> Result<(), String> {
         let turn = self.store.get(target)?.ok_or("turn-not-found")?;
-        if !self.store.set_state(target, turn.state, state, detail.as_deref())? {
+        if !self
+            .store
+            .set_state(target, turn.state, state, detail.as_deref())?
+        {
             return Err("turn-state-write-conflict".into());
         }
-        self.store.set_projection_pending(target, projection_pending)?;
+        self.store
+            .set_projection_pending(target, projection_pending)?;
         if let Some(live) = self.live.remove(target) {
             let mut settled = turn;
             settled.state = state;

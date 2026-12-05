@@ -1020,9 +1020,7 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
 /// `create: false` 的配置窗口由壳层在这里建立：窗口属性仍以 `tauri.conf.json` 为事实来源，
 /// 但未打包时 WebView 数据按可执行文件名存放，非默认 identifier 的实例需要按 identifier
 /// 分库，这个运行时值写不进配置。必须在其余 setup 逻辑之前调用，后续逻辑按标签取窗口。
-pub(crate) fn create_deferred_windows<R: Runtime, M: Manager<R>>(
-    manager: &M,
-) -> tauri::Result<()> {
+pub(crate) fn create_deferred_windows<R: Runtime, M: Manager<R>>(manager: &M) -> tauri::Result<()> {
     let config = manager.config();
     let store = crate::profile::isolated_webview_data_store(&config.identifier);
     let deferred: Vec<tauri::utils::config::WindowConfig> = config
@@ -1034,8 +1032,9 @@ pub(crate) fn create_deferred_windows<R: Runtime, M: Manager<R>>(
         .collect();
     for window in &deferred {
         let builder = match store {
-            Some(store) => WebviewWindowBuilder::from_config(manager, window)?
-                .data_store_identifier(store),
+            Some(store) => {
+                WebviewWindowBuilder::from_config(manager, window)?.data_store_identifier(store)
+            }
             None => WebviewWindowBuilder::from_config(manager, window)?,
         };
         builder.build()?;

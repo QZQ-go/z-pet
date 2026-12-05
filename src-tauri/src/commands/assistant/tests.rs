@@ -33,13 +33,146 @@ fn live_package_sources_allow_the_bound_workspace_under_app_support() {
     let support = fixture.0.join("app");
     let state = suite(&support.join("profile"), "nested-profile").unwrap();
     let mut suite = state.lock().unwrap();
-    suite.protect_private_root(support.clone());
+    suite.protect_application_support(support.clone());
     let exports = suite.workspace.join("projects/pet/exports");
     assert!(permitted_package_source(&suite, &exports.join("pet.zpet")).is_ok());
     assert!(permitted_package_source(&suite, &support.join("internal.zip")).is_err());
     suite.protect_private_root(exports.join("private.zpet"));
     assert!(permitted_package_source(&suite, &exports.join("private.zpet")).is_err());
     assert!(permitted_package_source(&suite, &exports).is_err());
+}
+
+#[tokio::test]
+async fn nested_profile_workspace_is_accessible_under_private_application_support() {
+    let fixture = Fixture::new();
+    let support = fixture.0.join("app");
+    let profile = support.join("profile");
+    let mut task = begin_task_at(
+        &profile,
+        "nested-profile",
+        "nested-profile-access",
+        "pet-chat",
+        "整理工作区",
+    )
+    .unwrap();
+    let workspace = task.workspace_path().to_owned();
+    let nested = workspace.join("projects/example");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(nested.join("notes.md"), "workspace content").unwrap();
+
+    let diagnostic = support.join("diagnostics/chat/private.json");
+    fs::create_dir_all(diagnostic.parent().unwrap()).unwrap();
+    fs::write(&diagnostic, "private diagnostic").unwrap();
+    let profile_settings = profile.join("data/settings/ai-settings.json");
+    fs::create_dir_all(profile_settings.parent().unwrap()).unwrap();
+    fs::write(&profile_settings, "private settings").unwrap();
+    let explicit_private = workspace.join("private/credentials.json");
+    fs::create_dir_all(explicit_private.parent().unwrap()).unwrap();
+    fs::write(&explicit_private, "private workspace data").unwrap();
+    fs::write(
+        explicit_private.parent().unwrap().join("secret.md"),
+        "workspace secret",
+    )
+    .unwrap();
+
+    {
+        let mut state = task.state.lock().unwrap();
+        state.permission = "full".into();
+        state.protect_application_support(support.clone());
+        state.protect_private_root(explicit_private.parent().unwrap().to_owned());
+        state.persist().unwrap();
+    }
+
+    let read = execute(
+        &mut task,
+        "read_text_file",
+        json!({"path":"projects/example/notes.md"}),
+    )
+    .await;
+    assert_eq!(read["ok"], true, "{read}");
+    assert_eq!(read["content"], "workspace content");
+
+    let listed = execute(&mut task, "ls", json!({"path":"."})).await;
+    assert_eq!(listed["ok"], true, "{listed}");
+    assert!(listed.to_string().contains("projects"), "{listed}");
+    assert!(
+        !listed["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["name"] == "private"),
+        "{listed}"
+    );
+
+    let recursive = execute(&mut task, "find", json!({"path":".","pattern":"*.md"})).await;
+    assert_eq!(recursive["ok"], true, "{recursive}");
+    assert!(recursive.to_string().contains("notes.md"), "{recursive}");
+    assert!(
+        !recursive.to_string().contains("credentials.json"),
+        "{recursive}"
+    );
+    assert!(!recursive.to_string().contains("secret.md"), "{recursive}");
+
+    let assistant_state = task.state.lock().unwrap().directory.join("state.json");
+    for (label, path) in [
+        ("application diagnostics", diagnostic),
+        ("profile settings", profile_settings),
+        (
+            "explicit private workspace directory",
+            explicit_private.parent().unwrap().to_owned(),
+        ),
+        ("assistant state", assistant_state),
+    ] {
+        let denied = execute(&mut task, "read", json!({"path":path})).await;
+        assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
+        let denied = execute(&mut task, "list_directory", json!({"path":path})).await;
+        assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let result = bash(
+            &mut task,
+            json!({"command":"cat projects/example/notes.md"}),
+        )
+        .await;
+        assert_eq!(result["ok"], true, "{result}");
+        assert!(result["content"]
+            .as_str()
+            .unwrap()
+            .contains("workspace content"));
+
+        for (label, path) in [
+            (
+                "application diagnostics",
+                support.join("diagnostics/chat/private.json"),
+            ),
+            (
+                "profile settings",
+                profile.join("data/settings/ai-settings.json"),
+            ),
+            ("explicit private workspace directory", explicit_private),
+        ] {
+            let result = bash(
+                &mut task,
+                json!({"command":format!("cat '{}'", path.display())}),
+            )
+            .await;
+            assert_eq!(result["ok"], false, "{label}: {result}");
+            assert!(
+                !result.to_string().contains("private diagnostic"),
+                "{label}: {result}"
+            );
+            assert!(
+                !result.to_string().contains("private settings"),
+                "{label}: {result}"
+            );
+            assert!(
+                !result.to_string().contains("private workspace data"),
+                "{label}: {result}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -385,12 +518,19 @@ fn suite_handoff_blocks_new_tasks_until_the_owner_releases_its_token() {
         stop_request_for_suite_handoff(&first.state, "active-before-handoff", "handoff-1").unwrap(),
         "pet-chat"
     );
-    assert!(!first.state.lock().unwrap().active.contains_key("active-before-handoff"));
-    drop(first);
-    assert!(begin_suite_handoff(&root, "pet-1", "pet-2", "new-webview-token")
+    assert!(!first
+        .state
+        .lock()
         .unwrap()
-        .request_ids
-        .is_empty());
+        .active
+        .contains_key("active-before-handoff"));
+    drop(first);
+    assert!(
+        begin_suite_handoff(&root, "pet-1", "pet-2", "new-webview-token")
+            .unwrap()
+            .request_ids
+            .is_empty()
+    );
     end_suite_handoff(&root, "pet-1", "handoff-1").unwrap();
     let allowed = begin_task_at_with_chat_origin(
         &root,
@@ -413,8 +553,8 @@ fn suite_handoff_recovery_adopts_canonical_token_and_releases_only_committed_tar
     let initial = begin_suite_handoff(&root, "pet-old", "pet-new", "webview-token").unwrap();
     assert_eq!(initial.token, "webview-token");
 
-    let resumed = begin_suite_handoff(&root, "pet-old", "pet-new", "replacement-webview-token")
-        .unwrap();
+    let resumed =
+        begin_suite_handoff(&root, "pet-old", "pet-new", "replacement-webview-token").unwrap();
     assert_eq!(resumed.token, "webview-token");
     assert!(matches!(
         begin_suite_handoff(&root, "pet-old", "pet-other", "other-token"),
@@ -501,7 +641,10 @@ async fn task_cannot_use_old_suite_tools_after_canonical_suite_activation() {
         },
         next_preferences: &next,
     });
-    assert!(matches!(outcome, crate::commands::preferences::CommitOutcome::Committed { .. }));
+    assert!(matches!(
+        outcome,
+        crate::commands::preferences::CommitOutcome::Committed { .. }
+    ));
 
     let (_sender, mut cancel) = watch::channel(false);
     let error = match task
@@ -512,7 +655,12 @@ async fn task_cannot_use_old_suite_tools_after_canonical_suite_activation() {
         Ok(_) => panic!("old suite must reject further tools after activation"),
     };
     assert_eq!(error["code"], "suite-inactive");
-    assert!(!task.state.lock().unwrap().active.contains_key("suite-activation-turn"));
+    assert!(!task
+        .state
+        .lock()
+        .unwrap()
+        .active
+        .contains_key("suite-activation-turn"));
 }
 
 #[test]
@@ -541,10 +689,30 @@ fn suite_handoff_stop_uses_the_active_tasks_window_owner() {
     .unwrap();
     begin_suite_handoff(&root, "pet-1", "pet-2", "handoff-quick").unwrap();
 
-    let owner = stop_request_for_suite_handoff(&quick_input_task.state, "quick-input-task", "handoff-quick").unwrap();
+    let owner = stop_request_for_suite_handoff(
+        &quick_input_task.state,
+        "quick-input-task",
+        "handoff-quick",
+    )
+    .unwrap();
     assert_eq!(owner, "pet-quick-input");
-    assert!(!quick_input_task.state.lock().unwrap().active.contains_key("quick-input-task"));
-    assert_eq!(quick_input_task.state.lock().unwrap().tasks.last().unwrap().status, "interrupted");
+    assert!(!quick_input_task
+        .state
+        .lock()
+        .unwrap()
+        .active
+        .contains_key("quick-input-task"));
+    assert_eq!(
+        quick_input_task
+            .state
+            .lock()
+            .unwrap()
+            .tasks
+            .last()
+            .unwrap()
+            .status,
+        "interrupted"
+    );
 }
 
 #[test]
@@ -552,20 +720,17 @@ fn suite_handoff_admits_and_cancels_plain_chat_streams() {
     let f = Fixture::new();
     let root = f.0.join("app");
     let mut suite_key = String::new();
-    let stream = crate::commands::assistant::with_suite_stream_admission_at(
-        &root,
-        "pet-1",
-        |key| {
+    let stream =
+        crate::commands::assistant::with_suite_stream_admission_at(&root, "pet-1", |key| {
             suite_key = key.to_owned();
             crate::commands::ai::register_test_stream_for_suite(
                 "pet-chat",
                 "plain-chat-request",
                 key,
             )
-        },
-    )
-    .unwrap()
-    .unwrap();
+        })
+        .unwrap()
+        .unwrap();
 
     assert_eq!(
         begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff")
@@ -573,17 +738,14 @@ fn suite_handoff_admits_and_cancels_plain_chat_streams() {
             .request_ids,
         vec!["plain-chat-request"]
     );
-    let rejected = crate::commands::assistant::with_suite_stream_admission_at(
-        &root,
-        "pet-1",
-        |key| {
+    let rejected =
+        crate::commands::assistant::with_suite_stream_admission_at(&root, "pet-1", |key| {
             crate::commands::ai::register_test_stream_for_suite(
                 "pet-chat",
                 "late-plain-request",
                 key,
             )
-        },
-    );
+        });
     assert!(matches!(rejected, Err(error) if error == "suite-handoff-in-progress"));
 
     let state = suite(&root, "pet-1").unwrap();
@@ -597,10 +759,12 @@ fn suite_handoff_admits_and_cancels_plain_chat_streams() {
         Some("suite-switch")
     );
     drop(stream);
-    assert!(begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff")
-        .unwrap()
-        .request_ids
-        .is_empty());
+    assert!(
+        begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff")
+            .unwrap()
+            .request_ids
+            .is_empty()
+    );
     end_suite_handoff(&root, "pet-1", "plain-handoff").unwrap();
 }
 
@@ -835,7 +999,13 @@ async fn set_workspace_binding_rejects_removed_suites_and_invalid_bindings() {
     task.finish("completed");
     let data_root = crate::profile::data_directory(&home);
     // canonical 尚未建立：无法确认移除，不阻断。
-    assert!(set_workspace_binding(&state, &data_root, "pet-1", layout::WorkspaceBinding::Shared).is_ok());
+    assert!(set_workspace_binding(
+        &state,
+        &data_root,
+        "pet-1",
+        layout::WorkspaceBinding::Shared
+    )
+    .is_ok());
     let store = crate::commands::preferences::PreferencesStore::new(&data_root);
     let initial = serde_json::json!({"suiteLibrary": {"activeSuiteId": "", "suites": []}});
     assert!(matches!(
@@ -845,9 +1015,14 @@ async fn set_workspace_binding_rejects_removed_suites_and_invalid_bindings() {
         crate::commands::preferences::InitializeDefaultOutcome::Ready { .. }
     ));
     assert_eq!(
-        set_workspace_binding(&state, &data_root, "pet-1", layout::WorkspaceBinding::Dedicated)
-            .err()
-            .as_deref(),
+        set_workspace_binding(
+            &state,
+            &data_root,
+            "pet-1",
+            layout::WorkspaceBinding::Dedicated
+        )
+        .err()
+        .as_deref(),
         Some("suite-removed")
     );
 }
@@ -1295,7 +1470,10 @@ async fn stopping_and_exiting_clear_pending_approval_and_preserve_completed_oper
         });
         let approval = pending(&state).await;
 
-        state.lock().unwrap().finish("finishing", "cancelled", shutting_down);
+        state
+            .lock()
+            .unwrap()
+            .finish("finishing", "cancelled", shutting_down);
         assert!(resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").is_err());
         assert!(waiting.await.unwrap().is_err());
         registry().lock().unwrap().remove(&directory);
@@ -1567,7 +1745,11 @@ async fn shell_environment_is_curated_and_the_workspace_parent_is_only_statable(
     assert!(names.contains(&"HOME"));
 
     // 工作区父目录：`ls -la .` 会 stat `..`，现在可以；列出或读取其中内容仍然拒绝。
-    let listed = bash(&mut task, json!({"command":"ls -la . > /dev/null; printf '%s' \"$?\""})).await;
+    let listed = bash(
+        &mut task,
+        json!({"command":"ls -la . > /dev/null; printf '%s' \"$?\""}),
+    )
+    .await;
     assert_eq!(listed["content"], "0", "{listed}");
     for denied in ["ls ..", "cat ../credentials.json", "ls ../data"] {
         let result = bash(
@@ -1579,7 +1761,11 @@ async fn shell_environment_is_curated_and_the_workspace_parent_is_only_statable(
     }
 
     // 退出码可区分：未找到 127，被信号终止 128 + 信号。
-    let missing = bash(&mut task, json!({"command":"definitely-not-a-command-0181"})).await;
+    let missing = bash(
+        &mut task,
+        json!({"command":"definitely-not-a-command-0181"}),
+    )
+    .await;
     assert_eq!(missing["code"], "command-failed");
     assert_eq!(missing["exitCode"], 127);
     let signaled = bash(&mut task, json!({"command":"kill -TERM $$"})).await;
@@ -1596,27 +1782,29 @@ async fn external_paths_resolve_symlinked_ancestors_before_use() {
     let task = f.task("external-alias");
     let real = f.notes();
     fs::write(real.join("资料.md"), "别名下面的内容").unwrap();
-    let alias = f.0.parent().unwrap().join(format!(
-        "zpet-alias-{}-{}",
-        std::process::id(),
-        now()
-    ));
+    let alias =
+        f.0.parent()
+            .unwrap()
+            .join(format!("zpet-alias-{}-{}", std::process::id(), now()));
     std::os::unix::fs::symlink(&real, &alias).unwrap();
     let aliased = alias.join("资料.md");
-    let parsed = super::Parsed::new("read", &json!({"path": aliased}), task.workspace_path())
-        .unwrap();
+    let parsed =
+        super::Parsed::new("read", &json!({"path": aliased}), task.workspace_path()).unwrap();
     assert_eq!(parsed.path, real.join("资料.md"));
     let inside = task.workspace_path().join("链接.md");
     std::os::unix::fs::symlink(real.join("资料.md"), &inside).unwrap();
-    let parsed = super::Parsed::new("read", &json!({"path": "链接.md"}), task.workspace_path())
-        .unwrap();
+    let parsed =
+        super::Parsed::new("read", &json!({"path": "链接.md"}), task.workspace_path()).unwrap();
     assert_eq!(parsed.path, inside);
 
     let state = task.state.clone();
     let (_send, mut cancel) = watch::channel(false);
     let pending_task = tokio::spawn(async move {
         let mut task = task;
-        let operation = task.authorize("read", &json!({"path": aliased}), &mut cancel).await.unwrap();
+        let operation = task
+            .authorize("read", &json!({"path": aliased}), &mut cancel)
+            .await
+            .unwrap();
         let result = operation.execute_async(&mut cancel).await;
         (task, result)
     });
@@ -2220,15 +2408,18 @@ async fn shared_workspace_is_common_while_private_data_and_other_pets_workspaces
     let shared = task.workspace_path().to_owned();
     fs::write(shared.join("shared.md"), "shared").unwrap();
     let private = task.state.lock().unwrap().directory.clone();
-    assert!(private.starts_with(
-        crate::profile::assistant_private_directory(&crate::profile::data_directory(&home))
-    ));
+    assert!(
+        private.starts_with(crate::profile::assistant_private_directory(
+            &crate::profile::data_directory(&home)
+        ))
+    );
     assert!(!private.starts_with(&shared));
     fs::create_dir_all(private.join("context")).unwrap();
     fs::write(private.join("context/MEMORY.md"), "secret-memory").unwrap();
     fs::write(home.join("credentials.json"), "secret-token").unwrap();
-    let preferences = crate::profile::suite_library_directory(&crate::profile::data_directory(&home))
-        .join("preferences.json");
+    let preferences =
+        crate::profile::suite_library_directory(&crate::profile::data_directory(&home))
+            .join("preferences.json");
     fs::create_dir_all(preferences.parent().unwrap()).unwrap();
     fs::write(&preferences, "secret-preferences").unwrap();
     layout::write_binding(&home, "pet-2", layout::WorkspaceBinding::Dedicated).unwrap();
@@ -2241,7 +2432,12 @@ async fn shared_workspace_is_common_while_private_data_and_other_pets_workspaces
     assert_eq!(read["ok"], true, "{read}");
     assert_eq!(read["content"], "shared");
     assert_eq!(
-        execute(&mut task, "create_text_file", json!({"path":"result.md","content":"ok"})).await["ok"],
+        execute(
+            &mut task,
+            "create_text_file",
+            json!({"path":"result.md","content":"ok"})
+        )
+        .await["ok"],
         true
     );
 
@@ -2252,14 +2448,22 @@ async fn shared_workspace_is_common_while_private_data_and_other_pets_workspaces
         ("credentials", home.join("credentials.json")),
         ("data root", crate::profile::data_directory(&home)),
         ("profile root", home.clone()),
-        ("other pet's workspace file", other_workspace.join("pet2.md")),
+        (
+            "other pet's workspace file",
+            other_workspace.join("pet2.md"),
+        ),
         ("other pet's workspace", other_workspace.clone()),
     ] {
         let denied = execute(&mut task, "read", json!({"path":path})).await;
         assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
         let denied = execute(&mut task, "list_directory", json!({"path":path})).await;
         assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
-        let denied = execute(&mut task, "create_text_file", json!({"path":path.join("x.md"),"content":"x"})).await;
+        let denied = execute(
+            &mut task,
+            "create_text_file",
+            json!({"path":path.join("x.md"),"content":"x"}),
+        )
+        .await;
         assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
     }
 
@@ -2276,8 +2480,16 @@ async fn shared_workspace_is_common_while_private_data_and_other_pets_workspaces
     assert_eq!(listed["ok"], true, "{listed}");
     let serialized = listed.to_string();
     assert!(serialized.contains("shared.md"), "{serialized}");
-    for secret in ["pet2.md", "MEMORY.md", "credentials.json", "preferences.json"] {
-        assert!(!serialized.contains(secret), "{secret} leaked: {serialized}");
+    for secret in [
+        "pet2.md",
+        "MEMORY.md",
+        "credentials.json",
+        "preferences.json",
+    ] {
+        assert!(
+            !serialized.contains(secret),
+            "{secret} leaked: {serialized}"
+        );
     }
     let found = execute(&mut task, "find", json!({"path":".","pattern":"*.md"})).await;
     assert_eq!(found["ok"], true, "{found}");
@@ -2285,7 +2497,8 @@ async fn shared_workspace_is_common_while_private_data_and_other_pets_workspaces
 }
 
 #[tokio::test]
-async fn credentials_outside_the_profile_root_are_protected_exactly_without_hiding_their_directory() {
+async fn credentials_outside_the_profile_root_are_protected_exactly_without_hiding_their_directory()
+{
     let f = Fixture::new();
     let home = f.0.join("app");
     let mut task = f.task("external-credentials");
@@ -2311,13 +2524,23 @@ async fn credentials_outside_the_profile_root_are_protected_exactly_without_hidi
         user_dir.clone(),
     ] {
         let denied = execute(&mut task, "read", json!({"path":path})).await;
-        assert_eq!(denied["code"], "private-app-data", "{}: {denied}", path.display());
+        assert_eq!(
+            denied["code"],
+            "private-app-data",
+            "{}: {denied}",
+            path.display()
+        );
     }
     // 日常 profile 整体对该实例私有：它的共享工作区与数据都不可见。
     let daily_workspace = crate::profile::shared_workspace_directory(&user_dir);
     fs::create_dir_all(&daily_workspace).unwrap();
     fs::write(daily_workspace.join("daily.md"), "daily").unwrap();
-    let denied = execute(&mut task, "read", json!({"path":daily_workspace.join("daily.md")})).await;
+    let denied = execute(
+        &mut task,
+        "read",
+        json!({"path":daily_workspace.join("daily.md")}),
+    )
+    .await;
     assert_eq!(denied["code"], "private-app-data", "{denied}");
 }
 
@@ -2342,9 +2565,14 @@ fn inbox_payloads_are_verified_in_shared_and_dedicated_workspaces_only() {
     assert!(verify_inbox_package_path_in_root(&root, &own_payload).is_ok());
 
     // 同样的相对布局放到 data 下、或目录名不是宿主生成的专属形式，都不是收件箱。
-    let relative = payload.strip_prefix(&shared_workspace).unwrap().to_path_buf();
+    let relative = payload
+        .strip_prefix(&shared_workspace)
+        .unwrap()
+        .to_path_buf();
     for outside in [
-        crate::profile::data_directory(&root).join("workspace").join(&relative),
+        crate::profile::data_directory(&root)
+            .join("workspace")
+            .join(&relative),
         root.join("workspace-not-a-workspace").join(&relative),
         root.join("workspace-ABCDEF012345").join(&relative),
     ] {
@@ -2384,7 +2612,10 @@ async fn shell_cannot_reach_profile_data_or_another_pets_workspace_under_the_san
     // 工作区里的命令照常可用。
     let result = bash(&mut task, json!({"command":"cat note.md"})).await;
     assert_eq!(result["ok"], true, "{result}");
-    assert!(result["content"].as_str().unwrap().contains("workspace note"));
+    assert!(result["content"]
+        .as_str()
+        .unwrap()
+        .contains("workspace note"));
 
     for (label, path) in [
         ("memory", private.join("context/MEMORY.md")),
@@ -2453,7 +2684,12 @@ fn cancel_task_for_owner_cancels_owned_task_and_allows_retry_while_stream_is_act
         cancel_task_for_owner(&task.state, "stop-retry-req", "pet-chat").unwrap(),
         suite_key
     );
-    assert!(!task.state.lock().unwrap().active.contains_key("stop-retry-req"));
+    assert!(!task
+        .state
+        .lock()
+        .unwrap()
+        .active
+        .contains_key("stop-retry-req"));
 
     // While the stream registration is still draining, retrying stop succeeds so
     // callers can re-await drain confirmation after a timeout.

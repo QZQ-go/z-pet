@@ -327,7 +327,7 @@ function renderBody(state: AssistantSkillsPanelState): string {
 			<div class="pet-assistant-skills__setting-row${external ? ' is-enabled' : ''}">
 				<div class="pet-assistant-skills__setting-copy">
 					<div class="pet-assistant-skills__setting-title"><strong>启用外部 Skill</strong><span class="pet-assistant-skills__status">${external ? '已开启' : '已关闭'}</span></div>
-					<span>${external ? '扫描 <code>~/.agents</code>、<code>~/.codex</code> 等目录，并把发现的 Skill 描述提供给桌宠。需要时可在消息中使用 <code>$skill-name</code> 调用。' : '全局目录当前关闭，不会扫描全局 Skill 目录；已导入 Skill 仍按导入方式可用。'}</span>
+					<span>${external ? '扫描 <code>~/.agents</code>、<code>~/.codex</code> 等目录，让桌宠根据你的描述按需选择相关 Skill。' : '全局目录当前关闭，不会扫描全局 Skill 目录；已导入 Skill 仍按导入方式可用。'}</span>
 				</div>
 				<button class="${external ? ui.buttonPrimary : ui.buttonGhost}" type="button" data-skills-toggle-external ${state.busy ? 'disabled' : ''}>${external ? '关闭外部 Skill' : '开启外部 Skill'}</button>
 			</div>
@@ -425,7 +425,7 @@ function renderSkillRow(
 		<article class="pet-assistant-skills__skill-row${isReady ? ' is-ready' : ''}">
 			<div class="pet-assistant-skills__skill-mark" aria-hidden="true"></div>
 			<div class="pet-assistant-skills__skill-copy">
-				<div class="pet-assistant-skills__skill-title"><h3>${escapeHtml(display.name)}</h3><code class="pet-assistant-skills__skill-token">$${escapeHtml(descriptor.name)}</code><span class="pet-assistant-skills__skill-source">${SOURCE_LABELS[descriptor.sourceKind] ?? descriptor.sourceKind}</span></div>
+				<div class="pet-assistant-skills__skill-title"><h3>${escapeHtml(display.name)}</h3><span class="pet-assistant-skills__skill-source">${SOURCE_LABELS[descriptor.sourceKind] ?? descriptor.sourceKind}</span></div>
 				<p title="${escapeHtml(descriptor.description)}">${escapeHtml(display.description)}</p>
 				${metadata.length ? `<div class="pet-assistant-skills__skill-meta">${metadata.map((text) => `<span>${escapeHtml(text)}</span>`).join('')}</div>` : ''}
 			</div>

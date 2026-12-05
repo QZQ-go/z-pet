@@ -9,9 +9,9 @@ mod messages;
 mod pi_runtime;
 mod pi_transport;
 #[cfg(test)]
-pub(super) use pi_transport::WORKER_PROTOCOL_VERSION;
-#[cfg(test)]
 pub(crate) use pi_transport::tests::responses_stream;
+#[cfg(test)]
+pub(super) use pi_transport::WORKER_PROTOCOL_VERSION;
 mod response_budget;
 mod routing;
 mod streaming;
@@ -26,10 +26,12 @@ pub(crate) use streaming::{
     is_suite_stream_request_active, shutdown_streams, wait_for_stream_shutdown,
     wait_for_suite_stream_request_drain,
 };
-pub(crate) use streaming::{run_hosted_pi, HostedActivity, HostedPiRoute, HostedPiTurnContext, HostedSession};
-pub(crate) use types::OpenAiPetActionSuggestion;
 #[cfg(test)]
 pub(crate) use streaming::{cancellation_reason, register_test_stream_for_suite};
+pub(crate) use streaming::{
+    run_hosted_pi, HostedActivity, HostedPiRoute, HostedPiTurnContext, HostedSession,
+};
+pub(crate) use types::OpenAiPetActionSuggestion;
 
 /// ZP-2026-0159 C：assistant broker 内的委托分析子请求入口。父任务的取消
 /// 信号贯穿子 worker。模型配置与凭据由原生受理时固定，工具结果仅返回分析与图像元数据。

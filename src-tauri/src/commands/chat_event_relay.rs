@@ -588,7 +588,8 @@ mod tests {
         let mut relay = RelayState::default();
         let settled = "z-pet://chat/turn-settled";
         let quick = "z-pet://chat/quick-turn-settled";
-        let request = json!({"transportId":"turn-1", "targetWindow":"main", "payload":{"sessionId":"s"}});
+        let request =
+            json!({"transportId":"turn-1", "targetWindow":"main", "payload":{"sessionId":"s"}});
         // Neither sender may borrow the other direction, and main never emits it.
         assert!(prepare_event("pet-quick-input", settled, request.clone(), &mut relay).is_err());
         assert!(prepare_event("main", settled, request.clone(), &mut relay).is_err());
@@ -607,7 +608,8 @@ mod tests {
         assert!(verify_event_once(settled, "main", &event, &mut relay));
 
         let ack = "z-pet://chat/turn-settled-ack";
-        let reply = json!({"transportId":"turn-1", "sourceWindow":"main", "targetWindow":"pet-chat"});
+        let reply =
+            json!({"transportId":"turn-1", "sourceWindow":"main", "targetWindow":"pet-chat"});
         let (target, receipt) = prepare_event("main", ack, reply, &mut relay).unwrap();
         assert_eq!(target, "pet-chat");
         assert!(verify_event_once(ack, "pet-chat", &receipt, &mut relay));

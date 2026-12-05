@@ -732,30 +732,6 @@ export async function mountQuickInputView(
 			else setStatus("");
 			return;
 		}
-		if (!checkReadiness()) {
-			return;
-		}
-
-		if (suiteIdOverride === undefined) {
-			const latestPreferences = preferencesService?.getSnapshot();
-			if (latestPreferences) {
-				applyPreferencesSnapshot(latestPreferences);
-			}
-		}
-
-		// ZP-2026-0151 A2：提交边界绑定不可变回合上下文，随 turn 显式传递到
-		// responder 工厂；持久化 / 动态 import 等待期间的套组切换不会改写它。
-		const memory = options.createResponder ? Promise.resolve(undefined)
-			: readCompanionMemoryForTurn(currentIdentity.suiteId ?? DEFAULT_PET_SUITE_ID);
-		void memory.catch(() => {});
-		const responderTurnContext: QuickInputResponderTurnContext = {
-			suiteId: currentIdentity.suiteId,
-			identity: currentIdentity,
-			installedAssetRegistry: cloneInstalledAssetRegistry(installedAssetRegistry),
-			imageAnalysisRoute: resolveImageUnderstandingRoute(aiSettingsStore) ?? null,
-			memory,
-		};
-
 		submitting = true;
 		submitButton.disabled = true;
 		newChatButton.disabled = true;
@@ -763,6 +739,38 @@ export async function mountQuickInputView(
 		let submission: CompanionTurnSubmission | undefined;
 		let turnLock: QuickInputBackgroundLock | undefined;
 		try {
+			if (suiteIdOverride === undefined) {
+				const latestPreferences = preferencesService?.getSnapshot();
+				if (latestPreferences) {
+					applyPreferencesSnapshot(latestPreferences);
+				}
+			}
+			const identity = currentIdentity;
+
+			// The settings window can save a model after this WebView has already loaded.
+			if (aiSettingsStore?.refresh) {
+				try {
+					await aiSettingsStore.refresh();
+				} catch {
+					if (!disposed) setStatus("暂时无法读取 AI 配置，请重试。", undefined, "blocked");
+					return;
+				}
+			}
+			if (disposed || identity.suiteId !== currentIdentity.suiteId || !checkReadiness()) return;
+
+			// ZP-2026-0151 A2：提交边界绑定不可变回合上下文，随 turn 显式传递到
+			// responder 工厂；持久化 / 动态 import 等待期间的套组切换不会改写它。
+			const memory = options.createResponder ? Promise.resolve(undefined)
+				: readCompanionMemoryForTurn(identity.suiteId ?? DEFAULT_PET_SUITE_ID);
+			void memory.catch(() => {});
+			const responderTurnContext: QuickInputResponderTurnContext = {
+				suiteId: identity.suiteId,
+				identity,
+				installedAssetRegistry: cloneInstalledAssetRegistry(installedAssetRegistry),
+				imageAnalysisRoute: resolveImageUnderstandingRoute(aiSettingsStore) ?? null,
+				memory,
+			};
+
 			if (hostedChat) {
 				submission = await submitHostedDraft(hostedChat, text.trim(), newSession, responderTurnContext);
 			} else {

@@ -376,7 +376,6 @@ pub(crate) fn skills_set_external_discovery(
 pub(crate) async fn skills_chat_snapshot(
     window: WebviewWindow,
     suite_id: Option<String>,
-    query: Option<String>,
 ) -> Result<Value, String> {
     policy::require_window_label(
         &window,
@@ -386,11 +385,9 @@ pub(crate) async fn skills_chat_snapshot(
     let env = SkillsEnv::from_app(window.app_handle())?;
     let suite_id = suite_id.filter(|id| valid_suite_id(id));
     let label = window.label().to_owned();
-    tauri::async_runtime::spawn_blocking(move || {
-        chat::capture_chat_snapshot(&env, label, suite_id, query.as_deref())
-    })
-    .await
-    .map_err(|_| "skills-unavailable".to_string())?
+    tauri::async_runtime::spawn_blocking(move || chat::capture_chat_snapshot(&env, label, suite_id))
+        .await
+        .map_err(|_| "skills-unavailable".to_string())?
 }
 
 #[tauri::command]

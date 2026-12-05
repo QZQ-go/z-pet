@@ -170,6 +170,20 @@ function pressKey(target: HTMLElement, key: string, init: KeyboardEventInit = {}
 	}));
 }
 
+function createAcceptingHostedChat() {
+	const submit = vi.fn<HostedChatClient["submit"]>(async (input) => ({
+		status: "accepted",
+		turn: {
+			target: { suiteId: input.suiteId, conversationId: input.conversationId, attemptId: "attempt-a" },
+			submissionId: input.submissionId, messageId: "message-a", message: input.message!,
+			createdAt: new Date().toISOString(), projectionPending: false, state: "accepted",
+		},
+	}));
+	const list = vi.fn<HostedChatClient["list"]>(async (suiteId) => ({ suiteId, revision: 1, turns: [] }));
+	const client = { submit, list, subscribe: () => () => {} } as unknown as HostedChatClient;
+	return { client, list, submit };
+}
+
 describe("hosted quick input", () => {
 	it("routes approval details and stops an attempt from another window without clearing the draft", async () => {
 		const turn: HostedTurn = {
@@ -207,21 +221,61 @@ describe("hosted quick input", () => {
 		h.root.remove();
 	});
 
+	it("sends from an already open quick window after a model is added in settings", async () => {
+		const settings = createMemoryAiSettingsStore();
+		const refresh = vi.fn(async () => {});
+		settings.refresh = refresh;
+		const { client, submit } = createAcceptingHostedChat();
+		const h = await mountView({ hostedChat: client, aiSettingsStore: settings });
+		try {
+			h.controller.getInput()!.value = "使用刚配置的模型";
+			await h.controller.submitCurrentDraft();
+			expect(h.controller.getStatusText()).toContain("还没有配置 AI");
+			expect(submit).not.toHaveBeenCalled();
+
+			refresh.mockImplementation(async () => {
+				settings.saveConfiguration(createTestAiSettingsStore().getConfigurations()[0]);
+			});
+			await h.controller.submitCurrentDraft();
+			expect(submit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+				message: "使用刚配置的模型",
+			}), expect.objectContaining({ route: expect.objectContaining({ modelId: "gpt-5.5" }) }));
+			expect(h.controller.getInput()!.value).toBe("");
+		} finally {
+			h.controller.dispose();
+			h.root.remove();
+		}
+	});
+
+	it("keeps the draft when refreshing settings fails and sends it on retry", async () => {
+		const settings = createTestAiSettingsStore();
+		settings.refresh = vi.fn(async () => {}).mockRejectedValueOnce(new Error("settings read failed"));
+		const { client, submit } = createAcceptingHostedChat();
+		const h = await mountView({ hostedChat: client, aiSettingsStore: settings });
+		try {
+			const input = h.controller.getInput()!;
+			input.value = "保留这条消息";
+			await h.controller.submitCurrentDraft();
+			expect(input.value).toBe("保留这条消息");
+			expect(h.controller.getStatusText()).toContain("AI 配置");
+			expect(submit).not.toHaveBeenCalled();
+			expect(await h.store.listSessions()).toEqual([]);
+
+			await h.controller.submitCurrentDraft();
+			expect(submit).toHaveBeenCalledOnce();
+			expect(input.value).toBe("");
+		} finally {
+			h.controller.dispose();
+			h.root.remove();
+		}
+	});
+
 	it("submits a native turn to a new conversation if the current one still has legacy history", async () => {
 		const store = createMemoryConversationStore();
 		const old = await store.createSession({ id: "legacy", suiteId: "suite-a" });
 		await store.setActiveSession({ sessionId: old.id });
 		await store.appendMessage({ sessionId: old.id, content: "旧消息", role: "user" });
-		const submit = vi.fn<HostedChatClient["submit"]>(async (input) => ({
-			status: "accepted",
-			turn: {
-				target: { suiteId: input.suiteId, conversationId: input.conversationId, attemptId: "attempt-a" },
-				submissionId: input.submissionId, messageId: "message-a", message: input.message!,
-				createdAt: new Date().toISOString(), projectionPending: false, state: "accepted",
-			},
-		}));
-		const list = vi.fn<HostedChatClient["list"]>(async (suiteId) => ({ suiteId, revision: 1, turns: [] }));
-		const client = { submit, list, subscribe: () => () => {} } as unknown as HostedChatClient;
+		const { client, list, submit } = createAcceptingHostedChat();
 		const h = await mountView({ hostedChat: client, conversationStore: store });
 		h.controller.getInput()!.value = " 发给当前桌宠 ";
 		await h.controller.submitCurrentDraft();

@@ -412,13 +412,15 @@ mod reference_staging {
         assert_eq!(request["pet"]["idleMotionStyle"], "vertical");
         assert!(super::reference::validate_persisted_idle_motion_style(&request).is_ok());
 
-        let default_snapshot = create_hatch_task_in_root(&root, &json!({"petName": "缺省"})).unwrap();
+        let default_snapshot =
+            create_hatch_task_in_root(&root, &json!({"petName": "缺省"})).unwrap();
         let default_run_dir = root
             .join(default_snapshot["taskId"].as_str().unwrap())
             .join("run")
             .canonicalize()
             .unwrap();
-        let default_request = read_required_run_json(&default_run_dir, "zpet_request.json").unwrap();
+        let default_request =
+            read_required_run_json(&default_run_dir, "zpet_request.json").unwrap();
         assert!(default_request["pet"].get("idleMotionStyle").is_none());
 
         let invalid = read_hatch_create_request(&json!({
@@ -435,7 +437,9 @@ mod reference_staging {
             let request = json!({"pet": {"idleMotionStyle": value}});
             assert!(super::reference::validate_persisted_idle_motion_style(&request).is_err());
         }
-        assert!(super::reference::validate_persisted_idle_motion_style(&json!({"pet": {}})).is_ok());
+        assert!(
+            super::reference::validate_persisted_idle_motion_style(&json!({"pet": {}})).is_ok()
+        );
     }
 
     #[test]

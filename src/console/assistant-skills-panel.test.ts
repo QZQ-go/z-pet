@@ -145,7 +145,9 @@ describe('assistant skills console panel', () => {
 		expect(root.querySelectorAll('[data-skill-invocation-menu]')).toHaveLength(0);
 		expect(root.textContent).toContain('制作桌宠');
 		expect(root.textContent).toContain('z-pet 使用指南');
-		expect(root.textContent).toContain('$zpet-character-production');
+		expect(root.textContent).not.toContain('$zpet-character-production');
+		expect(root.textContent).not.toContain('$skill-name');
+		expect(root.querySelector('.pet-assistant-skills__skill-token')).toBeNull();
 		expect(root.textContent).not.toContain('Design, make and maintain a desktop pet.');
 		expect(root.textContent).toContain('example-image-gen');
 		expect(root.textContent).toContain('复制快照');
@@ -200,9 +202,10 @@ describe('assistant skills console panel', () => {
 		const { root, cleanup } = await mountPanel(client);
 		try {
 			expect(root.textContent).toContain('已开启');
-			expect(root.textContent).toContain('$example-image-gen');
+			expect(root.textContent).toContain('根据你的描述按需选择相关 Skill');
+			expect(root.textContent).not.toContain('$example-image-gen');
 			expect(root.querySelector(`[data-skill-id="${skillId}"]`)).toBeNull();
-		expect(Array.from(root.querySelectorAll('.pet-assistant-skills__skill-row')).find((row) => row.textContent?.includes('$example-image-gen'))?.textContent).toContain('全局');
+			expect(Array.from(root.querySelectorAll('.pet-assistant-skills__skill-row')).find((row) => row.textContent?.includes('example-image-gen'))?.textContent).toContain('全局');
 		} finally {
 			cleanup();
 		}

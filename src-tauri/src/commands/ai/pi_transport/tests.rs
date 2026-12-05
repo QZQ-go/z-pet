@@ -63,7 +63,10 @@ pub(in crate::commands::ai) async fn app_tool_fixture(
         Path::new("node"),
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
         &serde_json::to_vec(&json!({"mode":format!("app-tool:{name}"),"args":arguments})).unwrap(),
-        TurnToolCapabilities { app_tools: enabled, ..Default::default() },
+        TurnToolCapabilities {
+            app_tools: enabled,
+            ..Default::default()
+        },
     )
     .await
     .unwrap()
@@ -78,7 +81,11 @@ pub(in crate::commands::ai) async fn mixed_tool_fixture() -> TextStream {
             "args":{"read":{"path":"config"}}
         }))
         .unwrap(),
-        TurnToolCapabilities { file_tools: true, app_tools: true, ..Default::default() },
+        TurnToolCapabilities {
+            file_tools: true,
+            app_tools: true,
+            ..Default::default()
+        },
     )
     .await
     .unwrap()
@@ -89,7 +96,10 @@ pub(in crate::commands::ai) async fn skill_guide_fixture(question: &str) -> Text
         Path::new("node"),
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
         &serde_json::to_vec(&json!({"mode":"skills-list-then-load","question":question})).unwrap(),
-        TurnToolCapabilities { app_tools: true, ..Default::default() },
+        TurnToolCapabilities {
+            app_tools: true,
+            ..Default::default()
+        },
     )
     .await
     .unwrap()
@@ -100,7 +110,10 @@ pub(in crate::commands::ai) async fn pet_action_fixture(arguments: Value) -> Tex
         Path::new("node"),
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
         &serde_json::to_vec(&json!({"mode":"pet-action","args":arguments})).unwrap(),
-        TurnToolCapabilities { pet_feedback: true, ..Default::default() },
+        TurnToolCapabilities {
+            pet_feedback: true,
+            ..Default::default()
+        },
     )
     .await
     .unwrap()
@@ -194,19 +207,38 @@ async fn turn_tool_capabilities_match_worker_declarations_and_reject_unlisted_ca
     assert_eq!(
         quick.names(),
         [
-            "read", "write", "edit", "bash", "grep", "find", "ls", "list_directory",
-            "search_text", "read_text_file", "create_text_file", "update_text_file",
-            "view_image", "analyze_image", "web_search", "suggest_pet_action",
+            "read",
+            "write",
+            "edit",
+            "bash",
+            "grep",
+            "find",
+            "ls",
+            "list_directory",
+            "search_text",
+            "read_text_file",
+            "create_text_file",
+            "update_text_file",
+            "view_image",
+            "analyze_image",
+            "web_search",
+            "suggest_pet_action",
         ],
     );
-    let full_only: Vec<_> = full.names().into_iter()
+    let full_only: Vec<_> = full
+        .names()
+        .into_iter()
         .filter(|name| !quick.allows_tool(name))
         .collect();
     assert_eq!(
         full_only,
-        PROCESS_TOOL_NAMES.iter().chain(IMAGE_MATERIAL_TOOL_NAMES)
-            .chain(&[WEB_FETCH_TOOL_NAME]).chain(APP_TOOL_NAMES)
-            .copied().collect::<Vec<_>>(),
+        PROCESS_TOOL_NAMES
+            .iter()
+            .chain(IMAGE_MATERIAL_TOOL_NAMES)
+            .chain(&[WEB_FETCH_TOOL_NAME])
+            .chain(APP_TOOL_NAMES)
+            .copied()
+            .collect::<Vec<_>>(),
     );
     assert!(other.names().is_empty());
     assert!(internal.names().is_empty());
@@ -218,13 +250,33 @@ async fn turn_tool_capabilities_match_worker_declarations_and_reject_unlisted_ca
     ] {
         let request: Value = serde_json::from_slice(
             &request_with_route(
-                "test-model", "test-key".into(), vec![message("synthetic sentinel")], false,
-                capabilities, Some("http://127.0.0.1:1234/v1"), "", None, None,
-                "openai-compatible", "openai-chat-completions", Default::default(),
-            ).unwrap(),
-        ).unwrap();
-        for (flag, expected) in ["fileTools", "webSearch", "petFeedback", "appTools",
-            "imageTools", "imageAnalysis", "dailyTools"].into_iter().zip(flags)
+                "test-model",
+                "test-key".into(),
+                vec![message("synthetic sentinel")],
+                false,
+                capabilities,
+                Some("http://127.0.0.1:1234/v1"),
+                "",
+                None,
+                None,
+                "openai-compatible",
+                "openai-chat-completions",
+                Default::default(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        for (flag, expected) in [
+            "fileTools",
+            "webSearch",
+            "petFeedback",
+            "appTools",
+            "imageTools",
+            "imageAnalysis",
+            "dailyTools",
+        ]
+        .into_iter()
+        .zip(flags)
         {
             assert_eq!(request[flag], expected, "{flag}");
         }
@@ -245,7 +297,9 @@ async fn turn_tool_capabilities_match_worker_declarations_and_reject_unlisted_ca
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
             &serde_json::to_vec(&json!({"mode":format!("app-tool:{name}"),"args":{}})).unwrap(),
             capabilities,
-        ).await.unwrap();
+        )
+        .await
+        .unwrap();
         let error = stream.next_item().await.err().expect(name);
         assert_eq!(error.kind, "unsupported-capability", "{name}");
         assert_eq!(error.failure_stage, "worker-protocol", "{name}");
@@ -629,7 +683,10 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
     )
     .unwrap();
     assert_eq!(reasoning_value["reasoning"], "low");
-    assert_eq!(reasoning_value["reasoningProfile"]["requestMapping"]["intensity"]["path"], "reasoning.custom");
+    assert_eq!(
+        reasoning_value["reasoningProfile"]["requestMapping"]["intensity"]["path"],
+        "reasoning.custom"
+    );
     assert!(request_with_route(
         "deepseek-flash",
         "test-key".into(),
@@ -1465,10 +1522,15 @@ async fn rejects_an_old_sdk_ready_handshake_before_sending_a_request() {
         ),
     )
     .unwrap();
-    let error = TextStream::spawn(Path::new("node"), &script, b"{}", TurnToolCapabilities::default())
-        .await
-        .err()
-        .expect("old SDK workers must fail before a request is sent");
+    let error = TextStream::spawn(
+        Path::new("node"),
+        &script,
+        b"{}",
+        TurnToolCapabilities::default(),
+    )
+    .await
+    .err()
+    .expect("old SDK workers must fail before a request is sent");
     assert_eq!(error.kind, "pi-ready-invalid");
     assert_eq!(error.failure_stage, "worker-start");
     remove_temp_dir_with_retry(&directory);
@@ -1741,15 +1803,25 @@ async fn hosted_stop_during_handshake_confirms_worker_exit() {
     let directory = tempfile::tempdir().unwrap();
     let script = directory.path().join("stall-ready.mjs");
     let pid_path = directory.path().join("worker.pid");
-    std::fs::write(&script, r#"
+    std::fs::write(
+        &script,
+        r#"
 import {writeFileSync} from 'node:fs';
 writeFileSync('worker.pid', String(process.pid));
 setInterval(() => {}, 1000);
-"#).unwrap();
+"#,
+    )
+    .unwrap();
     let (sender, mut cancel) = tokio::sync::watch::channel(false);
     let (result, pid) = tokio::time::timeout(Duration::from_secs(5), async {
         tokio::join!(
-            start_observed_stream(Path::new("node"), &script, b"{}", TurnToolCapabilities::default(), &mut cancel),
+            start_observed_stream(
+                Path::new("node"),
+                &script,
+                b"{}",
+                TurnToolCapabilities::default(),
+                &mut cancel
+            ),
             async {
                 let pid = loop {
                     if let Ok(contents) = std::fs::read_to_string(&pid_path) {
@@ -1763,10 +1835,15 @@ setInterval(() => {}, 1000);
                 pid
             },
         )
-    }).await.expect("stop should settle a stalled handshake");
+    })
+    .await
+    .expect("stop should settle a stalled handshake");
     assert_eq!(result.err().unwrap().kind, "cancelled");
     assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
-    assert_eq!(std::io::Error::last_os_error().raw_os_error(), Some(libc::ESRCH));
+    assert_eq!(
+        std::io::Error::last_os_error().raw_os_error(),
+        Some(libc::ESRCH)
+    );
 }
 
 async fn search_fixture(arguments: Value, enabled: bool) -> (TextStream, std::path::PathBuf) {
@@ -1801,7 +1878,10 @@ emit({type:'text-delta',delta:'done'});emit({type:'completed'});process.stdin.de
         Path::new("node"),
         &script,
         &serde_json::to_vec(&arguments).unwrap(),
-        TurnToolCapabilities { file_tools: enabled, ..Default::default() },
+        TurnToolCapabilities {
+            file_tools: enabled,
+            ..Default::default()
+        },
     )
     .await
     .unwrap();

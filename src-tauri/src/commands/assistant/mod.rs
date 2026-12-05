@@ -7,19 +7,19 @@ pub(crate) use files::PinnedTextResource;
 #[cfg(test)]
 mod attachment_tests;
 mod history;
-pub(crate) mod hosted;
 #[cfg(test)]
 mod history_integration_tests;
 #[cfg(test)]
 mod history_tests;
+pub(crate) mod hosted;
 pub(crate) mod image_material;
 mod images;
 pub(crate) use images::ImagePayload;
 pub(crate) mod inbox;
 pub(crate) mod layout;
-mod projects;
 pub(crate) mod memory;
 mod native;
+mod projects;
 pub(crate) mod shell;
 pub(crate) mod spaces;
 #[cfg(test)]
@@ -206,9 +206,13 @@ struct Scope {
 struct PrivateRoot {
     path: PathBuf,
     identity: Option<Identity>,
+    workspace_exception: bool,
 }
 impl PrivateRoot {
     fn paths(path: PathBuf) -> Vec<Self> {
+        Self::paths_with_workspace_exception(path, false)
+    }
+    fn paths_with_workspace_exception(path: PathBuf, workspace_exception: bool) -> Vec<Self> {
         let canonical = path.canonicalize().ok();
         let mut paths = vec![path];
         if let Some(canonical) = canonical {
@@ -232,6 +236,7 @@ impl PrivateRoot {
             .map(|path| Self {
                 identity: files::inspect(&path).ok(),
                 path,
+                workspace_exception,
             })
             .collect()
     }
@@ -259,6 +264,17 @@ impl PrivateRoot {
             }
         }
         false
+    }
+    pub(super) fn contains_outside_workspace(
+        &self,
+        path: &Path,
+        workspace: &Path,
+        workspace_identity: &Identity,
+    ) -> bool {
+        self.contains(path)
+            && !(self.workspace_exception
+                && self.contains(workspace)
+                && within(path, workspace, workspace_identity))
     }
 }
 struct Active {
@@ -349,6 +365,20 @@ impl Suite {
             }
         }
     }
+    /// Protect application support while allowing this suite's identity-pinned
+    /// workspace when an isolated profile is nested beneath that support root.
+    fn protect_application_support(&mut self, root: PathBuf) {
+        let roots = PrivateRoot::paths_with_workspace_exception(root, true);
+        for root in roots {
+            if !self
+                .private_roots
+                .iter()
+                .any(|existing| existing.path == root.path)
+            {
+                self.private_roots.push(root);
+            }
+        }
+    }
     /// 凭据文件与它的原子写临时文件精确到文件本身，不扩大到所在目录；profile 根不在
     /// 用户目录的 `.zpet` 下时（按 identifier 隔离的实例），整个日常 profile 另行设为私有。
     fn protect_credentials(&mut self, profile: &crate::profile::Profile) {
@@ -386,9 +416,10 @@ impl Suite {
             if bytes.len() <= 3 * 1024 * 1024 {
                 break bytes;
             }
-            let oldest_finished = stored.tasks.iter().position(|task| {
-                !task.is_pending() && retained_task != Some(task.id.as_str())
-            });
+            let oldest_finished = stored
+                .tasks
+                .iter()
+                .position(|task| !task.is_pending() && retained_task != Some(task.id.as_str()));
             let Some(oldest_finished) = oldest_finished.filter(|_| stored.tasks.len() > 1) else {
                 return Err("state-too-large".into());
             };
@@ -447,7 +478,9 @@ impl Suite {
         self.validate_workspace()?;
         // Native tools and shell share the same credential boundary. Do not inspect
         // credential values: only their separately owned root path and directory identity.
-        if self.private_roots.iter().any(|root| root.contains(path)) {
+        if self.private_roots.iter().any(|root| {
+            root.contains_outside_workspace(path, &self.workspace, &self.workspace_identity)
+        }) {
             return Err("private-app-data");
         }
         // Never expose another pet's materials, app credentials, task metadata or backups.
@@ -497,7 +530,9 @@ fn suite(profile_home: &Path, id: &str) -> Result<Shared, String> {
         return Err("invalid-suite-id".into());
     }
     fs::create_dir_all(profile_home).map_err(|_| "workspace-unavailable")?;
-    let home = profile_home.canonicalize().map_err(|_| "workspace-unavailable")?;
+    let home = profile_home
+        .canonicalize()
+        .map_err(|_| "workspace-unavailable")?;
     let directory = layout::suite_directory(&home, id)?;
     let cached = registry()
         .lock()
@@ -612,7 +647,7 @@ fn app_suite(app: &tauri::AppHandle, suite_id: &str) -> Result<Shared, String> {
         .into_iter()
         .flatten()
         {
-            locked.protect_private_root(root);
+            locked.protect_application_support(root);
         }
         locked.protect_credentials(&profile);
     }
@@ -734,11 +769,14 @@ fn release_committed_suite_handoffs_at(
     preferences_root: &Path,
     active_suite_id: &str,
 ) -> Result<usize, String> {
-    let profile_home = profile_home.canonicalize().map_err(|_| "workspace-unavailable")?;
-    let preferences = match crate::commands::preferences::PreferencesStore::new(preferences_root).load() {
-        crate::commands::preferences::LoadStatus::Ready { preferences, .. } => preferences,
-        _ => return Err("preferences-unavailable".into()),
-    };
+    let profile_home = profile_home
+        .canonicalize()
+        .map_err(|_| "workspace-unavailable")?;
+    let preferences =
+        match crate::commands::preferences::PreferencesStore::new(preferences_root).load() {
+            crate::commands::preferences::LoadStatus::Ready { preferences, .. } => preferences,
+            _ => return Err("preferences-unavailable".into()),
+        };
     if preferences["suiteLibrary"]["activeSuiteId"].as_str() != Some(active_suite_id) {
         return Err("active-suite-mismatch".into());
     }
@@ -751,9 +789,7 @@ fn release_committed_suite_handoffs_at(
     Ok(states
         .iter()
         .filter(|state| {
-            let belongs_to_profile = state
-                .lock()
-                .is_ok_and(|suite| suite.home == profile_home);
+            let belongs_to_profile = state.lock().is_ok_and(|suite| suite.home == profile_home);
             belongs_to_profile && release_committed_handoff_for_target(state, active_suite_id)
         })
         .count())
@@ -922,8 +958,8 @@ fn verify_inbox_package_path_in_root(home: &Path, path: &Path) -> Result<(), Str
         })
         .collect::<Result<_, _>>()
         .map_err(str::to_owned)?;
-    let is_workspace_dir = parts[0] == "workspace"
-        || profile::is_dedicated_workspace_name(parts[0]);
+    let is_workspace_dir =
+        parts[0] == "workspace" || profile::is_dedicated_workspace_name(parts[0]);
     if parts.len() != 4 || !is_workspace_dir || parts[1] != "inbox" {
         return Err("unsafe-path".to_owned());
     }
@@ -1092,10 +1128,8 @@ fn begin_task_with_scope(
                 task.skills_env = None;
             }
         } else if let Some(env) = &task.skills_env {
-            task.skills_snapshot = crate::commands::skills::create_chat_skill_snapshot(
-                env,
-                Some(suite_id),
-            );
+            task.skills_snapshot =
+                crate::commands::skills::create_chat_skill_snapshot(env, Some(suite_id));
             if task.skills_snapshot.is_none() {
                 task.skills_env = None;
             }
@@ -1111,7 +1145,7 @@ fn begin_task_with_scope(
         .into_iter()
         .flatten()
         {
-            state.protect_private_root(root);
+            state.protect_application_support(root);
         }
         state.protect_credentials(&profile);
     }
@@ -1190,7 +1224,10 @@ fn begin_task_at_with_scope(
     if hosted.is_none() && locked.suite_handoff_token.is_some() {
         return Err("suite-handoff-in-progress".into());
     }
-    if hosted.as_ref().is_some_and(|origin| *origin.cancel.borrow()) {
+    if hosted
+        .as_ref()
+        .is_some_and(|origin| *origin.cancel.borrow())
+    {
         return Err("cancelled".into());
     }
     let active_task_conflicts = locked.active.keys().any(|active_id| {
@@ -2816,11 +2853,7 @@ fn set_workspace_binding(
     }
     // 重新解析：空闲状态下按新绑定建立并切换工作区。锁守卫是语句级临时值，
     // 必须先取出 home 再调用 `suite()`，否则它内部的刷新会等在同一把非重入锁上。
-    let home = state
-        .lock()
-        .map_err(|_| "state-unavailable")?
-        .home
-        .clone();
+    let home = state.lock().map_err(|_| "state-unavailable")?.home.clone();
     let state = suite(&home, suite_id)?;
     let locked = state.lock().map_err(|_| "state-unavailable")?;
     locked.validate_workspace().map_err(str::to_owned)?;
@@ -2918,7 +2951,11 @@ fn cancel_task_for_owner(
         return Err("task-not-active".into());
     }
     if has_owned_task {
-        locked.finish(task_id, "cancelled", crate::commands::ai::is_shutting_down());
+        locked.finish(
+            task_id,
+            "cancelled",
+            crate::commands::ai::is_shutting_down(),
+        );
     }
     drop(locked);
     crate::commands::ai::cancel_stream_for_request(owner_label, task_id);
@@ -3108,11 +3145,13 @@ fn record_generation_approval(state: &mut Suite, task_id: &str, tool: &str, resu
                     }
                 }
             }
-            None => state.approved_generation_plans.push(app_tools::ApprovedGenerationPlan {
-                identity: Some(identity),
-                conversation_id,
-                task_ids: hatch_task_id.into_iter().collect(),
-            }),
+            None => state
+                .approved_generation_plans
+                .push(app_tools::ApprovedGenerationPlan {
+                    identity: Some(identity),
+                    conversation_id,
+                    task_ids: hatch_task_id.into_iter().collect(),
+                }),
         }
         return;
     }
@@ -3128,11 +3167,13 @@ fn record_generation_approval(state: &mut Suite, task_id: &str, tool: &str, resu
             return;
         }
         // 从续作学到的记录没有计划内容：只覆盖这一任务自身的续作。
-        state.approved_generation_plans.push(app_tools::ApprovedGenerationPlan {
-            identity: None,
-            conversation_id,
-            task_ids: vec![hatch_task_id],
-        });
+        state
+            .approved_generation_plans
+            .push(app_tools::ApprovedGenerationPlan {
+                identity: None,
+                conversation_id,
+                task_ids: vec![hatch_task_id],
+            });
     }
 }
 
@@ -3158,7 +3199,7 @@ fn resolve_app_tool(
         let active = state
             .active
             .get_mut(task_id)
-        .filter(|a| a.live() && a.owner == owner)
+            .filter(|a| a.live() && a.owner == owner)
             .ok_or("task-not-active".to_owned())?;
         if active
             .pending_host
@@ -3268,11 +3309,14 @@ pub(crate) async fn assistant_hatch_start_execute(
     let data_root = profile.data_root();
     let result = {
         let _lifecycle = crate::commands::suite_lifecycle::read_guard();
-        if let Some(error) = suite_execution_error_after_commit(&data_root, &suite_id, &state, &task_id) {
+        if let Some(error) =
+            suite_execution_error_after_commit(&data_root, &suite_id, &state, &task_id)
+        {
             return Err(error.to_owned());
         }
         let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
-        let prepared = claim_scoped_hatch_start(&mut locked, &task_id, &request_id, target.as_ref())?;
+        let prepared =
+            claim_scoped_hatch_start(&mut locked, &task_id, &request_id, target.as_ref())?;
         if let Some(target) = &target {
             crate::commands::chat_turns::note_hosted_app_tool_started(target);
         }
@@ -3299,7 +3343,15 @@ pub(crate) async fn assistant_hatch_start_execute(
             Err(code) => fail(&code),
         }
     };
-    resolve_app_tool(&state, &task_id, &request_id, result.clone(), "pet-chat", target.as_ref(), true)?;
+    resolve_app_tool(
+        &state,
+        &task_id,
+        &request_id,
+        result.clone(),
+        "pet-chat",
+        target.as_ref(),
+        true,
+    )?;
     Ok(result)
 }
 
@@ -3378,7 +3430,15 @@ pub(crate) async fn assistant_skill_run_execute(
     }
     let state = app_suite(&app, &suite_id)?;
     let env = crate::commands::skills::SkillsEnv::from_app(&app)?;
-    execute_pending_skill(&state, &env, &suite_id, &task_id, &request_id, target.as_ref()).await
+    execute_pending_skill(
+        &state,
+        &env,
+        &suite_id,
+        &task_id,
+        &request_id,
+        target.as_ref(),
+    )
+    .await
 }
 
 async fn execute_pending_skill(
@@ -3423,7 +3483,10 @@ async fn execute_pending_skill(
             .get_mut(task_id)
             .filter(|active| {
                 active.live()
-                    && active.pending_host.as_ref().is_some_and(|(id, _)| id == request_id)
+                    && active
+                        .pending_host
+                        .as_ref()
+                        .is_some_and(|(id, _)| id == request_id)
             })
             .and_then(|active| active.pending_host.take())
             .map(|(_, sender)| sender)
@@ -3447,7 +3510,15 @@ pub(crate) async fn test_execute_pending_skill(
     task_id: &str,
     request_id: &str,
 ) -> Result<Value, String> {
-    execute_pending_skill(&suite(root, suite_id)?, env, suite_id, task_id, request_id, None).await
+    execute_pending_skill(
+        &suite(root, suite_id)?,
+        env,
+        suite_id,
+        task_id,
+        request_id,
+        None,
+    )
+    .await
 }
 
 /// Deliver a package chosen in the native picker or supplied by its known path.
@@ -3468,7 +3539,12 @@ pub(crate) fn assistant_deliver_inbox_payload(
 }
 
 fn permitted_package_source(suite: &Suite, source: &Path) -> Result<(), &'static str> {
-    if suite.private_roots.iter().any(|root| root.path.starts_with(source)) || suite.home.starts_with(source) {
+    if suite
+        .private_roots
+        .iter()
+        .any(|root| root.path.starts_with(source))
+        || suite.home.starts_with(source)
+    {
         return Err("private-app-data");
     }
     if !within(source, &suite.workspace, &suite.workspace_identity) {
@@ -3477,9 +3553,11 @@ fn permitted_package_source(suite: &Suite, source: &Path) -> Result<(), &'static
     suite.validate_workspace()?;
     // An isolated profile may live *under* application support. Its bound workspace
     // is still a valid package source, apart from explicitly protected files in it.
-    if suite.private_roots.iter().any(|root| {
-        !suite.workspace.starts_with(&root.path) && root.contains(source)
-    }) {
+    if suite
+        .private_roots
+        .iter()
+        .any(|root| !suite.workspace.starts_with(&root.path) && root.contains(source))
+    {
         return Err("private-app-data");
     }
     Ok(())

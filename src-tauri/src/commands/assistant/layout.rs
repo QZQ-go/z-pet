@@ -34,11 +34,8 @@ const WORK_DIRECTORY: &str = "work";
 const DELIVERABLES_DIRECTORY: &str = "deliverables";
 /// 命令的 `TMPDIR`：隐藏的临时目录，里面的内容可以随时清空。
 pub(crate) const TEMP_DIRECTORY: &str = ".tmp";
-const WORKSPACE_DIRECTORIES: [&str; 3] = [
-    PROJECTS_DIRECTORY,
-    WORK_DIRECTORY,
-    DELIVERABLES_DIRECTORY,
-];
+const WORKSPACE_DIRECTORIES: [&str; 3] =
+    [PROJECTS_DIRECTORY, WORK_DIRECTORY, DELIVERABLES_DIRECTORY];
 const GUIDE_TEMPLATE: &str = include_str!("../../../resources/workspace/AGENTS.md");
 const PROJECTS_TEMPLATE: &str = include_str!("../../../resources/workspace/PROJECTS.md");
 const WORKSPACE_KIND_PLACEHOLDER: &str = "{{WORKSPACE_KIND}}";
@@ -73,7 +70,6 @@ pub(crate) fn private_root(profile_home: &Path) -> PathBuf {
     profile::assistant_private_directory(&profile::data_directory(profile_home))
 }
 
-
 /// 某只 suite 的私有目录；suite ID 只以哈希形式出现在磁盘上。
 pub(crate) fn suite_directory(profile_home: &Path, suite_id: &str) -> Result<PathBuf, String> {
     if !super::valid_id(suite_id) {
@@ -95,7 +91,10 @@ pub(crate) fn dedicated_workspace(profile_home: &Path, suite_id: &str) -> Result
     if !super::valid_id(suite_id) {
         return Err("invalid-suite-id".into());
     }
-    Ok(profile::dedicated_workspace_directory(profile_home, suite_id))
+    Ok(profile::dedicated_workspace_directory(
+        profile_home,
+        suite_id,
+    ))
 }
 
 pub(crate) fn workspace_for(
@@ -110,10 +109,7 @@ pub(crate) fn workspace_for(
 }
 
 /// 建立或确认工作区目录（私有权限）并补齐标准入口。
-pub(crate) fn prepare_workspace(
-    workspace: &Path,
-    binding: WorkspaceBinding,
-) -> Result<(), String> {
+pub(crate) fn prepare_workspace(workspace: &Path, binding: WorkspaceBinding) -> Result<(), String> {
     let created = match fs::symlink_metadata(workspace) {
         Err(error) if error.kind() == io::ErrorKind::NotFound => true,
         _ => false,
@@ -222,7 +218,10 @@ pub(crate) fn synchronize_environment(workspace: &Path) -> Result<(), String> {
 }
 
 /// 读取绑定。文件不存在即共享；损坏或不支持的版本按错误处理，不猜测落点。
-pub(crate) fn read_binding(profile_home: &Path, suite_id: &str) -> Result<WorkspaceBinding, String> {
+pub(crate) fn read_binding(
+    profile_home: &Path,
+    suite_id: &str,
+) -> Result<WorkspaceBinding, String> {
     let path = suite_directory(profile_home, suite_id)?.join(WORKSPACE_BINDING_FILE);
     match files::inspect(&path) {
         Ok(identity) if !identity.directory && identity.len <= 64 * 1024 => {}
@@ -296,7 +295,8 @@ pub(crate) fn workspace_of_space(profile_home: &Path, space_id: &str) -> Result<
         return Err("invalid-space-id".into());
     }
     Ok(profile::dedicated_workspace_directory_for_short_id(
-        profile_home, space_id,
+        profile_home,
+        space_id,
     ))
 }
 
@@ -339,7 +339,10 @@ mod tests {
             read_binding(home, "pet-1").unwrap(),
             WorkspaceBinding::Shared
         );
-        assert_eq!(workspace_for(home, "pet-1", WorkspaceBinding::Shared).unwrap(), shared_workspace(home));
+        assert_eq!(
+            workspace_for(home, "pet-1", WorkspaceBinding::Shared).unwrap(),
+            shared_workspace(home)
+        );
     }
 
     #[test]
@@ -349,9 +352,15 @@ mod tests {
         let home = temporary.path().canonicalize().unwrap();
         let home = home.as_path();
         write_binding(home, "pet-1", WorkspaceBinding::Dedicated).unwrap();
-        assert_eq!(read_binding(home, "pet-1").unwrap(), WorkspaceBinding::Dedicated);
+        assert_eq!(
+            read_binding(home, "pet-1").unwrap(),
+            WorkspaceBinding::Dedicated
+        );
         // 其他 suite 不受影响；未绑定者仍是共享。
-        assert_eq!(read_binding(home, "pet-2").unwrap(), WorkspaceBinding::Shared);
+        assert_eq!(
+            read_binding(home, "pet-2").unwrap(),
+            WorkspaceBinding::Shared
+        );
         let dedicated = workspace_for(home, "pet-1", WorkspaceBinding::Dedicated).unwrap();
         assert_eq!(
             dedicated,
@@ -359,13 +368,18 @@ mod tests {
         );
         assert_ne!(dedicated, shared_workspace(home));
         // 绑定文件位于 suite 私有目录，不在任何工作区内。
-        let binding_file = suite_directory(home, "pet-1").unwrap().join(WORKSPACE_BINDING_FILE);
+        let binding_file = suite_directory(home, "pet-1")
+            .unwrap()
+            .join(WORKSPACE_BINDING_FILE);
         assert!(binding_file.is_file());
         assert!(!binding_file.starts_with(&dedicated));
         assert!(!binding_file.starts_with(shared_workspace(home)));
         // 切回共享后不再留下专属绑定。
         write_binding(home, "pet-1", WorkspaceBinding::Shared).unwrap();
-        assert_eq!(read_binding(home, "pet-1").unwrap(), WorkspaceBinding::Shared);
+        assert_eq!(
+            read_binding(home, "pet-1").unwrap(),
+            WorkspaceBinding::Shared
+        );
     }
 
     #[test]
@@ -411,7 +425,13 @@ mod tests {
             workspace_of_space(home, "01c550b5d112").unwrap(),
             home.join("workspace-01c550b5d112")
         );
-        for rejected in ["", "workspace", "01c550b5d11", "../01c550b5d112", "01C550B5D112"] {
+        for rejected in [
+            "",
+            "workspace",
+            "01c550b5d11",
+            "../01c550b5d112",
+            "01C550B5D112",
+        ] {
             assert_eq!(
                 workspace_of_space(home, rejected),
                 Err("invalid-space-id".to_owned()),
@@ -429,9 +449,13 @@ mod tests {
         let short_id = profile::workspace_short_id("suite-550e8400-e29b-41d4-a716-446655440000");
         assert_eq!(short_id, "01c550b5d112");
         assert_eq!(private_directory_for_short_id(home, &short_id), None);
-        let directory = suite_directory(home, "suite-550e8400-e29b-41d4-a716-446655440000").unwrap();
+        let directory =
+            suite_directory(home, "suite-550e8400-e29b-41d4-a716-446655440000").unwrap();
         fs::create_dir_all(&directory).unwrap();
-        assert_eq!(private_directory_for_short_id(home, &short_id), Some(directory));
+        assert_eq!(
+            private_directory_for_short_id(home, &short_id),
+            Some(directory)
+        );
         // 共享标识与非专属标识不解析到任何私有目录。
         assert_eq!(private_directory_for_short_id(home, SHARED_SPACE_ID), None);
     }
@@ -482,7 +506,11 @@ mod tests {
             fs::read_to_string(workspace.join(super::super::environment::DOCUMENT_FILE)).unwrap(),
             super::super::environment::document()
         );
-        fs::write(workspace.join(super::super::environment::DOCUMENT_FILE), "旧内容").unwrap();
+        fs::write(
+            workspace.join(super::super::environment::DOCUMENT_FILE),
+            "旧内容",
+        )
+        .unwrap();
         synchronize_environment(&workspace).unwrap();
         assert_eq!(
             fs::read_to_string(workspace.join(super::super::environment::DOCUMENT_FILE)).unwrap(),
@@ -495,7 +523,10 @@ mod tests {
             #[cfg(unix)]
             {
                 use std::os::unix::fs::PermissionsExt;
-                assert_eq!(fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o700);
+                assert_eq!(
+                    fs::metadata(&path).unwrap().permissions().mode() & 0o777,
+                    0o700
+                );
             }
         }
     }
@@ -505,7 +536,8 @@ mod tests {
         // macOS 的 temp_dir 位于 /var：固定描述符打开要求真实路径。
         let temporary = tempfile::tempdir().unwrap();
         let home = temporary.path().canonicalize().unwrap();
-        let workspace = workspace_for(home.as_path(), "pet-1", WorkspaceBinding::Dedicated).unwrap();
+        let workspace =
+            workspace_for(home.as_path(), "pet-1", WorkspaceBinding::Dedicated).unwrap();
         prepare_workspace(&workspace, WorkspaceBinding::Dedicated).unwrap();
         let guide = fs::read_to_string(workspace.join(WORKSPACE_GUIDE_FILE)).unwrap();
         assert!(guide.contains("这个工作区只供当前这一只桌宠使用。"));
@@ -549,7 +581,9 @@ mod tests {
         fs::remove_file(workspace.join(super::super::environment::DOCUMENT_FILE)).unwrap();
         prepare_workspace(&workspace, WorkspaceBinding::Shared).unwrap();
         assert!(workspace.join(TEMP_DIRECTORY).is_dir());
-        assert!(workspace.join(super::super::environment::DOCUMENT_FILE).is_file());
+        assert!(workspace
+            .join(super::super::environment::DOCUMENT_FILE)
+            .is_file());
     }
 
     #[test]
@@ -611,8 +645,16 @@ mod tests {
         for template in [GUIDE_TEMPLATE, PROJECTS_TEMPLATE] {
             assert!(template.ends_with('\n'));
         }
-        assert_eq!(GUIDE_TEMPLATE.matches(WORKSPACE_KIND_PLACEHOLDER).count(), 1);
-        for template in [PROJECTS_TEMPLATE, GUIDE_TEMPLATE.replace(WORKSPACE_KIND_PLACEHOLDER, "").as_str()] {
+        assert_eq!(
+            GUIDE_TEMPLATE.matches(WORKSPACE_KIND_PLACEHOLDER).count(),
+            1
+        );
+        for template in [
+            PROJECTS_TEMPLATE,
+            GUIDE_TEMPLATE
+                .replace(WORKSPACE_KIND_PLACEHOLDER, "")
+                .as_str(),
+        ] {
             assert!(!template.contains("{{"));
         }
         for required in [
@@ -632,7 +674,13 @@ mod tests {
         ] {
             assert!(GUIDE_TEMPLATE.contains(required), "{required}");
         }
-        for required in ["| 工程 | 状态 | 当前版本 | 最近完成的阶段 | 入口 |", "在制", "现役", "退役", "搁置"] {
+        for required in [
+            "| 工程 | 状态 | 当前版本 | 最近完成的阶段 | 入口 |",
+            "在制",
+            "现役",
+            "退役",
+            "搁置",
+        ] {
             assert!(PROJECTS_TEMPLATE.contains(required), "{required}");
         }
     }

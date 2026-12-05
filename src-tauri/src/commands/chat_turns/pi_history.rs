@@ -83,11 +83,13 @@ impl PiHistory {
                     }
                 };
                 let kind = match value["type"].as_str() {
-                    Some("custom") if value["customType"] == ATTEMPT_ENTRY => EntryKind::Marker(Marker {
-                        attempt_id: data["attemptId"].as_str().unwrap_or_default().into(),
-                        submission_id: data["submissionId"].as_str().unwrap_or_default().into(),
-                        message_id: data["messageId"].as_str().unwrap_or_default().into(),
-                    }),
+                    Some("custom") if value["customType"] == ATTEMPT_ENTRY => {
+                        EntryKind::Marker(Marker {
+                            attempt_id: data["attemptId"].as_str().unwrap_or_default().into(),
+                            submission_id: data["submissionId"].as_str().unwrap_or_default().into(),
+                            message_id: data["messageId"].as_str().unwrap_or_default().into(),
+                        })
+                    }
                     Some("message") => match message["role"].as_str() {
                         Some("user") => EntryKind::Message(Message {
                             role: Role::User,
@@ -132,7 +134,10 @@ impl PiHistory {
     }
 
     /// The bound file of a session, found by its stable suffix.
-    pub(super) fn discover(directory: &Path, pi_session_id: &str) -> Result<Option<String>, String> {
+    pub(super) fn discover(
+        directory: &Path,
+        pi_session_id: &str,
+    ) -> Result<Option<String>, String> {
         let suffix = format!("_{pi_session_id}.jsonl");
         let Ok(entries) = std::fs::read_dir(directory) else {
             return Ok(None);
@@ -153,7 +158,8 @@ impl PiHistory {
     }
 
     fn markers(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.entries.len()).filter(move |index| matches!(self.entries[*index].kind, EntryKind::Marker(_)))
+        (0..self.entries.len())
+            .filter(move |index| matches!(self.entries[*index].kind, EntryKind::Marker(_)))
     }
 
     /// Whether the file holds this entry, so an attempt can branch from it.
@@ -179,7 +185,10 @@ impl PiHistory {
                         && marker.message_id == message_id
             )
         })?;
-        let end = self.markers().find(|index| *index > start).unwrap_or(self.entries.len());
+        let end = self
+            .markers()
+            .find(|index| *index > start)
+            .unwrap_or(self.entries.len());
         Some(&self.entries[start..end])
     }
 
@@ -235,7 +244,12 @@ pub(super) fn classify_segment(segment: &[Entry]) -> SegmentOutcome {
         }
     }
     outcome.unresolved_tool_calls = open_calls.len();
-    if let Some(Entry { id, kind: EntryKind::Message(message), .. }) = segment.last() {
+    if let Some(Entry {
+        id,
+        kind: EntryKind::Message(message),
+        ..
+    }) = segment.last()
+    {
         if message.role == Role::Assistant
             && message.tool_call_ids.is_empty()
             && matches!(message.stop_reason.as_deref(), Some("stop" | "length"))

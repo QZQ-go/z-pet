@@ -24,8 +24,7 @@ fn asset_store_owner(window: &WebviewWindow, command: &str) -> Result<(), String
 pub(crate) fn read_app_data_asset_index(window: WebviewWindow) -> Result<Option<String>, String> {
     asset_store_owner(&window, "read_app_data_asset_index")?;
     let started_at = Instant::now();
-    let result: Result<Option<String>, String> =
-        (|| read_asset_index(&app_data_asset_root()?))();
+    let result: Result<Option<String>, String> = (|| read_asset_index(&app_data_asset_root()?))();
 
     if let Err(error) = &result {
         record_app_data_asset_command_diagnostic(

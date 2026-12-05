@@ -170,7 +170,9 @@ fn glob(pattern: &str) -> files::Result<Regex> {
     Regex::new(&regex).map_err(|_| "invalid-pattern")
 }
 fn allowed(path: &Path, context: &ExecutionContext) -> bool {
-    if context.private_roots.iter().any(|root| root.contains(path)) {
+    if context.private_roots.iter().any(|root| {
+        root.contains_outside_workspace(path, &context.workspace, &context.workspace_identity)
+    }) {
         return false;
     }
     (!within(path, &context.home, &context.home_identity)

@@ -804,7 +804,10 @@ impl TurnToolCapabilities {
             "analyze_image" => self.image_analysis,
             _ if PROCESS_TOOL_NAMES.contains(&name)
                 || IMAGE_MATERIAL_TOOL_NAMES.contains(&name)
-                || name == WEB_FETCH_TOOL_NAME => self.allows_daily_tools(),
+                || name == WEB_FETCH_TOOL_NAME =>
+            {
+                self.allows_daily_tools()
+            }
             _ if FILE_TOOL_NAMES.contains(&name) => self.file_tools,
             _ => self.app_tools && APP_TOOL_NAMES.contains(&name),
         }
@@ -849,10 +852,15 @@ impl PiSessionBinding {
         let record = |id: &str| {
             !id.is_empty()
                 && id.len() <= 128
-                && id.bytes().all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
         };
         let entry = |id: &str| {
-            (id.len() == 8 || id.len() == 36) && id.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+            (id.len() == 8 || id.len() == 36)
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
         };
         if !self.directory.is_absolute()
             || !self.cwd.is_absolute()
@@ -897,7 +905,10 @@ impl PiSessionBinding {
 
 fn valid_commit(commit: &SessionCommit) -> bool {
     let entry = |id: &str| {
-        (id.len() == 8 || id.len() == 36) && id.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+        (id.len() == 8 || id.len() == 36)
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
     };
     let fields = usize::from(commit.entry.role.is_some())
         + usize::from(commit.entry.stop_reason.is_some())
@@ -909,7 +920,10 @@ fn valid_commit(commit: &SessionCommit) -> bool {
         && commit.entry.parent_id.as_deref().is_none_or(entry)
         && !commit.file.is_empty()
         && commit.file.len() <= 240
-        && !commit.file.bytes().any(|byte| byte.is_ascii_control() || b"/\\".contains(&byte))
+        && !commit
+            .file
+            .bytes()
+            .any(|byte| byte.is_ascii_control() || b"/\\".contains(&byte))
         && commit.file.ends_with(".jsonl")
         && match (commit.entry.kind.as_str(), commit.entry.role.as_deref()) {
             ("custom", None) => {
@@ -926,7 +940,11 @@ fn valid_commit(commit: &SessionCommit) -> bool {
                         && fields == 3
                 }
                 _ => {
-                    commit.entry.tool_call_id.as_deref().is_some_and(|id| !id.is_empty() && id.len() <= 256)
+                    commit
+                        .entry
+                        .tool_call_id
+                        .as_deref()
+                        .is_some_and(|id| !id.is_empty() && id.len() <= 256)
                         && commit.entry.is_error.is_some()
                         && fields == 3
                 }
@@ -1135,10 +1153,16 @@ fn request_with_route(
         payload["servicePresetId"] = json!(service_preset_id);
     }
     if let Some(pi_session_id) = &model_request_options.pi_session_id {
-        if pi_session_id.is_empty() || pi_session_id.len() > 128
-            || !pi_session_id.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        if pi_session_id.is_empty()
+            || pi_session_id.len() > 128
+            || !pi_session_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
         {
-            return Err(AiNativeChatError::with_stage("invalid-pi-session-id", "request-build"));
+            return Err(AiNativeChatError::with_stage(
+                "invalid-pi-session-id",
+                "request-build",
+            ));
         }
         payload["piSessionId"] = json!(pi_session_id);
         if let Some(session) = &model_request_options.session {
@@ -1146,12 +1170,21 @@ fn request_with_route(
             payload["session"] = session.wire(pi_session_id);
         }
     } else if model_request_options.session.is_some() {
-        return Err(AiNativeChatError::with_stage("invalid-pi-session-id", "request-build"));
+        return Err(AiNativeChatError::with_stage(
+            "invalid-pi-session-id",
+            "request-build",
+        ));
     }
-    if let Some(context_window) = model_request_options.context_window.filter(|value| *value > 0) {
+    if let Some(context_window) = model_request_options
+        .context_window
+        .filter(|value| *value > 0)
+    {
         payload["modelContextWindow"] = json!(context_window);
     }
-    if let Some(max_output_tokens) = model_request_options.max_output_tokens.filter(|value| *value > 0) {
+    if let Some(max_output_tokens) = model_request_options
+        .max_output_tokens
+        .filter(|value| *value > 0)
+    {
         payload["modelMaxOutputTokens"] = json!(max_output_tokens);
     }
     let reasoning_selections = usize::from(model_request_options.reasoning.is_some())
@@ -1159,9 +1192,10 @@ fn request_with_route(
         + usize::from(model_request_options.reasoning_toggle.is_some());
     let catalog_selection = model_request_options.reasoning_catalog_selection;
     if reasoning_selections > 1
-        || (catalog_selection && (reasoning_selections != 1
-            || model_request_options.reasoning_budget.is_some()
-            || model_request_options.reasoning_profile.is_some()))
+        || (catalog_selection
+            && (reasoning_selections != 1
+                || model_request_options.reasoning_budget.is_some()
+                || model_request_options.reasoning_profile.is_some()))
     {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
@@ -1735,7 +1769,9 @@ impl TextStream {
             pending_tool: None,
             has_text: false,
             // Only the session worker may report durable session entries.
-            session_turn: script.file_name().is_some_and(|name| name == super::pi_runtime::SESSION_WORKER),
+            session_turn: script
+                .file_name()
+                .is_some_and(|name| name == super::pi_runtime::SESSION_WORKER),
             bytes: 0,
             frames: 0,
             finished: false,
@@ -1827,9 +1863,9 @@ impl TextStream {
                 self.has_text |= !delta.trim().is_empty();
                 Ok(Some(StreamItem::Text(delta)))
             }
-            Event::ToolCall { name, .. } if !self.capabilities.allows_tool(&name) => {
-                Err(AiNativeChatError::with_stage("unsupported-capability", "worker-protocol"))
-            }
+            Event::ToolCall { name, .. } if !self.capabilities.allows_tool(&name) => Err(
+                AiNativeChatError::with_stage("unsupported-capability", "worker-protocol"),
+            ),
             Event::ToolCall {
                 id,
                 name,
@@ -2228,9 +2264,11 @@ pub(super) async fn verify_runtime() -> Result<(), AiNativeChatError> {
         // The session worker hosts application-owned chat turns; check that it
         // starts as well, without opening any session or reaching a model.
         let session = super::pi_runtime::session_worker_at(operation_directory)?;
-        let mut stream = TextStream::launch(&node, &script, TurnToolCapabilities::default()).await?;
+        let mut stream =
+            TextStream::launch(&node, &script, TurnToolCapabilities::default()).await?;
         stream.cancel().await;
-        let mut stream = TextStream::launch(&node, &session, TurnToolCapabilities::default()).await?;
+        let mut stream =
+            TextStream::launch(&node, &session, TurnToolCapabilities::default()).await?;
         stream.cancel().await;
         Ok(())
     })
@@ -2273,7 +2311,10 @@ pub(super) async fn start_stream_with_route(
     } else {
         super::pi_runtime::resolve().await?
     };
-    chat_diagnostics::record("turn-tool-capabilities", json!({ "tools": capabilities.names() }));
+    chat_diagnostics::record(
+        "turn-tool-capabilities",
+        json!({ "tools": capabilities.names() }),
+    );
     let Some(cancel) = cancel else {
         return TextStream::spawn(&node, &script, &bytes, capabilities).await;
     };

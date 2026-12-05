@@ -40,7 +40,10 @@ fn open_host(
         return Ok(host);
     }
     let path = Profile::detect()?.conversations_root().join(DATABASE_FILE);
-    let host = Arc::new(TurnHost::open_with_app(&path, Some(window.app_handle().clone()))?);
+    let host = Arc::new(TurnHost::open_with_app(
+        &path,
+        Some(window.app_handle().clone()),
+    )?);
     Ok(HOST.get_or_init(|| host))
 }
 
@@ -151,7 +154,10 @@ async fn execute(
     let task_id = task.hosted_id().to_owned();
     let bound = {
         let mut state = host.lock()?;
-        state.store.set_task(target, &task_id).map(|()| state.views.changed(target))
+        state
+            .store
+            .set_task(target, &task_id)
+            .map(|()| state.views.changed(target))
     };
     // Text is saved while it streams, so a later start can show what arrived.
     let flusher = tokio::spawn({
@@ -170,7 +176,8 @@ async fn execute(
     let publisher = tokio::spawn({
         let host = Arc::clone(host);
         let target = target.clone();
-        let read_task = task.hosted_status_reader(target.conversation_id.clone(), target.attempt_id.clone());
+        let read_task =
+            task.hosted_status_reader(target.conversation_id.clone(), target.attempt_id.clone());
         async move {
             loop {
                 tokio::time::sleep(PUBLISH_INTERVAL).await;
@@ -262,7 +269,8 @@ pub(crate) fn chat_turn_list(
             record_projection_failure("list", &error);
         }
     }
-    host.lock()?.snapshot(&suite_id, conversation_id, window.label())
+    host.lock()?
+        .snapshot(&suite_id, conversation_id, window.label())
 }
 
 #[tauri::command]

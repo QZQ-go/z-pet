@@ -123,10 +123,16 @@ fn profile(context: &ExecutionContext) -> files::Result<String> {
     let workspace = quoted(&context.workspace)?;
     let mut profile = format!("(version 1)\n(allow default)\n(deny file-read* file-write* (require-all (subpath {private}) (require-not (subpath {workspace}))))\n(deny appleevent-send)\n");
     for root in &context.private_roots {
-        profile.push_str(&format!(
-            "(deny file-read* file-write* (subpath {}))\n",
-            quoted(&root.path)?
-        ));
+        let private = quoted(&root.path)?;
+        if root.workspace_exception && root.contains(&context.workspace) {
+            profile.push_str(&format!(
+                "(deny file-read* file-write* (require-all (subpath {private}) (require-not (subpath {workspace}))))\n"
+            ));
+        } else {
+            profile.push_str(&format!(
+                "(deny file-read* file-write* (subpath {private}))\n"
+            ));
+        }
     }
     // Read-only shell cannot distinguish a new report from destructive redirection;
     // all filesystem writes are denied. Structured write may still create a report.

@@ -40,7 +40,11 @@ impl End {
         let (status, code, exit_code) = match self {
             Self::Exited(status) if status.success() => ("exited", "executed", status.code()),
             // 被信号终止时按 shell 惯例报 128 + 信号。
-            Self::Exited(status) => ("exited", "command-failed", super::super::exit_code(Some(&status))),
+            Self::Exited(status) => (
+                "exited",
+                "command-failed",
+                super::super::exit_code(Some(&status)),
+            ),
             Self::Failed => ("failed", "command-failed", observed_exit),
             Self::SandboxFailed => ("failed", "shell-sandbox-unavailable", observed_exit),
             Self::Cancelled => ("cancelled", "cancelled", observed_exit),

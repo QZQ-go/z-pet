@@ -71,10 +71,7 @@ fn slug(name: &str) -> String {
             }
         })
         .collect();
-    let mut slug: String = folded
-        .chars()
-        .take(MAX_SLUG_CHARS)
-        .collect();
+    let mut slug: String = folded.chars().take(MAX_SLUG_CHARS).collect();
     while slug.contains("--") {
         slug = slug.replace("--", "-");
     }
@@ -124,10 +121,7 @@ impl Project {
     }
 
     pub(crate) fn name(&self) -> String {
-        self.record["name"]
-            .as_str()
-            .unwrap_or(&self.id)
-            .to_owned()
+        self.record["name"].as_str().unwrap_or(&self.id).to_owned()
     }
 
     /// 工程位置（工作区相对路径或绝对路径）。
@@ -219,7 +213,8 @@ impl Project {
         let mut project = Self::validated(root.clone(), id, record)?;
         project.display = display;
         let directory = files::Directory::open(&root).map_err(str::to_owned)?;
-        let bytes = serde_json::to_vec_pretty(&project.record).map_err(|_| "project-unavailable")?;
+        let bytes =
+            serde_json::to_vec_pretty(&project.record).map_err(|_| "project-unavailable")?;
         match directory.create(RECORD_FILE, &bytes, || false) {
             Ok(()) | Err("already-exists") => {}
             Err(error) => return Err(error.to_owned()),
@@ -249,9 +244,8 @@ impl Project {
             "phase": phase,
         }));
         self.record["lastStage"] = json!("生成任务已创建");
-        self.record["nextStep"] = json!(
-            "用 pet_hatch_status 查询生成进度，完成后按用户要求交付成品或安装"
-        );
+        self.record["nextStep"] =
+            json!("用 pet_hatch_status 查询生成进度，完成后按用户要求交付成品或安装");
         self.record["updatedAt"] = json!(now());
     }
 
@@ -346,7 +340,8 @@ pub(crate) fn resolve_target(
     reference: &str,
 ) -> Result<PathBuf, String> {
     if !reference.contains('/') && !Path::new(reference).is_absolute() {
-        return Project::open(&state.workspace, reference).map(|project| project.root().to_path_buf());
+        return Project::open(&state.workspace, reference)
+            .map(|project| project.root().to_path_buf());
     }
     let path = resolve_location(state, task_id, reference)?;
     match fs::symlink_metadata(&path) {
@@ -358,7 +353,11 @@ pub(crate) fn resolve_target(
     }
 }
 
-pub(crate) fn resolve_location(state: &Suite, task_id: &str, reference: &str) -> Result<PathBuf, String> {
+pub(crate) fn resolve_location(
+    state: &Suite,
+    task_id: &str,
+    reference: &str,
+) -> Result<PathBuf, String> {
     let path =
         files::absolute(reference, &state.workspace).map_err(|_| "project-invalid".to_owned())?;
     state.permitted_path(&path).map_err(str::to_owned)?;
@@ -394,9 +393,10 @@ pub(crate) fn resolve_location(state: &Suite, task_id: &str, reference: &str) ->
     };
     let denied = active.denials.iter().any(covers);
     let granted = state.permission == "full"
-        || active.grants.iter().any(|scope| {
-            matches!(scope.operation.as_str(), "create" | "update") && covers(scope)
-        });
+        || active
+            .grants
+            .iter()
+            .any(|scope| matches!(scope.operation.as_str(), "create" | "update") && covers(scope));
     if denied || !granted {
         return Err("external-write-authorization-required".to_owned());
     }
@@ -436,9 +436,10 @@ pub(crate) fn record_export(workspace: &Path, project_root: &Path, report: &Valu
         return;
     };
     // 手建的工程目录以目录名登记；第一次导出后用包里的名字作为工程名。
-    if let Some(name) = report["metadata"]["name"].as_str().filter(|name| {
-        !name.is_empty() && name.len() <= 80 && !name.chars().any(char::is_control)
-    }) {
+    if let Some(name) = report["metadata"]["name"]
+        .as_str()
+        .filter(|name| !name.is_empty() && name.len() <= 80 && !name.chars().any(char::is_control))
+    {
         if project.name() == project.id {
             project.record["name"] = json!(name);
         }
@@ -447,7 +448,10 @@ pub(crate) fn record_export(workspace: &Path, project_root: &Path, report: &Valu
     let Some(exports) = exports else {
         return;
     };
-    if exports.iter().any(|entry| entry["path"].as_str() == Some(path)) {
+    if exports
+        .iter()
+        .any(|entry| entry["path"].as_str() == Some(path))
+    {
         return;
     }
     exports.push(json!({
@@ -591,7 +595,11 @@ fn index_row(project: &Project, workspace: &Path) -> String {
     format!(
         "| {} | {} | {} | {} | {}/README.md |",
         cell(&project.name()),
-        cell(project.record["status"].as_str().unwrap_or(STATUS_IN_PROGRESS)),
+        cell(
+            project.record["status"]
+                .as_str()
+                .unwrap_or(STATUS_IN_PROGRESS)
+        ),
         version,
         cell(project.record["lastStage"].as_str().unwrap_or("")),
         project.path(workspace)
@@ -629,7 +637,10 @@ fn upsert_row(text: &str, entry: &str, row: &str) -> String {
         return lines.join("\n");
     }
     let header = lines.iter().position(|line| {
-        is_row(line) && ["工程", "状态", "入口"].iter().all(|word| line.contains(word))
+        is_row(line)
+            && ["工程", "状态", "入口"]
+                .iter()
+                .all(|word| line.contains(word))
     });
     match header {
         Some(header) => {
@@ -684,10 +695,13 @@ mod tests {
         assert!(root.join("README.md").is_file());
         update_index(&workspace, &project).unwrap();
         let index = fs::read_to_string(workspace.join("PROJECTS.md")).unwrap();
-        assert!(index.contains(&format!(
-            "| 鲸鱼娘 v2 | 在制 | — | 工程已建立 | projects/{}/README.md |",
-            project.id
-        )), "{index}");
+        assert!(
+            index.contains(&format!(
+                "| 鲸鱼娘 v2 | 在制 | — | 工程已建立 | projects/{}/README.md |",
+                project.id
+            )),
+            "{index}"
+        );
     }
 
     #[test]
@@ -704,7 +718,10 @@ mod tests {
             fs::read_to_string(first.root().join("README.md")).unwrap(),
             "用户改过的入口"
         );
-        assert_eq!(Project::open(&workspace, &first.id).unwrap().name(), "鲸鱼娘");
+        assert_eq!(
+            Project::open(&workspace, &first.id).unwrap().name(),
+            "鲸鱼娘"
+        );
         assert_eq!(
             Project::open(&workspace, "missing").err().as_deref(),
             Some("project-not-found")
@@ -753,7 +770,10 @@ mod tests {
         assert!(reopened.record_hatch_status("hatch-1", "running", "generate"));
         assert_eq!(reopened.record["lastStage"], "生成中（running / generate）");
         assert!(reopened.record_hatch_status("hatch-1", "completed", "done"));
-        assert_eq!(reopened.record["lastStage"], "生成完成，package.zpet 已就绪");
+        assert_eq!(
+            reopened.record["lastStage"],
+            "生成完成，package.zpet 已就绪"
+        );
         assert!(reopened.record["hatchTasks"][0]["finishedAt"].is_u64());
         // 只看登记过的工程：伪造目录名不构成承接关系。
         let forged = workspace.join("projects").join("伪造");
@@ -773,10 +793,17 @@ mod tests {
         let after = fs::read_to_string(workspace.join("PROJECTS.md")).unwrap();
         assert_ne!(before, after);
         assert_eq!(before.lines().count(), after.lines().count(), "{after}");
-        assert!(after.contains(&format!("| A | 在制 | v1.5.0 | 动作图定稿 | projects/{}/README.md |", project.id)));
+        assert!(after.contains(&format!(
+            "| A | 在制 | v1.5.0 | 动作图定稿 | projects/{}/README.md |",
+            project.id
+        )));
         // 用户自己加的行保留，新工程接在表尾。
         let user_line = "| 手写工程 | 搁置 | — | 用户自己写的 | projects/手写工程/README.md |";
-        fs::write(workspace.join("PROJECTS.md"), format!("{after}{user_line}\n")).unwrap();
+        fs::write(
+            workspace.join("PROJECTS.md"),
+            format!("{after}{user_line}\n"),
+        )
+        .unwrap();
         let second = create(&workspace, "B").unwrap();
         update_index(&workspace, &second).unwrap();
         let text = fs::read_to_string(workspace.join("PROJECTS.md")).unwrap();
@@ -789,7 +816,11 @@ mod tests {
         fs::remove_file(workspace.join("PROJECTS.md")).unwrap();
         assert!(update_index(&workspace, &second).is_ok());
         assert!(!workspace.join("PROJECTS.md").exists());
-        fs::write(workspace.join("PROJECTS.md"), "# 我的索引\n\n暂时没有表。\n").unwrap();
+        fs::write(
+            workspace.join("PROJECTS.md"),
+            "# 我的索引\n\n暂时没有表。\n",
+        )
+        .unwrap();
         update_index(&workspace, &second).unwrap();
         assert!(fs::read_to_string(workspace.join("PROJECTS.md"))
             .unwrap()

@@ -172,7 +172,7 @@ Persona 注入必须有长度预算和内容清理。
 - 超长 persona 字段应在保存或 assembly 时裁剪；
 - 明显包含 API key、token、URL credential 或本机私有路径的内容不得进入可分享 persona；
 - 导入外部 persona 时必须 sanitize schema version、字段长度和未知字段；来自 `.zpet` / manifest 的 persona 默认不应直接成为可信 system prompt，除非用户或受控导入流程显式确认；
-- 每轮前端 system 装配按固定顺序分块：宿主执行契约、桌宠对话 / persona、私人 memory、lore、Skill index、显式 `$name` guide。执行契约、桌宠对话 / persona、memory、当前请求和显式 guide 属必要块，整块保留或返回显式超限结果（本轮不发送模型）；可选块按剩余空间整块保留或整块丢弃，不做整串 `slice`（[ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)）。装配统计标注 `budgetScope: frontend-initial-request`，不包含 Pi 追加的能力说明、动态上下文、工具 schema 与后续工具结果。
+- 每轮前端 system 装配按固定顺序分块：宿主执行契约、桌宠对话 / persona、私人 memory、lore、Skill index。执行契约、桌宠对话 / persona、memory 和当前请求属必要块，整块保留或返回显式超限结果（本轮不发送模型）；可选块按剩余空间整块保留或整块丢弃，不做整串 `slice`（[ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)）。装配统计标注 `budgetScope: frontend-initial-request`，不包含 Pi 追加的能力说明、动态上下文、工具 schema 与后续工具结果。
 
 如果未来支持 OpenClaw 风格 `SOUL.md` 导入，应先转换为 `PetAiPersona` 或高级 persona profile，再进入同一套预算与 sanitize 流程。
 

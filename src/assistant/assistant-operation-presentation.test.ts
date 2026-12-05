@@ -21,6 +21,7 @@ describe('shared operation presentation', () => {
   });
 
   it.each([
+    ['bash', 'private-app-data', '受保护的本机数据'],
     ['read', 'not-found', '未找到目标文件或目录'],
     ['skills_load', 'skill-not-found', '未找到该 Skill'],
     ['skills_read_reference', 'reference-changed', '参考资料已变化'],

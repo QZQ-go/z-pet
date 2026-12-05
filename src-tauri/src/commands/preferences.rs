@@ -74,7 +74,12 @@ pub(crate) fn store_revision(app_data_root: &std::path::Path) -> Option<u64> {
     }
 }
 
-fn suite_entry(suite: &Value, active_suite_id: &str, recovery_suite: Option<&Value>, recovery_corrupt: bool) -> Value {
+fn suite_entry(
+    suite: &Value,
+    active_suite_id: &str,
+    recovery_suite: Option<&Value>,
+    recovery_corrupt: bool,
+) -> Value {
     let id = suite["id"].as_str().unwrap_or_default();
     let asset_count = suite["appearanceSources"]
         .as_object()
@@ -120,7 +125,9 @@ pub(crate) fn suite_library(app_data_root: &std::path::Path) -> Option<Value> {
                     let recovery = recovery_slots
                         .and_then(|slots| slots.get(id))
                         .and_then(|slot| slot.get("suite"));
-                    let corrupt = corrupt_slots.is_some_and(|ids| ids.iter().any(|candidate| candidate.as_str() == Some(id)));
+                    let corrupt = corrupt_slots.is_some_and(|ids| {
+                        ids.iter().any(|candidate| candidate.as_str() == Some(id))
+                    });
                     suite_entry(suite, active_suite_id, recovery, corrupt)
                 })
                 .collect::<Vec<_>>()
@@ -155,8 +162,7 @@ fn preferences_data_root() -> Result<PathBuf, String> {
 fn preferences_store_for() -> Result<PreferencesStore, String> {
     let root = preferences_data_root()?;
     let mut store = PreferencesStore::new(&root);
-    if let Ok(home) = crate::profile::Profile::detect()
-        .map(|profile| profile.home().to_path_buf())
+    if let Ok(home) = crate::profile::Profile::detect().map(|profile| profile.home().to_path_buf())
     {
         store = store
             .with_suite_removal_preserver(space_preservation::create_suite_removal_preserver(home));
@@ -168,10 +174,7 @@ fn preferences_store_for() -> Result<PreferencesStore, String> {
 /// 与安装生命周期同寿的证据（operationId → suiteId + committedRevision），
 /// 不随 envelope 的 256 条滚动回执淘汰，供安装 job 在终态写失败后对账。
 /// 安装 job 属于 application support，与 canonical preferences 不同根。
-fn record_install_evidence(
-    app_handle: &AppHandle,
-    receipt: &store::PreferencesEnvelopeReceipt,
-) {
+fn record_install_evidence(app_handle: &AppHandle, receipt: &store::PreferencesEnvelopeReceipt) {
     if !matches!(
         receipt.mutation.kind.as_str(),
         "suite-import" | "suite-package-upgrade" | "suite-package-restore"
@@ -633,7 +636,9 @@ pub(crate) async fn preferences_restore_backup(
 // ---------------------------------------------------------------------------
 
 fn import_transaction_store() -> Result<imports::ImportTransactionStore, String> {
-    Ok(imports::ImportTransactionStore::new(&preferences_data_root()?))
+    Ok(imports::ImportTransactionStore::new(
+        &preferences_data_root()?,
+    ))
 }
 
 #[derive(Deserialize)]
@@ -751,11 +756,7 @@ pub(crate) async fn preferences_imports_finish(
         authorize_load(&label)?;
 
         let store = import_transaction_store()?;
-        super::assistant::memory_backup::finish(
-            &store,
-            &transaction_id,
-            rollback.unwrap_or(false),
-        )
+        super::assistant::memory_backup::finish(&store, &transaction_id, rollback.unwrap_or(false))
     })();
 
     if let Err(error) = &result {

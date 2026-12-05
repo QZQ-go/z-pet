@@ -23,7 +23,11 @@ fn read(directory: &Path, relative: &str) -> String {
 
 fn seed(profile: &Profile) {
     let home = profile.home();
-    write(&profile.settings_root(), "ai-settings.json", r#"{"state":{}}"#);
+    write(
+        &profile.settings_root(),
+        "ai-settings.json",
+        r#"{"state":{}}"#,
+    );
     write(
         &profile::suite_library_directory(&profile.data_root()),
         "preferences.json",
@@ -78,20 +82,34 @@ fn export_lists_every_part_with_hashes_and_leaves_credentials_and_backups_out() 
         directory
             .file_name()
             .and_then(|name| name.to_str())
-            .is_some_and(|name| name.starts_with("z-pet-profile-20") && name.len() == "z-pet-profile-20261128T031500Z-abcdef".len()),
+            .is_some_and(|name| name.starts_with("z-pet-profile-20")
+                && name.len() == "z-pet-profile-20261128T031500Z-abcdef".len()),
         "{directory:?}"
     );
     assert_eq!(receipt.file_count, 9);
     assert_eq!(
         receipt.parts,
-        ["settings", "suite-library", "conversations", "assets", "skills", "assistant-private", "workspace", "data-other"]
+        [
+            "settings",
+            "suite-library",
+            "conversations",
+            "assets",
+            "skills",
+            "assistant-private",
+            "workspace",
+            "data-other"
+        ]
     );
     assert_eq!(receipt.skipped, ["workspace/链接"]);
     let manifest = manifest_of(&receipt);
     assert_eq!(manifest.format, "z-pet-profile-export");
     assert_eq!(manifest.includes_credentials, false);
     assert_eq!(manifest.app_version, env!("CARGO_PKG_VERSION"));
-    let paths: Vec<&str> = manifest.files.iter().map(|file| file.path.as_str()).collect();
+    let paths: Vec<&str> = manifest
+        .files
+        .iter()
+        .map(|file| file.path.as_str())
+        .collect();
     assert_eq!(
         paths,
         [
@@ -112,7 +130,11 @@ fn export_lists_every_part_with_hashes_and_leaves_credentials_and_backups_out() 
     }
     assert!(manifest.files.iter().all(|file| !file.sqlite));
     assert_eq!(
-        manifest.files.iter().map(|file| file.part).collect::<Vec<_>>(),
+        manifest
+            .files
+            .iter()
+            .map(|file| file.part)
+            .collect::<Vec<_>>(),
         [
             Part::Assets,
             Part::AssistantPrivate,
@@ -125,7 +147,10 @@ fn export_lists_every_part_with_hashes_and_leaves_credentials_and_backups_out() 
             Part::Workspace,
         ]
     );
-    assert!(!directory.join(DATA_DIRECTORY).join("credentials.json").exists());
+    assert!(!directory
+        .join(DATA_DIRECTORY)
+        .join("credentials.json")
+        .exists());
     assert!(!paths.iter().any(|path| path.starts_with("data/backups")));
     // 回执最后写入，记录清单哈希；整份导出通过校验。
     let manifest_bytes = fs::read(directory.join(MANIFEST_FILE)).unwrap();
@@ -137,7 +162,10 @@ fn export_lists_every_part_with_hashes_and_leaves_credentials_and_backups_out() 
         serde_json::from_slice(&fs::read(directory.join(RECEIPT_FILE)).unwrap()).unwrap();
     assert_eq!(stored.directory, receipt.directory);
     assert_eq!(stored.manifest_sha256, receipt.manifest_sha256);
-    assert_eq!(verify(&directory).unwrap().manifest_sha256, receipt.manifest_sha256);
+    assert_eq!(
+        verify(&directory).unwrap().manifest_sha256,
+        receipt.manifest_sha256
+    );
 }
 
 #[test]
@@ -188,7 +216,10 @@ fn open_chat_database(path: &Path) -> Connection {
         .pragma_update(None, "wal_autocheckpoint", 0)
         .unwrap();
     connection
-        .execute("CREATE TABLE messages (id INTEGER PRIMARY KEY, body TEXT)", [])
+        .execute(
+            "CREATE TABLE messages (id INTEGER PRIMARY KEY, body TEXT)",
+            [],
+        )
         .unwrap();
     connection
         .execute(
@@ -222,8 +253,13 @@ fn the_chat_database_is_exported_as_a_consistent_snapshot() {
         .unwrap();
     assert!(entry.sqlite);
     let directory = export_directory(&receipt);
-    let snapshot = directory.join(DATA_DIRECTORY).join("data/conversations/chat.sqlite");
-    assert!(!directory.join(DATA_DIRECTORY).join("data/conversations/chat.sqlite-wal").exists());
+    let snapshot = directory
+        .join(DATA_DIRECTORY)
+        .join("data/conversations/chat.sqlite");
+    assert!(!directory
+        .join(DATA_DIRECTORY)
+        .join("data/conversations/chat.sqlite-wal")
+        .exists());
     assert_eq!(count_messages(&snapshot), 3);
     assert!(sqlite_ok(&snapshot));
     verify(&directory).unwrap();
@@ -257,19 +293,46 @@ fn restore_rebuilds_the_profile_keeps_originals_and_needs_opt_in_for_credentials
     let target_home = target.home();
     write(&target.settings_root(), "ai-settings.json", "旧设置");
     write(&target.settings_root(), "只在这里.md", "不该被动");
-    write(&target_home.join("workspace"), "projects/旧工程/README.md", "旧工程");
-    write(target_home, "workspace-aaaaaaaaaaaa/保留.md", "导出里没有的工作区");
+    write(
+        &target_home.join("workspace"),
+        "projects/旧工程/README.md",
+        "旧工程",
+    );
+    write(
+        target_home,
+        "workspace-aaaaaaaaaaaa/保留.md",
+        "导出里没有的工作区",
+    );
     write(target_home, "credentials.json", r#"{"token":"old"}"#);
     let restored = restore(&source, &target, &RestoreOptions::default()).unwrap();
     assert_eq!(restored.verified, true);
     assert_eq!(restored.file_count, 10);
     assert_eq!(
         restored.parts,
-        ["settings", "suite-library", "conversations", "assets", "skills", "assistant-private", "workspace", "data-other"]
+        [
+            "settings",
+            "suite-library",
+            "conversations",
+            "assets",
+            "skills",
+            "assistant-private",
+            "workspace",
+            "data-other"
+        ]
     );
     assert_eq!(
         restored.units,
-        ["data/assets", "data/assistant-private", "data/conversations", "data/other-store", "data/settings", "data/skills", "data/suite-library", "workspace-01c550b5d112", "workspace"]
+        [
+            "data/assets",
+            "data/assistant-private",
+            "data/conversations",
+            "data/other-store",
+            "data/settings",
+            "data/skills",
+            "data/suite-library",
+            "workspace-01c550b5d112",
+            "workspace"
+        ]
     );
     // 导出里的内容原样落位。
     // SQLite 快照是重新整理过的单文件库，与源文件字节不同，按内容另行核对。
@@ -285,14 +348,26 @@ fn restore_rebuilds_the_profile_keeps_originals_and_needs_opt_in_for_credentials
             file.path
         );
     }
-    assert_eq!(count_messages(&target.conversations_root().join(CHAT_DATABASE_FILE)), 3);
+    assert_eq!(
+        count_messages(&target.conversations_root().join(CHAT_DATABASE_FILE)),
+        3
+    );
     // 被替换下来的原件进了 pre-restore；导出里没有的工作区保持不动。
     let pre_restore = PathBuf::from(restored.pre_restore.as_deref().unwrap());
     assert!(pre_restore.starts_with(target_home.join("data/backups")));
-    assert_eq!(read(&pre_restore, "data/settings/ai-settings.json"), "旧设置");
+    assert_eq!(
+        read(&pre_restore, "data/settings/ai-settings.json"),
+        "旧设置"
+    );
     assert_eq!(read(&pre_restore, "data/settings/只在这里.md"), "不该被动");
-    assert_eq!(read(&pre_restore, "workspace/projects/旧工程/README.md"), "旧工程");
-    assert_eq!(read(target_home, "workspace-aaaaaaaaaaaa/保留.md"), "导出里没有的工作区");
+    assert_eq!(
+        read(&pre_restore, "workspace/projects/旧工程/README.md"),
+        "旧工程"
+    );
+    assert_eq!(
+        read(target_home, "workspace-aaaaaaaaaaaa/保留.md"),
+        "导出里没有的工作区"
+    );
     // 凭据默认不恢复，即使导出里有。
     assert_eq!(read(target_home, "credentials.json"), r#"{"token":"old"}"#);
     let receipts: Vec<_> = fs::read_dir(target_home.join("data/backups"))
@@ -327,11 +402,21 @@ fn restore_rebuilds_the_profile_keeps_originals_and_needs_opt_in_for_credentials
     )
     .unwrap();
     assert_eq!(credentials.units, ["credentials.json"]);
-    assert_eq!(read(target_home, "credentials.json"), r#"{"token":"secret"}"#);
+    assert_eq!(
+        read(target_home, "credentials.json"),
+        r#"{"token":"secret"}"#
+    );
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
-        assert_eq!(fs::metadata(target_home.join("credentials.json")).unwrap().permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            fs::metadata(target_home.join("credentials.json"))
+                .unwrap()
+                .permissions()
+                .mode()
+                & 0o777,
+            0o600
+        );
     }
     // 目标里没有原件可替换时，不产生 pre-restore 目录。
     fs::create_dir_all(root.path().join("third")).unwrap();
@@ -359,7 +444,11 @@ fn restoring_one_part_leaves_every_other_part_alone() {
     let target = second_profile(root.path());
     let target_home = target.home();
     write(&target.settings_root(), "ai-settings.json", "旧设置");
-    write(&target.conversations_root(), "attachments/旧附件.png", "旧附件");
+    write(
+        &target.conversations_root(),
+        "attachments/旧附件.png",
+        "旧附件",
+    );
     write(&target.assets_root(), "installed-assets.json", "旧素材");
     let mut before: Vec<(String, String)> = Vec::new();
     tree(&target.settings_root(), "", &mut before);
@@ -374,12 +463,21 @@ fn restoring_one_part_leaves_every_other_part_alone() {
     .unwrap();
     assert_eq!(restored.units, ["data/conversations"]);
     assert_eq!(restored.parts, ["conversations"]);
-    assert_eq!(read(&target.conversations_root(), "attachments/a.png"), "png");
-    assert!(!target.conversations_root().join("attachments/旧附件.png").exists());
+    assert_eq!(
+        read(&target.conversations_root(), "attachments/a.png"),
+        "png"
+    );
+    assert!(!target
+        .conversations_root()
+        .join("attachments/旧附件.png")
+        .exists());
     let mut after: Vec<(String, String)> = Vec::new();
     tree(&target.settings_root(), "", &mut after);
     assert_eq!(before, after);
-    assert_eq!(read(&target.assets_root(), "installed-assets.json"), "旧素材");
+    assert_eq!(
+        read(&target.assets_root(), "installed-assets.json"),
+        "旧素材"
+    );
     assert!(!target_home.join("workspace").exists());
     // 导出里没有的分区不能恢复。
     let missing = export(
@@ -419,7 +517,17 @@ fn parts_restore_into_a_profile_that_never_had_them() {
     assert_eq!(restored.file_count, 9);
     assert_eq!(
         restored.units,
-        ["data/assets", "data/assistant-private", "data/conversations", "data/other-store", "data/settings", "data/skills", "data/suite-library", "workspace-01c550b5d112", "workspace"]
+        [
+            "data/assets",
+            "data/assistant-private",
+            "data/conversations",
+            "data/other-store",
+            "data/settings",
+            "data/skills",
+            "data/suite-library",
+            "workspace-01c550b5d112",
+            "workspace"
+        ]
     );
     for file in manifest_of(
         &serde_json::from_slice::<Receipt>(&fs::read(source.join(RECEIPT_FILE)).unwrap()).unwrap(),
@@ -436,7 +544,11 @@ fn parts_restore_into_a_profile_that_never_had_them() {
     assert!(!fresh.credentials_file().exists());
     assert!(fs::read_dir(fresh.home().join("data/backups"))
         .unwrap()
-        .all(|entry| entry.unwrap().file_name().to_string_lossy().starts_with("restore-receipt-")));
+        .all(|entry| entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with("restore-receipt-")));
     // 专属工作区的单元名必须是宿主生成的形式：即使清单与回执自洽，也不能借恢复写出任意目录。
     let original: Receipt =
         serde_json::from_slice(&fs::read(source.join(RECEIPT_FILE)).unwrap()).unwrap();
@@ -452,7 +564,9 @@ fn parts_restore_into_a_profile_that_never_had_them() {
     let unit = tampered.join(DATA_DIRECTORY).join("workspace-not-an-id");
     fs::create_dir_all(&unit).unwrap();
     fs::rename(
-        tampered.join(DATA_DIRECTORY).join("workspace-01c550b5d112/笔记.md"),
+        tampered
+            .join(DATA_DIRECTORY)
+            .join("workspace-01c550b5d112/笔记.md"),
         unit.join("笔记.md"),
     )
     .unwrap();
@@ -461,12 +575,18 @@ fn parts_restore_into_a_profile_that_never_had_them() {
     let mut receipt = original.clone();
     receipt.manifest_sha256 = format!("{:x}", Sha256::digest(&manifest_bytes));
     fs::write(tampered.join(MANIFEST_FILE), &manifest_bytes).unwrap();
-    fs::write(tampered.join(RECEIPT_FILE), serde_json::to_vec_pretty(&receipt).unwrap()).unwrap();
+    fs::write(
+        tampered.join(RECEIPT_FILE),
+        serde_json::to_vec_pretty(&receipt).unwrap(),
+    )
+    .unwrap();
     assert!(verify(&tampered).is_ok(), "自洽的伪造导出先通过完整性校验");
     fs::create_dir_all(root.path().join("victim")).unwrap();
     let victim = second_profile(&root.path().join("victim"));
     assert_eq!(
-        restore(&tampered, &victim, &RestoreOptions::default()).err().as_deref(),
+        restore(&tampered, &victim, &RestoreOptions::default())
+            .err()
+            .as_deref(),
         Some("export-invalid")
     );
     assert!(!victim.home().join("workspace-not-an-id").exists());
@@ -481,18 +601,49 @@ fn every_part_restores_on_its_own() {
     seed(&profile);
     let source = export_directory(&export(&profile, &ExportOptions::default()).unwrap());
     let cases: [(Part, &[&str], &[&str]); 8] = [
-        (Part::Settings, &["data/settings"], &["data/settings/ai-settings.json"]),
-        (Part::SuiteLibrary, &["data/suite-library"], &["data/suite-library/preferences.json"]),
-        (Part::Conversations, &["data/conversations"], &["data/conversations/attachments/a.png"]),
-        (Part::Assets, &["data/assets"], &["data/assets/installed-assets.json"]),
-        (Part::Skills, &["data/skills"], &["data/skills/registry.json"]),
-        (Part::AssistantPrivate, &["data/assistant-private"], &["data/assistant-private/abc/state.json"]),
+        (
+            Part::Settings,
+            &["data/settings"],
+            &["data/settings/ai-settings.json"],
+        ),
+        (
+            Part::SuiteLibrary,
+            &["data/suite-library"],
+            &["data/suite-library/preferences.json"],
+        ),
+        (
+            Part::Conversations,
+            &["data/conversations"],
+            &["data/conversations/attachments/a.png"],
+        ),
+        (
+            Part::Assets,
+            &["data/assets"],
+            &["data/assets/installed-assets.json"],
+        ),
+        (
+            Part::Skills,
+            &["data/skills"],
+            &["data/skills/registry.json"],
+        ),
+        (
+            Part::AssistantPrivate,
+            &["data/assistant-private"],
+            &["data/assistant-private/abc/state.json"],
+        ),
         (
             Part::Workspace,
             &["workspace-01c550b5d112", "workspace"],
-            &["workspace-01c550b5d112/笔记.md", "workspace/projects/鲸鱼娘/README.md"],
+            &[
+                "workspace-01c550b5d112/笔记.md",
+                "workspace/projects/鲸鱼娘/README.md",
+            ],
         ),
-        (Part::DataOther, &["data/other-store"], &["data/other-store/x.json"]),
+        (
+            Part::DataOther,
+            &["data/other-store"],
+            &["data/other-store/x.json"],
+        ),
     ];
     for (index, (part, units, files)) in cases.iter().enumerate() {
         fs::create_dir_all(root.path().join(format!("part-{index}"))).unwrap();
@@ -556,13 +707,26 @@ fn tampered_exports_are_refused_before_anything_changes() {
         copy
     };
     let changed = copy("changed");
-    write(&changed.join(DATA_DIRECTORY), "data/settings/ai-settings.json", "被改过");
+    write(
+        &changed.join(DATA_DIRECTORY),
+        "data/settings/ai-settings.json",
+        "被改过",
+    );
     attempt(&changed, "integrity-mismatch");
     let extra = copy("extra");
-    write(&extra.join(DATA_DIRECTORY), "data/settings/多出来的.md", "x");
+    write(
+        &extra.join(DATA_DIRECTORY),
+        "data/settings/多出来的.md",
+        "x",
+    );
     attempt(&extra, "integrity-mismatch");
     let missing = copy("missing");
-    fs::remove_file(missing.join(DATA_DIRECTORY).join("data/settings/ai-settings.json")).unwrap();
+    fs::remove_file(
+        missing
+            .join(DATA_DIRECTORY)
+            .join("data/settings/ai-settings.json"),
+    )
+    .unwrap();
     attempt(&missing, "integrity-mismatch");
     let incomplete = copy("incomplete");
     fs::remove_file(incomplete.join(RECEIPT_FILE)).unwrap();
@@ -579,15 +743,28 @@ fn tampered_exports_are_refused_before_anything_changes() {
     let future = copy("future");
     let mut manifest = manifest_of(&source_receipt);
     manifest.version = 2;
-    fs::write(future.join(MANIFEST_FILE), serde_json::to_vec_pretty(&manifest).unwrap()).unwrap();
+    fs::write(
+        future.join(MANIFEST_FILE),
+        serde_json::to_vec_pretty(&manifest).unwrap(),
+    )
+    .unwrap();
     attempt(&future, "export-invalid");
     #[cfg(unix)]
     {
         let linked = copy("linked");
-        fs::remove_file(linked.join(DATA_DIRECTORY).join("data/settings/ai-settings.json")).unwrap();
+        fs::remove_file(
+            linked
+                .join(DATA_DIRECTORY)
+                .join("data/settings/ai-settings.json"),
+        )
+        .unwrap();
         std::os::unix::fs::symlink(
-            source.join(DATA_DIRECTORY).join("data/settings/ai-settings.json"),
-            linked.join(DATA_DIRECTORY).join("data/settings/ai-settings.json"),
+            source
+                .join(DATA_DIRECTORY)
+                .join("data/settings/ai-settings.json"),
+            linked
+                .join(DATA_DIRECTORY)
+                .join("data/settings/ai-settings.json"),
         )
         .unwrap();
         attempt(&linked, "integrity-mismatch");
@@ -618,8 +795,16 @@ fn rollback_puts_every_replaced_unit_back() {
     write(home, "credentials.json", "旧凭据");
     let pre_restore = home.join("data/backups/pre-restore-test");
     fs::create_dir_all(pre_restore.join("data")).unwrap();
-    fs::rename(home.join("data/settings"), pre_restore.join("data/settings")).unwrap();
-    fs::rename(home.join("credentials.json"), pre_restore.join("credentials.json")).unwrap();
+    fs::rename(
+        home.join("data/settings"),
+        pre_restore.join("data/settings"),
+    )
+    .unwrap();
+    fs::rename(
+        home.join("credentials.json"),
+        pre_restore.join("credentials.json"),
+    )
+    .unwrap();
     write(home, "data/settings/ai-settings.json", "新件");
     write(home, "credentials.json", "新凭据");
     rollback(
@@ -627,9 +812,27 @@ fn rollback_puts_every_replaced_unit_back() {
         home,
         &pre_restore,
         &[
-            ("data/settings".to_owned(), Swapped { had_current: true, moved_in: true }),
-            ("credentials.json".to_owned(), Swapped { had_current: true, moved_in: true }),
-            ("data/assets".to_owned(), Swapped { had_current: false, moved_in: false }),
+            (
+                "data/settings".to_owned(),
+                Swapped {
+                    had_current: true,
+                    moved_in: true,
+                },
+            ),
+            (
+                "credentials.json".to_owned(),
+                Swapped {
+                    had_current: true,
+                    moved_in: true,
+                },
+            ),
+            (
+                "data/assets".to_owned(),
+                Swapped {
+                    had_current: false,
+                    moved_in: false,
+                },
+            ),
         ],
     );
     assert_eq!(read(home, "data/settings/ai-settings.json"), "原件");
@@ -644,8 +847,29 @@ fn the_cli_rejects_bad_arguments_before_touching_the_profile() {
     assert_eq!(run_cli(&[]), 2);
     assert_eq!(run_cli(&["--bogus".to_owned()]), 2);
     assert_eq!(run_cli(&["--restore-profile".to_owned()]), 2);
-    assert_eq!(run_cli(&["--restore-profile".to_owned(), "--parts".to_owned()]), 2);
-    assert_eq!(run_cli(&["--restore-profile".to_owned(), "--parts".to_owned(), "nope".to_owned(), "x".to_owned()]), 2);
-    assert_eq!(run_cli(&["--export-profile".to_owned(), "extra".to_owned()]), 2);
-    assert_eq!(run_cli(&["--export-profile".to_owned(), "--parts".to_owned(), "settings".to_owned()]), 2);
+    assert_eq!(
+        run_cli(&["--restore-profile".to_owned(), "--parts".to_owned()]),
+        2
+    );
+    assert_eq!(
+        run_cli(&[
+            "--restore-profile".to_owned(),
+            "--parts".to_owned(),
+            "nope".to_owned(),
+            "x".to_owned()
+        ]),
+        2
+    );
+    assert_eq!(
+        run_cli(&["--export-profile".to_owned(), "extra".to_owned()]),
+        2
+    );
+    assert_eq!(
+        run_cli(&[
+            "--export-profile".to_owned(),
+            "--parts".to_owned(),
+            "settings".to_owned()
+        ]),
+        2
+    );
 }

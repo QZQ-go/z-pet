@@ -119,7 +119,10 @@ fn tail_id(connection: &Connection, conversation_id: &str) -> Result<Option<Stri
         .map_err(|error| error.to_string())
 }
 
-fn input(projection: &HostedMessageProjection, parent_id: Option<String>) -> ChatAppendMessageInput {
+fn input(
+    projection: &HostedMessageProjection,
+    parent_id: Option<String>,
+) -> ChatAppendMessageInput {
     let created_at = projection.created_at.clone();
     ChatAppendMessageInput {
         expected_history_revision: None,
@@ -196,7 +199,8 @@ pub(crate) fn project_hosted_message(
         .map_err(|error| error.to_string())?;
     let message = match get_chat_message(&transaction, &projection.id)? {
         Some(existing) => {
-            if existing.session_id != projection.conversation_id || existing.role != projection.role {
+            if existing.session_id != projection.conversation_id || existing.role != projection.role
+            {
                 return Err("Hosted message identity belongs to another conversation".into());
             }
             existing
@@ -204,7 +208,10 @@ pub(crate) fn project_hosted_message(
         None => {
             let message = append_chat_message_in_transaction(
                 &transaction,
-                &input(projection, tail_id(&transaction, &projection.conversation_id)?),
+                &input(
+                    projection,
+                    tail_id(&transaction, &projection.conversation_id)?,
+                ),
             )?;
             if message.id != projection.id {
                 return Err("Hosted message identity was not retained".into());
@@ -365,7 +372,10 @@ pub(crate) fn hosted_projection_differences(
                 || row.role != projection.role
                 || row.content != projection.content.trim()
                 || row.include_in_ai_history != projection.include_in_ai_history
-                || row.metadata.as_ref().and_then(|metadata| metadata.status.as_deref())
+                || row
+                    .metadata
+                    .as_ref()
+                    .and_then(|metadata| metadata.status.as_deref())
                     != projection.metadata.status.as_deref()
         })
         .map(|(index, (row, projection))| {
@@ -375,7 +385,9 @@ pub(crate) fn hosted_projection_differences(
                     &row.id,
                     &row.content,
                     row.include_in_ai_history,
-                    row.metadata.as_ref().and_then(|metadata| metadata.status.as_deref()),
+                    row.metadata
+                        .as_ref()
+                        .and_then(|metadata| metadata.status.as_deref()),
                 ),
                 summarize(
                     &projection.id,
@@ -396,7 +408,10 @@ pub(crate) fn rebuild_hosted_conversation(
     conversation_id: &str,
     projections: &[HostedMessageProjection],
 ) -> Result<(), String> {
-    if projections.iter().any(|projection| projection.attachments.len() > MAX_HOSTED_ATTACHMENTS) {
+    if projections
+        .iter()
+        .any(|projection| projection.attachments.len() > MAX_HOSTED_ATTACHMENTS)
+    {
         return Err("Too many hosted attachments".into());
     }
     let transaction = connection
@@ -413,7 +428,10 @@ pub(crate) fn rebuild_hosted_conversation(
         return Err("Only linear chat history is supported".into());
     }
     transaction
-        .execute("DELETE FROM chat_messages WHERE session_id = ?1", [conversation_id])
+        .execute(
+            "DELETE FROM chat_messages WHERE session_id = ?1",
+            [conversation_id],
+        )
         .map_err(|error| error.to_string())?;
     transaction
         .execute(

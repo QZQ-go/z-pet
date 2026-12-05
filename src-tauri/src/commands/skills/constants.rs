@@ -20,7 +20,6 @@ pub(crate) const DETAIL_MAX_CHARS: usize = 200;
 pub(crate) const MAX_SKILLS_PER_SOURCE: usize = 256;
 
 pub(crate) const ENTRY_READ_CAP_BYTES: u64 = 256 * 1024;
-pub(crate) const CHAT_BODY_MAX_CHARS: usize = 32_768;
 pub(crate) const ENTRY_PAGE_MAX_BYTES: usize = 48 * 1024;
 pub(crate) const APP_TOOL_RESULT_MAX_BYTES: usize = 64 * 1024;
 

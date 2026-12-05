@@ -113,7 +113,11 @@ pub(super) fn reply_text(
     }
     history
         .and_then(|history| {
-            history.segment(&turn.target.attempt_id, &turn.submission_id, &turn.message_id)
+            history.segment(
+                &turn.target.attempt_id,
+                &turn.submission_id,
+                &turn.message_id,
+            )
         })
         .map(|segment| {
             segment
@@ -195,7 +199,11 @@ fn expected_rows(
             },
             None => None,
         };
-        let text = reply_text(turn, saved.get(&turn.target.attempt_id).map(String::as_str), history);
+        let text = reply_text(
+            turn,
+            saved.get(&turn.target.attempt_id).map(String::as_str),
+            history,
+        );
         rows.push(reply_row(turn, turn.state, turn.detail.as_deref(), &text));
     }
     Ok(rows)

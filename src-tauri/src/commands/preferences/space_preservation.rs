@@ -67,10 +67,7 @@ fn is_link_or_reparse(metadata: &fs::Metadata) -> bool {
 /// 解析 profile 根下该 suite 的私有目录，逐级拒绝链接 / reparse point。
 /// 私有目录不存在说明该 suite 从未初始化助理状态；绑定共享或专属目录尚不存在时
 /// 同样没有需要保全的空间。
-fn resolve_space_directory(
-    profile_home: &Path,
-    suite_id: &str,
-) -> Result<Option<PathBuf>, String> {
+fn resolve_space_directory(profile_home: &Path, suite_id: &str) -> Result<Option<PathBuf>, String> {
     let root = match fs::canonicalize(profile_home) {
         Ok(root) => root,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -98,7 +95,8 @@ fn resolve_space_directory(
         }
     }
     // 只有专属工作区是需要保留的成果；绑定文件损坏时明确失败，不猜测。
-    if layout::read_binding(&root, suite_id).map_err(|code| format!("binding-unavailable:{code}"))?
+    if layout::read_binding(&root, suite_id)
+        .map_err(|code| format!("binding-unavailable:{code}"))?
         != WorkspaceBinding::Dedicated
     {
         return Ok(None);

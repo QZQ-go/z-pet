@@ -240,15 +240,6 @@
   white-space: nowrap;
 }
 
-.pet-assistant-skills__skill-token {
-  flex: 0 0 auto;
-  color: var(--pet-ui-content-low);
-  font-family: var(--pet-ui-font-mono);
-  font-size: 10px;
-  font-weight: 400;
-  line-height: 1.2;
-}
-
 .pet-assistant-skills__skill-source {
   display: inline-flex;
   align-items: center;

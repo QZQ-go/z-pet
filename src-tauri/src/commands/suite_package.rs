@@ -837,8 +837,10 @@ mod tests {
             .expect("symlink should be created");
 
         assert!(super::super::assistant::PinnedTextResource::prepare(
-            &root.canonicalize().unwrap(), Path::new("linked.webp")
-        ).is_err());
+            &root.canonicalize().unwrap(),
+            Path::new("linked.webp")
+        )
+        .is_err());
 
         let _ = fs::remove_file(outside_file);
         let _ = fs::remove_dir_all(root);
