@@ -1797,6 +1797,26 @@ async fn worker_spawn_error_has_native_cause_and_stage() {
     assert_eq!(error.failure_stage, "worker-start");
 }
 
+/// The private Node of this checkout. The bundled file name differs per platform, so
+/// a fixed macOS name would make the session worker unspawnable on Windows.
+fn checkout_private_node() -> std::path::PathBuf {
+    std::env::var_os("ZPET_PI_NODE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("binaries")
+                .join(format!(
+                    "zpet-node-{target}{extension}",
+                    target = if cfg!(windows) {
+                        "x86_64-pc-windows-msvc"
+                    } else {
+                        "aarch64-apple-darwin"
+                    },
+                    extension = if cfg!(windows) { ".exe" } else { "" },
+                ))
+        })
+}
+
 /// A hosted session turn (session worker + session binding) records the same
 /// private evidence as the window path: provider request/response frames from
 /// the session worker feed the trace under the attempt's request id, and the
@@ -1832,11 +1852,7 @@ async fn hosted_session_turn_journal_captures_provider_frames_and_hides_the_cred
         "openai-compatible",
         "fixture-model",
     );
-    let node = std::env::var_os("ZPET_PI_NODE")
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| {
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries/zpet-node-aarch64-apple-darwin")
-        });
+    let node = checkout_private_node();
     let bytes = request_with_route(
         "fixture-model",
         "credential-fixture-value".into(),
