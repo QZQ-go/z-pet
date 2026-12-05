@@ -50,6 +50,7 @@
     "build:authoring": "node ops/build-authoring-components.mjs",
     "ops:import-zpet": "node ops/import-zpet.mjs",
     "ops:prune-empty-chat-sessions": "node ops/prune-empty-chat-sessions.mjs",
+    "ops:migrate-legacy-conversations": "node ops/migrate-legacy-conversations.mjs",
     "ops:chat-diagnostics": "node ops/read-chat-diagnostics.mjs",
     "ops:chat-history-e2e": "node ops/run-chat-history-e2e.mjs",
     "ops:pi-upstream-check": "node ops/pi/upstream-check.mjs",
