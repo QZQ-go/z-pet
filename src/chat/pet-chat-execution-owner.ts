@@ -58,6 +58,8 @@ import {
 import { getIdleRuntimeStatus, type PetChatRuntimeStatus } from './pet-chat-runtime-status';
 import type { PetChatMessage, PetChatSession } from './pet-chat-session-state';
 import { queueConversationTitleTask } from './pet-chat-title-task';
+import type { HostedChatClient, HostedTurn } from './hosted-chat';
+import { isHostedStageTurn } from './pet-chat-hosted-turns';
 
 export interface PetChatExecutionOwnerViewHooks {
 	getRespond?: () => PetChatResponder | undefined;
@@ -83,6 +85,7 @@ export interface PetChatExecutionOwnerViewHooks {
 }
 
 export interface CreatePetChatExecutionOwnerOptions {
+	hostedChat?: HostedChatClient;
 	assistantClient?: AssistantClient;
 	onOpenAssistantSpace?: (identity: PetAssistantSpaceIdentity) => Promise<void>;
 	aiSettingsStore?: AiSettingsStore;
@@ -143,6 +146,7 @@ export interface PetChatExecutionOwner {
 	resetRuntimeStatus(sessionId?: string): PetChatRuntimeStatus;
 	cleanupSessionState(sessionId: string): void;
 	resetForSuiteSwitch(): void;
+	setHostedTurns(turns: readonly HostedTurn[]): void;
 	updateDependencies(next: {
 		conversationStore?: ConversationStore;
 		attachmentStorage?: ChatAttachmentStorageDriver;
@@ -193,6 +197,7 @@ export function createPetChatExecutionOwner(
 	let aiSettingsStore = options.aiSettingsStore;
 	let lastSuiteId = options.companionIdentity?.suiteId;
 	let assistantWorkspacePath: string | undefined;
+	let hostedTurns = new Map<string, HostedTurn>();
 
 	function getSessionById(sessionId: string | undefined): PetChatSession | undefined {
 		return sessionId ? sessions.find((session) => session.id === sessionId) : undefined;
@@ -299,10 +304,10 @@ export function createPetChatExecutionOwner(
 					await options.onPetActionSuggested?.(event);
 				},
 				dispatchDesktopPresence: async (signal) => {
-					await options.onPresenceFeedback?.(signal);
+					if (!isHostedStageTurn(signal.turnId)) await options.onPresenceFeedback?.(signal);
 				},
 				dispatchDesktopAction: async (event) => {
-					await options.onPetActionSuggested?.(event);
+					if (!isHostedStageTurn(event.turnId)) await options.onPetActionSuggested?.(event);
 				},
 				onPresenceError: (signal, error) => appendTrace(createPresenceFeedbackFailedTraceInput(signal, error)),
 				onActionError: () => {},
@@ -372,6 +377,15 @@ export function createPetChatExecutionOwner(
 			viewHooks?.onAssistantResourceSelected(path);
 		},
 		appTools: appToolsExecutor,
+		resolveHostedApproval: options.hostedChat && (async (task, approvalId, allow) => {
+			const turn = hostedTurns.get(task.id);
+			if (!turn || turn.approvalId !== approvalId || turn.target.attemptId !== task.attemptId) {
+				throw new Error('hosted-approval-stale');
+			}
+			await options.hostedChat!.resolveApproval(turn.target, task.id, approvalId, allow);
+		}),
+		hostedApprovalId: (taskId) => hostedTurns.get(taskId)?.approvalId ?? undefined,
+		hostedRequestId: (taskId) => hostedTurns.get(taskId)?.hostRequest?.id,
 		credentialLabelForRef: (credentialRef) => {
 			const fromView = viewHooks?.getCredentialLabelForRef?.(credentialRef);
 			if (fromView !== undefined) return fromView;
@@ -385,7 +399,7 @@ export function createPetChatExecutionOwner(
 			viewHooks?.onAssistantStatusChange(status);
 			const round = presenceFeedbackStates.get(activeSessionId)?.activeRound;
 			feedbackPresentationFor(activeSessionId).setApprovalWaiting(
-				(status === 'waiting-approval' || status === 'waiting-host') && Boolean(round),
+				(status === 'waiting-approval' || status === 'waiting-host') && Boolean(round) && !isHostedStageTurn(round?.turnId),
 				round?.activePresence
 					? {
 						type: 'presence-started',
@@ -408,7 +422,7 @@ export function createPetChatExecutionOwner(
 				const status = assistantConversationStatuses.get(sessionId);
 				const round = presenceFeedbackStates.get(sessionId)?.activeRound;
 				feedbackPresentationFor(sessionId).setApprovalWaiting(
-					(status === 'waiting-approval' || status === 'waiting-host') && Boolean(round),
+					(status === 'waiting-approval' || status === 'waiting-host') && Boolean(round) && !isHostedStageTurn(round?.turnId),
 					round?.activePresence
 						? {
 							type: 'presence-started',
@@ -710,6 +724,9 @@ export function createPetChatExecutionOwner(
 		resetRuntimeStatus,
 		cleanupSessionState,
 		resetForSuiteSwitch,
+		setHostedTurns(turns) {
+			hostedTurns = new Map(turns.flatMap((turn) => turn.taskId ? [[turn.taskId, turn]] : []));
+		},
 		updateDependencies(next) {
 			if ('aiSettingsStore' in next) aiSettingsStore = next.aiSettingsStore;
 			if ('titleGenerator' in next) titleGenerator = next.titleGenerator;

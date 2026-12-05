@@ -44,6 +44,7 @@ export interface CreatePetChatSessionManagementControllerOptions {
 	setActiveSessionId: (sessionId: string) => void;
 	isSessionBusy: (sessionId: string) => boolean;
 	canManageSessions?: () => boolean;
+	prepareDelete?: (sessionId: string) => (() => Promise<void>) | undefined;
 	stopSession: (sessionId: string) => Promise<void>;
 	getSessionById: (sessionId: string | undefined) => PetChatSession | undefined;
 	createSession: () => PetChatSession;
@@ -64,6 +65,7 @@ export function createPetChatSessionManagementController({
 	setActiveSessionId,
 	isSessionBusy,
 	canManageSessions,
+	prepareDelete,
 	stopSession,
 	getSessionById,
 	createSession,
@@ -78,6 +80,7 @@ export function createPetChatSessionManagementController({
 	let deletingSessionId: string | undefined;
 	let deleteError: string | undefined;
 	let deleteAttempt = 0;
+	let deleteAtHost: (() => Promise<void>) | undefined;
 
 	function openRenameDialog(sessionId: string): void {
 		const session = getSessionById(sessionId);
@@ -99,6 +102,7 @@ export function createPetChatSessionManagementController({
 		}
 
 		deleteError = undefined;
+		deleteAtHost = prepareDelete?.(session.id);
 		sessionDialogState.openDeleteDialog(session.id);
 		render();
 		root.querySelector<HTMLElement>('[data-chat-delete-dialog] [role="dialog"]')?.focus();
@@ -126,7 +130,7 @@ export function createPetChatSessionManagementController({
 		closeDialogsAndRestoreFocus();
 	}
 
-	function finalizeSessionDelete(deletedSessionId: string): void {
+	function finalizeSessionDelete(deletedSessionId: string, deletedAtHost = false): void {
 		const result = deleteSessionAndResolveActive(sessions, {
 			deletedSessionId,
 			activeSessionId: getActiveSessionId(),
@@ -152,7 +156,8 @@ export function createPetChatSessionManagementController({
 		deletingSessionId = undefined;
 		deleteError = undefined;
 		closeConversationManagement();
-		persistence.persistSessionDeleted(result.deletedSession.id, result.activeSessionId || undefined);
+		if (deletedAtHost) persistence.persistActiveSession(result.activeSessionId || undefined);
+		else persistence.persistSessionDeleted(result.deletedSession.id, result.activeSessionId || undefined);
 		onDeletedActiveSessionResolved(result.activeSessionId);
 		// The deleted row is gone; fall back to the resolved active row.
 		const row = findSessionRowForFocus(root, returnSessionId)
@@ -168,7 +173,8 @@ export function createPetChatSessionManagementController({
 			return;
 		}
 
-		if (!isSessionBusy(deletedSessionId)) {
+		const deleteHostedSession = deleteAtHost;
+		if (!deleteHostedSession && !isSessionBusy(deletedSessionId)) {
 			finalizeSessionDelete(deletedSessionId);
 			return;
 		}
@@ -178,17 +184,19 @@ export function createPetChatSessionManagementController({
 		deleteError = undefined;
 		render();
 		try {
-			await stopSession(deletedSessionId);
+			if (deleteHostedSession) await deleteHostedSession();
+			else await stopSession(deletedSessionId);
 		} catch {
 			if (attempt !== deleteAttempt || sessionDialogState.deleteSessionId !== deletedSessionId) return;
 			deletingSessionId = undefined;
+			deleteAtHost = prepareDelete?.(deletedSessionId);
 			deleteError = '该对话中的工作尚未确认停止。对话和记录均已保留，请重试。';
 			render();
 			root.querySelector<HTMLButtonElement>('[data-chat-delete-confirm]')?.focus();
 			return;
 		}
 		if (attempt !== deleteAttempt || sessionDialogState.deleteSessionId !== deletedSessionId) return;
-		finalizeSessionDelete(deletedSessionId);
+		finalizeSessionDelete(deletedSessionId, Boolean(deleteHostedSession));
 	}
 
 	function bindDialogs(): void {

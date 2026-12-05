@@ -1,7 +1,7 @@
 mod hosted;
 mod pi;
 mod registry;
-pub(crate) use hosted::{run_hosted_pi, HostedPiRoute, HostedPiTurnContext, HostedSession};
+pub(crate) use hosted::{run_hosted_pi, HostedActivity, HostedPiRoute, HostedPiTurnContext, HostedSession};
 use super::chat_diagnostics;
 use super::credentials::ai_get_local_credential_for_ref;
 use super::pi_transport::TurnToolCapabilities;
@@ -413,6 +413,9 @@ fn command_error(
 }
 trait StreamEventSink: Sync {
     fn send_event(&self, event: AiStreamEvent) -> Result<(), ()>;
+    fn window_tool_executions_start_on_claim(&self) -> bool {
+        false
+    }
     // Only hosted turns observe durable Pi session entries; other sinks drop them.
     fn session_commit(&self, _commit: &super::pi_transport::SessionCommit) -> Result<(), ()> {
         Ok(())

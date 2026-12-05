@@ -10,6 +10,7 @@ import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-
 import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
 import { createMemoryConversationStore } from "../chat/conversation-memory-store";
 import type { ConversationStore } from "../chat/conversation-store";
+import type { HostedChatClient, HostedChatSnapshot, HostedTurn } from "../chat/hosted-chat";
 import * as petChatActionEvents from "../chat/pet-chat-action-events";
 import type { PetChatResponderInput } from "../chat/pet-chat-reply-controller";
 import type { CompanionTurnDescriptor, CompanionTurnSettledEvent } from "../chat/companion-turn-coordinator";
@@ -45,10 +46,11 @@ const { createDefaultPetChatAiResponderMock, responderImportGate } = vi.hoisted(
 	};
 });
 
-vi.mock("../chat/pet-chat-ai-responder", async () => {
+vi.mock("../chat/pet-chat-ai-responder", async (importOriginal) => {
 	// ZP-2026-0151 A2：responder 模块加载本身也是异步边界，测试可以挂起它。
 	await responderImportGate.wait();
 	return {
+		...await importOriginal<typeof import("../chat/pet-chat-ai-responder")>(),
 		createDefaultPetChatAiResponder: createDefaultPetChatAiResponderMock,
 	};
 });
@@ -167,6 +169,75 @@ function pressKey(target: HTMLElement, key: string, init: KeyboardEventInit = {}
 		...init,
 	}));
 }
+
+describe("hosted quick input", () => {
+	it("routes approval details and stops an attempt from another window without clearing the draft", async () => {
+		const turn: HostedTurn = {
+			target: { suiteId: "suite-a", conversationId: "session-a", attemptId: "attempt-a" },
+			submissionId: "submit-a",
+			messageId: "message-a",
+			message: "在完整聊天发起",
+			createdAt: new Date().toISOString(),
+			projectionPending: false,
+			state: "awaiting-approval",
+			origin: "pet-chat",
+		};
+		let receive!: (snapshot: HostedChatSnapshot) => void;
+		const stop = vi.fn(async () => {});
+		const detach = vi.fn();
+		const subscribe: HostedChatClient["subscribe"] = (_suite, listener) => {
+			receive = listener;
+			return detach;
+		};
+		const client = { subscribe, stop } as unknown as HostedChatClient;
+		const h = await mountView({ hostedChat: client });
+		h.controller.getInput()!.value = "另一个草稿";
+		receive({ suiteId: "suite-a", revision: 1, turns: [turn] });
+		const actions = () => [...h.root.querySelectorAll<HTMLButtonElement>("[data-quick-input-action]")];
+		expect(actions().map((button) => button.textContent)).toEqual(["前往处理", "停止"]);
+		actions()[0]!.click();
+		expect(h.openChat).toHaveBeenCalledWith({ sessionId: "session-a", messageId: "attempt-a" });
+		actions()[1]!.click();
+		expect(stop).toHaveBeenCalledWith(turn.target);
+		receive({ suiteId: "suite-a", revision: 2, turns: [{ ...turn, state: "cancelled" }] });
+		expect(h.controller.getInput()!.value).toBe("另一个草稿");
+		expect(h.controller.getStatusText()).toBe("");
+		h.controller.dispose();
+		expect(detach).toHaveBeenCalledOnce();
+		h.root.remove();
+	});
+
+	it("submits a native turn to a new conversation if the current one still has legacy history", async () => {
+		const store = createMemoryConversationStore();
+		const old = await store.createSession({ id: "legacy", suiteId: "suite-a" });
+		await store.setActiveSession({ sessionId: old.id });
+		await store.appendMessage({ sessionId: old.id, content: "旧消息", role: "user" });
+		const submit = vi.fn<HostedChatClient["submit"]>(async (input) => ({
+			status: "accepted",
+			turn: {
+				target: { suiteId: input.suiteId, conversationId: input.conversationId, attemptId: "attempt-a" },
+				submissionId: input.submissionId, messageId: "message-a", message: input.message!,
+				createdAt: new Date().toISOString(), projectionPending: false, state: "accepted",
+			},
+		}));
+		const list = vi.fn<HostedChatClient["list"]>(async (suiteId) => ({ suiteId, revision: 1, turns: [] }));
+		const client = { submit, list, subscribe: () => () => {} } as unknown as HostedChatClient;
+		const h = await mountView({ hostedChat: client, conversationStore: store });
+		h.controller.getInput()!.value = " 发给当前桌宠 ";
+		await h.controller.submitCurrentDraft();
+		expect(list).toHaveBeenCalledWith("suite-a", "legacy");
+		expect(submit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+			suiteId: "suite-a", message: "发给当前桌宠", conversationId: expect.not.stringMatching(/^legacy$/),
+		}), expect.objectContaining({ route: expect.objectContaining({ modelId: "gpt-5.5" }) }));
+		const sessionId = h.submitted[0]!.sessionId;
+		expect(await store.getActiveSessionId()).toBe(sessionId);
+		expect((await store.getSession({ sessionId: old.id }))?.messages).toHaveLength(1);
+		expect(h.controller.getInput()!.value).toBe("");
+		expect(h.hidden).toHaveLength(1);
+		h.controller.dispose();
+		h.root.remove();
+	});
+});
 
 function createSuiteSwitchPreferences(activeSuiteId: "suite-a" | "suite-b"): PetPreferences {
 	const base = createDefaultPetPreferences();

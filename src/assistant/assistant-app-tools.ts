@@ -94,12 +94,25 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		if (handled.has(request.id)) return;
 		handled.add(request.id);
 		bundles.delete(request.id);
-		const suiteId = targetSuiteId ?? options.getSuiteId();
+		const suiteId = request.target?.suiteId ?? targetSuiteId ?? options.getSuiteId();
 		if (!suiteId) return;
 		try {
-			await client.resolveAppTool(suiteId, request.taskId, request.id, result);
+			if (request.target) await client.resolveAppTool(suiteId, request.taskId, request.id, result, request.target);
+			else await client.resolveAppTool(suiteId, request.taskId, request.id, result);
 		} catch {
 			// The task may have finished; the waiting state is cleaned up natively.
+		}
+	}
+
+	async function claimHostedRequest(request: AssistantHostRequest): Promise<boolean> {
+		if (!request.target) return true;
+		try {
+			await invoke('assistant_claim_hosted_app_tool', {
+				suiteId: request.target.suiteId, taskId: request.taskId, requestId: request.id, target: request.target,
+			});
+			return true;
+		} catch {
+			return false;
 		}
 	}
 
@@ -214,6 +227,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	async function runAuto(request: AssistantHostRequest): Promise<void> {
 		if (handled.has(request.id) || !running.has(request.id)) return;
 		try {
+			if (!CONFIRM_TOOLS.has(request.tool) && !await claimHostedRequest(request)) return;
 			if (request.tool === 'ai_connection_list') {
 				const configurations = options.aiSettingsStore?.getConfigurations() ?? [];
 				await resolveTool(request, {
@@ -625,7 +639,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	async function executeSkillRun(request: AssistantHostRequest): Promise<void> {
 		if (handled.has(request.id)) return;
 		running.add(request.id);
-		const suiteId = options.getSuiteId();
+		const suiteId = request.target?.suiteId ?? options.getSuiteId();
 		if (!suiteId) {
 			await failTool(request, 'host-unavailable');
 			return;
@@ -635,6 +649,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				suiteId,
 				taskId: request.taskId,
 				requestId: request.id,
+				...(request.target ? { target: request.target } : {}),
 			});
 			handled.add(request.id);
 		} catch (error) {
@@ -648,6 +663,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		// request may not run again.
 		if (handled.has(request.id)) return;
 		running.add(request.id);
+		if (!await claimHostedRequest(request)) return;
 		const taskId = request.hatchTaskId;
 		const retryKind = request.hatchRetryKind;
 		if (!taskId || !retryKind || (retryKind === 'retry-slot' || retryKind === 'resume-submission') !== Boolean(request.hatchSlotId)) {
@@ -668,16 +684,19 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		if (handled.has(request.id)) return;
 		running.add(request.id);
 		if (request.generationPlan) {
-			const suiteId = options.getSuiteId();
+			const suiteId = request.target?.suiteId ?? options.getSuiteId();
 			if (!suiteId) { await failTool(request, 'host-unavailable'); return; }
 			try {
-				await invoke('assistant_hatch_start_execute', { suiteId, taskId: request.taskId, requestId: request.id });
+				await invoke('assistant_hatch_start_execute', {
+					suiteId, taskId: request.taskId, requestId: request.id, ...(request.target ? { target: request.target } : {}),
+				});
 				handled.add(request.id);
 			} catch (error) {
 				await failTool(request, typeof error === 'string' ? error : 'hatch-command-failed');
 			}
 			return;
 		}
+		if (!await claimHostedRequest(request)) return;
 		const petName = request.petName;
 		const referencePath = request.referencePath;
 		if (!petName || (!referencePath && !request.generationPlan)) {

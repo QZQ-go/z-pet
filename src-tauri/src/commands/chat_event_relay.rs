@@ -381,6 +381,7 @@ pub(crate) fn verify_chat_runtime_event(
         &[
             "main",
             "pet-chat",
+            "pet-quick-input",
             "pet-console",
             "pet-quick-input",
             "pet-resize-editor",

@@ -47,6 +47,7 @@ import type { PetChatSkillsSnapshot } from "../skills/pet-skill-contract";
 import { createPetChatDemoResponder } from "./pet-chat-demo-responder";
 import type { PetChatConnectionIntent, PetChatConnectionIntentResult } from "./pet-chat-connection-intent";
 import type { PetChatTurnSettledPayload } from "./pet-quick-turn-events";
+import { getHostedChatClient, prepareHostedChatTurn } from './hosted-chat';
 
 export type PetChatBootstrapMode = "ai";
 
@@ -114,14 +115,13 @@ function captureDefaultResponderContext(
 		: undefined;
 	const imageAnalysisRoute = resolveImageUnderstandingRoute(aiSettingsStore);
 	const model = settings.models?.find((candidate) => candidate.id === settings.modelId);
-	const responder = (async () => {
+	const responderInput = (async () => {
 		if (preferences && !identity) throw new Error('桌宠已切换，请重新发送。');
-		const [{ createDefaultPetChatAiResponder }, memorySnapshot, skillsSnapshot] = await Promise.all([
-			import('./pet-chat-ai-responder'),
+		const [memorySnapshot, skillsSnapshot] = await Promise.all([
 			readCompanionMemoryForTurn(suiteId),
 			resolveDefaultSkillsSnapshot(suiteId, query),
 		]);
-		return createDefaultPetChatAiResponder({
+		return {
 			aiSettings: settings,
 			aiSettingsStore,
 			credentialStore,
@@ -133,8 +133,10 @@ function captureDefaultResponderContext(
 			imageAnalysisRoute: imageAnalysisRoute ?? null,
 			skillsSnapshot,
 			supportsSkillReadTools: skillsSnapshot?.selectedSkillId ? await resolveSkillReadTools(settings) : undefined,
-		});
+		};
 	})();
+	const responder = Promise.all([import('./pet-chat-ai-responder'), responderInput])
+		.then(([{ createDefaultPetChatAiResponder }, input]) => createDefaultPetChatAiResponder(input));
 	// Persistence can reject the submission before the reply controller awaits this capture.
 	void responder.catch(() => {});
 	return {
@@ -142,6 +144,7 @@ function captureDefaultResponderContext(
 		aiSettings: settings,
 		attachmentProjection: !model?.supportsVision && imageAnalysisRoute ? 'reference' : 'pixels',
 		responder,
+		prepareHosted: async (input, text) => prepareHostedChatTurn(await responderInput, input, text),
 	};
 }
 
@@ -353,6 +356,7 @@ export async function mountDefaultPetChatApp(
 		? undefined
 		: options.titleGenerator
 			?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
+	const hostedChat = options.createResponder ? null : await getHostedChatClient();
 	const dynamicCreateResponder: PetChatResponderFactory = async (settings, turnContext) => {
 		if (options.createResponder) return options.createResponder(settings);
 		if (!turnContext?.responder) throw new Error('Chat turn context is missing');
@@ -363,6 +367,7 @@ export async function mountDefaultPetChatApp(
 	function ensureRealExecutionOwner(): PetChatExecutionOwner {
 		if (!realExecutionOwner || realExecutionOwner.isDisposed()) {
 			realExecutionOwner = createPetChatExecutionOwner({
+				hostedChat: hostedChat ?? undefined,
 				aiSettingsStore,
 				companionIdentity: resolveCompanionIdentityFromSnapshot(
 					preferencesService?.getSnapshot() ?? null,
@@ -396,6 +401,7 @@ export async function mountDefaultPetChatApp(
 		const executionOwner = ensureRealExecutionOwner();
 		return mountPetChatApp(root, {
 			executionOwner,
+			hostedChat: hostedChat ?? undefined,
 			createResponder: dynamicCreateResponder,
 			captureResponderContext: options.createResponder ? undefined : (suiteId, settings, query) =>
 				captureDefaultResponderContext(settings, aiSettingsStore, preferencesService?.getSnapshot(),

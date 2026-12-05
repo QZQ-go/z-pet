@@ -251,6 +251,26 @@ describe("Pi private tool RPC input", () => {
     expect(() => validatePetActionResult({ ok: true, code: "created", path: "/private" })).toThrow();
     reader.dispose();
   });
+
+  it("accepts generated AI connection identities up to the native byte limit", async () => {
+    const { input, controller, reader } = channel();
+    send(input, { ...request(false), appTools: true });
+    await reader.readRequest();
+    const pending = reader.executeTool("ai_connection_list", {}, controller.signal);
+    const connection = {
+      connectionId: "界".repeat(170) + "ok",
+      name: "Hosted QA", provider: "openai-compatible", defaultModel: null,
+      credentialPresent: true, available: true, reason: null,
+    };
+    const result = { ok: true, code: "ok", connections: [connection] };
+    send(input, reply("tool-1", result));
+    await expect(pending).resolves.toEqual(result);
+    expect(controller.signal.aborted).toBe(false);
+    const rejected = reader.executeTool("ai_connection_list", {}, controller.signal);
+    send(input, reply("tool-2", { ...result, connections: [{ ...connection, connectionId: connection.connectionId + "!" }] }));
+    await expect(rejected).rejects.toThrow("tool-unavailable");
+    reader.dispose();
+  });
 });
 
 

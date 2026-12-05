@@ -460,6 +460,13 @@ export async function createDefaultPetChatAiResponder(
     credentialStore,
     runTextStream: input.suppressPersona ? internalRunner : runTextStream,
   });
+  return createPetChatAiResponder({ ...await resolvePetChatAiTurnInput({ ...input, aiSettingsStore }, aiSettings), service });
+}
+
+export async function resolvePetChatAiTurnInput(
+  input: CreateDefaultPetChatAiResponderInput,
+  aiSettings: AiSettingsSnapshot,
+): Promise<Omit<CreatePetChatAiResponderInput, 'service'>> {
   const petPreferences = input.aiPersona
     ? undefined
     : input.petPreferencesSnapshot;
@@ -471,12 +478,11 @@ export async function createDefaultPetChatAiResponder(
   // Both full chat and quick input capture their suite at the send boundary.
   // A host failure must abort the send, never look like empty memory.
   const imageAnalysisRoute = input.imageAnalysisRoute === undefined
-    ? resolveImageUnderstandingRoute(aiSettingsStore) : input.imageAnalysisRoute ?? undefined;
+    ? resolveImageUnderstandingRoute(input.aiSettingsStore) : input.imageAnalysisRoute ?? undefined;
   const memorySnapshot = input.suppressPersona ? undefined : input.memorySnapshot
     ?? (input.memoryClient === null ? undefined : await readCompanionMemoryForTurn(suiteId, input.memoryClient));
   if (memorySnapshot && memorySnapshot.suiteId !== suiteId) throw new Error('私人记忆归属不匹配，请重试。');
-  return createPetChatAiResponder({
-    service,
+  return {
     providerId: input.providerId ?? aiSettings.providerId,
     servicePresetId: input.servicePresetId ?? aiSettings.servicePresetId,
     modelId: input.modelId ?? aiSettings.modelId,
@@ -496,7 +502,7 @@ export async function createDefaultPetChatAiResponder(
     supportsSkillReadTools: input.supportsSkillReadTools,
     suppressPersona: input.suppressPersona,
     createId: input.createId,
-  });
+  };
 }
 
 function findAiSettingsModelMetadata(

@@ -2,6 +2,7 @@ mod ipc;
 mod pi_history;
 mod projection;
 mod store;
+mod updates;
 #[cfg(test)]
 mod tests;
 
@@ -62,6 +63,12 @@ pub(crate) struct TurnTarget {
     suite_id: String,
     conversation_id: String,
     pub(crate) attempt_id: String,
+}
+
+impl TurnTarget {
+    pub(crate) fn matches(&self, suite: &str, conversation: &str, attempt: &str) -> bool {
+        self.suite_id == suite && self.conversation_id == conversation && self.attempt_id == attempt
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize)]
@@ -199,12 +206,14 @@ struct LiveTurn {
     /// A display index write failed, so the attempt settles with a repair owed.
     projection_pending: bool,
     result: Option<Result<(), String>>,
+    view: updates::LiveView,
 }
 
 struct HostState {
     store: TurnStore,
     live: HashMap<TurnTarget, LiveTurn>,
     recovery: RecoveryReceipt,
+    views: updates::Views,
 }
 
 struct TurnHost {
@@ -216,7 +225,12 @@ struct TurnHost {
 }
 
 impl TurnHost {
+    #[cfg(test)]
     fn open(path: &Path) -> Result<Self, String> {
+        Self::open_with_app(path, None)
+    }
+
+    fn open_with_app(path: &Path, app: Option<tauri::AppHandle>) -> Result<Self, String> {
         let mut store = TurnStore::open(path)?;
         let chat_database = store.chat_database_path().to_path_buf();
         let recovery = recover(&mut store)?;
@@ -225,6 +239,7 @@ impl TurnHost {
                 store,
                 live: HashMap::new(),
                 recovery,
+                views: updates::Views::new(app),
             }),
             index: Mutex::new(None),
             chat_database,
@@ -271,9 +286,19 @@ impl TurnHost {
         Ok(())
     }
 
+    #[cfg(test)]
     fn admit(
         &self,
         input: &TurnSubmission,
+        authorize_new: impl FnOnce() -> Result<(), String>,
+    ) -> Result<(TurnAdmission, Option<watch::Receiver<bool>>), String> {
+        self.admit_from(input, "", authorize_new)
+    }
+
+    fn admit_from(
+        &self,
+        input: &TurnSubmission,
+        origin: &str,
         authorize_new: impl FnOnce() -> Result<(), String>,
     ) -> Result<(TurnAdmission, Option<watch::Receiver<bool>>), String> {
         let mut host = self.lock()?;
@@ -295,8 +320,10 @@ impl TurnHost {
                     writing: false,
                     projection_pending: false,
                     result: None,
+                    view: updates::LiveView::new(origin),
                 },
             );
+            host.views.changed(&turn.target);
             Some(receiver)
         } else {
             None
@@ -305,15 +332,22 @@ impl TurnHost {
     }
 
     fn start(&self, target: &TurnTarget) -> Result<bool, String> {
-        self.lock()?
+        let mut host = self.lock()?;
+        let started = host
             .store
-            .set_state(target, TurnState::Accepted, TurnState::Running, None)
+            .set_state(target, TurnState::Accepted, TurnState::Running, None)?;
+        if started {
+            host.views.changed(target);
+        }
+        Ok(started)
     }
 
     /// Show the admitted message and a streaming reply before anything is
     /// dispatched. The attempt fails without a model call when this is refused.
     fn project_opening(&self, turn: &TurnSnapshot) -> Result<(), String> {
-        self.write_index(|index| index.project(&Projection::opening(turn)))
+        self.write_index(|index| index.project(&Projection::opening(turn)))?;
+        self.lock()?.views.changed(&turn.target);
+        Ok(())
     }
 
     /// The Pi session an attempt is dispatched against. A conversation whose
@@ -438,6 +472,7 @@ impl TurnHost {
                 TurnState::Stopping,
                 Some(reason.outcome().1),
             )?;
+            host.views.changed(target);
         }
         host.settle(target)
     }
@@ -471,6 +506,7 @@ impl TurnHost {
             TurnState::StopFailed,
             Some("turn-stop-timeout"),
         )?;
+        host.views.changed(target);
         Err("turn-stop-timeout".into())
     }
 
@@ -554,9 +590,15 @@ impl TurnHost {
             record_projection_failure("settle", error);
         }
         self.mark_projection_written(&turn.target, written.is_ok())?;
+        let app = self.lock()?.views.app.clone();
+        let desktop_visible = app.as_ref().is_some_and(updates::desktop_available);
         let mut host = self.lock()?;
         if let Some(live) = host.live.get_mut(&turn.target) {
             live.result = Some(Ok(()));
+            if written.is_ok() {
+                live.view.saved_reply = Some(text.chars().take(updates::REPLY_PREVIEW_CHARS).collect());
+            }
+            live.view.desktop_visible_at_completion = desktop_visible;
         }
         host.settle_with(&turn.target, state, detail, !written.is_ok())
     }
@@ -603,6 +645,7 @@ impl TurnHost {
                 .filter(|turn| turn.target.suite_id == conversation.0 && turn.target.conversation_id == conversation.1)
             {
                 host.store.set_projection_pending(&turn.target, false)?;
+                host.views.changed(&turn.target);
                 repaired += 1;
             }
         }
@@ -701,7 +744,13 @@ impl HostState {
             return Err("turn-state-write-conflict".into());
         }
         self.store.set_projection_pending(target, projection_pending)?;
-        self.live.remove(target);
+        if let Some(live) = self.live.remove(target) {
+            let mut settled = turn;
+            settled.state = state;
+            settled.detail = detail;
+            settled.projection_pending = projection_pending;
+            self.views.settled(settled, live.view);
+        }
         Ok(())
     }
 }
@@ -712,6 +761,14 @@ static HOST_INIT: Mutex<()> = Mutex::new(());
 pub(crate) fn has_active_turns() -> bool {
     HOST.get()
         .is_some_and(|host| host.lock().map_or(true, |state| !state.live.is_empty()))
+}
+
+pub(crate) fn note_hosted_app_tool_started(target: &TurnTarget) {
+    if let Some(host) = HOST.get() {
+        if let Ok(mut state) = host.lock() {
+            state.activity(target, crate::commands::ai::HostedActivity::WorkStarted);
+        }
+    }
 }
 
 pub(crate) fn check_suite_drained(suite_id: &str) -> Result<(), String> {

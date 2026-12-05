@@ -270,6 +270,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 ai::cancel_streams_for_window(window.label());
+                assistant::hosted::detach_renderer(window.label());
             }
             platform::windowing::handle_window_event(window, event);
         })
@@ -533,11 +534,13 @@ pub fn run() {
                 assistant::spaces::assistant_space_reveal_result,
                 assistant::assistant_choose_resource,
                 assistant::assistant_resolve_app_tool,
+                assistant::hosted::assistant_claim_hosted_app_tool,
                 assistant::assistant_skill_run_execute,
                 assistant::assistant_hatch_start_execute,
                 assistant::assistant_deliver_inbox_payload,
                 assistant::assistant_write_inbox_status,
                 window::greet,
+                chat_turns::chat_turn_enabled,
                 chat_turns::chat_turn_submit,
                 chat_turns::chat_turn_list,
                 chat_turns::chat_turn_stop,

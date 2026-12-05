@@ -18,6 +18,7 @@ import {
 } from "../shell/pet-visibility-reason";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS } from "../state/pet-preferences-types";
+import type { HostedPetTurnSettledListener } from "./hosted-chat-pet-projection";
 import type { PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 
 type SettledListener = (handler: (payload: unknown) => void) => Promise<() => void>;
@@ -44,6 +45,7 @@ export interface AttachDesktopReplyBubbleSurfaceOptions {
 	listen?: SettledListener;
 	/** Listens for settled full chat turns; defaults to the authenticated native relay. */
 	listenChatTurn?: SettledListener;
+	listenHosted?: (handler: HostedPetTurnSettledListener) => () => void;
 	/** Reads the desktop presence right before a full chat bubble is shown; defaults to the native snapshot. */
 	readPresenceSnapshot?: () => Promise<PetPresenceSnapshot | null>;
 	/** Subscribes to main window visibility; a hidden desktop drops its full chat bubble. */
@@ -62,6 +64,7 @@ export function attachDesktopReplyBubbleSurface({
 	onInteractiveOverlayChange,
 	listen = (handler) => listenToPetQuickTurnSettled((payload) => handler(payload)),
 	listenChatTurn = (handler) => listenToPetChatTurnSettled((payload) => handler(payload)),
+	listenHosted,
 	readPresenceSnapshot = () => (isTauriRuntime()
 		? tauriPetVisibilityReasonController.readPresenceSnapshot()
 		: Promise.resolve(null)),
@@ -75,6 +78,7 @@ export function attachDesktopReplyBubbleSurface({
 	// Numbering arrivals keeps an older full chat reply from replacing a newer one
 	// when their presence reads resolve out of order.
 	let latestChatTurn = 0;
+	let desktopVisibilityEpoch = 0;
 
 	const host = ownerDocument.createElement("div");
 	host.className = BUBBLE_HOST_CLASS;
@@ -89,11 +93,12 @@ export function attachDesktopReplyBubbleSurface({
 		onBubbleVisibilityChange?.(host);
 	}
 
+	const getTtlMs = () =>
+		(preferencesService.getSnapshot()?.replyBubbleDurationSeconds ?? DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS) * 1_000;
 	const controller = createController
 		? createController()
 		: createPetDesktopReplyBubbleController({
-				getTtlMs: () =>
-					(preferencesService.getSnapshot()?.replyBubbleDurationSeconds ?? DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS) * 1_000,
+				getTtlMs,
 				onBubbleShown: show,
 				onBubbleReplaced: show,
 				onBubbleDismissed: (bubble, reason) => {
@@ -110,13 +115,17 @@ export function attachDesktopReplyBubbleSurface({
 	const unsubscribePreferences = preferencesService.subscribe(({ suiteLibrary }) => {
 		if (suiteLibrary.activeSuiteId === activeSuiteId) return;
 		activeSuiteId = suiteLibrary.activeSuiteId;
+		desktopVisibilityEpoch++;
 		controller.dismiss();
 		quickReplyExpressionLifecycle?.onSuiteChanged(activeSuiteId);
 	});
 
 	const unsubscribePetVisibility = onPetVisibilityChanged?.((visible) => {
 		// A hidden desktop must not replay this reminder when the pet returns.
-		if (!visible && controller.getActive()?.origin === "full-chat") controller.dismiss();
+		if (!visible) {
+			desktopVisibilityEpoch++;
+			if (controller.getActive()?.origin === "full-chat" || listenHosted) controller.dismiss();
+		}
 	});
 
 	host.addEventListener("keydown", (event) => {
@@ -168,6 +177,18 @@ export function attachDesktopReplyBubbleSurface({
 		controller.offer(payload, "full-chat");
 	}
 
+	const detachHosted = listenHosted?.(async (payload, origin, presentReaction) => {
+		if (detached || !activeSuiteId || payload.suiteId !== activeSuiteId) return;
+		const sequence = ++latestChatTurn;
+		const visibilityEpoch = desktopVisibilityEpoch;
+		if (!(await isDesktopShowing())) return;
+		if (detached || payload.suiteId !== activeSuiteId || sequence !== latestChatTurn
+			|| visibilityEpoch !== desktopVisibilityEpoch || payload.settledAt + getTtlMs() <= Date.now()) return;
+		if (origin === "quick-input" && quickReplyExpressionLifecycle && !quickReplyExpressionLifecycle.canOfferBubble(payload)) return;
+		presentReaction();
+		controller.offer(payload, origin);
+	});
+
 	function listenFor(settled: SettledListener, handler: (payload: unknown) => void, source: string): void {
 		void settled(handler).then((stop) => {
 			if (detached) {
@@ -198,6 +219,7 @@ export function attachDesktopReplyBubbleSurface({
 		detached = true;
 		unsubscribePreferences();
 		unsubscribePetVisibility?.();
+		detachHosted?.();
 		for (const unlisten of unlisteners) unlisten();
 		unlisteners.length = 0;
 		controller.dispose();

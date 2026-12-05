@@ -236,6 +236,29 @@ fn parses_and_validates_hatch_interaction_profiles() {
 }
 
 #[test]
+fn connection_listing_uses_the_same_byte_limit_as_credential_refs_and_worker() {
+    let connection_id = "界".repeat(170) + "ok";
+    let mut result = json!({
+        "ok": true, "code": "ok",
+        "connections": [{
+            "connectionId": connection_id, "name": "Hosted QA", "provider": "openai-compatible",
+            "defaultModel": null, "credentialPresent": true, "available": true, "reason": null
+        }]
+    });
+    assert!(valid_result("ai_connection_list", &result));
+    result["connections"][0]["apiKey"] = json!("secret-key-marker");
+    assert!(!valid_result("ai_connection_list", &result));
+    result["connections"][0].as_object_mut().unwrap().remove("apiKey");
+    result["connections"][0]["connectionId"] = json!(connection_id.clone() + "!");
+    assert!(!valid_result("ai_connection_list", &result));
+    let connection = result["connections"][0].as_object_mut().unwrap();
+    connection.insert("connectionId".into(), json!(connection_id));
+    connection.remove("reason");
+    connection.insert("unexpected".into(), Value::Null);
+    assert!(!valid_result("ai_connection_list", &result));
+}
+
+#[test]
 fn validates_success_and_failure_result_contracts() {
     let mut capabilities = json!({
         "ok": true, "code": "ok", "toolVersion": 5, "appVersion": "0.1.0", "platform": "darwin",
@@ -3567,7 +3590,15 @@ fn successful_audit_result(tool: &str) -> Value {
         }
         "suite_list" => json!({"suites": [{"name": "private-suite-marker"}]}),
         "ai_connection_list" => {
-            json!({"connections": [{"name": "private-connection-marker", "apiKey": "secret-key-marker"}]})
+            json!({"connections": [{
+                "connectionId": "provider-connection-marker",
+                "name": "private-connection-marker",
+                "provider": "openai-compatible",
+                "defaultModel": "model-marker",
+                "credentialPresent": true,
+                "available": true,
+                "reason": null
+            }]})
         }
         "inbox_status" => json!({"requests": [{"payloadPath": "/private/payload-marker"}]}),
         "suite_package_select" | "pet_hatch_prepare_install" => {

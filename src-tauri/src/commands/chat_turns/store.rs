@@ -186,10 +186,7 @@ impl TurnStore {
                 },
             )?
             .ok_or("Chat retry target was not found")?;
-            if !matches!(
-                original.state,
-                TurnState::Failed | TurnState::Cancelled | TurnState::Interrupted
-            ) {
+            if original.state.is_active() {
                 return Err("This chat attempt cannot be retried".into());
             }
             // A retry continues from its own attempt's boundary and leaves the
@@ -1215,7 +1212,7 @@ mod tests {
             store.admit(&again).unwrap_err(),
             "Only the latest chat attempt can be retried"
         );
-        // A finished attempt is never retried; it keeps its place on the path.
+        // A finished attempt with a newer attempt keeps its place on the path.
         let earlier = TurnSubmission {
             submission_id: "earlier".into(),
             message: None,
@@ -1224,12 +1221,35 @@ mod tests {
         };
         assert_eq!(
             store.admit(&earlier).unwrap_err(),
-            "This chat attempt cannot be retried"
+            "Only the latest chat attempt can be retried"
         );
         // The failed turn stays on record and off the path the next message continues.
         assert_eq!(store.conversation("pet", "a").unwrap().len(), 3);
         let next = accepted(store.admit(&submission("pet", "a", "three", "Third")).unwrap());
         assert_eq!(next.pi_branch_from.as_deref(), Some(first_leaf.as_str()));
+    }
+
+    #[test]
+    fn regenerating_the_latest_success_preserves_the_original_user_and_branches() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut store = TurnStore::open(&directory.path().join("turns.sqlite")).unwrap();
+        let first = accepted(store.admit(&submission("pet", "a", "one", "First")).unwrap());
+        let first_leaf = finish(&mut store, &first, "1");
+        let second = accepted(store.admit(&submission("pet", "a", "two", "Second")).unwrap());
+        let second_leaf = finish(&mut store, &second, "2");
+        let regen = accepted(
+            store.admit(&TurnSubmission {
+                message: None,
+                retry_attempt_id: Some(second.target.attempt_id.clone()),
+                ..submission("pet", "a", "regenerate", "Second")
+            }).unwrap()
+        );
+        assert_eq!(regen.message_id, second.message_id);
+        assert_eq!(regen.pi_branch_from.as_deref(), Some(first_leaf.as_str()));
+        assert_ne!(regen.pi_branch_from.as_deref(), Some(second_leaf.as_str()));
+        let regen_leaf = finish(&mut store, &regen, "3");
+        let next = accepted(store.admit(&submission("pet", "a", "next", "Next")).unwrap());
+        assert_eq!(next.pi_branch_from.as_deref(), Some(regen_leaf.as_str()));
     }
 
     #[test]

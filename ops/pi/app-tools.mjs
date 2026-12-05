@@ -353,6 +353,8 @@ const CAPABILITY_ENTRY = new Set(["name", "available", "reason", "permissions", 
 const WORKFLOW_STEP = new Set(["name", "description", "userAction"]);
 const SUITE_ENTRY = new Set(["suiteId", "name", "active", "source", "assetCount", "recoveryState", "recoveryVersion"]);
 const CONNECTION_ENTRY = new Set(["connectionId", "name", "provider", "defaultModel", "credentialPresent", "available", "reason"]);
+// Match the native credential reference bound for generated connection IDs.
+const MAX_CONNECTION_ID_BYTES = 512;
 const INBOX_ENTRY = new Set(["requestId", "sourceKind", "payloadBytes", "ready", "status"]);
 const SKILL_ENTRY = new Set(["skillId", "name", "description", "sourceKind", "diagnostic", "hasScripts"]);
 const SKILL_SOURCE_ENTRY = new Set(["sourceId", "label", "kind", "path", "enabled", "state"]);
@@ -436,7 +438,7 @@ function validResultPayload(name, value) {
   }
   if (name === "ai_connection_list") {
     return boundedArray(value.connections, 32) && value.connections.every((connection) => objectWithFields(connection, CONNECTION_ENTRY)
-      && boundedString(connection.connectionId, 160) && boundedString(connection.name, 200)
+      && boundedString(connection.connectionId, MAX_CONNECTION_ID_BYTES) && boundedString(connection.name, 200)
       && boundedString(connection.provider, 64)
       && (connection.defaultModel === null || boundedString(connection.defaultModel, 256))
       && typeof connection.credentialPresent === "boolean" && typeof connection.available === "boolean"

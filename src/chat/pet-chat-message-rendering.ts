@@ -154,7 +154,7 @@ export interface PetChatMessageEditingState {
   hasWork?: boolean;
 }
 
-function renderMessageEditor(editing: PetChatMessageEditingState): string {
+function renderMessageEditor(editing: PetChatMessageEditingState, canFork: boolean): string {
   const followingCount = Math.max(0, Math.floor(editing.followingCount ?? 0));
   const effect = followingCount > 1
     ? `重新发送将替换这条消息，并移除后续 ${followingCount} 条消息。`
@@ -169,7 +169,7 @@ function renderMessageEditor(editing: PetChatMessageEditingState): string {
       <span class="pet-chat-message-editor__hint">Esc 取消 · ⌘ / Ctrl + Enter 重发</span>
       <div class="pet-chat-message-editor__buttons">
         <button class="pet-ui-pill-action" type="button" data-chat-edit-cancel${editing.submitting ? ' disabled' : ''}>取消</button>
-        <button class="pet-ui-pill-action" type="button" data-chat-edit-fork${editing.submitting ? ' disabled' : ''}>先创建分支</button>
+        ${canFork ? `<button class="pet-ui-pill-action" type="button" data-chat-edit-fork${editing.submitting ? ' disabled' : ''}>先创建分支</button>` : ''}
         <button class="pet-ui-pill-action pet-chat-message-editor__save" type="button" data-chat-edit-save${editing.submitting || !editing.text.trim() ? ' disabled' : ''}>${editing.submitting ? '正在保存…' : '重新发送'}</button>
       </div>
     </div>
@@ -179,7 +179,7 @@ function renderMessageEditor(editing: PetChatMessageEditingState): string {
 export function renderMessage(
   message: PetChatRenderableMessage,
   companionIdentity: ResolvedPetChatCompanionIdentity,
-  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean; canRetry?: boolean; afterBubbleHtml?: string } = {},
+  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean; canRetry?: boolean; canFork?: boolean; canRegenerate?: boolean; afterBubbleHtml?: string } = {},
 ): string {
   if (message.metadata?.status === 'streaming' && !message.text.trim()) return '';
   const escapedMessageId = escapeHtml(message.id);
@@ -191,7 +191,7 @@ export function renderMessage(
     : isRecoverableChatMessage(message)
       ? renderMessageAction('重试', 'retry', `data-chat-retry-message ${attributes}`, mutationDisabled || options.canRetry === false)
       : message.includeInAiHistory
-        ? renderMessageAction('重新生成', 'retry', `data-chat-regenerate-message ${attributes}`, mutationDisabled)
+        ? renderMessageAction('重新生成', 'retry', `data-chat-regenerate-message ${attributes}`, mutationDisabled || options.canRegenerate === false)
         : '';
   const canFork = message.role === 'user' || message.includeInAiHistory || isRecoverableChatMessage(message);
 
@@ -200,13 +200,13 @@ export function renderMessage(
       <div class="pet-chat-message__stack">
         <div class="pet-chat-message__bubble pet-speech-bubble" data-pet-speech-bubble-side="${message.role === 'user' ? 'right' : 'left'}">
           ${renderMessageAttachments(message.attachments)}
-        ${editing ? renderMessageEditor(editing) : `<div class="pet-chat-message__content">${renderPetChatMessageContent(message.text || (message.errorKind ? getPetChatErrorMessage(message.errorKind) : ''), { renderLocalFileLinks: message.role === 'pet' && message.metadata?.status !== 'streaming' })}</div>${renderMessageTerminalStatus(message.metadata)}`}
+        ${editing ? renderMessageEditor(editing, options.canFork !== false) : `<div class="pet-chat-message__content">${renderPetChatMessageContent(message.text || (message.errorKind ? getPetChatErrorMessage(message.errorKind) : ''), { renderLocalFileLinks: message.role === 'pet' && message.metadata?.status !== 'streaming' })}</div>${renderMessageTerminalStatus(message.metadata)}`}
         </div>
         ${editing ? '' : options.afterBubbleHtml ?? ''}
         ${editing ? '' : `<div class="pet-chat-message__actions" role="group" aria-label="消息操作">
           ${renderMessageAction('复制消息', 'copy', `data-chat-copy-message ${attributes}`)}
           ${actionButton}
-          ${canFork ? renderMessageAction('从这里创建分支', 'fork', `data-chat-fork-message ${attributes}`, options.busy) : ''}
+          ${canFork && options.canFork !== false ? renderMessageAction('从这里创建分支', 'fork', `data-chat-fork-message ${attributes}`, options.busy) : ''}
         </div>`}
       </div>
     </article>

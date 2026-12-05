@@ -243,14 +243,14 @@ async fn forward_items(
                     Ok(prepared) => {
                         execution_sequence += 1;
                         let execution_id = format!("execution-{execution_sequence}");
-                        daily_execution(channel, request_id, &execution_id, None)?;
+                        work_execution(channel, request_id, &execution_id, None)?;
                         let result = prepared.execute(cancel).await;
                         let outcome = match (result["ok"].as_bool(), result["code"].as_str()) {
                             (Some(true), _) => "succeeded",
                             (_, Some("cancelled")) => "cancelled",
                             _ => "failed",
                         };
-                        daily_execution(channel, request_id, &execution_id, Some(outcome))?;
+                        work_execution(channel, request_id, &execution_id, Some(outcome))?;
                         result
                     }
                     Err(result) => result,
@@ -381,24 +381,13 @@ async fn forward_items(
                         continue;
                     }
                 };
+                let track_execution = !prepared.waits_for_host()
+                    || !channel.window_tool_executions_start_on_claim();
                 execution_sequence += 1;
                 let execution_id = format!("execution-{execution_sequence}");
-                send(
-                    channel,
-                    AiStreamEvent {
-                        request_id: request_id.into(),
-                        event_type: "chat-execution-started".into(),
-                        delta: None,
-                        intent: None,
-                        execution_id: Some(execution_id.clone()),
-                        category: Some("work".into()),
-                        outcome: None,
-                        source: None,
-                        cancellation_reason: None,
-                    },
-                )
-                .map_err(|_| StreamError::Channel)?;
-                trace_execution(&execution_id, "started", None);
+                if track_execution {
+                    work_execution(channel, request_id, &execution_id, None)?;
+                }
                 let result = prepared.execute_async(cancel).await;
                 let outcome_label = if result["ok"] == true {
                     "succeeded"
@@ -407,22 +396,9 @@ async fn forward_items(
                 } else {
                     "failed"
                 };
-                send(
-                    channel,
-                    AiStreamEvent {
-                        request_id: request_id.into(),
-                        event_type: "chat-execution-ended".into(),
-                        delta: None,
-                        intent: None,
-                        execution_id: Some(execution_id.clone()),
-                        category: Some("work".into()),
-                        outcome: Some(outcome_label.into()),
-                        source: None,
-                        cancellation_reason: None,
-                    },
-                )
-                .map_err(|_| StreamError::Channel)?;
-                trace_execution(&execution_id, "ended", Some(outcome_label));
+                if track_execution {
+                    work_execution(channel, request_id, &execution_id, Some(outcome_label))?;
+                }
                 if result["code"] == "cancelled" {
                     return Err(StreamError::Cancelled);
                 }
@@ -473,7 +449,7 @@ impl DailyOperation {
     }
 }
 
-fn daily_execution(
+fn work_execution(
     channel: &dyn StreamEventSink,
     request_id: &str,
     id: &str,

@@ -11,6 +11,8 @@
 > Code-Anchor: src/chat/pet-quick-turn-events.ts#emitPetChatTurnSettled
 > Code-Anchor: src/pet-app/desktop-reply-bubble-surface.ts#attachDesktopReplyBubbleSurface
 > Code-Anchor: src-tauri/src/commands/chat_event_relay.rs#expected_direction
+> Code-Anchor: src/chat/hosted-chat.ts#createHostedChatClient
+> Code-Anchor: src/pet-app/hosted-chat-pet-projection.ts#attachHostedChatPetProjection
 
 ## 目标与依据
 
@@ -31,7 +33,7 @@
 
 回复 controller、桌面流注册表与原生助理 broker 协作实现活动轮次。运行记录按套组和会话索引，取消操作必须指定目标轮次和其原生任务；停止 B 不取消 A 的回复、工具调用、授权或 Presence。
 
-快捷输入提交前会在其 WebView 请求独立的 shared Web Lock，并等锁回调获准后再隐藏窗口。锁按 `turnId` 持有，直到终态消息持久化 flush 与 settled 回调完成；窗口 dispose 会释放所有锁。Web Locks 不可用或请求失败时继续提交，保持 browser-only 与 API 降级兼容。
+在窗口执行路径中，快捷输入提交前会在其 WebView 请求独立的 shared Web Lock，并等锁回调获准后再隐藏窗口。锁按 `turnId` 持有，直到终态消息持久化 flush 与 settled 回调完成；窗口 dispose 会释放所有锁。Web Locks 不可用或请求失败时继续提交，保持 browser-only 与 API 降级兼容。
 
 快捷输入写入用户消息、流式回复和终态后，原生聊天数据库向完整聊天窗发送带签名的变更通知。通知携带会话和对应回复的标识、流式状态与顺序，消息内容仍由聊天窗从同一数据库读取。可见窗口重新读取当前会话，收起期间累积的变更在重开时合并刷新。完整聊天窗显示快捷输入轮次的进度并暂时禁用当前会话发送。其停止按钮对应由完整聊天发起的轮次。
 
@@ -41,13 +43,15 @@
 
 ## 隔离开发实例的宿主轮次
 
-ZP-2026-0195.2 在应用进程内增加宿主轮次服务。调试构建使用非日常 identifier 并设置 `ZPET_HOSTED_CHAT=1` 时开放。两个聊天窗口可以调用 `chat_turn_submit`、`chat_turn_list` 和 `chat_turn_stop`。完整聊天窗另可调用 `chat_turn_resolve_approval` 和 `chat_turn_delete`。命令按实际 WebView 身份执行，套组、产品会话、尝试、原生任务与审批 ID 分别验证。窗口通过查询重新读取轮次，应用在窗口销毁后继续执行。
+宿主轮次服务在应用进程内运行。调试构建使用非日常 identifier 并设置 `ZPET_HOSTED_CHAT=1` 时开放。两个聊天入口用同一上下文装配器准备本轮请求，通过 `chat_turn_submit` 受理并使用 `chat_turn_stop` 停止指定尝试。完整聊天窗还可以处理审批和删除。原生侧按实际 WebView 身份验证命令，并检查套组、会话、尝试、原生任务、审批或请求 ID。窗口销毁后应用继续执行。完整聊天中的非空旧会话沿用窗口执行路径。快捷入口遇到非空旧会话时创建新的宿主会话，历史迁移由后续演练处理。[.5 窗口接入](../../tasks/verifying/ZP-2026-0195.5-chat-and-pet-projections.md) · [.6 历史迁移演练](../../tasks/deferred/ZP-2026-0195.6-conversation-migration.md)
+
+两个聊天入口和桌宠主窗使用 `chat_turn_list` 的带版本快照。订阅按套组建立，先监听原生签名的 `z-pet://chat/hosted-turns-changed`，再读取快照。通知只携带套组、会话与版本。收到更高版本后读取快照，周期核对覆盖漏掉的通知。客户端忽略已读版本和其他套组，读取期间到达的新版本触发再次读取。完整聊天用套组快照更新侧栏和控件，用会话快照与展示索引恢复原会话正文。快捷输入显示所关联轮次的停止入口，并从待审批或待处理应用请求的状态跳回原会话。桌宠主窗只读当前套组的活动尝试和进程内近期终态，接收姿态状态和已保存答复的有界预览。
 
 `conversations/hosted-turns.sqlite` 在一次事务中确定套组与产品会话对应的 Pi ID、写入用户消息和提交 ID，并占用会话的唯一活动槽。重复提交返回原尝试当前状态，收到忙碌回执的入口可以保留草稿。显式重试使用新提交 ID 指定旧尝试，只接受会话的最新尝试，复用用户消息并从原尝试的边界分配新的尝试和原生任务；`editsMessageId` 从被编辑消息的边界分支。宿主确认写入并投影用户消息与流式占位后才派发 Pi。原生任务绑定在派发前落盘，审批等待由 broker 当前快照投影。派发使用随包 `session-worker.mjs`，Pi 会话文件是有效历史的唯一写入方。
 
 `chat_turn_submit` 的可选 `context` 按尝试传递已装配的系统消息 `systemBlocks`、图像部分 `attachments`、附件引用文字 `attachmentText`、技能快照 `skillsSnapshotId`、主路线视觉能力 `modelSupportsImages`、委托图像路线 `imageAnalysis` 及 `modelRequestOptions`。模型选项沿用普通聊天的 `modelContextWindow`、`modelMaxOutputTokens` 及推理配置。图像部分要求主路线有视觉能力，附件引用文字要求委托图像路线。宿主使用已受理用户原文和已绑定 Pi ID 构造请求，并将附件引用文字附在模型侧用户消息末尾。纯附件首发使用空字符串作为用户原文。显式重试复用原消息，调用方按新尝试提供当轮快照。同一提交 ID 的回执重取继续使用已受理轮次。[宿主 Pi 适配器](../../../src-tauri/src/commands/ai/streaming/hosted.rs)
 
-停止以尝试为单位，等 Pi 进程和原生任务完成清理后才释放活动槽。清理超时后轮次显示可重试的 `stop-failed`。套组交接沿用原生准入屏障，旧套组排空前 preferences 提交拒绝激活新套组。删除活动会话需携带确认时的尝试 ID，宿主确认清理后才删除。进程重启只按 Pi 会话文件结算残留尝试，不重新派发：完整回复补投影为成功，没有已提交结果的工具调用记为结果未确认，其余标中断；留在磁盘上的旧审批在 broker 重载后被撤销。存储归属、写入顺序与索引重建见[聊天持久化](./chat-persistence-boundary.done.md#宿主轮次的-pi-历史与展示索引)。聊天窗和快捷输入的实际发送、应用工具交互及桌宠状态投影由 .5 接入。[轮次服务](../../../src-tauri/src/commands/chat_turns.rs) · [.4 持久化](../../tasks/verifying/ZP-2026-0195.4-session-persistence-and-recovery.md) · [.5 窗口接入](../../tasks/deferred/ZP-2026-0195.5-chat-and-pet-projections.md)
+停止以尝试为单位，等 Pi 进程和原生任务完成清理后才释放活动槽。清理超时后轮次显示可重试的 `stop-failed`。套组交接沿用原生准入屏障，旧套组排空前 preferences 提交拒绝激活新套组。删除活动会话需携带确认时的尝试 ID，宿主确认清理后才删除。进程重启时按 Pi 会话文件结算残留尝试。完整回复补投影为成功，没有已提交结果的工具调用记为结果未确认，其余标中断。留在磁盘上的旧审批在 broker 重载后被撤销。恢复只读已有记录，待继续的工作由用户显式重试。[轮次服务](../../../src-tauri/src/commands/chat_turns.rs) · [.4 持久化](../../tasks/verifying/ZP-2026-0195.4-session-persistence-and-recovery.md) · [聊天持久化](./chat-persistence-boundary.done.md#宿主轮次的-pi-历史与展示索引)
 
 ## 生命周期转换
 
@@ -68,11 +72,11 @@ ZP-2026-0195.2 在应用进程内增加宿主轮次服务。调试构建使用�
 
 回复、失败、停止和中断写回发起轮次，不改变当前查看目标。后台完成不抢焦点；会话列表状态由对应会话事实派生。删除和重试都只作用于目标会话，重试创建新轮次并保留其历史终态。
 
-完成轮次是否未读由保存时的窗口可见性决定：只有可见窗口正在展示发起会话才算已读；窗口收起（含收起前选中的会话）或正在查看其他会话时标记完成未读，窗口重新可见并进入该会话时清除。窗口收起时，执行 owner 在该会话终态效果的写入队列成功排空后，以 `z-pet://chat/turn-settled` 向主窗口发出一次低敏投影（会话、用户消息与助手消息身份、套组和有界摘要）。该事件的原生转发方向固定为 `pet-chat → main`，与快捷输入的 `quick-turn-settled` 互不开放；写入失败、窗口在写入期间重新可见或套组已切换时不再发出。主窗口气泡宿主在展示前读取原生 presence 快照，仅在桌宠主窗可见且聊天窗未打开时展示，并按会话与助手消息身份去重，因此重投也只显示一次；桌宠主窗隐藏时收起该气泡，避免之后显示时补弹。完整聊天的气泡不进入快捷输入的回复表情配对（ZP-2026-0194）。
+可见窗口正在展示发起会话时，用户直接在时间线阅读。收起窗口或查看其他会话时，观察到成功终态的窗口在会话栏标记未读，窗口重新可见并进入该会话时清除。窗口执行路径在终态写入队列成功排空后通过原生签名事件通知主窗，完整聊天使用 `z-pet://chat/turn-settled`，快捷输入使用 `quick-turn-settled`。宿主路径由应用进程在终态写入后提供完成版本、完成时的桌面可见性和有界预览。主窗接入时恢复活动姿态，从接入时刻起处理新完成的轮次。两条路径的主窗气泡使用稳定的会话与助手消息身份去重，具体展示规则见[桌宠气泡设计](../../design/desktop-pet-ui-design.md#9-快捷回复气泡)。
 
 ## 桌宠表现
 
-每个执行中的轮次拥有独立的 Presence lease，释放使用相同 `suiteId + conversationId + turnId` 身份。完整聊天发起的轮次在窗口打开时由当前会话的聊天舞台表现，其他会话的状态显示在会话栏。快捷输入继续向主窗发送按套组和轮次归属的姿态，聊天舞台打开期间主窗也接收状态转换和续租。收起聊天后，桌面桌宠按同一套组的活动 lease 聚合表现。右键菜单开合、休息循环刷新和主窗显隐保留当前租赁。待授权由会话状态提供关注入口。完成、失败或取消只释放目标 lease。
+每个执行中的轮次拥有独立的 Presence lease，释放使用相同的套组、会话和轮次身份。聊天舞台表现当前会话，桌面桌宠聚合当前套组的活动 lease。宿主快照在受理时投影为思考，首个工作工具实际执行时转为工作。工具之间和组织答复期间沿用工作姿态。窗口重建可恢复当前姿态，完成、失败或取消只释放该尝试的 lease。右键菜单开合、休息循环刷新和主窗显隐保留当前租赁，待授权由会话状态提供关注入口。
 
 聊天收起后成功答完的轮次另以一次性回复气泡预告最终答复；它只是聊天记录的临时投影，不持有 Presence lease，桌宠从思考或工作回到日常的时机不影响它。
 

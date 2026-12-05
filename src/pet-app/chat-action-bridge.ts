@@ -2,6 +2,7 @@ import {
 	listenToPetChatActionSuggestions,
 	listenToPetChatPresenceFeedback,
 } from "../chat/pet-chat-action-events";
+import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
 import { PET_CHAT_WINDOW_LABEL, type PetChatTransportReceipt } from "../chat/pet-chat-action-transport";
 import {
 	dispatchPetChatActionSuggestedToRuntime,
@@ -28,7 +29,10 @@ import type {
 	PetRuntimeTriggerBindings,
 } from "../runtime/pet-runtime-contract";
 import { PET_QUICK_INPUT_WINDOW_LABEL } from "../shell/pet-quick-input-window";
-import type { PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
+import type {
+	PetQuickReplyExpressionIdentity,
+	PetQuickReplyExpressionLifecycle,
+} from "./quick-reply-expression-lifecycle";
 
 const ASSISTANT_EMOJI_ACTION_COOLDOWN_MS = 3_000;
 
@@ -56,6 +60,12 @@ interface AttachPetChatActionRuntimeBridgeOptions {
 	traceStore?: AiChatTraceStore;
 }
 
+export interface PetChatActionRuntimeBridge {
+	projectHostedPresence(event: AiChatPresenceFeedbackSignal): void;
+	projectHostedAction(event: AiPetActionSuggestedEvent, quickInput: boolean): void;
+	beginHostedQuickExpression(identity: PetQuickReplyExpressionIdentity): void;
+}
+
 export function attachPetChatActionRuntimeBridge({
 	getAvailableActionTokens,
 	getActiveSuiteId,
@@ -64,7 +74,7 @@ export function attachPetChatActionRuntimeBridge({
 	isChatStageActive = () => false,
 	quickReplyExpressionLifecycle,
 	traceStore = defaultAiChatTraceStore,
-}: AttachPetChatActionRuntimeBridgeOptions): void {
+}: AttachPetChatActionRuntimeBridgeOptions): PetChatActionRuntimeBridge {
 	let lastAssistantEmojiActionAtMs: number | undefined;
 	let pendingPresenceRuntimeResult: PetRuntimeCommandResult | undefined;
 	let scopedPresenceQueue = Promise.resolve();
@@ -457,7 +467,7 @@ export function attachPetChatActionRuntimeBridge({
 		},
 	});
 
-	void listenToPetChatActionSuggestions((event, receipt) => {
+	function handleAction(event: unknown, quickInput: boolean): void {
 		const summary = summarizeActionEvent(event);
 		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
 		appendLegacyListenTraceIfNeeded(event, summary);
@@ -548,16 +558,16 @@ export function attachPetChatActionRuntimeBridge({
 			}
 		};
 
-		if (
-			quickReplyExpressionLifecycle
-			&& receipt?.status === "received"
-			&& receipt.sourceWindow === PET_QUICK_INPUT_WINDOW_LABEL
-		) {
+		if (quickReplyExpressionLifecycle && quickInput) {
 			quickReplyExpressionLifecycle.onActionSuggested(event, (quickEvent, presenceLeaseId) =>
 				dispatchAction(quickEvent, presenceLeaseId));
 			return;
 		}
 		void dispatchAction(event);
+	}
+
+	void listenToPetChatActionSuggestions((event, receipt) => {
+		handleAction(event, receipt?.status === "received" && receipt.sourceWindow === PET_QUICK_INPUT_WINDOW_LABEL);
 	}, {
 		onReceipt(receipt) {
 			appendTransportReceiptTrace(receipt, summarizeActionEvent(receipt.payload));
@@ -574,7 +584,7 @@ export function attachPetChatActionRuntimeBridge({
 		});
 	});
 
-	void listenToPetChatPresenceFeedback((event, receipt) => {
+	function handlePresence(event: unknown, receipt?: PetChatTransportReceipt, hosted = false): void {
 		const summary = summarizePresenceSignal(event);
 		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
 		let runtimeResult: PetRuntimeCommandResult | undefined;
@@ -600,7 +610,7 @@ export function attachPetChatActionRuntimeBridge({
 		// The quick-input window still owns its turn while full chat is visible.
 		// Keep its desktop lease current so closing chat reveals the current phase.
 		const scopedPresence = presenceEvent.suiteId !== undefined
-			&& (quickInputPresence || receipt?.sourceWindow === PET_CHAT_WINDOW_LABEL);
+			&& (hosted || quickInputPresence || receipt?.sourceWindow === PET_CHAT_WINDOW_LABEL);
 		if (isChatStageActive() && !ownsPresenceLease && !scopedPresence) {
 			appendTrace({
 				traceId,
@@ -661,7 +671,9 @@ export function attachPetChatActionRuntimeBridge({
 		} else {
 			void dispatch();
 		}
-	}, {
+	}
+
+	void listenToPetChatPresenceFeedback(handlePresence, {
 		onReceipt(receipt) {
 			appendTransportReceiptTrace(receipt, summarizePresenceSignal(receipt.payload));
 		},
@@ -676,4 +688,10 @@ export function attachPetChatActionRuntimeBridge({
 			reason: error instanceof Error ? error.message : "presence-listen-failed",
 		});
 	});
+
+	return {
+		projectHostedPresence(event) { handlePresence(event, undefined, true); },
+		projectHostedAction: handleAction,
+		beginHostedQuickExpression(identity) { quickReplyExpressionLifecycle?.onQuickTurnStarted(identity); },
+	};
 }

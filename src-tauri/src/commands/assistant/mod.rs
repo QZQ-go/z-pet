@@ -268,6 +268,7 @@ struct Active {
     denials: Vec<Scope>,
     pending: Option<(String, oneshot::Sender<bool>)>,
     pending_host: Option<(String, oneshot::Sender<Value>)>,
+    renderer_claimed_host_request: bool,
     /// One-use native snapshot pinned before the corresponding host card.
     pending_skill_run: Option<(String, app_tools::skill_run::PreparedSnapshot)>,
     pending_hatch_start: Option<(String, app_tools::hatch_start::PreparedHatchStart)>,
@@ -1245,6 +1246,7 @@ fn begin_task_at_with_scope(
             denials: Vec::new(),
             pending: None,
             pending_host: None,
+            renderer_claimed_host_request: false,
             pending_skill_run: None,
             pending_hatch_start: None,
             attempts: 0,
@@ -3056,6 +3058,7 @@ pub(crate) fn assistant_resolve_app_tool(
     task_id: String,
     request_id: String,
     result: Value,
+    target: Option<crate::commands::chat_turns::TurnTarget>,
 ) -> Result<(), String> {
     owner(&window)?;
     resolve_app_tool(
@@ -3064,6 +3067,8 @@ pub(crate) fn assistant_resolve_app_tool(
         &request_id,
         result,
         window.label(),
+        target.as_ref(),
+        false,
     )
 }
 
@@ -3137,11 +3142,11 @@ fn resolve_app_tool(
     request_id: &str,
     result: Value,
     owner: &str,
+    target: Option<&crate::commands::chat_turns::TurnTarget>,
+    native_receipt: bool,
 ) -> Result<(), String> {
     let mut state = state.lock().map_err(|_| "state-unavailable".to_owned())?;
-    if hosted::is_hosted_task(&state, task_id) {
-        return Err("hosted-task-requires-turn-control".into());
-    }
+    hosted::validate_app_tool_scope(&state, task_id, target)?;
     let tool = state
         .tasks
         .iter()
@@ -3153,7 +3158,7 @@ fn resolve_app_tool(
         let active = state
             .active
             .get_mut(task_id)
-            .filter(|a| a.live() && a.owner == owner)
+        .filter(|a| a.live() && a.owner == owner)
             .ok_or("task-not-active".to_owned())?;
         if active
             .pending_host
@@ -3165,6 +3170,13 @@ fn resolve_app_tool(
         }
         if !app_tools::valid_result(&tool, &result) {
             return Err("invalid-result".to_owned());
+        }
+        if target.is_some()
+            && result["ok"] == true
+            && !native_receipt
+            && !active.renderer_claimed_host_request
+        {
+            return Err("host-request-not-claimed".into());
         }
         let (_, sender) = active
             .pending_host
@@ -3189,17 +3201,25 @@ pub(crate) fn resolve_app_tool_for_test(
     result: Value,
     owner: &str,
 ) -> Result<(), String> {
-    resolve_app_tool(state, task_id, request_id, result, owner)
+    resolve_app_tool(state, task_id, request_id, result, owner, None, false)
 }
 
+#[cfg(test)]
 fn claim_hatch_start(
     state: &mut Suite,
     task_id: &str,
     request_id: &str,
 ) -> Result<app_tools::hatch_start::PreparedHatchStart, String> {
-    if hosted::is_hosted_task(state, task_id) {
-        return Err("hosted-task-requires-turn-control".into());
-    }
+    claim_scoped_hatch_start(state, task_id, request_id, None)
+}
+
+fn claim_scoped_hatch_start(
+    state: &mut Suite,
+    task_id: &str,
+    request_id: &str,
+    target: Option<&crate::commands::chat_turns::TurnTarget>,
+) -> Result<app_tools::hatch_start::PreparedHatchStart, String> {
+    hosted::validate_app_tool_scope(state, task_id, target)?;
     let active = state
         .active
         .get(task_id)
@@ -3235,6 +3255,7 @@ pub(crate) async fn assistant_hatch_start_execute(
     suite_id: String,
     task_id: String,
     request_id: String,
+    target: Option<crate::commands::chat_turns::TurnTarget>,
 ) -> Result<Value, String> {
     owner(&window)?;
     if window.label() != "pet-chat" {
@@ -3251,7 +3272,10 @@ pub(crate) async fn assistant_hatch_start_execute(
             return Err(error.to_owned());
         }
         let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
-        let prepared = claim_hatch_start(&mut locked, &task_id, &request_id)?;
+        let prepared = claim_scoped_hatch_start(&mut locked, &task_id, &request_id, target.as_ref())?;
+        if let Some(target) = &target {
+            crate::commands::chat_turns::note_hosted_app_tool_started(target);
+        }
         match prepared.create_verified(&locked, &task_id) {
             Ok(started) => {
                 let hatch_id = started.task_id.clone();
@@ -3275,10 +3299,11 @@ pub(crate) async fn assistant_hatch_start_execute(
             Err(code) => fail(&code),
         }
     };
-    resolve_app_tool(&state, &task_id, &request_id, result.clone(), "pet-chat")?;
+    resolve_app_tool(&state, &task_id, &request_id, result.clone(), "pet-chat", target.as_ref(), true)?;
     Ok(result)
 }
 
+#[cfg(test)]
 fn claim_skill_run(
     state: &mut Suite,
     task_id: &str,
@@ -3290,9 +3315,22 @@ fn claim_skill_run(
     ),
     String,
 > {
-    if hosted::is_hosted_task(state, task_id) {
-        return Err("hosted-task-requires-turn-control".into());
-    }
+    claim_scoped_skill_run(state, task_id, request_id, None)
+}
+
+fn claim_scoped_skill_run(
+    state: &mut Suite,
+    task_id: &str,
+    request_id: &str,
+    target: Option<&crate::commands::chat_turns::TurnTarget>,
+) -> Result<
+    (
+        app_tools::skill_run::PreparedSnapshot,
+        app_tools::skill_run::SkillRunRequest,
+    ),
+    String,
+> {
+    hosted::validate_app_tool_scope(state, task_id, target)?;
     let active = state
         .active
         .get(task_id)
@@ -3332,6 +3370,7 @@ pub(crate) async fn assistant_skill_run_execute(
     suite_id: String,
     task_id: String,
     request_id: String,
+    target: Option<crate::commands::chat_turns::TurnTarget>,
 ) -> Result<Value, String> {
     owner(&window)?;
     if window.label() != "pet-chat" {
@@ -3339,7 +3378,7 @@ pub(crate) async fn assistant_skill_run_execute(
     }
     let state = app_suite(&app, &suite_id)?;
     let env = crate::commands::skills::SkillsEnv::from_app(&app)?;
-    execute_pending_skill(&state, &env, &suite_id, &task_id, &request_id).await
+    execute_pending_skill(&state, &env, &suite_id, &task_id, &request_id, target.as_ref()).await
 }
 
 async fn execute_pending_skill(
@@ -3348,13 +3387,17 @@ async fn execute_pending_skill(
     suite_id: &str,
     task_id: &str,
     request_id: &str,
+    target: Option<&crate::commands::chat_turns::TurnTarget>,
 ) -> Result<Value, String> {
     // Pull the pending request facts under the lock, then execute without
     // holding it: the supervision loop polls liveness like the terminal tool.
     let (snapshot, request) = {
         let mut locked = state.lock().map_err(|_| "state-unavailable".to_owned())?;
-        claim_skill_run(&mut locked, task_id, request_id)?
+        claim_scoped_skill_run(&mut locked, task_id, request_id, target)?
     };
+    if let Some(target) = target {
+        crate::commands::chat_turns::note_hosted_app_tool_started(target);
+    }
     let live_state = state.clone();
     let live_task_id = task_id.to_owned();
     let live = move || {
@@ -3378,8 +3421,11 @@ async fn execute_pending_skill(
         locked
             .active
             .get_mut(task_id)
+            .filter(|active| {
+                active.live()
+                    && active.pending_host.as_ref().is_some_and(|(id, _)| id == request_id)
+            })
             .and_then(|active| active.pending_host.take())
-            .filter(|(pending, _)| pending.as_str() == request_id)
             .map(|(_, sender)| sender)
     };
     match sender {
@@ -3401,7 +3447,7 @@ pub(crate) async fn test_execute_pending_skill(
     task_id: &str,
     request_id: &str,
 ) -> Result<Value, String> {
-    execute_pending_skill(&suite(root, suite_id)?, env, suite_id, task_id, request_id).await
+    execute_pending_skill(&suite(root, suite_id)?, env, suite_id, task_id, request_id, None).await
 }
 
 /// Deliver a package chosen in the native picker or supplied by its known path.
