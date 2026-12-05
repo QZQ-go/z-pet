@@ -6,10 +6,15 @@ import path from 'node:path';
 import { runRelease } from './publish-release.mjs';
 import { collectReleaseAssets } from './release-plan.mjs';
 import { stageChannel } from './publish-update-channel.mjs';
+import { OssStore } from './oss-store.mjs';
 import {
+  OSS_SOURCE,
   artifactSet,
   ephemeralSigner,
+  fakeOssBucket,
+  fakeOssReader,
   planFor,
+  s3Failure,
   writeUpdaterConfig,
 } from './release-test-kit.mjs';
 
@@ -293,5 +298,173 @@ describe('release publish orchestration', () => {
     expect(receipt.updaterKey.keyId).toBe('0123456789abcdef');
     expect(receipt.local.platforms[0].identity.arch).toBe('arm64');
     expect(receipt.local.platforms[1].identity.version).toBe('0.2.2');
+  });
+});
+
+const FEED_URL = 'https://updates.example.invalid/z-pet-updates/stable/latest.json';
+const OSS_URL = 'https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com';
+const INDEX_KEY = 'index.json';
+
+/** A real inventory bound to a fake OSS bucket; the feed is an in-memory stand-in for the static host. */
+function setUpOss({ bucket = fakeOssBucket(), corrupt = new Map(), tamperIndex = null, task = 'ZP-2026-0190' } = {}) {
+  const artifactDir = artifactSet({ signer, version: '0.2.2' });
+  roots.push(artifactDir);
+  const plan = planFor(artifactDir, { version: '0.2.2', currentVersion: '0.2.1', sources: [OSS_SOURCE], task });
+  const inventory = collectReleaseAssets({ plan, verifyIdentity: true });
+  const config = writeUpdaterConfig(path.join(tempDir(), 'tauri.conf.json'), signer.pubkey);
+  const receiptFile = path.join(tempDir(), 'receipt.json');
+  const reader = fakeOssReader(bucket.objects, { corrupt, tamperIndex });
+  // The feed lives on the static host, not in the bucket: serve it from the publisher's store.
+  const bucketDownload = reader.download.bind(reader);
+  reader.download = async (url) => {
+    if (new URL(url).host !== 'updates.example.invalid') return bucketDownload(url);
+    const bytes = feed.get(url);
+    if (!bytes) throw new Error(`anonymous 404 for ${url}`);
+    reader.calls.push(`GET ${url}`);
+    return { bytes, contentType: 'application/json' };
+  };
+  const feed = new Map();
+  const publisher = {
+    calls: [],
+    failNext: false,
+    stageChannel,
+    upload(stagingDir, ssh, remoteDir, staged, version, run, options) {
+      this.calls.push({ remoteDir, version, previousVersion: options?.previousVersion ?? null });
+      if (this.failNext) {
+        this.failNext = false;
+        throw new Error('secure file transfer failed (transport error)');
+      }
+      feed.set(FEED_URL, readFileSync(path.join(stagingDir, 'latest.json')));
+      return undefined;
+    },
+  };
+  return { plan, inventory, bucket, reader, feed, config, receiptFile, publisher };
+}
+
+function runOss(setup, { flags = [], ...rest } = {}) {
+  return runRelease({
+    plan: setup.plan,
+    options: options(flags, { receipt: setup.receiptFile, config: setup.config }),
+    storeFactory: () => new OssStore(setup.bucket.client, 'z-pet-releases'),
+    readerFactory: () => setup.reader,
+    feedPublisher: setup.publisher,
+    stagingRoot: path.join(tempDir(), 'staging'),
+    log: () => {},
+    ...rest,
+  });
+}
+
+const phaseList = (receipt) => receipt.phases.map((item) => `${item.phase}:${item.status}`);
+const putsOn = (bucket, key) => bucket.calls.sent.filter((call) => call.name === 'PutObjectCommand' && call.input.Key === key);
+
+describe('release publish orchestration with an oss source', () => {
+  it('stores, reads back, publishes the index, replaces the feed, then reads the feed back, in that order', async () => {
+    const setup = setUpOss();
+    const receipt = await runOss(setup, { flags: ['apply'] });
+    expect(receipt.complete).toBe(true);
+    expect(receipt.task).toBe('ZP-2026-0190');
+    expect(receipt.sources[0].provider).toBe('oss');
+    const order = receipt.phases.map((item) => item.phase);
+    expect(order).toEqual([
+      'local-inventory', 'oss-release', 'oss-assets', 'anonymous-assets', 'download-index', 'feed-published', 'anonymous-feed',
+    ]);
+    const index = JSON.parse(setup.bucket.objects.get(INDEX_KEY).body.toString('utf8'));
+    expect(index.releases.map((release) => release.version)).toEqual(['0.2.2']);
+    expect(index.releases[0].assets.map((asset) => `${asset.platform}:${asset.kind}`)).toEqual([
+      'darwin-aarch64:installer', 'darwin-aarch64:updater', 'windows-x86_64:installer',
+    ]);
+    expect(index.releases[0].sourceCommit).toBe('abc1234');
+    const manifest = JSON.parse(setup.feed.get(FEED_URL).toString('utf8'));
+    expect(manifest.platforms['darwin-aarch64'].url).toBe(`${OSS_URL}/v0.2.2/z-pet_0.2.2_aarch64.app.tar.gz`);
+    expect(manifest.pub_date).toBe(index.releases[0].pubDate);
+    // The index is only read back after every asset was, and the feed only after the index.
+    const firstGet = (suffix) => setup.reader.calls.findIndex((call) => call.startsWith('GET') && call.endsWith(suffix));
+    expect(firstGet('/v0.2.2/z-pet_0.2.2_x64-setup.exe.sig')).toBeLessThan(firstGet('/index.json'));
+    expect(firstGet('/index.json')).toBeLessThan(firstGet('/stable/latest.json'));
+  });
+
+  it('refuses --apply without the access key pair before touching the bucket or the feed', async () => {
+    const setup = setUpOss();
+    await expect(runOss(setup, { flags: ['apply'], storeFactory: () => null }))
+      .rejects.toThrow(/needs the access key pair in ZPET_OSS_ACCESS_KEY_ID and ZPET_OSS_SECRET_ACCESS_KEY/);
+    expect(setup.bucket.calls.sent).toEqual([]);
+    expect(setup.publisher.calls).toEqual([]);
+  });
+
+  it('does not announce when an anonymous readback differs from the staged bytes, and says so in a receipt', async () => {
+    const setup = setUpOss({ corrupt: new Map([['v0.2.2/z-pet_0.2.2_aarch64.app.tar.gz', Buffer.from('tampered')]]) });
+    await expect(runOss(setup, { flags: ['apply'] })).rejects.toThrow(/does not match the staged bytes/);
+    expect(setup.publisher.calls).toEqual([]);
+    expect(setup.bucket.objects.has(INDEX_KEY)).toBe(false);
+    const receipt = JSON.parse(readFileSync(setup.receiptFile, 'utf8'));
+    expect(receipt.complete).toBe(false);
+    expect(receipt.blocked).toMatchObject({ source: 'oss-primary', code: null, reason: expect.stringContaining('does not match the staged bytes') });
+    expect(receipt.phases.map((item) => `${item.phase}:${item.status}`)).toEqual(['local-inventory:verified', 'oss-release:verified', 'oss-assets:uploaded']);
+  });
+
+  it('names the conflict in a receipt when a stored object holds other bytes', async () => {
+    const setup = setUpOss();
+    await runOss(setup, { flags: ['apply'] });
+    const stored = setup.bucket.objects.get('v0.2.2/z-pet_0.2.2_aarch64.dmg');
+    stored.body = Buffer.alloc(stored.body.length, 0x58);
+    await expect(runOss(setup, { flags: ['apply'] })).rejects.toThrow(/already exists with different content/);
+    const receipt = JSON.parse(readFileSync(setup.receiptFile, 'utf8'));
+    expect(receipt.blocked).toMatchObject({ source: 'oss-primary', code: 'oss-asset-conflict', error: 'OssError' });
+    expect(receipt.complete).toBe(false);
+  });
+
+  it('does not announce when the download index cannot be published', async () => {
+    const setup = setUpOss({
+      bucket: fakeOssBucket({ faults: { PutObjectCommand: (input) => (input.Key === INDEX_KEY ? s3Failure(500, 'InternalError') : null) } }),
+    });
+    await expect(runOss(setup, { flags: ['apply'] })).rejects.toThrow(/InternalError/);
+    expect(setup.publisher.calls).toEqual([]);
+    expect([...setup.bucket.objects.keys()].filter((key) => key !== INDEX_KEY)).toHaveLength(5);
+    expect(setup.bucket.objects.has(INDEX_KEY)).toBe(false);
+  });
+
+  it('keeps the verified index and resumes from the feed step after a transport failure', async () => {
+    const setup = setUpOss();
+    setup.publisher.failNext = true;
+    await expect(runOss(setup, { flags: ['apply'] })).rejects.toThrow(/secure file transfer failed/);
+    expect(setup.bucket.objects.has(INDEX_KEY)).toBe(true);
+    const putsBefore = putsOn(setup.bucket, 'v0.2.2/z-pet_0.2.2_aarch64.app.tar.gz').length;
+    const receipt = await runOss(setup, { flags: ['apply'] });
+    const phases = phaseList(receipt);
+    expect(phases).toContain('oss-assets:reused');
+    expect(phases).toContain('download-index:unchanged');
+    expect(phases).toContain('feed-published:published');
+    expect(phases).toContain('anonymous-feed:verified');
+    expect(putsOn(setup.bucket, 'v0.2.2/z-pet_0.2.2_aarch64.app.tar.gz')).toHaveLength(putsBefore);
+    expect(receipt.complete).toBe(true);
+  });
+
+  it('plans an oss release without a single request in a dry run', async () => {
+    const setup = setUpOss();
+    const receipt = await runOss(setup);
+    expect(setup.bucket.calls.sent).toEqual([]);
+    expect(setup.publisher.calls).toEqual([]);
+    expect(phaseList(receipt)).toEqual(expect.arrayContaining(['oss-release:verified', 'oss-assets:planned', 'download-index:planned', 'feed-published:planned']));
+    const staged = JSON.parse(readFileSync(path.resolve(receipt.sources[0].feed.manifest), 'utf8'));
+    expect(staged.platforms['windows-x86_64'].url).toBe(`${OSS_URL}/v0.2.2/z-pet_0.2.2_x64-setup.exe`);
+    expect(receipt.complete).toBe(false);
+  });
+
+  it('answers --check-anonymous with anonymous requests only', async () => {
+    const setup = setUpOss();
+    const receipt = await runOss(setup, { flags: ['check-anonymous'] });
+    expect(setup.bucket.calls.sent).toEqual([]);
+    expect(setup.publisher.calls).toEqual([]);
+    // Five asset probes and the index probe are HEADs; planning the index merge reads it anonymously.
+    expect(setup.reader.calls.filter((call) => !call.startsWith('HEAD'))).toEqual([`GET ${OSS_URL}/index.json`]);
+    expect(setup.reader.calls).toHaveLength(7);
+    expect(receipt.sources[0]).toMatchObject({ existingAssets: [], downloadIndexStatus: 'absent', public: true });
+    expect(setup.bucket.objects.size).toBe(0);
+  });
+
+  it('fails the readback when the published index does not serve the release it just stored', async () => {
+    const setup = setUpOss({ tamperIndex: (document) => ({ ...document, releases: [] }) });
+    await expect(runOss(setup, { flags: ['apply'] })).rejects.toThrow(/does not serve the 0\.2\.2 entry/);
+    expect(setup.publisher.calls).toEqual([]);
   });
 });

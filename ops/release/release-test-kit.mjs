@@ -1,8 +1,15 @@
 import { createHash, generateKeyPairSync, sign } from 'node:crypto';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { gzipSync } from 'node:zlib';
 import path from 'node:path';
+import {
+  AbortMultipartUploadCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+  ListMultipartUploadsCommand,
+  PutObjectCommand,
+} from '@aws-sdk/client-s3';
 import { validateReleasePlan } from './release-plan.mjs';
 
 /**
@@ -185,4 +192,221 @@ export function planFor(artifactDir, overrides = {}) {
     }],
     ...Object.fromEntries(Object.entries(overrides).filter(([key]) => !['version', 'channel', 'currentVersion', 'sources'].includes(key))),
   });
+}
+
+/** The OSS source of a stable plan, served from the bucket's own default domain. */
+export const OSS_SOURCE = {
+  id: 'oss-primary',
+  provider: 'oss',
+  oss: { bucket: 'z-pet-releases', region: 'cn-north-1' },
+  feed: {
+    url: 'https://updates.example.invalid/z-pet-updates/stable/latest.json',
+    ssh: 'release-host',
+    remoteDir: '/srv/example-updates/stable',
+  },
+};
+
+export const OSS_BASE_URL = 'https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com';
+
+/** An error shaped like the ones the S3 client throws: a name plus the HTTP status in `$metadata`. */
+export function s3Failure(status, name) {
+  return Object.assign(new Error(name), { name, Code: name, $metadata: { httpStatusCode: status } });
+}
+
+const md5Etag = (body) => `"${createHash('md5').update(body).digest('hex')}"`;
+
+/**
+ * An S3-compatible bucket that mirrors the behaviour the probe measured on the
+ * real store: a conditional put is decided atomically (no `await` between the
+ * precondition check and the write), a lost race answers 412 and leaves the
+ * object alone, and a simple put's ETag is the MD5 of its body.
+ *
+ * `faults` lets a test fail a command on the way in, keyed by command name:
+ * `{ PutObject: (input) => error | null }`.
+ */
+export function fakeOssBucket({ objects = new Map(), uploads = [], multipart = [], faults = {} } = {}) {
+  const calls = { sent: [], aborted: [] };
+  const fail = (command, input) => {
+    const fault = faults[command];
+    return typeof fault === 'function' ? fault(input) : null;
+  };
+  const client = {
+    async send(command) {
+      const name = command.constructor.name;
+      const { input } = command;
+      const record = { name, input, outcome: 'failed' };
+      calls.sent.push(record);
+      const fault = fail(name, input);
+      if (fault) throw fault;
+      if (command instanceof HeadObjectCommand) {
+        const object = objects.get(input.Key);
+        if (!object) throw s3Failure(404, 'NotFound');
+        record.outcome = 'ok';
+        return {
+          ETag: object.etag,
+          ContentLength: object.body.length,
+          ContentType: object.contentType,
+          CacheControl: object.cacheControl,
+          ContentDisposition: object.contentDisposition,
+        };
+      }
+      if (command instanceof GetObjectCommand) {
+        const object = objects.get(input.Key);
+        if (!object) throw s3Failure(404, 'NotFound');
+        record.outcome = 'ok';
+        return { ETag: object.etag, ContentType: object.contentType, Body: { transformToByteArray: async () => object.body } };
+      }
+      if (command instanceof PutObjectCommand) {
+        const current = objects.get(input.Key);
+        if (input.IfNoneMatch === '*' && current) throw s3Failure(412, 'PreconditionFailed');
+        if (input.IfMatch && (!current || current.etag !== input.IfMatch)) throw s3Failure(412, 'PreconditionFailed');
+        const body = Buffer.from(input.Body);
+        const object = {
+          body,
+          etag: md5Etag(body),
+          contentType: input.ContentType,
+          cacheControl: input.CacheControl,
+          contentDisposition: input.ContentDisposition,
+          metadata: input.Metadata ?? {},
+        };
+        objects.set(input.Key, object);
+        record.outcome = 'ok';
+        return { ETag: object.etag };
+      }
+      if (command instanceof ListMultipartUploadsCommand) {
+        record.outcome = 'ok';
+        return { Uploads: multipart.filter((item) => item.Key.startsWith(input.Prefix ?? '')).map((item) => ({ ...item })) };
+      }
+      if (command instanceof AbortMultipartUploadCommand) {
+        const at = multipart.findIndex((item) => item.UploadId === input.UploadId);
+        if (at >= 0) multipart.splice(at, 1);
+        calls.aborted.push(input.Key);
+        record.outcome = 'ok';
+        return {};
+      }
+      throw new Error(`the fake bucket does not implement ${name}`);
+    },
+  };
+  return { client, objects, uploads, multipart, calls };
+}
+
+/** Reads a fake bucket the way a client without credentials would: by public address. */
+export function fakeOssReader(objects, { corrupt = new Map(), tamperIndex = null } = {}) {
+  const objectAt = (url) => objects.get(decodeURIComponent(new URL(url).pathname.replace(/^\//, '')));
+  const headers = (object) => new Map([['content-length', String(object.body.length)], ['etag', object.etag], ['content-type', object.contentType]]);
+  return {
+    calls: [],
+    async head(url) {
+      this.calls.push(`HEAD ${url}`);
+      const object = objectAt(url);
+      return object ? { status: 200, headers: headers(object) } : { status: 404, headers: new Map() };
+    },
+    async download(url) {
+      this.calls.push(`GET ${url}`);
+      const key = decodeURIComponent(new URL(url).pathname.replace(/^\//, ''));
+      const object = objects.get(key);
+      if (!object) throw new Error(`anonymous 404 for ${url}`);
+      return { bytes: corrupt.get(key) ?? object.body, contentType: object.contentType, headers: headers(object) };
+    },
+    async json(url) {
+      const { bytes, contentType } = await this.download(url);
+      const document = JSON.parse(bytes.toString('utf8'));
+      return tamperIndex ? tamperIndex(document) : document;
+    },
+  };
+}
+
+/** A public Gitea release repository as a reader without a token sees it. */
+export const GITEA_ORIGIN = {
+  provider: 'gitea',
+  server: 'https://gitea.example.invalid/gitea',
+  owner: 'example-owner',
+  repo: 'z-pet-releases',
+};
+export const GITEA_API = `${GITEA_ORIGIN.server}/api/v1/repos/${GITEA_ORIGIN.owner}/${GITEA_ORIGIN.repo}`;
+export const GITEA_FEED_URL = 'https://updates.example.invalid/z-pet-updates/stable/latest.json';
+export const GITEA_PUBLISHED_AT = '2026-11-22T10:17:39+08:00';
+
+/** One published release: the API object, its attachment list, and the bytes behind them. */
+export function originRelease(version, { signer, id, publishedAt = GITEA_PUBLISHED_AT }) {
+  const artifactDir = artifactSet({ signer, version });
+  const names = [
+    `z-pet_${version}_aarch64.dmg`,
+    `z-pet_${version}_aarch64.app.tar.gz`,
+    `z-pet_${version}_aarch64.app.tar.gz.sig`,
+    `z-pet_${version}_x64-setup.exe`,
+    `z-pet_${version}_x64-setup.exe.sig`,
+  ];
+  const download = (name) => `${GITEA_ORIGIN.server}/${GITEA_ORIGIN.owner}/${GITEA_ORIGIN.repo}/releases/download/v${version}/${name}`;
+  return {
+    artifactDir,
+    id,
+    tag_name: `v${version}`,
+    name: `com.qzq.zpet ${version}`,
+    body: `## z-pet ${version}\n\n- notes from the release page`,
+    draft: false,
+    prerelease: false,
+    published_at: publishedAt,
+    created_at: publishedAt,
+    target_commitish: 'main',
+    html_url: `${GITEA_ORIGIN.server}/${GITEA_ORIGIN.owner}/${GITEA_ORIGIN.repo}/releases/tag/v${version}`,
+    assets: names.map((name, index) => ({
+      id: id * 10 + index,
+      name,
+      size: readFileSync(path.join(artifactDir, name)).length,
+      uuid: `${id}-${index}`,
+      browser_download_url: download(name),
+    })),
+    bytes: Object.fromEntries(names.map((name) => [name, readFileSync(path.join(artifactDir, name))])),
+  };
+}
+
+/** The static feed as the origin's newest release would have announced it. */
+export function liveFeedFor(releases, version) {
+  const release = releases.find((item) => item.tag_name === `v${version}`);
+  const address = (name) => release.assets.find((asset) => asset.name === name).browser_download_url;
+  const signature = (name) => release.bytes[`${name}.sig`].toString('utf8').trim();
+  const platforms = {
+    'darwin-aarch64': { signature: signature(`z-pet_${version}_aarch64.app.tar.gz`), url: address(`z-pet_${version}_aarch64.app.tar.gz`) },
+    'windows-x86_64': { signature: signature(`z-pet_${version}_x64-setup.exe`), url: address(`z-pet_${version}_x64-setup.exe`) },
+  };
+  return { bytes: Buffer.from(`${JSON.stringify({ version, notes: release.body, pub_date: '2026-11-22T03:25:27.284Z', platforms }, null, 2)}\n`) };
+}
+
+/**
+ * Serves a Gitea origin's API and attachments, the live feed and a fake
+ * bucket's public addresses the way a client without credentials sees them.
+ */
+export function fakeNetwork({ releases, feed, bucket, tamper = new Map(), extraAttachments = [] }) {
+  const oss = fakeOssReader(bucket.objects);
+  const calls = [];
+  const attachments = [...releases.flatMap((release) => release.assets), ...extraAttachments];
+  const assetAt = (url) => attachments.find((asset) => asset.browser_download_url === url);
+  return {
+    calls,
+    async download(url) {
+      calls.push(`GET ${url}`);
+      if (url === GITEA_FEED_URL) return { bytes: feed.bytes, contentType: 'application/json', headers: new Map() };
+      const asset = assetAt(url);
+      if (asset) {
+        const owner = releases.find((release) => release.bytes?.[asset.name]);
+        return { bytes: tamper.get(asset.name) ?? owner?.bytes[asset.name] ?? asset.bytes, contentType: 'application/octet-stream', headers: new Map() };
+      }
+      if (url.startsWith(`${OSS_BASE_URL}/`)) return oss.download(url);
+      throw new Error(`anonymous 404 for ${url}`);
+    },
+    async json(url) {
+      calls.push(`GET ${url}`);
+      const byTag = releases.find((release) => url === `${GITEA_API}/releases/tags/${release.tag_name}`);
+      if (byTag) {
+        const { bytes, artifactDir, ...publicFields } = byTag;
+        return publicFields;
+      }
+      const byId = releases.find((release) => url === `${GITEA_API}/releases/${release.id}/assets`);
+      if (byId) return [...byId.assets, ...extraAttachments.filter((asset) => asset.releaseId === byId.id)];
+      if (url.startsWith(`${OSS_BASE_URL}/`)) return oss.json(url);
+      throw new Error(`anonymous 404 for ${url}`);
+    },
+    head: (url) => oss.head(url),
+  };
 }

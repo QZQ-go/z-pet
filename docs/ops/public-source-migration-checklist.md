@@ -3,7 +3,7 @@
 > 维护人：qzq
 > 建立：2026-11-28
 > 适用范围：首次将 z-pet 源码仓公开并把源码协作迁至 GitHub 前
-> 目标结构为 GitHub 作为唯一源码与协作事实源。Gitea 代码仓停止维护并转为只读。Gitea Release 与现有 stable feed 继续作为发行镜像和旧客户端入口。
+> 目标结构为 GitHub 作为唯一源码与协作事实源。Gitea 代码仓停止维护并转为只读。发行资产在京东云 OSS，stable feed 留在 `qzq.zone` 静态目录并继续作为旧客户端入口（[ZP-2026-0190](../tasks/verifying/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)）；Gitea 发行仓随该任务下线。
 
 本表按阶段顺序执行。当前阶段所有项目通过并留下证据后，才进入下一阶段。任一阻断项未解决时，不公开 GitHub 源码仓，不宣布迁移完成，也不发布依赖迁移的新版客户端。
 
@@ -13,18 +13,18 @@
 
 - GitHub 承载唯一持续开发的源码仓、分支、tag、Issue、Pull Request 和 CI。
 - Gitea 的 `QZQ/z-pet` 代码仓在迁移后设为只读并指向 GitHub，不再接受日常开发提交。
-- Gitea 的 `QZQ/z-pet-releases` 与 `qzq.zone` stable feed 保留用于发行资产镜像和已安装客户端更新。
-- 同一版本的 Gitea 与 GitHub Release 使用同一批构建和签名产物。不得在两个平台分别构建出内容不一致的包。
-- 截至 2026-11-28，stable feed 已公告 `0.2.4`。当前已发布客户端仅配置 Gitea feed，新增 GitHub 源必须通过后续客户端版本带入，旧客户端迁移由 Gitea feed 承接。客户端当前配置见 [`tauri.conf.json`](../../src-tauri/tauri.conf.json)，stable feed 为 [`latest.json`](https://qzq.zone/z-pet-updates/stable/latest.json)。
+- `qzq.zone` stable feed 保留用于已安装客户端更新；版本资产自 ZP-2026-0190 起在京东云 OSS，Gitea 的 `QZQ/z-pet-releases` 不再保留。
+- 同一版本的 OSS 资产与 GitHub Release 使用同一批构建和签名产物。不得在两个平台分别构建出内容不一致的包。
+- 截至 2026-11-28，stable feed 已公告 `0.2.4`。当前已发布客户端仅配置自有 stable feed（`qzq.zone` 静态清单，资产在 OSS），新增 GitHub 源必须通过后续客户端版本带入，旧客户端迁移由该 feed 承接。客户端当前配置见 [`tauri.conf.json`](../../src-tauri/tauri.conf.json)，stable feed 为 [`latest.json`](https://qzq.zone/z-pet-updates/stable/latest.json)。
 
 ## 阶段 1 冻结迁移范围与代码基线
 
 - [ ] 明确 GitHub owner/repository、默认分支、仓库公开时间和迁移负责人。
-- [ ] 记录迁移边界。源码和协作迁至 GitHub，Gitea 发行仓及 stable feed 按上述目标保留。
+- [ ] 记录迁移边界。源码和协作迁至 GitHub；stable feed 按上述目标保留，Gitea 发行仓的资产迁移、归档与下线由 ZP-2026-0190 记录。
 - [ ] 约定 `main`、`dev` 的用途、分支保护要求、release tag 规则及发布 commit 的选择方式。
 - [ ] 约定迁移期间的写入冻结窗口，避免最终镜像期间 GitHub 与 Gitea 产生不同的新提交。
 - [ ] 记录迁移开始时的全部分支、tag、HEAD commit、tag 对象及必要的 Git LFS 对象清单。
-- [ ] 核对 v0.2.4 的源码 commit 与 tag、Gitea Release、stable feed 和发行回执之间的关联。
+- [ ] 核对 v0.2.4 的源码 commit 与 tag、发行资产（原 Gitea Release，现 OSS）、stable feed 和发行回执之间的关联。
 
 **阶段通过条件**
 
@@ -34,7 +34,7 @@
 
 - [ ] 对最终将公开的全部分支、tag、其他 refs 和 Git 对象复扫凭据、个人信息、内部路径、私有日志与用户数据。显式检查合并提交相对各父提交的差异，并覆盖首轮基线之后的增量。
 - [x] 检查已删除文件仍留在 Git 历史中的内容。首轮已用历史补丁扫描与 pickaxe 定位已删除文件中的内网地址。
-- [ ] 检查 Git LFS、子模块引用、Git notes、release/tag 说明和仓库附件等 Git 外或 refs 外的公开对象。（LFS、子模块、notes、tag 说明已核清为无敏感内容，Gitea 仓库附件待发行侧检查）
+- [ ] 检查 Git LFS、子模块引用、Git notes、release/tag 说明和仓库附件等 Git 外或 refs 外的公开对象。（LFS、子模块、notes、tag 说明已核清为无敏感内容；发行仓 `QZQ/z-pet-releases` 的 15 个附件已由 ZP-2026-0190 逐个下载、验签并归档，它们是公开安装包，与源码仓无关）
 - [x] 对首轮扫描结果逐项分类，保留脱敏报告、扫描工具版本、扫描范围和基线 commit。
 - [x] 由维护者决定是否重写历史。2026-11-29 确认保留现有 Git 历史，接受历史提交中的作者邮箱和本机路径随源码公开，按原有 commit SHA 和 tag 迁移。
 
@@ -48,7 +48,7 @@
 
 - 2026-11-29 首轮扫描使用 gitleaks 8.30.1，基线为 `0bf54be61a64e65079d75340b595b4b2e18d145b`，覆盖当时的 `main`、`dev`、`zp-0181` 和 tag `v0.2.4`。2599 个非合并提交的补丁产生 8 条命中，经核实均为测试数据。另行核对了凭据类文件名、内部地址、路径和用户数据文件名。个人和内部运维信息在此按类别记录，命中明细随本地脱敏报告保存在 `local/history-scan/2026-11-29/report.md`。
 - 2026-11-29 复核发现首轮合并提交补扫命令未输出补丁。以本地 `dev` 的 `8e4763a7` 为记录基线，用 gitleaks 8.30.1 和 `--all --merges --diff-merges=separate` 补扫本地可见 refs 的 153 个合并提交。34 条命中均与首轮已确认的测试数据一致。
-- 最终公开前，仍须对候选 refs 完成复扫和维护者审阅，并检查 Gitea 仓库附件。当前公开文件中的私人运维信息按阶段 3 审查。
+- 最终公开前，仍须对候选 refs 完成复扫和维护者审阅，并检查 Gitea 仓库附件（发行仓附件的迁移与归档回执见 ZP-2026-0190）。当前公开文件中的私人运维信息按阶段 3 审查。
 
 ## 阶段 3 审查公开文件和本机运维资料
 
@@ -103,15 +103,15 @@
 - [ ] 将 `.gitea/` 下适用的 Issue 与 Pull Request 模板迁移到 GitHub 识别的位置，并检查模板不要求提交私密信息。
 - [ ] 更新 README 的源码仓、Release 下载页、系统支持、签名提示、许可证和外部工具链接。
 - [ ] 审核 `CODEOWNERS`、贡献者说明、项目联系方式、仓库描述和主页链接。
-- [ ] 检查所有文档、脚本和产品内帮助中的旧 Gitea 源码 URL，更新为 GitHub 源码地址。发行资产和旧客户端 feed URL 继续指向 Gitea。
+- [ ] 检查所有文档、脚本和产品内帮助中的旧 Gitea 源码 URL，更新为 GitHub 源码地址。发行资产指向 OSS，旧客户端 feed URL（`qzq.zone` 静态目录）不变。
 
 **阶段通过条件**
 
-新贡献者可以仅凭公开 GitHub 页面找到源码、安装包、贡献流程和私下安全报告入口，文档中不会混淆 GitHub 源码仓与 Gitea 发行镜像。
+新贡献者可以仅凭公开 GitHub 页面找到源码、安装包、贡献流程和私下安全报告入口，文档中不会混淆 GitHub 源码仓与发行资产源。
 
 ## 阶段 6 迁移 CI 并验证仓库安全配置
 
-2026-11-29 维护者确认首批 CI 方案。GitHub Actions 承担日常 PR 检查。macOS Apple Silicon 和 Windows x64 的 Rust/Tauri 验证首轮由受控环境人工执行，回执归入阶段 7。正式安装包的构建、签名、上传和 Gitea stable 更新清单推进继续由维护者按[发行清单](./release-checklist.md)手工触发。
+2026-11-29 维护者确认首批 CI 方案。GitHub Actions 承担日常 PR 检查。macOS Apple Silicon 和 Windows x64 的 Rust/Tauri 验证首轮由受控环境人工执行，回执归入阶段 7。正式安装包的构建、签名、上传和 stable 更新清单推进继续由维护者按[发行清单](./release-checklist.md)手工触发。
 
 - [ ] 在 GitHub 托管的 Linux runner 上为 Pull Request 和约定分支的 push 运行 `npm test`、`npm run build` 和 `npm run docs:check`。
 - [ ] fork PR 通过 `pull_request` 在 GitHub 托管 runner 隔离运行。核查最小 token 权限、缓存边界和 Actions 配置，确认 PR 作业无法访问发布凭据、签名密钥或维护者机器。
@@ -152,29 +152,29 @@ GitHub 上的 PR 和推送检查均有实际运行记录，fork PR 的隔离与�
 - [ ] 在已声明的冻结窗口停止 Gitea 源码仓写入，推送最终增量至 GitHub。
 - [ ] 再次比较全部受支持分支和 tag，确认没有冻结后遗漏提交。
 - [ ] 将 GitHub 设为唯一日常协作入口，更新团队、本机开发环境、CI、项目文档和链接。
-- [ ] 将 Gitea `QZQ/z-pet` 代码仓设为只读，仓库首页说明迁移位置。保留 Gitea `QZQ/z-pet-releases` 与 stable feed 的发行操作能力。
+- [ ] 将 Gitea `QZQ/z-pet` 代码仓设为只读，仓库首页说明迁移位置。保留 stable feed 的发行操作能力；`QZQ/z-pet-releases` 的去留由 ZP-2026-0190 决定。
 - [ ] 用全新匿名会话验证 GitHub 源码、tag 和文档链接可访问，验证 Gitea 旧源码仓不能继续接收常规开发更新。
-- [ ] 对照 Gitea stable feed 和公开发行记录，确认迁移源码仓没有改动既有安装包、updater 公钥、客户端 identifier、profile 数据路径或旧版更新入口。
+- [ ] 对照 stable feed 和公开发行记录，确认迁移源码仓没有改动既有安装包、updater 公钥、客户端 identifier、profile 数据路径或旧版更新入口。
 
 **阶段通过条件**
 
-日常开发只发生在 GitHub，Gitea 代码仓只读，发行用 Gitea 仓与旧客户端 feed 继续可用。
+日常开发只发生在 GitHub，Gitea 代码仓只读，发行用的 stable feed 与 OSS 资产继续可用。
 
 ## 阶段 10 单独验收双源发行和旧客户端过渡
 
-- [ ] 在新的发布计划中将 GitHub 作为源码 commit/tag 的事实来源，并显式列出 GitHub Release 与 Gitea Release 的发行目标。
+- [ ] 在新的发布计划中将 GitHub 作为源码 commit/tag 的事实来源，并显式列出 GitHub Release 与 OSS 的发行目标。
 - [ ] 对候选版本只构建和签名一批双平台产物，再将相同文件发布到两边。
 - [ ] 验证两边所有安装包和 updater 资产可匿名下载，字节哈希与 updater 签名一致。
 - [ ] 验证两边更新清单的版本、平台、文件名和签名一致，再按受控顺序推进公告。
 - [ ] 注入或演练部分发布失败，确认回执能区分已上传、已公开、feed 已推进和回读失败状态，续跑前会先读取真实线上状态。
-- [ ] 在包含 GitHub endpoint 的候选客户端中验证 Gitea 优先、最多一次镜像切换、镜像身份不一致拒绝、手动重试及失败后原应用继续可用。
-- [ ] 从已发布的 Gitea 单源 `0.2.4` 客户端升级到过渡版本，再验证新客户端在 Gitea 失败时能使用 GitHub 镜像。
+- [ ] 在包含 GitHub endpoint 的候选客户端中验证自有源优先、最多一次镜像切换、镜像身份不一致拒绝、手动重试及失败后原应用继续可用。
+- [ ] 从已发布的自有源单源 `0.2.4` 客户端升级到过渡版本，再验证新客户端在自有源失败时能使用 GitHub 镜像。
 - [ ] 在 macOS Apple Silicon 和 Windows x64 实际安装包上复验安装、更新、重启、数据连续性和发行说明。
-- [ ] 保留 Gitea stable feed 与历史版本资产，直到受支持旧客户端的更新路径已验收且迁移说明完整。
+- [ ] 保留 stable feed 与历史版本资产，直到受支持旧客户端的更新路径已验收且迁移说明完整。
 
 **阶段通过条件**
 
-双平台客户端和两个发行源均完成真实验收，旧单源客户端可经 Gitea feed 获得双源能力，失败与部分成功均有可复核回执。
+双平台客户端和两个发行源均完成真实验收，旧单源客户端可经自有 feed 获得双源能力，失败与部分成功均有可复核回执。
 
 ## 最终公开与发布签核
 

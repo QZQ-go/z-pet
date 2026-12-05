@@ -361,6 +361,123 @@ function runRemote(ssh, script, run = execFileSync) {
   }
 }
 
+/**
+ * Replaces the live manifest with one that differs only in its package URLs.
+ * A rewrite keeps the announced version, so the version guard of a release
+ * cannot protect it: instead the script takes the same lock as a release and,
+ * under that lock, insists that the live manifest is still the exact bytes the
+ * operator prepared against. A newer announcement, or an earlier rewrite, is
+ * left alone and reported.
+ */
+export function buildRemoteRewriteScript({ remoteDir, remoteStage, token, version, expectedOldManifestHash, manifestHash }) {
+  validateRemoteDirectory(remoteDir);
+  if (!/^[a-f0-9]{32}$/.test(token)) throw new Error('publish token must be 32 lowercase hex characters');
+  if (remoteStage !== `${remoteDir}/.z-pet-publish-${token}`) throw new Error('remote staging directory does not match this transaction');
+  for (const [label, value] of [['manifest hash', manifestHash], ['expected old manifest hash', expectedOldManifestHash]]) {
+    if (!/^[a-f0-9]{64}$/.test(value)) throw new Error(`${label} must be a SHA-256 digest`);
+  }
+  if (expectedOldManifestHash === manifestHash) throw new Error('the rewritten manifest must differ from the live one');
+  assertVersion(version);
+  return `set -eu
+umask 077
+stage=${shellQuote(remoteStage)}
+live=${shellQuote(remoteDir)}
+manifest_temp="$live/.latest.json.${token}"
+cleanup() {
+  rm -rf -- "$stage"
+  rm -f -- "$manifest_temp"
+}
+trap cleanup EXIT
+trap 'exit 1' HUP INT TERM
+
+manifest_actual=$(sha256sum -- "$stage/latest.json" | cut -d ' ' -f 1)
+if [ "$manifest_actual" != ${shellQuote(manifestHash)} ]; then
+  echo "uploaded manifest checksum mismatch" >&2
+  exit 1
+fi
+if [ -L "$live" ] || [ -d "$live/latest.json" ]; then
+  echo "unsafe live feed directory or manifest destination" >&2
+  exit 1
+fi
+exec 9>"$live/.publish.lock"
+flock -x 9
+if [ ! -f "$live/latest.json" ]; then
+  echo "there is no live manifest to rewrite" >&2
+  exit 1
+fi
+current_hash=$(sha256sum -- "$live/latest.json" | cut -d ' ' -f 1)
+if [ "$current_hash" = ${shellQuote(manifestHash)} ]; then
+  echo "already-rewritten ${version}"
+  exit 0
+fi
+if [ "$current_hash" != ${shellQuote(expectedOldManifestHash)} ]; then
+  echo "the live manifest is not the one this rewrite was prepared against (sha256 $current_hash)" >&2
+  exit 1
+fi
+current_version=$(sed -n 's/.*"version"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p' "$live/latest.json" | head -n 1)
+if [ "$current_version" != ${shellQuote(version)} ]; then
+  echo "the live manifest announces $current_version; this rewrite keeps ${version}" >&2
+  exit 1
+fi
+chmod 0644 -- "$stage/latest.json"
+mv -- "$stage/latest.json" "$manifest_temp"
+mv -f -- "$manifest_temp" "$live/latest.json"
+printf 'rewritten %s\\n' ${shellQuote(version)}
+`;
+}
+
+export class RewriteRefused extends Error {
+  constructor(reason) {
+    super(`the live feed was left untouched: ${reason}`);
+    this.name = 'RewriteRefused';
+    this.reason = reason;
+  }
+}
+
+/**
+ * The remote half of a rewrite: stage the new manifest, then let the script
+ * decide under the lock. A refusal carries the remote reason so the receipt
+ * can say what was found instead of a bare exit status.
+ */
+export function rewriteManifest({ manifestFile, ssh, remoteDir, version, expectedOldManifestHash, run = execFileSync }) {
+  validateSshDestination(ssh);
+  validateRemoteDirectory(remoteDir);
+  const token = randomBytes(16).toString('hex');
+  const remoteStage = `${remoteDir}/.z-pet-publish-${token}`;
+  // Built before the first call: a transaction that cannot be right never reaches the host.
+  const script = buildRemoteRewriteScript({
+    remoteDir,
+    remoteStage,
+    token,
+    version,
+    expectedOldManifestHash,
+    manifestHash: sha256File(manifestFile),
+  });
+  const remote = (text) => run('ssh', [ssh, 'sh -s'], { input: text, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+  remote(`set -eu\n[ -d ${shellQuote(remoteDir)} ] && [ ! -L ${shellQuote(remoteDir)} ] || {
+  echo "the live feed directory ${remoteDir} does not exist" >&2
+  exit 1
+}\nmkdir -m 700 -- ${shellQuote(remoteStage)}\n`);
+  try {
+    run('scp', [manifestFile, `${ssh}:${remoteStage}/`], { stdio: 'ignore' });
+    const output = remote(script);
+    if (typeof output === 'string' && output.includes(`already-rewritten ${version}`)) {
+      return { replaced: false, alreadyRewritten: true };
+    }
+    return { replaced: true, alreadyRewritten: false };
+  } catch (error) {
+    try {
+      remote(`rm -rf -- ${shellQuote(remoteStage)}\n`);
+    } catch {
+      // An unreachable host can leave only the private staging directory.
+    }
+    const reason = String(error?.stderr ?? '').trim().split('\n').filter(Boolean).at(-1);
+    if (reason) throw new RewriteRefused(reason);
+    const status = Number.isInteger(error?.status) ? `exit ${error.status}` : 'transport error';
+    throw new Error(`secure manifest transfer failed (${status})`);
+  }
+}
+
 export function upload(stagingDir, ssh, remoteDir, result, version, run = execFileSync, { previousVersion = null } = {}) {
   validateSshDestination(ssh);
   validateRemoteDirectory(remoteDir);

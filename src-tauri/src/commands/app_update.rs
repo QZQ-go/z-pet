@@ -38,9 +38,12 @@ const NEAR_COMPLETION_BYTES: u64 = 1024 * 1024;
 /// source of truth. These constants keep the manager usable if a config is
 /// missing the list entirely.
 ///
-/// The first release is served by the controlled static manifest on qzq.zone,
-/// which points its packages at immutable Gitea release assets. A second
-/// endpoint is not shipped until a mirror actually exists.
+/// Releases are served by the controlled static manifest on qzq.zone, which
+/// points its packages at immutable versioned assets in the release bucket
+/// (JD Cloud OSS since ZP-2026-0190, a Gitea release before that). The module
+/// only requires a package address to be HTTPS, so moving the bytes to another
+/// host is a feed change, not a client release. A second endpoint is not
+/// shipped until a mirror actually exists.
 const DEFAULT_UPDATE_ENDPOINTS: [&str; 1] = ["https://qzq.zone/z-pet-updates/stable/latest.json"];
 
 /// Ordered update sources read from the same keys the updater plugin itself

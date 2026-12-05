@@ -2,19 +2,20 @@
 
 > 维护人：qzq
 > 建立：2026-10-30（ZP-2026-0112）
-> 最后更新：2026-11-29（部署参数与公开验收说明拆分）
+> 最后更新：2026-12-05（ZP-2026-0190：正式版本资产改由京东云 OSS 承载，清单仍在静态目录；回填 Gitea 承载资产的表述）
+> 上次更新：2026-11-29（部署参数与公开验收说明拆分）
 > 关联验收：2026-11-23 Windows 正式安装版故障验收
 > 上次更新：2026-11-02（ZP-2026-0161：明确 Gitea 承载版本资产、静态目录承载清单；新增外部资产基址发布与 stable 严格规则）
 > 适用范围：应用内更新的真实链路验收，不含正式发布决策
 
-## 为什么清单不走 Gitea Release
+## 清单与资产分开放
 
-Gitea 1.27.3 可公开提供固定 tag 的资产，但缺少 GitHub 的 `releases/latest/download/<asset>` 路由。当前发行以静态站点提供的清单发现新版，由公开 Gitea 发行仓提供固定版本资产。
+Gitea 1.27.3 可公开提供固定 tag 的资产，但缺少 GitHub 的 `releases/latest/download/<asset>` 路由；京东云 OSS 同样只有对象，没有“最新版”路由。所以清单与资产始终分开：客户端从静态站点的清单发现新版，包从版本资产源下载。2026-12-05（[ZP-2026-0190](../tasks/verifying/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)）起版本资产在京东云 OSS，Gitea 发行仓不再承担发行。
 
 | 用途 | 地址 |
 | --- | --- |
 | 正式清单 | 客户端配置的 HTTPS endpoint。见 [Tauri 配置](../../src-tauri/tauri.conf.json) |
-| 正式版本资产 | 公开 Gitea 发行仓的固定 tag Release 附件，下载地址由 API 返回 |
+| 正式版本资产 | 京东云 OSS bucket `z-pet-releases` 的 `v<version>/<文件名>`，公开地址由 `ops/release/release-plan.mjs` 的 `assetUrl` 统一推导，默认 Bucket 域名 `https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com` |
 | 测试通道示例 | `https://updates.example.com/z-pet-updates/test/<channel-secret>/latest.json` |
 
 维护者为每个受控通道选择随机的 32 位十六进制路径段。包含实际 URL 的本机构建配置放在已被 Git 忽略的 `local/release/test-channel.config.json`。
@@ -99,8 +100,8 @@ npm run release:publish-channel -- \
 - `--current-version` 给出时，公告版本必须严格更高，否则阻断——避免发布一个"更新了但什么也没发生"的通道。
 - 产物按 `z-pet_<version>_aarch64.app.tar.gz` / `z-pet_<version>_x64-setup.exe` 规范化（tauri 原始产物名不含版本号）。
 - 正式通道不接受单平台，也不接受 prerelease：`--allow-partial-platforms` 只对 test 通道有效。
-- `--asset-base-url <url>` 让清单里的包 URL 指向另一个静态不可变资产目录，清单本身仍发布到 `--feed-base-url`。省略时两者相同，测试通道行为不变。首发的 Gitea Release 资产不走这个参数：Gitea 1.27 通过 `/attachments/<uuid>` 提供附件，地址随部署形态变化，所以 `publish-release.mjs` 把 API 逐个返回的下载地址直接写进清单。
-- 正式首发走发布计划与 `npm run release:publish-release`，它把 Gitea Release 发布、匿名验收和本通道的原子清单替换串成一条链路；本节的 `release:publish-channel` 仍然是受控测试包和静态资产场景的入口。
+- `--asset-base-url <url>` 让清单里的包 URL 指向另一个静态不可变资产目录，清单本身仍发布到 `--feed-base-url`。省略时两者相同，测试通道行为不变。正式资产不走这个参数：发布计划里的 OSS 来源按 `<assetBaseUrl>/v<version>/<文件名>` 推导地址（`release-plan.mjs` 的 `assetUrl`），`publish-release.mjs` 把资产源返回的地址直接写进清单；Gitea 来源同理使用 API 逐个返回的下载地址。
+- 正式发行走发布计划与 `npm run release:publish-release`，它把资产写入版本资产源、匿名验收、下载页索引和本通道的原子清单替换串成一条链路；本节的 `release:publish-channel` 仍然是受控测试包和静态资产场景的入口。OSS 来源只允许出现在 stable 通道：受控测试包不进公开发行 bucket。
 
 ## 验收
 
