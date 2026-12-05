@@ -770,20 +770,6 @@ pub(super) struct TurnToolCapabilities {
 }
 
 impl TurnToolCapabilities {
-    pub(super) fn for_hosted_turn(
-        owner: &str,
-        has_task: bool,
-        supports_vision: bool,
-        has_analysis_route: bool,
-    ) -> Self {
-        // Hosted events expose text and native approvals. Window-backed app
-        // tools and Pet intents need the .5 event projection and resolver.
-        Self {
-            app_tools: false,
-            ..Self::for_chat_turn(owner, has_task, false, supports_vision, has_analysis_route)
-        }
-    }
-
     pub(super) fn for_chat_turn(
         owner: &str,
         has_task: bool,

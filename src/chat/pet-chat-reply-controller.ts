@@ -32,6 +32,7 @@ import {
 import { getCurrentMessageId, type PetChatMessage, type PetChatSession } from './pet-chat-session-state';
 import { canGenerateTitleForCompletedReply } from './pet-chat-title-task';
 import type { ConversationContextBudget } from './conversation-store';
+import type { HostedChatTurnRequest } from './hosted-chat';
 
 export const SIMULATED_REPLY_DELAY_MS = 650;
 export const SIMULATED_REPLY = '我听到啦。等接上模型后，我就能更认真地陪你聊天了。';
@@ -64,6 +65,7 @@ export interface PetChatResponderTurnContext {
 	readonly aiSettings?: AiSettingsSnapshot;
 	readonly attachmentProjection?: 'pixels' | 'reference';
 	readonly responder?: Promise<PetChatResponder>;
+	readonly prepareHosted?: (input: PetChatResponderInput & { conversationId: string; messageId: string }, text: string) => Promise<HostedChatTurnRequest>;
 }
 
 export type PetChatResponderFactory = (

@@ -65,6 +65,45 @@ fn state(host: &TurnHost, target: &TurnTarget) -> TurnState {
 }
 
 #[test]
+fn live_snapshots_version_body_and_work_and_keep_new_attempt_last() {
+    let (_directory, _root, host) = host();
+    let input = submission("pet", "a", "first");
+    let (TurnAdmission::Accepted(first), _) = host.admit_from(&input, "pet-quick-input", || Ok(())).unwrap() else {
+        panic!("submission was not accepted");
+    };
+    host.start(&first.target).unwrap();
+    let snapshot = |label| {
+        serde_json::to_value(host.lock().unwrap().snapshot("pet", None, label).unwrap()).unwrap()
+    };
+    let before = snapshot("pet-chat");
+    host.observe(&first.target, "片段".into());
+    assert_eq!(snapshot("pet-chat"), before);
+    {
+        let mut locked = host.lock().unwrap();
+        locked.publish(&first.target, None);
+        locked.activity(&first.target, ai::HostedActivity::WorkStarted);
+        locked.activity(&first.target, ai::HostedActivity::WorkStarted);
+    }
+    let after = snapshot("pet-chat");
+    assert_eq!(after["version"].as_u64(), before["version"].as_u64().map(|version| version + 2));
+    assert_eq!(after["turns"][0]["worked"], true);
+    assert_eq!(after["turns"][0]["liveReply"], "片段");
+    let desktop = snapshot("main");
+    assert_eq!(desktop["turns"][0]["origin"], "pet-quick-input");
+    assert!(desktop["turns"][0]["liveReply"].is_null());
+    assert_eq!(desktop["turns"][0]["message"], "");
+
+    host.complete(&first.target, Err("failure-before-durable-body".into())).unwrap();
+    let (second, _) = accept(&host, &submission("pet", "a", "second"));
+    let after = snapshot("pet-chat");
+    assert!(after["turns"][0]["completedVersion"].is_number());
+    assert_eq!(after["turns"][0]["projectionPending"], true);
+    assert!(after["turns"][0]["reply"].is_null());
+    assert_eq!(after["turns"][1]["target"]["attemptId"], second.attempt_id);
+    assert_eq!(after["turns"][1]["state"], "accepted");
+}
+
+#[test]
 fn simultaneous_different_messages_and_lost_receipt_dispatch_only_once() {
     let (_dir, _root, host) = host();
     let gate = Barrier::new(2);
@@ -581,14 +620,7 @@ async fn hosted_pi_projects_each_turn_and_routes_file_approval_through_the_host(
         let tools = request["tools"].as_array().unwrap();
         assert!(tools.iter().any(|tool| tool["name"] == "read"));
         assert!(tools.iter().any(|tool| tool["name"] == "web_search"));
-        for unavailable in [
-            "skills_load",
-            "exec_start",
-            "web_fetch",
-            "suggest_pet_action",
-        ] {
-            assert!(!tools.iter().any(|tool| tool["name"] == unavailable));
-        }
+        assert!(!tools.iter().any(|tool| tool["name"] == "suggest_pet_action"));
     }
     let image_tool = |request: &serde_json::Value, name: &str| {
         request["tools"]
@@ -597,6 +629,10 @@ async fn hosted_pi_projects_each_turn_and_routes_file_approval_through_the_host(
             .iter()
             .any(|tool| tool["name"] == name)
     };
+    for full_only in ["skills_load", "exec_start", "web_fetch"] {
+        assert!(image_tool(&full_request, full_only));
+        assert!(!image_tool(&quick_request, full_only));
+    }
     assert!(image_tool(&full_request, "analyze_image"));
     assert!(!image_tool(&full_request, "view_image"));
     assert!(image_tool(&quick_request, "view_image"));
@@ -899,16 +935,8 @@ fn cold_start_settles_open_attempts_from_what_pi_committed() {
     }
 
     // Nothing is redone. The next message continues from the recovered reply,
-    // a finished attempt is never retried, and a retry is an explicit new
-    // attempt at the stopped one's own boundary.
+    // and a retry is an explicit new attempt at the stopped one's own boundary.
     let recovered = attempt(&reopened, "pet", "committed", 0);
-    let mut again = saying("pet", "committed", "again", "");
-    again.message = None;
-    again.retry_attempt_id = Some(recovered.target.attempt_id.clone());
-    assert_eq!(
-        reopened.admit(&again, || Ok(())).unwrap_err(),
-        "This chat attempt cannot be retried"
-    );
     let (next_target, _cancel) = accept(&reopened, &saying("pet", "committed", "next", "And then"));
     let next = reopened.lock().unwrap().store.get(&next_target).unwrap().unwrap();
     assert_eq!(next.pi_branch_from, recovered.pi_leaf);
@@ -1201,6 +1229,7 @@ async fn drive(
             Some(ai::HostedSession {
                 binding,
                 commit: &commit,
+                activity: None,
             }),
         );
         tokio::pin!(stream);

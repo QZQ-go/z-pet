@@ -61,6 +61,8 @@ export type HatchForbiddenState =
 
 /** A pending application tool call executed by this chat window (ZP-2026-0073). */
 export interface AssistantHostRequest {
+  /** Added by the chat window from the native task owning this request. */
+  target?: AssistantHostedTarget;
   id: string;
   taskId: string;
   tool: string;
@@ -273,6 +275,7 @@ export interface AssistantTask {
   /** Stable chat turn association; absent on legacy tasks. */
   conversationId?: string;
   messageId?: string;
+  attemptId?: string;
   title: string;
   status: AssistantTaskStatus;
   startedAt: number;
@@ -280,6 +283,12 @@ export interface AssistantTask {
   approval: AssistantApproval | null;
   hostRequest?: AssistantHostRequest | null;
   operations: AssistantOperation[];
+}
+
+export interface AssistantHostedTarget {
+  suiteId: string;
+  conversationId: string;
+  attemptId: string;
 }
 
 export interface AssistantFile {
@@ -317,7 +326,7 @@ export interface AssistantInboxDelivery {
 
 /** The app-tool extension of the assistant command surface (ZP-2026-0073). */
 export interface AssistantAppToolClient extends AssistantClient {
-  resolveAppTool(suiteId: string, taskId: string, requestId: string, result: Record<string, unknown>): Promise<void>;
+  resolveAppTool(suiteId: string, taskId: string, requestId: string, result: Record<string, unknown>, target?: AssistantHostedTarget): Promise<void>;
   deliverInboxPayload(suiteId: string, path: string): Promise<AssistantInboxDelivery>;
   writeInboxStatus(suiteId: string, request: {
     requestId: string;
@@ -360,8 +369,8 @@ export function createTauriAssistantClient(
     openResult: async (suiteId, path) => { await call('assistant_open_result', { suiteId, path }); },
     revealResult: async (suiteId, path) => { await call('assistant_reveal_result', { suiteId, path }); },
     chooseResource: (kind) => call('assistant_choose_resource', { kind }) as Promise<string | null>,
-    resolveAppTool: async (suiteId, taskId, requestId, result) => {
-      await call('assistant_resolve_app_tool', { suiteId, taskId, requestId, result });
+    resolveAppTool: async (suiteId, taskId, requestId, result, target) => {
+      await call('assistant_resolve_app_tool', { suiteId, taskId, requestId, result, ...(target ? { target } : {}) });
     },
     deliverInboxPayload: (suiteId, path) => call('assistant_deliver_inbox_payload', { suiteId, path }) as Promise<AssistantInboxDelivery>,
     writeInboxStatus: async (suiteId, request) => {

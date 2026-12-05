@@ -237,7 +237,7 @@ function createTraceDiagnosticPayloadSummary(
 }
 
 
-function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriTextChatCommandArgs {
+export function createTauriTextChatCommandArgs(request: AiTextStreamRequest): TauriTextChatCommandArgs {
   const route = resolveAiModelRoute({
     providerId: request.providerId,
     modelId: request.modelId,
@@ -452,7 +452,7 @@ function readExecutionId(value: unknown): string | undefined {
   return executionId.length > 0 && executionId.length <= 128 ? executionId : undefined
 }
 
-function readModelTokenLimit(value: number | undefined): number | undefined {
+export function readModelTokenLimit(value: number | undefined): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value > 0 && value <= 0xffff_ffff
     ? value
     : undefined

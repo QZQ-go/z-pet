@@ -6,6 +6,7 @@
 //! command after its own checks and any required user confirmation.
 use super::inbox;
 use super::{fail, valid_id, Suite};
+use crate::commands::ai::credentials::MAX_AI_CONNECTION_ID_BYTES;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
@@ -1232,6 +1233,7 @@ fn host_request(
     };
     if let Some(active) = state.active.get_mut(task_id) {
         active.pending_host = Some((id, sender));
+        active.renderer_claimed_host_request = false;
     }
     (request, receiver)
 }
@@ -1899,6 +1901,35 @@ fn workflow_steps(workflow: &str) -> Vec<Value> {
     }
 }
 
+fn valid_connection_list(connections: &Value) -> bool {
+    let bounded = |value: &Value, max_bytes| {
+        value.as_str().is_some_and(|text| {
+            !text.is_empty()
+                && text.len() <= max_bytes
+                && !text.bytes().any(|byte| matches!(byte, 0..=8 | 11..=12 | 14..=31))
+        })
+    };
+    connections.as_array().is_some_and(|entries| {
+        entries.len() <= 32
+            && entries.iter().all(|entry| {
+                entry.as_object().is_some_and(|fields| {
+                    fields.len() == 7
+                        && bounded(&entry["connectionId"], MAX_AI_CONNECTION_ID_BYTES)
+                        && bounded(&entry["name"], 200)
+                        && bounded(&entry["provider"], 64)
+                        && fields.get("defaultModel").is_some_and(|value| {
+                            value.is_null() || bounded(value, 256)
+                        })
+                        && entry["credentialPresent"].is_boolean()
+                        && entry["available"].is_boolean()
+                        && fields.get("reason").is_some_and(|value| {
+                            value.is_null() || bounded(value, 64)
+                        })
+                })
+            })
+    })
+}
+
 /// Strict result validation mirrored from the worker contract. The resolve
 /// boundary rejects anything the model must not read back.
 pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
@@ -2162,7 +2193,7 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
         }
         "app_explain_workflow" => value["workflow"].is_string() && array("steps", 16),
         "suite_list" => array("suites", MAX_ARRAY_ITEMS),
-        "ai_connection_list" => array("connections", 32),
+        "ai_connection_list" => valid_connection_list(&value["connections"]),
         "inbox_status" => array("requests", 16),
         "suite_package_select" => {
             value["requestId"].is_string()
@@ -2697,6 +2728,10 @@ pub(crate) struct PreparedAppOperation {
 }
 
 impl PreparedAppOperation {
+    pub(crate) fn waits_for_host(&self) -> bool {
+        matches!(&self.plan, AppToolPlan::Host { .. })
+    }
+
     pub(crate) async fn execute_async(
         self,
         cancel: &mut tokio::sync::watch::Receiver<bool>,

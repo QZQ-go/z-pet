@@ -6,7 +6,7 @@ import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
 import { garbageCollectAppDataAssetStore, refreshInstalledAssetRegistry, resolveInstalledAssetRegistryRefreshDriver } from "./asset-store/pet-app-data-asset-store";
 import { createTauriAppDataAssetStoreDriver } from "./asset-store/pet-tauri-app-data-asset-store";
 import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-producer";
-import { attachPetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
+import { attachPetChatActionRuntimeBridge, type PetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
 import type { PetQuickReplyExpressionLifecycle } from "./pet-app/quick-reply-expression-lifecycle";
 import { mountPetTheme } from "./pet-theme";
 import { createReplyBubblePlacement } from "./pet-app/reply-bubble-placement";
@@ -86,6 +86,7 @@ import {
 interface MountPetAppOptions {
 	onReplyBubblePlacementReady?: (setBubble: (bubble: HTMLElement | null) => void) => void;
 	onPreferencesReady?: (service: PetAppInitialMountState["preferencesService"]) => void;
+	onChatActionRuntimeReady?: (bridge: PetChatActionRuntimeBridge) => void;
 	appearance: PetAppearanceConfig;
 	hitTester?: PetHitTester;
 	windowController?: PetWindowController;
@@ -132,6 +133,7 @@ export async function mountPetApp(
 		quickReplyExpressionLifecycle,
 		onReplyBubblePlacementReady,
 		onPreferencesReady,
+		onChatActionRuntimeReady,
 		onPetVisibilityChanged,
 		windowController = createPetWindowController(),
 		storage,
@@ -951,7 +953,7 @@ export async function mountPetApp(
 		managementClient,
 	);
 
-	attachPetChatActionRuntimeBridge({
+	const chatActionRuntime = attachPetChatActionRuntimeBridge({
 		getAvailableActionTokens: () =>
 			preferencesSnapshotController.getActiveRuntimeProjection()
 				.availableActionGroupModes,
@@ -966,6 +968,7 @@ export async function mountPetApp(
 			defaultPetChatHandoffController.getState() === "chatDocked",
 		quickReplyExpressionLifecycle,
 	});
+	onChatActionRuntimeReady?.(chatActionRuntime);
 
 	let refreshBubblePlacement: (() => void) | undefined;
 	controlSurface = createMountedPetControlSurface({

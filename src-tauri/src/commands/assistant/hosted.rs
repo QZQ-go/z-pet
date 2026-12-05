@@ -1,7 +1,11 @@
 //! Native tool ownership for application-hosted chat turns.
 
-use super::{app_suite, begin_task_with_scope, owner, valid_id, Shared, Suite, Task, TaskGuard};
+use super::{
+    app_suite, app_tools::HostRequest, begin_task_with_scope, owner, valid_id, Approval, Shared,
+    Suite, Task, TaskGuard,
+};
 use ring::rand::{SecureRandom, SystemRandom};
+use serde_json::json;
 use tauri::{AppHandle, WebviewWindow};
 use tokio::sync::watch;
 
@@ -100,6 +104,101 @@ pub(super) fn is_hosted_task(state: &Suite, task_id: &str) -> bool {
         .any(|task| task.id == task_id && task.attempt_id.is_some())
 }
 
+pub(super) fn validate_app_tool_scope(
+    state: &Suite,
+    task_id: &str,
+    target: Option<&crate::commands::chat_turns::TurnTarget>,
+) -> Result<(), String> {
+    let task = state.tasks.iter().find(|task| task.id == task_id);
+    match (task, target) {
+        (Some(task), Some(target))
+            if task
+                .conversation_id
+                .as_deref()
+                .zip(task.attempt_id.as_deref())
+                .is_some_and(|(conversation, attempt)| {
+                    target.matches(&state.id, conversation, attempt)
+                }) =>
+        {
+            Ok(())
+        }
+        (Some(task), None) if task.attempt_id.is_some() => {
+            Err("hosted-task-requires-turn-control".into())
+        }
+        (_, Some(_)) => Err("task-not-found".into()),
+        (_, None) => Ok(()),
+    }
+}
+
+#[tauri::command]
+pub(crate) fn assistant_claim_hosted_app_tool(
+    app: AppHandle,
+    window: WebviewWindow,
+    suite_id: String,
+    task_id: String,
+    request_id: String,
+    target: crate::commands::chat_turns::TurnTarget,
+) -> Result<(), String> {
+    owner(&window)?;
+    let suite = app_suite(&app, &suite_id)?;
+    {
+        let mut locked = suite.lock().map_err(|_| "state-unavailable")?;
+        claim_renderer_request(&mut locked, &task_id, &request_id, &target)?;
+    }
+    crate::commands::chat_turns::note_hosted_app_tool_started(&target);
+    Ok(())
+}
+
+fn claim_renderer_request(
+    state: &mut Suite,
+    task_id: &str,
+    request_id: &str,
+    target: &crate::commands::chat_turns::TurnTarget,
+) -> Result<(), String> {
+    validate_app_tool_scope(state, task_id, Some(target))?;
+    let active = state
+        .active
+        .get_mut(task_id)
+        .filter(|active| active.owner == "pet-chat" && active.live())
+        .ok_or("task-not-active")?;
+    if active.pending_host.as_ref().map(|(id, _)| id.as_str()) != Some(request_id) {
+        return Err("host-request-not-pending".into());
+    }
+    if active.renderer_claimed_host_request {
+        return Err("host-request-already-claimed".into());
+    }
+    active.renderer_claimed_host_request = true;
+    Ok(())
+}
+
+/// A destroyed renderer cannot return its receipt. Wake only operations that
+/// renderer already claimed; a replacement window can still take pending ones.
+pub(crate) fn detach_renderer(label: &str) {
+    if label != "pet-chat" {
+        return;
+    }
+    let states = super::registry()
+        .lock()
+        .map(|registry| registry.values().cloned().collect::<Vec<_>>());
+    for shared in states.unwrap_or_default() {
+        if let Ok(mut state) = shared.lock() {
+            release_renderer_requests(&mut state);
+        }
+    }
+}
+
+fn release_renderer_requests(state: &mut Suite) {
+    for active in state
+        .active
+        .values_mut()
+        .filter(|active| active.owner == "pet-chat" && active.renderer_claimed_host_request)
+    {
+        if let Some((_, sender)) = active.pending_host.take() {
+            let _ = sender.send(json!({"ok": false, "code": "result-unconfirmed"}));
+        }
+    }
+}
+
 fn scoped_task<'a>(
     state: &'a Suite,
     conversation_id: &str,
@@ -120,18 +219,20 @@ fn scoped_task<'a>(
 pub(crate) struct TaskStatus {
     pub status: String,
     pub approval_id: Option<String>,
+    pub approval: Option<Approval>,
+    pub host_request: Option<HostRequest>,
 }
 
-pub(crate) fn status(
-    app: &AppHandle,
-    suite_id: &str,
-    conversation_id: &str,
-    attempt_id: &str,
-    task_id: &str,
-) -> Result<Option<TaskStatus>, String> {
-    let state = app_suite(app, suite_id)?;
-    let state = state.lock().map_err(|_| "state-unavailable")?;
-    Ok(task_status(&state, conversation_id, attempt_id, task_id))
+impl TaskStatus {
+    pub(crate) fn pending_ids(&self) -> (&str, Option<&str>, Option<&str>) {
+        (
+            &self.status,
+            self.approval_id.as_deref(),
+            self.host_request
+                .as_ref()
+                .map(|request| request.id.as_str()),
+        )
+    }
 }
 
 fn task_status(
@@ -146,6 +247,8 @@ fn task_status(
         return Some(TaskStatus {
             status: "stopping".into(),
             approval_id: None,
+            approval: None,
+            host_request: None,
         });
     }
     Some(TaskStatus {
@@ -153,6 +256,15 @@ fn task_status(
         approval_id: active
             .and_then(|active| active.pending.as_ref())
             .map(|(id, _)| id.clone()),
+        approval: task.approval.clone(),
+        host_request: active
+            .and_then(|active| active.pending_host.as_ref())
+            .and_then(|(id, _)| {
+                task.host_request
+                    .as_ref()
+                    .filter(|request| request.id == *id)
+            })
+            .cloned(),
     })
 }
 
@@ -214,6 +326,19 @@ pub(super) fn mark_stopping(state: &mut Suite, task_id: &str) {
 impl TaskGuard {
     pub(crate) fn hosted_id(&self) -> &str {
         &self.id
+    }
+
+    pub(crate) fn hosted_status_reader(
+        &self,
+        conversation_id: String,
+        attempt_id: String,
+    ) -> impl Fn() -> Option<TaskStatus> + Send + Sync + 'static {
+        let state = self.state.clone();
+        let task_id = self.id.clone();
+        move || {
+            let locked = state.lock().ok()?;
+            task_status(&locked, &conversation_id, &attempt_id, &task_id)
+        }
     }
 
     pub(crate) async fn finish_hosted(&mut self, outcome: &str) -> Result<(), String> {
@@ -454,6 +579,74 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn hosted_window_tool_claim_checks_attempt_and_wakes_once_on_destroy() {
+        let directory = tempfile::tempdir().unwrap();
+        let (_stop, mut cancel) = watch::channel(false);
+        let mut guard = begin(
+            directory.path(),
+            "conversation",
+            "attempt",
+            "task",
+            cancel.clone(),
+        );
+        let shared = guard.state.clone();
+        let prepared = guard
+            .authorize_app_tool("ai_connection_list", &json!({}), &mut cancel)
+            .await
+            .unwrap();
+        let target_for = |attempt: &str| {
+            serde_json::from_value(json!({
+                "suiteId": "pet", "conversationId": "conversation", "attemptId": attempt
+            }))
+            .unwrap()
+        };
+        let target = target_for("attempt");
+        let next = task_status(&shared.lock().unwrap(), "conversation", "attempt", "task")
+            .unwrap()
+            .host_request
+            .unwrap();
+        assert_eq!(
+            super::super::resolve_app_tool(
+                &shared,
+                "task",
+                &next.id,
+                json!({"ok":true,"code":"ok","connections":[]}),
+                "pet-chat",
+                Some(&target),
+                false,
+            )
+            .unwrap_err(),
+            "host-request-not-claimed"
+        );
+        {
+            let mut state = shared.lock().unwrap();
+            assert!(claim_renderer_request(
+                &mut state,
+                "task",
+                &next.id,
+                &target_for("stale-attempt")
+            )
+            .is_err());
+            assert!(claim_renderer_request(&mut state, "task", "stale-request", &target).is_err());
+            assert!(claim_renderer_request(&mut state, "task", &next.id, &target).is_ok());
+            assert_eq!(
+                claim_renderer_request(&mut state, "task", &next.id, &target).unwrap_err(),
+                "host-request-already-claimed"
+            );
+            release_renderer_requests(&mut state);
+        }
+        let result = prepared.execute_async(&mut cancel).await;
+        assert_eq!(result["code"], "result-unconfirmed");
+        assert!(
+            task_status(&shared.lock().unwrap(), "conversation", "attempt", "task")
+                .unwrap()
+                .host_request
+                .is_none()
+        );
+        guard.finish_hosted("completed").await.unwrap();
+    }
+
+    #[tokio::test]
     async fn failed_terminal_write_keeps_task_stopping_until_retry() {
         let temp = tempfile::tempdir().unwrap();
         let (_stop, cancel) = watch::channel(false);
@@ -500,7 +693,9 @@ mod tests {
         let state = guard.state.clone();
         let target = note.clone();
         let waiting = tokio::spawn(async move {
-            guard.authorize("read", &json!({"path": target}), &mut cancel).await
+            guard
+                .authorize("read", &json!({"path": target}), &mut cancel)
+                .await
         });
         let approval = pending(&state, "conversation", "attempt", "task").await;
         // What a process leaves on disk when it exits at the approval gate.
@@ -529,7 +724,9 @@ mod tests {
             let locked = state.lock().unwrap();
             assert!(locked.active.is_empty());
             assert_eq!(
-                task_status(&locked, "conversation", "attempt", "task").unwrap().status,
+                task_status(&locked, "conversation", "attempt", "task")
+                    .unwrap()
+                    .status,
                 "interrupted"
             );
             assert!(locked.tasks[0].approval.is_none());

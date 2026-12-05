@@ -5,7 +5,7 @@ use crate::commands::{
         messages::validate_ai_chat_image_parts,
         pi_transport::{self, ImageAnalysisRoute, PiSessionBinding, SessionCommit, TurnToolCapabilities},
         routing,
-        types::{AiChatMessagePart, AiModelRequestOptions, AiTextOnlyChatMessage},
+        types::{AiChatMessagePart, AiModelRequestOptions, AiTextOnlyChatMessage, OpenAiPetActionSuggestion},
     },
     assistant::TaskGuard,
     chat_turns::{TurnCommit, TurnSnapshot},
@@ -101,6 +101,7 @@ pub(crate) struct HostedPiTurnContext {
     model_supports_images: bool,
     image_analysis: Option<HostedPiRoute>,
     pub(crate) skills_snapshot_id: Option<String>,
+    enable_pet_action_tools: bool,
 }
 
 impl HostedPiTurnContext {
@@ -141,17 +142,39 @@ pub(crate) struct HostedSession<'a> {
     /// Records one durable entry. An error stops the stream: the worker is
     /// not followed past a frame that breaks the attempt's chain.
     pub(crate) commit: &'a (dyn Fn(TurnCommit) -> Result<(), String> + Send + Sync),
+    pub(crate) activity: Option<&'a (dyn Fn(HostedActivity) + Send + Sync)>,
+}
+
+pub(crate) enum HostedActivity {
+    WorkStarted,
+    Reaction(OpenAiPetActionSuggestion),
 }
 
 struct HostedTextSink<'a> {
     delta: &'a (dyn Fn(String) + Send + Sync),
     commit: Option<&'a (dyn Fn(TurnCommit) -> Result<(), String> + Send + Sync)>,
+    activity: Option<&'a (dyn Fn(HostedActivity) + Send + Sync)>,
 }
 
 impl StreamEventSink for HostedTextSink<'_> {
+    fn window_tool_executions_start_on_claim(&self) -> bool {
+        true
+    }
+
     fn send_event(&self, event: AiStreamEvent) -> Result<(), ()> {
         if let Some(delta) = event.delta {
             (self.delta)(delta);
+        }
+        if let Some(observe) = self.activity {
+            match event.event_type.as_str() {
+                "chat-execution-started" => observe(HostedActivity::WorkStarted),
+                "pet-action-suggestion" => {
+                    if let Some(intent) = event.intent {
+                        observe(HostedActivity::Reaction(intent));
+                    }
+                }
+                _ => {}
+            }
         }
         Ok(())
     }
@@ -187,6 +210,7 @@ pub(crate) async fn run_hosted_pi(
         mut model_request_options,
         model_supports_images,
         image_analysis,
+        enable_pet_action_tools,
         ..
     } = context;
     let mut messages = system_blocks
@@ -221,9 +245,10 @@ pub(crate) async fn run_hosted_pi(
     if let Some(task) = task.as_deref_mut() {
         task.set_image_analysis(image_analysis.map(HostedPiRoute::into_image_analysis));
     }
-    let capabilities = TurnToolCapabilities::for_hosted_turn(
+    let capabilities = TurnToolCapabilities::for_chat_turn(
         owner,
         task.is_some(),
+        owner == "pet-chat" && enable_pet_action_tools && super::pi::pet_feedback_enabled(owner),
         model_supports_images,
         has_analysis_route,
     );
@@ -234,6 +259,7 @@ pub(crate) async fn run_hosted_pi(
         &HostedTextSink {
             delta: observe,
             commit: session.as_ref().map(|session| session.commit),
+            activity: session.as_ref().and_then(|session| session.activity),
         },
         &turn.target.attempt_id,
         route.provider_id.clone(),

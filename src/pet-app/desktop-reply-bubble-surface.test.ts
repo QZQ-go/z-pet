@@ -6,6 +6,7 @@ import type { PetChatTurnSettledPayload, PetQuickTurnSettledPayload } from "../c
 import type { PetPresenceSnapshot } from "../shell/pet-visibility-reason";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { PetPreferences } from "../state/pet-preferences";
+import type { HostedPetTurnSettledListener } from "./hosted-chat-pet-projection";
 import { createPetQuickReplyExpressionLifecycle, type PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 
 const payload: PetQuickTurnSettledPayload = {
@@ -195,8 +196,13 @@ describe("desktop reply bubble surface: full chat turns (ZP-2026-0194)", () => {
 		readPresenceSnapshot?: () => Promise<PetPresenceSnapshot | null>;
 		quickReplyExpressionLifecycle?: PetQuickReplyExpressionLifecycle;
 		preferencesService?: ReturnType<typeof createPreferencesFixture>;
+		hosted?: boolean;
 	} = {}) {
-		const receivers: { quick?: (value: unknown) => void; chatTurn?: (value: unknown) => void } = {};
+		const receivers: {
+			quick?: (value: unknown) => void;
+			chatTurn?: (value: unknown) => void;
+			hosted?: HostedPetTurnSettledListener;
+		} = {};
 		let petVisibility: ((visible: boolean) => void) | undefined;
 		const unsubscribePetVisibility = vi.fn();
 		const openChat = vi.fn();
@@ -207,6 +213,10 @@ describe("desktop reply bubble surface: full chat turns (ZP-2026-0194)", () => {
 			quickReplyExpressionLifecycle: options.quickReplyExpressionLifecycle,
 			listen: async (handler) => { receivers.quick = handler; return () => {}; },
 			listenChatTurn: async (handler) => { receivers.chatTurn = handler; return () => {}; },
+			listenHosted: options.hosted ? (handler) => {
+				receivers.hosted = handler;
+				return () => { receivers.hosted = undefined; };
+			} : undefined,
 			readPresenceSnapshot,
 			onPetVisibilityChanged(listener) { petVisibility = listener; return unsubscribePetVisibility; },
 			openChat,
@@ -220,9 +230,34 @@ describe("desktop reply bubble surface: full chat turns (ZP-2026-0194)", () => {
 			onBubbleVisibilityChange,
 			receiveQuick: (value: unknown) => receivers.quick?.(value),
 			receiveChatTurn: (value: unknown) => receivers.chatTurn?.(value),
+			receiveHosted: (...args: Parameters<HostedPetTurnSettledListener>) => receivers.hosted?.(...args),
 			setPetVisible: (visible: boolean) => petVisibility?.(visible),
 		};
 	}
+
+	it("invalidates a pending hosted reply when the desktop goes away before the presence read", async () => {
+		const pending: Array<(value: PetPresenceSnapshot) => void> = [];
+		const h = harness({
+			hosted: true,
+			readPresenceSnapshot: () => new Promise(resolve => pending.push(resolve)),
+		});
+		const reaction = vi.fn();
+		h.receiveHosted(reply(), "quick-input", reaction);
+		h.setPetVisible(false);
+		h.setPetVisible(true);
+		pending[0]!(desktopSnapshot());
+		await settle();
+		expect(host().hidden).toBe(true);
+		expect(reaction).not.toHaveBeenCalled();
+
+		h.receiveHosted(reply({ assistantMessageId: "next" }), "quick-input", reaction);
+		pending[1]!(desktopSnapshot());
+		await vi.waitFor(() => expect(host().hidden).toBe(false));
+		expect(reaction).toHaveBeenCalledOnce();
+		h.setPetVisible(false);
+		expect(host().hidden).toBe(true);
+		h.detach();
+	});
 
 	it("shows the reply beside the visible pet, opens the chat at the message and stays out of the quick reply expression pairing", async () => {
 		const lifecycle = createPetQuickReplyExpressionLifecycle();

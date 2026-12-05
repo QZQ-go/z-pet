@@ -37,6 +37,9 @@ export interface PetChatAssistantControllerOptions {
   onConversationStatusesChange?: (statuses: ReadonlyMap<string, AssistantTaskStatus>) => void;
   pollMs?: number;
   appTools?: AssistantAppToolExecutor;
+  resolveHostedApproval?: (task: AssistantTask, approvalId: string, allow: boolean) => Promise<void>;
+  hostedApprovalId?: (taskId: string) => string | undefined;
+  hostedRequestId?: (taskId: string) => string | undefined;
   onWorkspacePath?: (path: string) => void;
   credentialLabelForRef?: (credentialRef: string) => string | undefined;
 }
@@ -71,6 +74,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   let observedHostRequestId: string | undefined;
   let lastAuthorizationTaskId: string | undefined;
   let messages: readonly PetChatMessage[] | undefined;
+  let hostedConversation = false;
   const requestTurns = new Map<string, { conversationId: string; messageId: string }>();
   const pendingAttempts = new Map<string, string | null>();
   let observedWorkTaskIds = new Set<string>();
@@ -114,7 +118,10 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   function taskForMessage(messageId: string): AssistantTask | undefined {
     const index = messages?.findIndex((message) => message.id === messageId) ?? -1;
     const message = index >= 0 ? messages?.[index] : undefined;
-    const reply = index >= 0 ? messages?.[index + 1] : undefined;
+    let reply = index >= 0 ? messages?.[index + 1] : undefined;
+    if (hostedConversation && reply?.role === 'pet' && messages) {
+      for (let cursor = index + 2; messages[cursor]?.role === 'pet'; cursor += 1) reply = messages[cursor];
+    }
     const pending = pendingAttempts.get(`${conversationId}/${messageId}`);
     // The streaming placeholder can be persisted before the native request ID is assigned.
     const usePendingAttempt = pending !== undefined && (reply?.role !== 'pet' || reply.metadata?.status === 'streaming');
@@ -466,8 +473,10 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     if (!task) return undefined;
     // 授权属于发起工作的对话：其他对话（含分支溯源视图）不提供控制入口。
     if (task.conversationId && conversationId !== undefined && task.conversationId !== conversationId) return undefined;
-    if (task.status === 'waiting-approval' && task.approval) return { task, approval: task.approval };
-    if (task.status === 'waiting-host' && task.hostRequest?.kind === 'confirm' && appTools) return { task, hostRequest: task.hostRequest };
+    if (task.status === 'waiting-approval' && task.approval
+      && (!task.attemptId || options.hostedApprovalId?.(task.id) === task.approval.id)) return { task, approval: task.approval };
+    const hostRequest = scopedHostRequest(task);
+    if (task.status === 'waiting-host' && hostRequest?.kind === 'confirm' && appTools) return { task, hostRequest };
     return undefined;
   }
 
@@ -648,10 +657,14 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       else if (next.tasks[0] && !observedWorkTaskIds.has(next.tasks[0].id)) visibleTaskId = undefined;
       // Host-executed application tools fire once per host request id; auto
       // requests run without interaction, confirm requests wait for the card.
-      if (appTools && running?.hostRequest) {
-        if (observedHostRequestId !== running.hostRequest.id) {
-          observedHostRequestId = running.hostRequest.id;
-          appTools.observe(running.hostRequest);
+      if (appTools) {
+        for (const task of next.tasks.filter(isAssistantTaskActive)) {
+          if (!task.attemptId && !taskBelongsToConversation(task)) continue;
+          const request = scopedHostRequest(task);
+          if (request && (task.attemptId || observedHostRequestId !== request.id)) {
+            if (!task.attemptId) observedHostRequestId = request.id;
+            appTools.observe(request);
+          }
         }
       }
       if (!actionError) error = '';
@@ -720,10 +733,19 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   }
 
   /** Runs one host-request action against the current snapshot's request. */
+  function scopedHostRequest(task: AssistantTask): AssistantHostRequest | undefined {
+    const request = task.hostRequest;
+    if (!request) return undefined;
+    if (!task.attemptId) return request;
+    if (!task.conversationId || options.hostedRequestId?.(task.id) !== request.id) return undefined;
+    return { ...request, target: { suiteId: task.suiteId, conversationId: task.conversationId, attemptId: task.attemptId } };
+  }
+
   async function handleHostAction(hostRequestId: string, run: (request: AssistantHostRequest) => Promise<void>, message: string | ((request: AssistantHostRequest) => string) = '应用操作未能完成，请重试。'): Promise<void> {
     if (!appTools || disposed || pendingAction) return;
-    const task = snapshot?.tasks.find(isAssistantTaskActive);
-    const request = task?.hostRequest;
+    const task = snapshot?.tasks.find((candidate) => isAssistantTaskActive(candidate)
+      && taskBelongsToConversation(candidate) && candidate.hostRequest?.id === hostRequestId);
+    const request = task && scopedHostRequest(task);
     // A stale DOM node cannot act on a replaced or missing native request.
     if (!request || request.id !== hostRequestId) return;
     const epoch = generation;
@@ -1007,9 +1029,16 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         const taskId = button.dataset.assistantApprove ?? button.dataset.assistantDeny!;
         const approvalId = button.dataset.approvalId!;
         // A stale DOM node cannot approve a newly changed native request.
-        const approval = snapshot?.tasks.find((task) => task.id === taskId)?.approval;
-        if (!approval || approval.id !== approvalId) return;
-        void action(async (id) => { await client!.resolveApproval(id, taskId, approvalId, allow); }, '授权未能处理，任务仍在等待，请重试。');
+        const task = snapshot?.tasks.find((candidate) => candidate.id === taskId && taskBelongsToConversation(candidate));
+        if (task?.approval?.id !== approvalId) return;
+        void action(async (id) => {
+          if (task.attemptId) {
+            if (!options.resolveHostedApproval) throw new Error('hosted-approval-unavailable');
+            await options.resolveHostedApproval(task, approvalId, allow);
+          } else {
+            await client!.resolveApproval(id, taskId, approvalId, allow);
+          }
+        }, '授权未能处理，任务仍在等待，请重试。');
       });
     });
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-host-confirm-hatch-start]').forEach((button) => {
@@ -1044,7 +1073,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   async function stopSuite(id: string, knownSnapshot?: AssistantSnapshot): Promise<void> {
     if (!client) return;
     const latest = await client.snapshot(id).catch(() => knownSnapshot);
-    const tasks = latest?.tasks.filter(isAssistantTaskActive) ?? [];
+    const tasks = latest?.tasks.filter((task) => isAssistantTaskActive(task) && !task.attemptId) ?? [];
     const results = await Promise.allSettled(tasks.map((task) => client.stopTask(id, task.id)));
     if (results.some((result) => result.status === 'rejected')) {
       // Reply cancellation may already have completed the same native stop.
@@ -1181,8 +1210,9 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       pendingAttempts.set(`${origin.conversationId}/${origin.messageId}`, requestId);
       renderSlots();
     },
-    setConversation(nextId: string, nextMessages?: readonly PetChatMessage[]) {
+    setConversation(nextId: string, nextMessages?: readonly PetChatMessage[], nextIsHosted = false) {
       messages = nextMessages;
+      hostedConversation = nextIsHosted;
       if (conversationId !== nextId) {
         conversationId = nextId;
         visibleTaskId = undefined;
