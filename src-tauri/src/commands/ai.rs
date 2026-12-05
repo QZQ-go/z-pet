@@ -1,5 +1,7 @@
 mod chat;
-mod chat_diagnostics;
+// Hosted turn admission and settlement (crate::commands::chat_turns) write the
+// same chat request evidence as the window path, so the module is crate-visible.
+pub(crate) mod chat_diagnostics;
 mod connection_tests;
 pub(crate) mod credentials;
 mod discovery;

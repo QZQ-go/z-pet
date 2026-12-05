@@ -50,7 +50,7 @@ describe("Pi developer diagnostic isolation", () => {
     const { diagnostic, lines } = capture();
     const secret = "distinctive-private-value-for-boundary";
     diagnostic.registerSecret(secret);
-    diagnostic("test", { content: "x".repeat(24 * 1024 - 10) + secret + "tail" });
+    diagnostic("test", { content: "x".repeat(32 * 1024 - 10) + secret + "tail" });
     expect(lines.join("")).not.toContain("distinctive");
   });
 

@@ -93,6 +93,29 @@ pub(crate) fn chat_turn_submit(
     Ok(admission)
 }
 
+/// The terminal chat-diagnostics shape of one dispatched attempt. `label` is
+/// the task outcome word; `cause` carries only fixed lowercase codes.
+struct TurnEvidence {
+    label: &'static str,
+    cause: Option<String>,
+}
+
+/// Only fixed lowercase codes enter the diagnostics terminal; store or
+/// protocol text collapses to a bounded refusal code.
+fn hosted_failure_cause(error: &str) -> String {
+    let code = error.trim();
+    if !code.is_empty()
+        && code.len() <= 64
+        && code
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+    {
+        code.to_owned()
+    } else {
+        "hosted-turn-failed".to_owned()
+    }
+}
+
 async fn run_turn(
     host: Arc<TurnHost>,
     app: tauri::AppHandle,
@@ -103,14 +126,56 @@ async fn run_turn(
     mut cancel: watch::Receiver<bool>,
 ) {
     let target = &turn.target;
-    let outcome = match host.start(target) {
-        Ok(true) if !*cancel.borrow() => {
-            execute(&host, &app, &owner, &turn, &route, context, &mut cancel).await
-        }
-        Ok(_) => Err("turn-cancelled-before-dispatch".into()),
-        Err(error) => Err(error),
-    };
-    let mut result = host.complete(target, outcome);
+    // One chat trace per attempt: the request id is the attempt id, so a stop,
+    // a retry and the startup settlement of a lost host all address the same
+    // evidence. Diagnostics failures cannot affect the turn.
+    let trace = ai::chat_diagnostics::ChatTrace::new(
+        &app,
+        &target.attempt_id,
+        ai::chat_diagnostics::DiagnosticContext {
+            trace_id: None,
+            conversation_id: Some(target.conversation_id.clone()),
+            message_id: Some(turn.message_id.clone()),
+        },
+        Some(&target.suite_id),
+        route.identity().0,
+        route.identity().1,
+    );
+    let (result, evidence) = trace
+        .scope(async {
+            match host.start(target) {
+                Ok(true) if !*cancel.borrow() => {
+                    ai::chat_diagnostics::record_hosted_dispatch(&owner);
+                    execute(&host, &app, &owner, &turn, &route, context, &mut cancel, &trace).await
+                }
+                Ok(_) => (
+                    Err("turn-cancelled-before-dispatch".into()),
+                    Some(TurnEvidence {
+                        label: "cancelled",
+                        cause: Some("turn-cancelled-before-dispatch".into()),
+                    }),
+                ),
+                Err(error) => {
+                    let cause = hosted_failure_cause(&error);
+                    (Err(error), Some(TurnEvidence { label: "failed", cause: Some(cause) }))
+                }
+            }
+        })
+        .await;
+    let evidence = evidence.unwrap_or_else(|| match result.as_ref() {
+        Ok(()) => TurnEvidence {
+            label: "completed",
+            cause: None,
+        },
+        Err(error) => TurnEvidence {
+            label: "failed",
+            cause: Some(hosted_failure_cause(error)),
+        },
+    });
+    // execute settles its own terminal once the model outcome is known; this is
+    // the safety net for attempts that ended before a worker was dispatched.
+    trace.finish_turn(evidence.label, evidence.cause.as_deref());
+    let mut result = host.complete(target, result);
     while result.is_err() {
         tokio::time::sleep(Duration::from_secs(1)).await;
         result = host.lock().and_then(|mut state| state.settle(target));
@@ -119,6 +184,7 @@ async fn run_turn(
 
 /// Runs one admitted attempt. The message is shown before anything is
 /// dispatched; Pi's history is checked before the attempt is reported complete.
+#[allow(clippy::type_complexity)]
 async fn execute(
     host: &Arc<TurnHost>,
     app: &tauri::AppHandle,
@@ -127,14 +193,23 @@ async fn execute(
     route: &ai::HostedPiRoute,
     context: ai::HostedPiTurnContext,
     cancel: &mut watch::Receiver<bool>,
-) -> Result<(), String> {
+    trace: &ai::chat_diagnostics::ChatTrace,
+) -> (Result<(), String>, Option<TurnEvidence>) {
     let target = &turn.target;
     if let Err(error) = host.project_opening(turn) {
-        host.mark_projection_pending(target)?;
+        if let Err(error) = host.mark_projection_pending(target) {
+            return (Err(error), None);
+        }
         record_projection_failure("admission", &error);
-        return Err("chat-projection-failed".into());
+        return (
+            Err("chat-projection-failed".into()),
+            Some(TurnEvidence {
+                label: "failed",
+                cause: Some("chat-projection-failed".into()),
+            }),
+        );
     }
-    let mut task = assistant::hosted::begin_task(
+    let mut task = match assistant::hosted::begin_task(
         app,
         &target.suite_id,
         &target.conversation_id,
@@ -144,14 +219,17 @@ async fn execute(
         &turn.message,
         context.skills_snapshot_id.as_deref(),
         cancel.clone(),
-    )?;
+    ) {
+        Ok(task) => task,
+        Err(error) => return (Err(error), None),
+    };
     let task_id = task.hosted_id().to_owned();
-    let bound = {
-        let mut state = host.lock()?;
-        state
+    let bound = match host.lock() {
+        Ok(mut state) => state
             .store
             .set_task(target, &task_id)
-            .map(|()| state.views.changed(target))
+            .map(|()| state.views.changed(target)),
+        Err(error) => return (Err(error), None),
     };
     // Text is saved while it streams, so a later start can show what arrived.
     let flusher = tokio::spawn({
@@ -226,23 +304,51 @@ async fn execute(
     };
     flusher.abort();
     publisher.abort();
-    if let Some(error) = refused.lock().unwrap().clone() {
-        result = Err(error);
+    let refused_error = refused.lock().unwrap().clone();
+    if let Some(error) = &refused_error {
+        result = Err(error.clone());
     }
-    let outcome = match host.begin_finishing(target)? {
+    let stop = match host.begin_finishing(target) {
+        Ok(stop) => stop,
+        Err(error) => return (Err(error), None),
+    };
+    let outcome = match stop {
         Some(StopReason::Exit | StopReason::SuiteSwitch) => "interrupted",
         Some(_) => "cancelled",
         None if result.is_ok() => "completed",
         None => "failed",
     };
-    host.lock()?.publish(target, None);
+    let cause = match stop {
+        Some(reason) => Some(reason.outcome().1.to_owned()),
+        None if result.is_ok() => None,
+        None => Some(match refused_error {
+            Some(_) => "session-commit-refused".to_owned(),
+            None => result
+                .as_ref()
+                .err()
+                .map(|error| hosted_failure_cause(error))
+                .unwrap_or_else(|| "hosted-turn-failed".into()),
+        }),
+    };
+    // The model outcome is known: close the trace before the display work, so
+    // a slow projection cannot delay the terminal evidence.
+    trace.finish_turn(outcome, cause.as_deref());
+    if let Err(error) = host.lock().map(|mut state| state.publish(target, None)) {
+        return (Err(error), None);
+    }
     loop {
         if task.finish_hosted(outcome).await.is_ok() {
             break;
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    host.finish(turn, result).await
+    (
+        host.finish(turn, result).await,
+        Some(TurnEvidence {
+            label: outcome,
+            cause,
+        }),
+    )
 }
 
 #[tauri::command]

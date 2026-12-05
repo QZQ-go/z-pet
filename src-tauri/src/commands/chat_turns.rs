@@ -234,13 +234,13 @@ impl TurnHost {
     fn open_with_app(path: &Path, app: Option<tauri::AppHandle>) -> Result<Self, String> {
         let mut store = TurnStore::open(path)?;
         let chat_database = store.chat_database_path().to_path_buf();
-        let recovery = recover(&mut store)?;
+        let (recovery, settlements) = recover(&mut store)?;
         let host = Self {
             state: Mutex::new(HostState {
                 store,
                 live: HashMap::new(),
                 recovery,
-                views: updates::Views::new(app),
+                views: updates::Views::new(app.clone()),
             }),
             index: Mutex::new(None),
             chat_database,
@@ -248,6 +248,22 @@ impl TurnHost {
         host.recover_forks()?;
         if host.lock()?.recovery.settled > 0 {
             host.record_recovery()?;
+        }
+        // Close the chat diagnostics evidence the previous host left open, so
+        // the CLI can address crash-settled attempts by their attempt ids.
+        for settlement in settlements {
+            crate::commands::ai::chat_diagnostics::settle_recovered_turn(
+                app.as_ref(),
+                &settlement.target.attempt_id,
+                crate::commands::ai::chat_diagnostics::DiagnosticContext {
+                    trace_id: None,
+                    conversation_id: Some(settlement.target.conversation_id.clone()),
+                    message_id: Some(settlement.message_id),
+                },
+                Some(&settlement.target.suite_id),
+                settlement.outcome,
+                Some(settlement.cause),
+            );
         }
         // Bring the display index level with the store. What fails stays
         // pending and is retried when the conversation is listed.
@@ -674,12 +690,22 @@ impl TurnHost {
     }
 }
 
+/// The chat diagnostics evidence one startup-settled attempt still owes.
+struct TurnSettlement {
+    target: TurnTarget,
+    message_id: String,
+    /// `completed` when Pi holds the finished reply, `interrupted` otherwise.
+    outcome: &'static str,
+    cause: &'static str,
+}
+
 /// Settle the attempts a previous host left open, from what Pi committed.
 /// Nothing is dispatched again: an attempt either holds a finished reply, or
 /// it is interrupted, and it is interrupted with an unknown result when a tool
 /// call has no committed result or the session file cannot be read.
-fn recover(store: &mut TurnStore) -> Result<RecoveryReceipt, String> {
+fn recover(store: &mut TurnStore) -> Result<(RecoveryReceipt, Vec<TurnSettlement>), String> {
     let mut receipt = RecoveryReceipt::default();
+    let mut settlements = Vec::new();
     for turn in store.unfinished()? {
         if !turn.state.is_active() {
             continue;
@@ -726,6 +752,16 @@ fn recover(store: &mut TurnStore) -> Result<RecoveryReceipt, String> {
             TurnState::Interrupted
         };
         store.mark_recovered(&turn.target, state, detail, leaf.as_deref())?;
+        settlements.push(TurnSettlement {
+            target: turn.target.clone(),
+            message_id: turn.message_id.clone(),
+            outcome: if detail == RECOVERED_COMMITTED {
+                "completed"
+            } else {
+                "interrupted"
+            },
+            cause: detail,
+        });
         receipt.settled += 1;
         match detail {
             RECOVERED_COMMITTED => receipt.committed += 1,
@@ -733,7 +769,7 @@ fn recover(store: &mut TurnStore) -> Result<RecoveryReceipt, String> {
             _ => receipt.interrupted += 1,
         }
     }
-    Ok(receipt)
+    Ok((receipt, settlements))
 }
 
 fn record_projection_failure(stage: &str, error: &str) {

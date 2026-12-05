@@ -31,6 +31,11 @@ pub(crate) struct HostedPiRoute {
 }
 
 impl HostedPiRoute {
+    /// The provider/model identity the chat diagnostics trace records.
+    pub(crate) fn identity(&self) -> (&str, &str) {
+        (&self.provider_id, &self.model_id)
+    }
+
     pub(crate) fn validate(&self) -> Result<(), String> {
         if self.model_id.trim().is_empty()
             || self.model_id.encode_utf16().count() > 256

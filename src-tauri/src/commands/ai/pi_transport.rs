@@ -1825,7 +1825,12 @@ impl TextStream {
         match ready?.event {
             Event::Ready { sdk, node }
                 if sdk == super::pi_runtime::SDK_VERSION
-                    && super::pi_runtime::supported_version(&format!("v{node}")) => {}
+                    && super::pi_runtime::supported_version(&format!("v{node}")) =>
+            {
+                // Session turns and operations share this handshake record; the
+                // hosted turn host relies on it for the worker lifecycle evidence.
+                chat_diagnostics::record("worker-ready", json!({"sdk": sdk, "node": node}));
+            }
             _ => {
                 return Err(AiNativeChatError::with_stage(
                     "pi-ready-invalid",

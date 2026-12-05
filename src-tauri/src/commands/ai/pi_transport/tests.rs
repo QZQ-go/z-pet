@@ -1797,6 +1797,147 @@ async fn worker_spawn_error_has_native_cause_and_stage() {
     assert_eq!(error.failure_stage, "worker-start");
 }
 
+/// A hosted session turn (session worker + session binding) records the same
+/// private evidence as the window path: provider request/response frames from
+/// the session worker feed the trace under the attempt's request id, and the
+/// turn terminal stays credential-free and readable by the diagnostics CLI.
+#[tokio::test]
+async fn hosted_session_turn_journal_captures_provider_frames_and_hides_the_credential() {
+    use super::super::{
+        chat_diagnostics::{self, ChatTrace, DiagnosticContext},
+        loopback_tests::serve,
+        types::AiModelRequestOptions,
+    };
+    use std::io::Write;
+    let _guard = crate::commands::diagnostics::lock_diagnostic_tests();
+    let root = std::env::temp_dir().join(format!(
+        "zpet-session-journal-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap()
+    ));
+    let sessions = tempfile::tempdir().unwrap();
+    let server = serve(|socket| {
+        let body = r#"{"error":{"message":"fixture invalid key credential-fixture-value","type":"invalid_request_error"}}"#;
+        write!(socket,"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
+    });
+    let trace = ChatTrace::at_root(
+        Some(&root),
+        "turn-journal-attempt",
+        DiagnosticContext {
+            trace_id: None,
+            conversation_id: Some("session-journal".into()),
+            message_id: Some("user-journal".into()),
+        },
+        Some("suite-journal"),
+        "openai-compatible",
+        "fixture-model",
+    );
+    let node = std::env::var_os("ZPET_PI_NODE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("binaries/zpet-node-aarch64-apple-darwin")
+        });
+    let bytes = request_with_route(
+        "fixture-model",
+        "credential-fixture-value".into(),
+        vec![message("hosted fixture prompt")],
+        false,
+        TurnToolCapabilities::default(),
+        Some(&server.url),
+        "",
+        None,
+        Some("required"),
+        "openai-compatible",
+        "openai-chat-completions",
+        AiModelRequestOptions {
+            pi_session_id: Some("session-journal-fixture".into()),
+            session: Some(PiSessionBinding {
+                directory: sessions.path().to_path_buf(),
+                file: None,
+                cwd: sessions.path().to_path_buf(),
+                branch_from: None,
+                attempt_id: "turn-journal-attempt".into(),
+                submission_id: "submission-journal".into(),
+                message_id: "user-journal".into(),
+                retry_of: None,
+            }),
+            ..AiModelRequestOptions::default()
+        },
+    )
+    .unwrap();
+    let error = trace
+        .scope(async {
+            chat_diagnostics::register_secret("credential-fixture-value");
+            let mut stream = TextStream::spawn(
+                &node,
+                &Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi/session-worker.mjs"),
+                &bytes,
+                TurnToolCapabilities::default(),
+            )
+            .await
+            .unwrap();
+            loop {
+                match stream.next_item().await {
+                    Err(error) => break error,
+                    Ok(Some(_)) => {}
+                    Ok(None) => panic!("HTTP failure cannot complete successfully"),
+                }
+            }
+        })
+        .await;
+    assert!(!error.kind.is_empty());
+    trace.finish_turn("failed", Some(&error.kind));
+    drop(trace);
+    let (_, sent) = server.request.recv().unwrap();
+    assert!(sent.to_string().contains("hosted fixture prompt"));
+    server.finish().await;
+    // The session binding was honored: the session worker opened the session.
+    let opened = std::fs::read_dir(sessions.path())
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "jsonl"))
+        .count();
+    assert_eq!(opened, 1);
+    let output = std::process::Command::new("node")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/read-chat-diagnostics.mjs"))
+        .args([
+            "--dir",
+            root.to_str().unwrap(),
+            "--request",
+            "turn-journal-attempt",
+            "--details",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let evidence = String::from_utf8(output.stdout).unwrap();
+    let report: Value = serde_json::from_str(&evidence).unwrap();
+    let request = report["requests"][0].clone();
+    assert_eq!(request["requestId"], "turn-journal-attempt");
+    assert_eq!(request["sessionId"], "session-journal");
+    assert_eq!(request["messageId"], "user-journal");
+    assert_eq!(request["providerId"], "openai-compatible");
+    assert_eq!(request["outcome"], "failed");
+    for stage in ["request-start", "worker-started", "worker-ready", "request-end"] {
+        assert!(
+            request["stages"].as_array().unwrap().iter().any(|stage_value| stage_value == stage),
+            "missing stage {stage}: {}",
+            request["stages"]
+        );
+    }
+    assert!(evidence.contains("provider.request"));
+    assert!(evidence.contains("provider.response.error_body"));
+    assert!(evidence.contains("modelTurn"));
+    assert!(evidence.contains("hosted fixture prompt"));
+    assert!(!evidence.contains("credential-fixture-value"));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn hosted_stop_during_handshake_confirms_worker_exit() {

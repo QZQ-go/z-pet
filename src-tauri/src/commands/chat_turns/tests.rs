@@ -414,6 +414,165 @@ async fn hosted_pi_keeps_its_session_binding_across_window_cleanup_and_turns() {
     server.finish().await;
 }
 
+/// A dispatched hosted attempt records the same chat diagnostics evidence the
+/// window path produced: dispatch and worker lifecycle stages, backend pi,
+/// captured reply, exactly one terminal, and identity the CLI can address.
+#[cfg(any(
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(target_os = "windows", target_arch = "x86_64"),
+))]
+#[tokio::test]
+async fn hosted_turn_attempt_records_chat_diagnostics_evidence() {
+    use crate::commands::ai::{
+        chat_diagnostics::{self, ChatTrace, DiagnosticContext},
+        loopback_tests::{serve, sse_headers},
+        responses_stream, run_hosted_pi, HostedPiRoute, HostedPiTurnContext, HostedSession,
+    };
+    use serde_json::Value;
+    use std::io::Write;
+
+    let (_dir, _root, host) = host();
+    let server = serve(move |socket| {
+        sse_headers(socket);
+        socket
+            .write_all(responses_stream("from bundled Pi", true).as_bytes())
+            .unwrap();
+    });
+    let route: HostedPiRoute = serde_json::from_value(serde_json::json!({
+        "providerId": "openai-compatible",
+        "modelId": "fixture-model",
+        "apiFormat": "openai-responses",
+        "credentialPolicy": "none",
+        "baseUrl": server.url,
+    }))
+    .unwrap();
+    route.validate().unwrap();
+
+    let journal = std::env::temp_dir().join(format!(
+        "zpet-hosted-turn-trace-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap()
+    ));
+    let (first, mut cancel) = accept(&host, &submission("pet", "a", "diagnostics"));
+    let turn = host.lock().unwrap().store.get(&first).unwrap().unwrap();
+    assert!(host.start(&first).unwrap());
+    let trace = ChatTrace::at_root(
+        Some(&journal),
+        &first.attempt_id,
+        DiagnosticContext {
+            trace_id: None,
+            conversation_id: Some(first.conversation_id.clone()),
+            message_id: Some(turn.message_id.clone()),
+        },
+        Some(&first.suite_id),
+        route.identity().0,
+        route.identity().1,
+    );
+    let binding = host
+        .session_binding(&turn, &_dir.path().join("workspace"))
+        .unwrap();
+    let result = tokio::time::timeout(Duration::from_secs(30), async {
+        trace
+            .scope(async {
+                chat_diagnostics::record_hosted_dispatch("pet-chat");
+                run_hosted_pi(
+                    &route,
+                    &turn,
+                    HostedPiTurnContext::default(),
+                    "pet-chat",
+                    &mut cancel,
+                    None,
+                    &|_| {},
+                    Some(HostedSession {
+                        binding,
+                        commit: &|_: TurnCommit| Ok(()),
+                        activity: None,
+                    }),
+                )
+                .await
+            })
+            .await
+    })
+    .await
+    .expect("hosted diagnostics turn should finish");
+    result.as_ref().unwrap();
+    trace.finish_turn("completed", None);
+    drop(trace);
+    host.complete(&first, result).unwrap();
+    assert_eq!(state(&host, &first), TurnState::Succeeded);
+    server.finish().await;
+
+    let output = std::process::Command::new("node")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/read-chat-diagnostics.mjs"))
+        .args([
+            "--dir",
+            journal.to_str().unwrap(),
+            "--request",
+            &first.attempt_id,
+            "--details",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_str(&String::from_utf8(output.stdout).unwrap()).unwrap();
+    let request = &report["requests"][0];
+    assert_eq!(request["requestId"], first.attempt_id.as_str());
+    assert_eq!(request["sessionId"], first.conversation_id.as_str());
+    assert_eq!(request["messageId"], turn.message_id.as_str());
+    assert_eq!(request["providerId"], "openai-compatible");
+    assert_eq!(request["modelId"], "fixture-model");
+    assert_eq!(request["outcome"], "completed");
+    assert_eq!(request["backend"], "pi");
+    assert_eq!(
+        request["coverage"]["warnings"],
+        serde_json::Value::Array(Vec::new())
+    );
+    let stages = request["stages"].as_array().unwrap();
+    for stage in [
+        "request-start",
+        "hosted-dispatch",
+        "backend-selected",
+        "request-assembled",
+        "turn-tool-capabilities",
+        "worker-started",
+        "worker-ready",
+        "first-output",
+        "completed",
+        "response-text",
+        "request-end",
+    ] {
+        assert!(
+            stages.iter().any(|value| value == stage),
+            "missing stage {stage}: {stages:?}"
+        );
+    }
+    let events = request["events"].as_array().unwrap();
+    assert_eq!(events[0]["suiteId"], first.suite_id.as_str());
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event["stage"] == "request-end")
+            .count(),
+        1
+    );
+    assert!(serde_json::to_string(&events)
+        .unwrap()
+        .contains("provider.request"));
+    let reply = events
+        .iter()
+        .find(|event| event["stage"] == "response-text")
+        .unwrap();
+    assert_eq!(reply["data"]["text"], "from bundled Pi");
+    // The low-sensitivity database rows behind these stages are covered by the
+    // serialized chat_diagnostics tests; this journal is private to this run.
+    let _ = std::fs::remove_dir_all(&journal);
+}
+
 #[cfg(any(
     all(target_os = "macos", target_arch = "aarch64"),
     all(target_os = "windows", target_arch = "x86_64"),
