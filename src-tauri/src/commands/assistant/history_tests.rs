@@ -38,14 +38,13 @@ async fn query(task: &mut TaskGuard, name: &str, args: Value) -> Value {
 }
 
 #[tokio::test]
-async fn history_reads_need_no_file_approval_but_require_chat_owner() {
+async fn history_reads_require_chat_owner() {
     let fixture = Fixture::new();
     let mut task = fixture.task("history-read", "pet-chat");
     let result = query(&mut task, "ls", json!({"path":"zpet-history:/"})).await;
     assert_eq!(result["ok"], true, "{result}");
     let state = task.state.lock().unwrap();
-    assert!(state.tasks[0].approval.is_none());
-    assert!(state.active[&task.id].grants.is_empty());
+    assert_eq!(state.tasks[0].status, "running");
     assert_eq!(state.tasks[0].operations[0].path, "zpet-history:/");
     drop(state);
     task.finish("completed");
@@ -76,7 +75,6 @@ async fn history_namespace_never_falls_through_to_disk_or_writes() {
         ("bash", json!({"cwd":"zpet-history:/","command":"pwd"})),
         ("ls", json!({"path":"ZPET-HISTORY:/"})),
         ("ls", json!({"path":"zpet-history:/../../chat.sqlite"})),
-        ("ls", json!({"path":".","scope":"zpet-history:/"})),
     ] {
         let result = query(&mut task, name, args).await;
         assert_eq!(result["ok"], false, "{result}");
@@ -103,7 +101,7 @@ async fn history_namespace_never_falls_through_to_disk_or_writes() {
             "work"
         ]
     );
-    assert!(task.state.lock().unwrap().tasks[0].approval.is_none());
+    assert_eq!(task.state.lock().unwrap().tasks[0].status, "running");
 }
 
 #[tokio::test]
@@ -165,7 +163,7 @@ async fn separate_app_local_data_root_stays_private_to_real_file_tools() {
         query(&mut task, "read", json!({"path":fixture.database})).await["code"],
         "private-app-data"
     );
-    assert!(task.state.lock().unwrap().tasks[0].approval.is_none());
+    assert_eq!(task.state.lock().unwrap().tasks[0].status, "running");
 }
 
 #[tokio::test]
@@ -191,7 +189,6 @@ async fn same_app_local_data_root_preserves_workspace_and_protects_raw_history()
             state.protect_private_root(alias);
         }
         assert_eq!(state.private_roots.len(), private_count);
-        state.permission = "full".into();
     }
     let database = app_root.join("chat/chat.sqlite");
     history_view::initialize_test_database(&database).unwrap();
@@ -216,7 +213,7 @@ async fn same_app_local_data_root_preserves_workspace_and_protects_raw_history()
         query(&mut task, "read", json!({"path":database})).await["code"],
         "private-app-data"
     );
-    assert!(task.state.lock().unwrap().tasks[0].approval.is_none());
+    assert_eq!(task.state.lock().unwrap().tasks[0].status, "running");
     #[cfg(target_os = "macos")]
     {
         let (_sender, mut cancel) = watch::channel(false);

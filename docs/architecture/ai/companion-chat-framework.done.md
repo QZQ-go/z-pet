@@ -10,11 +10,11 @@ z-pet 拥有聊天产品框架，底层执行组件可以复用或替换。方�
 
 Agent 产品与架构的一级开源对标为 OpenBitFun、OpenClaw、OpenCode，分工与证据规则见 [ADR 0006](../../KB/decisions/0006-agent-product-benchmark-baseline.md)。Cherry Studio、Open WebUI 只在聊天密度和设置 IA 等局部 UI 问题中作为二级参考，不用于推导本框架的轮次、工具、权限、持久化或恢复边界。
 
-2026-09-15 已确认 [桌宠助理产品方向](../../product/桌宠助理产品说明.md) 与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)：自动自有空间、按任务访问外部资源、需审批 / 完全开放两档，工作与陪伴共用聊天入口。v1 已接入正式自有空间、任务内授权与工作记录；2026-09-18 扩展 read/write/edit/bash/grep/find/ls 和独立终端授权，具体边界见 [助理文件工作架构](./companion-assistant-workspace.done.md)。
+2026-09-15 已确认 [桌宠助理产品方向](../../product/桌宠助理产品说明.md) 与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)：自动自有空间、按任务访问外部资源，工作与陪伴共用聊天入口。ZP-2026-0196 起完整聊天与快捷输入直接使用各自支持的日常工具，付费计划及外部脚本范围不清楚时通过普通对话询问，具体边界见 [助理文件工作架构](./companion-assistant-workspace.done.md)。
 
-本文件描述已落地的聊天框架边界。当前调用链通过 Tauri Channel 返回增量事件，native registry 拥有请求取消与资源清理；macOS Apple Silicon / Windows x64 全部受支持 AI 路线由随包 Pi worker 执行。Agent 能力复用 Pi AI / Agent Core，z-pet 拥有会话、人格、上下文、权限、取消和 Pet Runtime 表现。聊天 worker protocol v9 将受控工具事实转换为 provider-neutral execution lifecycle；debug-only 动作建议只提供受控输入，presence、动作裁决和 Runtime 表现仍由 z-pet 拥有。[ZP-2026-0193](../../tasks/done/ZP-2026-0193-conversation-execution-lifecycle.md) 已落地独立会话执行生命周期：`src/chat/pet-chat-execution-owner.ts` 持有会话列表、活动轮次、流式持久化、未读/终态标记、Presence router/presentation 与助理轮询，视图卸载或 bootstrap 重建通过 `dispose({ preserveExecution: true })` 仅分离视图而不取消活动轮次；活动会话删除先确认原生任务与流停止并支持失败重试；侧栏与 `rail-stage` 聊天记录 Tab 投影运行中、待授权、失败、完成未读与已中断状态且后台完成不抢焦点；桌面 `chat-action-bridge` 按 `working > thinking` 优先级聚合多会话 Presence lease；套组切换由 preferences operation 与 native gate 协作完成，详见[会话执行生命周期架构](./conversation-execution-lifecycle.done.md)与[助理工作空间架构](./companion-assistant-workspace.done.md)。Pi 资源、Node 与能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，早期取消与表现验收见 [0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md) / [0024](../../tasks/done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md)，唯一执行层及跨平台补验见 [0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md)。
+本文件描述已落地的聊天框架边界。当前调用链通过 Tauri Channel 返回增量事件，native registry 拥有请求取消与资源清理；macOS Apple Silicon / Windows x64 全部受支持 AI 路线由随包 Pi worker 执行。Agent 能力复用 Pi AI / Agent Core，z-pet 拥有会话、人格、上下文、权限、取消和 Pet Runtime 表现。聊天 worker protocol v9 将受控工具事实转换为 provider-neutral execution lifecycle；debug-only 动作建议只提供受控输入，presence、动作裁决和 Runtime 表现仍由 z-pet 拥有。[ZP-2026-0193](../../tasks/done/ZP-2026-0193-conversation-execution-lifecycle.md) 已落地独立会话执行生命周期：`src/chat/pet-chat-execution-owner.ts` 持有会话列表、活动轮次、流式持久化、未读/终态标记、Presence router/presentation 与助理轮询，视图卸载或 bootstrap 重建通过 `dispose({ preserveExecution: true })` 仅分离视图而不取消活动轮次；活动会话删除先确认原生任务与流停止并支持失败重试；侧栏与 `rail-stage` 聊天记录 Tab 投影运行中、失败、完成未读与已中断状态且后台完成不抢焦点；桌面 `chat-action-bridge` 按 `working > thinking` 优先级聚合多会话 Presence lease；套组切换由 preferences operation 与 native gate 协作完成，详见[会话执行生命周期架构](./conversation-execution-lifecycle.done.md)与[助理工作空间架构](./companion-assistant-workspace.done.md)。Pi 资源、Node 与能力矩阵见 [Pi 执行层](./pi-execution-layer.done.md)，早期取消与表现验收见 [0022](../../tasks/done/ZP-2026-0022-pi-integration-readiness.md) / [0024](../../tasks/done/ZP-2026-0024-pi-pet-feedback-lifecycle-experiment.md)，唯一执行层及跨平台补验见 [0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md)。
 
-2026-09-19 加入独立 `web_search`，默认 Exa 匿名 MCP，复用 native 授权、取消与工作事件；不扩大 Pi 路由矩阵。事实与限制见 [助理公共网页搜索](./companion-assistant-workspace.done.md#公共网页搜索)。
+2026-09-19 加入独立 `web_search`，默认 Exa 匿名 MCP，复用 native 任务、取消与工作事件；不扩大 Pi 路由矩阵。事实与限制见 [助理公共网页搜索](./companion-assistant-workspace.done.md#公共网页搜索)。
 
 ## 当前调用链
 
@@ -49,8 +49,8 @@ flowchart TD
 | `src/ai/ai-gateway-service.ts`、`src/ai/ai-gateway.ts` | 保留 provider / credential / route、图片 capability gate、provider stream 与 emoji 的归一化责任 |
 | `src-tauri/src/commands/ai/pi_transport.rs`、`pi_runtime.rs`、`streaming/pi.rs`、`ops/pi/` | macOS / Windows 全部受支持 AI 路线的 Pi 执行层（rust-genai transport 与 streaming 适配已随 ZP-2026-0129 退役删除）；protocol v7 严格校验共享文件 / 终端 / 搜索预算与独立动作预算，把工作工具事实归一化为 execution lifecycle；动作建议只在 debug、Pi、`pet-chat` / `pet-quick-input` owner 与显式参数同时满足时开放 |
 | `src-tauri/src/commands/ai/chat_diagnostics.rs`、`ops/read-chat-diagnostics.mjs` | 每次原生流式请求的关联摘要、debug 默认详细日志与只读查询；正文独立于低敏 SQLite 和普通诊断导出 |
-| `src-tauri/src/commands/assistant/` | 自有空间、任务记录、审批、权限和文本工具，独立于 provider 凭据与 Pet Runtime；`history` 在真实路径解析前分流 `zpet-history:/`，为 `pet-chat` 的受支持 Pi 助理任务（包括图片附件与看图工具轮次）提供当前 suite 的有界只读视图，查询由 `chat_database/history_view` 拥有 |
-| `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts` | 当前 suite 快照、按 conversationId 投影活动任务与授权、目标会话精确停止、权限与成果入口；suite handoff 由 preferences operation 与 native gate 协作 |
+| `src-tauri/src/commands/assistant/` | 自有空间、任务记录和文件工具，独立于 provider 凭据与 Pet Runtime；`history` 在真实路径解析前分流 `zpet-history:/`，为 `pet-chat` 的受支持 Pi 助理任务（包括图片附件与看图工具轮次）提供当前 suite 的有界只读视图，查询由 `chat_database/history_view` 拥有 |
+| `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts` | 当前 suite 快照、按 conversationId 投影活动任务与自动应用请求、目标会话精确停止、成果入口；suite handoff 由 preferences operation 与 native gate 协作 |
 | `src/chat/pet-chat-presence-feedback-router.ts`、`pet-chat-action-runtime-adapter.ts` | 按 round identity 和 active execution ID 归约 `working > thinking > expression > idle`；完整聊天为每会话维护 router 与 presentation；通过 trigger binding 明确 play / stop，不使用 toggle |
 | `src/chat/pet-chat-feedback-presentation.ts` | 每会话串行安排 working 与工具后 thinking 的翻面和 700 ms 稳定画面预算，再派发表情。取消、失败、换轮、切宠和页面卸载清理呈现与等待，文本和工具可独立推进 |
 | `src/chat/pet-chat-execution-owner.ts`、`src/chat/pet-chat-reply-controller.ts` | 跨 view/controller 生命周期的会话执行 owner 与按 session ID 索引的活动回复控制器；视图卸载/重建时保持流式写入、持久化、未读/终态标记、Presence 与助理轮询，仅在显式停止、套组切换或真实窗口卸载/进程退出时终止执行 |
@@ -63,7 +63,7 @@ flowchart TD
 
 快捷输入与聊天窗口复用动作路由与套组绑定，但呈现生命周期不同。快捷轮成功后，协调器转发路由选出的表情建议，经签名事件送达桌面主窗口；桌面以终态气泡和动作建议共有的 suite/session/user-message identity 配对，在气泡仍显示时才按绑定播放。气泡到期、手动收起、替换、切宠、下一轮开始或主窗卸载都释放对应 lease 并开始回翻；正在进行的翻牌可以自然播完。同一动作被新轮接管时，旧 lease 的迟到 stop 不会停止新动作。文字落盘与展示不等待动作，失败或取消不播放成功表情；完整聊天窗口继续由自己的表现队列管理。
 
-完整聊天在收起期间保留 WebView、轮次控制器和原生请求。有效 thinking / working presence 由聊天舞台与桌面 Runtime 随窗口可见性交接，每次只由一个舞台承接。表现 lease 绑定 suite、conversation、message 和 turn，终态与迟到停止只释放匹配的轮次。首次真实工具执行后，working 跨工具间隙保留到终态，审批等待暂停 working。窗口生命周期见[宿主窗口架构](../host-shell-windowing.done.md)。
+完整聊天在收起期间保留 WebView、轮次控制器和原生请求。有效 thinking / working presence 由聊天舞台与桌面 Runtime 随窗口可见性交接，每次只由一个舞台承接。表现 lease 绑定 suite、conversation、message 和 turn，终态与迟到停止只释放匹配的轮次。首次真实工具执行后，working 跨工具间隙保留到终态。窗口生命周期见[宿主窗口架构](../host-shell-windowing.done.md)。
 
 ## 最小 Contract
 
@@ -72,7 +72,7 @@ flowchart TD
 - `CompanionAgentEvent`：`{ turnId, event: AiChatEvent }`。复用现有事件正文，后端私有事件只在 adapter 内转换。
 - `CompanionAgentAdapter`：`backendId` 与 `streamTurn(request)`；当前 backend 为 `z-pet-gateway`。
 
-`turnId` 表示本次调用；当前 `messageId` 仍与原 UI lifecycle 相同，通常为触发本轮的用户消息 ID。UI 另外分配 assistant 消息 ID。trace ID 保持原有用途；每次原生请求另分配随机 requestId，作为持久工作任务 ID，重试不会复用历史授权。
+`turnId` 表示本次调用；当前 `messageId` 仍与原 UI lifecycle 相同，通常为触发本轮的用户消息 ID。UI 另外分配 assistant 消息 ID。trace ID 保持原有用途；每次原生请求另分配随机 requestId，作为持久工作任务 ID，重试分配新任务。
 
 聊天 UI 新建会话、消息和附件分别使用 `session-<UUID>`、`message-<UUID>`、`attachment-<UUID>`，不从已加载历史推算下一个编号。历史按摘要和活动会话惰性加载，未加载消息以及其他窗口也占用数据库的全局 ID；旧记录 ID 和 parent/current-message 引用保持兼容。原生 requestId 使用符合助理校验的 `chat-<UUID>`，不复用包含冒号的 trace ID。
 
@@ -96,7 +96,7 @@ flowchart TD
 - 文本 delta 是高频瞬时投影，不是每段都必须同步持久化的独立业务事实。UI 应合并同一轮的连续 delta，只局部更新当前 assistant 消息；composer、已稳定历史和桌宠舞台不得随每个 delta 重建。
 - 输入框节点、草稿、selection 和焦点必须跨流式更新保持稳定。流式回复期间无法继续输入属于正确性缺陷，不按普通动画或渲染优化处理。
 - 会话持久化、诊断 trace 和工作记录与屏幕投影解耦。可以按有界批次、检查点或终态提交，但不得在每个文本 delta 上同步读取、序列化并重写完整 localStorage 事件环或完整会话快照。
-- 工具 start / update / end、审批、取消和终态按语义事件保留；token 级文本更新不应放大成同频率的磁盘事务、全量 DOM 渲染或侧栏 / 导航刷新。
+- 工具 start / update / end、取消和终态按语义事件保留；token 级文本更新不应放大成同频率的磁盘事务、全量 DOM 渲染或侧栏 / 导航刷新。
 - 性能回归至少覆盖大量小 delta、长回复和混合工具事件，验证 composer 节点身份 / 焦点 / 草稿不变、UI 更新次数受控、持久化可恢复且磁盘写入不会随 delta 数量线性放大完整快照。
 
 当前实现由 `pet-chat-reply-controller.ts` 将文本 delta 从全量 render 路径分离，`pet-chat-app.ts` 首段立即插入 assistant 消息、后续按 32 ms 合并并只替换该消息正文。`pet-chat-persistence-controller.ts` 按会话和消息保留最新内容，以 300 ms 为写入检查点；终态、取消、异常、无终态结束和页面退出都会触发 flush。低敏 trace 在内存环中即时可查、默认每 250 ms 合并写入 localStorage；同一轮 token 级 lifecycle 只保留首条，仍保留首次 speaking 状态切换及语义终态。
@@ -118,7 +118,7 @@ flowchart TD
 
 `rust-genai`、旧 native HTTP/SSE adapter 与 WebView AI SDK 曾是迁移期执行路径，均已由 [ZP-2026-0129](../../tasks/done/ZP-2026-0129-ai-upstream-runtime-convergence.md) 退役。原 0018 中专门针对 native genai 的桌面取消验收随实现删除而失效；这不是把旧后端的未执行验收标作通过。当前受支持路线的分派与取消证据按 Pi 执行层维护。
 
-- 文件 / 笔记助理的任务、权限、审批和成果记录由 [助理工作空间架构](./companion-assistant-workspace.done.md) 及 [0030](../../tasks/done/ZP-2026-0030-companion-assistant-v1.md) 承接。持续托付、后台调度和定时任务需独立产品范围，不是本框架的隐含完成条件。
+- 文件 / 笔记助理的任务、执行边界和成果记录由 [助理工作空间架构](./companion-assistant-workspace.done.md) 及 [0030](../../tasks/done/ZP-2026-0030-companion-assistant-v1.md) 承接。持续托付、后台调度和定时任务需独立产品范围，不是本框架的隐含完成条件。
 - 动作目录、trigger binding 和 debug 动作建议由 [AI 动作意图](./ai-pet-action-intents.done.md) 与 0109.x 等专项维护；通用 provider-native 动作工具继续默认关闭。
 - [0036](../../tasks/invalid/ZP-2026-0036-pi-provider-credential-productization.md) 已于 2026-11-03 按维护者确认归档旧组合目标；存量明文凭据 IPC 退役由 [0165](../../tasks/done/ZP-2026-0165-ai-plaintext-credential-ipc-retirement.md)承接，OAuth / typed secret / refresh broker 待具体 provider 需求重新立项，系统安全存储单独评估。不把框架收尾或任务归档解释为这些能力已上线。
 

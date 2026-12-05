@@ -284,27 +284,6 @@ pub(crate) async fn chat_turn_stop(
 }
 
 #[tauri::command]
-pub(crate) fn chat_turn_resolve_approval(
-    window: WebviewWindow,
-    target: TurnTarget,
-    task_id: String,
-    approval_id: String,
-    allow: bool,
-) -> Result<(), String> {
-    open_host(&window, &["pet-chat"], "chat_turn_resolve_approval")?;
-    assistant::hosted::resolve_approval(
-        window.app_handle(),
-        &window,
-        &target.suite_id,
-        &target.conversation_id,
-        &target.attempt_id,
-        &task_id,
-        &approval_id,
-        allow,
-    )
-}
-
-#[tauri::command]
 pub(crate) async fn chat_turn_delete(
     window: WebviewWindow,
     suite_id: String,

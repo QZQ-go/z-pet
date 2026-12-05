@@ -138,8 +138,6 @@ pub(crate) async fn ai_assistant_capability(
     match pi_runtime::resolve().await {
         Ok(_) => serde_json::json!({
             "available":true,"reason":null,
-            "shell":if cfg!(windows) { "powershell" } else { "bash" },
-            "shellIsolation":if cfg!(windows) { "current-user" } else { "sandbox" },
         }),
         Err(error) => serde_json::json!({"available":false,"reason":error.kind}),
     }

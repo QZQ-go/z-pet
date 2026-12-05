@@ -497,8 +497,7 @@ export async function mountQuickInputView(
 		const { target, state } = turn;
 		const stopping = state === "stopping" || stoppingAttempts.has(target.attemptId);
 		const stopFailed = state === "stop-failed" || stopErrors.has(target.attemptId);
-		const waiting = state === "awaiting-approval" || Boolean(turn.hostRequestId);
-		const key = JSON.stringify([target.attemptId, stopping, stopFailed, waiting]);
+		const key = JSON.stringify([target.attemptId, stopping, stopFailed]);
 		if (key === hostedStatusKey) return;
 		const openTurn = () => {
 			hideWindow();
@@ -507,9 +506,8 @@ export async function mountQuickInputView(
 		setStatus(
 			stopping ? "正在停止当前任务"
 				: stopFailed ? "尚未停止，可以重试"
-				: waiting ? "请在聊天中处理这项请求"
 				: BUSY_MESSAGE,
-			{ label: waiting ? "前往处理" : "查看详情", run: openTurn },
+			{ label: "查看详情", run: openTurn },
 			"busy",
 			stopping ? undefined : {
 				label: stopFailed ? "重试停止" : "停止",

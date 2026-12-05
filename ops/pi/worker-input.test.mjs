@@ -7,7 +7,7 @@ import { validatePetActionResult, validateToolResult } from "./agent.mjs";
 import { MAX_TOOL_READ_BYTES, MAX_TOOL_RESULT_FRAME_BYTES } from "./file-tools.mjs";
 
 const request = (fileTools = true) => ({
-  version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
+  version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
   messages: [{ role: "user", content: "Create a file." }],
 });
 const args = { path: "hello.txt", content: "hello" };
@@ -71,7 +71,7 @@ describe("Pi private tool RPC input", () => {
     send(input, { ...request(), imageTools: true });
     await reader.readRequest();
 
-    const failed = { ok: false, code: "permission-denied" };
+    const failed = { ok: false, code: "private-app-data" };
     const denied = reader.executeTool("view_image", { path: "a.png" }, controller.signal);
     send(input, reply("tool-1", failed));
     await expect(denied).resolves.toEqual(failed);
@@ -319,7 +319,7 @@ describe("app tool RPC", () => {
     ok: true, code: "ok", toolVersion: 12, appVersion: "0.2.4", platform: "darwin",
     capabilities: Array.from({ length: 64 }, (_, index) => ({
       name: `capability_${index}`, permissions: "read-only", sideEffects: "none",
-      available: true, reason: null, userChoice: false, reversible: true,
+      available: true, reason: null, reversible: true,
     })),
   };
 

@@ -199,7 +199,7 @@ pub(crate) async fn stream_chat(
         );
     let normalized_format = resolve_native_ai_api_format(&normalized_provider, normalized_format);
     // The quick input is a first-class assistant entry point. It uses the
-    // same suite-scoped task store and permission policy as the full chat.
+    // same suite-scoped task store and execution protections as the full chat.
     // Image turns also open assistant tasks on image-capable routes
     // (ZP-2026-0158 D); the request projection carries bounded image parts
     // with attachment identity and elided diagnostics.
@@ -332,7 +332,7 @@ pub(crate) async fn stream_chat(
         service_preset_id,
         model_request_options,
     );
-    // Pi applies an active-time deadline around worker IO. Approval waits must not expire a user task.
+    // Pi applies an active-time deadline around worker I/O and budgets tool work separately.
     let result = if has_task {
         Ok(future.await)
     } else {

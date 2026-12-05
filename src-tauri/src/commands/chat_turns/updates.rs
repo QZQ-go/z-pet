@@ -1,7 +1,7 @@
 use super::{HostState, TurnSnapshot, TurnState, TurnTarget};
 use crate::commands::{
     ai::{HostedActivity, OpenAiPetActionSuggestion},
-    assistant::{app_tools::HostRequest, hosted::TaskStatus, Approval},
+    assistant::{app_tools::HostRequest, hosted::TaskStatus},
     chat_event_relay,
 };
 use serde::Serialize;
@@ -142,8 +142,6 @@ pub(crate) struct TurnView {
     #[serde(flatten)]
     turn: TurnSnapshot,
     origin: Option<String>,
-    approval_id: Option<String>,
-    approval: Option<Approval>,
     host_request_id: Option<String>,
     host_request: Option<HostRequest>,
     live_reply: Option<String>,
@@ -177,8 +175,8 @@ impl HostState {
         let Some(live) = self.live.get_mut(target) else {
             return;
         };
-        let previous = live.view.task.as_ref().map(TaskStatus::pending_ids);
-        let next = task.as_ref().map(TaskStatus::pending_ids);
+        let previous = pending_host_request(live.view.task.as_ref()).map(|request| &request.id);
+        let next = pending_host_request(task.as_ref()).map(|request| &request.id);
         if previous != next || live.view.published_reply_len != live.reply.len() {
             live.view.task = task;
             live.view.published_reply_len = live.reply.len();
@@ -217,20 +215,11 @@ impl HostState {
                 let ephemeral = live
                     .map(|live| &live.view)
                     .or_else(|| recent.map(|entry| &entry.view));
-                let task = live.and_then(|live| live.view.task.as_ref());
-                let approval_id = (label != "main" && turn.state == TurnState::Running)
-                    .then(|| task.and_then(|task| task.approval_id.clone()))
-                    .flatten();
-                if approval_id.is_some() {
-                    turn.state = TurnState::AwaitingApproval;
-                }
-                let host_request_id = (label != "main" && turn.state == TurnState::Running)
-                    .then(|| {
-                        task.and_then(|task| {
-                            task.host_request.as_ref().map(|request| request.id.clone())
-                        })
-                    })
-                    .flatten();
+                let host_request = if label == "pet-chat" && turn.state == TurnState::Running {
+                    pending_host_request(live.and_then(|live| live.view.task.as_ref()))
+                } else {
+                    None
+                };
                 if label != "pet-chat" {
                     turn.task_id = None;
                 }
@@ -245,18 +234,8 @@ impl HostState {
                     turn.message.clear();
                 }
                 TurnView {
-                    approval: if label == "pet-chat" && approval_id.is_some() {
-                        task.and_then(|task| task.approval.clone())
-                    } else {
-                        None
-                    },
-                    host_request: if label == "pet-chat" && host_request_id.is_some() {
-                        task.and_then(|task| task.host_request.clone())
-                    } else {
-                        None
-                    },
-                    approval_id,
-                    host_request_id,
+                    host_request: host_request.cloned(),
+                    host_request_id: host_request.map(|request| request.id.clone()),
                     origin: ephemeral.and_then(|view| view.origin.clone()),
                     live_reply: if label == "pet-chat"
                         || (label == "pet-quick-input" && conversation_id.is_some())
@@ -282,4 +261,8 @@ impl HostState {
             turns,
         })
     }
+}
+
+fn pending_host_request(task: Option<&TaskStatus>) -> Option<&HostRequest> {
+    task.and_then(|task| task.host_request.as_ref())
 }

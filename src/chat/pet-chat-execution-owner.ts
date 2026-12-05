@@ -80,7 +80,6 @@ export interface PetChatExecutionOwnerViewHooks {
 	dispatchStageAction: (event: AiPetActionSuggestedEvent) => Promise<void>;
 	onAssistantStatusChange: (status: AssistantTaskStatus | undefined) => void;
 	onAssistantResourceSelected: (path: string) => void;
-	getCredentialLabelForRef?: (credentialRef: string) => string | undefined;
 	getNavigatorLocks?: () => LockManager | undefined;
 }
 
@@ -323,9 +322,6 @@ export function createPetChatExecutionOwner(
 		const previous = presenceFeedbackStates.get(sessionId) ?? createAiChatPresenceFeedbackRouterState();
 		const result = routeAiChatPresenceFeedbackEvent(event, previous);
 		if (result.state !== previous) {
-			if (event.type === 'chat-started' || event.type === 'chat-completed' || event.type === 'chat-cancelled' || event.type === 'chat-failed') {
-				feedbackPresentationFor(sessionId).setApprovalWaiting(false);
-			}
 			if (event.type === 'chat-started') feedbackPresentationFor(sessionId).interrupt('superseded');
 			if (event.type === 'chat-failed') feedbackPresentationFor(sessionId).interrupt('failed');
 			if (event.type === 'chat-cancelled') feedbackPresentationFor(sessionId).interrupt('cancelled');
@@ -377,63 +373,17 @@ export function createPetChatExecutionOwner(
 			viewHooks?.onAssistantResourceSelected(path);
 		},
 		appTools: appToolsExecutor,
-		resolveHostedApproval: options.hostedChat && (async (task, approvalId, allow) => {
-			const turn = hostedTurns.get(task.id);
-			if (!turn || turn.approvalId !== approvalId || turn.target.attemptId !== task.attemptId) {
-				throw new Error('hosted-approval-stale');
-			}
-			await options.hostedChat!.resolveApproval(turn.target, task.id, approvalId, allow);
-		}),
-		hostedApprovalId: (taskId) => hostedTurns.get(taskId)?.approvalId ?? undefined,
 		hostedRequestId: (taskId) => hostedTurns.get(taskId)?.hostRequest?.id,
-		credentialLabelForRef: (credentialRef) => {
-			const fromView = viewHooks?.getCredentialLabelForRef?.(credentialRef);
-			if (fromView !== undefined) return fromView;
-			const configuration = aiSettingsStore?.getConfigurations().find((item) => item.credentialRef === credentialRef);
-			return configuration ? `${configuration.serviceName} · ${configuration.providerId}` : undefined;
-		},
 		onWorkspacePath: (path) => {
 			assistantWorkspacePath = path;
 		},
 		onStatusChange: (status) => {
 			viewHooks?.onAssistantStatusChange(status);
-			const round = presenceFeedbackStates.get(activeSessionId)?.activeRound;
-			feedbackPresentationFor(activeSessionId).setApprovalWaiting(
-				(status === 'waiting-approval' || status === 'waiting-host') && Boolean(round) && !isHostedStageTurn(round?.turnId),
-				round?.activePresence
-					? {
-						type: 'presence-started',
-						slot: round.activePresence,
-						conversationId: round.conversationId,
-						messageId: round.messageId,
-						suiteId: round.suiteId,
-						...(round.turnId === undefined ? {} : { turnId: round.turnId }),
-					}
-					: undefined,
-			);
 		},
 		onConversationStatusesChange: (statuses) => {
 			assistantConversationStatuses.clear();
 			for (const [id, status] of statuses.entries()) {
 				assistantConversationStatuses.set(id, status);
-			}
-			const sessionIds = new Set<string>([...presenceFeedbackStates.keys(), ...assistantConversationStatuses.keys()]);
-			for (const sessionId of sessionIds) {
-				const status = assistantConversationStatuses.get(sessionId);
-				const round = presenceFeedbackStates.get(sessionId)?.activeRound;
-				feedbackPresentationFor(sessionId).setApprovalWaiting(
-					(status === 'waiting-approval' || status === 'waiting-host') && Boolean(round) && !isHostedStageTurn(round?.turnId),
-					round?.activePresence
-						? {
-							type: 'presence-started',
-							slot: round.activePresence,
-							conversationId: round.conversationId,
-							messageId: round.messageId,
-							suiteId: round.suiteId,
-							...(round.turnId === undefined ? {} : { turnId: round.turnId }),
-						}
-						: undefined,
-				);
 			}
 			if (!disposed) {
 				viewHooks?.syncSessionRowStatusesInDom();

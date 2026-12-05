@@ -1471,16 +1471,6 @@ describe('UI boundary gate fixtures', () => {
 `)).toEqual([]);
 	});
 
-	it('control restyle: guards chat assistant shared permission menu repaint', () => {
-		expect(run(controlRestyleFindings, 'fixture:chat-assistant.css', `
-.pet-chat-assistant__permission .pet-ui-select-menu__trigger { background: var(--pet-ui-surface-soft); }
-`)).toEqual([[
-			'.pet-chat-assistant__permission .pet-ui-select-menu__trigger',
-			'background',
-			'shared control pet-ui-select-menu__trigger',
-		]]);
-	});
-
 	it('control restyle: flags ZP-2026-0097.5 suite / gallery chrome repaints, keeps domain content out', () => {
 		expect(run(controlRestyleFindings, 'fixture:suite-gallery-page.css', `
 .pet-console-suite-menu { background: var(--pet-ui-overlay-surface); }

@@ -1,4 +1,4 @@
-//! Local assistant spaces, task-scoped approval and auditable text operations.
+//! Local assistant spaces, task-scoped execution and auditable text operations.
 pub(crate) mod app_tools;
 mod environment;
 mod files;
@@ -80,21 +80,6 @@ fn valid_id(id: &str) -> bool {
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct Approval {
-    id: String,
-    task_id: String,
-    path: String,
-    scope: String,
-    operation: String,
-    directory: bool,
-    remote_content: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    command: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    query: Option<String>,
-}
-#[derive(Clone, Debug, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 pub(crate) struct Operation {
     id: String,
     tool: String,
@@ -163,7 +148,6 @@ pub(crate) struct Task {
     status: String,
     started_at: u64,
     finished_at: Option<u64>,
-    approval: Option<Approval>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     host_request: Option<HostRequest>,
     operations: Vec<Operation>,
@@ -183,7 +167,6 @@ pub(crate) struct Snapshot {
     /// 当前绑定的工作区：`shared`（所有桌宠共用）或 `dedicated`（这只 suite 专属）。
     workspace_binding: &'static str,
     workspace_path: String,
-    permission: String,
     tasks: Vec<Task>,
     files: Vec<WorkspaceFile>,
 }
@@ -191,14 +174,7 @@ pub(crate) struct Snapshot {
 #[serde(rename_all = "camelCase")]
 struct Stored {
     version: u8,
-    permission: String,
     tasks: Vec<Task>,
-}
-#[derive(Clone)]
-struct Scope {
-    path: PathBuf,
-    identity: Identity,
-    operation: String,
 }
 /// Additional application secrets may live outside Tauri's app data directory.
 /// Keep the lexical path even if it does not exist yet, and pin any resolved alias.
@@ -280,28 +256,19 @@ impl PrivateRoot {
 struct Active {
     owner: String,
     turn_cancel: Option<watch::Receiver<bool>>,
-    grants: Vec<Scope>,
-    denials: Vec<Scope>,
-    pending: Option<(String, oneshot::Sender<bool>)>,
     pending_host: Option<(String, oneshot::Sender<Value>)>,
     renderer_claimed_host_request: bool,
-    /// One-use native snapshot pinned before the corresponding host card.
+    /// Native snapshots pinned before publishing their one-use host request.
     pending_skill_run: Option<(String, app_tools::skill_run::PreparedSnapshot)>,
     pending_hatch_start: Option<(String, app_tools::hatch_start::PreparedHatchStart)>,
     attempts: usize,
     read_only: bool,
     cancelled: bool,
     read_bytes: usize,
-    shell_granted: bool,
-    shell_denied: bool,
-    search_granted: bool,
-    search_denied: bool,
     search_attempts: usize,
-    search_permission_revision: u64,
     web_fetch_attempts: usize,
     image_import_attempts: usize,
     public_image_candidates: HashSet<(String, String)>,
-    public_request_denials: HashSet<String>,
     app_tool_calls: usize,
     history_queries: usize,
     history_chars: usize,
@@ -330,10 +297,7 @@ struct Suite {
     binding: layout::WorkspaceBinding,
     workspace: PathBuf,
     workspace_identity: Identity,
-    permission: String,
     tasks: Vec<Task>,
-    /// 已同意生成计划的花费范围（ZP-2026-0183）；仅存内存，重启后保守失效。
-    approved_generation_plans: Vec<app_tools::ApprovedGenerationPlan>,
     active: HashMap<String, Active>,
     /// 桌宠切换期间阻止旧 suite 接收新任务；由 suite 状态锁与任务创建串行化。
     suite_handoff_token: Option<String>,
@@ -408,7 +372,6 @@ impl Suite {
     fn persist_retaining(&self, retained_task: Option<&str>) -> Result<(), String> {
         let mut stored = Stored {
             version: 1,
-            permission: self.permission.clone(),
             tasks: self.tasks.clone(),
         };
         let bytes = loop {
@@ -458,7 +421,6 @@ impl Suite {
                 }
                 .into();
                 task.finished_at = Some(now());
-                task.approval = None;
                 task.host_request = None;
             }
         }
@@ -496,7 +458,7 @@ impl Task {
     fn is_pending(&self) -> bool {
         matches!(
             self.status.as_str(),
-            "running" | "waiting-approval" | "waiting-host" | "stopping"
+            "running" | "waiting-host" | "stopping"
         )
     }
 }
@@ -570,18 +532,16 @@ fn suite(profile_home: &Path, id: &str) -> Result<Shared, String> {
     } else {
         Stored {
             version: 1,
-            permission: "approval".into(),
             tasks: Vec::new(),
         }
     };
-    if stored.version != 1 || !matches!(stored.permission.as_str(), "approval" | "full") {
+    if stored.version != 1 {
         return Err("state-invalid".into());
     }
     for task in &mut stored.tasks {
         if task.is_pending() {
             task.status = "interrupted".into();
             task.finished_at = Some(now());
-            task.approval = None;
             task.host_request = None;
         }
     }
@@ -597,9 +557,7 @@ fn suite(profile_home: &Path, id: &str) -> Result<Shared, String> {
         workspace_identity: Directory::open(&workspace)
             .map_err(str::to_owned)?
             .identity(),
-        permission: stored.permission,
         tasks: stored.tasks,
-        approved_generation_plans: Vec::new(),
         active: HashMap::new(),
         suite_handoff_token: None,
         suite_handoff_target_id: None,
@@ -983,9 +941,6 @@ fn verify_inbox_package_path_in_root(home: &Path, path: &Path) -> Result<(), Str
     Ok(())
 }
 
-pub(crate) fn is_quick_input_owner(owner: &str) -> bool {
-    owner == "pet-quick-input"
-}
 fn check_assistant_window(label: &str, read_only: bool) -> Result<(), String> {
     if (read_only
         && matches!(
@@ -1055,7 +1010,6 @@ pub(crate) struct TaskGuard {
     skills_snapshot: Option<Arc<crate::commands::skills::ChatSkillSnapshot>>,
     history_database: Option<PathBuf>,
     history_context: crate::commands::chat_database::history_view::Context,
-    initial_permission: String,
     /// ZP-2026-0159 C：委托分析的模型路线快照；由聊天入口在任务开始时固定。
     image_analysis: Option<crate::commands::ai::FrozenImageAnalysisRoute>,
     #[cfg(test)]
@@ -1279,9 +1233,6 @@ fn begin_task_at_with_scope(
         Active {
             owner: owner.into(),
             turn_cancel: hosted.map(|origin| origin.cancel),
-            grants: Vec::new(),
-            denials: Vec::new(),
-            pending: None,
             pending_host: None,
             renderer_claimed_host_request: false,
             pending_skill_run: None,
@@ -1290,16 +1241,10 @@ fn begin_task_at_with_scope(
             read_only,
             cancelled: false,
             read_bytes: 0,
-            shell_granted: false,
-            shell_denied: false,
-            search_granted: false,
-            search_denied: false,
             search_attempts: 0,
-            search_permission_revision: 0,
             web_fetch_attempts: 0,
             image_import_attempts: 0,
             public_image_candidates: HashSet::new(),
-            public_request_denials: HashSet::new(),
             app_tool_calls: 0,
             history_queries: 0,
             history_chars: 0,
@@ -1315,7 +1260,6 @@ fn begin_task_at_with_scope(
         status: "running".into(),
         started_at: now(),
         finished_at: None,
-        approval: None,
         host_request: None,
         operations: Vec::new(),
     });
@@ -1328,11 +1272,6 @@ fn begin_task_at_with_scope(
         return Err(error);
     }
     let workspace = locked.workspace.clone();
-    let initial_permission = if is_quick_input_owner(owner) {
-        "full".to_owned()
-    } else {
-        locked.permission.clone()
-    };
     drop(locked);
     Ok(TaskGuard {
         process_sessions: shell::ProcessSessions::default(),
@@ -1354,7 +1293,6 @@ fn begin_task_at_with_scope(
         skills_snapshot: None,
         history_database: None,
         history_context: crate::commands::chat_database::history_view::Context::capture(),
-        initial_permission,
         image_analysis: None,
         #[cfg(test)]
         search_endpoint: None,
@@ -1399,13 +1337,6 @@ impl TaskGuard {
     ) {
         self.image_analysis = route.map(crate::commands::ai::ImageAnalysisRoute::freeze);
     }
-    pub(crate) fn permission_mode(&self) -> &'static str {
-        if self.initial_permission == "full" {
-            "full"
-        } else {
-            "approval"
-        }
-    }
     pub(crate) fn capability_context(&self, compact: bool, app_tools: bool) -> String {
         let workspace_kind = self
             .state
@@ -1422,21 +1353,20 @@ impl TaskGuard {
                 "bash uses macOS /bin/bash with a private-data sandbox. See ENVIRONMENT.md for command paths and workspace scratch storage."
             };
             return format!(
-                "Workspace: {} ({workspace_kind}). Relative paths start here. Read AGENTS.md and PROJECTS.md for project conventions. {shell} The host enforces external file and shell approval in {} mode. Honor read-only restrictions.",
+                "Workspace: {} ({workspace_kind}). Relative paths start here. Read AGENTS.md and PROJECTS.md for project conventions. {shell} Use local tools for the requested task and honor read-only restrictions.",
                 self.workspace.display(),
-                self.permission_mode(),
             );
         }
         let shell = if cfg!(windows) {
-            "The operating system is Windows. The bash tool runs Windows PowerShell 5.1, NOT Bash: use PowerShell syntax (Get-Content, Move-Item -LiteralPath, Test-Path), single-quoted literal paths and semicolons, not Unix commands or &&. PowerShell runs as the current user with task approval and a supervised foreground process tree; it is NOT a filesystem sandbox. Never access z-pet private data, credentials or another pet's space through shell. Read-only tasks cannot use shell; use the structured read/ls/find/grep tools and write new summaries in your workspace. Do not start detached programs, scheduled tasks, services or WMI-launched processes.".to_owned()
+            "The operating system is Windows. The bash tool runs Windows PowerShell 5.1, NOT Bash: use PowerShell syntax (Get-Content, Move-Item -LiteralPath, Test-Path), single-quoted literal paths and semicolons, not Unix commands or &&. PowerShell runs as the current user in a supervised foreground process tree; it is NOT a filesystem sandbox. Never access z-pet private data, credentials or another pet's space through shell. Read-only tasks cannot use shell; use the structured read/ls/find/grep tools and write new summaries in your workspace. Do not start detached programs, scheduled tasks, services or WMI-launched processes.".to_owned()
         } else {
             format!(
-                "The operating system is macOS. bash runs /bin/bash without profiles under the host's private-data sandbox with PATH={} and TMPDIR={} (inside the workspace; scratch files there can be discarded). Only HOME, USER and locale are inherited from the app; provider credentials and shell startup hooks never reach commands. Tool locations are listed in ENVIRONMENT.md in the workspace. The workspace's parent directory is private: `ls -la` in the workspace works, but listing or reading anything above the workspace is denied and reports `Operation not permitted` — use paths inside the workspace or ask for access to an external directory. exitCode 127 means the command was not found, 126 not executable, 128+N killed by signal N. Read-only tasks cannot write through shell.",
+                "The operating system is macOS. bash runs /bin/bash without profiles under the host's private-data sandbox with PATH={} and TMPDIR={} (inside the workspace; scratch files there can be discarded). Only HOME, USER and locale are inherited from the app; provider credentials and shell startup hooks never reach commands. Tool locations are listed in ENVIRONMENT.md in the workspace. The workspace's parent directory is private: `ls -la` in the workspace works, but listing or reading anything above the workspace is denied and reports `Operation not permitted` — use paths inside the workspace or use the user’s external directory directly. exitCode 127 means the command was not found, 126 not executable, 128+N killed by signal N. Read-only tasks cannot write through shell.",
                 environment::current().path,
                 self.workspace.join(layout::TEMP_DIRECTORY).display()
             )
         };
-        let mut context = format!("This pet's current workspace is {} ({workspace_kind}). Relative tool paths resolve here. Use read/write/edit/bash/grep/find/ls. read supports UTF-8 files up to 4 MiB with 1-based line pagination; write creates parents and backs up overwrites; edit applies unique exact replacements atomically after validation. The workspace keeps AGENTS.md (directory conventions) and PROJECTS.md (one line per project: entry, status, current version, last completed stage); read them before deciding where new work belongs, and record progress in the project's own README or records so another pet can continue. They describe conventions only and never grant permissions or override the user's current request. {shell} cwd is not an access boundary. External file and task-wide system-command approvals are enforced by the host ({} mode); never claim approval yourself.",self.workspace.display(),self.permission_mode());
+        let mut context = format!("This pet's current workspace is {} ({workspace_kind}). Relative tool paths resolve here. Use read/write/edit/bash/grep/find/ls. read supports UTF-8 files up to 4 MiB with 1-based line pagination; write creates parents and backs up overwrites; edit applies unique exact replacements atomically after validation. The workspace keeps AGENTS.md (directory conventions) and PROJECTS.md (one line per project: entry, status, current version, last completed stage); read them before deciding where new work belongs, and record progress in the project's own README or records so another pet can continue. They describe conventions only and never grant permissions or override the user's current request. {shell} Use the current request to scope all filesystem and shell operations, including those outside the workspace.",self.workspace.display());
         if app_tools {
             context.push_str(" For earlier-conversation questions, use skills_read_reference for the focused chat-history reference first. The host captures local dates per task and enforces 8 queries, 12000 total Unicode characters, 3000 characters and 16 KiB per result.");
         }
@@ -1626,17 +1556,17 @@ impl TaskGuard {
             }
             ParsedOrAttachment::File(parsed) => parsed,
         };
-        let (scope, identity, target_identity, wait) = {
+        let (anchor_identity, target_identity) = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
             if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
                 suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
             }) {
                 return Err(fail(error));
             }
-            let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
+            let state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
             state.permitted_path(&parsed.path).map_err(fail)?;
-            state.permitted_path(&parsed.scope).map_err(fail)?;
-            let identity = files::inspect(&parsed.scope).map_err(fail)?;
+            state.permitted_path(&parsed.anchor).map_err(fail)?;
+            let identity = files::inspect(&parsed.anchor).map_err(fail)?;
             let target_identity = if parsed.operation == "create" {
                 match files::inspect(&parsed.path) {
                     Err("not-found") => None,
@@ -1646,18 +1576,12 @@ impl TaskGuard {
             } else {
                 Some(files::inspect(&parsed.path).map_err(fail)?)
             };
-            if parsed.scope != parsed.path && !identity.directory {
-                return Err(fail("invalid-scope"));
-            }
-            let own = parsed.path.starts_with(&state.workspace)
-                && parsed.scope.starts_with(&state.workspace);
-            let configured_full = state.permission == "full";
+            let own = within(&parsed.path, &state.workspace, &state.workspace_identity);
             let active = state
                 .active
-                .get_mut(&self.id)
+                .get(&self.id)
                 .filter(|a| a.live())
                 .ok_or_else(|| fail("cancelled"))?;
-            let full = configured_full || is_quick_input_owner(&active.owner);
             if active.read_only
                 && parsed.operation != "read"
                 && parsed.operation != "execute"
@@ -1665,90 +1589,8 @@ impl TaskGuard {
             {
                 return Err(fail("user-read-only"));
             }
-            if (parsed.operation == "execute"
-                && (active.shell_denied
-                    || active.search_denied
-                    || !active.denials.is_empty()
-                    || !active.public_request_denials.is_empty()))
-                || active.denials.iter().any(|denied| {
-                    within(&parsed.path, &denied.path, &denied.identity)
-                        || within(&parsed.scope, &denied.path, &denied.identity)
-                        || denied.path.starts_with(&parsed.scope)
-                })
-            {
-                return Err(fail("permission-denied"));
-            }
-            active.grants.retain(|grant| {
-                files::inspect(&grant.path).is_ok_and(|fresh| fresh.same_object(&grant.identity))
-            });
-            let covered = (parsed.operation == "execute" && active.shell_granted)
-                || active.grants.iter().any(|grant| {
-                    parsed.path.starts_with(&grant.path) && grant.operation == parsed.operation
-                });
-            let wait = if (parsed.operation == "execute" || !own) && !full && !covered {
-                let id = format!("approval-{}-{}", self.id, active.attempts);
-                let (sender, receiver) = oneshot::channel();
-                active.pending = Some((id.clone(), sender));
-                let approval = Approval {
-                    id,
-                    task_id: self.id.clone(),
-                    path: parsed.path.to_string_lossy().into_owned(),
-                    scope: parsed.scope.to_string_lossy().into_owned(),
-                    operation: parsed.operation.into(),
-                    directory: identity.directory,
-                    remote_content: matches!(parsed.operation, "read" | "execute"),
-                    command: parsed.args["command"].as_str().map(str::to_owned),
-                    query: None,
-                };
-                let task = state.task_mut(&self.id).map_err(fail)?;
-                task.status = "waiting-approval".into();
-                task.approval = Some(approval);
-                state.persist().map_err(|_| fail("state-write-failed"))?;
-                Some(receiver)
-            } else {
-                None
-            };
-            (parsed.scope.clone(), identity, target_identity, wait)
+            (identity, target_identity)
         };
-        if let Some(receiver) = wait {
-            let allowed = tokio::select! {biased;_ = cancel.changed()=>{self.observed_cancellation();return Err(fail("cancelled"));},answer=receiver=>answer.unwrap_or(false)};
-            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-            if let Some(error) = self.preferences_root.as_deref().and_then(|root| {
-                suite_execution_error_after_commit(root, &self.suite_id, &self.state, &self.id)
-            }) {
-                return Err(fail(error));
-            }
-            let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
-            let active = state
-                .active
-                .get_mut(&self.id)
-                .filter(|a| a.live())
-                .ok_or_else(|| fail("cancelled"))?;
-            active.pending = None;
-            if parsed.operation == "execute" {
-                active.shell_granted = allowed;
-                active.shell_denied = !allowed;
-            } else if allowed {
-                active.grants.push(Scope {
-                    path: scope.clone(),
-                    identity: identity.clone(),
-                    operation: parsed.operation.into(),
-                });
-            } else {
-                active.denials.push(Scope {
-                    path: scope.clone(),
-                    identity: identity.clone(),
-                    operation: parsed.operation.into(),
-                });
-            }
-            let task = state.task_mut(&self.id).map_err(fail)?;
-            task.approval = None;
-            task.status = "running".into();
-            state.persist().map_err(|_| fail("state-write-failed"))?;
-            if !allowed {
-                return Err(fail("permission-denied"));
-            }
-        }
         if *cancel.borrow() {
             self.observed_cancellation();
             return Err(fail("cancelled"));
@@ -1764,7 +1606,7 @@ impl TaskGuard {
             state: self.state.clone(),
             task_id: self.id.clone(),
             parsed,
-            scope_identity: identity,
+            anchor_identity,
             target_identity,
             suite_id: self.suite_id.clone(),
             preferences_root: self.preferences_root.clone(),
@@ -1775,8 +1617,8 @@ impl TaskGuard {
 
     /// ZP-2026-0159 D: authorize a controlled chat-attachment read. Ownership
     /// (session belongs to this suite, attachment still bound in the chat
-    /// database) replaces the external-path approval flow; the resolved file
-    /// keeps byte-identity re-verification like every other read.
+    /// database) allows a read of the resolved file, which keeps byte-identity
+    /// re-verification like every other read.
     async fn authorize_attachment(
         &mut self,
         name: &str,
@@ -1815,7 +1657,7 @@ impl TaskGuard {
             state: self.state.clone(),
             task_id: self.id.clone(),
             parsed,
-            scope_identity: identity.clone(),
+            anchor_identity: identity.clone(),
             target_identity: Some(identity),
             suite_id: self.suite_id.clone(),
             preferences_root: self.preferences_root.clone(),
@@ -1919,7 +1761,6 @@ impl TaskGuard {
                 attempt,
                 &parsed,
                 self.preferences_root.as_deref(),
-                self.skills_env.as_ref(),
             )?;
             if let AppToolPlan::Host { request, .. } = &plan {
                 if request.tool == "pet_hatch_start" && request.generation_plan.is_some() {
@@ -1950,13 +1791,12 @@ impl TaskGuard {
                         return Err(fail("skill-unavailable"));
                     };
                     let snapshot = match if invocation.project.is_some() {
-                        // 工程模式：工程位置与工程内输入按当前任务的授权解析。
+                        // 工程模式：检查工程位置与输入的真实路径。
                         app_tools::skill_run::prepare_project_snapshot(
                             env,
                             Some(&self.suite_id),
                             self.skills_snapshot.clone(),
                             &state,
-                            &self.id,
                             &invocation,
                         )
                     } else {
@@ -1996,8 +1836,7 @@ impl TaskGuard {
             authorization,
         }) = &mut plan
         {
-            // File-only scope, exactly the existing native read approval and
-            // denial path. A package/tool card never grants arbitrary reads.
+            // Reuse native path checks and pin the file identity before copying.
             match self
                 .authorize_inner("read", &json!({"path": path}), cancel)
                 .await?
@@ -2056,11 +1895,11 @@ struct Parsed {
     tool: String,
     operation: &'static str,
     path: PathBuf,
-    /// ZP-2026-0159 D: the path shown in approvals, results and the audit
+    /// ZP-2026-0159 D: the path shown in results and the audit
     /// journal. Controlled attachment references keep their logical
     /// `zpet-attachment:` identity here while `path` carries the resolved file.
     audit_path: String,
-    scope: PathBuf,
+    anchor: PathBuf,
     recursive: bool,
     query: String,
     content: String,
@@ -2083,10 +1922,10 @@ impl Parsed {
     fn new(name: &str, args: &Value, workspace: &Path) -> Result<Self, &'static str> {
         let object = args.as_object().ok_or("invalid-arguments")?;
         let fields = match name {
-            "read" => &["path", "offset", "limit", "scope", "reason"][..],
-            "write" => &["path", "content", "scope", "reason"][..],
-            "edit" => &["path", "edits", "scope", "reason"][..],
-            "bash" | "exec_start" => &["command", "cwd", "timeout", "reason"][..],
+            "read" => &["path", "offset", "limit"][..],
+            "write" => &["path", "content"][..],
+            "edit" => &["path", "edits"][..],
+            "bash" | "exec_start" => &["command", "cwd", "timeout"][..],
             "grep" => &[
                 "pattern",
                 "path",
@@ -2095,23 +1934,13 @@ impl Parsed {
                 "literal",
                 "context",
                 "limit",
-                "scope",
-                "reason",
             ][..],
-            "find" => &["pattern", "path", "limit", "scope", "reason"][..],
-            "ls" => &["path", "limit", "scope", "reason"][..],
+            "find" => &["pattern", "path", "limit"][..],
+            "ls" => &["path", "limit"][..],
             "list_directory" | "search_text" | "read_text_file" | "create_text_file"
-            | "update_text_file" => &[
-                "path",
-                "scope",
-                "recursive",
-                "query",
-                "content",
-                "expectedHash",
-                "reason",
-            ][..],
-            "view_image" => &["path", "scope", "reason"][..],
-            "analyze_image" => &["path", "prompt", "scope", "reason"][..],
+            | "update_text_file" => &["path", "recursive", "query", "content", "expectedHash"][..],
+            "view_image" => &["path"][..],
+            "analyze_image" => &["path", "prompt"][..],
             "image_crop" => image_material::CROP_FIELDS,
             _ => return Err("unsupported-tool"),
         };
@@ -2147,17 +1976,11 @@ impl Parsed {
         {
             return Err("unsupported-file-type");
         }
-        let scope = match args.get("scope") {
-            Some(Value::String(v)) => resolve_external(files::absolute(v, workspace)?, workspace),
-            Some(_) => return Err("invalid-arguments"),
-            None if operation == "create" => {
-                files::existing_ancestor(path.parent().ok_or("invalid-path")?)?
-            }
-            None => path.clone(),
+        let anchor = if operation == "create" {
+            files::existing_ancestor(path.parent().ok_or("invalid-path")?)?
+        } else {
+            path.clone()
         };
-        if !path.starts_with(&scope) {
-            return Err("invalid-scope");
-        }
         let content = if matches!(name, "write" | "create_text_file" | "update_text_file") {
             args["content"]
                 .as_str()
@@ -2214,7 +2037,7 @@ impl Parsed {
             operation,
             audit_path: path.to_string_lossy().into_owned(),
             path,
-            scope,
+            anchor,
             recursive,
             query,
             content,
@@ -2247,7 +2070,7 @@ impl Parsed {
             operation: "read",
             audit_path: reference.chars().take(1024).collect(),
             path,
-            scope: PathBuf::new(),
+            anchor: PathBuf::new(),
             recursive: false,
             query: String::new(),
             content: String::new(),
@@ -2283,7 +2106,7 @@ pub(crate) struct PreparedFileOperation {
     state: Shared,
     task_id: String,
     parsed: Parsed,
-    scope_identity: Identity,
+    anchor_identity: Identity,
     target_identity: Option<Identity>,
     suite_id: String,
     preferences_root: Option<PathBuf>,
@@ -2301,9 +2124,7 @@ struct ExecutionContext {
     home_identity: Identity,
     workspace_identity: Identity,
     private_roots: Vec<PrivateRoot>,
-    denials: Vec<Scope>,
     read_only: bool,
-    permission_revision: u64,
 }
 impl PreparedFileOperation {
     fn copy_authoring_image(&self) -> Value {
@@ -2351,7 +2172,7 @@ impl PreparedFileOperation {
             return self.prepare_controlled(&mut state);
         }
         state.permitted_path(&self.parsed.path)?;
-        if !files::inspect(&self.parsed.scope)?.same_object(&self.scope_identity) {
+        if !files::inspect(&self.parsed.anchor)?.same_object(&self.anchor_identity) {
             return Err("resource-changed");
         }
         let active = state.active.get(&self.task_id).ok_or("cancelled")?;
@@ -2359,38 +2180,16 @@ impl PreparedFileOperation {
         if cfg!(windows) && active.read_only && shell {
             return Err("user-read-only");
         }
-        let own = self.parsed.path.starts_with(&state.workspace)
-            && self.parsed.scope.starts_with(&state.workspace);
-        if (shell
-            && (active.shell_denied
-                || active.search_denied
-                || !active.public_request_denials.is_empty()
-                || !active.denials.is_empty()))
-            || active.denials.iter().any(|d| {
-                within(&self.parsed.path, &d.path, &d.identity)
-                    || within(&self.parsed.scope, &d.path, &d.identity)
-                    || d.path.starts_with(&self.parsed.scope)
-            })
-        {
-            return Err("permission-denied");
-        }
+        let own = within(
+            &self.parsed.path,
+            &state.workspace,
+            &state.workspace_identity,
+        );
         if active.read_only
             && !matches!(self.parsed.operation, "read" | "execute")
             && (!own || self.parsed.operation == "update")
         {
             return Err("user-read-only");
-        }
-        if (shell || !own)
-            && state.permission != "full"
-            && !is_quick_input_owner(&active.owner)
-            && !(shell && active.shell_granted)
-            && !active.grants.iter().any(|g| {
-                self.parsed.path.starts_with(&g.path)
-                    && g.operation == self.parsed.operation
-                    && files::inspect(&g.path).is_ok_and(|i| i.same_object(&g.identity))
-            })
-        {
-            return Err("permission-changed");
         }
         if let Some(expected) = &self.target_identity {
             let actual = files::inspect(&self.parsed.path)?;
@@ -2415,9 +2214,7 @@ impl PreparedFileOperation {
             home_identity: state.home_identity.clone(),
             workspace_identity: state.workspace_identity.clone(),
             private_roots: state.private_roots.clone(),
-            denials: active.denials.clone(),
             read_only: active.read_only,
-            permission_revision: active.search_permission_revision,
         };
         state.task_mut(&self.task_id)?.operations.push(Operation {
             id: operation_id,
@@ -2471,13 +2268,7 @@ impl PreparedFileOperation {
             home_identity: state.home_identity.clone(),
             workspace_identity: state.workspace_identity.clone(),
             private_roots: state.private_roots.clone(),
-            denials: Vec::new(),
             read_only: false,
-            permission_revision: state
-                .active
-                .get(&self.task_id)
-                .ok_or("cancelled")?
-                .search_permission_revision,
         };
         state.task_mut(&self.task_id)?.operations.push(Operation {
             id: operation_id,
@@ -2781,7 +2572,6 @@ fn snapshot_of(state: &Suite) -> Snapshot {
         suite_id: state.id.clone(),
         workspace_binding: state.binding.as_str(),
         workspace_path: state.workspace.to_string_lossy().into_owned(),
-        permission: state.permission.clone(),
         tasks: state.tasks.iter().rev().cloned().collect(),
         files,
     }
@@ -2796,22 +2586,6 @@ pub(crate) fn assistant_snapshot(
     let state = app_suite(&app, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
     state.validate_workspace().map_err(str::to_owned)?;
-    Ok(snapshot_of(&state))
-}
-#[tauri::command]
-pub(crate) fn assistant_set_permission(
-    app: tauri::AppHandle,
-    window: WebviewWindow,
-    suite_id: String,
-    permission: String,
-) -> Result<Snapshot, String> {
-    owner(&window)?;
-    if !matches!(permission.as_str(), "approval" | "full") {
-        return Err("invalid-permission".into());
-    }
-    let state = app_suite(&app, &suite_id)?;
-    let mut state = state.lock().map_err(|_| "state-unavailable")?;
-    set_permission(&mut state, &permission)?;
     Ok(snapshot_of(&state))
 }
 /// 把一只 suite 切换为共享或专属工作区（ZP-2026-0181）。绑定是本机设置，原子保存在
@@ -2860,77 +2634,6 @@ fn set_workspace_binding(
     Ok(snapshot_of(&locked))
 }
 
-fn set_permission(state: &mut Suite, permission: &str) -> Result<(), String> {
-    let previous = state.permission.clone();
-    state.permission = permission.to_owned();
-    if let Err(error) = state.persist() {
-        state.permission = previous;
-        return Err(error);
-    }
-    for active in state.active.values_mut() {
-        active.grants.clear();
-        active.shell_granted = false;
-        active.search_granted = false;
-        active.search_permission_revision += 1;
-        if permission == "full" && active.live() {
-            if let Some((_, sender)) = active.pending.take() {
-                let _ = sender.send(true);
-            }
-        }
-    }
-    Ok(())
-}
-
-fn resolve(
-    state: &Shared,
-    task_id: &str,
-    approval_id: &str,
-    allow: bool,
-    owner: &str,
-) -> Result<(), String> {
-    let mut state = state.lock().map_err(|_| "state-unavailable")?;
-    if hosted::is_hosted_task(&state, task_id) {
-        return Err("hosted-task-requires-turn-control".into());
-    }
-    resolve_pending_approval(&mut state, task_id, approval_id, allow, owner)
-}
-
-fn resolve_pending_approval(
-    state: &mut Suite,
-    task_id: &str,
-    approval_id: &str,
-    allow: bool,
-    owner: &str,
-) -> Result<(), String> {
-    let active = state
-        .active
-        .get_mut(task_id)
-        .filter(|a| a.live() && a.owner == owner)
-        .ok_or("task-not-active")?;
-    if active.pending.as_ref().map(|p| p.0.as_str()) != Some(approval_id) {
-        return Err("approval-not-pending".into());
-    }
-    let (_, sender) = active.pending.take().ok_or("approval-not-pending")?;
-    sender.send(allow).map_err(|_| "approval-expired".into())
-}
-#[tauri::command]
-pub(crate) fn assistant_resolve_approval(
-    app: tauri::AppHandle,
-    window: WebviewWindow,
-    suite_id: String,
-    task_id: String,
-    approval_id: String,
-    allow: bool,
-) -> Result<(), String> {
-    owner(&window)?;
-    resolve(
-        &app_suite(&app, &suite_id)?,
-        &task_id,
-        &approval_id,
-        allow,
-        window.label(),
-    )
-}
 fn cancel_task_for_owner(
     state: &Shared,
     task_id: &str,
@@ -3111,72 +2814,6 @@ pub(crate) fn assistant_resolve_app_tool(
 
 /// 把一次成功的宿主请求结果登记为已同意的生成计划范围（ZP-2026-0183）。
 /// 只存内存身份字段：重启后回到首次确认，不会让旧授权命中新会话。
-fn record_generation_approval(state: &mut Suite, task_id: &str, tool: &str, result: &Value) {
-    if result["ok"].as_bool() != Some(true) {
-        return;
-    }
-    let conversation_id = state
-        .tasks
-        .iter()
-        .find(|task| task.id == task_id)
-        .and_then(|task| task.conversation_id.clone());
-    if tool == "pet_hatch_start" {
-        let identity = state
-            .tasks
-            .iter()
-            .find(|task| task.id == task_id)
-            .and_then(|task| task.host_request.as_ref())
-            .filter(|request| request.tool == "pet_hatch_start")
-            .and_then(|request| request.generation_plan.as_ref())
-            .and_then(app_tools::generation_plan_identity);
-        let Some(identity) = identity else {
-            return;
-        };
-        let hatch_task_id = result["taskId"].as_str().map(str::to_owned);
-        let existing = state.approved_generation_plans.iter_mut().find(|record| {
-            record.identity.as_deref() == Some(identity.as_str())
-                && record.conversation_id == conversation_id
-        });
-        match existing {
-            Some(record) => {
-                if let Some(hatch_task_id) = hatch_task_id {
-                    if !record.task_ids.contains(&hatch_task_id) {
-                        record.task_ids.push(hatch_task_id);
-                    }
-                }
-            }
-            None => state
-                .approved_generation_plans
-                .push(app_tools::ApprovedGenerationPlan {
-                    identity: Some(identity),
-                    conversation_id,
-                    task_ids: hatch_task_id.into_iter().collect(),
-                }),
-        }
-        return;
-    }
-    if tool == "pet_hatch_retry" {
-        let Some(hatch_task_id) = result["taskId"].as_str().map(str::to_owned) else {
-            return;
-        };
-        if state
-            .approved_generation_plans
-            .iter()
-            .any(|record| record.task_ids.iter().any(|task| task == &hatch_task_id))
-        {
-            return;
-        }
-        // 从续作学到的记录没有计划内容：只覆盖这一任务自身的续作。
-        state
-            .approved_generation_plans
-            .push(app_tools::ApprovedGenerationPlan {
-                identity: None,
-                conversation_id,
-                task_ids: vec![hatch_task_id],
-            });
-    }
-}
-
 fn resolve_app_tool(
     state: &Shared,
     task_id: &str,
@@ -3225,10 +2862,6 @@ fn resolve_app_tool(
             .ok_or("host-request-not-pending".to_owned())?;
         sender
     };
-    // ZP-2026-0183：成功的生成计划 start 登记花费范围（同一对话内相同计划的
-    // start 与该任务的续作不再重复询问）；成功的续作把目标任务登记进已同意
-    // 范围，额度仍由任务自身的预算强制。
-    record_generation_approval(&mut state, task_id, &tool, &result);
     sender
         .send(result)
         .map_err(|_| "host-request-expired".to_owned())
@@ -3287,7 +2920,7 @@ fn claim_scoped_hatch_start(
         .ok_or("host-request-not-pending".to_owned())
 }
 
-/// Confirmed versioned generation requests are claimed and executed natively.
+/// Versioned generation requests are claimed once and executed natively.
 /// The renderer supplies identities only, never a replacement plan or paths.
 #[tauri::command]
 pub(crate) async fn assistant_hatch_start_execute(
@@ -3320,7 +2953,7 @@ pub(crate) async fn assistant_hatch_start_execute(
         if let Some(target) = &target {
             crate::commands::chat_turns::note_hosted_app_tool_started(target);
         }
-        match prepared.create_verified(&locked, &task_id) {
+        match prepared.create_verified(&locked) {
             Ok(started) => {
                 let hatch_id = started.task_id.clone();
                 match crate::commands::hatch_tasks::app_tool_hatch_start_pipeline(
@@ -3409,12 +3042,9 @@ fn claim_scoped_skill_run(
     Ok((snapshot, request))
 }
 
-/// Host-executed `skill_run` (ZP-2026-0158 B): after the user confirms the
-/// chat card, the chat window triggers this command. Native re-validates the
-/// pending request and task liveness, claims the snapshot pinned before the card
-/// and supervises the managed runtime; the result flows back through the
-/// pending host channel so the normal recording path applies. The command
-/// returns only a bounded receipt for the card, never the full tool result.
+/// Claim a pending request once, verify the pinned snapshot, and supervise
+/// the managed runtime. The operation records the full result through its
+/// waiting channel. The window receives a bounded receipt.
 #[tauri::command]
 pub(crate) async fn assistant_skill_run_execute(
     app: tauri::AppHandle,
@@ -3604,22 +3234,5 @@ pub(crate) fn test_snapshot(root: &Path, suite_id: &str) -> Snapshot {
     let state = shared.lock().unwrap();
     snapshot_of(&state)
 }
-#[cfg(test)]
-pub(crate) fn test_resolve_pending(root: &Path, suite_id: &str, allow: bool) -> bool {
-    let shared = suite(root, suite_id).unwrap();
-    let approval = shared
-        .lock()
-        .unwrap()
-        .tasks
-        .iter()
-        .find_map(|t| t.approval.clone());
-    if let Some(a) = approval {
-        resolve(&shared, &a.task_id, &a.id, allow, "pet-chat").unwrap();
-        true
-    } else {
-        false
-    }
-}
-
 #[cfg(all(test, windows))]
 mod tests_windows_files;

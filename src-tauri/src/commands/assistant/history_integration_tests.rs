@@ -135,15 +135,7 @@ async fn actual_pi_worker_uses_native_skill_and_history_brokers_without_database
                             .result
                     };
                     assert_eq!(result["ok"], true, "{name}: {result}");
-                    assert!(task
-                        .state
-                        .lock()
-                        .unwrap()
-                        .tasks
-                        .last()
-                        .unwrap()
-                        .approval
-                        .is_none());
+                    assert_eq!(task.state.lock().unwrap().tasks[0].status, "running");
                     results.push(result.clone());
                     let response =
                         json!({"version":WORKER_PROTOCOL_VERSION,"type":"tool-result","id":event["id"],"result":result});

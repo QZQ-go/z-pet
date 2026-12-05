@@ -11,12 +11,13 @@ import {
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGO4o6z8HwAFIwIiBNSSngAAAABJRU5ErkJggg==";
 const IMAGE_HASH = createHash("sha256").update(Buffer.from(PNG, "base64")).digest("hex");
 const EXTERNAL = "/outside/验收 外部图片.png";
+const PRIVATE = '/private/私有 样本.png';
 const WORKSPACE = "/workspace/assistant/suite/workspace";
 const ATTACHMENT_REF = "zpet-attachment:session-test/image-test";
 const servers = [];
 afterEach(async () => { await Promise.all(servers.splice(0).map((server) => server.close())); });
 async function fixture() {
-  const server = await startPiImageWebviewFixture({ externalPath: EXTERNAL, workspacePath: WORKSPACE, imageHash: IMAGE_HASH });
+  const server = await startPiImageWebviewFixture({ externalPath: EXTERNAL, privatePath: PRIVATE, workspacePath: WORKSPACE, imageHash: IMAGE_HASH });
   servers.push(server);
   return server;
 }
@@ -26,7 +27,7 @@ function input(server, scenario, patch = {}) {
     version: PROTOCOL_VERSION,
     providerId: "openai-compatible", servicePresetId: "custom-openai-compatible", apiFormat: "openai-chat-completions", credentialPolicy: "required",
     model: direct ? PI_IMAGE_VISION : PI_IMAGE_MAIN, apiKey: PI_IMAGE_TOKEN, baseUrl: `${server.origin}/v1`,
-    assistantContext: "Workspace: /workspace; permission: approval",
+    assistantContext: "Workspace: /workspace",
     fileTools: true, imageTools: direct, imageAnalysis: !direct,
     webSearch: false, petFeedback: false, appTools: false,
     messages: [{ role: "user", content: PI_IMAGE_MESSAGES[scenario] }],
@@ -49,10 +50,10 @@ function executor(server, scenario, signal) {
     }
     expect(name).toBe("analyze_image");
     expect(args).toEqual({
-      path: ["allow", "deny"].includes(scenario) ? EXTERNAL : scenario === "attachment" ? ATTACHMENT_REF : "验收 样本.png",
+      path: scenario === "external" ? EXTERNAL : scenario === "private" ? PRIVATE : scenario === "attachment" ? ATTACHMENT_REF : "验收 样本.png",
       prompt: `请分析 ${PI_IMAGE_MESSAGES[scenario]}`,
     });
-    if (scenario === "deny") return { result: { ok: false, code: "permission-denied" } };
+    if (scenario === "private") return { result: { ok: false, code: "private-app-data" } };
     const events = [];
     const terminal = await runTurn(input(server, scenario, {
       model: PI_IMAGE_VISION, fileTools: false, imageTools: false, imageAnalysis: false,
@@ -66,12 +67,12 @@ function executor(server, scenario, signal) {
 }
 
 describe("Pi image WebView loopback fixture", () => {
-  it("drives the real Pi SDK through image projection, delegation, allow, deny, attachment and cancel", async () => {
+  it("drives the real Pi SDK through image projection, delegation, direct external access, private-path rejection, attachment and cancel", async () => {
     const server = await fixture();
     expect(new URL(server.origin).hostname).toBe("127.0.0.1");
-    expect(await (await fetch(`${server.origin}/e2e-control/external-path`)).json()).toEqual({ path: EXTERNAL, workspacePath: WORKSPACE });
+    expect(await (await fetch(`${server.origin}/e2e-control/external-path`)).json()).toEqual({ path: EXTERNAL, privatePath: PRIVATE, workspacePath: WORKSPACE });
     expect(await (await fetch(`${server.origin}/e2e-control/status`)).json()).toEqual({ cancelVisionStarted: false, cancelVisionAborted: false });
-    for (const scenario of ["direct", "delegate", "allow", "deny", "attachment"]) {
+    for (const scenario of ["direct", "delegate", "external", "private", "attachment"]) {
       const events = [];
       const request = scenario === "attachment"
         ? input(server, scenario, { messages: [{
@@ -96,7 +97,7 @@ describe("Pi image WebView loopback fixture", () => {
       (entries) => { entries.findLast((entry) => entry.scenario === "delegate" && entry.modelId === PI_IMAGE_MAIN).imageCount = 1; },
       (entries) => { entries.find((entry) => entry.scenario === "attachment" && entry.modelId === PI_IMAGE_MAIN).attachmentReferencePresent = false; },
       (entries) => { entries.find((entry) => entry.scenario === "delegate" && entry.modelId === PI_IMAGE_MAIN).analyzeImageToolPresent = false; },
-      (entries) => { entries.push({ ...entries.find((entry) => entry.scenario === "allow" && entry.modelId === PI_IMAGE_VISION), scenario: "deny" }); },
+      (entries) => { entries.push({ ...entries.find((entry) => entry.scenario === "external" && entry.modelId === PI_IMAGE_VISION), scenario: "private" }); },
       (entries) => { entries.find((entry) => entry.scenario === "cancel" && entry.modelId === PI_IMAGE_VISION).aborted = false; },
     ]) {
       const altered = structuredClone(observations);

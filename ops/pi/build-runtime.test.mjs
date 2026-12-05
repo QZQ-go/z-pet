@@ -156,7 +156,7 @@ function runWorker(directory, fileTools = false, requestPatch = {}, fixtureName 
         if (frame.event.type === "ready") {
           readyMs = performance.now() - started;
           child.stdin.write(`${JSON.stringify({
-            version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
+            version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
             messages: [{ role: "user", content: "Hello" }], ...requestPatch,
           })}\n`);
         }

@@ -734,7 +734,6 @@ fn read_tasks(space_directory: &Path) -> (Vec<super::Task>, &'static str) {
     for task in &mut tasks {
         if task.is_pending() {
             task.status = "interrupted".to_owned();
-            task.approval = None;
             task.host_request = None;
         }
     }
@@ -1022,7 +1021,6 @@ mod tests {
                     directory.join("state.json"),
                     serde_json::to_vec(&json!({
                         "version": 1,
-                        "permission": "approval",
                         "tasks": [{
                             "id": format!("task-{suite_id}"),
                             "suiteId": suite_id,
@@ -1030,7 +1028,6 @@ mod tests {
                             "status": "completed",
                             "startedAt": 1,
                             "finishedAt": 2,
-                            "approval": null,
                             "operations": [],
                         }],
                     }))

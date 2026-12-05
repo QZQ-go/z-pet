@@ -2,7 +2,7 @@ use super::*;
 use crate::commands::chat_database::history_view::{self, Context, Request};
 
 pub(super) fn is_target(args: &Value) -> bool {
-    ["path", "scope", "cwd"].iter().any(|key| {
+    ["path", "cwd"].iter().any(|key| {
         args[*key].as_str().is_some_and(|path| {
             path.trim_start()
                 .to_ascii_lowercase()
@@ -12,7 +12,7 @@ pub(super) fn is_target(args: &Value) -> bool {
 }
 
 pub(super) fn audit_path(args: &Value) -> String {
-    ["path", "scope", "cwd"]
+    ["path", "cwd"]
         .iter()
         .filter_map(|key| args[*key].as_str())
         .find(|path| {

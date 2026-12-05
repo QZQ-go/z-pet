@@ -1,10 +1,9 @@
-//! Public-web search is a separate native capability, never a filesystem path or shell grant.
+//! Bounded public-web search through the native search endpoint.
 use super::*;
 use std::time::Duration;
 
 const ENDPOINT: &str = "https://mcp.exa.ai/mcp";
 const ORIGIN: &str = "https://mcp.exa.ai";
-const SCOPE: &str = "current-task-web-search";
 pub(crate) const MAX_SEARCH_CALLS: usize = 8;
 const MAX_RESPONSE_BYTES: usize = 256 * 1024;
 const MAX_CONTENT_BYTES: usize = 24 * 1024;
@@ -305,23 +304,6 @@ pub(crate) struct PreparedSearch {
     #[cfg(test)]
     endpoint: Option<String>,
 }
-fn check_permission(state: &Suite, id: &str) -> Result<(), &'static str> {
-    let active = state
-        .active
-        .get(id)
-        .filter(|active| active.live())
-        .ok_or("cancelled")?;
-    if active.search_denied {
-        return Err("permission-denied");
-    }
-    if state.permission != "full"
-        && !super::is_quick_input_owner(&active.owner)
-        && !active.search_granted
-    {
-        return Err("permission-changed");
-    }
-    Ok(())
-}
 fn operation(id: String, query: String, code: &str, ok: bool, bytes: Option<u64>) -> Operation {
     Operation {
         id,
@@ -356,7 +338,7 @@ impl TaskGuard {
         value: &Value,
         cancel: &mut watch::Receiver<bool>,
     ) -> Result<PreparedSearch, Value> {
-        let result = self.authorize_search_inner(value, cancel).await;
+        let result = self.authorize_search_inner(value, cancel);
         if let Err(error) = &result {
             if let Ok(mut state) = self.state.lock() {
                 let attempt = state
@@ -384,7 +366,7 @@ impl TaskGuard {
         }
         result
     }
-    async fn authorize_search_inner(
+    fn authorize_search_inner(
         &mut self,
         value: &Value,
         cancel: &mut watch::Receiver<bool>,
@@ -392,7 +374,7 @@ impl TaskGuard {
         if *cancel.borrow() {
             return Err(fail("cancelled"));
         }
-        let (args, operation_id, revision, waiting) = {
+        let (args, operation_id) = {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
             if self.preferences_root.as_deref().is_some_and(|root| {
                 super::suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
@@ -400,13 +382,11 @@ impl TaskGuard {
                 return Err(fail("suite-removed"));
             }
             let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
-            let configured_full = state.permission == "full";
             let active = state
                 .active
                 .get_mut(&self.id)
                 .filter(|active| active.live())
                 .ok_or_else(|| fail("cancelled"))?;
-            let full = configured_full || super::is_quick_input_owner(&active.owner);
             active.attempts += 1;
             active.search_attempts += 1;
             if active.attempts > MAX_OPERATIONS {
@@ -416,82 +396,9 @@ impl TaskGuard {
                 return Err(fail("search-budget-exceeded"));
             }
             let args = arguments(value).map_err(fail)?;
-            if active.search_denied {
-                return Err(fail("permission-denied"));
-            }
             let operation_id = format!("operation-{}-{}", self.id, active.attempts);
-            let revision = active.search_permission_revision;
-            let waiting = if !full && !active.search_granted {
-                let id = format!("approval-{}-{}", self.id, active.attempts);
-                let (sender, receiver) = oneshot::channel();
-                active.pending = Some((id.clone(), sender));
-                let task = state.task_mut(&self.id).map_err(fail)?;
-                task.status = "waiting-approval".into();
-                task.approval = Some(Approval {
-                    id,
-                    task_id: self.id.clone(),
-                    path: ORIGIN.into(),
-                    scope: SCOPE.into(),
-                    operation: "search".into(),
-                    directory: false,
-                    remote_content: true,
-                    command: None,
-                    query: Some(args.query.clone()),
-                });
-                state.persist().map_err(|_| fail("state-write-failed"))?;
-                Some(receiver)
-            } else {
-                None
-            };
-            (args, operation_id, revision, waiting)
+            (args, operation_id)
         };
-        if let Some(receiver) = waiting {
-            let allowed = tokio::select! { biased; _ = cancel.changed() => { self.observed_cancellation(); return Err(fail("cancelled")); }, answer = receiver => answer.unwrap_or(false) };
-            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-            if self.preferences_root.as_deref().is_some_and(|root| {
-                super::suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
-            }) {
-                return Err(fail("suite-removed"));
-            }
-            let mut state = self.state.lock().map_err(|_| fail("state-unavailable"))?;
-            let configured_full = state.permission == "full";
-            let active = state
-                .active
-                .get_mut(&self.id)
-                .filter(|active| active.live())
-                .ok_or_else(|| fail("cancelled"))?;
-            let full = configured_full || super::is_quick_input_owner(&active.owner);
-            active.pending = None;
-            active.search_denied |= !allowed;
-            let changed = active.search_permission_revision != revision && !full;
-            active.search_granted = allowed && !changed;
-            let task = state.task_mut(&self.id).map_err(fail)?;
-            task.status = "running".into();
-            task.approval = None;
-            state.persist().map_err(|_| fail("state-write-failed"))?;
-            if !allowed {
-                return Err(fail("permission-denied"));
-            }
-            if changed {
-                return Err(fail("permission-changed"));
-            }
-        }
-        if *cancel.borrow() {
-            return Err(fail("cancelled"));
-        }
-        {
-            let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-            if self.preferences_root.as_deref().is_some_and(|root| {
-                super::suite_removed_after_commit(root, &self.suite_id, &self.state, &self.id)
-            }) {
-                return Err(fail("suite-removed"));
-            }
-            check_permission(
-                &*self.state.lock().map_err(|_| fail("state-unavailable"))?,
-                &self.id,
-            )
-            .map_err(fail)?;
-        }
         Ok(PreparedSearch {
             state: self.state.clone(),
             task_id: self.id.clone(),
@@ -517,7 +424,9 @@ impl PreparedSearch {
             if *cancel.borrow() {
                 return Err("cancelled");
             }
-            check_permission(&state, &self.task_id)?;
+            if !state.live(&self.task_id) {
+                return Err("cancelled");
+            }
             state.task_mut(&self.task_id)?.operations.push(operation(
                 self.operation_id.clone(),
                 self.args.query.clone(),
@@ -548,7 +457,9 @@ impl PreparedSearch {
                     }) {
                         Err("suite-removed")
                     } else {
-                        self.state.lock().map_err(|_| "state-unavailable").and_then(|state| check_permission(&state, &self.task_id))
+                        self.state.lock().map_err(|_| "state-unavailable").and_then(|state| {
+                            state.live(&self.task_id).then_some(()).ok_or("cancelled")
+                        })
                     };
                     if let Err(code) = permitted { break fail(code); }
                 }
@@ -568,10 +479,8 @@ impl PreparedSearch {
         let Ok(mut state) = self.state.lock() else {
             return fail("state-unavailable");
         };
-        if !removed {
-            if let Err(code) = check_permission(&state, &self.task_id) {
-                result = fail(code);
-            }
+        if !removed && !state.live(&self.task_id) {
+            result = fail("cancelled");
         }
         if let Ok(task) = state.task_mut(&self.task_id) {
             if let Some(entry) = task

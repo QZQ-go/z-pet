@@ -98,7 +98,7 @@ browser-only store 仅接受 schema 2，构造时按既有开发期规则清除�
 - `src-tauri/src/commands/chat_database/reset_history/tests.rs`：v8 一次性重置、清理重试、新会话重启保留。
 - `src-tauri/src/commands/chat_database/history_view/tests.rs` 与 `src-tauri/src/commands/assistant/history.rs` 的测试：合成会话只读查询、有效历史 / suite 隔离、日期与稳定排序、分页 / 超长消息、过期定位、取消和累计预算。
 - `src-tauri/src/commands/chat_turns/store.rs`、`tests.rs` 与 `chat_database/hosted.rs`：列迁移、提交链、重试与编辑边界、冷启动分类、投影重建、套组过滤，以及随包 `session-worker` 的丢失宿主集成。
-- `src-tauri/src/commands/assistant/hosted.rs`：broker 重载后留在磁盘上的待决审批被撤销。
+- `src-tauri/src/commands/assistant/hosted.rs`：broker 重载结算留在磁盘上的中断任务。
 - `node ops/run-chat-recovery-e2e.mjs`：macOS 隔离 debug WebView，合成回复配合真实 SQLite 分两次进程启动验证恢复与重试；独立 profile 验收后清理，低敏回执写入忽略的 `local/e2e/chat-recovery/`。
 
 ## 私人记忆与聊天历史分离（ZP-2026-0130）

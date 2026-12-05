@@ -154,35 +154,6 @@ describe("chat feedback presentation", () => {
     expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('pauses working immediately while approval is pending and resumes the current presence once', async () => {
-    const { controller, dispatchPresence } = setup();
-    controller.enqueuePresence(working);
-    await vi.advanceTimersByTimeAsync(20);
-    controller.setApprovalWaiting(true);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(dispatchPresence).toHaveBeenLastCalledWith({ ...working, type: 'presence-ended', reason: 'superseded' });
-    controller.enqueuePresence(thinking);
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(dispatchPresence).toHaveBeenCalledTimes(2);
-    controller.setApprovalWaiting(false, working as Extract<AiChatPresenceFeedbackSignal, { type: 'presence-started' }>);
-    controller.setApprovalWaiting(false, working as Extract<AiChatPresenceFeedbackSignal, { type: 'presence-started' }>);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(dispatchPresence).toHaveBeenCalledTimes(3);
-    expect(dispatchPresence).toHaveBeenLastCalledWith(working);
-  });
-
-  it('does not resume a pending presence after cancellation or disposal', async () => {
-    const { controller, dispatchPresence } = setup();
-    controller.enqueuePresence(thinking);
-    await vi.advanceTimersByTimeAsync(0);
-    controller.setApprovalWaiting(true);
-    controller.setApprovalWaiting(false);
-    controller.interrupt('cancelled');
-    controller.dispose();
-    await vi.advanceTimersByTimeAsync(2000);
-    expect(dispatchPresence.mock.calls.filter(([signal]) => signal.type === 'presence-started')).toHaveLength(1);
-  });
-
   it.each([thinking, working])("moves the active $slot lease between chat and desktop", async (presence) => {
     const signal = { ...presence, suiteId: "suite-a", turnId: "turn-a" };
     const { controller, dispatchPresence, dispatchDesktopPresence } = setup();
@@ -202,22 +173,6 @@ describe("chat feedback presentation", () => {
     controller.interrupt("cancelled");
     await vi.advanceTimersByTimeAsync(0);
     expect(dispatchPresence).toHaveBeenLastCalledWith({ ...signal, type: "presence-ended", reason: "cancelled" });
-  });
-
-  it("reopens an approval wait without reviving work before authorization", async () => {
-    const { controller, dispatchPresence, dispatchDesktopPresence } = setup();
-    controller.enqueuePresence(working);
-    await vi.advanceTimersByTimeAsync(0);
-    controller.setOnDesktop(true);
-    await vi.advanceTimersByTimeAsync(0);
-    controller.setApprovalWaiting(true);
-    controller.setOnDesktop(false);
-    await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS);
-    expect(dispatchPresence).toHaveBeenCalledTimes(2);
-    expect(dispatchDesktopPresence.mock.calls.map(([signal]) => signal.type)).toEqual(["presence-started", "presence-ended"]);
-    controller.setApprovalWaiting(false, working);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(dispatchPresence).toHaveBeenLastCalledWith(working);
   });
 
   it("does not transfer a completed round held for minimum visibility", async () => {

@@ -99,38 +99,6 @@ fn task(temp: &tempfile::TempDir, owner: &str) -> TaskGuard {
     super::super::begin_task_at(temp.path(), "pet-web", "web-test", owner, "寻找参考立绘").unwrap()
 }
 
-async fn approved_fetch(
-    task: &mut TaskGuard,
-    input: Value,
-    cancel: &mut watch::Receiver<bool>,
-    allow: bool,
-) -> Result<PreparedPublicRequest, Value> {
-    let state = task.state.clone();
-    let authorization = task.authorize_web_fetch(&input, cancel);
-    let answer = async {
-        let approval = tokio::time::timeout(Duration::from_secs(1), async {
-            loop {
-                let pending = state
-                    .lock()
-                    .unwrap()
-                    .tasks
-                    .last()
-                    .and_then(|task| task.approval.clone());
-                if let Some(approval) = pending {
-                    break approval;
-                }
-                tokio::task::yield_now().await;
-            }
-        })
-        .await
-        .unwrap();
-        assert_eq!(approval.operation, "fetch");
-        assert_eq!(approval.path, input["url"].as_str().unwrap());
-        super::super::resolve(&state, &approval.task_id, &approval.id, allow, "pet-chat").unwrap();
-    };
-    tokio::join!(authorization, answer).0
-}
-
 #[test]
 fn rejects_non_public_schemes_credentials_addrs_and_ports() {
     for url in [
@@ -164,7 +132,7 @@ fn rejects_non_public_schemes_credentials_addrs_and_ports() {
 }
 
 #[tokio::test]
-async fn fetches_a_redirected_page_through_one_approval_and_pins_its_candidates_to_task() {
+async fn fetches_a_redirected_page_directly_and_pins_its_candidates_to_task() {
     let server = Server::start(vec![
         redirect("/final/page.html"),
         response(
@@ -181,14 +149,13 @@ async fn fetches_a_redirected_page_through_one_approval_and_pins_its_candidates_
     let mut task = task(&temp, "pet-chat");
     task.set_test_public_endpoint(server.endpoint.clone());
     let (_sender, mut cancel) = watch::channel(false);
-    let prepared = approved_fetch(
-        &mut task,
-        json!({"url":"http://zpet-fixture.example/entry"}),
-        &mut cancel,
-        true,
-    )
-    .await
-    .unwrap();
+    let prepared = task
+        .authorize_web_fetch(
+            &json!({"url":"http://zpet-fixture.example/entry"}),
+            &mut cancel,
+        )
+        .await
+        .unwrap();
     let receipt = prepared.execute(&mut cancel).await;
     assert!(valid_result(&receipt), "{receipt}");
     assert_eq!(receipt["title"], "Fixture & evidence");
@@ -219,40 +186,6 @@ async fn fetches_a_redirected_page_through_one_approval_and_pins_its_candidates_
 }
 
 #[tokio::test]
-async fn denial_is_preserved_when_permissions_switch_to_full() {
-    let server = Server::start(vec![redirect("/declined")]);
-    let temp = tempfile::tempdir().unwrap();
-    let mut task = task(&temp, "pet-chat");
-    task.set_test_public_endpoint(server.endpoint.clone());
-    let args = json!({"url":"http://zpet-fixture.example/declined"});
-    let (_sender, mut cancel) = watch::channel(false);
-    assert_eq!(
-        approved_fetch(&mut task, args.clone(), &mut cancel, false)
-            .await
-            .err()
-            .unwrap()["code"],
-        "permission-denied"
-    );
-    super::super::set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
-    assert_eq!(
-        task.authorize_web_fetch(&args, &mut cancel)
-            .await
-            .err()
-            .unwrap()["code"],
-        "permission-denied"
-    );
-    let alias = json!({"url":"http://zpet-fixture.example/alias"});
-    let receipt = task
-        .authorize_web_fetch(&alias, &mut cancel)
-        .await
-        .unwrap()
-        .execute(&mut cancel)
-        .await;
-    assert_eq!(receipt["code"], "permission-denied");
-    server.finish(1);
-}
-
-#[tokio::test]
 async fn enforces_redirect_targets_mime_and_utf8_body_cap() {
     let server = Server::start(vec![
         redirect("http://127.1/forbidden"),
@@ -262,7 +195,7 @@ async fn enforces_redirect_targets_mime_and_utf8_body_cap() {
     let temp = tempfile::tempdir().unwrap();
     let mut task = task(&temp, "pet-chat");
     task.set_test_public_endpoint(server.endpoint.clone());
-    super::super::set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
+
     let (_sender, mut cancel) = watch::channel(false);
     let args = json!({"url":"http://zpet-fixture.example/page"});
     for code in ["non-public-url", "unsupported-content-type", "ok"] {
@@ -296,7 +229,7 @@ async fn cancellation_during_network_wait_sets_a_terminal_operation() {
     let temp = tempfile::tempdir().unwrap();
     let mut task = task(&temp, "pet-chat");
     task.set_test_public_endpoint(endpoint);
-    super::super::set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
+
     let args = json!({"url":"http://zpet-fixture.example/stall"});
     let receipt = task
         .authorize_web_fetch(&args, &mut cancel)

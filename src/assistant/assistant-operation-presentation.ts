@@ -43,7 +43,7 @@ function formatBytes(bytes: number): string {
 
 /** One bounded, plain-text projection for both work timelines. No raw result expansion. */
 export function presentAssistantOperation(operation: AssistantOperation, taskStatus: AssistantTaskStatus): AssistantOperationPresentation {
-  const active = taskStatus === 'running' || taskStatus === 'waiting-approval' || taskStatus === 'waiting-host';
+  const active = taskStatus === 'running' || taskStatus === 'waiting-host';
   const code = text(operation.code);
   const pending = code === 'started' && active;
   const stopped = code === 'cancelled' || code === 'user-declined' || code === 'process-terminated' || (code === 'started' && !active);

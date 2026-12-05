@@ -164,9 +164,8 @@ impl SkillRunRequest {
 }
 
 /// The run directory is an editable working copy under the same OS user,
-/// not a filesystem sandbox. Approval pins exactly the copied source bytes;
-/// recheck them immediately before spawning and never reuse this snapshot for
-/// another approval. A changed working copy needs a new invocation/card.
+/// not a filesystem sandbox. Recheck the copied source bytes immediately
+/// before spawning. A changed working copy needs a new invocation.
 pub(super) fn verify_snapshot(snapshot: &PreparedSnapshot) -> Result<(), &'static str> {
     let metadata =
         std::fs::symlink_metadata(&snapshot.run_directory).map_err(|_| "snapshot-changed")?;
@@ -226,7 +225,7 @@ pub(super) fn verify_snapshot(snapshot: &PreparedSnapshot) -> Result<(), &'stati
                 return Err("snapshot-changed");
             }
             if metadata.is_dir() {
-                // Empty unexpected directories are also outside the approved
+                // Empty unexpected directories are also outside the pinned
                 // snapshot, and avoid unbounded traversal of added trees.
                 if !allowed
                     .iter()
@@ -379,7 +378,7 @@ fn copy_handoff_input(
     })
 }
 
-/// 一个已经按授权解析好的输入：`source` 是真实路径，`name` 是快照 `inputs/` 里的文件名。
+/// 一个已经核对真实路径的输入：`source` 是真实路径，`name` 是快照 `inputs/` 里的文件名。
 struct ResolvedInput {
     source: PathBuf,
     name: String,
@@ -447,10 +446,9 @@ pub(crate) fn valid_project_reference(value: &str) -> bool {
 }
 
 /// 工程模式：`project` 必须是已存在的工程（或用户指定位置），输入还可以引用工程
-/// 内的普通文件。工作区之外的工程沿用外部读写授权。
+/// 内的普通文件。检查已解析的实际路径，拒绝应用私有目录。
 fn project_inputs(
     state: &super::super::Suite,
-    task_id: &str,
     inputs: &[String],
     project: Option<&Path>,
 ) -> Result<Vec<ResolvedInput>, &'static str> {
@@ -462,11 +460,13 @@ fn project_inputs(
                 Ok(handoff) => handoff,
                 Err(_) => {
                     let project = project.ok_or("invalid-arguments")?;
-                    let reference = input.strip_prefix("projects/").ok_or("invalid-arguments")?;
-                    if reference.is_empty() || reference.contains('\\') || reference.contains(':') {
+                    let source = if valid_project_input_path(input) {
+                        state.workspace.join(input)
+                    } else if Path::new(input).is_absolute() {
+                        super::super::files::absolute(input, &state.workspace)?
+                    } else {
                         return Err("invalid-arguments");
-                    }
-                    let source = state.workspace.join("projects").join(reference);
+                    };
                     let metadata =
                         std::fs::symlink_metadata(&source).map_err(|_| "input-not-found")?;
                     if metadata.file_type().is_symlink() || !metadata.is_file() {
@@ -491,21 +491,6 @@ fn project_inputs(
                 return Err("invalid-arguments");
             }
             state.permitted_path(&resolved.source)?;
-            if !resolved.source.starts_with(&state.workspace) {
-                let active = state.active.get(task_id).ok_or("task-not-active")?;
-                let granted = state.permission == "full"
-                    || active.grants.iter().any(|scope| {
-                        scope.operation == "read"
-                            && (super::super::within(
-                                &resolved.source,
-                                &scope.path,
-                                &scope.identity,
-                            ) || resolved.source.starts_with(&scope.path))
-                    });
-                if !granted {
-                    return Err("permission-denied");
-                }
-            }
             Ok(resolved)
         })
         .collect()
@@ -514,7 +499,7 @@ fn project_inputs(
 /// Prepares the revision-pinned snapshot inside the pet's authoring
 /// workspace. The registry source is never written to; the SKILL.md revision
 /// is verified before and after the copy so a changed source cannot mix
-/// revisions with an approved run.
+/// revisions in one run.
 pub(crate) fn prepare_snapshot(
     env: &crate::commands::skills::SkillsEnv,
     suite_id: Option<&str>,
@@ -537,23 +522,22 @@ pub(crate) fn prepare_snapshot(
     )
 }
 
-/// 工程路线（ZP-2026-0181）：按当前任务的授权解析工程，输入可以引用工程内的文件。
+/// 工程路线（ZP-2026-0181）：检查工程实际路径，输入可以引用工程内的文件。
 pub(in crate::commands::assistant) fn prepare_project_snapshot(
     env: &crate::commands::skills::SkillsEnv,
     suite_id: Option<&str>,
     skills_snapshot: Option<Arc<ChatSkillSnapshot>>,
     state: &super::super::Suite,
-    task_id: &str,
     request: &SkillRunRequest,
 ) -> Result<PreparedSnapshot, &'static str> {
     let project = match request.project.as_deref() {
         Some(reference) => Some(
-            super::super::projects::resolve_target(state, task_id, reference)
+            super::super::projects::resolve_target(state, reference)
                 .map_err(super::super::projects::code)?,
         ),
         None => None,
     };
-    let inputs = project_inputs(state, task_id, &request.inputs, project.as_deref())?;
+    let inputs = project_inputs(state, &request.inputs, project.as_deref())?;
     prepare_snapshot_with_inputs(
         env,
         suite_id,
@@ -1012,7 +996,7 @@ pub(crate) async fn run_prepared(
 ) -> Value {
     // Visibility and the entry revision remain live policy. The copied bytes
     // stay pinned, but disabling a global source or changing SKILL.md cannot
-    // spend an earlier card's approval on a newly discovered revision.
+    // execute a newly discovered revision under this request.
     match crate::commands::skills::turn_skill_directory(
         env,
         suite_id,

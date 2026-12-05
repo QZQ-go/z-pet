@@ -1,4 +1,4 @@
-import type { AssistantApproval, AssistantHostRequest } from '../assistant/assistant-client';
+import type { AssistantHostRequest } from '../assistant/assistant-client';
 import type { AiChatMessagePart, AiTextStreamPetActionSuggestion } from '../ai/ai-gateway';
 import { createTauriTextChatCommandArgs, readModelTokenLimit } from '../ai/ai-tauri-text-chat-runner';
 import { resolveAiModelSelection } from '../ai/ai-settings-store';
@@ -20,7 +20,7 @@ export interface HostedTurnTarget {
 	attemptId: string;
 }
 
-type ActiveHostedTurnState = 'accepted' | 'running' | 'awaiting-approval' | 'stopping' | 'stop-failed';
+type ActiveHostedTurnState = 'accepted' | 'running' | 'stopping' | 'stop-failed';
 export type HostedTurnState = ActiveHostedTurnState | 'succeeded' | 'cancelled' | 'failed' | 'interrupted';
 
 export interface HostedTurn {
@@ -41,8 +41,6 @@ export interface HostedTurn {
 	completedVersion?: number | null;
 	completedAtMs?: number | null;
 	desktopVisibleAtCompletion?: boolean;
-	approvalId?: string | null;
-	approval?: AssistantApproval | null;
 	hostRequestId?: string | null;
 	hostRequest?: AssistantHostRequest | null;
 	worked?: boolean;
@@ -51,7 +49,7 @@ export interface HostedTurn {
 }
 
 export function isHostedTurnActive(turn: HostedTurn | undefined): turn is HostedTurn & { state: ActiveHostedTurnState } {
-	return turn?.state === 'accepted' || turn?.state === 'running' || turn?.state === 'awaiting-approval'
+	return turn?.state === 'accepted' || turn?.state === 'running'
 		|| turn?.state === 'stopping' || turn?.state === 'stop-failed';
 }
 
@@ -161,7 +159,6 @@ export interface HostedChatClient {
 	}>;
 	stop(target: HostedTurnTarget): Promise<void>;
 	delete(suiteId: string, conversationId: string, confirmedAttemptId?: string): Promise<void>;
-	resolveApproval(target: HostedTurnTarget, taskId: string, approvalId: string, allow: boolean): Promise<void>;
 }
 
 export function createHostedChatClient(
@@ -225,7 +222,6 @@ export function createHostedChatClient(
 		submit: (input, request) => invoke('chat_turn_submit', { input, ...request }),
 		stop: (target) => invoke('chat_turn_stop', { target }),
 		delete: (suiteId, conversationId, confirmedAttemptId) => invoke('chat_turn_delete', { suiteId, conversationId, confirmedAttemptId }),
-		resolveApproval: (target, taskId, approvalId, allow) => invoke('chat_turn_resolve_approval', { target, taskId, approvalId, allow }),
 	};
 }
 

@@ -93,8 +93,6 @@ function createHarness(overrides: Partial<AssistantAppToolExecutorOptions> = {})
 			receipts.push(request);
 		}),
 		snapshot: vi.fn(),
-		setPermission: vi.fn(),
-		resolveApproval: vi.fn(),
 		stopTask: vi.fn(),
 		openWorkspace: vi.fn(),
 		openResult: vi.fn(),
@@ -131,7 +129,7 @@ function hostRequest(overrides: Partial<AssistantHostRequest> = {}): AssistantHo
 		id: 'host-1',
 		taskId: 'task-1',
 		tool: 'suite_package_inspect',
-		kind: 'auto',
+
 		requestId: 'req-test1',
 		createdAt: 1,
 		...overrides,
@@ -376,7 +374,7 @@ describe('assistant app tool executor', () => {
 		await harness.executor.runInstall(hostRequest({
 			id: 'host-install-1',
 			tool: 'suite_package_install',
-			kind: 'auto',
+
 			inbox: facts,
 		}));
 		const installed = harness.resolved[harness.resolved.length - 1].result;
@@ -414,7 +412,7 @@ describe('assistant app tool executor', () => {
 		await harness.executor.runInstall(hostRequest({
 			id: 'host-pending-1',
 			tool: 'suite_package_install',
-			kind: 'auto',
+
 			inbox: {
 				sourceKind: 'zpet',
 				payloadSha256,
@@ -435,7 +433,7 @@ describe('assistant app tool executor', () => {
 		await harness.executor.runInstall(hostRequest({
 			id: 'host-fail-1',
 			tool: 'suite_package_install',
-			kind: 'auto',
+
 			inbox: {
 				sourceKind: 'zpet',
 				payloadSha256: 'a'.repeat(64),
@@ -449,19 +447,11 @@ describe('assistant app tool executor', () => {
 		});
 	});
 
-	it('declines with user-declined and a rejected receipt', async () => {
-		const harness = createHarness();
-		await harness.executor.decline(hostRequest({ kind: 'confirm', tool: 'suite_package_install' }));
-		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'user-declined' });
-		await waitUntil(() => harness.receipts.length > 0);
-		expect(harness.receipts[0]).toMatchObject({ status: 'rejected' });
-	});
-
 	it('activates a suite directly on an explicit instruction and reports the previous suite', async () => {
 		const harness = createHarness();
 		harness.executor.observe(hostRequest({
 			tool: 'suite_activate',
-			kind: 'auto',
+
 			requestId: undefined,
 			suiteId: harness.snapshot.suiteLibrary.activeSuiteId,
 		}));
@@ -483,7 +473,7 @@ describe('assistant app tool executor', () => {
 		});
 		harness.executor.observe(hostRequest({
 			tool: 'suite_activate',
-			kind: 'auto',
+
 			requestId: undefined,
 			suiteId: originSuiteId,
 		}));
@@ -506,7 +496,7 @@ describe('assistant app tool executor', () => {
 		});
 		harness.executor.observe(hostRequest({
 			tool: 'suite_activate',
-			kind: 'auto',
+
 			requestId: undefined,
 			suiteId: originSuiteId,
 		}));
@@ -520,14 +510,14 @@ describe('assistant app tool executor', () => {
 		);
 	});
 
-	it('fails an unknown confirm host request immediately instead of waiting', async () => {
+	it('fails an unsupported application tool', async () => {
 		const harness = createHarness();
-		harness.executor.observe(hostRequest({ kind: 'confirm', tool: 'suite_activate_v2', requestId: undefined }));
+		harness.executor.observe(hostRequest({ tool: 'suite_activate_v2', requestId: undefined }));
 		await waitUntil(() => harness.resolved.length > 0);
 		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'unsupported-tool' });
 	});
 
-	it('runs a plan-covered hatch retry automatically without a card', async () => {
+	it('runs a hatch retry immediately when the host request arrives', async () => {
 		invokeMock.mockImplementation(async (command: string) => {
 			if (command === 'hatch_task_retry') {
 				return { taskId: 'hatch-abc123', status: 'queued', phase: 'package', petName: '角色' };
@@ -540,7 +530,7 @@ describe('assistant app tool executor', () => {
 		const harness = createHarness();
 		harness.executor.observe(hostRequest({
 			tool: 'pet_hatch_retry',
-			kind: 'auto',
+
 			requestId: undefined,
 			hatchTaskId: 'hatch-abc123',
 			hatchRetryKind: 'repackage',
@@ -580,7 +570,7 @@ describe('assistant app tool executor', () => {
 		const harness = createHarness();
 		harness.executor.observe(hostRequest({
 			tool: 'skills_set_external_discovery',
-			kind: 'auto',
+
 			enabled: true,
 		}));
 		await waitUntil(() => harness.resolved.length > 0);
@@ -592,7 +582,7 @@ describe('assistant app tool executor', () => {
 		});
 	});
 
-	it('starts a hatch generation task through the facade after confirmation', async () => {
+	it('starts a hatch generation task through the automatic host path', async () => {
 		invokeMock.mockImplementation(async (command: string, args?: Record<string, unknown>) => {
 			if (command === 'hatch_task_create') {
 				return { taskId: 'hatch-abc123', status: 'queued', phase: 'prepare', petName: '小宠' };
@@ -604,9 +594,9 @@ describe('assistant app tool executor', () => {
 			return undefined;
 		});
 		const harness = createHarness();
-		await harness.executor.runHatchStart(hostRequest({
+		await harness.executor.observe(hostRequest({
 			tool: 'pet_hatch_start',
-			kind: 'confirm',
+
 			petName: '小宠',
 			description: '温柔',
 			style: 'Q版',
@@ -632,10 +622,10 @@ describe('assistant app tool executor', () => {
 		});
 	});
 
-	it('claims a versioned generation card natively using only pending request identities', async () => {
+	it('claims a versioned generation request natively using only pending request identities', async () => {
 		invokeMock.mockResolvedValue({ ok: true, taskId: 'hatch-native', status: 'running' });
 		const harness = createHarness();
-		const request = hostRequest({ tool: 'pet_hatch_start', kind: 'confirm', petName: '角色',
+		const request = hostRequest({ tool: 'pet_hatch_start', petName: '角色',
 			generationPlan: {
 				format: 'z-pet-generation-plan', version: 1, packageVersion: '1.0.0',
 				provider: { id: 'grsai', model: 'gpt-image-2.5-sunburst', endpoint: 'https://grsai.dakka.com.cn', credentialRef: 'ai-connection:images' },
@@ -645,17 +635,30 @@ describe('assistant app tool executor', () => {
 				budget: { maxRequests: 1, maxAttemptsPerOutput: 1 },
 			},
 		});
-		await harness.executor.runHatchStart(request);
-		await harness.executor.runHatchStart(request);
+		await harness.executor.observe(request);
+		await harness.executor.observe(request);
 		expect(invokeMock.mock.calls).toEqual([['assistant_hatch_start_execute', { suiteId: 'pet-1', taskId: 'task-1', requestId: 'host-1' }]]);
 		expect(harness.resolved).toEqual([]);
 		expect(harness.executor.isHandled(request)).toBe(true);
 	});
 
+	it('dispatches an external skill request directly, at most once, using the native snapshot ID', async () => {
+		invokeMock.mockResolvedValue(undefined);
+		const harness = createHarness();
+		const target = { suiteId: 'pet-1', conversationId: 'chat-1', attemptId: 'attempt-1' };
+		const request = hostRequest({ tool: 'skill_run', skillId: 'imported/pack', target });
+		await Promise.all([harness.executor.observe(request), harness.executor.observe(request)]);
+		expect(invokeMock).toHaveBeenCalledExactlyOnceWith('assistant_skill_run_execute', {
+			suiteId: 'pet-1', taskId: 'task-1', requestId: 'host-1', target,
+		});
+		expect(harness.executor.isHandled(request)).toBe(true);
+		expect(harness.resolved).toEqual([]);
+	});
+
 	it('reports changed generation references without starting a replacement task', async () => {
 		invokeMock.mockRejectedValue('resource-changed');
 		const harness = createHarness();
-		await harness.executor.runHatchStart(hostRequest({ tool: 'pet_hatch_start', kind: 'confirm', generationPlan: {} as never }));
+		await harness.executor.observe(hostRequest({ tool: 'pet_hatch_start', generationPlan: {} as never }));
 		expect(invokeMock).toHaveBeenCalledTimes(1);
 		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'resource-changed' });
 	});
@@ -671,9 +674,9 @@ describe('assistant app tool executor', () => {
 			return undefined;
 		});
 		const harness = createHarness();
-		await harness.executor.runHatchStart(hostRequest({
+		await harness.executor.observe(hostRequest({
 			tool: 'pet_hatch_start',
-			kind: 'confirm',
+
 			petName: '守夜人',
 			referencePath: '/tmp/refs/guard.png',
 			idleMotionStyle: 'vertical',
@@ -711,16 +714,16 @@ describe('assistant app tool executor', () => {
 		});
 	});
 
-	it('retries only the confirmed material and starts its existing task once', async () => {
+	it('retries only the requested material and starts its existing task once', async () => {
 		invokeMock.mockImplementation(async (command: string) => {
 			if (command === 'hatch_task_retry') return { taskId: 'hatch-abc123', status: 'queued' };
 			if (command === 'hatch_task_start_pipeline') return { taskId: 'hatch-abc123', status: 'running', phase: 'generate', petName: '小宠' };
 			throw new Error('unexpected command');
 		});
 		const harness = createHarness();
-		const request = hostRequest({ tool: 'pet_hatch_retry', kind: 'confirm', hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'retry-slot' });
-		await harness.executor.runHatchRetry(request);
-		await harness.executor.runHatchRetry(request);
+		const request = hostRequest({ tool: 'pet_hatch_retry', hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'retry-slot' });
+		await harness.executor.observe(request);
+		await harness.executor.observe(request);
 		expect(invokeMock.mock.calls.map(([command]) => command)).toEqual(['hatch_task_retry', 'hatch_task_start_pipeline']);
 		expect(invokeMock.mock.calls[0][1]).toEqual({ taskId: 'hatch-abc123', slotId: 'greet-main', retryKind: 'retry-slot' });
 		expect(harness.resolved[0].result).toMatchObject({ ok: true, taskId: 'hatch-abc123', status: 'running' });
@@ -733,8 +736,8 @@ describe('assistant app tool executor', () => {
 			throw new Error('unexpected command');
 		});
 		const harness = createHarness();
-		const request = hostRequest({ tool: 'pet_hatch_retry', kind: 'confirm', hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'resume-submission' });
-		await harness.executor.runHatchRetry(request);
+		const request = hostRequest({ tool: 'pet_hatch_retry', hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'resume-submission' });
+		await harness.executor.observe(request);
 		expect(invokeMock.mock.calls.map(([command]) => command)).toEqual(['hatch_task_retry', 'hatch_task_start_pipeline']);
 		expect(invokeMock.mock.calls[0][1]).toEqual({ taskId: 'hatch-abc123', slotId: 'greet-main', retryKind: 'resume-submission' });
 	});
@@ -742,7 +745,7 @@ describe('assistant app tool executor', () => {
 	it('keeps a retry budget rejection terminal without starting a provider', async () => {
 		invokeMock.mockRejectedValue('generation-budget-exhausted');
 		const harness = createHarness();
-		await harness.executor.runHatchRetry(hostRequest({ tool: 'pet_hatch_retry', kind: 'confirm', hatchTaskId: 'hatch-abc123', hatchSlotId: 'idle', hatchRetryKind: 'retry-slot' }));
+		await harness.executor.observe(hostRequest({ tool: 'pet_hatch_retry', hatchTaskId: 'hatch-abc123', hatchSlotId: 'idle', hatchRetryKind: 'retry-slot' }));
 		expect(invokeMock).toHaveBeenCalledTimes(1);
 		expect(harness.resolved[0].result).toEqual({ ok: false, code: 'generation-budget-exhausted' });
 	});
@@ -752,9 +755,9 @@ describe('assistant app tool executor', () => {
 			throw 'Hatch task pet name is required';
 		});
 		const harness = createHarness();
-		await harness.executor.runHatchStart(hostRequest({
+		await harness.executor.observe(hostRequest({
 			tool: 'pet_hatch_start',
-			kind: 'confirm',
+
 			petName: '小宠',
 			referencePath: '/tmp/refs/ref.png',
 		}));

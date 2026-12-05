@@ -24,7 +24,7 @@ const workerReclaimed = (pid) => {
   } catch { return false; }
 };
 const request = (fileTools = false) => ({
-  version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
+  version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space", fileTools, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "fixture-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
   messages: [{ role: "user", content: "Lifecycle fixture" }],
 });
 

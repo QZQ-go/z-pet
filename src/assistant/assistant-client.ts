@@ -1,8 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import type { HatchActionPlan } from '../hatch/hatch-action-plan';
 
-/** Local assistant state is separate from the shareable pet suite. */
-export type AssistantPermission = 'approval' | 'full';
 export interface AssistantRoute {
   providerId: string;
   modelId: string;
@@ -13,10 +11,8 @@ export interface AssistantRoute {
 export interface AssistantCapability {
   available: boolean;
   reason: string | null;
-  shell?: 'bash' | 'powershell';
-  shellIsolation?: 'sandbox' | 'current-user';
 }
-export type AssistantTaskStatus = 'running' | 'waiting-approval' | 'waiting-host' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
+export type AssistantTaskStatus = 'running' | 'waiting-host' | 'completed' | 'failed' | 'cancelled' | 'interrupted';
 
 /** Low-sensitive inbox facts bound to a host request (never package contents). */
 export interface AssistantInboxFacts {
@@ -66,7 +62,6 @@ export interface AssistantHostRequest {
   id: string;
   taskId: string;
   tool: string;
-  kind: 'auto' | 'confirm';
   requestId?: string;
   suiteId?: string;
   payloadPath?: string;
@@ -97,18 +92,6 @@ export interface AssistantHostRequest {
   timeoutSecs?: number;
   inbox?: AssistantInboxFacts;
   createdAt: number;
-}
-
-export interface AssistantApproval {
-  id: string;
-  taskId: string;
-  path: string;
-  scope: string;
-  operation: 'read' | 'create' | 'update' | 'execute' | 'search' | 'fetch' | 'import-image';
-  command?: string;
-  query?: string;
-  directory: boolean;
-  remoteContent: boolean;
 }
 
 /** Whitelisted execution facts; never a tool response or document body. */
@@ -189,7 +172,6 @@ export function assistantOperationFailureMessage(operation: AssistantOperation):
   if (operation.tool === 'web_search') {
     if (code === 'search-rate-limited') return '搜索次数暂时受限，请稍后再试。';
     if (code === 'search-timeout') return '搜索超时，请稍后再试。';
-    if (code === 'permission-denied') return '本次任务未获准联网搜索。';
     if (code === 'search-budget-exceeded') return '本次任务的搜索次数已用完。';
     return '搜索暂时不可用，请稍后再试。';
   }
@@ -207,8 +189,7 @@ export function isAssistantCommandOperation(operation: AssistantOperation): bool
 
 const OPERATION_FAILURE_MESSAGES: Record<string, string> = {
   'private-app-data': '应用已阻止访问受保护的本机数据。',
-  'permission-denied': '本次操作未获授权。',
-  'permission-changed': '权限已变化，本次操作已停止。',
+  'os-permission-denied': '当前系统用户没有访问此路径的权限。',
   'invalid-arguments': '操作参数无效。',
   'unsupported-tool': '当前版本不支持此操作。',
   'not-found': '未找到目标文件或目录。',
@@ -281,7 +262,6 @@ export interface AssistantTask {
   status: AssistantTaskStatus;
   startedAt: number;
   finishedAt: number | null;
-  approval: AssistantApproval | null;
   hostRequest?: AssistantHostRequest | null;
   operations: AssistantOperation[];
 }
@@ -309,7 +289,6 @@ export interface AssistantSnapshot {
   suiteId: string;
   workspaceBinding: AssistantWorkspaceBinding;
   workspacePath: string;
-  permission: AssistantPermission;
   tasks: AssistantTask[];
   files: AssistantFile[];
 }
@@ -342,10 +321,8 @@ export interface AssistantAppToolClient extends AssistantClient {
 export interface AssistantClient {
   capability?(route: AssistantRoute): Promise<AssistantCapability>;
   snapshot(suiteId: string): Promise<AssistantSnapshot>;
-  setPermission(suiteId: string, permission: AssistantPermission): Promise<AssistantSnapshot>;
   /** 把这只桌宠切换到共享或专属工作区；只影响后续新任务，活动任务进行中时原生拒绝（`task-active`）。 */
   setWorkspaceBinding?(suiteId: string, binding: AssistantWorkspaceBinding): Promise<AssistantSnapshot>;
-  resolveApproval(suiteId: string, taskId: string, approvalId: string, allow: boolean): Promise<void>;
   stopTask(suiteId: string, taskId: string): Promise<void>;
   openWorkspace(suiteId: string): Promise<void>;
   openResult(suiteId: string, path: string): Promise<void>;
@@ -362,9 +339,7 @@ export function createTauriAssistantClient(
       apiFormat: route.apiFormat, baseUrl: route.baseURL,
     }) as Promise<AssistantCapability>,
     snapshot: (suiteId) => call('assistant_snapshot', { suiteId }) as Promise<AssistantSnapshot>,
-    setPermission: (suiteId, permission) => call('assistant_set_permission', { suiteId, permission }) as Promise<AssistantSnapshot>,
     setWorkspaceBinding: (suiteId, binding) => call('assistant_set_workspace_binding', { suiteId, binding }) as Promise<AssistantSnapshot>,
-    resolveApproval: async (suiteId, taskId, approvalId, allow) => { await call('assistant_resolve_approval', { suiteId, taskId, approvalId, allow }); },
     stopTask: async (suiteId, taskId) => { await call('assistant_stop_task', { suiteId, taskId }); },
     openWorkspace: async (suiteId) => { await call('assistant_open_workspace', { suiteId }); },
     openResult: async (suiteId, path) => { await call('assistant_open_result', { suiteId, path }); },
@@ -389,7 +364,7 @@ export function createTauriAssistantClient(
 }
 
 export function isAssistantTaskActive(task: AssistantTask): boolean {
-  return task.status === 'running' || task.status === 'waiting-approval' || task.status === 'waiting-host';
+  return task.status === 'running' || task.status === 'waiting-host';
 }
 
 export function isAssistantDesktopAvailable(): boolean {

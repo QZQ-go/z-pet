@@ -59,7 +59,8 @@ export function attachHostedChatPetProjection({
 	function reconcilePresence(snapshot: HostedChatSnapshot): void {
 		const active = new Map<string, StartedPresence>();
 		const terminalById = new Map(snapshot.turns.map((turn) => [turn.target.attemptId, turn]));
-		for (const turn of snapshot.turns.filter(isHostedTurnActive)) {
+		const activeTurns = snapshot.turns.filter(isHostedTurnActive);
+		for (const turn of activeTurns) {
 			const { target, messageId } = turn;
 			const signal: StartedPresence = {
 				type: "presence-started",

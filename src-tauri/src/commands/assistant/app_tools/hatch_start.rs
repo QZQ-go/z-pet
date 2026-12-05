@@ -1,4 +1,4 @@
-//! Pin image identities before the generation confirmation card. Confirmation
+//! Pin image identities before handing off generation to the host. Execution
 //! consumes one pending native request and stages only reverified bytes.
 //!
 //! ZP-2026-0181：生成任务由创作工程承接。默认在 `<workspace>/projects/<id>/` 新建工程，
@@ -75,8 +75,7 @@ impl PreparedHatchStart {
                 projects::Project::open(&state.workspace, id).map_err(projects::code)?,
             ),
             (None, Some(reference)) => ProjectTarget::At {
-                root: projects::resolve_location(state, &host.task_id, reference)
-                    .map_err(projects::code)?,
+                root: projects::resolve_location(state, reference).map_err(projects::code)?,
                 name,
             },
         };
@@ -148,12 +147,11 @@ impl PreparedHatchStart {
         })
     }
 
-    /// The source is checked again at confirmation. The fresh run consumes
+    /// The source is checked again before starting generation. The fresh run consumes
     /// the checked bytes, so a later source edit cannot change the request.
     pub(in crate::commands::assistant) fn create_verified(
         mut self,
         state: &Suite,
-        task_id: &str,
     ) -> Result<StartedHatch, String> {
         let credential_ref = self.request["generationPlan"]["provider"]["credentialRef"]
             .as_str()
@@ -204,7 +202,7 @@ impl PreparedHatchStart {
                 self.request["reference"]["sourcePath"] = json!(path);
             }
         }
-        // 授权与工程落点在确认时重新解析：确认卡之后新增的拒绝同样生效。
+        // 启动生成前重新核对工程落点与私有路径边界。
         let mut project = match self.project {
             ProjectTarget::New { name } => projects::create(&state.workspace, &name)?,
             ProjectTarget::Existing(project) => {
@@ -215,7 +213,7 @@ impl PreparedHatchStart {
             }
             ProjectTarget::At { root, name } => {
                 let reference = root.to_string_lossy().into_owned();
-                let root = projects::resolve_location(state, task_id, &reference)?;
+                let root = projects::resolve_location(state, &reference)?;
                 match fs::symlink_metadata(&root) {
                     Ok(metadata) if !metadata.file_type().is_symlink() && metadata.is_dir() => {}
                     Ok(_) => return Err("project-invalid".to_owned()),

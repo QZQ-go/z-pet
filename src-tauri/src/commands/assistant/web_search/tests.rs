@@ -105,65 +105,6 @@ impl Drop for LifecycleFixture {
     }
 }
 
-async fn pending_approval(state: &super::super::Shared) -> super::super::Approval {
-    tokio::time::timeout(Duration::from_secs(2), async {
-        loop {
-            if let Some(approval) = state
-                .lock()
-                .unwrap()
-                .tasks
-                .last()
-                .and_then(|task| task.approval.clone())
-            {
-                return approval;
-            }
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap()
-}
-
-#[tokio::test]
-async fn deleted_suite_approval_is_rejected_even_if_approved_later() {
-    let mut fixture = LifecycleFixture::new("approval-delete");
-    let peer = Server::success(Duration::ZERO);
-    fixture
-        .guard()
-        .set_test_search_endpoint(peer.endpoint.clone());
-    let state = fixture.state();
-    let mut guard = fixture.guard.take().unwrap();
-    let job = tokio::spawn(async move {
-        let (_send, mut cancel) = watch::channel(false);
-        let result = guard
-            .authorize_search(&json!({"query":"pending approval"}), &mut cancel)
-            .await;
-        (guard, result)
-    });
-
-    let approval = pending_approval(&state).await;
-    fixture.remove_suite();
-    super::super::resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
-
-    let (mut guard, result) = job.await.unwrap();
-    let error = match result {
-        Err(error) => error,
-        Ok(_) => panic!("deleted suite must not produce a prepared search"),
-    };
-    assert_eq!(error["code"], "suite-removed");
-    assert!(peer.requests.lock().unwrap().is_empty());
-    let locked = state.lock().unwrap();
-    let task = locked
-        .tasks
-        .iter()
-        .find(|task| task.id == approval.task_id)
-        .unwrap();
-    assert_eq!(task.status, "cancelled");
-    assert!(task.approval.is_none());
-    drop(locked);
-    guard.finish("completed");
-}
-
 #[tokio::test]
 async fn deleted_suite_prepared_search_never_starts_or_returns_success() {
     let mut fixture = LifecycleFixture::new("prepared-delete");
@@ -173,18 +114,11 @@ async fn deleted_suite_prepared_search_never_starts_or_returns_success() {
         .set_test_search_endpoint(peer.endpoint.clone());
     let state = fixture.state();
     let mut guard = fixture.guard.take().unwrap();
-    let (send, cancel) = watch::channel(false);
-    let job = tokio::spawn(async move {
-        let mut cancel = cancel;
-        let result = guard
-            .authorize_search(&json!({"query":"prepared operation"}), &mut cancel)
-            .await;
-        (guard, result, cancel)
-    });
-    let approval = pending_approval(&state).await;
-    super::super::resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
-    let (mut guard, result, mut cancel) = job.await.unwrap();
-    let prepared = result.unwrap();
+    let (_send, mut cancel) = watch::channel(false);
+    let prepared = guard
+        .authorize_search(&json!({"query":"prepared operation"}), &mut cancel)
+        .await
+        .unwrap();
 
     fixture.remove_suite();
     let result = prepared.execute(&mut cancel).await;
@@ -196,7 +130,7 @@ async fn deleted_suite_prepared_search_never_starts_or_returns_success() {
     let task = locked
         .tasks
         .iter()
-        .find(|task| task.id == approval.task_id)
+        .find(|task| task.id == guard.id)
         .unwrap();
     assert_eq!(task.status, "cancelled");
     assert!(
@@ -204,7 +138,6 @@ async fn deleted_suite_prepared_search_never_starts_or_returns_success() {
         "execution never reached its started boundary"
     );
     drop(locked);
-    drop(send);
     guard.finish("completed");
 }
 
@@ -230,8 +163,6 @@ async fn deleted_suite_cancels_an_inflight_search_and_records_the_rejection() {
         (guard, result)
     });
 
-    let approval = pending_approval(&state).await;
-    super::super::resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
     peer.wait_request().await;
     fixture.remove_suite();
 
@@ -247,7 +178,7 @@ async fn deleted_suite_cancels_an_inflight_search_and_records_the_rejection() {
     let task = locked
         .tasks
         .iter()
-        .find(|task| task.id == approval.task_id)
+        .find(|task| task.id == guard.id)
         .unwrap();
     assert_eq!(task.status, "cancelled");
     assert_eq!(task.operations.len(), 1);

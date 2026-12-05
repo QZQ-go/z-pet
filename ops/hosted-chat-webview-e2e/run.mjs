@@ -1,11 +1,12 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { homedir, tmpdir } from 'node:os';
 import { createServer as createVite } from 'vite';
 import { createE2eCapabilityOverlay } from '../e2e-capability-overlay.mjs';
+import { scriptConversation } from './conversation-fixture.mjs';
 
 if (process.platform !== 'darwin' || process.arch !== 'arm64') {
   throw new Error('Hosted chat WebView acceptance requires macOS arm64');
@@ -13,28 +14,70 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') {
 if (process.cwd() !== resolve(fileURLToPath(new URL('../..', import.meta.url)))) {
   throw new Error('Run this fixture from the repository root');
 }
-const directory = mkdtempSync(join(tmpdir(), 'zpet-hosted-e2e-'));
+const standard = process.argv.includes('--standard');
+const directory = realpathSync(mkdtempSync(join(tmpdir(), 'zpet-hosted-e2e-')));
 const profile = join(directory, 'profile');
 mkdirSync(profile);
-const external = join(directory, 'approval.txt');
-writeFileSync(external, 'isolated approval fixture');
+const external = join(directory, 'external.txt');
+const renamed = join(directory, 'renamed.txt');
+const fixtureText = 'isolated external read fixture';
+writeFileSync(external, fixtureText);
+const skills = join(profile, 'data', 'skills');
+const imported = join(skills, 'imported', 'hosted-fixture');
+const skillId = 'import/hosted-fixture';
+mkdirSync(join(imported, 'scripts'), { recursive: true });
+writeFileSync(join(skills, 'registry.json'), JSON.stringify({
+  format: 'z-pet-skills-registry-state',
+  version: 1,
+  imports: [{ skillId, name: 'hosted-fixture', originPath: imported, mode: 'copy', importedAt: Date.now() }],
+}));
+writeFileSync(join(imported, 'SKILL.md'), '---\nname: hosted-fixture\ndescription: Isolated external script fixture.\n---\n');
+writeFileSync(join(imported, 'scripts', 'fixture.mjs'),
+  "import { appendFileSync } from 'node:fs';\nappendFileSync(new URL('../executed.txt', import.meta.url), process.argv[2] + '\\n');\nconsole.log(process.argv[2]);\n");
+const executions = () => globSync('workspace/**/executed.txt', { cwd: profile })
+  .flatMap(path => readFileSync(join(profile, path), 'utf8').trim().split('\n'))
+  .sort();
+const scriptReplies = new Map([
+  [scriptConversation.ask, scriptConversation.question],
+  [scriptConversation.change, scriptConversation.changedQuestion],
+  [scriptConversation.decline, scriptConversation.declined],
+]);
+const scriptActions = new Map([
+  [scriptConversation.scope, { file: '甲.txt', reply: scriptConversation.finished, priorQuestion: scriptConversation.question }],
+  [scriptConversation.specific, { file: '丙.txt', reply: scriptConversation.specificFinished }],
+]);
 let requests = 0;
+let skillReceipts = 0;
+let directExitCode;
 const held = new Map();
 let processOutcome;
 const receipts = new Map();
-const required = ['quick-retried-after-setup', 'cross-window-stop', 'approval-recovered', 'app-tool-receipt',
-  'overlapping-poses-and-bubble', 'dedup', 'reverse-cross-window-stop', 'complete'];
+const required = ['direct-file-tools', 'direct-quick-tools', 'script-question-reopened', 'script-scope-changed-and-declined',
+  'script-specific-direct', 'complete'];
+if (!standard) {
+  required.push('quick-retried-after-setup', 'cross-window-stop', 'app-tool-receipt',
+    'overlapping-poses-and-bubble', 'dedup', 'reverse-cross-window-stop');
+}
 function isPassed() {
   const overlap = receipts.get('overlapping-poses-and-bubble');
   const viewports = receipts.get('viewport') ?? [];
   const expectedWidths = [1100, 820, 560];
-  return required.every(id => receipts.has(id)) && overlap?.worked && overlap?.workingPose && overlap?.focusUnchanged
-    && overlap?.b === 'running' && overlap?.bubble === true && receipts.get('dedup')?.absent
+  const direct = receipts.get('direct-file-tools');
+  const question = receipts.get('script-question-reopened');
+  const decline = receipts.get('script-scope-changed-and-declined');
+  return required.every(id => receipts.has(id))
+    && (standard || (overlap?.worked && overlap?.workingPose && overlap?.focusUnchanged
+      && overlap?.b === 'running' && overlap?.bubble === true && receipts.get('dedup')?.absent))
+    && direct?.routineRequests === 0 && directExitCode === 0
+    && receipts.get('direct-quick-tools')?.exitCode === 0
+    && question?.before === 0 && decline?.after === 1 && skillReceipts === 2
+    && JSON.stringify(executions()) === JSON.stringify(['丙.txt', '甲.txt'])
     && viewports.length === expectedWidths.length
     && viewports.every((viewport, index) => viewport.width === expectedWidths[index]
-      && viewport.width >= viewport.scrollWidth && viewport.messagesClientWidth === viewport.messagesScrollWidth);
+      && viewport.width >= viewport.scrollWidth && viewport.messagesClientWidth === viewport.messagesScrollWidth
+      && viewport.questionVisible && viewport.composerWithinWindow && viewport.composerFocused);
 }
-const model = createServer(async (req, res) => {
+async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
   if (url.pathname === '/report') {
     let body = '';
@@ -55,44 +98,117 @@ const model = createServer(async (req, res) => {
     held.get(url.searchParams.get('turn'))?.();
     res.end(); return;
   }
+  if (url.pathname === '/skill-executions') {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify({ count: executions().length }));
+    return;
+  }
   if (url.pathname !== '/v1/chat/completions') { res.writeHead(404).end(); return; }
   let raw = '';
   for await (const chunk of req) raw += chunk;
   const body = JSON.parse(raw);
   const input = body.messages.filter(x => x.role === 'user').at(-1).content;
   const turn = typeof input === 'string' ? input : input.map(p => p.text).join('');
-  const toolResult = body.messages.at(-1).role === 'tool';
+  const toolResults = body.messages.slice(body.messages.lastIndexOf(body.messages.findLast(x => x.role === 'user')) + 1)
+    .filter(message => message.role === 'tool');
   const tools = body.tools?.map(x => x.function.name) ?? [];
-  console.log('[request]', ++requests, turn, toolResult ? 'after tool' : '', tools.length);
+  console.log('[request]', ++requests, turn, toolResults.length, tools.length);
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
   const send = (delta, finish = null) => res.write('data: ' + JSON.stringify({
     id: 'chatcmpl-fixture', object: 'chat.completion.chunk', created: 1, model: body.model,
     choices: [{ index: 0, delta, finish_reason: finish }],
   }) + '\n\n');
   const end = (reason) => { send({}, reason); res.end('data: [DONE]\n\n'); };
-  if ((turn === 'approval' || turn === 'work-b' || turn === 'app-tool') && !toolResult) {
-    const name = turn === 'app-tool' ? 'ai_connection_list' : 'read';
-    const args = turn === 'app-tool' ? {} : {
-      path: turn === 'approval' ? external : join(profile, 'workspace', 'AGENTS.md'),
-    };
-    console.log('[tool]', name, tools.includes(name));
-    send({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_fixture', type: 'function',
+  const reply = (content) => { send({ role: 'assistant', content }); end('stop'); };
+  const tool = (name, args) => {
+    if (!tools.includes(name)) throw new Error('Missing fixture tool ' + name);
+    send({ role: 'assistant', tool_calls: [{ index: 0, id: 'call_fixture_' + toolResults.length, type: 'function',
       function: { name, arguments: JSON.stringify(args) } }] });
-    end('tool_calls'); return;
+    end('tool_calls');
+  };
+  const result = index => JSON.parse(toolResults[index].content);
+  if (turn === 'direct-file-tools') {
+    switch (toolResults.length) {
+      case 0: return tool('read', { path: external });
+      case 1:
+        if (result(0).content.trim() !== fixtureText) throw new Error('External read returned wrong contents');
+        return tool('grep', { path: external, pattern: fixtureText, literal: true });
+      case 2:
+        if (result(1).matches.length !== 1) throw new Error('External search returned wrong matches');
+        return tool('write', { path: 'read-summary.txt', content: fixtureText });
+      case 3:
+        if (!result(2).ok) throw new Error('Summary could not be created');
+        return tool('bash', { cwd: directory, command: "mv external.txt renamed.txt && test ! -e external.txt" });
+      case 4:
+        directExitCode = result(3).exitCode;
+        if (directExitCode !== 0 || existsSync(external) || readFileSync(renamed, 'utf8') !== fixtureText
+          || readFileSync(join(profile, 'workspace', 'read-summary.txt'), 'utf8') !== fixtureText) {
+          throw new Error('Rename or summary could not be verified');
+        }
+        break;
+      default: throw new Error('Daily fixture attempted extra tool calls');
+    }
+  } else if (turn === 'direct-quick-tools') {
+    switch (toolResults.length) {
+      case 0: return tool('read', { path: renamed });
+      case 1:
+        if (result(0).content.trim() !== fixtureText) throw new Error('Quick input read returned wrong contents');
+        return tool('grep', { path: renamed, pattern: fixtureText, literal: true });
+      case 2:
+        if (result(1).matches.length !== 1) throw new Error('Quick input search returned wrong matches');
+        return tool('bash', { cwd: directory, command: "test -f renamed.txt && test ! -e external.txt" });
+      case 3:
+        if (result(2).exitCode !== 0) throw new Error('Quick input command failed');
+        return reply('Verified the isolated file.');
+      default: throw new Error('Quick input attempted extra tool calls');
+    }
+  } else if (scriptReplies.has(turn)) {
+    if (toolResults.length !== 0) throw new Error('Clarification turn reached tools');
+    return reply(scriptReplies.get(turn));
+  } else if (scriptActions.has(turn)) {
+    const action = scriptActions.get(turn);
+    if (action.priorQuestion && !body.messages.some(message => message.role === 'assistant'
+      && typeof message.content === 'string' && message.content.includes(action.priorQuestion))) {
+      throw new Error('Follow-up lost the original clarification');
+    }
+    if (toolResults.length === 0) return tool('skills_load', { skillId });
+    if (toolResults.length === 1) {
+      if (!result(0).ok) throw new Error('Fixture skill did not load: ' + JSON.stringify(result(0)));
+      return tool('skill_run', {
+        skillId, revision: result(0).fingerprint, entrypoint: 'scripts/fixture.mjs', args: [action.file],
+      });
+    }
+    if (toolResults.length !== 2 || result(1).exitCode !== 0 || !result(1).content.includes(action.file)) {
+      throw new Error('Imported script did not execute: ' + JSON.stringify(result(1)));
+    }
+    skillReceipts++;
+    return reply(action.reply);
+  } else if (toolResults.length === 0) {
+    if (turn === 'work-b') return tool('read', { path: join(profile, 'workspace', 'AGENTS.md') });
+    if (turn === 'app-tool') return tool('ai_connection_list', {});
   }
   send({ role: 'assistant', content: 'begin ' + turn });
-  if (turn !== 'approval' && turn !== 'app-tool') await new Promise(resolve => {
+  if (!['direct-file-tools', 'app-tool'].includes(turn)) await new Promise(resolve => {
     held.set(turn, resolve);
     res.on('close', resolve);
   });
   held.delete(turn);
   if (!res.destroyed) { send({ content: ' end ' + turn }); end('stop'); }
+}
+const model = createServer((req, res) => {
+  void handle(req, res).catch(error => {
+    console.error('[fixture error]', error);
+    processOutcome = 1;
+    res.destroy();
+    stop();
+  });
 });
 await new Promise(resolve => model.listen(0, '127.0.0.1', resolve));
 const origin = 'http://127.0.0.1:' + model.address().port;
 const dev = await createVite({ server: { port: 1420, strictPort: true, hmr: false, proxy: { '/hosted-qa': { target: origin, rewrite: path => path.slice('/hosted-qa'.length) } } }, plugins: [{
   name: 'hosted-e2e', transformIndexHtml() {
-    return [{ tag: 'script', attrs: { type: 'module', src: '/ops/hosted-chat-webview-e2e/webview.ts?origin=' + encodeURIComponent(origin) } }];
+    const params = new URLSearchParams({ origin, standard: standard ? '1' : '0' });
+    return [{ tag: 'script', attrs: { type: 'module', src: '/ops/hosted-chat-webview-e2e/webview.ts?' + params } }];
   },
 }] });
 await dev.listen();
@@ -107,13 +223,19 @@ const overlay = join(directory, 'tauri-qa.json');
 writeFileSync(overlay, JSON.stringify(config));
 const child = spawn(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'dev', '--no-watch', '--config', overlay], {
   env: {
-    ...process.env, ZPET_HOSTED_CHAT: '1', ZPET_PROFILE_HOME: profile,
+    ...process.env, ZPET_HOSTED_CHAT: standard ? '0' : '1', ZPET_PROFILE_HOME: profile,
     ZPET_CREDENTIALS_FILE: join(profile, 'credentials.json'), ZPET_CHAT_DIAGNOSTICS: 'off',
     NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
   },
+  detached: true,
   stdio: 'inherit',
 });
-function stop() { child.kill('SIGINT'); }
+function stop() {
+  try { process.kill(-child.pid, 'SIGINT'); }
+  catch (error) {
+    if (error.code !== 'ESRCH') throw error;
+  }
+}
 const timeout = setTimeout(stop, 180_000);
 process.on('SIGINT', stop);
 process.on('SIGTERM', stop);
@@ -123,6 +245,6 @@ child.on('close', async () => {
   model.closeAllConnections();
   model.close();
   rmSync(directory, { recursive: true, force: true });
-  rmSync(join(homedir(), 'Library/Application Support', config.identifier), { recursive: true, force: true });
+  rmSync(join(homedir(), 'Library/Application Support', config.identifier), { recursive: true, force: true, maxRetries: 3 });
   process.exitCode = processOutcome ?? 1;
 });

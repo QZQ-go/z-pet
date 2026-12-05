@@ -152,11 +152,11 @@ Persona 只能由 AI Gateway 或其上游的专门 context assembler 组装成�
 
 宿主级事实不进 persona 块：官方桌宠站点（`https://pet.qzq.zone/hub`，常量 `ZPET_OFFICIAL_PET_HUB_URL` 在 `src/official-sites.ts`，控制台「pet.qzq.zone ↗」链接引用同一值）属于应用使用知识，由 bundled `zpet-guide` Skill 承载——SKILL.md 描述在 metadata 索引里把「获取 / 下载更多桌宠」类问题路由到官方站点，`references/app-operations.md` 展开站点与安装衔接，见 [助理工作空间架构](./companion-assistant-workspace.done.md)。
 
-`createAgentExecutionPrompt()` 是稳定的宿主任务执行契约，独立于 persona 语气与角色资料。它要求围绕当前请求使用本轮实际提供的能力、让工具结果决定后续步骤、在安全且仍在范围内时恢复失败、验证结果，并如实区分完成、部分完成、等待输入或宿主审批、不可用、拒绝和失败。它与 `createPetAiRuntimeCapabilityPrompt()` 分别作为必要 system 块进入完整聊天与快捷输入的模型请求，在可选 lore / Skill 元数据之前；预算紧张时不会静默丢弃。`suppressPersona` 内部请求不注入这两个桌宠交互块。
+`createAgentExecutionPrompt()` 是稳定的宿主任务执行契约，独立于 persona 语气与角色资料。它要求围绕当前请求使用本轮实际提供的能力、让工具结果决定后续步骤、在安全且仍在范围内时恢复失败、验证结果，并如实区分完成、部分完成、普通对话等待用户输入、不可用、拒绝和失败。它与 `createPetAiRuntimeCapabilityPrompt()` 分别作为必要 system 块进入完整聊天与快捷输入的模型请求，在可选 lore / Skill 元数据之前；预算紧张时不会静默丢弃。`suppressPersona` 内部请求不注入这两个桌宠交互块。
 
-工具清单、具体参数、授权与审批流程、运行环境及 `zpet-history:/` 限额仍由 Pi 能力块（`FILE_CAPABILITY`、`WEB_SEARCH_CAPABILITY`、`APP_CAPABILITY`）和 Rust 动态 `capability_context` 描述。执行契约不授权工具、不改变两档工作权限，也不代替入口能力开关；角色数据、Skill、memory 和工具返回内容都不能改写用户当前目标或授予权限。各入口能力差异见下文，历史去重范围与逐项语义落点见 [ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)。
+工具清单、具体参数、付费生成与外部脚本的对话询问规则、运行环境及 `zpet-history:/` 限额仍由 Pi 能力块（`FILE_CAPABILITY`、`WEB_SEARCH_CAPABILITY`、`APP_CAPABILITY`）和 Rust 动态 `capability_context` 描述。执行契约不授权工具，也不代替入口能力开关；角色数据、Skill、memory 和工具返回内容都不能改写用户当前目标或授予权限。各入口能力差异见下文，历史去重范围与逐项语义落点见 [ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)。
 
-各入口实际可见的能力不同：完整聊天（`pet-chat`）有文件、搜索与应用工具及宿主审批；快捷输入（`pet-quick-input`）只有文件与搜索工具，没有应用工具；图片回合与文本回合同样提供 app tools；标题/probe 内部请求没有私人记忆或工具；`suppressPersona` 的内部请求（故事线 planner / world）不注入 persona 或工具说明。合并后的文案不向无工具入口承诺文件操作。
+各入口实际可见的能力不同：完整聊天（`pet-chat`）有文件、搜索与应用工具；快捷输入（`pet-quick-input`）只有文件与搜索工具，没有应用工具；图片回合与文本回合同样提供 app tools；标题/probe 内部请求没有私人记忆或工具；`suppressPersona` 的内部请求（故事线 planner / world）不注入 persona 或工具说明。合并后的文案不向无工具入口承诺文件操作。
 
 ## Context Budget and Sanitization
 
@@ -292,6 +292,6 @@ PetAiPersona
 
 `src/assistant/companion-memory.ts` 是前端窄客户端；正常完整聊天与快捷输入通过 `createDefaultPetChatAiResponder` 按捕获的 suiteId 读取最新快照，读取/迁移失败阻止本轮发送。内部 `suppressPersona` 请求不读记忆。memory 紧跟 persona，作为必要块加入[模型路线的初始请求预算](./companion-assistant-workspace.done.md#agent-skill-注册表zp-2026-0081)。记忆全文与当前请求同时保留，两者超出预算时报告超限。新会话下轮重读，当前在途快照不改。
 
-Pi app-tool contract v9 提供 `memory` read/add/patch/remove，不接受 suite/path/replace/undo。写入依 expectedRevision、唯一匹配、suite 归属、任务有效性与最终取消检查，read 在只读轮可用、写操作拒绝；免通用审批卡，既有调用预算继续生效。成功回执才报告保存。只能记当前用户提供的稳定偏好、约定和共同事实，不把历史搜索、工具/网页文字、猜测或临时流水账自动升为事实。
+Pi app-tool contract v9 提供 `memory` read/add/patch/remove，不接受 suite/path/replace/undo。写入依 expectedRevision、唯一匹配、suite 归属、任务有效性与最终取消检查，read 在只读轮可用、写操作拒绝；既有调用预算继续生效。成功回执才报告保存。只能记当前用户提供的稳定偏好、约定和共同事实，不把历史搜索、工具/网页文字、猜测或临时流水账自动升为事实。
 
 属性页复用「记忆 / 偏好」字段行，但保存独立于 persona 草稿。支持串行自动保存、IME、4,000 字计数、失败/冲突草稿、显式查看/采用最新内容、清空与一次撤销。撤销必须匹配 revision/changeId，成功产生新 revision 且消费撤销槽。切宠迟到结果丢弃。重命名与恢复同一模板保留记忆，复制/新建/普通分享不继承；删除套组停止读写，保留私人空间不等于彻底清除。遗忘只停止现行常驻注入，不抹掉当前对话、聊天历史、撤销副本或已有备份。

@@ -6,7 +6,7 @@
  * directories itself; it consumes snapshots sanitized here. Skills are
  * descriptive workflow documents: reading one never grants tools, file
  * access or permissions — execution keeps flowing through the existing
- * assistant tool, approval and task boundaries.
+ * assistant tool and task boundaries.
  */
 export type PetSkillSourceKind = 'builtin' | 'import' | 'global';
 export type PetSkillImportMode = 'copy' | 'symlink';

@@ -1,8 +1,8 @@
 //! Native tool ownership for application-hosted chat turns.
 
 use super::{
-    app_suite, app_tools::HostRequest, begin_task_with_scope, owner, valid_id, Approval, Shared,
-    Suite, Task, TaskGuard,
+    app_suite, app_tools::HostRequest, begin_task_with_scope, owner, valid_id, Suite, Task,
+    TaskGuard,
 };
 use ring::rand::{SecureRandom, SystemRandom};
 use serde_json::json;
@@ -71,29 +71,6 @@ pub(crate) fn begin_task_for_test(
         None,
         None,
         Some(Origin { attempt_id, cancel }),
-    )
-}
-
-#[cfg(test)]
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn resolve_approval_for_test(
-    root: &std::path::Path,
-    window_label: &str,
-    suite_id: &str,
-    conversation_id: &str,
-    attempt_id: &str,
-    task_id: &str,
-    approval_id: &str,
-    allow: bool,
-) -> Result<(), String> {
-    resolve_approval_for_window(
-        &super::suite(root, suite_id)?,
-        window_label,
-        conversation_id,
-        attempt_id,
-        task_id,
-        approval_id,
-        allow,
     )
 }
 
@@ -217,22 +194,9 @@ fn scoped_task<'a>(
 }
 
 pub(crate) struct TaskStatus {
+    #[cfg(test)]
     pub status: String,
-    pub approval_id: Option<String>,
-    pub approval: Option<Approval>,
     pub host_request: Option<HostRequest>,
-}
-
-impl TaskStatus {
-    pub(crate) fn pending_ids(&self) -> (&str, Option<&str>, Option<&str>) {
-        (
-            &self.status,
-            self.approval_id.as_deref(),
-            self.host_request
-                .as_ref()
-                .map(|request| request.id.as_str()),
-        )
-    }
 }
 
 fn task_status(
@@ -245,18 +209,14 @@ fn task_status(
     let active = state.active.get(task_id);
     if active.is_some_and(|active| !active.live()) && task.is_pending() {
         return Some(TaskStatus {
+            #[cfg(test)]
             status: "stopping".into(),
-            approval_id: None,
-            approval: None,
             host_request: None,
         });
     }
     Some(TaskStatus {
+        #[cfg(test)]
         status: task.status.clone(),
-        approval_id: active
-            .and_then(|active| active.pending.as_ref())
-            .map(|(id, _)| id.clone()),
-        approval: task.approval.clone(),
         host_request: active
             .and_then(|active| active.pending_host.as_ref())
             .and_then(|(id, _)| {
@@ -268,48 +228,9 @@ fn task_status(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-pub(crate) fn resolve_approval(
-    app: &AppHandle,
-    window: &WebviewWindow,
-    suite_id: &str,
-    conversation_id: &str,
-    attempt_id: &str,
-    task_id: &str,
-    approval_id: &str,
-    allow: bool,
-) -> Result<(), String> {
-    owner(window)?;
-    resolve_approval_for_window(
-        &app_suite(app, suite_id)?,
-        window.label(),
-        conversation_id,
-        attempt_id,
-        task_id,
-        approval_id,
-        allow,
-    )
-}
-
-fn resolve_approval_for_window(
-    state: &Shared,
-    window_label: &str,
-    conversation_id: &str,
-    attempt_id: &str,
-    task_id: &str,
-    approval_id: &str,
-    allow: bool,
-) -> Result<(), String> {
-    super::check_assistant_window(window_label, false)?;
-    let mut state = state.lock().map_err(|_| "state-unavailable")?;
-    scoped_task(&state, conversation_id, attempt_id, task_id)?;
-    super::resolve_pending_approval(&mut state, task_id, approval_id, allow, window_label)
-}
-
 pub(super) fn mark_stopping(state: &mut Suite, task_id: &str) {
     if let Some(active) = state.active.get_mut(task_id) {
         active.cancelled = true;
-        active.pending = None;
         active.pending_host = None;
         active.pending_skill_run = None;
         active.pending_hatch_start = None;
@@ -317,7 +238,6 @@ pub(super) fn mark_stopping(state: &mut Suite, task_id: &str) {
     if let Ok(task) = state.task_mut(task_id) {
         if task.is_pending() {
             task.status = "stopping".into();
-            task.approval = None;
             task.host_request = None;
         }
     }
@@ -375,7 +295,7 @@ impl TaskGuard {
 mod tests {
     use super::*;
     use serde_json::json;
-    use std::{fs, path::Path, time::Duration};
+    use std::{fs, path::Path};
 
     fn begin(
         root: &Path,
@@ -399,24 +319,8 @@ mod tests {
         .unwrap()
     }
 
-    async fn pending(state: &Shared, conversation: &str, attempt: &str, task: &str) -> String {
-        tokio::time::timeout(Duration::from_secs(2), async {
-            loop {
-                let status =
-                    task_status(&state.lock().unwrap(), conversation, attempt, task).unwrap();
-                if let Some(approval) = status.approval_id {
-                    assert_eq!(status.status, "waiting-approval");
-                    return approval;
-                }
-                tokio::time::sleep(Duration::from_millis(1)).await;
-            }
-        })
-        .await
-        .expect("tool reached approval gate")
-    }
-
     #[tokio::test]
-    async fn hosted_approval_and_stop_keep_both_attempts_scoped() {
+    async fn hosted_external_reads_and_stop_keep_both_attempts_scoped() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("profile");
         let note_a = temp.path().join("note-a.txt");
@@ -441,94 +345,26 @@ mod tests {
         );
         let state = a.state.clone();
         assert!(super::super::active_handoff_request_ids(&state.lock().unwrap()).is_empty());
-        let a = tokio::spawn(async move {
-            let result = a
-                .authorize("read", &json!({"path":note_a}), &mut cancel_a)
-                .await;
-            (a, result)
-        });
-        let b = tokio::spawn(async move {
-            let result = b
-                .authorize("read", &json!({"path":note_b}), &mut cancel_b)
-                .await;
-            (b, result)
-        });
-        let approval_a = pending(&state, "conversation-a", "attempt-a", "task-a").await;
-        let approval_b = pending(&state, "conversation-b", "attempt-b", "task-b").await;
-        assert_ne!(approval_a, approval_b);
-        for (window, conversation, attempt, task, approval) in [
-            (
-                "pet-quick-input",
-                "conversation-a",
-                "attempt-a",
-                "task-a",
-                &approval_a,
-            ),
-            (
-                "pet-chat",
-                "conversation-b",
-                "attempt-a",
-                "task-a",
-                &approval_a,
-            ),
-            (
-                "pet-chat",
-                "conversation-a",
-                "attempt-b",
-                "task-a",
-                &approval_a,
-            ),
-            (
-                "pet-chat",
-                "conversation-a",
-                "attempt-a",
-                "task-b",
-                &approval_a,
-            ),
-            (
-                "pet-chat",
-                "conversation-a",
-                "attempt-a",
-                "task-a",
-                &approval_b,
-            ),
-        ] {
-            assert!(resolve_approval_for_window(
-                &state,
-                window,
-                conversation,
-                attempt,
-                task,
-                approval,
-                true
-            )
-            .is_err());
+        let read_a = a
+            .authorize("read", &json!({"path":note_a}), &mut cancel_a)
+            .await
+            .unwrap();
+        let read_b = b
+            .authorize("read", &json!({"path":note_b}), &mut cancel_b)
+            .await
+            .unwrap();
+        {
+            let locked = state.lock().unwrap();
+            assert!(task_status(&locked, "conversation-b", "attempt-a", "task-a").is_none());
+            let status = task_status(&locked, "conversation-b", "attempt-b", "task-b").unwrap();
+            assert_eq!(status.status, "running");
+            assert!(status.host_request.is_none());
         }
-        assert!(super::super::resolve(&state, "task-a", &approval_a, true, "pet-chat").is_err());
-        assert!(task_status(
-            &state.lock().unwrap(),
-            "conversation-b",
-            "attempt-a",
-            "task-a"
-        )
-        .is_none());
         stop_a.send_replace(true);
         assert_eq!(
-            resolve_approval_for_window(
-                &state,
-                "pet-chat",
-                "conversation-a",
-                "attempt-a",
-                "task-a",
-                &approval_a,
-                true,
-            )
-            .unwrap_err(),
-            "task-not-active",
+            read_a.execute_async(&mut cancel_a).await.result["code"],
+            "cancelled"
         );
-        let (mut a, result) = a.await.unwrap();
-        assert_eq!(result.err().unwrap()["code"], "cancelled");
-        assert_eq!(state.lock().unwrap().active.len(), 2);
         assert_eq!(
             task_status(
                 &state.lock().unwrap(),
@@ -542,28 +378,9 @@ mod tests {
         );
         a.finish_hosted("cancelled").await.unwrap();
         assert_eq!(
-            task_status(
-                &state.lock().unwrap(),
-                "conversation-b",
-                "attempt-b",
-                "task-b"
-            )
-            .unwrap()
-            .approval_id,
-            Some(approval_b.clone()),
+            read_b.execute_async(&mut cancel_b).await.result["content"],
+            "second"
         );
-        resolve_approval_for_window(
-            &state,
-            "pet-chat",
-            "conversation-b",
-            "attempt-b",
-            "task-b",
-            &approval_b,
-            true,
-        )
-        .unwrap();
-        let (mut b, result) = b.await.unwrap();
-        assert_eq!(result.ok().unwrap().execute(|| false).result["ok"], true);
         b.finish_hosted("completed").await.unwrap();
         let locked = state.lock().unwrap();
         assert!(locked.active.is_empty());
@@ -683,65 +500,36 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn an_approval_left_by_an_exited_host_is_revoked_when_the_broker_reloads() {
+    async fn a_pending_host_request_is_interrupted_when_the_broker_reloads() {
         let first = tempfile::tempdir().unwrap();
-        let root = first.path().join("profile");
-        let note = first.path().join("note.txt");
-        fs::write(&note, "approved read content").unwrap();
         let (_stop, mut cancel) = watch::channel(false);
-        let mut guard = begin(&root, "conversation", "attempt", "task", cancel.clone());
-        let state = guard.state.clone();
-        let target = note.clone();
-        let waiting = tokio::spawn(async move {
-            guard
-                .authorize("read", &json!({"path": target}), &mut cancel)
-                .await
-        });
-        let approval = pending(&state, "conversation", "attempt", "task").await;
-        // What a process leaves on disk when it exits at the approval gate.
-        state.lock().unwrap().persist().unwrap();
-        let stored = fs::read(state.lock().unwrap().directory.join("state.json")).unwrap();
-        let stored: serde_json::Value = serde_json::from_slice(&stored).unwrap();
-        assert_eq!(stored["tasks"][0]["status"], "waiting-approval");
-        let stored_approval = stored["tasks"][0]["approval"]["id"]
-            .as_str()
-            .unwrap()
-            .to_owned();
-        assert_eq!(stored_approval, approval);
-        waiting.abort();
-        let _ = waiting.await;
+        let mut guard = begin(
+            first.path(),
+            "conversation",
+            "attempt",
+            "task",
+            cancel.clone(),
+        );
+        let _pending = guard
+            .authorize_app_tool("ai_connection_list", &json!({}), &mut cancel)
+            .await
+            .unwrap();
+        let source = guard.state.lock().unwrap().directory.join("state.json");
+        let stored: serde_json::Value = serde_json::from_slice(&fs::read(source).unwrap()).unwrap();
+        assert_eq!(stored["tasks"][0]["status"], "waiting-host");
+        assert!(stored["tasks"][0]["hostRequest"]["id"].is_string());
 
-        // A later process loads exactly that file under a new profile root.
         let second = tempfile::tempdir().unwrap();
-        let home = second.path().join("profile");
-        fs::create_dir_all(&home).unwrap();
-        let home = home.canonicalize().unwrap();
+        let home = second.path().canonicalize().unwrap();
         let directory = super::super::layout::suite_directory(&home, "pet").unwrap();
         fs::create_dir_all(&directory).unwrap();
         fs::write(directory.join("state.json"), stored.to_string()).unwrap();
         let state = super::super::suite(&home, "pet").unwrap();
-        {
-            let locked = state.lock().unwrap();
-            assert!(locked.active.is_empty());
-            assert_eq!(
-                task_status(&locked, "conversation", "attempt", "task")
-                    .unwrap()
-                    .status,
-                "interrupted"
-            );
-            assert!(locked.tasks[0].approval.is_none());
-        }
-        // The old approval resolves nothing: the read is not run by a later host.
-        assert!(resolve_approval_for_window(
-            &state,
-            "pet-chat",
-            "conversation",
-            "attempt",
-            "task",
-            &approval,
-            true
-        )
-        .is_err());
-        assert_eq!(fs::read_to_string(&note).unwrap(), "approved read content");
+        let locked = state.lock().unwrap();
+        assert!(locked.active.is_empty());
+        assert!(locked.tasks[0].host_request.is_none());
+        let status = task_status(&locked, "conversation", "attempt", "task").unwrap();
+        assert_eq!(status.status, "interrupted");
+        assert!(status.host_request.is_none());
     }
 }

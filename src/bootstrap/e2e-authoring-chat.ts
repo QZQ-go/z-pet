@@ -8,7 +8,7 @@ import { bootstrapPetPreferences } from '../state/pet-preferences-bootstrap';
 import { createDefaultPetBootstrapContext } from './default-pet-context';
 
 type Check = { id: string; ok: boolean; expected?: unknown; actual?: unknown };
-type Snapshot = { suiteId: string; workspacePath: string; tasks: Array<{ status: string; approval?: { operation: string }; operations: Array<{ tool: string; ok: boolean; code: string }> }> };
+type Snapshot = { suiteId: string; workspacePath: string; tasks: Array<{ status: string; operations: Array<{ tool: string; ok: boolean; code: string }> }> };
 const MESSAGE = 'ZP0158 authoring acceptance';
 const REPLY = '制作与安装已完成，原桌宠继续工作。';
 const NEW_MESSAGE = 'ZP0158 new pet external authoring';
@@ -162,21 +162,13 @@ export async function mountAuthoringChatE2eObserver(root: HTMLElement, controlle
       if (!input) throw new Error('composer-missing');
       input.value = newPet ? NEW_MESSAGE : MESSAGE; input.dispatchEvent(new Event('input', { bubbles: true }));
       const send = await until('send', () => root.querySelector<HTMLButtonElement>('[data-chat-send]'), (value) => Boolean(value && !value.disabled)); send!.click();
-      if (newPet) {
-        const approval = await untilRun('external-file-read-approval', () => root.querySelector<HTMLButtonElement>('[data-assistant-approve]'), Boolean);
-        const before = await invoke<Snapshot>('assistant_snapshot', { suiteId: authorSuite });
-        add('new-pet:external-read-requires-approval', before.tasks.some((task) => task.approval?.operation === 'read') && !before.tasks.some((task) => task.operations.some((operation) => operation.tool === 'authoring_attach_image' && operation.ok)));
-        approval!.click();
-      }
-      const confirm = await untilRun('skill-confirmation', () => root.querySelector<HTMLButtonElement>('[data-assistant-host-confirm-skill-run]'), Boolean);
-      add('skill:confirmation-card-visible', Boolean(confirm?.closest('[data-assistant-host]')?.textContent?.includes('scripts/assemble.py')));
-      const before = await invoke<Snapshot>('assistant_snapshot', { suiteId: authorSuite });
-      add('skill:requires-confirmation-before-execution', !before.tasks.some((task) => task.operations.some((operation) => operation.tool === 'skill_run' && operation.ok)));
-      confirm!.click();
       const completed = await untilRun('completed-reply', read, (value) => isAuthoringReplyComplete(value?.messages, requestMessage, expectedReply));
       add('chat:success-from-committed-tool-result', Boolean(completed));
       const snapshot = await invoke<Snapshot>('assistant_snapshot', { suiteId: authorSuite });
       const task = snapshot.tasks.find((entry) => entry.operations.some((operation) => operation.tool === 'skill_run'));
+      add('skill:verified-builtin-executed-directly', task?.operations.some((operation) => operation.tool === 'skill_run' && operation.ok) === true
+        && !root.querySelector('[data-assistant-host]'));
+      if (newPet) add('new-pet:external-image-accessed-directly', task?.operations.some((operation) => operation.tool === 'authoring_attach_image' && operation.ok) === true);
       add('task:completed', task?.status === 'completed');
       add('install:uses-export-without-picking-again', task?.operations.some((operation) => operation.tool === 'suite_package_select') === false);
       for (const tool of ['authoring_check', 'authoring_attach_image', 'skill_run', 'suite_package_install', 'suite_package_status']) {

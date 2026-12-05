@@ -160,7 +160,12 @@ async function runProbe(root: HTMLElement): Promise<void> {
 				checks.push({ id: `${label}:${slot}-ack`, ok: ack?.status === 'received' && ack.targetWindow === label });
 			}
 		}
-		if (label === 'pet-chat') await installChatResponder(checks);
+		if (label === 'pet-chat') {
+			for (const command of ['assistant_set_permission', 'assistant_resolve_approval', 'chat_turn_resolve_approval']) {
+				await commandDenied(checks, `${label}:${command}-retired`, 'command-not-allowed', command);
+			}
+			await installChatResponder(checks);
+		}
 		if (label === 'pet-resize-editor') await installResizeResponder(checks);
 	} catch (cause) { error = errorText(cause); }
 	root.dataset.e2eIpcPolicyStatus = error || checks.some((check) => !check.ok) ? 'failed' : 'ready';

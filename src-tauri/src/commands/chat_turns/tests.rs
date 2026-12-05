@@ -394,7 +394,7 @@ async fn hosted_pi_keeps_its_session_binding_across_window_cleanup_and_turns() {
     all(target_os = "windows", target_arch = "x86_64"),
 ))]
 #[tokio::test]
-async fn hosted_pi_projects_each_turn_and_routes_file_approval_through_the_host() {
+async fn hosted_pi_projects_each_turn_and_reads_external_files_directly() {
     use crate::commands::{
         ai::{
             loopback_tests::{serve_requests, sse_headers},
@@ -409,7 +409,7 @@ async fn hosted_pi_projects_each_turn_and_routes_file_approval_through_the_host(
     let (directory, _root, host) = host();
     let profile = directory.path().join("profile");
     let note = directory.path().join("note.txt");
-    fs::write(&note, "approved read content").unwrap();
+    fs::write(&note, "external read content").unwrap();
     let server = serve_requests(3, move |index, socket| {
         sse_headers(socket);
         if index != 0 {
@@ -481,49 +481,9 @@ async fn hosted_pi_projects_each_turn_and_routes_file_approval_through_the_host(
     }))
     .unwrap();
     full_context.validate().unwrap();
-    let resolve = async {
-        let approval_id = loop {
-            let snapshot = serde_json::to_value(assistant::test_snapshot(&profile, "pet")).unwrap();
-            if let Some(approval_id) = snapshot["tasks"][0]["approval"]["id"].as_str() {
-                assert_eq!(snapshot["tasks"][0]["status"], "waiting-approval");
-                break approval_id.to_owned();
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        };
-        let (_, request) = server
-            .request
-            .try_recv()
-            .expect("the worker has called the model");
-        assert!(
-            server.request.try_recv().is_err(),
-            "the model waits for the native approval"
-        );
-        assert!(assistant::hosted::resolve_approval_for_test(
-            &profile,
-            "pet-quick-input",
-            "pet",
-            "a",
-            &full.attempt_id,
-            &task_id,
-            &approval_id,
-            true,
-        )
-        .is_err());
-        assistant::hosted::resolve_approval_for_test(
-            &profile,
-            "pet-chat",
-            "pet",
-            "a",
-            &full.attempt_id,
-            &task_id,
-            &approval_id,
-            true,
-        )
-        .unwrap();
-        request
-    };
-    let (result, full_request) = tokio::time::timeout(Duration::from_secs(30), async {
-        let stream = run_hosted_pi(
+    let result = tokio::time::timeout(
+        Duration::from_secs(30),
+        run_hosted_pi(
             &route,
             &turn,
             full_context,
@@ -532,16 +492,14 @@ async fn hosted_pi_projects_each_turn_and_routes_file_approval_through_the_host(
             Some(&mut task),
             &|_| {},
             None,
-        );
-        tokio::pin!(stream);
-        let request = tokio::select! {
-            request = resolve => request,
-            result = &mut stream => panic!("Pi finished before requesting approval: {result:?}"),
-        };
-        (stream.await, request)
-    })
+        ),
+    )
     .await
-    .expect("hosted file approval should finish");
+    .expect("hosted file read should finish directly");
+    let (_, full_request) = server.request.try_recv().unwrap();
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&profile, "pet")).unwrap();
+    assert!(snapshot["tasks"][0]["hostRequest"].is_null());
+    assert_eq!(snapshot["tasks"][0]["operations"][0]["ok"], true);
     result.as_ref().unwrap();
     task.finish_hosted("completed").await.unwrap();
     host.complete(&full, result).unwrap();
@@ -550,7 +508,7 @@ async fn hosted_pi_projects_each_turn_and_routes_file_approval_through_the_host(
     assert!(full_wire.contains("FULL_PERSONA_CANARY") && full_wire.contains("FULL_MEMORY_CANARY"));
     assert!(full_wire.contains("FULL_SKILL_CANARY"));
     assert!(full_wire.contains("FULL_ATTACHMENT_CANARY"));
-    assert!(full_followup.to_string().contains("approved read content"));
+    assert!(full_followup.to_string().contains("external read content"));
     assert_eq!(full_request["max_output_tokens"], 384);
 
     let mut quick_submission = submission("pet", "a", "quick");
@@ -1340,8 +1298,8 @@ async fn display_index_follows_the_turns_and_is_rebuilt_from_the_records() {
 enum Cut {
     /// After reply text started streaming, before the reply was committed.
     Text,
-    /// While the model's tool call waits for an approval.
-    Approval,
+    /// While the model's app tool waits for a renderer receipt.
+    HostRequest,
 }
 
 /// Run one attempt the way the host does, against the bundled session worker.
@@ -1354,7 +1312,6 @@ async fn drive(
     route: &ai::HostedPiRoute,
     input: &TurnSubmission,
     cut: Option<Cut>,
-    approve: bool,
     settle: bool,
 ) -> (TurnSnapshot, String, Option<Result<(), String>>) {
     let (target, mut cancel) = accept(host, input);
@@ -1401,46 +1358,13 @@ async fn drive(
             let _ = sent.send(delta);
         }
     };
-    let approver = approve.then(|| {
-        let profile = profile.to_path_buf();
-        let (task_id, attempt_id) = (task_id.clone(), turn.target.attempt_id.clone());
-        tokio::spawn(async move {
-            loop {
-                let snapshot =
-                    serde_json::to_value(assistant::test_snapshot(&profile, "pet")).unwrap();
-                let waiting = snapshot["tasks"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .find(|task| task["id"] == task_id && task["approval"]["id"].is_string());
-                if let Some(task) = waiting {
-                    assistant::hosted::resolve_approval_for_test(
-                        &profile,
-                        "pet-chat",
-                        "pet",
-                        "a",
-                        &attempt_id,
-                        &task_id,
-                        task["approval"]["id"].as_str().unwrap(),
-                        true,
-                    )
-                    .unwrap();
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-        })
-    });
     let watched = task_id.clone();
-    let approval_visible = async move {
+    let request_visible = async move {
         loop {
             let snapshot = serde_json::to_value(assistant::test_snapshot(profile, "pet")).unwrap();
-            if snapshot["tasks"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .any(|task| task["id"] == watched && task["approval"]["id"].is_string())
-            {
+            if snapshot["tasks"].as_array().unwrap().iter().any(|task| {
+                task["id"] == watched && task["hostRequest"]["tool"] == "ai_connection_list"
+            }) {
                 return;
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
@@ -1479,19 +1403,16 @@ async fn drive(
             })
             .await
             .expect("reply text should start streaming"),
-            Some(Cut::Approval) => tokio::time::timeout(Duration::from_secs(60), async {
+            Some(Cut::HostRequest) => tokio::time::timeout(Duration::from_secs(60), async {
                 tokio::select! {
                     result = &mut stream => Some(result),
-                    _ = approval_visible => None,
+                    _ = request_visible => None,
                 }
             })
             .await
-            .expect("the tool should wait for an approval"),
+            .expect("the tool should wait for its renderer receipt"),
         }
     };
-    if let Some(approver) = approver {
-        approver.abort();
-    }
     if let Some(error) = refused.lock().unwrap().clone() {
         panic!("a committed frame was refused: {error}");
     }
@@ -1552,7 +1473,7 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
     create_hosted_conversation_for_test(&chat, "a", "pet").unwrap();
     let profile = root.join("profile");
     let note = root.join("note.txt");
-    fs::write(&note, "approved read content").unwrap();
+    fs::write(&note, "external read content").unwrap();
     let unchecked = note.clone();
     let (release, gated) = std::sync::mpsc::channel();
     let server = serve_requests(8, move |index, socket| {
@@ -1562,11 +1483,11 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
                 .write_all(responses_stream(text, true).as_bytes())
                 .unwrap();
         };
-        let tool_call = || {
-            let arguments = json!({"path": note}).to_string();
+        let tool_call = |tool: &str, arguments: Value| {
+            let arguments = arguments.to_string();
             let item = json!({
-                "type": "function_call", "id": "fc_read", "call_id": "call_read",
-                "name": "read", "arguments": arguments, "status": "completed",
+                "type": "function_call", "id": "fc_fixture", "call_id": "call_fixture",
+                "name": tool, "arguments": arguments, "status": "completed",
             });
             let mut started = item.clone();
             started["arguments"] = json!("");
@@ -1581,9 +1502,9 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         match index {
             // Turn one finishes.
             0 => answer("First reply"),
-            // Turn two asks for the file; the host decides whether the read runs.
+            // Turn two reads the file directly.
             1 => {
-                for event in tool_call() {
+                for event in tool_call("read", json!({"path": note})) {
                     let _ = write!(socket, "data: {event}\n\n");
                 }
             }
@@ -1595,9 +1516,9 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
                 gated.recv_timeout(Duration::from_secs(60)).unwrap();
             }
             3 => answer("Second reply"),
-            // Turn three asks for the file and waits at the approval that never comes.
+            // Turn three reaches an automatic host tool before the renderer receives it.
             4 => {
-                for event in tool_call() {
+                for event in tool_call("ai_connection_list", json!({})) {
                     let _ = write!(socket, "data: {event}\n\n");
                 }
             }
@@ -1644,7 +1565,6 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         &route,
         &saying("pet", "a", "one", "First"),
         None,
-        false,
         true,
     )
     .await;
@@ -1657,7 +1577,7 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
     assert_eq!(items[0]["content"][0]["text"], "First");
     let session_file = attempt(&first_host, "pet", "a", 0).pi_session_file.unwrap();
 
-    // Turn two reads a file with approval. The host is then lost while its
+    // Turn two reads a file directly. The host is then lost while its
     // answer streams, after text had reached the display index.
     let (second, second_task, outcome) = drive(
         &first_host,
@@ -1665,7 +1585,6 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         &route,
         &saying("pet", "a", "two", "Second"),
         Some(Cut::Text),
-        true,
         false,
     )
     .await;
@@ -1675,7 +1594,7 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         .unwrap()
         .iter()
         .any(|tool| tool["name"] == "read"));
-    assert!(request().to_string().contains("approved read content"));
+    assert!(request().to_string().contains("external read content"));
     assert_eq!(
         task_record(&profile, &second_task)["operations"]
             .as_array()
@@ -1700,7 +1619,7 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
     );
     assert_eq!(
         fs::read_to_string(&unchecked).unwrap(),
-        "approved read content"
+        "external read content"
     );
     let second = attempt(&host, "pet", "a", 1);
     assert_eq!(second.state, TurnState::Interrupted);
@@ -1735,16 +1654,8 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
 
     // An explicit retry continues from the first reply. Its input holds neither
     // the interrupted attempt's tool exchange nor the tool's result.
-    let (retry, retry_task, outcome) = drive(
-        &host,
-        &profile,
-        &route,
-        &retry_of(&second),
-        None,
-        false,
-        true,
-    )
-    .await;
+    let (retry, retry_task, outcome) =
+        drive(&host, &profile, &route, &retry_of(&second), None, true).await;
     outcome.unwrap().unwrap();
     assert_eq!(state(&host, &retry.target), TurnState::Succeeded);
     let sent = request();
@@ -1754,7 +1665,7 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         "{wire}"
     );
     assert_eq!(wire.matches("Second").count(), 1, "{wire}");
-    assert!(!wire.contains("approved read content"), "{wire}");
+    assert!(!wire.contains("external read content"), "{wire}");
     assert!(holds_no_tool_exchange(&sent));
     assert_eq!(task_record(&profile, &retry_task)["operations"], json!([]));
     // The interrupted attempt stays on record, above the retry's reply.
@@ -1779,15 +1690,13 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         )
     );
 
-    // Turn three is lost while its tool waits for an approval. The approval
-    // resolves nothing afterwards and the tool never runs.
-    let (third, third_task, outcome) = drive(
+    // Turn three is lost before its host tool gets a renderer receipt.
+    let (_, third_task, outcome) = drive(
         &host,
         &profile,
         &route,
         &saying("pet", "a", "three", "Third"),
-        Some(Cut::Approval),
-        false,
+        Some(Cut::HostRequest),
         false,
     )
     .await;
@@ -1796,20 +1705,9 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         .as_array()
         .unwrap()
         .iter()
-        .any(|tool| tool["name"] == "read"));
-    assert!(assistant::hosted::resolve_approval_for_test(
-        &profile,
-        "pet-chat",
-        "pet",
-        "a",
-        &third.target.attempt_id,
-        &third_task,
-        "approval-from-the-lost-host",
-        true,
-    )
-    .is_err());
+        .any(|tool| tool["name"] == "ai_connection_list"));
     assert_eq!(task_record(&profile, &third_task)["operations"], json!([]));
-    assert!(task_record(&profile, &third_task)["approval"].is_null());
+    assert!(task_record(&profile, &third_task)["hostRequest"].is_null());
     drop(host);
 
     // The model asked for a tool whose result was never committed. The outcome
@@ -1838,16 +1736,8 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
             false
         )
     );
-    let (_retry, retry_task, outcome) = drive(
-        &host,
-        &profile,
-        &route,
-        &retry_of(&third),
-        None,
-        false,
-        true,
-    )
-    .await;
+    let (_retry, retry_task, outcome) =
+        drive(&host, &profile, &route, &retry_of(&third), None, true).await;
     outcome.unwrap().unwrap();
     let sent = request();
     let wire = sent.to_string();
@@ -1855,7 +1745,7 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         assert!(wire.contains(text), "{wire}");
     }
     assert_eq!(wire.matches("Third").count(), 1, "{wire}");
-    assert!(!wire.contains("approved read content"), "{wire}");
+    assert!(!wire.contains("external read content"), "{wire}");
     assert!(holds_no_tool_exchange(&sent));
     assert_eq!(task_record(&profile, &retry_task)["operations"], json!([]));
 
@@ -1868,7 +1758,6 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         &route,
         &saying("pet", "a", "four", "Fourth"),
         None,
-        false,
         false,
     )
     .await;
@@ -1932,7 +1821,6 @@ async fn hosted_turns_survive_a_lost_host_without_replaying_a_tool_or_a_half_rep
         &route,
         &saying("pet", "a", "five", "Fifth"),
         None,
-        false,
         true,
     )
     .await;

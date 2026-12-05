@@ -106,14 +106,14 @@ manifest; an SDK upgrade that moves them fails the build and the distribution
 test. See [third-party/README.md](./third-party/README.md) for the delivered set
 and its known advisories.
 
-The host supplies the current suite workspace and permission context; this never
+The host supplies the current suite workspace and task context; this never
 comes from imported persona or file contents. The primary operations match Pi's
 `read`, `write`, `edit`, `bash`, `grep`, `find`, and `ls` surface. Native owns
-approvals, filesystem access, command execution, recovery copies and persistent
+filesystem access, command execution, recovery copies and persistent
 task records. Reads support UTF-8 files of any extension up to 4 MiB with line
 pagination; writes and exact edits accept up to 256 KiB. `bash` supports an
 optional working directory and a 1–600 second timeout (default 120), returns
-exit status and bounded output, and uses native execution authorization.
+exit status and bounded output, and enforces native execution limits.
 Command execution is not sandboxed to the working directory. macOS runs Bash
 without profiles under the existing private-data Seatbelt policy; cancellation
 reclaims its process group, which cannot supervise deliberate detached sessions.
@@ -123,8 +123,8 @@ write/edit operations preserve backups; arbitrary shell changes do not automatic
 
 Windows PowerShell has the current user's actual filesystem and network rights,
 with no OS filesystem sandbox. This boundary was explicitly accepted for the
-Windows implementation; default task policy remains `approval`. Structured
-file-tool private-directory checks do not isolate arbitrary authorized PowerShell.
+Windows implementation. Structured
+file-tool private-directory checks do not isolate arbitrary PowerShell.
 The shell environment is cleared and rebuilt from necessary OS/user paths;
 provider keys, proxy credentials, `NODE_OPTIONS` and `PSModulePath` are not inherited.
 A fixed bootstrap receives the UTF-8 user script only after successful Job Object
@@ -230,9 +230,8 @@ expand this worker's accepted routes.
 No file-tool debug switch is required. Development-only pet-action suggestions
 remain independently gated with `--pi-pet-feedback`. A 120-second active-time
 budget bounds model/worker work; waiting for the native tool broker pauses the
-worker clock, and native approval waits consume no model deadline. EOF, window
-closure and cancellation still terminate the worker. Approval does not start
-an execution lifecycle; only a prepared native operation does.
+worker clock. If the task needs the user to decide its scope, the agent ends the turn with a normal reply. The user’s next message starts a new turn. EOF, window
+closure and cancellation still terminate the worker. A prepared native operation starts the execution lifecycle.
 
 ## Application Tools
 
@@ -281,7 +280,7 @@ canonical Skill ID, relative reference path, resource hash, bounded content and
 
 Eligible companion requests enable `web_search` alongside file tools. Title-only
 requests never enable it. `web-tools.mjs` owns the worker schema; the Rust host
-owns task approval, HTTP, cancellation and operation records. The fixed endpoint
+owns HTTP, cancellation and operation records. The fixed endpoint
 is Exa's anonymous hosted MCP service (`https://mcp.exa.ai/mcp`), with no search key,
 login, MCP process or new runtime dependency. Only the query and bounded search
 parameters are sent; model credentials and conversation messages are not attached.

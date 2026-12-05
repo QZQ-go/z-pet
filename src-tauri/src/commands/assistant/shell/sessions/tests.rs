@@ -19,7 +19,7 @@ fn fixture() -> (tempfile::TempDir, TaskGuard) {
         "run a command",
     )
     .unwrap();
-    task.state.lock().unwrap().permission = "full".into();
+
     (root, task)
 }
 
@@ -37,7 +37,7 @@ async fn call(
 
 #[tokio::test]
 async fn foreground_pipes_deliver_unicode_and_exit_status_across_tool_calls() {
-    let (_root, mut task) = fixture();
+    let (root, mut task) = fixture();
     let (_stop, mut cancel) = watch::channel(false);
     let initial = call(
         &mut task,
@@ -50,13 +50,20 @@ async fn foreground_pipes_deliver_unicode_and_exit_status_across_tool_calls() {
     assert_eq!(initial["status"], "running");
     assert_eq!(initial["stdinOpen"], true);
     let session = &initial["sessionId"];
-    let other_session = "0".repeat(64);
+    let mut other = begin_task_at(
+        root.path(),
+        "other-pet",
+        "other-task",
+        "pet-chat",
+        "run another command",
+    )
+    .unwrap();
     assert_eq!(
         call(
-            &mut task,
+            &mut other,
             "write_stdin",
-            json!({"sessionId": other_session}),
-            &mut cancel
+            json!({"sessionId": session, "input": "cross-task"}),
+            &mut cancel,
         )
         .await["code"],
         "process-session-not-found"
@@ -126,13 +133,7 @@ async fn foreground_pipes_deliver_unicode_and_exit_status_across_tool_calls() {
 
 #[tokio::test]
 async fn foreground_timeout_terminate_and_task_shutdown_persist_real_terminal_state() {
-    for mode in [
-        "timed-out",
-        "terminated",
-        "cancelled",
-        "permission-changed",
-        "drop",
-    ] {
+    for mode in ["timed-out", "terminated", "cancelled", "task-stop", "drop"] {
         let (_root, mut task) = fixture();
         let (stop, mut cancel) = watch::channel(false);
         let initial = call(
@@ -156,11 +157,17 @@ async fn foreground_timeout_terminate_and_task_shutdown_persist_real_terminal_st
                     let result = call(&mut task, "write_stdin", json!({"sessionId":initial["sessionId"],"terminate":mode == "terminated","waitMs":5000}), &mut cancel).await;
                     assert_eq!(result["status"], mode, "{result}");
                 }
-                "permission-changed" => {
-                    set_permission(&mut state.lock().unwrap(), "approval").unwrap();
+                "task-stop" => {
+                    state
+                        .lock()
+                        .unwrap()
+                        .active
+                        .get_mut(&task.id)
+                        .unwrap()
+                        .cancelled = true;
                     loop {
                         let code = state.lock().unwrap().tasks[0].operations[0].code.clone();
-                        if code == mode {
+                        if code == "cancelled" {
                             break;
                         }
                         assert_eq!(code, "started");
@@ -193,7 +200,11 @@ async fn foreground_timeout_terminate_and_task_shutdown_persist_real_terminal_st
             .as_deref();
         assert_eq!(
             status,
-            Some(if mode == "drop" { "cancelled" } else { mode })
+            Some(if matches!(mode, "drop" | "task-stop") {
+                "cancelled"
+            } else {
+                mode
+            })
         );
     }
 }

@@ -75,7 +75,6 @@ impl TurnTarget {
 enum TurnState {
     Accepted,
     Running,
-    AwaitingApproval,
     Stopping,
     StopFailed,
     Succeeded,
@@ -88,11 +87,7 @@ impl TurnState {
     fn is_active(self) -> bool {
         matches!(
             self,
-            Self::Accepted
-                | Self::Running
-                | Self::AwaitingApproval
-                | Self::Stopping
-                | Self::StopFailed
+            Self::Accepted | Self::Running | Self::Stopping | Self::StopFailed
         )
     }
 }

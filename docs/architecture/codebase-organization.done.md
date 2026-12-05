@@ -165,7 +165,7 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 - `src-tauri/src/commands/hatch_tasks.rs`：Hatch task Tauri command facade，保留 command 参数解析、opaque taskId dispatch、低敏诊断和 snapshot / package bytes 返回边界。
 - `src-tauri/src/commands/hatch_tasks/`：Hatch task 本地职责模块，承接 executor、pipeline、snapshot、task root / path safety、reference staging、markers、package open、cleanup、diagnostics 和主题化测试。
 - `src-tauri/src/commands/preferences.rs` 与 `commands/preferences/`：profile preferences / suite-library repository、revision CAS、导入日志和空间保留 helper
-- `src-tauri/src/commands/assistant/`：task、审批与生命周期 facade；按文件 / shell / spaces / memory / inbox / image / web / app tools 拆分执行能力
+- `src-tauri/src/commands/assistant/`：任务生命周期与工具执行入口；按文件 / shell / spaces / memory / inbox / image / web / app tools 拆分执行能力
 - `src-tauri/src/commands/skills.rs` 与 `commands/skills/`：用户 Skill registry、发现、导入与聊天快照
 - `src-tauri/src/commands/app_update.rs`：updater state machine、更新设置 / 安装状态及启动初始化
 - `src-tauri/src/commands/backup.rs`、`profile_backup.rs`：运行时备份命令与停机 profile 导入 / 导出 CLI

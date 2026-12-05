@@ -44,7 +44,7 @@ export function validateHatchGenerationPlan(value, actionPlan) {
 
 export const HATCH_GENERATION_PLAN_SCHEMA = {
   type: 'object', additionalProperties: false,
-  description: 'Reviewed z-pet-generation-plan v1: exact prompts, ordered role references, Grsai native credential connection, explicit image parameters and total request cap. Requires matching actionPlan. No generation before user confirms.',
+  description: 'Reviewed z-pet-generation-plan v1: exact prompts, ordered role references, Grsai native credential connection, explicit image parameters and total request cap. Requires matching actionPlan. If the scope is unclear, describe it in an ordinary reply and await the next user message before calling the tool.',
   properties: {
     format: { const: 'z-pet-generation-plan', type: 'string' }, version: { const: 1, type: 'integer' }, packageVersion: { type: 'string', maxLength: 64 },
     provider: { type: 'object', additionalProperties: false, properties: { id: { type: 'string', enum: ['grsai'] }, model: { type: 'string', enum: ['gpt-image-2.5-sunburst'] }, endpoint: { type: 'string', enum: ['https://grsai.dakka.com.cn', 'https://grsaiapi.com'] }, credentialRef: { type: 'string', maxLength: 142 } }, required: ['id', 'model', 'endpoint', 'credentialRef'] },

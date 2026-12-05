@@ -3,7 +3,7 @@
  *
  * Skill bodies remain available through the read-only `skills_load` app tool.
  * Nothing in this descriptive metadata grants permissions. Existing assistant
- * approval and task boundaries remain the only execution path.
+ * tool and task boundaries remain the only execution path.
  */
 import { PET_SKILL_LIMITS, type PetChatSkillsSnapshot } from './pet-skill-contract';
 

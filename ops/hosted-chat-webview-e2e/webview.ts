@@ -6,12 +6,15 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getDefaultAiPersistenceBootstrap } from '/src/ai/ai-persistence-bootstrap';
 import { openPetChatWindow } from '/src/shell/pet-chat-window';
 import { getHostedChatClient } from '/src/chat/hosted-chat';
+import { scriptConversation } from './conversation-fixture.mjs';
 
 const label = getCurrentWebviewWindow().label;
 const target = document.querySelector('#app')!;
 
 const suite = 'default-suite';
 let origin;
+const retiredControls = '[data-assistant-approve], [data-assistant-permission], [data-assistant-host], [data-chat-session-status-badge="waiting-confirmation"]';
+const composer = '[data-chat-input]';
 function report(id, data = {}) {
   return fetch('/hosted-qa/report', { method: 'POST', mode: 'no-cors', body: JSON.stringify({ id, label, ...data }) });
 }
@@ -51,15 +54,27 @@ async function turn(client, condition, message) {
 }
 const release = (id) => fetch('/hosted-qa/release?turn=' + id, { mode: 'no-cors' });
 const appWin = (name) => WebviewWindow.getByLabel(name);
-async function run(fixtureOrigin) {
+async function run(fixtureOrigin, standard) {
   if (!('__TAURI_INTERNALS__' in window)) return;
   origin = fixtureOrigin;
   let quickMounted = false;
   let setupOffered = false;
+  let observed;
+  let directCompleted = false;
+  let quickFilesCompleted = false;
+  let measuredQuestion = false;
   await listen('hosted-e2e', async ({ payload: data }) => {
     try {
       if (data.action === 'quick-mounted') {
         quickMounted = true;
+      } else if (data.action === 'chat-reply-observed') {
+        observed = data.text;
+      } else if (data.action === 'direct-completed') {
+        directCompleted = true;
+      } else if (data.action === 'quick-files-completed') {
+        quickFilesCompleted = true;
+      } else if (data.action === 'viewport-done') {
+        measuredQuestion = true;
       } else if (data.action === 'setup-offered') {
         setupOffered = true;
       } else if (data.action === 'try-before-setup') {
@@ -76,26 +91,82 @@ async function run(fixtureOrigin) {
         await click(quick ? '[data-quick-input-new]' : '[data-chat-send]');
         await new Promise(resolve => setTimeout(resolve, 750));
         report('submitted', { text: data.text, status: button('[data-quick-input-status]')?.textContent });
+      } else if (data.action === 'direct-files' || data.action === 'quick-files') {
+        const quick = data.action === 'quick-files';
+        const request = quick ? 'direct-quick-tools' : 'direct-file-tools';
+        let sawApproval = false;
+        const check = () => { sawApproval ||= Boolean(button(retiredControls)); };
+        const observer = new MutationObserver(check);
+        observer.observe(target, { childList: true, subtree: true, attributes: true });
+        try {
+          check();
+          await type(quick ? '[data-quick-input-text]' : composer, request);
+          await click(quick ? '[data-quick-input-new]' : '[data-chat-send]');
+          const task = await until(async () => {
+            const snapshot = await invoke('assistant_snapshot', { suiteId: suite });
+            return snapshot.tasks.find(task => task.title === request && task.status === 'completed');
+          }, 'direct file task completed');
+          if (!quick) await until(() => target.textContent.includes('end direct-file-tools'), 'direct file reply rendered');
+          check();
+          if (sawApproval || task.approval || task.hostRequest) throw new Error('Routine file work requested approval');
+          const rename = task.operations.find(operation => operation.tool === 'bash');
+          if (rename?.exitCode !== 0) throw new Error('Rename exit code is missing from the task');
+          await report(request, { routineRequests: 0, exitCode: rename.exitCode });
+          await tell('main', quick ? 'quick-files-completed' : 'direct-completed');
+        } finally {
+          observer.disconnect();
+        }
       } else if (data.action === 'quick-stop') {
         await click('[data-quick-input-status] [data-quick-input-action]:last-child');
         report('quick-clicked-stop');
       } else if (data.action === 'viewport') {
         const win = getCurrentWindow();
+        const input = await until(() => button(composer), 'chat composer must be visible');
+        input.focus();
         await win.setMinSize(new LogicalSize(500, 400));
         await win.setMaxSize(new LogicalSize(1200, 900));
         for (const [width, height] of [[1100, 760], [820, 620], [560, 420]]) {
           await win.setSize(new LogicalSize(width, height));
           await new Promise(resolve => setTimeout(resolve, 300));
-          report('viewport', { width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollWidth: document.documentElement.scrollWidth,
-            messagesClientWidth: button('.pet-chat-messages')?.clientWidth, messagesScrollWidth: button('.pet-chat-messages')?.scrollWidth });
+          const current = button(composer);
+          const bounds = current?.getBoundingClientRect();
+          const log = button('[data-chat-messages]');
+          await report('viewport', {
+            width: innerWidth, height: innerHeight, dpr: devicePixelRatio,
+            scrollWidth: document.documentElement.scrollWidth,
+            messagesClientWidth: log.clientWidth, messagesScrollWidth: log.scrollWidth,
+            questionVisible: log.textContent.includes(scriptConversation.question),
+            composerWithinWindow: Boolean(bounds && bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight),
+            composerFocused: document.activeElement === current,
+          });
         }
+        await tell('main', 'viewport-done');
       } else if (data.action === 'stop') {
         await until(() => target.textContent.includes(data.text), 'streaming transcript in rebuilt window');
         await click('[data-chat-stop]');
         report('clicked-stop');
-      } else if (data.action === 'approve') {
-        await click('[data-assistant-approve]');
-        report('clicked-approve');
+      } else if (data.action === 'chat-reply') {
+        if (data.text.user) {
+          await type(composer, data.text.user);
+          if (data.text.keyboard) {
+            button(composer).dispatchEvent(new KeyboardEvent('keydown', {
+              key: 'Enter', bubbles: true, cancelable: true,
+            }));
+          } else {
+            await click('[data-chat-send]');
+          }
+        }
+        await until(() => !button('[data-chat-stop]') && button('[data-chat-messages]')?.textContent.includes(data.text.reply),
+          'expected complete assistant reply: ' + data.text.reply);
+        if (button(retiredControls)) throw new Error('Retired controls or waiting status are visible');
+        const sessionId = await invoke('chat_get_active_session_id');
+        if (!sessionId) throw new Error('No active conversation for visible reply');
+        await tell('main', 'chat-reply-observed', { sessionId, reply: data.text.reply });
+      } else if (data.action === 'switch-away') {
+        await click('[data-chat-titlebar-new-session]');
+        await until(() => !button('[data-chat-messages]')?.textContent.includes(scriptConversation.question),
+          'old question remains in another session');
+        await tell('main', 'chat-reply-observed', {});
       } else if (data.action === 'new') {
         await click('[data-chat-titlebar-new-session]');
         report('clicked-new');
@@ -109,13 +180,15 @@ async function run(fixtureOrigin) {
   }
   try {
     const client = await getHostedChatClient();
-    if (!client) throw new Error('hosted-disabled');
+    if (Boolean(client) === standard) throw new Error('Wrong chat path enabled for the fixture');
     const p = await getDefaultAiPersistenceBootstrap().whenSettled();
     if (p.status !== 'ready') throw new Error('settings unavailable');
-    const quick = await openQuick();
-    await until(() => quickMounted, 'quick input listening');
-    await tell('pet-quick-input', 'try-before-setup', 'cross-stop');
-    await until(() => setupOffered, 'quick input blocked before the first model is saved');
+    const quick = standard ? null : await openQuick();
+    if (quick) {
+      await until(() => quickMounted, 'quick input listening');
+      await tell('pet-quick-input', 'try-before-setup', 'cross-stop');
+      await until(() => setupOffered, 'quick input blocked before the first model is saved');
+    }
     const modelId = 'hosted-fixture';
     const c = p.aiSettingsStore.saveConfiguration({
       providerId: 'openai-compatible', servicePresetId: 'custom-openai-compatible', serviceName: 'Hosted QA',
@@ -127,37 +200,87 @@ async function run(fixtureOrigin) {
     p.aiSettingsStore.setTitleTaskModel(null);
     await p.aiSettingsStore.flush();
     await report('configured');
-    await tell('pet-quick-input', 'retry-draft', 'cross-stop');
-    const cross = await turn(client, t => t.origin === 'pet-quick-input' && t.state === 'running', 'quick submission');
-    await report('quick-retried-after-setup');
-    await quick.destroy();
-    await until(async () => !(await appWin('pet-quick-input')), 'quick was destroyed');
-    report('quick-destroyed', { active: cross.state });
-    await openPetChatWindow({ focusTarget: { sessionId: cross.target.conversationId } });
-    await new Promise(resolve => setTimeout(resolve, 1600));
-    await tell('pet-chat', 'stop', 'begin cross-stop');
-    await turn(client, t => t.target.attemptId === cross.target.attemptId && t.state === 'cancelled', 'cross stop');
-    report('cross-window-stop');
-    await (await appWin('pet-chat')).destroy();
-    await until(async () => !(await appWin('pet-chat')), 'chat destroyed');
+    if (quick) {
+      await tell('pet-quick-input', 'retry-draft', 'cross-stop');
+      const cross = await turn(client, t => t.origin === 'pet-quick-input' && t.state === 'running', 'quick submission');
+      await report('quick-retried-after-setup');
+      await quick.destroy();
+      await until(async () => !(await appWin('pet-quick-input')), 'quick was destroyed');
+      report('quick-destroyed', { active: cross.state });
+      await openPetChatWindow({ focusTarget: { sessionId: cross.target.conversationId } });
+      await new Promise(resolve => setTimeout(resolve, 1600));
+      await tell('pet-chat', 'stop', 'begin cross-stop');
+      await turn(client, t => t.target.attemptId === cross.target.attemptId && t.state === 'cancelled', 'cross stop');
+      report('cross-window-stop');
+      await (await appWin('pet-chat')).destroy();
+      await until(async () => !(await appWin('pet-chat')), 'chat destroyed');
+    }
     await openPetChatWindow();
     await new Promise(resolve => setTimeout(resolve, 1600));
-    await tell('pet-chat', 'submit', 'approval');
-    const waiting = await turn(client, t => t.origin === 'pet-chat' && t.state === 'running', 'native approval running');
-    await new Promise(resolve => setTimeout(resolve, 1500));
-    await (await appWin('pet-chat')).destroy();
-    await until(async () => !(await appWin('pet-chat')), 'approval chat destroyed');
-    await openPetChatWindow({ focusTarget: { sessionId: waiting.target.conversationId } });
+    await tell('pet-chat', 'direct-files');
+    await until(() => directCompleted, 'direct file work settled');
+    quickMounted = false;
+    const quickFiles = await openQuick();
+    await until(() => quickMounted, 'quick file work window listening');
+    await tell('pet-quick-input', 'quick-files');
+    await until(() => quickFilesCompleted, 'quick file work settled');
+    await quickFiles.destroy();
+    await until(async () => !(await appWin('pet-quick-input')), 'quick files window destroyed');
+    await tell('pet-chat', 'new');
+    await new Promise(resolve => setTimeout(resolve, 400));
+    const chatReply = async (reply, user, keyboard = false) => {
+      observed = undefined;
+      await tell('pet-chat', 'chat-reply', { reply, user, keyboard });
+      return until(() => observed?.reply === reply && observed, 'chat reply: ' + reply);
+    };
+    const skillExecutions = async () => (await (await fetch('/hosted-qa/skill-executions')).json()).count;
+    const original = await chatReply(scriptConversation.question, scriptConversation.ask);
+    const before = await skillExecutions();
+    if (before !== 0) throw new Error('Unclear request executed the script');
+    if (client) {
+      const current = (await client.list(suite)).turns.filter(turn => turn.target.conversationId === original.sessionId);
+      if (current.length !== 1 || current[0].state !== 'succeeded' || current[0].worked
+        || current[0].hostRequestId || current[0].hostRequest) {
+        throw new Error('Clarification did not complete as a plain chat turn');
+      }
+    }
+    observed = undefined;
+    await tell('pet-chat', 'switch-away');
+    await until(() => observed, 'window switched away from the original question');
+    const waitingWindow = await appWin('pet-chat');
+    if (standard) {
+      await waitingWindow.close();
+      await until(async () => !(await waitingWindow.isVisible()), 'standard chat window hidden');
+    } else {
+      await waitingWindow.destroy();
+      await until(async () => !(await appWin('pet-chat')), 'hosted chat destroyed');
+    }
+    await openPetChatWindow({ focusTarget: { sessionId: original.sessionId } });
     await new Promise(resolve => setTimeout(resolve, 1600));
-    await tell('pet-chat', 'approve');
-    await turn(client, t => t.target.attemptId === waiting.target.attemptId && t.state === 'succeeded', 'approval finished');
-    report('approval-recovered');
+    const restored = await chatReply(scriptConversation.question);
+    if (restored.sessionId !== original.sessionId) throw new Error('Wrong question restored');
     await tell('pet-chat', 'viewport');
-    await new Promise(resolve => setTimeout(resolve, 1400));
+    await until(() => measuredQuestion, 'measured chat question');
+    await chatReply(scriptConversation.finished, scriptConversation.scope, true);
+    if (await skillExecutions() !== 1) throw new Error('Scoped script did not execute exactly once');
+    await report('script-question-reopened', { before });
+
+    await chatReply(scriptConversation.changedQuestion, scriptConversation.change);
+    if (await skillExecutions() !== 1) throw new Error('Changed scope executed before the answer');
+    await chatReply(scriptConversation.declined, scriptConversation.decline);
+    await report('script-scope-changed-and-declined', { after: await skillExecutions() });
+    await chatReply(scriptConversation.specificFinished, scriptConversation.specific);
+    await report('script-specific-direct', { after: await skillExecutions() });
+    if (standard) {
+      await report('complete');
+      return;
+    }
+    const previousAttempts = new Set((await client.list(suite)).turns.map(turn => turn.target.attemptId));
     await tell('pet-chat', 'new');
     await new Promise(resolve => setTimeout(resolve, 400));
     await tell('pet-chat', 'submit', 'app-tool');
-    await turn(client, t => t.target.attemptId !== waiting.target.attemptId && t.state === 'succeeded' && t.worked, 'app tool settled');
+    await turn(client, t => !previousAttempts.has(t.target.attemptId)
+      && t.state === 'succeeded' && t.worked, 'app tool settled');
     report('app-tool-receipt');
     await tell('pet-chat', 'new');
     await new Promise(resolve => setTimeout(resolve, 400));
@@ -200,4 +323,5 @@ async function run(fixtureOrigin) {
   } catch (error) { report('error', { message: error instanceof Error ? error.message + '\n' + error.stack : String(error) }); }
 }
 
-void run(new URL(import.meta.url).searchParams.get('origin'));
+const params = new URL(import.meta.url).searchParams;
+void run(params.get('origin'), params.get('standard') === '1');

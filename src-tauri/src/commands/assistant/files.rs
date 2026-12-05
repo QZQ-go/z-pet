@@ -1,4 +1,4 @@
-//! Descriptor-pinned operations. Approval is an application policy, not an OS sandbox.
+//! Descriptor-pinned filesystem operations.
 use sha2::{Digest, Sha256};
 use std::fs::{self, File, Metadata};
 use std::io::{Read, Seek, SeekFrom, Write};

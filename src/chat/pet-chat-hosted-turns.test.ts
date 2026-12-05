@@ -1,13 +1,22 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AssistantApproval, AssistantClient, AssistantTask } from '../assistant/assistant-client';
+import type { AssistantAppToolClient, AssistantHostRequest, AssistantTask } from '../assistant/assistant-client';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
+import { createFakePreferencesRepository } from '../state/pet-preferences-repository-fake';
+import { createPetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
+import { createPetPreferencesOperations } from '../state/pet-preferences-service-operations';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import type { ConversationSession } from './conversation-store';
 import type { HostedChatClient, HostedChatSnapshot, HostedChatTurnRequest, HostedTurn } from './hosted-chat';
 import { mountPetChatApp, type PetChatAppController } from './pet-chat-app';
 import { projectHostedChatSession } from './pet-chat-hosted-turns';
 import { hydrateConversationSession } from './pet-chat-session-state';
+
+const invokeMock = vi.hoisted(() => vi.fn());
+vi.mock('@tauri-apps/api/core', async (importOriginal) => ({
+	...await importOriginal<typeof import('@tauri-apps/api/core')>(),
+	invoke: invokeMock,
+}));
 
 const date = '2026-12-05T00:00:00.000Z';
 const session: ConversationSession = {
@@ -25,6 +34,7 @@ afterEach(() => {
 	mounted.splice(0).forEach((view) => view.dispose());
 	document.body.replaceChildren();
 	window.localStorage.clear();
+	invokeMock.mockReset();
 });
 
 function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraActiveSession?: ConversationSession) {
@@ -32,7 +42,6 @@ function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraAct
 	let snapshot: HostedChatSnapshot = { revision: 1, suiteId: 'pet', turns: initialTurns };
 	const submit = vi.fn<HostedChatClient['submit']>();
 	const stop = vi.fn<HostedChatClient['stop']>().mockResolvedValue(undefined);
-	const resolveApproval = vi.fn<HostedChatClient['resolveApproval']>().mockResolvedValue(undefined);
 	const hostedChat: HostedChatClient = {
 		list: async () => snapshot,
 		subscribe(_suite, receive) {
@@ -40,7 +49,7 @@ function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraAct
 			receive(snapshot);
 			return () => { listeners.delete(receive); };
 		},
-		submit, stop, resolveApproval, delete: vi.fn(),
+		submit, stop, delete: vi.fn(),
 	};
 	const store = createMemoryConversationStore({
 		activeSessionId: extraActiveSession?.id ?? session.id,
@@ -55,22 +64,25 @@ function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraAct
 	aiSettingsStore.setDefaultChatModel({ configurationId: aiSettingsStore.getConfigurations()[0].id, modelId: 'test' });
 	const legacyRespond = vi.fn();
 	const request = {} as HostedChatTurnRequest;
-	const assistantClient: AssistantClient | undefined = task && {
-		snapshot: vi.fn().mockResolvedValue({ suiteId: 'pet', permission: 'approval', tasks: [task], files: [] }),
-		setPermission: vi.fn(), stopTask: vi.fn(), resolveApproval: vi.fn(),
+	const assistantClient: AssistantAppToolClient | undefined = task && {
+		snapshot: vi.fn(async () => ({ suiteId: 'pet', workspaceBinding: 'shared' as const, workspacePath: '/work', tasks: task ? [structuredClone(task)] : [], files: [] })),
+		stopTask: vi.fn(), deliverInboxPayload: vi.fn(), writeInboxStatus: vi.fn(),
+		resolveAppTool: vi.fn(async () => { if (task) task.hostRequest = null; }),
 		openWorkspace: vi.fn(), openResult: vi.fn(), revealResult: vi.fn(), chooseResource: vi.fn(),
 	};
 	return {
-		submit, stop, resolveApproval, legacyRespond, store, assistantClient, request,
+		submit, stop, legacyRespond, store, assistantClient, request,
 		publish(turns: HostedTurn[]) {
 			snapshot = { ...snapshot, revision: snapshot.revision + 1, turns };
 			listeners.forEach((receive) => receive(snapshot));
 		},
 		async mount() {
+			const preferences = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
 			const root = document.createElement('div');
 			document.body.append(root);
 			const view = mountPetChatApp(root, {
 				hostedChat, assistantClient, aiSettingsStore, conversationStore: store,
+				petPreferencesRepositoryService: preferences, petPreferencesOperations: createPetPreferencesOperations(preferences),
 				companionIdentity: { suiteId: 'pet' }, respond: legacyRespond,
 				layoutVariant: 'classic',
 				captureResponderContext: () => ({ suiteId: 'pet', prepareHosted: async () => request }),
@@ -100,26 +112,33 @@ describe('full chat hosted turns', () => {
 		expect((await fixture.store.getSession({ sessionId: 'chat' }))?.messages).toEqual([]);
 	});
 
-	it('rebuilds the visible turn and approval after disposal, then stops the original attempt', async () => {
-		const approval: AssistantApproval = {
-			id: 'approval', operation: 'read', path: '/mock/file.txt', directory: false,
-			taskId: 'task', scope: '/mock/file.txt', remoteContent: true,
+	it('executes the hosted app request once and rebuilds the running turn after disposal', async () => {
+		invokeMock.mockResolvedValue(undefined);
+		const hostRequest: AssistantHostRequest = {
+			id: 'app-request', taskId: 'task', tool: 'ai_connection_list', createdAt: Date.parse(date),
 		};
-		const active = { ...turn, state: 'awaiting-approval' as const, approvalId: approval.id, approval, liveReply: '已到达的半段' };
+		const active: HostedTurn = {
+			...turn, hostRequestId: hostRequest.id, hostRequest,
+			liveReply: '已到达的半段',
+		};
 		const fixture = harness([active], {
 			id: 'task', attemptId: 'attempt', conversationId: 'chat', messageId: 'message', suiteId: 'pet',
-			title: '读取文件', status: 'waiting-approval', startedAt: Date.parse(date), finishedAt: null, approval, operations: [],
+			title: '读取模型连接', status: 'waiting-host', startedAt: Date.parse(date), finishedAt: null, hostRequest, operations: [],
 		});
 		const first = await fixture.mount();
-		await vi.waitFor(() => expect(first.root.textContent).toContain('已到达的半段'));
+		await vi.waitFor(() => expect(fixture.assistantClient?.resolveAppTool).toHaveBeenCalledExactlyOnceWith(
+			'pet', 'task', 'app-request', expect.objectContaining({ ok: true, code: 'ok' }), turn.target,
+		));
+		expect(invokeMock).toHaveBeenCalledWith('assistant_claim_hosted_app_tool', {
+			suiteId: 'pet', taskId: 'task', requestId: 'app-request', target: turn.target,
+		});
+		expect(first.root.querySelector('[data-chat-assistant-confirmation]')).toBeNull();
 		first.view.dispose();
 		expect(fixture.stop).not.toHaveBeenCalled();
 		const rebuilt = await fixture.mount();
-		await vi.waitFor(() => expect(rebuilt.root.querySelector('[data-assistant-approve]')).not.toBeNull());
+		await vi.waitFor(() => expect(rebuilt.root.textContent).toContain('已到达的半段'));
 		expect(fixture.assistantClient?.stopTask).not.toHaveBeenCalled();
-		rebuilt.root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.click();
-		await vi.waitFor(() => expect(fixture.resolveApproval).toHaveBeenCalledWith(turn.target, 'task', 'approval', true));
-		expect(fixture.assistantClient?.resolveApproval).not.toHaveBeenCalled();
+		expect(fixture.assistantClient?.resolveAppTool).toHaveBeenCalledTimes(1);
 		const newestText = '已到达的半段，接续正文';
 		fixture.publish([{ ...turn, liveReply: newestText }]);
 		await vi.waitFor(() => expect(rebuilt.root.textContent).toContain(newestText));

@@ -292,7 +292,6 @@ function renderCompanionStageMenuButton(): string {
 }
 
 const SESSION_ROW_STATUS_LABELS: Record<PetChatSessionRowStatus, string> = {
-	'waiting-approval': '待授权',
 	running: '进行中',
 	failed: '失败',
 	interrupted: '已中断',
@@ -300,7 +299,6 @@ const SESSION_ROW_STATUS_LABELS: Record<PetChatSessionRowStatus, string> = {
 };
 
 const SESSION_ROW_STATUS_PRIORITY: Record<PetChatSessionRowStatus, number> = {
-	'waiting-approval': 5,
 	running: 4,
 	failed: 3,
 	interrupted: 2,
@@ -458,7 +456,7 @@ function renderDeleteDialog(
 
 	const showActiveWarning = options.isBusy || options.isStopping || Boolean(options.error);
 	const bodyText = showActiveWarning
-		? '该对话仍有正在进行或等待授权的工作。确认后将先停止该对话的当前轮次并撤销其待处理授权，再永久删除本地聊天记录；其他对话不受影响，已经完成的文件或命令操作不会撤销。'
+		? '该对话仍有正在进行的操作。确认后将先停止该对话的当前轮次，再永久删除本地聊天记录；其他对话不受影响，已经完成的文件或命令操作不会撤销。'
 		: '这会永久删除该对话的本地聊天记录。删除后会自动切换到最近一段对话；如果没有剩余对话，会创建一段新的空白对话。';
 	const confirmLabel = options.isStopping
 		? '正在停止并删除…'
@@ -1368,9 +1366,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         reply.text = text;
         if (sessionId === activeSessionId) scheduleStreamingMessageRender(current, reply);
       }
-      if (next?.taskId !== previous?.taskId || next?.approvalId !== previous?.approvalId || next?.hostRequest?.id !== previous?.hostRequest?.id) {
-        refreshAssistant = true;
-      }
+      if (next?.taskId !== previous?.taskId || next?.hostRequestId !== previous?.hostRequestId) refreshAssistant = true;
       if (newAttempt || next?.state !== previous?.state || next?.taskId !== previous?.taskId || next?.projectionPending !== previous?.projectionPending) {
         rerender = true;
         queueHostedHistoryRead(sessionId);
@@ -2109,12 +2105,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function resolveSessionRowStatus(session: PetChatSession): PetChatSessionRowStatus | undefined {
 		const hosted = hostedLatest.get(session.id);
-		if (hosted?.approvalId || hosted?.hostRequest?.kind === 'confirm') return 'waiting-approval';
 		if (isHostedTurnActive(hosted)) return 'running';
 		const assistantStatus = assistantConversationStatuses.get(session.id);
-		if (assistantStatus === 'waiting-approval' || assistantStatus === 'waiting-host') {
-			return 'waiting-approval';
-		}
 		if (isSessionThinking(session.id) || assistantStatus === 'running') {
 			return 'running';
 		}
@@ -2182,7 +2174,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				dot.setAttribute('aria-hidden', 'true');
 				if (!existingDot) label.append(dot);
 				const ariaMap: Record<PetChatSessionRowStatus, string> = {
-					'waiting-approval': '聊天记录（有待授权对话）',
 					running: '聊天记录（有进行中对话）',
 					failed: '聊天记录（有失败对话）',
 					interrupted: '聊天记录（有已中断对话）',
@@ -2196,29 +2187,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 	}
 
-	/** 授权卡按具体请求标识身份；卡内命令文本框的滚动位置随卡片一起跨重绘保留。 */
-	function authorizationCardKey(card: HTMLElement | null | undefined): string | undefined {
-		return card?.dataset.assistantApproval
-			? `approval:${card.dataset.assistantApproval}`
-			: card?.dataset.assistantHost
-				? `host:${card.dataset.assistantHost}`
-				: undefined;
-	}
-
-	function authorizationCardScroll(card: HTMLElement): number[] {
-		const command = card.querySelector<HTMLElement>('.pet-chat-assistant__command');
-		return [card.scrollTop, card.scrollLeft, command?.scrollTop ?? 0, command?.scrollLeft ?? 0];
-	}
-
-	function restoreAuthorizationCardScroll(card: HTMLElement, scroll: readonly number[]): void {
-		card.scrollTop = scroll[0];
-		card.scrollLeft = scroll[1];
-		const command = card.querySelector<HTMLElement>('.pet-chat-assistant__command');
-		if (!command) return;
-		command.scrollTop = scroll[2];
-		command.scrollLeft = scroll[3];
-	}
-
 	function render(renderOptions: { preserveMessageScroll?: boolean } = {}): void {
     if (readinessDisposed) return;
     syncHostedUnread();
@@ -2230,9 +2198,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const previousMessages = root.querySelector<HTMLElement>('[data-chat-messages]');
     if (previousMessages?.dataset.conversationId === activeSessionId) captureCurrentDraftText();
     const previousMessageScroll = previousMessages?.scrollTop ?? 0;
-    const previousAuthCard = root.querySelector<HTMLElement>('[data-chat-assistant-authorization] .pet-chat-assistant__approval');
-    const previousAuthKey = authorizationCardKey(previousAuthCard);
-    const previousAuthScroll = previousAuthCard ? authorizationCardScroll(previousAuthCard) : undefined;
     const assistantFocus = (root.ownerDocument.activeElement as HTMLElement | null)?.dataset.assistantFocus;
     let preserveMessageScroll = renderOptions.preserveMessageScroll || Boolean(messageEditing || assistantFocus);
     const previousEditor = root.querySelector<HTMLTextAreaElement>('[data-chat-edit-input]');
@@ -2332,8 +2297,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				assistantToolbarHtml: assistant.toolbarHtml(),
         assistantCapabilityHtml: assistant.capabilityHtml(),
 				assistantActivityHtml: assistant.activityHtml(),
-				assistantPermissionHtml: assistant.permissionHtml(),
-				assistantAuthorizationHtml: assistant.authorizationHtml(),
 				shouldShowIntro,
 				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => {
 					const hosted = usesHostedChat(activeSession);
@@ -2349,7 +2312,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					return rendered + userSuffix + renderRegenerationNotice(message.id);
 			}).join(''),
 				typingMessageHtml: isThinking
-					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing pet-speech-bubble" data-pet-speech-bubble-side="left">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
+					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing pet-speech-bubble" data-pet-speech-bubble-side="left">${assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
 					: '',
 				readinessMessage: readiness.status === 'ready' ? undefined : readiness.message,
 				isReadinessBlocked: readiness.status === 'blocked',
@@ -2427,11 +2390,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       queueMicrotask(() => { if (!readinessDisposed && settingsKey() !== credentialSettingsKey) void refreshReadiness(); });
     }
     assistant.bind(root);
-    const nextAuthCard = root.querySelector<HTMLElement>('[data-chat-assistant-authorization] .pet-chat-assistant__approval');
-    // 同一授权请求跨整页重绘保留卡内滚动位置；换了授权对象则从顶部开始。
-    if (nextAuthCard && previousAuthScroll && authorizationCardKey(nextAuthCard) === previousAuthKey) {
-      restoreAuthorizationCardScroll(nextAuthCard, previousAuthScroll);
-    }
     const nextMessages = root.querySelector<HTMLElement>('[data-chat-messages]');
     if (nextMessages) nextMessages.dataset.conversationId = activeSession.id;
     if (assistantFocus) [...root.querySelectorAll<HTMLElement>('[data-assistant-focus]')]
@@ -4300,7 +4258,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     onAssistantStatusChange: (status) => {
       if (readinessDisposed) return;
       const typing = root.querySelector('[data-chat-typing] .pet-chat-message__bubble');
-      if (typing) typing.textContent = status === 'waiting-approval' ? '正在等你授权…' : status === 'waiting-host' ? '正在等你确认应用操作…' : status === 'running' ? '正在处理你的任务…' : '正在想怎么回答…';
+      if (typing) typing.textContent = status === 'running' ? '正在处理你的任务…' : '正在想怎么回答…';
     },
     onAssistantResourceSelected: (path) => {
       if (readinessDisposed) return;
@@ -4314,10 +4272,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         input.dispatchEvent(new Event('input', { bubbles: true }));
         input.focus();
       }
-    },
-    getCredentialLabelForRef: (credentialRef) => {
-      const configuration = aiSettingsStore?.getConfigurations().find((item) => item.credentialRef === credentialRef);
-      return configuration ? `${configuration.serviceName} · ${configuration.providerId}` : undefined;
     },
     getNavigatorLocks: () => root.ownerDocument.defaultView?.navigator.locks,
   });

@@ -36,11 +36,11 @@ CREATE TABLE IF NOT EXISTS turn_attempts (
     retry_attempt_id TEXT REFERENCES turn_attempts(attempt_id),
     task_id TEXT UNIQUE,
     state TEXT NOT NULL CHECK (state IN (
-        'accepted', 'running', 'awaiting-approval', 'stopping', 'stop-failed',
+        'accepted', 'running', 'stopping', 'stop-failed',
         'succeeded', 'cancelled', 'failed', 'interrupted'
     )),
     active INTEGER GENERATED ALWAYS AS (state IN (
-        'accepted', 'running', 'awaiting-approval', 'stopping', 'stop-failed'
+        'accepted', 'running', 'stopping', 'stop-failed'
     )) STORED,
     detail TEXT,
     UNIQUE (conversation_id, submission_id),
@@ -667,7 +667,6 @@ fn read_snapshot(row: &Row<'_>) -> rusqlite::Result<TurnSnapshot> {
         state: match row.get_ref(7)?.as_str()? {
             "accepted" => TurnState::Accepted,
             "running" => TurnState::Running,
-            "awaiting-approval" => TurnState::AwaitingApproval,
             "stopping" => TurnState::Stopping,
             "stop-failed" => TurnState::StopFailed,
             "succeeded" => TurnState::Succeeded,
@@ -697,7 +696,6 @@ fn state_code(state: TurnState) -> &'static str {
     match state {
         TurnState::Accepted => "accepted",
         TurnState::Running => "running",
-        TurnState::AwaitingApproval => "awaiting-approval",
         TurnState::Stopping => "stopping",
         TurnState::StopFailed => "stop-failed",
         TurnState::Succeeded => "succeeded",

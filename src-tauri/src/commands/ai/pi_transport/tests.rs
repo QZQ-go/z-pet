@@ -371,7 +371,7 @@ fn command_failure_results_preserve_actionable_output() {
     assert!(!valid_tool_result(
         &PendingToolKind::Work,
         "bash",
-        &json!({"ok":false,"code":"permission-denied","content":"unexpected body"})
+        &json!({"ok":false,"code":"private-app-data","content":"unexpected body"})
     ));
     assert!(!valid_tool_result(
         &PendingToolKind::Work,

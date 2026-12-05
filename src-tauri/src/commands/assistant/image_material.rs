@@ -19,8 +19,6 @@ pub(crate) const IMPORT: &str = "image_import";
 pub(crate) const CROP: &str = "image_crop";
 pub(super) const CROP_FIELDS: &[&str] = &[
     "path",
-    "scope",
-    "reason",
     "x",
     "y",
     "width",
@@ -156,18 +154,14 @@ impl Crop {
 
 pub(crate) fn arguments(name: &str, value: &Value) -> bool {
     let fields = match name {
-        IMPORT => &["url", "sourceUrl", "reason"][..],
+        IMPORT => &["url", "sourceUrl"][..],
         CROP => CROP_FIELDS,
         _ => return false,
     };
     let Some(object) = value.as_object() else {
         return false;
     };
-    if object.keys().any(|field| !fields.contains(&field.as_str()))
-        || value
-            .get("reason")
-            .is_some_and(|reason| bounded_text(reason, 500).is_none())
-    {
+    if object.keys().any(|field| !fields.contains(&field.as_str())) {
         return false;
     }
     match name {
@@ -177,13 +171,7 @@ pub(crate) fn arguments(name: &str, value: &Value) -> bool {
                     .get("sourceUrl")
                     .is_none_or(|source| bounded_text(source, MAX_URL).is_some())
         }
-        CROP => {
-            bounded_text(&value["path"], MAX_URL).is_some()
-                && value
-                    .get("scope")
-                    .is_none_or(|scope| bounded_text(scope, MAX_URL).is_some())
-                && Crop::parse(value).is_some()
-        }
+        CROP => bounded_text(&value["path"], MAX_URL).is_some() && Crop::parse(value).is_some(),
         _ => false,
     }
 }
@@ -321,8 +309,8 @@ pub(super) fn execute_crop(
                 images::MAX_IMAGE_SOURCE_BYTES,
             )?;
             let (bytes, width, height) = crop_pixels(&source, &hash, &args, &|| *cancel.borrow())?;
-            // Recheck the permission state under the same lock as publishing
-            // so a stop or downgrade can never race a later publication.
+            // Recheck task liveness under the publication lock so stop cannot
+            // race a later publication.
             let state = operation.state.lock().map_err(|_| "state-unavailable")?;
             if !state.live(&operation.task_id) {
                 return Err("cancelled");
@@ -330,9 +318,6 @@ pub(super) fn execute_crop(
             let active = state.active.get(&operation.task_id).ok_or("cancelled")?;
             if active.read_only {
                 return Err("user-read-only");
-            }
-            if context.permission_revision != active.search_permission_revision {
-                return Err("permission-changed");
             }
             let workspace = Directory::open(&context.workspace)?;
             if !workspace

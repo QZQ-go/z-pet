@@ -234,7 +234,7 @@ async fn drive(
     model_base: &str,
     question: &str,
     vision: bool,
-) -> (std::path::PathBuf, Value, Vec<String>) {
+) -> (std::path::PathBuf, Value) {
     let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
     pi_runtime::use_test_resources(resources.clone());
     let env = SkillsEnv {
@@ -283,25 +283,12 @@ async fn drive(
         result
     };
     let host = async {
-        let mut approvals = Vec::new();
         let mut ran_skill = false;
         while !done.load(Ordering::SeqCst) {
             let snapshot =
                 serde_json::to_value(assistant::test_snapshot(app, "daily-pet")).unwrap();
             let task = &snapshot["tasks"][0];
-            if let Some(operation) = task["approval"]["operation"].as_str() {
-                approvals.push(operation.to_owned());
-                assert!(assistant::test_resolve_pending(app, "daily-pet", true));
-                // Approval state clears when the woken native operation resumes.
-                while !done.load(Ordering::SeqCst) {
-                    let next =
-                        serde_json::to_value(assistant::test_snapshot(app, "daily-pet")).unwrap();
-                    if next["tasks"][0]["approval"]["id"] != task["approval"]["id"] {
-                        break;
-                    }
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                }
-            } else if let Some(id) = task["hostRequest"]["id"].as_str() {
+            if let Some(id) = task["hostRequest"]["id"].as_str() {
                 if !ran_skill {
                     assert_eq!(task["hostRequest"]["tool"], "skill_run");
                     let result = assistant::test_execute_pending_skill(
@@ -319,9 +306,8 @@ async fn drive(
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        approvals
     };
-    let (result, approvals) =
+    let (result, ()) =
         tokio::time::timeout(Duration::from_secs(90), async { tokio::join!(run, host) })
             .await
             .unwrap();
@@ -346,7 +332,7 @@ async fn drive(
             .count(),
         operations.len()
     );
-    (workspace, task, approvals)
+    (workspace, task)
 }
 
 fn search_fixture(url: &str) -> assistant::web_search::tests::Server {
@@ -402,7 +388,7 @@ async fn bundled_worker_daily_public_research() {
         };
         send_model_response(socket, turn, call);
     });
-    let (workspace, task, approvals) = drive(
+    let (workspace, task) = drive(
         &app,
         &public,
         Some(&search),
@@ -413,7 +399,6 @@ async fn bundled_worker_daily_public_research() {
     .await;
     let summary = fs::read_to_string(workspace.join("summary.md")).unwrap();
     assert!(summary.contains("warm gold lantern") && summary.contains(FINAL_PAGE));
-    assert_eq!(approvals, ["search", "fetch"]);
     assert_eq!(task["operations"][1]["tool"], "web_fetch");
     assert!(!task.to_string().contains("warm gold lantern"));
     provider.finish().await;
@@ -515,7 +500,7 @@ async fn bundled_worker_daily_image_to_validated_pet() {
         };
         send_model_response(socket, turn, call);
     });
-    let (workspace, _, approvals) = drive(
+    let (workspace, _) = drive(
         &app,
         &public,
         Some(&search),
@@ -524,7 +509,6 @@ async fn bundled_worker_daily_image_to_validated_pet() {
         true,
     )
     .await;
-    assert_eq!(approvals, ["search", "fetch", "import-image"]);
     let requests: Vec<_> = provider.request.try_iter().collect();
     let receipts = tool_results(&requests.last().unwrap().1);
     let original = workspace.join(receipts[2]["artifactPath"].as_str().unwrap());

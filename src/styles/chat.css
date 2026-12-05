@@ -107,10 +107,6 @@
   background: var(--pet-ui-accent);
 }
 
-.pet-chat-rail-tab__dot[data-chat-history-tab-status="waiting-approval"] {
-  background: var(--pet-ui-status-warning);
-}
-
 .pet-chat-rail-tab__dot[data-chat-history-tab-status="failed"] {
   background: var(--pet-ui-status-danger);
 }
@@ -589,11 +585,6 @@
 .pet-chat-history__status[data-chat-session-status-badge="unread"] {
   color: var(--pet-ui-accent);
   background: var(--pet-ui-action-selected-bg);
-}
-
-.pet-chat-history__status[data-chat-session-status-badge="waiting-approval"] {
-  color: var(--pet-ui-status-warning);
-  background: color-mix(in srgb, var(--pet-ui-status-warning) 14%, transparent);
 }
 
 .pet-chat-history__status[data-chat-session-status-badge="failed"] {

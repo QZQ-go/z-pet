@@ -34,7 +34,7 @@ describe('shared operation presentation', () => {
     expect(presentAssistantOperation(operation({ tool, code, ok: false }), 'failed').notice).toContain(expected);
   });
 
-  it.each<AssistantTaskStatus>(['running', 'waiting-approval', 'waiting-host'])('shows started operations as running during %s', (status) => {
+  it.each<AssistantTaskStatus>(['running', 'waiting-host'])('shows started operations as running during %s', (status) => {
     const op = operation({ ok: false, code: 'started' });
     expect(presentAssistantOperation(op, status)).toMatchObject({ state: 'running', statusLabel: '执行中', notice: undefined, details: [] });
     expect(assistantOperationFailureMessage(op)).toBeUndefined();

@@ -82,10 +82,6 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	const bundles = new Map<string, PetSuitePackageBundle>();
 	const handled = new Set<string>();
 	const running = new Set<string>();
-	// Confirm requests this host build can still operate (ZP-2026-0183);
-	// anything else fails immediately so the waiting turn can finish.
-	const CONFIRM_TOOLS = new Set(['pet_hatch_start', 'pet_hatch_retry', 'skill_run']);
-
 	function preferences(): PetPreferences | null {
 		return options.preferencesService?.getSnapshot() ?? null;
 	}
@@ -223,11 +219,22 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		};
 	}
 
-	/** Runs the native host requests classified as automatic. */
-	async function runAuto(request: AssistantHostRequest): Promise<void> {
-		if (handled.has(request.id) || !running.has(request.id)) return;
+	/** Executes an application request on the owning chat host. */
+	async function runHostRequest(request: AssistantHostRequest): Promise<void> {
 		try {
-			if (!CONFIRM_TOOLS.has(request.tool) && !await claimHostedRequest(request)) return;
+			if (request.tool === 'pet_hatch_start') {
+				await executeHatchStart(request);
+				return;
+			}
+			if (request.tool === 'pet_hatch_retry') {
+				await executeHatchRetry(request);
+				return;
+			}
+			if (request.tool === 'skill_run') {
+				await executeSkillRun(request);
+				return;
+			}
+			if (!await claimHostedRequest(request)) return;
 			if (request.tool === 'ai_connection_list') {
 				const configurations = options.aiSettingsStore?.getConfigurations() ?? [];
 				await resolveTool(request, {
@@ -251,20 +258,6 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			}
 			if (request.tool === 'skills_set_external_discovery') {
 				await setExternalDiscovery(request);
-				return;
-			}
-			// ZP-2026-0183: native classifies these as auto when an approved
-			// generation plan covers them or the bundled script identity checks out.
-			if (request.tool === 'pet_hatch_start') {
-				await executeHatchStart(request);
-				return;
-			}
-			if (request.tool === 'pet_hatch_retry') {
-				await executeHatchRetry(request);
-				return;
-			}
-			if (request.tool === 'skill_run') {
-				await executeSkillRun(request);
 				return;
 			}
 			if (request.tool === 'suite_package_select') {
@@ -632,13 +625,11 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	}
 
 	/**
-	 * Executes a confirmed or auto-qualified skill_run request (ZP-2026-0158 B).
+	 * Executes a skill_run request (ZP-2026-0158 B).
 	 * Native owns the snapshot, runtime supervision and the pending-host
 	 * resolution; this call only triggers execution and returns the receipt.
 	 */
 	async function executeSkillRun(request: AssistantHostRequest): Promise<void> {
-		if (handled.has(request.id)) return;
-		running.add(request.id);
 		const suiteId = request.target?.suiteId ?? options.getSuiteId();
 		if (!suiteId) {
 			await failTool(request, 'host-unavailable');
@@ -659,10 +650,6 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	}
 
 	async function executeHatchRetry(request: AssistantHostRequest): Promise<void> {
-		// `observe` already marks every request running; only a resolved
-		// request may not run again.
-		if (handled.has(request.id)) return;
-		running.add(request.id);
 		if (!await claimHostedRequest(request)) return;
 		const taskId = request.hatchTaskId;
 		const retryKind = request.hatchRetryKind;
@@ -681,8 +668,6 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	}
 
 	async function executeHatchStart(request: AssistantHostRequest): Promise<void> {
-		if (handled.has(request.id)) return;
-		running.add(request.id);
 		if (request.generationPlan) {
 			const suiteId = request.target?.suiteId ?? options.getSuiteId();
 			if (!suiteId) { await failTool(request, 'host-unavailable'); return; }
@@ -699,11 +684,11 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		if (!await claimHostedRequest(request)) return;
 		const petName = request.petName;
 		const referencePath = request.referencePath;
-		if (!petName || (!referencePath && !request.generationPlan)) {
+		if (!petName || !referencePath) {
 			await failTool(request, 'invalid-arguments');
 			return;
 		}
-		const displayName = referencePath?.split(/[\\/]/).pop() ?? 'reference';
+		const displayName = referencePath.split(/[\\/]/).pop() ?? 'reference';
 		try {
 			const createRequest = {
 				profileId: 'neutral-minimal',
@@ -713,8 +698,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				...(request.idleMotionStyle ? { idleMotionStyle: request.idleMotionStyle } : {}),
 				...(request.interactionProfile ? { interactionProfile: request.interactionProfile } : {}),
 				...(request.actionPlan ? { actionPlan: request.actionPlan } : {}),
-				...(request.generationPlan ? { generationPlan: request.generationPlan } : {}),
-				...(referencePath ? { reference: { kind: 'image' as const, sourcePath: referencePath, displayName } } : {}),
+				reference: { kind: 'image' as const, sourcePath: referencePath, displayName },
 			};
 			const created = await invoke<Record<string, unknown>>('hatch_task_create', { request: createRequest });
 			const taskId = typeof created.taskId === 'string' ? created.taskId : undefined;
@@ -738,35 +722,14 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	}
 
 	return {
-		/** Marks a host request as observed; auto requests execute immediately. */
-		observe(request: AssistantHostRequest): void {
+		/** Executes each observed host request once. */
+		async observe(request: AssistantHostRequest): Promise<void> {
 			if (handled.has(request.id) || running.has(request.id)) return;
 			running.add(request.id);
-			if (request.kind === 'auto') {
-				void runAuto(request);
-				return;
-			}
-			// A confirm request this build cannot operate fails immediately, so
-			// the turn ends with a readable reason instead of a dead placeholder.
-			if (!CONFIRM_TOOLS.has(request.tool)) void failTool(request, 'unsupported-tool');
+			await runHostRequest(request);
 		},
 		isHandled(request: AssistantHostRequest): boolean {
 			return handled.has(request.id);
-		},
-		async decline(request: AssistantHostRequest): Promise<void> {
-			if (handled.has(request.id)) return;
-			running.add(request.id);
-			const suiteId = options.getSuiteId();
-			if (suiteId && request.requestId) {
-				try {
-					await client.writeInboxStatus(suiteId, {
-						requestId: request.requestId,
-						status: 'rejected',
-						summary: `User declined ${request.tool}`,
-					});
-				} catch { /* Best-effort receipt. */ }
-			}
-			await resolveTool(request, { ok: false, code: 'user-declined' });
 		},
 		suiteNameOf(suiteId: string | undefined): string | undefined {
 			if (!suiteId) return undefined;
@@ -777,20 +740,6 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 		},
 		/** Unified online install; see runInstall above. */
 		runInstall,
-		/**
-		 * Starts a hatch generation task after the user confirmed the card.
-		 * Reuses the existing hatch task facade commands; the model only ever
-		 * sees the opaque taskId and the low-sensitive snapshot projection.
-		 */
-		async runHatchRetry(request: AssistantHostRequest): Promise<void> {
-			await executeHatchRetry(request);
-		},
-		async runHatchStart(request: AssistantHostRequest): Promise<void> {
-			await executeHatchStart(request);
-		},
-		async runSkillRun(request: AssistantHostRequest): Promise<void> {
-			await executeSkillRun(request);
-		},
 	};
 }
 

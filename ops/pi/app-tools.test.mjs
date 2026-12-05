@@ -537,7 +537,7 @@ describe("app tool declarations", () => {
       expect(tool.executionMode).toBe("sequential");
     }
     expect(MAX_APP_TOOL_CALLS).toBeGreaterThan(0);
-    expect(APP_TOOL_CONTRACT_VERSION).toBe(18);
+    expect(APP_TOOL_CONTRACT_VERSION).toBe(19);
     expect(tools.find((tool) => tool.name === "suite_package_select").parameters.properties.sourceKind.enum)
       .toEqual(["file", "directory"]);
     expect(tools.find((tool) => tool.name === "pet_hatch_retry").parameters.properties.retryKind.enum)

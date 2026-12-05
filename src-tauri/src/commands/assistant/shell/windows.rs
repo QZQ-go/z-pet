@@ -119,7 +119,7 @@ fn command(context: &ExecutionContext) -> files::Result<Command> {
     command.env_clear();
     // Keep paths and basic user identity needed by installed CLI tools. Provider
     // secrets, proxy credentials, NODE_OPTIONS, PSModulePath and loader hooks are
-    // never inherited. This does not isolate secrets stored on disk: the approved
+    // never inherited. This does not isolate secrets stored on disk: the
     // Windows terminal has the current user's actual filesystem/network rights.
     for key in [
         "PATH",

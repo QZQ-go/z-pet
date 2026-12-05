@@ -274,7 +274,7 @@ AI 能力必须拆分为两类配置：
 
 ## 助理私人空间与本机身份
 
-文件与笔记助理按本机 suiteId 关联独立 app data 目录，空间、权限、任务记录和备份均不进入 `.zpet` 或 suite persona。新建、复制、默认模板副本与导入使用全新 UUID 身份；旧套组 ID 原位保留，改名不改变身份。删除后再次新建也不会复用旧 ID，从而避免重新关联保留的私人资料或完全开放模式。
+文件与笔记助理按本机 suiteId 关联独立 app data 目录，空间、任务记录和备份均不进入 `.zpet` 或 suite persona。新建、复制、默认模板副本与导入使用全新 UUID 身份；旧套组 ID 原位保留，改名不改变身份。删除后再次新建也不会复用旧 ID，从而避免重新关联保留的私人资料。
 
 删除套组保留成果目录，确认界面提供“打开保留空间”；恢复与清理文件由用户显式处理。外部资源任务授权不跨任务、跨套组或导入继承。代码位于 `src/suite/pet-suite-local-id.ts` 和 `src-tauri/src/commands/assistant/`，详细边界见 [助理文件工作架构](../ai/companion-assistant-workspace.done.md)。
 

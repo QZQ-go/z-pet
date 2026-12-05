@@ -46,7 +46,7 @@ export function buildPetAssistantSpaceUrl(options: OpenPetAssistantSpaceWindowOp
   const url = new URL(window.location.href);
   const fixture = import.meta.env.DEV ? url.searchParams.get('assistantFixture') : null;
   url.search = '';
-  if (fixture && ['approval', 'space', 'empty', 'long', 'error'].includes(fixture)) url.searchParams.set('assistantFixture', fixture);
+  if (fixture && ['space', 'empty', 'long', 'error'].includes(fixture)) url.searchParams.set('assistantFixture', fixture);
   url.hash = '';
   url.searchParams.set('view', 'assistant-space');
   if (options.suiteId) url.searchParams.set('suiteId', options.suiteId);

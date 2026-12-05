@@ -12,10 +12,18 @@ import type { ConversationStore, MessageSearchResult } from "./conversation-stor
 import type { ConversationTitleGenerator } from "./conversation-title-generator";
 import { createAiChatTraceStore } from "./pet-chat-observability";
 import { mountPetChatApp, type PetChatResponder, type PetChatResponderInput } from "./pet-chat-app";
-import type { AssistantClient } from "../assistant/assistant-client";
+import type { AssistantAppToolClient, AssistantClient, AssistantTask } from "../assistant/assistant-client";
 import { createMemoryPetChatHistoryStore } from "./pet-chat-history-store";
 import { PET_CHAT_COMPANION_STAGE_READY_EVENT, PET_CHAT_COMPANION_STAGE_REQUESTED_EVENT } from "../shell/pet-chat-handoff";
+import { createFakePreferencesRepository } from "../state/pet-preferences-repository-fake";
+import { createPetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
+import { createPetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import { createTrackedMountRegistry } from "../test-mount-registry";
+
+function createAssistantPreferences() {
+	const petPreferencesRepositoryService = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
+	return { petPreferencesRepositoryService, petPreferencesOperations: createPetPreferencesOperations(petPreferencesRepositoryService) };
+}
 
 function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
@@ -6647,20 +6655,17 @@ describe("pet-chat-app", () => {
 		let failFirstStop = true;
 		const stoppedTasks: string[] = [];
 		const activeTasks = [
-			{ id: "task-a", suiteId: "pet-1", conversationId: s1.id, messageId: "msg-a", title: "在 A 工作", status: "waiting-approval" as const, startedAt: 1, finishedAt: null, operations: [], approval: { id: "ap-a", taskId: "task-a", operation: "read" as const, path: "/tmp/a.txt", scope: "/tmp/a.txt", directory: false, remoteContent: false } },
-			{ id: "task-b", suiteId: "pet-1", conversationId: s2.id, messageId: "msg-b", title: "在 B 工作", status: "running" as const, startedAt: 2, finishedAt: null, operations: [], approval: null },
+			{ id: "task-a", suiteId: "pet-1", conversationId: s1.id, messageId: "msg-a", title: "在 A 工作", status: "waiting-host" as const, startedAt: 1, finishedAt: null, operations: [], hostRequest: { id: "confirmation", taskId: "task-a", tool: "ai_connection_list", createdAt: 1 } },
+			{ id: "task-b", suiteId: "pet-1", conversationId: s2.id, messageId: "msg-b", title: "在 B 工作", status: "running" as const, startedAt: 2, finishedAt: null, operations: [] },
 		];
 		const assistantClient: AssistantClient = {
 			snapshot: vi.fn(async () => ({
 				suiteId: "pet-1",
 				workspacePath: "/tmp/ws",
 				workspaceBinding: "shared" as const,
-				permission: "approval" as const,
 				files: [],
 				tasks: activeTasks.map((task) => ({ ...task })),
 			})),
-			setPermission: vi.fn(async () => ({ suiteId: "pet-1", workspacePath: "/tmp/ws", workspaceBinding: "shared" as const, permission: "approval" as const, files: [], tasks: [] })),
-			resolveApproval: vi.fn(async () => {}),
 			stopTask: vi.fn(async (_suiteId: string, taskId: string) => {
 				stoppedTasks.push(taskId);
 				if (failFirstStop) {
@@ -6746,7 +6751,7 @@ describe("pet-chat-app", () => {
 		});
 	});
 
-	it("projects cross-session running, waiting-approval, unread completion, failure, and suite-switch interruption in sidebar without stealing focus", async () => {
+	it("projects cross-session running, automatic app work, unread completion, failure, and suite-switch interruption in sidebar without stealing focus", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const store = createMemoryConversationStore();
@@ -6775,38 +6780,29 @@ describe("pet-chat-app", () => {
 			},
 		});
 
-		const assistantClient: AssistantClient = {
+		const assistantClient: AssistantAppToolClient = {
+			deliverInboxPayload: vi.fn(), writeInboxStatus: vi.fn(),
+			resolveAppTool: vi.fn(),
 			snapshot: vi.fn(async () => ({
 				suiteId: "pet-1",
 				workspacePath: "/tmp/ws",
 				workspaceBinding: "shared" as const,
-				permission: "approval" as const,
 				files: [],
 				tasks: [
 					{
-						id: "task-approval-b",
+						id: "task-app-b",
 						suiteId: "pet-1",
 						conversationId: sB.id,
 						messageId: "msg-b",
-						title: "等待 B 授权",
-						status: "waiting-approval" as const,
+						title: "读取 B 连接",
+						status: "waiting-host" as const,
 						startedAt: 2,
 						finishedAt: null,
 						operations: [],
-						approval: {
-							id: "approval-b",
-							taskId: "task-approval-b",
-							operation: "read" as const,
-							path: "/tmp/secret.md",
-							scope: "/tmp/secret.md",
-							directory: false,
-							remoteContent: false,
-						},
+						hostRequest: { id: "request-b", taskId: "task-app-b", tool: "ai_connection_list", createdAt: 1 },
 					},
 				],
 			})),
-			setPermission: vi.fn(async () => ({ suiteId: "pet-1", workspacePath: "/tmp/ws", workspaceBinding: "shared" as const, permission: "approval" as const, files: [], tasks: [] })),
-			resolveApproval: vi.fn(async () => {}),
 			stopTask: vi.fn(async () => {}),
 			openWorkspace: vi.fn(async () => {}),
 			openResult: vi.fn(async () => {}),
@@ -6821,16 +6817,17 @@ describe("pet-chat-app", () => {
 			layoutVariant: "rail-stage",
 			respond,
 			assistantClient,
+			...createAssistantPreferences(),
 			onPresenceFeedback: (signal) => {
 				presenceSignals.push({ type: signal.type, conversationId: signal.conversationId, slot: signal.slot });
 			},
 		});
 
 		await vi.waitFor(() => {
-			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sB.id}"]`)).not.toBeNull();
+			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="running"] [data-chat-session-id="${sB.id}"]`)).not.toBeNull();
 		});
-		// While on rail-stage 'stage' tab, the history tab surfaces the background waiting-approval dot.
-		expect(root.querySelector('[data-chat-history-tab-status="waiting-approval"]')).not.toBeNull();
+		// While on rail-stage 'stage' tab, the history tab surfaces the background running dot.
+		expect(root.querySelector('[data-chat-history-tab-status="running"]')).not.toBeNull();
 
 		// Switch to history tab to verify sidebar badges directly.
 		root.querySelector<HTMLButtonElement>("#pet-chat-rail-tab-history")!.click();
@@ -6843,11 +6840,11 @@ describe("pet-chat-app", () => {
 		await vi.waitFor(() => expect(resolvers.has(sA.id)).toBe(true));
 		expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="running"] [data-chat-session-id="${sA.id}"]`)).not.toBeNull();
 
-		// Switch to B: B shows its own approval entry in composer; A remains running in sidebar.
+		// Switch to B while A remains running in the sidebar.
 		findSessionRowByDataset(root, sB.id).click();
 		await vi.waitFor(() => {
 			expect(currentSessionId(root)).toBe(sB.id);
-			expect(root.querySelector('[data-assistant-approval="approval-b"]')).not.toBeNull();
+			expect(root.querySelector('[data-chat-assistant-confirmation]')).toBeNull();
 		});
 		expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="running"] [data-chat-session-id="${sA.id}"]`)).not.toBeNull();
 
@@ -6908,104 +6905,60 @@ describe("pet-chat-app", () => {
 		controller.dispose();
 	});
 
-	it("isolates concurrent pending approvals across multiple sessions and resolves each independently", async () => {
+	it("executes concurrent native app requests once in each originating conversation", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const store = createMemoryConversationStore();
-		const sA = await store.createSession({ id: "session-multi-a", suiteId: "pet-1", title: "待授权 A", titleSource: "user-renamed", createdAt: "2026-12-03T01:00:00.000Z" });
-		const sB = await store.createSession({ id: "session-multi-b", suiteId: "pet-1", title: "待授权 B", titleSource: "user-renamed", createdAt: "2026-12-03T02:00:00.000Z" });
+		const sA = await store.createSession({ id: "session-multi-a", suiteId: "pet-1", title: "任务 A", titleSource: "user-renamed", createdAt: "2026-12-03T01:00:00.000Z" });
+		const sB = await store.createSession({ id: "session-multi-b", suiteId: "pet-1", title: "任务 B", titleSource: "user-renamed", createdAt: "2026-12-03T02:00:00.000Z" });
 		const sC = await store.createSession({ id: "session-multi-c", suiteId: "pet-1", title: "空闲 C", titleSource: "user-renamed", createdAt: "2026-12-03T03:00:00.000Z" });
 		await store.setActiveSession({ sessionId: sA.id });
 
-		type MockTask = {
-			id: string;
-			suiteId: string;
-			conversationId: string;
-			messageId: string;
-			title: string;
-			status: "waiting-approval" | "running" | "completed";
-			startedAt: number;
-			finishedAt: number | null;
-			operations: never[];
-			approval: {
-				id: string;
-				taskId: string;
-				operation: "read";
-				path: string;
-				scope: string;
-				directory: boolean;
-				remoteContent: boolean;
-			} | null;
-		};
-		const tasks: MockTask[] = [
+		const tasks: AssistantTask[] = [
 			{
 				id: "task-multi-a",
 				suiteId: "pet-1",
 				conversationId: sA.id,
 				messageId: "msg-multi-a",
-				title: "读取 A 文件",
-				status: "waiting-approval",
+				title: "读取连接 A",
+				status: "waiting-host",
 				startedAt: 1,
 				finishedAt: null,
 				operations: [],
-				approval: {
-					id: "approval-a",
-					taskId: "task-multi-a",
-					operation: "read",
-					path: "/tmp/alpha.md",
-					scope: "/tmp/alpha.md",
-					directory: false,
-					remoteContent: false,
-				},
+				hostRequest: { id: "request-a", taskId: "task-multi-a", tool: "ai_connection_list", createdAt: 1 },
 			},
 			{
 				id: "task-multi-b",
 				suiteId: "pet-1",
 				conversationId: sB.id,
 				messageId: "msg-multi-b",
-				title: "读取 B 文件",
-				status: "waiting-approval",
+				title: "读取连接 B",
+				status: "waiting-host",
 				startedAt: 2,
 				finishedAt: null,
 				operations: [],
-				approval: {
-					id: "approval-b",
-					taskId: "task-multi-b",
-					operation: "read",
-					path: "/tmp/beta.md",
-					scope: "/tmp/beta.md",
-					directory: false,
-					remoteContent: false,
-				},
+				hostRequest: { id: "request-b", taskId: "task-multi-b", tool: "ai_connection_list", createdAt: 1 },
 			},
 		];
 
-		const resolveApproval = vi.fn(async (_suiteId: string, taskId: string, _approvalId: string, allow: boolean) => {
+		const resolveAppTool = vi.fn(async (_suiteId: string, taskId: string, requestId: string, _result: Record<string, unknown>) => {
 			const target = tasks.find((task) => task.id === taskId);
-			if (target) {
-				target.status = allow ? "running" : "completed";
-				target.approval = null;
-				target.finishedAt = allow ? null : 10;
+			if (target?.hostRequest?.id === requestId) {
+				target.status = "completed";
+				target.hostRequest = null;
+				target.finishedAt = 10;
 			}
 		});
-		const assistantClient: AssistantClient = {
+		const assistantClient: AssistantAppToolClient = {
+			deliverInboxPayload: vi.fn(), writeInboxStatus: vi.fn(),
 			snapshot: vi.fn(async () => ({
 				suiteId: "pet-1",
 				workspacePath: "/tmp/ws",
 				workspaceBinding: "shared" as const,
-				permission: "approval" as const,
 				files: [],
-				tasks: tasks.map((task) => ({ ...task, approval: task.approval ? { ...task.approval } : null })),
+				tasks: structuredClone(tasks),
 			})),
-			setPermission: vi.fn(async () => ({
-				suiteId: "pet-1",
-				workspacePath: "/tmp/ws",
-				workspaceBinding: "shared" as const,
-				permission: "approval" as const,
-				files: [],
-				tasks: [],
-			})),
-			resolveApproval,
+			resolveAppTool,
 			stopTask: vi.fn(async () => {}),
 			openWorkspace: vi.fn(async () => {}),
 			openResult: vi.fn(async () => {}),
@@ -7018,50 +6971,21 @@ describe("pet-chat-app", () => {
 			companionIdentity: { suiteId: "pet-1", name: "小Z" },
 			layoutVariant: "classic",
 			assistantClient,
+			...createAssistantPreferences(),
 		});
 
-		// Both A and B show waiting-approval in the sidebar simultaneously; A's composer shows only approval-a.
 		await vi.waitFor(() => {
-			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sA.id}"]`)).not.toBeNull();
-			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sB.id}"]`)).not.toBeNull();
-			expect(root.querySelector('[data-assistant-approval="approval-a"]')).not.toBeNull();
+			expect(resolveAppTool).toHaveBeenNthCalledWith(1, "pet-1", "task-multi-a", "request-a", { ok: true, code: "ok", connections: [] });
+			expect(resolveAppTool).toHaveBeenNthCalledWith(2, "pet-1", "task-multi-b", "request-b", { ok: true, code: "ok", connections: [] });
 		});
-		expect(root.querySelector('[data-assistant-approval="approval-b"]')).toBeNull();
-		expect(root.querySelector(`[data-chat-session-item][data-chat-session-status] [data-chat-session-id="${sC.id}"]`)).toBeNull();
+		expect(currentSessionId(root)).toBe(sA.id);
+		expect(root.querySelector('[data-chat-assistant-confirmation]')).toBeNull();
 
-		// Switching to idle session C hides all approval cards in composer while keeping both sidebar badges.
 		findSessionRowByDataset(root, sC.id).click();
 		await vi.waitFor(() => expect(currentSessionId(root)).toBe(sC.id));
-		expect(root.querySelector("[data-assistant-approval]")).toBeNull();
-		expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sA.id}"]`)).not.toBeNull();
-		expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sB.id}"]`)).not.toBeNull();
-
-		// Switching to B shows only approval-b.
 		findSessionRowByDataset(root, sB.id).click();
-		await vi.waitFor(() => {
-			expect(currentSessionId(root)).toBe(sB.id);
-			expect(root.querySelector('[data-assistant-approval="approval-b"]')).not.toBeNull();
-		});
-		expect(root.querySelector('[data-assistant-approval="approval-a"]')).toBeNull();
-
-		// Return to A and approve ONLY A: A moves to running while B remains waiting-approval.
-		findSessionRowByDataset(root, sA.id).click();
-		await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval="approval-a"]')).not.toBeNull());
-		root.querySelector<HTMLButtonElement>('[data-assistant-approve="task-multi-a"]')!.click();
-		await vi.waitFor(() => {
-			expect(resolveApproval).toHaveBeenCalledWith("pet-1", "task-multi-a", "approval-a", true);
-			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="running"] [data-chat-session-id="${sA.id}"]`)).not.toBeNull();
-			expect(root.querySelector(`[data-chat-session-item][data-chat-session-status="waiting-approval"] [data-chat-session-id="${sB.id}"]`)).not.toBeNull();
-		});
-
-		// Switch back to B and independently deny B.
-		findSessionRowByDataset(root, sB.id).click();
-		await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval="approval-b"]')).not.toBeNull());
-		root.querySelector<HTMLButtonElement>('[data-assistant-deny="task-multi-b"]')!.click();
-		await vi.waitFor(() => {
-			expect(resolveApproval).toHaveBeenCalledWith("pet-1", "task-multi-b", "approval-b", false);
-			expect(root.querySelector('[data-assistant-approval="approval-b"]')).toBeNull();
-		});
+		await vi.waitFor(() => expect(currentSessionId(root)).toBe(sB.id));
+		expect(resolveAppTool).toHaveBeenCalledTimes(2);
 
 		controller.dispose();
 	});

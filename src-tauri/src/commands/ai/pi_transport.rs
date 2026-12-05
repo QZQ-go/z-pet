@@ -1380,14 +1380,13 @@ fn is_image_tool(name: &str) -> bool {
 }
 
 const IMAGE_BUSINESS_FAILURE_CODES: &[&str] = &[
-    "permission-denied",
+    "private-app-data",
     "not-found",
     "unsupported-image-format",
     "invalid-image",
     "image-too-large",
     "image-encode-failed",
     "invalid-path",
-    "invalid-scope",
     "unsupported-file-type",
     "is-directory",
     "resource-changed",
@@ -1629,7 +1628,6 @@ fn valid_tool_result(kind: &PendingToolKind, name: &str, value: &Value) -> bool 
                             "command-failed"
                                 | "command-timeout"
                                 | "cancelled"
-                                | "permission-changed"
                                 | "shell-sandbox-unavailable"
                         )
                     ) && value["content"].is_string()

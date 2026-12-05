@@ -38,7 +38,7 @@ function validateToolImage(value, result) {
   return value;
 }
 
-// The native parent owns authorization and filesystem access. This channel carries only one outstanding tool RPC.
+// The native parent owns execution and filesystem access. This channel carries only one outstanding tool RPC.
 export function createWorkerInput(input, controller, emit, pendingChanged = () => {}) {
   let buffer = Buffer.alloc(0);
   let bytes = 0;

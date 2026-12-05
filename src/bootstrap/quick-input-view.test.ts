@@ -185,7 +185,7 @@ function createAcceptingHostedChat() {
 }
 
 describe("hosted quick input", () => {
-	it("routes approval details and stops an attempt from another window without clearing the draft", async () => {
+	it("opens turn details and stops an attempt from another window without clearing the draft", async () => {
 		const turn: HostedTurn = {
 			target: { suiteId: "suite-a", conversationId: "session-a", attemptId: "attempt-a" },
 			submissionId: "submit-a",
@@ -193,7 +193,7 @@ describe("hosted quick input", () => {
 			message: "在完整聊天发起",
 			createdAt: new Date().toISOString(),
 			projectionPending: false,
-			state: "awaiting-approval",
+			state: "running",
 			origin: "pet-chat",
 		};
 		let receive!: (snapshot: HostedChatSnapshot) => void;
@@ -208,7 +208,7 @@ describe("hosted quick input", () => {
 		h.controller.getInput()!.value = "另一个草稿";
 		receive({ suiteId: "suite-a", revision: 1, turns: [turn] });
 		const actions = () => [...h.root.querySelectorAll<HTMLButtonElement>("[data-quick-input-action]")];
-		expect(actions().map((button) => button.textContent)).toEqual(["前往处理", "停止"]);
+		expect(actions().map((button) => button.textContent)).toEqual(["查看详情", "停止"]);
 		actions()[0]!.click();
 		expect(h.openChat).toHaveBeenCalledWith({ sessionId: "session-a", messageId: "attempt-a" });
 		actions()[1]!.click();
@@ -650,7 +650,6 @@ describe("mountQuickInputView", () => {
 				snapshot: async () => ({
 					suiteId: "suite-a",
 					workspacePath: "/tmp/workspace",
-					permission: "full",
 					files: [],
 					tasks: [{
 						id: "chat-1",
@@ -659,7 +658,6 @@ describe("mountQuickInputView", () => {
 						status: "running",
 						startedAt: Date.now(),
 						finishedAt: null,
-						approval: null,
 						operations: [],
 					}],
 				}),
