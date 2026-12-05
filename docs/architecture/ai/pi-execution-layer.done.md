@@ -78,7 +78,7 @@ Pi 1.5.2 运行时 manifest 精确记录构建时实际参与 bundle 的 44 个 
 
 ## 请求与进程生命周期
 
-`ai_stream_text_chat` 在诊断 scope 外用 `Box::pin` 将流式聊天 future 放到堆上，使 Tauri 在 Windows UI 线程提交异步任务时只传递轻量的命令状态。完整聊天和快捷输入共用该入口。宿主轮次通过同一 Pi transport 派发到独立的 `session-worker.mjs`：请求携带会话目录、已绑定的文件、分支边界与尝试身份，worker 用 Pi `SessionManager` 从边界分支、逐条提交消息并上报 `session-commit` 帧，宿主以这些帧推进恢复游标。边界或文件缺失时 worker 返回 `session-unavailable`，不调用模型。会话 worker 只再导出 `pi-coding-agent` 的 `SessionManager` 与 `convertToLlm` 两个内部模块，不带入其 TUI、MCP 或 Codemode 依赖。正文观察者脱离发起窗口，宿主停止确认涵盖握手和写入请求阶段，只有子进程和原生任务排空后才释放轮次。有效历史与恢复的存储归属见 [ZP-2026-0195.4](../../tasks/verifying/ZP-2026-0195.4-session-persistence-and-recovery.md)。排查请求尚未发出就发生的 Windows 栈溢出时，应使用 release 构建复测。
+`ai_stream_text_chat` 在诊断 scope 外用 `Box::pin` 将流式聊天 future 放到堆上，使 Tauri 在 Windows UI 线程提交异步任务时只传递轻量的命令状态。完整聊天和快捷输入共用该入口。宿主轮次通过同一 Pi transport 派发到独立的 `session-worker.mjs`：请求携带会话目录、已绑定的文件、分支边界与尝试身份，worker 用 Pi `SessionManager` 从边界分支、逐条提交消息并上报 `session-commit` 帧，宿主以这些帧推进恢复游标。边界或文件缺失时 worker 返回 `session-unavailable`，不调用模型。会话 worker 只再导出 `pi-coding-agent` 的 `SessionManager` 与 `convertToLlm` 两个内部模块，不带入其 TUI、MCP 或 Codemode 依赖。正文观察者脱离发起窗口，宿主停止确认涵盖握手和写入请求阶段，只有子进程和原生任务排空后才释放轮次。有效历史与恢复的存储归属见 [ZP-2026-0195.4](../../tasks/done/ZP-2026-0195.4-session-persistence-and-recovery.md)。排查请求尚未发出就发生的 Windows 栈溢出时，应使用 release 构建复测。
 
 每次请求启动一个可信 Node 子进程；cwd 为执行资源目录。通过 stdin 传入一次请求和工具结果，stdout 仅为严格 JSONL。debug 原生流式请求或 Pi operation 开启独立详细日志时，宿主显式设置 worker 的 `ZPET_CHAT_DIAGNOSTICS=detailed` 并接收受限 stderr；其他情况下 stderr 丢弃。清空继承环境，只保留必要 OS 路径和临时目录变量，不继承 `NODE_OPTIONS`、其他 provider 凭据或代理配置。
 

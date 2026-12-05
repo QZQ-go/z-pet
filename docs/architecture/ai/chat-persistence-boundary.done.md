@@ -49,7 +49,7 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 
 ## 宿主轮次的 Pi 历史与展示索引
 
-[ZP-2026-0195.4](../../tasks/verifying/ZP-2026-0195.4-session-persistence-and-recovery.md) 起，隔离开发实例的宿主轮次把跨轮有效历史交给 Pi 会话文件。`data/conversations/pi-sessions/<时间>_<piSessionId>.jsonl` 只由宿主派发的尝试经随包 `session-worker.mjs` 写入，是 append-only 树，不原地改写。`hosted-turns.sqlite` 保存受理、原用户消息、尝试、重试与编辑引用，以及指回文件内条目的恢复游标（会话文件、分支起点、标记与叶子）。`chat.sqlite` 在这条路径上是展示与检索索引，由宿主投影器写入：每条消息一行用户行，身份是受理时生成的消息 ID；每次尝试一行助手行，身份是尝试 ID。
+[ZP-2026-0195.4](../../tasks/done/ZP-2026-0195.4-session-persistence-and-recovery.md) 起，隔离开发实例的宿主轮次把跨轮有效历史交给 Pi 会话文件。`data/conversations/pi-sessions/<时间>_<piSessionId>.jsonl` 只由宿主派发的尝试经随包 `session-worker.mjs` 写入，是 append-only 树，不原地改写。`hosted-turns.sqlite` 保存受理、原用户消息、尝试、重试与编辑引用，以及指回文件内条目的恢复游标（会话文件、分支起点、标记与叶子）。`chat.sqlite` 在这条路径上是展示与检索索引，由宿主投影器写入：每条消息一行用户行，身份是受理时生成的消息 ID；每次尝试一行助手行，身份是尝试 ID。
 
 派发前先投影用户消息与空 `streaming` 占位，投影被拒绝时不调用模型。worker 从宿主指定的边界条目分支，先写一条不进模型上下文的尝试标记，再逐条提交消息；每个提交帧推进游标，不衔接该尝试链的帧立即终止流。正文沿用 300 毫秒合并写入。收到最终事件后宿主只读核对 Pi 段末是完整助手消息，核对不通过记 `failed / session-unverified`。投影终态先于尝试终态写入：投影失败留下待补标记，在下次启动或读取该会话时补齐，不会留下已成功却仍显示流式的记录。
 

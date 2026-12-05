@@ -51,7 +51,7 @@
 
 `chat_turn_submit` 的可选 `context` 按尝试传递已装配的系统消息 `systemBlocks`、图像部分 `attachments`、附件引用文字 `attachmentText`、技能快照 `skillsSnapshotId`、主路线视觉能力 `modelSupportsImages`、委托图像路线 `imageAnalysis` 及 `modelRequestOptions`。模型选项沿用普通聊天的 `modelContextWindow`、`modelMaxOutputTokens` 及推理配置。图像部分要求主路线有视觉能力，附件引用文字要求委托图像路线。宿主使用已受理用户原文和已绑定 Pi ID 构造请求，并将附件引用文字附在模型侧用户消息末尾。纯附件首发使用空字符串作为用户原文。显式重试复用原消息，调用方按新尝试提供当轮快照。同一提交 ID 的回执重取继续使用已受理轮次。[宿主 Pi 适配器](../../../src-tauri/src/commands/ai/streaming/hosted.rs)
 
-停止以尝试为单位，等 Pi 进程和原生任务完成清理后才释放活动槽。清理超时后轮次显示可重试的 `stop-failed`。套组交接沿用原生准入屏障，旧套组排空前 preferences 提交拒绝激活新套组。删除活动会话需携带确认时的尝试 ID，宿主确认清理后才删除。进程重启时按 Pi 会话文件结算残留尝试。完整回复补投影为成功，没有已提交结果的工具调用记为结果未确认，其余标中断。自动应用请求只在活动轮次内有效。恢复只读已有记录，待继续的工作由用户显式重试。[轮次服务](../../../src-tauri/src/commands/chat_turns.rs) · [.4 持久化](../../tasks/verifying/ZP-2026-0195.4-session-persistence-and-recovery.md) · [聊天持久化](./chat-persistence-boundary.done.md#宿主轮次的-pi-历史与展示索引)
+停止以尝试为单位，等 Pi 进程和原生任务完成清理后才释放活动槽。清理超时后轮次显示可重试的 `stop-failed`。套组交接沿用原生准入屏障，旧套组排空前 preferences 提交拒绝激活新套组。删除活动会话需携带确认时的尝试 ID，宿主确认清理后才删除。进程重启时按 Pi 会话文件结算残留尝试。完整回复补投影为成功，没有已提交结果的工具调用记为结果未确认，其余标中断。自动应用请求只在活动轮次内有效。恢复只读已有记录，待继续的工作由用户显式重试。[轮次服务](../../../src-tauri/src/commands/chat_turns.rs) · [.4 持久化](../../tasks/done/ZP-2026-0195.4-session-persistence-and-recovery.md) · [聊天持久化](./chat-persistence-boundary.done.md#宿主轮次的-pi-历史与展示索引)
 
 ## 生命周期转换
 

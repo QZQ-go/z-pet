@@ -11,7 +11,6 @@
 | --- | --- | --- |
 | [ZP-2026-0190](./verifying/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md) | 发行资产迁到京东云 OSS 并下线 Gitea Release | 2026-12-05 |
 | [ZP-2026-0194](./verifying/ZP-2026-0194-background-chat-reply-bubble.md) | 聊天收起后，桌宠用气泡告知本轮结果 | 2026-12-05 |
-| [ZP-2026-0195.4](./verifying/ZP-2026-0195.4-session-persistence-and-recovery.md) | 接通 Pi 历史、展示记录与中断恢复 | 2026-12-05 |
 | [ZP-2026-0195.5](./verifying/ZP-2026-0195.5-chat-and-pet-projections.md) | 让聊天窗与桌宠接入同一轮 | 2026-12-05 |
 | [ZP-2026-0176](./verifying/ZP-2026-0176-windows-nsis-in-place-install.md) | Windows NSIS 原位安装与升级体验 | 2026-11-24 |
 | [ZP-2026-0177](./verifying/ZP-2026-0177-visible-pet-scale-normalization.md) | 按可见主体统一桌宠缩放 | 2026-11-24 |

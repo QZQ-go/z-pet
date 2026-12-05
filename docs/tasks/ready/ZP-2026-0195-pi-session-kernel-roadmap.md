@@ -10,7 +10,7 @@ Related: ZP-2026-0193, ZP-2026-0194, ZP-2026-0118.4, ZP-2026-0181
 
 ## 当前交接摘要
 
-2026-12-04 完成 .1、.2 和 .3。Pi SDK 1.5.2 探针验证了历史重开和跨窗停止。隔离开发实例的宿主轮次服务可事务受理、按尝试停止并排空旧套组。受理入口接收逐轮上下文与附件，按实际发起窗口及原生任务声明可用的基础工具。.4 已接入 Pi 有效历史与正文恢复。.5 已在隔离 macOS WebView 验证跨窗停止、审批、应用工具和桌宠投影，权限范围等待维护者审阅。[架构决策 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md) · [.1 实测回执](../../material/reports/pi-session-spike-2026-12-04.md) · [.2 验收回执](../done/ZP-2026-0195.2-host-turn-control.md#验收回执) · [.3 验收回执](../done/ZP-2026-0195.3-session-context-and-tools.md)
+2026-12-04 完成 .1、.2 和 .3。Pi SDK 1.5.2 探针验证了历史重开和跨窗停止。隔离开发实例的宿主轮次服务可事务受理、按尝试停止并排空旧套组。受理入口接收逐轮上下文与附件，按实际发起窗口及原生任务声明可用的基础工具。.4 已接入 Pi 有效历史与正文恢复，经维护者确认两项合并前提（hosted-turns.sqlite 迁移、cross-spawn 公告残余风险）后关档。.5 首轮隔离 macOS WebView 验收在案（跨窗停止、应用工具与桌宠投影；审批场景已随 ZP-2026-0196 移除），IPC 范围与权限边界改动维护者已确认，剩余人工验收留待 .7 前补齐。[架构决策 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md) · [.1 实测回执](../../material/reports/pi-session-spike-2026-12-04.md) · [.2 验收回执](../done/ZP-2026-0195.2-host-turn-control.md#验收回执) · [.3 验收回执](../done/ZP-2026-0195.3-session-context-and-tools.md)
 
 ## 用户验收主线
 
@@ -32,7 +32,7 @@ Related: ZP-2026-0193, ZP-2026-0194, ZP-2026-0118.4, ZP-2026-0181
 | 1 | [验证 Pi 托管新会话的可行性](../done/ZP-2026-0195.1-pi-session-spike.md) | 可立即开始 | 隔离实例留下跨窗接管、冷启动和工具调用计数回执 |
 | 2 | [让宿主按会话受理和控制轮次](../done/ZP-2026-0195.2-host-turn-control.md) | .1 | 并发发送、停止和套组交接有唯一且可查询的结果 |
 | 3 | [逐轮装配桌宠上下文与工具权限](../done/ZP-2026-0195.3-session-context-and-tools.md) | .1，与 .2 可并行 | 热会话与冷会话逐轮得到相同的角色上下文和能力 |
-| 4 | [接通 Pi 历史、展示记录与中断恢复](../verifying/ZP-2026-0195.4-session-persistence-and-recovery.md) | .2，使用 .1 的存储结论 | 在指定强退点重开，已存正文可读，工具未重放 |
+| 4 | [接通 Pi 历史、展示记录与中断恢复](../done/ZP-2026-0195.4-session-persistence-and-recovery.md) | .2，使用 .1 的存储结论 | 在指定强退点重开，已存正文可读，工具未重放 |
 | 5 | [让聊天窗与桌宠接入同一轮](../verifying/ZP-2026-0195.5-chat-and-pet-projections.md) | .2、.3、.4 | 两个窗口可从任意入口接手；桌宠姿态和气泡与该轮一致 |
 | 6 | [演练在用历史的一次性升级与恢复](../deferred/ZP-2026-0195.6-conversation-migration.md) | .4，默认切换前与 .5 汇合 | 旧版恢复、升级后续聊、新版分区恢复均通过 |
 | 7 | [双平台验收并切换默认聊天路径](../deferred/ZP-2026-0195.7-session-rollout.md) | .3、.4、.5、.6 | 两端 WebView 验收并保留可演练的回退路径 |
