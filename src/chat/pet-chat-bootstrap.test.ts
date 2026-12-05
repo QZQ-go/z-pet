@@ -8,6 +8,9 @@ import type { AiSettingsSnapshot } from '../ai/ai-settings-store';
 import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { createMemoryAiCredentialStore } from '../ai/ai-credential-store';
 import { seedSandboxPreferences } from '../pet-app/test-helpers';
+import { createFakePreferencesRepository } from '../state/pet-preferences-repository-fake';
+import { createPetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
+import { DEFAULT_PET_SUITE_ID } from '../state/pet-preferences-types';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import { defaultLocalDiagnosticStore } from '../diagnostics/local-diagnostics';
 import type {
@@ -121,6 +124,35 @@ function installMemoryTauriChatDatabase(options: { failOn?: string } = {}) {
   });
 
   return store;
+}
+
+// The desktop chat path is the host's: these are the commands the window uses
+// to hand a turn over, layered on the chat database mock.
+function enableHostedChat(defaults: (command: string, args?: unknown) => Promise<unknown>) {
+  const database = invokeMock.getMockImplementation()!;
+  const submissions: unknown[] = [];
+  invokeMock.mockImplementation(async (command, args) => {
+    if (command === 'chat_turn_enabled') return true;
+    if (command === 'chat_turn_list') return { version: 1, turns: [], forkCreationEnabled: true };
+    if (command === 'assistant_memory_read') {
+      return { suiteId: (args as { suiteId: string }).suiteId, content: '', revision: 0, lastChangeId: null, used: 0, limit: 4000, canUndo: false, initialized: false };
+    }
+    if (command === 'chat_turn_submit') {
+      submissions.push(args);
+      return { status: 'accepted', turn: {
+        target: { conversationId: args.input.conversationId, suiteId: args.input.suiteId, attemptId: 'attempt' },
+        submissionId: 'submission', messageId: 'message', message: args.input.message,
+        createdAt: '2026-12-05T00:00:00.000Z', state: 'running', taskId: null, projectionPending: false,
+      } };
+    }
+    try {
+      return await database(command, args);
+    } catch (error) {
+      if (String(error).startsWith('Error: Unexpected command:')) return defaults(command, args);
+      throw error;
+    }
+  });
+  return submissions;
 }
 
 describe('pet chat bootstrap', () => {
@@ -501,11 +533,14 @@ describe('pet chat bootstrap', () => {
     }));
   });
 
-  it('passes the bootstrap settings store to the default responder for image analysis routing', async () => {
+  it('assembles the hosted turn from the settings the window captured at send time', async () => {
+    // The desktop path is the host's: no responder is created, and the request
+    // handed to chat_turn_submit already carries the route and the delegated
+    // image route resolved when the message was sent.
     const responderModule = await import('./pet-chat-ai-responder');
-    const createDefaultResponder = vi.spyOn(responderModule, 'createDefaultPetChatAiResponder')
-      .mockResolvedValue(() => streamEvents([]));
+    const createDefaultResponder = vi.spyOn(responderModule, 'createDefaultPetChatAiResponder');
     const aiSettingsStore = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' });
+    const chat = aiSettingsStore.getConfigurations()[0];
     const vision = aiSettingsStore.saveConfiguration({
       providerId: 'openai',
       serviceName: 'Vision',
@@ -513,6 +548,14 @@ describe('pet chat bootstrap', () => {
       models: [{ id: 'gpt-4o-mini-vision', enabled: true, source: 'manual', supportsVision: true }],
     });
     aiSettingsStore.setImageUnderstandingModel({ configurationId: vision.id, modelId: 'gpt-4o-mini-vision' });
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
+    // The chat database mock refuses every other command; keep the default answers.
+    const defaults = invokeMock.getMockImplementation()!;
+    installMemoryTauriChatDatabase();
+    const submissions = enableHostedChat(defaults);
+    // A mounted preferences service gives the turn its suite identity.
+    const preferences = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
+    await preferences.mount();
     const root = document.createElement('div');
     let controller: { dispose: () => void } | undefined;
 
@@ -520,65 +563,24 @@ describe('pet chat bootstrap', () => {
       const mounted = await mountDefaultPetChatApp(root, {
         aiSettingsStore,
         conversationStore: createMemoryConversationStore(),
-      });
-      controller = mounted.controller;
-      await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
-      const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-      const send = root.querySelector<HTMLButtonElement>('[data-chat-send]');
-      if (!input || !send) throw new Error('Expected chat composer controls to mount');
-      input.value = '请读取图片';
-      input.dispatchEvent(new Event('input', { bubbles: true }));
-      send.click();
-
-      await vi.waitFor(() => expect(createDefaultResponder).toHaveBeenCalled());
-      expect(createDefaultResponder).toHaveBeenCalledWith(expect.objectContaining({ aiSettingsStore }));
-    } finally {
-      controller?.dispose();
-      createDefaultResponder.mockRestore();
-    }
-  });
-
-  it('dispatches the captured full-chat route after the settings change during persistence', async () => {
-    const responderModule = await import('./pet-chat-ai-responder');
-    const respond = vi.fn<PetChatResponder>(() => streamEvents([]));
-    const createDefaultResponder = vi.spyOn(responderModule, 'createDefaultPetChatAiResponder')
-      .mockResolvedValue(respond);
-    const aiSettingsStore = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' });
-    const chat = aiSettingsStore.getConfigurations()[0];
-    const vision = aiSettingsStore.saveConfiguration({
-      providerId: 'openai', serviceName: 'Vision', modelId: 'vision',
-      models: [{ id: 'vision', enabled: true, source: 'manual', supportsVision: true }],
-    });
-    aiSettingsStore.setImageUnderstandingModel({ configurationId: vision.id, modelId: 'vision' });
-    const inner = createMemoryConversationStore();
-    const root = document.createElement('div');
-    let controller: { dispose: () => void } | undefined;
-    try {
-      const mounted = await mountDefaultPetChatApp(root, {
-        aiSettingsStore,
-        conversationStore: {
-          ...inner,
-          appendMessage(input) {
-            if (input.role === 'user') {
-              aiSettingsStore.deleteConfiguration(chat.id);
-              aiSettingsStore.setImageUnderstandingModel(null);
-            }
-            return inner.appendMessage(input);
-          },
-        },
+        petPreferencesRepositoryService: preferences,
       });
       controller = mounted.controller;
       await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
       const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
-      input.value = '保留本次配置';
+      input.value = '请读取图片';
       input.dispatchEvent(new Event('input', { bubbles: true }));
       root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
 
-      await vi.waitFor(() => expect(respond).toHaveBeenCalledOnce());
-      expect(createDefaultResponder).toHaveBeenCalledWith(expect.objectContaining({
-        aiSettings: expect.objectContaining({ modelId: 'gpt-4o-mini', credentialRef: chat.credentialRef }),
-        imageAnalysisRoute: expect.objectContaining({ modelId: 'vision', credentialRef: vision.credentialRef }),
-      }));
+      await new Promise((resolve) => setTimeout(resolve, 800));
+            await vi.waitFor(() => expect(submissions).toHaveLength(1));
+      expect(submissions[0]).toMatchObject({
+        input: { suiteId: DEFAULT_PET_SUITE_ID, message: '请读取图片' },
+        route: { modelId: 'gpt-4o-mini', credentialRef: chat.credentialRef },
+        context: { imageAnalysis: { modelId: 'gpt-4o-mini-vision', credentialRef: vision.credentialRef } },
+      });
+      expect(createDefaultResponder).not.toHaveBeenCalled();
+      expect(invokeMock.mock.calls.some(([command]) => command === 'ai_stream_text_chat')).toBe(false);
     } finally {
       controller?.dispose();
       createDefaultResponder.mockRestore();

@@ -19,8 +19,8 @@ import {
 	type PetChatAppController,
 	type PetChatExecutionOwner,
 	type PetChatLocateTarget,
-	type PetChatResponder,
 	type PetChatResponderFactory,
+	type PetChatResponder,
 	type PetChatRouteCapability,
 } from "./pet-chat-app";
 import type { PetChatResponderTurnContext } from './pet-chat-reply-controller';
@@ -113,7 +113,7 @@ function captureDefaultResponderContext(
 		: undefined;
 	const imageAnalysisRoute = resolveImageUnderstandingRoute(aiSettingsStore);
 	const model = settings.models?.find((candidate) => candidate.id === settings.modelId);
-	const responderInput = (async () => {
+	const turnInput = (async () => {
 		if (preferences && !identity) throw new Error('桌宠已切换，请重新发送。');
 		const [memorySnapshot, skillsSnapshot] = await Promise.all([
 			readCompanionMemoryForTurn(suiteId),
@@ -132,16 +132,13 @@ function captureDefaultResponderContext(
 			skillsSnapshot,
 		};
 	})();
-	const responder = Promise.all([import('./pet-chat-ai-responder'), responderInput])
-		.then(([{ createDefaultPetChatAiResponder }, input]) => createDefaultPetChatAiResponder(input));
-	// Persistence can reject the submission before the reply controller awaits this capture.
-	void responder.catch(() => {});
+	// The desktop chat path belongs to the host. This context assembles the
+	// request for it; no model turn is streamed from this window.
 	return {
 		suiteId,
 		aiSettings: settings,
 		attachmentProjection: !model?.supportsVision && imageAnalysisRoute ? 'reference' : 'pixels',
-		responder,
-		prepareHosted: async (input, text) => prepareHostedChatTurn(await responderInput, input, text),
+		prepareHosted: async (input, text) => prepareHostedChatTurn(await turnInput, input, text),
 	};
 }
 
@@ -336,11 +333,11 @@ export async function mountDefaultPetChatApp(
 		: options.titleGenerator
 			?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
 	const hostedChat = options.createResponder ? null : await getHostedChatClient();
-	const dynamicCreateResponder: PetChatResponderFactory = async (settings, turnContext) => {
-		if (options.createResponder) return options.createResponder(settings);
-		if (!turnContext?.responder) throw new Error('Chat turn context is missing');
-		return turnContext.responder;
-	};
+	// Only an injected responder runs a model turn from this window: the browser
+	// demo and tests. The desktop path is the host's and constructs none.
+	const windowCreateResponder: PetChatResponderFactory | undefined = options.createResponder
+		? (settings) => options.createResponder!(settings)
+		: undefined;
 
 	let realExecutionOwner: PetChatExecutionOwner | undefined;
 	function ensureRealExecutionOwner(): PetChatExecutionOwner {
@@ -381,7 +378,7 @@ export async function mountDefaultPetChatApp(
 		return mountPetChatApp(root, {
 			executionOwner,
 			hostedChat: hostedChat ?? undefined,
-			createResponder: dynamicCreateResponder,
+			createResponder: windowCreateResponder,
 			captureResponderContext: options.createResponder ? undefined : (suiteId, settings) =>
 				captureDefaultResponderContext(settings, aiSettingsStore, preferencesService?.getSnapshot(),
 					options.installedAssetRegistry, aiCredentialStore, suiteId),

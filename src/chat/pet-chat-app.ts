@@ -758,9 +758,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
     }
   }
-  const fallbackRouteCapability: PetChatRouteCapability = options.routeCapability ?? ((respond || createResponder) ? 'pet-actions' : 'text-only');
-  const conversationStore = options.conversationStore;
   const hostedChat = options.hostedChat;
+  const fallbackRouteCapability: PetChatRouteCapability = options.routeCapability ?? ((respond || createResponder || hostedChat) ? 'pet-actions' : 'text-only');
+  const conversationStore = options.conversationStore;
   const hostedLatest = new Map<string, HostedTurn>();
   const hostedHistory = new Map<string, HostedTurn[]>();
   const hostedReadReplies = new Set<string>();
@@ -771,7 +771,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	const visibilityReasonController =
 		options.visibilityReasonController ?? tauriPetVisibilityReasonController;
   let runtimeStatus: PetChatRuntimeStatus = sessionRuntimeStatuses.get(activeSessionId) ?? getIdleRuntimeStatus({
-    hasResponder: Boolean(respond || createResponder),
+    hasResponder: Boolean(respond || createResponder || hostedChat),
     routeCapability: getActiveRouteCapability(),
     demoMode: isDemoMode,
   });
@@ -2332,7 +2332,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const latestAttempt = latestHostedTurn(activeSession.id);
     const hostedForkPoints = hosted ? hostedForkAttemptIds(activeSession.id) : undefined;
     assistant.setConversation(activeSession.id, activeMessages, hosted);
-		const isAiConnected = Boolean(respond || createResponder);
+		const isAiConnected = Boolean(respond || createResponder || hostedChat);
 		const allModelOptions = aiSettingsStore ? getModelSwitchOptions(aiSettingsStore) : [];
 		const intentConfigurationId = pendingConnectionIntent?.intent.configurationId;
 		const modelOptions = intentConfigurationId ? allModelOptions.filter((option) => option.configurationId === intentConfigurationId) : allModelOptions;
@@ -3484,7 +3484,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	function getIdleRuntimeStatusForSession(sessionId: string): PetChatRuntimeStatus {
 		const settings = resolveCurrentAiSettings(aiSettingsStore, getSessionById(sessionId)?.modelSelection);
 		return getIdleRuntimeStatus({
-      hasResponder: Boolean(respond || createResponder),
+      hasResponder: Boolean(respond || createResponder || hostedChat),
 			routeCapability: options.routeCapability ?? getRouteCapabilityFromSettings(settings, fallbackRouteCapability),
       demoMode: isDemoMode,
     });
