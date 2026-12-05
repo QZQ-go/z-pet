@@ -23,7 +23,7 @@ fn bundled_target() -> Option<(&'static str, &'static str)> {
     }
 }
 
-pub(super) fn supported_platform() -> bool {
+pub(crate) fn supported_platform() -> bool {
     bundled_target().is_some()
 }
 

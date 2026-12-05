@@ -365,6 +365,9 @@ pub fn run() {
             }
             tauri::async_runtime::block_on(app_update::initialize(app.handle()));
             ai::initialize_pi_runtime(app);
+            // 宿主轮次是桌宠聊天的唯一路径：启动即建立轮次宿主，结算上次退出留下的尝试，
+            // 并让单写入者保护先于任何窗口写入命令生效（ZP-2026-0195.7）。
+            chat_turns::startup(app);
             if let Err(code) = user_data_directory_result {
                 diagnostics::append_native_diagnostic_event(
                     "startup-user-data-directory",

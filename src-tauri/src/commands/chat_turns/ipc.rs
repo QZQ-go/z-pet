@@ -3,7 +3,7 @@ use crate::{
     commands::{
         ai, assistant, chat_database, policy, preferences, suite_lifecycle, update_quiesce,
     },
-    profile::{Profile, DEFAULT_IDENTIFIER},
+    profile::Profile,
 };
 use tauri::{Manager, WebviewWindow};
 
@@ -11,16 +11,13 @@ const CHAT_WINDOWS: &[&str] = &["pet-chat", "pet-quick-input"];
 pub(super) const MAX_LIVE_REPLY_BYTES: usize = 1024 * 1024;
 const PUBLISH_INTERVAL: Duration = Duration::from_millis(80);
 
-fn enabled(window: &WebviewWindow) -> bool {
-    cfg!(debug_assertions)
-        && window.app_handle().config().identifier != DEFAULT_IDENTIFIER
-        && std::env::var("ZPET_HOSTED_CHAT").as_deref() == Ok("1")
-}
-
+/// Hosted turns are the chat path on every platform that ships the Pi session
+/// runtime. There is no opt-in switch: the window path no longer serves these
+/// builds, so a switch could only disable chat.
 #[tauri::command]
 pub(crate) fn chat_turn_enabled(window: WebviewWindow) -> Result<bool, String> {
     policy::require_window_label(&window, updates::WINDOWS, "chat_turn_enabled")?;
-    Ok(enabled(&window))
+    Ok(ai::pi_supported_platform())
 }
 
 fn open_host(
@@ -29,7 +26,7 @@ fn open_host(
     command: &str,
 ) -> Result<&'static Arc<TurnHost>, String> {
     policy::require_window_label(window, allowed, command)?;
-    if !enabled(window) {
+    if !ai::pi_supported_platform() {
         return Err("hosted-chat-disabled".into());
     }
     if let Some(host) = HOST.get() {
@@ -39,11 +36,8 @@ fn open_host(
     if let Some(host) = HOST.get() {
         return Ok(host);
     }
-    let path = Profile::detect()?.conversations_root().join(DATABASE_FILE);
-    let host = Arc::new(TurnHost::open_with_app(
-        &path,
-        Some(window.app_handle().clone()),
-    )?);
+    // Startup usually opened it; a profile that was unreadable then is retried here.
+    let host = Arc::new(open_profile_host(Some(window.app_handle().clone()))?);
     Ok(HOST.get_or_init(|| host))
 }
 

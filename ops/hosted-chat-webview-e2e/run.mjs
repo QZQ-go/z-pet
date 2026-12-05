@@ -16,7 +16,6 @@ if (process.platform !== 'darwin' || process.arch !== 'arm64') {
 if (process.cwd() !== resolve(fileURLToPath(new URL('../..', import.meta.url)))) {
   throw new Error('Run this fixture from the repository root');
 }
-const standard = process.argv.includes('--standard');
 prepareDevResources();
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'zpet-hosted-e2e-')));
 const profile = join(directory, 'profile');
@@ -56,12 +55,10 @@ const expectedRequests = new Map([
   ...[...scriptReplies.keys()].map(turn => [turn, 1]),
   ...[...scriptActions.keys()].map(turn => [turn, 3]),
 ]);
-if (!standard) {
-  expectedRequests.set('cross-stop', 1);
-  expectedRequests.set('app-tool', 2);
-  expectedRequests.set('background-a', 1);
-  expectedRequests.set('work-b', 2);
-}
+expectedRequests.set('cross-stop', 1);
+expectedRequests.set('app-tool', 2);
+expectedRequests.set('background-a', 1);
+expectedRequests.set('work-b', 2);
 let skillReceipts = 0;
 let directExitCode;
 const held = new Map();
@@ -70,11 +67,8 @@ let processOutcome;
 let timeout;
 const receipts = new Map();
 const required = ['direct-file-tools', 'direct-quick-tools', 'script-question-reopened', 'script-scope-changed-and-declined',
-  'script-specific-direct', 'complete'];
-if (!standard) {
-  required.push('quick-retried-after-setup', 'cross-window-stop', 'app-tool-receipt',
-    'overlapping-poses-and-bubble', 'dedup', 'reverse-cross-window-stop');
-}
+  'script-specific-direct', 'complete', 'quick-retried-after-setup', 'cross-window-stop', 'app-tool-receipt',
+  'overlapping-poses-and-bubble', 'dedup', 'reverse-cross-window-stop'];
 function failedChecks() {
   const overlap = receipts.get('overlapping-poses-and-bubble');
   const viewports = receipts.get('viewport') ?? [];
@@ -87,7 +81,7 @@ function failedChecks() {
     'external file work': direct?.routineRequests === 0 && directExitCode === 0
       && receipts.get('direct-quick-tools')?.exitCode === 0,
     'clarification restored': question?.before === 0 && question.sameConversation
-      && (standard || (question.rebuiltWindow && question.newAttempt)),
+      && question.rebuiltWindow && question.newAttempt,
     'scoped scripts executed once': decline?.after === 1 && skillReceipts === 2
       && JSON.stringify(executions()) === JSON.stringify(['丙.txt', '甲.txt']),
     'three chat viewports': viewports.length === expectedWidths.length
@@ -95,14 +89,12 @@ function failedChecks() {
         && viewport.width >= viewport.scrollWidth && viewport.messagesClientWidth === viewport.messagesScrollWidth
         && viewport.questionVisible && viewport.composerWithinWindow && viewport.composerFocused),
   };
-  if (!standard) {
-    checks['cross-window streaming'] = receipts.has('cross-stream-continued');
-    checks['one application tool operation'] = receipts.get('app-tool-receipt')?.operations === 1;
-    checks['overlapping poses and reply bubble'] = overlap?.worked && overlap?.workingPose
-      && overlap?.focusUnchanged && overlap?.b === 'running' && overlap?.bubble === true;
-    checks['dismissed reply stays closed'] = receipts.get('dedup')?.absent;
-    checks['working pose released after stop'] = receipts.get('reverse-cross-window-stop')?.workingPoseReleased;
-  }
+  checks['cross-window streaming'] = receipts.has('cross-stream-continued');
+  checks['one application tool operation'] = receipts.get('app-tool-receipt')?.operations === 1;
+  checks['overlapping poses and reply bubble'] = overlap?.worked && overlap?.workingPose
+    && overlap?.focusUnchanged && overlap?.b === 'running' && overlap?.bubble === true;
+  checks['dismissed reply stays closed'] = receipts.get('dedup')?.absent;
+  checks['working pose released after stop'] = receipts.get('reverse-cross-window-stop')?.workingPoseReleased;
   return [
     ...required.filter(id => !receipts.has(id)).map(id => 'missing receipt: ' + id),
     ...Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name),
@@ -307,14 +299,14 @@ try {
     plugins: [{
       name: 'hosted-e2e',
       transformIndexHtml() {
-        const params = new URLSearchParams({ origin, standard: standard ? '1' : '0' });
+        const params = new URLSearchParams({ origin });
         return [{ tag: 'script', attrs: { type: 'module', src: '/ops/hosted-chat-webview-e2e/webview.ts?' + params } }];
       },
     }],
   });
   await dev.listen();
   const devUrl = 'http://127.0.0.1:' + dev.httpServer.address().port;
-  console.log('[fixture]', JSON.stringify({ mode: standard ? 'standard' : 'hosted', devUrl }));
+  console.log('[fixture]', JSON.stringify({ devUrl }));
   const config = createE2eCapabilityOverlay({ capabilitiesDirectory: 'src-tauri/capabilities', identifier });
   config.productName = 'z-pet Hosted QA';
   config.build = { beforeDevCommand: '', devUrl };
@@ -326,7 +318,7 @@ try {
   writeFileSync(overlay, JSON.stringify(config));
   child = spawn(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'dev', '--no-watch', '--config', overlay], {
     env: {
-      ...process.env, ZPET_HOSTED_CHAT: standard ? '0' : '1', ZPET_PROFILE_HOME: profile,
+      ...process.env, ZPET_PROFILE_HOME: profile,
       ZPET_CREDENTIALS_FILE: join(profile, 'credentials.json'), ZPET_CHAT_DIAGNOSTICS: 'off',
       NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
     },

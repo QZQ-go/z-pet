@@ -24,6 +24,7 @@ use crate::commands::{
     ai::PiSessionBinding, chat_database::hosted::HostedAttachmentRecord,
     diagnostics::append_native_diagnostic_event_with_payload,
 };
+use crate::profile::Profile;
 
 pub(crate) const DATABASE_FILE: &str = "hosted-turns.sqlite";
 
@@ -796,6 +797,45 @@ impl HostState {
 
 static HOST: OnceLock<Arc<TurnHost>> = OnceLock::new();
 static HOST_INIT: Mutex<()> = Mutex::new(());
+
+/// Opens the turn host for the profile this process serves. Recovery of the
+/// attempts a previous process left open runs here, so it happens once per
+/// process whether or not the caller is the first hosted command.
+fn open_profile_host(app: Option<tauri::AppHandle>) -> Result<TurnHost, String> {
+    let path = Profile::detect()?.conversations_root().join(DATABASE_FILE);
+    TurnHost::open_with_app(&path, app)
+}
+
+/// The host exists from startup, not from the first hosted command: a window
+/// command must never be first to write a conversation the host owns, and
+/// attempts interrupted by an exit are settled before the user sees them.
+/// A profile that cannot be opened now is reported and retried by the next
+/// hosted command.
+pub(crate) fn startup(app: &tauri::App) {
+    if !crate::commands::ai::pi_supported_platform() {
+        return;
+    }
+    let Ok(_init) = HOST_INIT.lock() else {
+        return;
+    };
+    if HOST.get().is_some() {
+        return;
+    }
+    match open_profile_host(Some(app.handle().clone())) {
+        Ok(host) => {
+            let _ = HOST.set(Arc::new(host));
+        }
+        Err(error) => {
+            append_native_diagnostic_event_with_payload(
+                "chat-turn-startup",
+                "warn",
+                "hosted chat turn host could not be opened at startup",
+                Some("turn-host-unavailable"),
+                Some(serde_json::json!({ "stage": "startup", "detail": error })),
+            );
+        }
+    }
+}
 
 pub(crate) fn has_active_turns() -> bool {
     HOST.get()

@@ -93,9 +93,6 @@ export function createForkProvider({ fixtureFile, fixtureText, state }) {
         equal(content(messages[lastUser - 1].content), replyFor(turns.image), 'image reply in inherited history');
       }
     }
-    if (countKey === turns.legacyFollowUp) {
-      deepStrictEqual(dialogue(messages), [['user', turns.legacy], ['assistant', replyFor(turns.legacy)], ['user', countKey]]);
-    }
     ok(Object.values(turns).includes(countKey), 'known loopback turn');
     stream(textDelta(replyFor(countKey)));
   }

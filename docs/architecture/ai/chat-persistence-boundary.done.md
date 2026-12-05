@@ -49,7 +49,7 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 
 ## 宿主轮次的 Pi 历史与展示索引
 
-[ZP-2026-0195.4](../../tasks/done/ZP-2026-0195.4-session-persistence-and-recovery.md) 起，隔离开发实例的宿主轮次把跨轮有效历史交给 Pi 会话文件。`data/conversations/pi-sessions/<时间>_<piSessionId>.jsonl` 只由宿主派发的尝试经随包 `session-worker.mjs` 写入，是 append-only 树，不原地改写。`hosted-turns.sqlite` 保存受理、原用户消息、尝试、重试与编辑引用，以及指回文件内条目的恢复游标（会话文件、分支起点、标记与叶子）。`chat.sqlite` 在这条路径上是展示与检索索引，由宿主投影器写入：每条消息一行用户行，身份是受理时生成的消息 ID；每次尝试一行助手行，身份是尝试 ID。
+[ZP-2026-0195.4](../../tasks/done/ZP-2026-0195.4-session-persistence-and-recovery.md) 起，宿主轮次把跨轮有效历史交给 Pi 会话文件；ZP-2026-0195.7 起它是 macOS Apple Silicon 与 Windows x64 的默认聊天路径。`data/conversations/pi-sessions/<时间>_<piSessionId>.jsonl` 只由宿主派发的尝试经随包 `session-worker.mjs` 写入，是 append-only 树，不原地改写。`hosted-turns.sqlite` 保存受理、原用户消息、尝试、重试与编辑引用，以及指回文件内条目的恢复游标（会话文件、分支起点、标记与叶子）。`chat.sqlite` 在这条路径上是展示与检索索引，由宿主投影器写入：每条消息一行用户行，身份是受理时生成的消息 ID；每次尝试一行助手行，身份是尝试 ID。
 
 旧 `chat.sqlite` 的一次性转换入口为 [`ops/migrate-legacy-conversations.mjs`](../../../ops/migrate-legacy-conversations.mjs)。命令接受 `<export>/data/data/conversations` 与独立 staging 目标。输入必须是 manifest、回执、文件哈希和 SQLite 检查均通过的 profile export，且 schema 为 v10；命令只写 staging 目录，锁与临时复制目录是 staging 上级目录中带同名前缀的临时项，成功运行后清除。只有套组绑定明确、完整线性、无分支且成功的纯文本 user/assistant 对进入 Pi 历史和 `hosted-turns.sqlite`，会话文件命名为 `legacy_<piSessionId>.jsonl`；宿主按 `_<piSessionId>.jsonl` 后缀识别绑定文件，不依赖时间戳前缀。原 `chat.sqlite` 作为展示索引保留在 staging 副本中。附件、动作审计关联、分支、半稿、缺套组和无法映射的消息身份留在旧索引中，回执给出原因。迁入轮次的 usage 保持未知，不补零；迁移不按模型上下文窗口裁剪，过长的迁入历史在宿主路径的下一轮以 `context-over-limit` 失败。切换真实 profile 仍须先停机、保留迁前备份并经迁移维护者审阅，入口不会自行改写日常 profile。[ZP-2026-0195.6 验收](../../tasks/done/ZP-2026-0195.6-conversation-migration.md) · [脱敏演练回执](../../material/reports/conversation-migration-acceptance-2026-12-05.md)
 
@@ -57,7 +57,7 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 
 冷启动只按 Pi 文件实际留下的内容结算，不重新派发。段末是完整助手消息的尝试补投影为 `succeeded`；助手工具调用没有已提交结果的尝试记 `interrupted`，并在行上写 `errorCode: result-unconfirmed`；其余记 `interrupted`。标记必须指名该尝试自己的提交与消息，别的尝试的回复不算数。已保存的半稿保留在助手行，从不进入下一轮模型历史。重试只接受会话的最新尝试，复用原用户消息并从原尝试的边界新建分支；`editsMessageId` 让新消息从被编辑消息首次尝试的边界分支。两者都保留旧记录。会话文件不再含边界条目时，后续派发以 `session-boundary-missing` 失败关闭。
 
-索引可重建：已完成回复的正文取自 Pi，未完成正文只存在于 `chat.sqlite`，附件行与时间取自轮次存储；重建在单个事务内替换整会话并逐行读回核对。有受理记录的会话由宿主独占消息写入，窗口的 append、replace-tail、fork 与 update 命令对它返回 `hosted-conversation-write-required`，重命名与模型选择不受影响。删除会话先移除 Pi 文件，移除失败则整个删除不发生。崩溃点对照表、冷启动后的模型输入与重建清单见[验收回执](../../material/reports/pi-session-recovery-acceptance-2026-12-05.md)。
+索引可重建：已完成回复的正文取自 Pi，未完成正文只存在于 `chat.sqlite`，附件行与时间取自轮次存储；重建在单个事务内替换整会话并逐行读回核对。有受理记录的会话由宿主独占消息写入，窗口的 append、replace-tail、fork 与 update 命令对它返回 `hosted-conversation-write-required`，重命名与模型选择不受影响。没有受理记录的旧会话是窗口路径留下的只读历史：桌面端不再向它写入消息，发送落入新的宿主会话。会话标题是窗口保留的写入：新会话首条用户消息受理后以 `first-user-message` 为条件存为回退标题，生成的标题只按这一来源替换；宿主投影不改写标题字段。删除会话先移除 Pi 文件，移除失败则整个删除不发生。崩溃点对照表、冷启动后的模型输入与重建清单见[验收回执](../../material/reports/pi-session-recovery-acceptance-2026-12-05.md)。
 
 
 ### 宿主会话创建分支

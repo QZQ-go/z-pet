@@ -25,6 +25,31 @@ fn host() -> (tempfile::TempDir, PathBuf, Arc<TurnHost>) {
     (dir, root, Arc::new(host))
 }
 
+/// ZP-2026-0195.7: the hosted path has no opt-in switch left to flip. A build
+/// that ships the Pi session runtime serves chat this way, and the host is up
+/// before any window command can run.
+#[test]
+fn hosted_chat_has_no_opt_in_switch_and_opens_at_startup() {
+    for source in [
+        include_str!("ipc.rs"),
+        include_str!("fork.rs"),
+        include_str!("../chat_turns.rs"),
+        include_str!("../ai.rs"),
+        include_str!("../../lib.rs"),
+    ] {
+        assert!(
+            !source.contains("\"ZPET_HOSTED_CHAT\""),
+            "the hosted chat opt-in switch is retired"
+        );
+    }
+    let setup = include_str!("../../lib.rs");
+    assert!(setup.contains("chat_turns::startup(app);"));
+    assert_eq!(ai::pi_supported_platform(), cfg!(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "windows", target_arch = "x86_64")
+    )));
+}
+
 fn submission(suite: &str, conversation: &str, id: &str) -> TurnSubmission {
     TurnSubmission {
         suite_id: suite.into(),

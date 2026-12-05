@@ -144,7 +144,6 @@ async function runStage(name, { checkpoint, build = false } = {}) {
   child = spawn(build ? process.execPath : binary, args, {
     env: {
       ...process.env,
-      ZPET_HOSTED_CHAT: name === 'legacy' ? '0' : '1',
       ZPET_HOSTED_CHAT_FORK: name === 'rebuild' ? '0' : '1',
       ZPET_PROFILE_HOME: profile,
       ZPET_CREDENTIALS_FILE: join(profile, 'credentials.json'),
@@ -248,11 +247,10 @@ try {
     assertNoOrphans();
   }
   deepStrictEqual(provider.requests, beforeCrashes, 'zero model requests during all crash and replay cases');
-  await runStage('legacy');
   const expected = new Map([
     [turns.source, 3], [turns.oldTail, 1], [turns.newTail, 1], [turns.stop, 1], [turns.failure, 1],
     [turns.image, 4], ['vision', 3], [turns.interruption, 1], [turns.continueA, 1], [turns.continueB, 1],
-    [turns.imageFollowUp, 2], [turns.legacy, 1], [turns.legacyFollowUp, 1],
+    [turns.imageFollowUp, 2],
   ]);
   deepStrictEqual(provider.requests, expected, 'only intended loopback model requests');
   console.log('[outcome]', JSON.stringify({
@@ -260,7 +258,7 @@ try {
     recoveryCheckpoints: checkpointNames, projectionRebuilds: state.rebuilt, originalSearchHits: state.searchHits,
     sourceRecordsAndPiUnchanged: true, createModelRequests: 0, createToolOperations: state.createToolOperations,
     reopenToolOperations: state.reopenedToolOperations, imageReadableAfterSourceDeletion: state.imageReadableAfterSourceDeletion,
-    legacyContinued: state.legacyContinued, viewports: state.viewports,
+    viewports: state.viewports,
   }));
 } finally {
   kill();

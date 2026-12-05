@@ -16,8 +16,6 @@ export const turns = {
   continueB: 'fork-continue-B',
   image: 'fork-original-image',
   imageFollowUp: 'fork-image-follow-up',
-  legacy: 'fork-legacy-source',
-  legacyFollowUp: 'fork-legacy-follow-up',
 };
 export const replyFor = (text) => 'reply: ' + text;
 export const halfReply = (text) => 'half-draft: ' + text;

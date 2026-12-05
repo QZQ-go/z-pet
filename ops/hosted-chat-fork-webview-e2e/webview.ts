@@ -298,17 +298,6 @@ async function resumeCrash(state, checkpoint) {
   }
   await control('done', { resumed: receipt });
 }
-async function legacy() {
-  await newSession();
-  const id = activeId();
-  await send(turns.legacy);
-  const reply = await settle(id, replyFor(turns.legacy));
-  assertNoFork('user', firstUser(await current()).id, 'legacy user exposes no fork');
-  const branch = await forkWithUi(id, reply);
-  await send(turns.legacyFollowUp);
-  await settle(branch.id, replyFor(turns.legacyFollowUp));
-  await control('done', { legacyContinued: true });
-}
 async function configure(origin) {
   const persistence = await getDefaultAiPersistenceBootstrap().whenSettled();
   check(persistence.status === 'ready', 'AI settings initialized');
@@ -353,7 +342,7 @@ async function run() {
     'production chat persisted');
   await new Promise(resolve => setTimeout(resolve, 1200));
   const client = await getHostedChatClient();
-  check(Boolean(client) === (stage !== 'legacy'), 'requested runtime mode enabled');
+  check(Boolean(client), 'hosted chat is the enabled chat path');
   if (stage === 'seed') await seed(client);
   if (stage === 'recovered') {
     const { sessionId, interrupted } = state.source;
@@ -375,6 +364,5 @@ async function run() {
   }
   if (stage === 'crash') await crash(state, checkpoint);
   if (stage === 'resume-crash') await resumeCrash(state, checkpoint);
-  if (stage === 'legacy') await legacy();
 }
 void run().catch(error => control('error', { label, message: error instanceof Error ? error.message + '\n' + error.stack : String(error) }));

@@ -56,7 +56,7 @@ async function turn(client, condition, message, conversationId) {
 }
 const release = (id) => fetch('/hosted-qa/release?turn=' + id, { mode: 'no-cors' });
 const appWin = (name) => WebviewWindow.getByLabel(name);
-async function run(fixtureOrigin, standard) {
+async function run(fixtureOrigin) {
   if (!('__TAURI_INTERNALS__' in window)) return;
   origin = fixtureOrigin;
   let quickMounted = false;
@@ -211,7 +211,7 @@ async function run(fixtureOrigin, standard) {
   }
   try {
     const client = await getHostedChatClient();
-    if (Boolean(client) === standard) throw new Error('Wrong chat path enabled for the fixture');
+    if (!client) throw new Error('Hosted chat is not enabled for the fixture');
     const openChat = async (options) => {
       const previousMounts = chatMounts;
       await openPetChatWindow(options);
@@ -224,12 +224,10 @@ async function run(fixtureOrigin, standard) {
     };
     const p = await getDefaultAiPersistenceBootstrap().whenSettled();
     if (p.status !== 'ready') throw new Error('settings unavailable');
-    const quick = standard ? null : await openQuick();
-    if (quick) {
-      await until(() => quickMounted, 'quick input listening');
-      await tell('pet-quick-input', 'try-before-setup', 'cross-stop');
-      await until(() => setupOffered, 'quick input blocked before the first model is saved');
-    }
+    const quick = await openQuick();
+    await until(() => quickMounted, 'quick input listening');
+    await tell('pet-quick-input', 'try-before-setup', 'cross-stop');
+    await until(() => setupOffered, 'quick input blocked before the first model is saved');
     const modelId = 'hosted-fixture';
     const c = p.aiSettingsStore.saveConfiguration({
       providerId: 'openai-compatible', servicePresetId: 'custom-openai-compatible', serviceName: 'Hosted QA',
@@ -241,19 +239,17 @@ async function run(fixtureOrigin, standard) {
     p.aiSettingsStore.setTitleTaskModel(null);
     await p.aiSettingsStore.flush();
     await report('configured');
-    if (quick) {
-      await tell('pet-quick-input', 'retry-draft', 'cross-stop');
-      const cross = await turn(client, t => t.origin === 'pet-quick-input' && t.state === 'running', 'quick submission');
-      await report('quick-retried-after-setup');
-      await quick.destroy();
-      await until(async () => !(await appWin('pet-quick-input')), 'quick was destroyed');
-      await openChat({ focusTarget: { sessionId: cross.target.conversationId } });
-      await tell('pet-chat', 'stop', { sessionId: cross.target.conversationId });
-      await turn(client, t => t.target.attemptId === cross.target.attemptId && t.state === 'cancelled', 'cross stop');
-      await report('cross-window-stop');
-      await (await appWin('pet-chat')).destroy();
-      await until(async () => !(await appWin('pet-chat')), 'chat destroyed');
-    }
+    await tell('pet-quick-input', 'retry-draft', 'cross-stop');
+    const cross = await turn(client, t => t.origin === 'pet-quick-input' && t.state === 'running', 'quick submission');
+    await report('quick-retried-after-setup');
+    await quick.destroy();
+    await until(async () => !(await appWin('pet-quick-input')), 'quick was destroyed');
+    await openChat({ focusTarget: { sessionId: cross.target.conversationId } });
+    await tell('pet-chat', 'stop', { sessionId: cross.target.conversationId });
+    await turn(client, t => t.target.attemptId === cross.target.attemptId && t.state === 'cancelled', 'cross stop');
+    await report('cross-window-stop');
+    await (await appWin('pet-chat')).destroy();
+    await until(async () => !(await appWin('pet-chat')), 'chat destroyed');
     await openChat();
     await tell('pet-chat', 'direct-files');
     await until(() => directCompleted, 'direct file work settled');
@@ -274,39 +270,28 @@ async function run(fixtureOrigin, standard) {
     const original = await chatReply(scriptConversation.question, scriptConversation.ask);
     const before = await skillExecutions();
     if (before !== 0) throw new Error('Unclear request executed the script');
-    let questionAttempt;
-    if (client) {
-      questionAttempt = await turn(client, t => t.target.conversationId === original.sessionId
-        && t.state === 'succeeded' && !t.projectionPending, 'question was saved');
-      if (questionAttempt.worked || questionAttempt.hostRequestId || questionAttempt.hostRequest
-        || !questionAttempt.reply?.includes(scriptConversation.question)) {
-        throw new Error('Clarification did not complete as a plain chat turn');
-      }
+    const questionAttempt = await turn(client, t => t.target.conversationId === original.sessionId
+      && t.state === 'succeeded' && !t.projectionPending, 'question was saved');
+    if (questionAttempt.worked || questionAttempt.hostRequestId || questionAttempt.hostRequest
+      || !questionAttempt.reply?.includes(scriptConversation.question)) {
+      throw new Error('Clarification did not complete as a plain chat turn');
     }
     const otherSessionId = await newSession({ requireSwitch: true });
     if (otherSessionId === original.sessionId) throw new Error('Chat did not leave the original conversation');
     const waitingWindow = await appWin('pet-chat');
-    if (standard) {
-      await waitingWindow.close();
-      await until(async () => !(await waitingWindow.isVisible()), 'standard chat window hidden');
-      await openPetChatWindow({ focusTarget: { sessionId: original.sessionId } });
-    } else {
-      await waitingWindow.destroy();
-      await until(async () => !(await appWin('pet-chat')), 'hosted chat destroyed');
-      await openChat({ focusTarget: { sessionId: original.sessionId } });
-    }
+    await waitingWindow.destroy();
+    await until(async () => !(await appWin('pet-chat')), 'hosted chat destroyed');
+    await openChat({ focusTarget: { sessionId: original.sessionId } });
     await chatReply(scriptConversation.question, undefined, { sessionId: original.sessionId });
     await tell('pet-chat', 'viewport');
     await until(() => measuredQuestion, 'measured chat question');
     const continued = await chatReply(scriptConversation.finished, scriptConversation.scope, { keyboard: true, sessionId: original.sessionId });
     if (continued.sessionId !== original.sessionId) throw new Error('Reply went to another conversation');
-    if (client) {
-      await turn(client, t => t.target.conversationId === original.sessionId && t.target.attemptId !== questionAttempt.target.attemptId
-        && t.state === 'succeeded' && t.worked && !t.projectionPending
-        && t.reply?.includes(scriptConversation.finished), 'new attempt saved in the original conversation');
-    }
+    await turn(client, t => t.target.conversationId === original.sessionId && t.target.attemptId !== questionAttempt.target.attemptId
+      && t.state === 'succeeded' && t.worked && !t.projectionPending
+      && t.reply?.includes(scriptConversation.finished), 'new attempt saved in the original conversation');
     if (await skillExecutions() !== 1) throw new Error('Scoped script did not execute exactly once');
-    await report('script-question-reopened', { before, sameConversation: true, rebuiltWindow: !standard, newAttempt: !standard });
+    await report('script-question-reopened', { before, sameConversation: true, rebuiltWindow: true, newAttempt: true });
 
     await chatReply(scriptConversation.changedQuestion, scriptConversation.change);
     if (await skillExecutions() !== 1) throw new Error('Changed scope executed before the answer');
@@ -314,10 +299,6 @@ async function run(fixtureOrigin, standard) {
     await report('script-scope-changed-and-declined', { after: await skillExecutions() });
     await chatReply(scriptConversation.specificFinished, scriptConversation.specific);
     await report('script-specific-direct', { after: await skillExecutions() });
-    if (standard) {
-      await report('complete');
-      return;
-    }
     const appSession = await newSession({ requireSwitch: true });
     await chatReply('Application tool returned the fixture connection.', 'app-tool', { sessionId: appSession });
     const aSession = await newSession({ requireSwitch: true });
@@ -366,4 +347,4 @@ async function run(fixtureOrigin, standard) {
 }
 
 const params = new URL(import.meta.url).searchParams;
-void run(params.get('origin'), params.get('standard') === '1');
+void run(params.get('origin'));
