@@ -473,6 +473,8 @@ describe("createCompanionTurnCoordinator", () => {
 			companionIdentity: { name: "A", suiteId: "suite-a" },
 			respond,
 		});
+		// 历史水合完成前发送门禁会拦截提交，先等 ready 再从窗口发送。
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-history-load-status="ready"]')).not.toBeNull());
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
 		input.value = "从窗口发送";
 		input.dispatchEvent(new Event("input", { bubbles: true }));

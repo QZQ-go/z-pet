@@ -21,6 +21,7 @@ ZP-2026-0195.7 把 macOS 与 Windows 的聊天切到宿主轮次，并删除了 
 - `src/chat/pet-chat-app.ts` 的 `onTurnSettled` / `notifyCollapsedTurn`（ZP-2026-0194 窗口路径收起后的完成通知）与 `getNavigatorLocks` 之外残留的窗口执行钩子。
 - `src/chat/conversation-tauri-sqlite-store.ts` 为满足 `ConversationStore` 形状保留的四个拒绝方法。
 - 原生 `append_chat_message` / `update_chat_message_content` 非事务包装若只剩测试调用，一并收口。
+- `src/chat/pet-chat-persistence-controller.ts` 的 `appendUserMessage`：首次 `flush` 在丢弃失败写入的 `try/catch` 之外。同一会话此前的写入失败过之后，普通重发在同一处再次抛出，只能经失败提示的「重试保存」恢复。这是 ZP-2026-0195.7 让测试先等历史读取完成时确认的既有行为，用例 `retries session creation after a recoverable persistence failure` 现按「重试保存」路径验证；是否让普通重发也能自愈在此一并决定。
 
 ## 范围与验收
 

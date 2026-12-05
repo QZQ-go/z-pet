@@ -6,7 +6,8 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getDefaultAiPersistenceBootstrap } from '/src/ai/ai-persistence-bootstrap';
 import { openPetChatWindow } from '/src/shell/pet-chat-window';
 import { getHostedChatClient } from '/src/chat/hosted-chat';
-import { scriptConversation } from './conversation-fixture.mjs';
+import { bootstrapPetPreferences } from '/src/state/pet-preferences-bootstrap';
+import { forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
 
 const label = getCurrentWebviewWindow().label;
 const target = document.querySelector('#app')!;
@@ -51,18 +52,52 @@ async function openQuick() {
   });
   return w;
 }
-async function turn(client, condition, message, conversationId) {
-  return until(async () => (await client.list(suite, conversationId)).turns.find(condition), message);
+async function turn(client, condition, message, conversationId, suiteId = suite) {
+  // Only the active suite can be listed, and only the chat windows may narrow to a conversation.
+  return until(async () => (await client.list(suiteId, conversationId)).turns.find(condition), message);
 }
 const release = (id) => fetch('/hosted-qa/release?turn=' + id, { mode: 'no-cors' });
 const appWin = (name) => WebviewWindow.getByLabel(name);
-async function run(fixtureOrigin) {
+// Rejected application commands are reported with their error so a failed step can be
+// traced to the native refusal instead of the UI state it produced.
+function traceRejectedCommands() {
+  const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: (...args: unknown[]) => Promise<unknown> } }).__TAURI_INTERNALS__;
+  const original = internals.invoke;
+  if (original.name === 'tracedInvoke') return;
+  const tracedInvoke = async function (this: unknown, ...args: unknown[]) {
+    try { return await original.apply(this, args); }
+    catch (error) {
+      void fetch('/hosted-qa/report', { method: 'POST', mode: 'no-cors', body: JSON.stringify({
+        id: 'invoke-error', label, command: args[0],
+        error: typeof error === 'string' ? error.slice(0, 300) : JSON.stringify(error)?.slice(0, 300),
+      }) });
+      throw error;
+    }
+  };
+  const descriptor = Object.getOwnPropertyDescriptor(internals, 'invoke');
+  try {
+    if (descriptor?.writable) internals.invoke = tracedInvoke;
+    else if (descriptor?.configurable) Object.defineProperty(internals, 'invoke', { ...descriptor, value: tracedInvoke });
+    else void report('trace', { step: 'commands-untraced', writable: descriptor?.writable, configurable: descriptor?.configurable });
+  } catch (error) {
+    void report('trace', { step: 'commands-untraced', error: String(error) });
+  }
+}
+
+async function run(fixtureOrigin, phase = 1) {
   if (!('__TAURI_INTERNALS__' in window)) return;
+  traceRejectedCommands();
   origin = fixtureOrigin;
   let quickMounted = false;
   let chatMounts = 0;
   let newSessionId;
   let setupOffered = false;
+  let chatInSuite;
+  let activeDeleted = false;
+  let chatChecked = false;
+  let lastTurnState;
+  let streamingVisible;
+  let probe;
   let observed;
   let directCompleted = false;
   let quickFilesCompleted = false;
@@ -83,6 +118,78 @@ async function run(fixtureOrigin) {
         quickFilesCompleted = true;
       } else if (data.action === 'viewport-done') {
         measuredQuestion = true;
+      } else if (data.action === 'probe-result') {
+        probe = data.text;
+      } else if (data.action === 'probe') {
+        const input = button(composer);
+        await tell('main', 'probe-result', {
+          session: chatSessionId(), inputReadOnly: input?.readOnly, inputDisabled: input?.disabled,
+          sendDisabled: button('[data-chat-send]')?.disabled, stop: Boolean(button('[data-chat-stop]')),
+          notice: target.querySelector('.pet-chat-history-notice')?.textContent ?? null,
+          alert: target.querySelector('[role="alert"]')?.textContent?.slice(0, 160) ?? null,
+          transcriptTail: (button(messages)?.textContent ?? '').slice(-120),
+        });
+      } else if (data.action === 'chat-in-suite') {
+        chatInSuite = data.text;
+      } else if (data.action === 'active-session-deleted') {
+        activeDeleted = true;
+      } else if (data.action === 'reopened-checked') {
+        chatChecked = true;
+      } else if (data.action === 'turn-reported') {
+        lastTurnState = data.text;
+      } else if (data.action === 'streaming-visible') {
+        streamingVisible = data.text;
+      } else if (data.action === 'await-suite') {
+        await report('trace', { step: 'await-suite', session: chatSessionId() });
+        try {
+          await until(async () => {
+            const id = chatSessionId();
+            const session = id ? await invoke('chat_get_session', { input: { sessionId: id } }) : undefined;
+            return session?.suiteId === data.text && id;
+          }, 'chat window follows suite ' + data.text);
+        } catch (error) {
+          const id = chatSessionId();
+          const session = id ? await invoke('chat_get_session', { input: { sessionId: id } }).catch(() => undefined) : undefined;
+          await report('trace', { step: 'await-suite-failed', session: id, suite: session?.suiteId, wanted: data.text, error: String(error) });
+          throw error;
+        }
+        await tell('main', 'chat-in-suite', chatSessionId());
+      } else if (data.action === 'submit-streaming') {
+        await type(composer, data.text);
+        await click('[data-chat-send]');
+        await until(() => button(messages)?.textContent.includes('begin ' + data.text), 'streaming fragment rendered: ' + data.text);
+        await tell('main', 'streaming-visible', data.text);
+      } else if (data.action === 'await-streaming') {
+        await until(() => button(messages)?.textContent.includes('begin ' + data.text), 'streaming fragment rendered: ' + data.text);
+        await tell('main', 'streaming-visible', data.text);
+      } else if (data.action === 'turn-state') {
+        // The desktop window only receives active attempts and this process's recent outcomes;
+        // the chat window reads a conversation's full turn list.
+        const client = await getHostedChatClient();
+        const matches = turn => data.text.attemptId ? turn.target.attemptId === data.text.attemptId : turn.message === data.text.message;
+        const found = await until(async () => (await client.list(suite, data.text.conversationId)).turns.find(matches),
+          'turn visible in the chat window: ' + JSON.stringify(data.text));
+        await tell('main', 'turn-reported', { ...data.text, state: found.state, conversationId: found.target.conversationId, attemptId: found.target.attemptId });
+      } else if (data.action === 'delete-active') {
+        const row = await until(() => button(`[data-chat-session-row][data-chat-session-id="${data.text}"]`), 'row of the active conversation');
+        row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 140 }));
+        await click('[data-chat-session-delete]');
+        const confirm = await until(async () => {
+          const el = button('[data-chat-delete-confirm]');
+          return el && !el.disabled && el;
+        }, 'stop-and-delete confirmation');
+        if (confirm.textContent !== '停止并删除对话') throw new Error('Active conversation deletion did not offer stop and delete: ' + confirm.textContent);
+        confirm.click();
+        await until(() => !button('[data-chat-delete-dialog]') && chatSessionId() !== data.text, 'active conversation deleted');
+        // Only the chat windows may read a conversation, so the removal is confirmed here.
+        await until(async () => (await invoke('chat_get_session', { input: { sessionId: data.text } })) == null, 'deleted conversation is gone');
+        await tell('main', 'active-session-deleted');
+      } else if (data.action === 'reopen-check') {
+        await until(() => chatSessionId() === data.text.sessionId, 'reopened conversation selected');
+        await until(async () => button(messages)?.textContent.includes(data.text.partial) && button(messages)?.textContent.includes('本轮中断'),
+          'interrupted partial reply restored');
+        if (button('[data-chat-stop]')) throw new Error('Interrupted reply still offers stop');
+        await tell('main', 'reopened-checked');
       } else if (data.action === 'setup-offered') {
         setupOffered = true;
       } else if (data.action === 'try-before-setup') {
@@ -222,6 +329,37 @@ async function run(fixtureOrigin) {
       await tell('pet-chat', 'new', requireSwitch);
       return until(() => newSessionId, 'chat switched to an empty conversation');
     };
+    const chatReply = async (reply, user, { keyboard = false, sessionId } = {}) => {
+      observed = undefined;
+      await tell('pet-chat', 'chat-reply', { reply, user, keyboard, sessionId });
+      return until(() => observed?.reply === reply && observed, 'chat reply: ' + reply);
+    };
+    const chatTurnState = async (text) => {
+      lastTurnState = undefined;
+      await tell('pet-chat', 'turn-state', text);
+      return until(() => lastTurnState, 'turn state reported by the chat window: ' + JSON.stringify(text));
+    };
+    if (phase === 2) {
+      // 强退后重开：宿主在启动时把留下的尝试结算为中断，半稿保留，原会话可以继续。
+      const state = await (await fetch('/hosted-qa/force-quit-state')).json();
+      if (!state?.sessionId || !state?.attemptId) throw new Error('forced exit state is missing');
+      await openChat({ focusTarget: { sessionId: state.sessionId } });
+      const settled = await chatTurnState({ conversationId: state.sessionId, attemptId: state.attemptId });
+      if (settled.state !== 'interrupted') throw new Error('Attempt after the forced exit is ' + settled.state);
+      chatChecked = false;
+      await tell('pet-chat', 'reopen-check', { sessionId: state.sessionId, partial: 'begin ' + forceQuit.ask });
+      await until(() => chatChecked, 'reopened conversation keeps the interrupted partial reply');
+      await chatReply(forceQuit.reply, forceQuit.followUp, { sessionId: state.sessionId });
+      const followed = await chatTurnState({ conversationId: state.sessionId, message: forceQuit.followUp });
+      if (followed.state !== 'succeeded') throw new Error('Follow-up after the forced exit is ' + followed.state);
+      await report('force-quit-reopened', {
+        interruptedSettled: true,
+        partialKept: chatChecked,
+        followUpInSameConversation: followed.conversationId === state.sessionId,
+      });
+      await report('complete');
+      return;
+    }
     const p = await getDefaultAiPersistenceBootstrap().whenSettled();
     if (p.status !== 'ready') throw new Error('settings unavailable');
     const quick = await openQuick();
@@ -261,11 +399,6 @@ async function run(fixtureOrigin) {
     await quickFiles.destroy();
     await until(async () => !(await appWin('pet-quick-input')), 'quick files window destroyed');
     await newSession({ requireSwitch: true });
-    const chatReply = async (reply, user, { keyboard = false, sessionId } = {}) => {
-      observed = undefined;
-      await tell('pet-chat', 'chat-reply', { reply, user, keyboard, sessionId });
-      return until(() => observed?.reply === reply && observed, 'chat reply: ' + reply);
-    };
     const skillExecutions = async () => (await (await fetch('/hosted-qa/skill-executions')).json()).count;
     const original = await chatReply(scriptConversation.question, scriptConversation.ask);
     const before = await skillExecutions();
@@ -342,9 +475,77 @@ async function run(fixtureOrigin) {
     await until(() => !button('.pet-card--working'), 'desktop released B working pose');
     await report('reverse-cross-window-stop', { workingPoseReleased: true });
     await reverse.destroy();
-    await report('complete');
-  } catch (error) { report('error', { message: error instanceof Error ? error.message + '\n' + error.stack : String(error) }); }
+    // 上一段在 A 释放前销毁了聊天窗；下面的场景需要一个打开的聊天窗。
+    await openChat({ focusTarget: { sessionId: original.sessionId } });
+
+    // 切宠：新建第二只桌宠并切换，聊天窗进入新套组；切回后原套组的历史仍在。
+    const preferences = await bootstrapPetPreferences();
+    if (preferences.status !== 'ready') throw new Error('preferences unavailable');
+    const firstSuiteTurns = (await client.list(suite)).turns.length;
+    const created = await preferences.operations.createSuite('Hosted QA Second Pet');
+    // Only the active suite can be listed; the first suite is checked after switching back.
+    if (created.status !== 'committed') throw new Error('second suite was not created: ' + created.status);
+    const secondSuite = created.snapshot.suiteLibrary.activeSuiteId;
+    if (!secondSuite || secondSuite === suite) throw new Error('second suite did not become active');
+    chatInSuite = undefined;
+    await tell('pet-chat', 'await-suite', secondSuite);
+    const secondSession = await until(() => chatInSuite, 'chat window entered the second suite');
+    await chatReply(suiteSwitch.reply, suiteSwitch.ask, { sessionId: secondSession });
+    const secondTurn = await turn(client, t => t.target.conversationId === secondSession && t.state === 'succeeded' && !t.projectionPending,
+      'turn in the second suite', undefined, secondSuite);
+    const secondSuiteTurns = (await client.list(secondSuite)).turns.length;
+    const restored = await preferences.operations.setActiveSuiteId(suite);
+    if (!['committed', 'unchanged'].includes(restored.status)) throw new Error('switch back failed: ' + restored.status);
+    chatInSuite = undefined;
+    await tell('pet-chat', 'await-suite', suite);
+    await until(() => chatInSuite, 'chat window returned to the first suite');
+    await openPetChatWindow({ focusTarget: { sessionId: original.sessionId } });
+    await chatReply(scriptConversation.question, undefined, { sessionId: original.sessionId });
+    const firstSuiteKept = (await client.list(suite)).turns.length === firstSuiteTurns;
+    await report('pet-switch', {
+      chatFollowedSuite: secondTurn.target.suiteId === secondSuite,
+      turnInNewSuite: secondTurn.target.suiteId === secondSuite && secondSuiteTurns === 1,
+      oldSuiteIntact: firstSuiteKept,
+      switchedBack: true,
+    });
+
+    // 活动会话删除：对话里的确认是「停止并删除」，被删会话的轮次不再运行，桌宠姿态释放。
+    const doomed = await newSession({ requireSwitch: true });
+    await tell('pet-chat', 'submit-streaming', 'active-delete');
+    await turn(client, t => t.target.conversationId === doomed && t.origin === 'pet-chat' && t.worked && t.state === 'running',
+      'tool turn running in the conversation to delete');
+    // The conversation is deleted while its reply streams; a tool round trip is slower on Windows.
+    streamingVisible = undefined;
+    await tell('pet-chat', 'await-streaming', 'active-delete');
+    await until(() => streamingVisible === 'active-delete', 'streaming reply of the conversation to delete');
+    await until(() => Boolean(button('.pet-card--working')), 'desktop working pose for the conversation to delete');
+    activeDeleted = false;
+    await tell('pet-chat', 'delete-active', doomed);
+    await until(() => activeDeleted, 'active conversation deleted from the chat window');
+    await until(async () => !(await client.list(suite)).turns.some(item => item.target.conversationId === doomed && item.state === 'running'),
+      'no attempt still runs in the deleted conversation');
+    await until(() => !button('.pet-card--working'), 'desktop released the deleted conversation pose');
+    await report('active-delete', { noActiveAttempt: true, conversationGone: true, poseReleased: true });
+
+    // 强退后重开：流式回复进行中结束应用进程，由运行器结束并以同一 profile 重开。
+    const quitSession = await newSession({ requireSwitch: true });
+    streamingVisible = undefined;
+    await tell('pet-chat', 'submit-streaming', forceQuit.ask);
+    await until(() => streamingVisible === forceQuit.ask, 'streaming fragment rendered before the forced exit');
+    const quitTurn = await turn(client, t => t.target.conversationId === quitSession && t.state === 'running', 'turn running before the forced exit');
+    await report('force-quit', { sessionId: quitSession, attemptId: quitTurn.target.attemptId });
+    await new Promise(() => {});
+  } catch (error) {
+    // A failure carries the chat window's composer state so a stuck step can be told apart
+    // from a rejected turn. Only fixture text and control states are reported.
+    probe = undefined;
+    const labels = await WebviewWindow.getAll().then(list => list.map(item => item.label)).catch(() => ['unavailable']);
+    await tell('pet-chat', 'probe').catch(() => {});
+    const state = await until(() => probe, 'chat probe', 10000).catch(() => ({ unreachable: true }));
+    report('error', { message: (error instanceof Error ? error.message : String(error)) + '\nchat=' + JSON.stringify(state)
+      + '\nwindows=' + JSON.stringify(labels) });
+  }
 }
 
 const params = new URL(import.meta.url).searchParams;
-void run(params.get('origin'));
+void run(params.get('origin'), Number(params.get('phase') ?? 1));

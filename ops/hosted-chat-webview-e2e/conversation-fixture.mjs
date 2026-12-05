@@ -10,3 +10,14 @@ export const scriptConversation = {
   specific: '直接运行 hosted-fixture 的 scripts/fixture.mjs 处理丙.txt，只写一条本机回执。',
   specificFinished: '已处理丙.txt并写入本机回执。',
 };
+
+export const suiteSwitch = {
+  ask: 'pet-switch',
+  reply: 'The second pet received the message.',
+};
+
+export const forceQuit = {
+  ask: 'force-quit',
+  followUp: 'after-force-quit',
+  reply: 'The conversation continues after the forced exit.',
+};

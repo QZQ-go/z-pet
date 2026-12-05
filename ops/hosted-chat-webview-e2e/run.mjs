@@ -1,4 +1,4 @@
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -8,12 +8,15 @@ import { homedir, tmpdir } from 'node:os';
 import { createServer as createVite } from 'vite';
 import { createE2eCapabilityOverlay } from '../e2e-capability-overlay.mjs';
 import { prepareDevResources } from '../prepare-dev-resources.mjs';
-import { scriptConversation } from './conversation-fixture.mjs';
+import { forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
 
-if (process.platform !== 'darwin' || process.arch !== 'arm64') {
-  throw new Error('Hosted chat WebView acceptance requires macOS arm64');
-}
-if (process.cwd() !== resolve(fileURLToPath(new URL('../..', import.meta.url)))) {
+const windows = process.platform === 'win32';
+const supported = (process.platform === 'darwin' && process.arch === 'arm64')
+  || (windows && process.arch === 'x64');
+if (!supported) throw new Error('Hosted chat WebView acceptance requires macOS arm64 or Windows x64');
+const repository = resolve(fileURLToPath(new URL('../..', import.meta.url)));
+const samePath = (a, b) => windows ? a.toLowerCase() === b.toLowerCase() : a === b;
+if (!samePath(process.cwd(), repository)) {
   throw new Error('Run this fixture from the repository root');
 }
 prepareDevResources();
@@ -48,6 +51,15 @@ const scriptActions = new Map([
   [scriptConversation.scope, { file: '甲.txt', reply: scriptConversation.finished, priorQuestion: scriptConversation.question }],
   [scriptConversation.specific, { file: '丙.txt', reply: scriptConversation.specificFinished }],
 ]);
+// The bundled file tools run Bash on macOS and Windows PowerShell 5.1 on Windows.
+const shell = windows ? {
+  rename: 'Move-Item -LiteralPath external.txt -Destination renamed.txt; if (Test-Path -LiteralPath external.txt) { exit 1 }',
+  verify: 'if (-not (Test-Path -LiteralPath renamed.txt) -or (Test-Path -LiteralPath external.txt)) { exit 1 }',
+} : {
+  rename: 'mv external.txt renamed.txt && test ! -e external.txt',
+  verify: 'test -f renamed.txt && test ! -e external.txt',
+};
+const directReplies = new Map([[suiteSwitch.ask, suiteSwitch.reply], [forceQuit.followUp, forceQuit.reply]]);
 const requests = new Map();
 const expectedRequests = new Map([
   ['direct-file-tools', 5],
@@ -56,6 +68,10 @@ const expectedRequests = new Map([
   ...[...scriptActions.keys()].map(turn => [turn, 3]),
 ]);
 expectedRequests.set('cross-stop', 1);
+expectedRequests.set(suiteSwitch.ask, 1);
+expectedRequests.set(forceQuit.followUp, 1);
+expectedRequests.set(forceQuit.ask, 1);
+expectedRequests.set('active-delete', 2);
 expectedRequests.set('app-tool', 2);
 expectedRequests.set('background-a', 1);
 expectedRequests.set('work-b', 2);
@@ -68,7 +84,9 @@ let timeout;
 const receipts = new Map();
 const required = ['direct-file-tools', 'direct-quick-tools', 'script-question-reopened', 'script-scope-changed-and-declined',
   'script-specific-direct', 'complete', 'quick-retried-after-setup', 'cross-window-stop', 'app-tool-receipt',
-  'overlapping-poses-and-bubble', 'dedup', 'reverse-cross-window-stop'];
+  'overlapping-poses-and-bubble', 'dedup', 'reverse-cross-window-stop',
+  'pet-switch', 'active-delete', 'force-quit-reopened'];
+let forcedExit;
 function failedChecks() {
   const overlap = receipts.get('overlapping-poses-and-bubble');
   const viewports = receipts.get('viewport') ?? [];
@@ -95,6 +113,18 @@ function failedChecks() {
     && overlap?.focusUnchanged && overlap?.b === 'running' && overlap?.bubble === true;
   checks['dismissed reply stays closed'] = receipts.get('dedup')?.absent;
   checks['working pose released after stop'] = receipts.get('reverse-cross-window-stop')?.workingPoseReleased;
+  const petSwitch = receipts.get('pet-switch');
+  checks['pet switch moves chat to the new suite and keeps the old one'] = petSwitch?.chatFollowedSuite
+    && petSwitch?.turnInNewSuite && petSwitch?.oldSuiteIntact && petSwitch?.switchedBack;
+  const activeDelete = receipts.get('active-delete');
+  checks['active conversation deletion cancels its turn'] = activeDelete?.noActiveAttempt
+    && activeDelete?.conversationGone && activeDelete?.poseReleased;
+  const reopened = receipts.get('force-quit-reopened');
+  checks['forced exit keeps the partial reply as interrupted and the conversation continues'] = reopened?.interruptedSettled
+    && reopened?.partialKept && reopened?.followUpInSameConversation;
+  // The application is ended mid-stream, so a session worker must have existed.
+  checks['orphaned session workers exited after the forced exit'] = forceQuitWorkers.length > 0
+    && forceQuitWorkers.every(pid => !isRunning(pid));
   return [
     ...required.filter(id => !receipts.has(id)).map(id => 'missing receipt: ' + id),
     ...Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name),
@@ -107,13 +137,19 @@ async function handle(req, res) {
     for await (const chunk of req) body += chunk;
     const receipt = JSON.parse(body);
     const { id } = receipt;
-    if (id === 'viewport') receipts.set(id, [...(receipts.get(id) ?? []), receipt]);
+    if (id === 'viewport' || id === 'invoke-error' || id === 'trace') receipts.set(id, [...(receipts.get(id) ?? []), receipt]);
     else receipts.set(id, receipt);
-    console.log('[receipt]', JSON.stringify(receipt));
+    console.log(new Date().toISOString().slice(11, 23), '[receipt]', JSON.stringify(receipt));
     res.end();
     if (id === 'configured') {
       clearTimeout(timeout);
-      timeout = setTimeout(timedOut, 180_000);
+      timeout = setTimeout(timedOut, 300_000);
+    }
+    if (id === 'force-quit') {
+      clearTimeout(timeout);
+      forcedExit = receipt;
+      forceQuitWorkers = killApplication();
+      return;
     }
     if (id === 'error' || id === 'complete') {
       const failures = failedChecks();
@@ -138,6 +174,11 @@ async function handle(req, res) {
     res.end();
     return;
   }
+  if (url.pathname === '/force-quit-state') {
+    res.setHeader('Content-Type', 'application/json');
+    res.end(JSON.stringify(forcedExit ?? null));
+    return;
+  }
   if (url.pathname === '/skill-executions') {
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ count: executions().length }));
@@ -155,7 +196,7 @@ async function handle(req, res) {
   const count = (requests.get(turn) ?? 0) + 1;
   if (count > (expectedRequests.get(turn) ?? 0)) throw new Error('Unexpected model request: ' + turn);
   requests.set(turn, count);
-  console.log('[request]', turn, count, toolResults.length, tools.length);
+  console.log(new Date().toISOString().slice(11, 23), '[request]', turn, count, toolResults.length, tools.length);
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
   const send = (delta, finish = null) => res.write('data: ' + JSON.stringify({
     id: 'chatcmpl-fixture', object: 'chat.completion.chunk', created: 1, model: body.model,
@@ -181,7 +222,7 @@ async function handle(req, res) {
         return tool('write', { path: 'read-summary.txt', content: fixtureText });
       case 3:
         if (!result(2).ok) throw new Error('Summary could not be created');
-        return tool('bash', { cwd: directory, command: "mv external.txt renamed.txt && test ! -e external.txt" });
+        return tool('bash', { cwd: directory, command: shell.rename });
       case 4:
         directExitCode = result(3).exitCode;
         if (directExitCode !== 0 || existsSync(external) || readFileSync(renamed, 'utf8') !== fixtureText
@@ -199,12 +240,15 @@ async function handle(req, res) {
         return tool('grep', { path: renamed, pattern: fixtureText, literal: true });
       case 2:
         if (result(1).matches.length !== 1) throw new Error('Quick input search returned wrong matches');
-        return tool('bash', { cwd: directory, command: "test -f renamed.txt && test ! -e external.txt" });
+        return tool('bash', { cwd: directory, command: shell.verify });
       case 3:
         if (result(2).exitCode !== 0) throw new Error('Quick input command failed');
         return reply('Verified the isolated file.');
       default: throw new Error('Quick input attempted extra tool calls');
     }
+  } else if (directReplies.has(turn)) {
+    if (toolResults.length !== 0) throw new Error('Plain turn reached tools: ' + turn);
+    return reply(directReplies.get(turn));
   } else if (scriptReplies.has(turn)) {
     if (toolResults.length !== 0) throw new Error('Clarification turn reached tools');
     return reply(scriptReplies.get(turn));
@@ -237,7 +281,8 @@ async function handle(req, res) {
       throw new Error('Expected one successful application tool receipt for the fixture connection');
     }
     return reply('Application tool returned the fixture connection.');
-  } else if (turn === 'work-b') {
+  } else if (turn === 'work-b' || turn === 'active-delete') {
+    // Tool work keeps the desktop in its working pose while the stream is held.
     const path = join(profile, 'workspace', 'AGENTS.md');
     if (toolResults.length === 0) return tool('read', { path });
     if (toolResults.length !== 1 || result(0).content?.trim() !== readFileSync(path, 'utf8').trim()) {
@@ -259,12 +304,70 @@ async function handle(req, res) {
 let child;
 let childClosed = false;
 let killTimeout;
+let forceQuitWorkers = [];
+let phase = 1;
 function signalChild(signal) {
   if (!child?.pid || childClosed) return;
+  // Windows has no process-group signals: the whole launcher tree is ended explicitly.
+  if (windows) {
+    spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    return;
+  }
   try { process.kill(-child.pid, signal); }
   catch (error) {
     if (error.code !== 'ESRCH') throw error;
   }
+}
+function isRunning(pid) {
+  try { process.kill(pid, 0); return true; }
+  catch (error) { return error?.code === 'EPERM'; }
+}
+/** Every process below the launcher: the application itself and its session workers. */
+function launcherTree() {
+  const root = child?.pid;
+  if (!root) return [];
+  let rows;
+  if (windows) {
+    const output = spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command',
+      'Get-CimInstance Win32_Process | Select-Object ProcessId,ParentProcessId,Name | ConvertTo-Json -Compress'],
+      { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+    const list = JSON.parse(output.stdout);
+    rows = (Array.isArray(list) ? list : [list]).map(row => ({ pid: row.ProcessId, parent: row.ParentProcessId, name: row.Name }));
+  } else {
+    rows = spawnSync('ps', ['-axo', 'pid=,ppid=,comm='], { encoding: 'utf8' }).stdout.split('\n')
+      .map(line => line.trim().match(/^(\d+)\s+(\d+)\s+(.+)$/))
+      .filter(Boolean)
+      .map(([, pid, parent, command]) => ({ pid: Number(pid), parent: Number(parent), name: command.split('/').pop() }));
+  }
+  const tree = [];
+  const frontier = [root];
+  const seen = new Set([root]);
+  while (frontier.length) {
+    const parent = frontier.pop();
+    for (const row of rows.filter(item => item.parent === parent && !seen.has(item.pid))) {
+      seen.add(row.pid);
+      tree.push({ ...row, parent });
+      frontier.push(row.pid);
+    }
+  }
+  return tree;
+}
+/**
+ * Ends only the application process, like Task Manager "End task" or `kill -9`:
+ * the launcher notices and exits while the session workers are left orphaned.
+ * Returns the worker process ids so the reopened run can confirm they exited.
+ */
+function killApplication() {
+  const tree = launcherTree();
+  const app = tree.find(item => windows ? /^z-pet.*\.exe$/i.test(item.name) : item.name === 'z-pet');
+  if (!app) throw new Error('The application process below the launcher was not found');
+  // Dev builds run the checkout's zpet-node-<target>; an installed build has zpet-node next to the host.
+  const workers = tree.filter(item => item.parent === app.pid
+    && (windows ? /^zpet-node/i.test(item.name) : /^(node|zpet-node)/.test(item.name))).map(item => item.pid);
+  console.log('[fixture] forced exit of the application', { pid: app.pid, workers });
+  if (windows) spawnSync('taskkill', ['/PID', String(app.pid), '/F'], { stdio: 'ignore' });
+  else process.kill(app.pid, 'SIGKILL');
+  return workers;
 }
 function stop() {
   if (killTimeout) return;
@@ -299,7 +402,7 @@ try {
     plugins: [{
       name: 'hosted-e2e',
       transformIndexHtml() {
-        const params = new URLSearchParams({ origin });
+        const params = new URLSearchParams({ origin, phase: String(phase) });
         return [{ tag: 'script', attrs: { type: 'module', src: '/ops/hosted-chat-webview-e2e/webview.ts?' + params } }];
       },
     }],
@@ -316,22 +419,37 @@ try {
   });
   const overlay = join(directory, 'tauri-qa.json');
   writeFileSync(overlay, JSON.stringify(config));
-  child = spawn(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'dev', '--no-watch', '--config', overlay], {
-    env: {
-      ...process.env, ZPET_PROFILE_HOME: profile,
-      ZPET_CREDENTIALS_FILE: join(profile, 'credentials.json'), ZPET_CHAT_DIAGNOSTICS: 'off',
-      NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
-    },
-    detached: true,
-    stdio: 'inherit',
-  });
+  const launch = () => {
+    child = spawn(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'dev', '--no-watch', '--config', overlay], {
+      env: {
+        ...process.env, ZPET_PROFILE_HOME: profile,
+        ZPET_CREDENTIALS_FILE: join(profile, 'credentials.json'),
+        NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
+      },
+      detached: true,
+      stdio: 'inherit',
+    });
+    childClosed = false;
+  };
+  launch();
   timeout = setTimeout(timedOut, 600_000);
   process.on('SIGINT', stop);
   process.on('SIGTERM', stop);
-  const [code, signal] = await once(child, 'close');
-  childClosed = true;
-  if (processOutcome === undefined) {
-    console.error('[fixture] Tauri exited before acceptance finished', { code, signal });
+  for (;;) {
+    const [code, signal] = await once(child, 'close');
+    childClosed = true;
+    if (phase === 1 && forcedExit && processOutcome === undefined) {
+      // The application was ended by force; the same isolated profile is opened again.
+      phase = 2;
+      console.log('[fixture] reopening the isolated profile after the forced exit');
+      launch();
+      timeout = setTimeout(timedOut, 240_000);
+      continue;
+    }
+    if (processOutcome === undefined) {
+      console.error('[fixture] Tauri exited before acceptance finished', { code, signal });
+    }
+    break;
   }
   process.exitCode = processOutcome ?? 1;
 } finally {
@@ -343,6 +461,19 @@ try {
   model.closeAllConnections();
   model.close();
   await dev?.close();
-  rmSync(directory, { recursive: true, force: true });
-  rmSync(join(homedir(), 'Library/Application Support', identifier), { recursive: true, force: true, maxRetries: 3 });
+  // A failed run keeps its isolated directory for diagnostics; it holds only fixture data.
+  if (processOutcome === 0) removeIsolatedDirectories();
+  else console.error('[fixture] isolated directories kept', directory, identifier);
+}
+function removeIsolatedDirectories() {
+  // A worker that is still exiting can keep a file open on Windows; cleanup must not mask the outcome.
+  const discard = path => {
+    try { rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 }); }
+    catch (error) { console.error('[fixture] could not remove the isolated directory', error.code ?? error.message); }
+  };
+  discard(directory);
+  const support = windows
+    ? [process.env.APPDATA, process.env.LOCALAPPDATA].filter(Boolean).map(base => join(base, identifier))
+    : [join(homedir(), 'Library/Application Support', identifier)];
+  for (const path of support) discard(path);
 }

@@ -170,3 +170,170 @@ describe('hosted chat as the only desktop chat path', () => {
 		expect(fixture.updateSessionTitle).not.toHaveBeenCalled();
 	});
 });
+
+describe('a pet switch that overtakes an in-flight history read', () => {
+	function settings() {
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			configurations: [{
+				id: 'test', providerId: 'openai-compatible', baseURL: 'http://127.0.0.1:12345/v1',
+				apiFormat: 'openai-chat-completions', modelId: 'test', models: [{ id: 'test', enabled: true, source: 'manual' }],
+			}],
+		});
+		aiSettingsStore.setDefaultChatModel({ configurationId: 'test', modelId: 'test' });
+		return aiSettingsStore;
+	}
+	const session = (id: string, suiteId: string, title: string): ConversationSession => ({
+		id, suiteId, title, titleSource: 'user-renamed', createdAt: date, updatedAt: date,
+		linearHistory: true, historyRevision: 0, messages: [userRow, replyRow],
+	});
+
+	it('rereads history under the new suite instead of reporting it unreadable', async () => {
+		const turn = { ...succeeded, target: { conversationId: 'chat-2', suiteId: 'pet-2', attemptId: 'attempt' } };
+		const list = vi.fn<HostedChatClient['list']>(async (suiteId, sessionId) => {
+			// The canonical suite already moved on while this window still reads as the first pet.
+			if (suiteId === 'pet') throw 'active-suite-mismatch';
+			return { revision: 1, suiteId, turns: sessionId === 'chat-2' ? [turn] : [], forkCreationEnabled: true };
+		});
+		const hostedChat: HostedChatClient = {
+			list, subscribe: () => () => {}, submit: vi.fn(), stop: vi.fn(), fork: vi.fn(), delete: vi.fn(),
+		};
+		const preferences = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
+		await preferences.mount();
+		const root = document.createElement('div');
+		document.body.append(root);
+		let view: PetChatAppController;
+		// Reloading canonical preferences tells the identity subscriber, which moves the chat to the new pet.
+		const reload = vi.spyOn(preferences, 'reload').mockImplementation(async () => {
+			view.setCompanionIdentity({ suiteId: 'pet-2' });
+		});
+		view = mountPetChatApp(root, {
+			hostedChat, aiSettingsStore: settings(),
+			conversationStore: createMemoryConversationStore({ activeSessionId: 'chat', sessions: [session('chat', 'pet', '第一只'), session('chat-2', 'pet-2', '第二只')] }),
+			petPreferencesRepositoryService: preferences, petPreferencesOperations: createPetPreferencesOperations(preferences),
+			companionIdentity: { suiteId: 'pet' }, layoutVariant: 'classic',
+			captureResponderContext: () => ({ suiteId: 'pet-2', prepareHosted: async () => ({}) as HostedChatTurnRequest }),
+		});
+		mounted.push(view);
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-history-load-status="ready"]')).not.toBeNull());
+		expect(reload).toHaveBeenCalledOnce();
+		expect(root.querySelector('[role="alert"]')).toBeNull();
+		expect(root.textContent).not.toContain('历史暂时无法读取');
+		expect(root.querySelector('[data-chat-session-row][data-chat-session-id="chat-2"]')).not.toBeNull();
+		expect(root.querySelector('[data-chat-session-row][data-chat-session-id="chat"]')).toBeNull();
+	});
+
+	it('does not leave the history status loading when the switch replaces an unfinished hydration', async () => {
+		const store = createMemoryConversationStore({ activeSessionId: 'chat-2', sessions: [session('chat-2', 'pet-2', '第二只')] });
+		let release!: () => void;
+		const stored = new Promise<void>((resolve) => { release = resolve; });
+		const listSessions = store.listSessions.bind(store);
+		store.listSessions = async (input) => {
+			await stored;
+			return listSessions(input);
+		};
+		const hostedChat: HostedChatClient = {
+			list: async (suiteId) => ({ revision: 1, suiteId, turns: [], forkCreationEnabled: true }),
+			subscribe: () => () => {}, submit: vi.fn(), stop: vi.fn(), fork: vi.fn(), delete: vi.fn(),
+		};
+		const preferences = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
+		await preferences.mount();
+		const root = document.createElement('div');
+		document.body.append(root);
+		const view = mountPetChatApp(root, {
+			hostedChat, aiSettingsStore: settings(), conversationStore: store,
+			petPreferencesRepositoryService: preferences, petPreferencesOperations: createPetPreferencesOperations(preferences),
+			companionIdentity: { suiteId: 'pet' }, layoutVariant: 'classic',
+			captureResponderContext: () => ({ suiteId: 'pet-2', prepareHosted: async () => ({}) as HostedChatTurnRequest }),
+		});
+		mounted.push(view);
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-history-load-status="loading"]')).not.toBeNull());
+
+		view.setCompanionIdentity({ suiteId: 'pet-2' });
+		release();
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-history-load-status="ready"]')).not.toBeNull());
+		expect(root.querySelector('[role="alert"]')).toBeNull();
+		expect(root.querySelector('[data-chat-session-row][data-chat-session-id="chat-2"]')).not.toBeNull();
+	});
+
+	it('still reports a read that mismatches without any suite change', async () => {
+		const list = vi.fn<HostedChatClient['list']>().mockRejectedValue('active-suite-mismatch');
+		const hostedChat: HostedChatClient = {
+			list, subscribe: () => () => {}, submit: vi.fn(), stop: vi.fn(), fork: vi.fn(), delete: vi.fn(),
+		};
+		const preferences = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
+		await preferences.mount();
+		const reload = vi.spyOn(preferences, 'reload').mockImplementation(async () => undefined);
+		const root = document.createElement('div');
+		document.body.append(root);
+		mounted.push(mountPetChatApp(root, {
+			hostedChat, aiSettingsStore: settings(),
+			conversationStore: createMemoryConversationStore({ activeSessionId: 'chat', sessions: [session('chat', 'pet', '第一只')] }),
+			petPreferencesRepositoryService: preferences, petPreferencesOperations: createPetPreferencesOperations(preferences),
+			companionIdentity: { suiteId: 'pet' }, layoutVariant: 'classic',
+			captureResponderContext: () => ({ suiteId: 'pet', prepareHosted: async () => ({}) as HostedChatTurnRequest }),
+		}));
+
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-history-load-status="failed"]')).not.toBeNull());
+		expect(reload).toHaveBeenCalledOnce();
+		expect(root.textContent).toContain('历史暂时无法读取');
+	});
+});
+
+describe('a send while history is still loading', () => {
+	it('keeps the composer unsubmittable until the stored conversations arrive', async () => {
+		const store = createMemoryConversationStore({
+			activeSessionId: 'chat',
+			sessions: [{ id: 'chat', suiteId: 'pet', title: '已有对话', titleSource: 'user-renamed', createdAt: date, updatedAt: date, linearHistory: true, historyRevision: 0, messages: [] }],
+		});
+		let release!: () => void;
+		const stored = new Promise<void>((resolve) => { release = resolve; });
+		const listSessions = store.listSessions.bind(store);
+		store.listSessions = async (input) => {
+			await stored;
+			return listSessions(input);
+		};
+		const submit = vi.fn<HostedChatClient['submit']>().mockResolvedValue({ status: 'accepted', turn: running });
+		const hostedChat: HostedChatClient = {
+			list: async (suiteId) => ({ revision: 1, suiteId, turns: [], forkCreationEnabled: true }),
+			subscribe: () => () => {}, submit, stop: vi.fn(), fork: vi.fn(), delete: vi.fn(),
+		};
+		const preferences = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
+		await preferences.mount();
+		const aiSettingsStore = createMemoryAiSettingsStore({
+			configurations: [{
+				id: 'test', providerId: 'openai-compatible', baseURL: 'http://127.0.0.1:12345/v1',
+				apiFormat: 'openai-chat-completions', modelId: 'test', models: [{ id: 'test', enabled: true, source: 'manual' }],
+			}],
+		});
+		aiSettingsStore.setDefaultChatModel({ configurationId: aiSettingsStore.getConfigurations()[0]!.id, modelId: 'test' });
+		const root = document.createElement('div');
+		document.body.append(root);
+		mounted.push(mountPetChatApp(root, {
+			hostedChat, aiSettingsStore, conversationStore: store,
+			petPreferencesRepositoryService: preferences, petPreferencesOperations: createPetPreferencesOperations(preferences),
+			companionIdentity: { suiteId: 'pet' }, layoutVariant: 'classic',
+			captureResponderContext: () => ({ suiteId: 'pet', prepareHosted: async () => ({}) as HostedChatTurnRequest }),
+		}));
+
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-history-load-status="loading"]')).not.toBeNull());
+		const composer = await vi.waitFor(() => root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!);
+		composer.value = '加载历史时发送';
+		composer.dispatchEvent(new Event('input', { bubbles: true }));
+		// Enter in the composer is refused for the same reason as the disabled send control.
+		composer.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+		root.querySelector<HTMLFormElement>('[data-chat-composer]')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+		await new Promise((resolve) => setTimeout(resolve, 100));
+		expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
+		expect(submit).not.toHaveBeenCalled();
+
+		release();
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-history-load-status="ready"]')).not.toBeNull());
+		root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!.dispatchEvent(new Event('input', { bubbles: true }));
+		await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(false));
+		root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
+		await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce());
+		expect(submit.mock.calls[0]![0]).toMatchObject({ conversationId: 'chat', message: '加载历史时发送' });
+		// The placeholder conversation mounted first never reached the store.
+		expect((await store.listSessions()).map((session) => session.id)).toEqual(['chat']);
+	});
+});

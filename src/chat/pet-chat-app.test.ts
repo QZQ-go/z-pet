@@ -317,6 +317,20 @@ function mountChatApp(
 	return { ...controller, dispose };
 }
 
+/**
+ * 历史水合落定前发送门禁会拦截提交（ZP-2026-0195.7）：带 conversationStore 挂载时
+ * 首个会话只是占位，ready 之前发送会被丢弃。水合是纯 promise 链路，假定时器下
+ * 逐拍推进直到壳层报告落定状态；failed 也算落定，发送按持久化重试路径恢复。
+ */
+async function waitForHistoryHydration(root: HTMLElement): Promise<void> {
+	for (let tick = 0; tick < 100; tick += 1) {
+		const status = root.querySelector(".pet-chat-shell")?.getAttribute("data-chat-history-load-status");
+		if (status === "ready" || status === "failed") return;
+		await vi.advanceTimersByTimeAsync(0);
+	}
+	throw new Error("Expected chat history hydration to settle");
+}
+
 describe("pet-chat-app", () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
@@ -798,6 +812,7 @@ describe("pet-chat-app", () => {
 				} finally { finished = true; }
 			})(),
 		});
+		await waitForHistoryHydration(root);
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
 		input.value = "before suite switch";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -1952,6 +1967,7 @@ describe("pet-chat-app", () => {
 		const chatHistoryStore = createMemoryPetChatHistoryStore();
 
 		mountChatApp(root, { conversationStore: createConversationStoreFromPetChatHistoryStore(chatHistoryStore) });
+		await waitForHistoryHydration(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -4818,6 +4834,7 @@ describe("pet-chat-app", () => {
 				]);
 			},
 		});
+		await waitForHistoryHydration(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -4918,6 +4935,7 @@ describe("pet-chat-app", () => {
 				]);
 			},
 		});
+		await waitForHistoryHydration(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -5156,6 +5174,7 @@ describe("pet-chat-app", () => {
 				]);
 			},
 		});
+		await waitForHistoryHydration(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -5260,6 +5279,7 @@ describe("pet-chat-app", () => {
 				]);
 			},
 		});
+		await waitForHistoryHydration(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -5323,6 +5343,7 @@ describe("pet-chat-app", () => {
 				]);
 			},
 		});
+		await waitForHistoryHydration(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -5431,6 +5452,7 @@ describe("pet-chat-app", () => {
 				]);
 			},
 		});
+		await waitForHistoryHydration(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -6056,6 +6078,7 @@ describe("pet-chat-app", () => {
 		const conversationStore = createMemoryConversationStore();
 
 		mountChatApp(root, { conversationStore });
+		await waitForHistoryHydration(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -6247,6 +6270,7 @@ describe("pet-chat-app", () => {
 				},
 			]),
 		});
+		await waitForHistoryHydration(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -6317,6 +6341,7 @@ describe("pet-chat-app", () => {
 		if (!input || !send) {
 			throw new Error("Expected chat composer controls to mount");
 		}
+		await waitForHistoryHydration(root);
 
 		input.value = "帮我整理素材导入路线";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -6386,6 +6411,7 @@ describe("pet-chat-app", () => {
 		if (!input || !send) {
 			throw new Error("Expected chat composer controls to mount");
 		}
+		await waitForHistoryHydration(root);
 
 		input.value = "帮我写项目复盘";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -6462,6 +6488,7 @@ describe("pet-chat-app", () => {
 		if (!input || !send) {
 			throw new Error("Expected chat composer controls to mount");
 		}
+		await waitForHistoryHydration(root);
 
 		input.value = "整理今天的复盘";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -6592,6 +6619,7 @@ describe("pet-chat-app", () => {
 		};
 
 		mountChatApp(root, { conversationStore: flakyStore });
+		await waitForHistoryHydration(root);
 
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
@@ -6603,8 +6631,14 @@ describe("pet-chat-app", () => {
 		input.value = "第一次保存会失败";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		send.click();
-		await vi.waitFor(() => expect(root.textContent).toContain("消息尚未保存"));
+		// 水合失败提示也含“消息尚未保存”，必须等发送自身的失败提示：它出现说明
+		// 本次提交已结算、historyMutation 已释放，“重试保存”才不会被判忙直接返回。
+		await vi.waitFor(() => expect(root.textContent).toContain("消息尚未保存，请重试"));
 		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("第一次保存会失败");
+		// ZP-2026-0195.7：水合先于发送消耗了第 1 次 createSession，失败记录只在
+		// “重试保存”里重放；恢复成功后再发送，草稿才能落库。
+		root.querySelector<HTMLButtonElement>("[data-chat-history-retry-write]")?.click();
+		await vi.waitFor(() => expect(root.textContent).toContain("消息已保存。"));
 		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
 		await vi.advanceTimersByTimeAsync(650);
 

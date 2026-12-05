@@ -230,6 +230,8 @@ const IMAGE_ATTACHMENT_DELEGATED_MESSAGE = '当前模型不直接看图；附件
 const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
 const HOSTED_READ_REPLIES_KEY = 'zpet.hosted-chat.read-replies';
 const HOSTED_FORK_REQUEST_KEY = 'zpet.hosted-chat.fork-request';
+/** The host lists turns only for the canonical active suite; see rereadHistoryAfterSuiteChange. */
+const ACTIVE_SUITE_MISMATCH = 'active-suite-mismatch';
 const HOSTED_READ_REPLIES_LIMIT = 128;
 const connectionIntentStoreOwners = new WeakMap<ConversationStore, object>();
 
@@ -1502,7 +1504,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     try {
       const hydratedSession = await loadConversationSession(sessionId);
-      if (!isCurrentSuiteHistoryIdentity(identity)) return false;
+      // A suite switch made this read stale; the status belongs to the suite that follows.
+      if (!isCurrentSuiteHistoryIdentity(identity)) return true;
       if (!hydratedSession) {
         return false;
       }
@@ -1511,11 +1514,44 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       replaceSession(hydratedSession);
       startHostedTitleTask(sessionId);
       return true;
-    } catch {
-      if (!isCurrentSuiteHistoryIdentity(identity)) return false;
+    } catch (error) {
+      if (!isCurrentSuiteHistoryIdentity(identity)) return true;
+      if (error === ACTIVE_SUITE_MISMATCH) {
+        void rereadHistoryAfterSuiteChange();
+        // The reread sets the final status once the suite identity has caught up.
+        return true;
+      }
       historyLoadStatus = 'failed';
       return false;
     }
+  }
+
+  /**
+   * The host lists turns only for the canonical active suite. A pet switch committed by
+   * another window reaches the host before this window's identity updates, so a history
+   * read that is in flight fails with ACTIVE_SUITE_MISMATCH. Canonical preferences are
+   * reloaded and history is read again under the identity that follows; a read that still
+   * mismatches is reported as a failure.
+   */
+  async function rereadHistoryAfterSuiteChange(): Promise<void> {
+    const before = captureSuiteHistoryIdentity();
+    try {
+      await options.petPreferencesRepositoryService?.reload();
+    } catch {
+      // The identity stays as it is; the check below reports the failure.
+    }
+    // Identity subscribers are told during the reload; a turn of the event loop also covers
+    // a window that applies it asynchronously.
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    if (readinessDisposed) return;
+    if (isCurrentSuiteHistoryIdentity(before)) {
+      historyLoadStatus = 'failed';
+      render();
+      return;
+    }
+    await hydrateFromConversationStore();
   }
 
   async function loadSessionSummaries(identity: SuiteHistoryIdentity) {
@@ -1611,6 +1647,15 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
   }
 
+  /**
+   * Hydration that a suite switch made stale is finished under the identity that replaced it.
+   * History that already loaded is left alone: the switch only merges the new suite's rows.
+   */
+  async function settleHistoryAfterSuiteChange(): Promise<void> {
+    if (readinessDisposed || executionOwner.getHasHydratedHistory()) return;
+    await hydrateFromConversationStore();
+  }
+
   async function hydrateFromConversationStore(): Promise<void> {
     if (!conversationStore) {
       return;
@@ -1625,9 +1670,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
     try {
       const activeStoreSessionId = await conversationStore.getActiveSessionId();
-      if (!isCurrentSuiteHistoryIdentity(identity)) return;
+      if (!isCurrentSuiteHistoryIdentity(identity)) return settleHistoryAfterSuiteChange();
       const summaries = await loadSessionSummaries(identity);
-      if (!summaries || !isCurrentSuiteHistoryIdentity(identity)) return;
+      if (!summaries || !isCurrentSuiteHistoryIdentity(identity)) return settleHistoryAfterSuiteChange();
       const summarySessions = summaries.map(hydrateConversationSessionSummary);
       const activeSummarySession = activeStoreSessionId
         ? summarySessions.find((session) => session.id === activeStoreSessionId)
@@ -1643,7 +1688,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const activeHydratedSession = initialSession && initialSession.messageCount !== 0
         ? await loadConversationSession(initialSession.id)
         : initialSession;
-      if (!isCurrentSuiteHistoryIdentity(identity)) return;
+      if (!isCurrentSuiteHistoryIdentity(identity)) return settleHistoryAfterSuiteChange();
 
       if (persistence.hasLocalConversationChanges || executionOwner.hasActiveExecutions()) {
         executionOwner.setHasHydratedHistory(true);
@@ -1659,7 +1704,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         persistence.persistSessionCreated(freshSession);
         persistence.persistActiveSession(activeSessionId);
         await persistence.flush();
-        if (!isCurrentSuiteHistoryIdentity(identity)) return;
+        if (!isCurrentSuiteHistoryIdentity(identity)) return settleHistoryAfterSuiteChange();
       }
       if (activeHydratedSession) {
         replaceSession(activeHydratedSession);
@@ -1668,8 +1713,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       executionOwner.setHasHydratedHistory(true);
       historyLoadStatus = 'ready';
       render();
-    } catch {
-      if (!isCurrentSuiteHistoryIdentity(identity)) return;
+    } catch (error) {
+      if (!isCurrentSuiteHistoryIdentity(identity)) return settleHistoryAfterSuiteChange();
+      if (error === ACTIVE_SUITE_MISMATCH) return rereadHistoryAfterSuiteChange();
       // Loading history is recoverable; keep the blank in-memory session mounted.
       historyLoadStatus = 'failed';
       render();
@@ -2068,6 +2114,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       && !isSavingAttachments
       && !isReadingAttachmentDrafts
       && !historyMutation
+      // The conversation mounted first is a blank placeholder until the stored sessions
+      // arrive. A send addressed to it is dropped when hydration replaces the session list.
+      && historyLoadStatus !== 'loading'
 		&& (inputText.trim().length > 0 || currentDraft().attachments.length > 0)
       && !hasBlockingAttachmentCapabilityWarning()
     );
