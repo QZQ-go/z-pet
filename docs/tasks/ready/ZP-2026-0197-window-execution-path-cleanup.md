@@ -2,7 +2,7 @@ ID: ZP-2026-0197
 Kind: maintenance
 Title: 清理桌面不再到达的窗口执行路径代码
 Created: 2026-12-05
-Updated: 2026-12-05
+Updated: 2026-12-06
 Scope: chat
 Related: ZP-2026-0195.7, ZP-2026-0151, ZP-2026-0186, ZP-2026-0194
 
@@ -10,25 +10,27 @@ Related: ZP-2026-0195.7, ZP-2026-0151, ZP-2026-0186, ZP-2026-0194
 
 ## 目标
 
-ZP-2026-0195.7 把 macOS 与 Windows 的聊天切到宿主轮次，并删除了 WebView 写消息历史的 IPC、Web Locks、快捷输入写入后的变更通知与两个入口的默认窗口 responder。仓库里仍留有一批只在「窗口内执行模型轮次」时才会到达的代码。它们现在只被浏览器演示、注入 responder 的测试或彼此调用，增加阅读与改动成本，也让「桌面只有一个执行路径」的事实需要靠约定维持。本任务移除这批死代码，让类型系统表达「桌面不构造窗口 responder」。
+ZP-2026-0195.7 把 macOS 与 Windows 的聊天切到宿主轮次，并删除了 WebView 写消息历史的 IPC、Web Locks、快捷输入写入后的变更通知与两个入口的默认窗口 responder。本任务清理正式聊天与快捷输入中已退役的窗口执行代码，让桌面的会话存储接口在类型上排除消息正文写入。桌面离线演示仍提供本地回复，浏览器 playground 仍可演示聊天。
 
 ## 当前事实与入口
 
-- 调用者逐项核对见[窗口写历史路径的退役](../../architecture/ai/chat-persistence-boundary.done.md#窗口写历史路径的退役)。
-- `src/chat/companion-turn-coordinator.ts` 与 `src/bootstrap/quick-input-view.ts` 的 coordinator 分支：只在注入 `createResponder` 时创建；`pet-quick-input` 是桌面窗口，桌面上始终有宿主 client，因此这条分支只剩测试在用。
-- `src/chat/pet-chat-persistence-controller.ts` 的消息写入（append、update、replace-tail、fork）与 `pet-chat-reply-controller.ts` 的窗口流回复：完整聊天的 `!hostedChat` 分支（`startReplyForSession`、`respond`、`createResponder`）在桌面上不再可达。
-- `src/chat/pet-chat-ai-responder.ts` 的 `createDefaultPetChatAiResponder`：桌面不再调用，`hosted-chat.ts` 仍从同一模块取 `prepareHostedChatTurn`。
-- `src/chat/pet-chat-app.ts` 的 `onTurnSettled` / `notifyCollapsedTurn`（ZP-2026-0194 窗口路径收起后的完成通知）与 `getNavigatorLocks` 之外残留的窗口执行钩子。
-- `src/chat/conversation-tauri-sqlite-store.ts` 为满足 `ConversationStore` 形状保留的四个拒绝方法。
-- 原生 `append_chat_message` / `update_chat_message_content` 非事务包装若只剩测试调用，一并收口。
-- `src/chat/pet-chat-persistence-controller.ts` 的 `appendUserMessage`：首次 `flush` 在丢弃失败写入的 `try/catch` 之外。同一会话此前的写入失败过之后，普通重发在同一处再次抛出，只能经失败提示的「重试保存」恢复。这是 ZP-2026-0195.7 让测试先等历史读取完成时确认的既有行为，用例 `retries session creation after a recoverable persistence failure` 现按「重试保存」路径验证；是否让普通重发也能自愈在此一并决定。
+- 快捷输入仅在注入 `createResponder` 时构造 `companion-turn-coordinator`。桌面普通发送由宿主受理，零模型时的「试试演示模式」会打开完整聊天窗口。[快捷输入入口](../../../src/bootstrap/quick-input-view.ts)
+- 完整聊天的 `mountChatInstance` 在桌面使用宿主 client。`mountDemoChatInstance` 则显式传入本地 `respond`，演示消息保存在窗口内存中。清理 `startReplyForSession` 和窗口回复 controller 时须保留这条首用路径。[聊天启动入口](../../../src/chat/pet-chat-bootstrap.ts) · [聊天产品说明](../../product/AI桌宠聊天产品说明.md)
+- `createDefaultPetChatAiResponder` 仍由冻结的风铃镇故事 responder 调用，按 ADR 0007 保留编译和启用态测试。`hosted-chat.ts` 的 `prepareHostedChatTurn` 也复用该模块的轮次输入与装配逻辑。[故事 responder](../../../src/story/pet-story-responder.ts) · [冻结决策](../../KB/decisions/0007-freeze-story-product-line.md) · [宿主请求装配](../../../src/chat/hosted-chat.ts)
+- `pet-chat-execution-owner.ts` 的 `notifyCollapsedTurn` 经 `onTurnSettled` 转发旧窗口路径的完成通知。清理该钩子时保留宿主轮次完成后向桌宠展示回复气泡的行为。
+- Tauri 会话 store 为满足 `ConversationStore` 形状保留了 append、update、replace-tail 和 fork 四个总是拒绝的写方法。原生层另有实际调用者。宿主用 `update_chat_message_content` 保存流式回复和终态，隔离的旧历史 E2E 用 `append_chat_message` 准备数据，清理时保留两处用途。[窗口写历史路径的退役](../../architecture/ai/chat-persistence-boundary.done.md#窗口写历史路径的退役) · [宿主投影写入](../../../src-tauri/src/commands/chat_database/hosted.rs) · [旧历史夹具](../../../src-tauri/src/commands/chat_database.rs)
+
+## 普通发送遇到保存失败
+
+2026-12-06 维护者确认，用户点击普通发送时，先自动重试一次当前会话此前失败的本地写入。桌面完整聊天在 `submitHostedChat` 中等待会话元数据保存，再向宿主提交。使用窗口存储的路径在 `appendUserMessage` 中等待该会话保存。现有用例 `retries session creation after a recoverable persistence failure` 只覆盖后者经「重试保存」手动恢复，现有 `retryFailedWrites()` 会重放所有会话的失败写入。[发送分支](../../../src/chat/pet-chat-app.ts) · [写入队列](../../../src/chat/pet-chat-persistence-controller.ts)
 
 ## 范围与验收
 
-- [ ] 盘点上述入口的真实调用者，区分「浏览器演示 / 测试仍需要」与「无人调用」，先列清单再删除；删除时同步删除只验证被删行为的测试。
-- [ ] 把 `ConversationStore` 拆成桌面可用的会话元数据 / 只读合同与浏览器演示、测试用的完整合同，去掉拒绝方法；类型上保证 Tauri store 不暴露消息写入。
-- [ ] `mountPetChatApp` 与 `mountQuickInputView` 在没有注入 responder 时不再保留窗口执行分支；浏览器 playground 的演示路径保持可用。
-- [ ] `npm test`、`npm run build`、`npm run docs:check` 通过；macOS `npm run ops:hosted-chat-webview-e2e` 与 `npm run ops:ai-release-e2e` 不回归。
+- [ ] 盘点正式桌面、桌面离线演示、浏览器、冻结故事和测试的调用者，再删除闲置实现及其专属测试。正式桌面聊天与快捷输入的启动入口只接入宿主轮次。把 `ConversationStore` 拆成桌面会话元数据与消息读取合同，以及浏览器和测试使用的完整合同。Tauri store 的类型只暴露桌面可用操作。
+- [ ] 从桌面快捷输入的「试试演示模式」进入完整聊天，发送后看到「【演示回复】」和桌宠反馈。演示期间真实模型请求为零，演示消息仅存内存。留一段未发送草稿，启用首个聊天模型后自动切回正式聊天，输入框保留原草稿。浏览器 playground 的聊天演示也可用。
+- [ ] 经桌面完整聊天的普通发送入口验证保存恢复。会话 A 有待保存的元数据时，用户编辑草稿并点击发送，保存恢复后宿主仅受理当前草稿一次。持续失败时宿主受理和模型调用均为零，草稿与「重试保存」入口可用。让会话 B 同时有失败写入，验证在 A 发送只重试 A，B 的待保存操作留给 B 处理。
+- [ ] 将原窗口存储用例改为通过普通发送恢复，覆盖被拒绝的旧草稿不会随保存重试发出。实现后同步[聊天持久化边界的故障与恢复说明](../../architecture/ai/chat-persistence-boundary.done.md#故障与恢复)。
+- [ ] `npm test`、`npm run build`、`npm run docs:check` 通过，macOS `npm run ops:hosted-chat-webview-e2e` 与 `npm run ops:ai-release-e2e` 通过。
 
 ## 非目标
 
