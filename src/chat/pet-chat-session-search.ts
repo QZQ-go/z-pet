@@ -1,4 +1,4 @@
-import type { ConversationStore, MessageSearchResult } from './conversation-store';
+import type { ConversationSessionStore, MessageSearchResult } from './conversation-store';
 import {
 	getSessionSearchText,
 	normalizeSessionSearch,
@@ -21,7 +21,7 @@ export interface PetChatSessionSearchController {
 }
 
 export interface CreatePetChatSessionSearchControllerOptions {
-	conversationStore?: ConversationStore;
+	conversationStore?: ConversationSessionStore;
 	/** Resolves the current suite; when defined, message search stays scoped to that suite's sessions. */
 	getSuiteId?: () => string | undefined;
 	/** Changes on every suite transition, including returning to the same suite. */

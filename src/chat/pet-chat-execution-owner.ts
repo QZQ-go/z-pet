@@ -14,7 +14,7 @@ import { openPetAssistantSpaceWindow, type PetAssistantSpaceIdentity } from '../
 import type { PetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
 import type { PetPreferencesOperations } from '../state/pet-preferences-service-operations';
 import type { ChatAttachmentStorageDriver } from './chat-attachment-storage';
-import type { ConversationStore } from './conversation-store';
+import type { ConversationSessionStore } from './conversation-store';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import {
 	persistEmotionSuggestionActionEvent,
@@ -47,7 +47,6 @@ import {
 	routeAiChatPresenceFeedbackEvent,
 	type AiChatPresenceFeedbackSignal,
 } from './pet-chat-presence-feedback-router';
-import type { PetChatTurnSettledPayload } from './pet-quick-turn-events';
 import {
 	createPetChatReplyController,
 	type PetChatReplyController,
@@ -58,7 +57,7 @@ import {
 import { getIdleRuntimeStatus, type PetChatRuntimeStatus } from './pet-chat-runtime-status';
 import type { PetChatMessage, PetChatSession } from './pet-chat-session-state';
 import { queueConversationTitleTask } from './pet-chat-title-task';
-import type { HostedChatClient, HostedTurn } from './hosted-chat';
+import type { HostedTurn } from './hosted-chat';
 import { isHostedStageTurn } from './pet-chat-hosted-turns';
 
 export interface PetChatExecutionOwnerViewHooks {
@@ -83,7 +82,7 @@ export interface PetChatExecutionOwnerViewHooks {
 }
 
 export interface CreatePetChatExecutionOwnerOptions {
-	hostedChat?: HostedChatClient;
+	executionMode?: 'hosted' | 'local';
 	assistantClient?: AssistantClient;
 	onOpenAssistantSpace?: (identity: PetAssistantSpaceIdentity) => Promise<void>;
 	aiSettingsStore?: AiSettingsStore;
@@ -91,19 +90,13 @@ export interface CreatePetChatExecutionOwnerOptions {
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void | Promise<void>;
 	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void | Promise<void>;
-	conversationStore?: ConversationStore;
+	conversationStore?: ConversationSessionStore;
 	titleGenerator?: ConversationTitleGenerator;
 	attachmentStorage?: ChatAttachmentStorageDriver;
 	traceStore?: AiChatTraceStore;
 	petPreferencesOperations?: PetPreferencesOperations;
 	petPreferencesRepositoryService?: PetPreferencesRepositoryService;
 	installedAssetRegistry?: InstalledAssetRegistry;
-	/**
-	 * ZP-2026-0194: a completed turn whose final reply is persisted while the
-	 * full chat window is collapsed. Delivered once that session's write queue
-	 * drained successfully; the receiver decides whether a desktop can show it.
-	 */
-	onTurnSettled?: (payload: PetChatTurnSettledPayload) => Promise<unknown> | void;
 }
 
 export interface PetChatExecutionOwner {
@@ -119,10 +112,9 @@ export interface PetChatExecutionOwner {
 	readonly failedPersistenceSessions: Set<string | undefined>;
 	readonly draftState: ReturnType<typeof createPetChatDraftStateStore>;
 	readonly traceStore: AiChatTraceStore;
-	readonly replyController: PetChatReplyController;
+	readonly replyController: PetChatReplyController | undefined;
 	readonly assistant: ReturnType<typeof createPetChatAssistantController>;
 	getPersistence(): PetChatPersistenceController;
-	getConversationStore(): ConversationStore | undefined;
 	getActiveSessionId(): string;
 	setActiveSessionId(sessionId: string): void;
 	getHasHydratedHistory(): boolean;
@@ -138,15 +130,13 @@ export interface PetChatExecutionOwner {
 	routePresenceFeedback(event: AiChatEvent): void;
 	appendTrace(input: AppendAiChatTraceInput): void;
 	traceChatLifecycleEvent(event: AiChatEvent): void;
-	applyReplyControllerEffects(session: PetChatSession, effects: readonly PetChatReplyControllerEffect[]): void;
 	runConversationTitleTask(sessionId: string, assistantMessageId: string): void;
-	finishStreamingMessage(session: PetChatSession, messageId: string): void;
 	resetRuntimeStatus(sessionId?: string): PetChatRuntimeStatus;
 	cleanupSessionState(sessionId: string): void;
 	resetForSuiteSwitch(): void;
 	setHostedTurns(turns: readonly HostedTurn[]): void;
 	updateDependencies(next: {
-		conversationStore?: ConversationStore;
+		conversationStore?: ConversationSessionStore;
 		attachmentStorage?: ChatAttachmentStorageDriver;
 		titleGenerator?: ConversationTitleGenerator;
 		aiSettingsStore?: AiSettingsStore;
@@ -501,33 +491,7 @@ export function createPetChatExecutionOwner(
 		}
 	}
 
-	function notifyCollapsedTurn(session: PetChatSession, userMessageId: string, assistantMessage: PetChatMessage): void {
-		const notify = options.onTurnSettled;
-		// The desktop bubble is a projection of chat history, so only a persisted turn notifies.
-		if (!notify || !conversationStore) return;
-		const settled: Omit<PetChatTurnSettledPayload, 'suiteId' | 'settledAt'> = {
-			sessionId: session.id,
-			userMessageId,
-			assistantMessageId: assistantMessage.id,
-			outcome: 'completed',
-			summaryText: assistantMessage.text,
-		};
-		// The terminal effect only queued the final write. Wait until this
-		// session's queue drained, then re-check the window and the suite that
-		// may have changed while the write was in flight.
-		void persistence.flush(session.id)
-			.then(() => {
-				if (disposed || !isWindowHidden || getSessionById(session.id) !== session) return;
-				const suiteId = viewHooks?.getCompanionSuiteId() ?? lastSuiteId;
-				if (session.suiteId !== undefined && session.suiteId !== suiteId) return;
-				return notify({ ...settled, suiteId: session.suiteId ?? suiteId, settledAt: Date.now() });
-			})
-			.catch(() => {
-				// A failed write keeps the existing save-error handling and never becomes a success bubble.
-			});
-	}
-
-	const replyController = createPetChatReplyController({
+	const replyController = options.executionMode !== 'hosted' ? createPetChatReplyController({
 		getRespond: () => viewHooks?.getRespond?.(),
 		getCreateResponder: () => viewHooks?.getCreateResponder?.(),
 		getAiSettings: () => viewHooks?.getAiSettings(),
@@ -563,16 +527,12 @@ export function createPetChatExecutionOwner(
 			persistence.persistMessageContent(session, message, { immediate: true });
 			if (activeSessionId === session.id) viewHooks?.syncContextBudgetFeedback(session.id);
 		},
-		onReplyTerminal: (session, outcome, reason, assistantMessage, userMessageId) => {
+		onReplyTerminal: (session, outcome, reason) => {
 			if (outcome === 'completed') {
 				sessionTerminalStatuses.delete(session.id);
 				// A collapsed window leaves its session unread, including the one selected before closing.
 				if (!isSessionBeingViewed(session.id)) {
 					unreadCompletedSessions.add(session.id);
-				}
-				// The collapsed window offers the reply on the desktop instead.
-				if (isWindowHidden && userMessageId && assistantMessage?.text.trim()) {
-					notifyCollapsedTurn(session, userMessageId, assistantMessage);
 				}
 			} else if (outcome === 'failed') {
 				unreadCompletedSessions.delete(session.id);
@@ -592,7 +552,7 @@ export function createPetChatExecutionOwner(
 		render: () => {
 			if (!disposed) viewHooks?.render();
 		},
-	});
+	}) : undefined;
 
 	function cleanupSessionState(sessionId: string): void {
 		viewHooks?.cancelScheduledStreamingRender(sessionId);
@@ -631,7 +591,6 @@ export function createPetChatExecutionOwner(
 		replyController,
 		assistant,
 		getPersistence: () => persistence,
-		getConversationStore: () => conversationStore,
 		getActiveSessionId: () => activeSessionId,
 		setActiveSessionId: (sessionId) => {
 			activeSessionId = sessionId;
@@ -658,9 +617,7 @@ export function createPetChatExecutionOwner(
 		routePresenceFeedback,
 		appendTrace,
 		traceChatLifecycleEvent,
-		applyReplyControllerEffects,
 		runConversationTitleTask,
-		finishStreamingMessage,
 		resetRuntimeStatus,
 		cleanupSessionState,
 		resetForSuiteSwitch,
@@ -700,7 +657,7 @@ export function createPetChatExecutionOwner(
 			disposed = true;
 			activeViewToken = undefined;
 			viewHooks = undefined;
-			replyController.dispose();
+			replyController?.dispose();
 			assistant.dispose();
 			for (const presentation of feedbackPresentations.values()) presentation.dispose();
 			feedbackPresentations.clear();

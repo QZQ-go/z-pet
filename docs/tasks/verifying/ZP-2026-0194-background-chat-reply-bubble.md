@@ -36,7 +36,7 @@ Related: ZP-2026-0076, ZP-2026-0172, ZP-2026-0193, ZP-2026-0195.5
 
 1. **确认最终消息可读。** 完整聊天的 `onReplyTerminal` 能拿到本轮助手消息，但回调触发时写入可能仍在排队。捕获本轮套组、会话、用户消息和助手消息身份，等待该会话最终正文写入成功后再发预览。写入失败时走已有保存错误处理。仅取最终答复用于摘要，工具记录与思考过程留在聊天历史。[回复控制器](../../../src/chat/pet-chat-reply-controller.ts) · [会话执行 owner](../../../src/chat/pet-chat-execution-owner.ts) · [持久化控制器](../../../src/chat/pet-chat-persistence-controller.ts)
 2. **按窗口可见性维护未读。** 当前成功分支仅比较 `session.id` 和 `activeSessionId`。结合聊天窗口的收起与恢复事件判断用户是否正在查看结果；关窗前选中的会话也能进入未读，点气泡和正常重开共用阅读路径。回复写入或事件投递期间重开聊天、切换桌宠时，展示前重新核对当前窗口与套组，丢弃已过时的桌面提醒。[会话执行生命周期](../../architecture/ai/conversation-execution-lifecycle.done.md) · [聊天窗口入口](../../../src/bootstrap/chat-view.ts)
-3. **复用气泡与消息定位。** 现有终态事件在原生转发和前端接收两处都限定快捷输入来源。为完整聊天接入可验证来源的终态事件，复用文本清洗、当前桌宠过滤、过期和点击定位。用会话与助手消息身份去重，投递重试也只展示一次。普通聊天的提醒独立于快捷输入的表情配对和桌面工作动作。[事件转发](../../../src-tauri/src/commands/chat_event_relay.rs) · [快捷轮终态事件](../../../src/chat/pet-quick-turn-events.ts) · [桌面气泡宿主](../../../src/pet-app/desktop-reply-bubble-surface.ts)
+3. **复用气泡与消息定位。** 现有终态事件在原生转发和前端接收两处都限定快捷输入来源。为完整聊天接入可验证来源的终态事件，复用文本清洗、当前桌宠过滤、过期和点击定位。用会话与助手消息身份去重，投递重试也只展示一次。普通聊天的提醒独立于快捷输入的表情配对和桌面工作动作。[事件转发](../../../src-tauri/src/commands/chat_event_relay.rs) · [桌面气泡宿主](../../../src/pet-app/desktop-reply-bubble-surface.ts)
 
 ## 验收场景
 
@@ -53,7 +53,7 @@ Related: ZP-2026-0076, ZP-2026-0172, ZP-2026-0193, ZP-2026-0195.5
 
 ## 实现落点
 
-- **事件契约**：`src/chat/pet-quick-turn-events.ts` 新增 `turn-settled` 事件（来源固定 `pet-chat`，只携带 `completed` 轮次的有界投影）。它沿用既有 transport，但事件名独立：快捷输入的 `quick-turn-settled` 方向保持只允许 `pet-quick-input`，两个来源互不开放。ack 超时时重投一次。
+- **事件契约**：当时的 `pet-quick-turn-events.ts` 新增 `turn-settled` 事件（来源固定 `pet-chat`，只携带 `completed` 轮次的有界投影）。它沿用既有 transport，但事件名独立：快捷输入的 `quick-turn-settled` 方向保持只允许 `pet-quick-input`，两个来源互不开放。ack 超时时重投一次。
 - **原生转发**：`src-tauri/src/commands/chat_event_relay.rs` 的方向表新增该事件及 ack；前端接收仍经 `verify_chat_runtime_event` 校验签名，来源字段由原生侧写入。
 - **执行 owner**：`src/chat/pet-chat-execution-owner.ts` 以「可见窗口正在展示该会话」为已读条件维护完成未读（收起前选中的会话同样未读，窗口重新可见或视图重新挂载时清除当前会话的未读）。回复终态只把最终正文写入排队，owner 等该会话写入队列成功排空后再通知；写入失败、等待期间窗口重新可见、套组已切换或 owner 已释放时不再发出。
 - **气泡宿主**：`src/pet-app/desktop-reply-bubble-surface.ts` 为完整聊天另起监听，展示前读取原生 presence 快照（桌宠主窗可见且聊天窗未打开），并复核套组与到达顺序；气泡记录来源，完整聊天气泡不进入快捷回复的表情配对；桌宠主窗隐藏时立即收起。`src/pet-app.ts` / `window-listeners.ts` 把主窗可见性变化透出给宿主。
@@ -72,8 +72,8 @@ Related: ZP-2026-0076, ZP-2026-0172, ZP-2026-0193, ZP-2026-0195.5
 
 | 文件 | 覆盖 |
 | --- | --- |
-| `src/chat/pet-chat-collapsed-turn-notification.test.ts`（新增，8 例） | 收起后只通知一次且通知时正文已可读、收起前选中的会话未读并在重开时清除；可见且查看本会话（含失焦）时不通知不未读；可见但查看其他会话时只标未读；最终写入未完成时重开聊天则不再通知；最终正文保存失败不通知；等待写入期间切换套组则丢弃；A、B 并行收起时按完成先后各通知一次且 A 的未读保留；失败与停止只走会话栏状态 |
-| `src/chat/pet-quick-turn-events.test.ts`（新增 5 例） | 来源与目标、摘要截断、ack 丢失重投一次且重投的 ack 被接受、中继拒绝或两次超时后放弃、监听只接受 `pet-chat` 来源并回 ack、只接受 `completed` |
+| `pet-chat-collapsed-turn-notification.test.ts`（退役前 8 例） | 收起后只通知一次且通知时正文已可读、收起前选中的会话未读并在重开时清除；可见且查看本会话（含失焦）时不通知不未读；可见但查看其他会话时只标未读；最终写入未完成时重开聊天则不再通知；最终正文保存失败不通知；等待写入期间切换套组则丢弃；A、B 并行收起时按完成先后各通知一次且 A 的未读保留；失败与停止只走会话栏状态 |
+| `pet-quick-turn-events.test.ts`（退役前 5 例） | 来源与目标、摘要截断、ack 丢失重投一次且重投的 ack 被接受、中继拒绝或两次超时后放弃、监听只接受 `pet-chat` 来源并回 ack、只接受 `completed` |
 | `src/pet-app/desktop-reply-bubble-surface.test.ts`（新增 10 例） | 展示前等待 presence 确认；桌宠隐藏或聊天窗打开时丢弃且之后不补弹；套组不符、非终态与重复投递；与快捷气泡互相替换时只有快捷气泡进入表情生命周期；桌宠隐藏只收起完整聊天气泡；presence 乱序返回时保留最新；presence 读取后复核套组；关闭与 Esc 不打开聊天；卸载时退订 |
 | `src/chat/pet-desktop-reply-bubble.test.ts`、`src/bootstrap/chat-view.test.ts` | 气泡来源与跨来源去重；聊天窗口入口转发并追踪结果，回复正文不进追踪 |
 | `src-tauri/src/commands/chat_event_relay.rs` | `full_chat_turn_settled_is_bound_to_the_chat_window_and_main_target`：快捷输入不能借用该方向，完整聊天不能发快捷事件，ack 只回 `pet-chat` |

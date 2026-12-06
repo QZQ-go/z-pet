@@ -66,6 +66,7 @@ function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraAct
 	aiSettingsStore.setDefaultChatModel({ configurationId: aiSettingsStore.getConfigurations()[0].id, modelId: 'test' });
 	const legacyRespond = vi.fn();
 	const request = {} as HostedChatTurnRequest;
+	const prepareHosted = vi.fn(async () => request);
 	const assistantClient: AssistantAppToolClient | undefined = task && {
 		snapshot: vi.fn(async () => ({ suiteId: 'pet', workspaceBinding: 'shared' as const, workspacePath: '/work', tasks: task ? [structuredClone(task)] : [], files: [] })),
 		stopTask: vi.fn(), deliverInboxPayload: vi.fn(), writeInboxStatus: vi.fn(),
@@ -73,7 +74,7 @@ function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraAct
 		openWorkspace: vi.fn(), openResult: vi.fn(), revealResult: vi.fn(), chooseResource: vi.fn(),
 	};
 	return {
-		submit, stop, fork, legacyRespond, store, assistantClient, request,
+		submit, stop, fork, legacyRespond, store, assistantClient, request, prepareHosted,
 		publish(turns: HostedTurn[]) {
 			snapshot = { ...snapshot, revision: snapshot.revision + 1, turns };
 			listeners.forEach((receive) => receive(snapshot));
@@ -87,7 +88,7 @@ function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraAct
 				petPreferencesRepositoryService: preferences, petPreferencesOperations: createPetPreferencesOperations(preferences),
 				companionIdentity: { suiteId: 'pet' }, respond: legacyRespond,
 				layoutVariant: 'classic',
-				captureResponderContext: () => ({ suiteId: 'pet', prepareHosted: async () => request }),
+				captureResponderContext: () => ({ suiteId: 'pet', prepareHosted }),
 			});
 			mounted.push(view);
 			await vi.waitFor(() => expect(root.querySelector('[data-chat-history-load-status="ready"]')).not.toBeNull());
@@ -112,6 +113,54 @@ describe('full chat hosted turns', () => {
 		);
 		expect(fixture.legacyRespond).not.toHaveBeenCalled();
 		expect((await fixture.store.getSession({ sessionId: 'chat' }))?.messages).toEqual([]);
+	});
+
+	it('retries only the current session on ordinary send and submits the edited draft once', async () => {
+		const fixture = harness();
+		const other = await fixture.store.createSession({ id: 'other', suiteId: 'pet' });
+		const setActiveSession = fixture.store.setActiveSession;
+		let recoverCurrent = false;
+		const writes = vi.spyOn(fixture.store, 'setActiveSession').mockImplementation((input) => {
+			if (input.sessionId === 'chat' && recoverCurrent) return setActiveSession(input);
+			return Promise.reject(new Error('metadata write failed'));
+		});
+		fixture.submit.mockResolvedValue({ status: 'accepted', turn });
+		const { root } = await fixture.mount();
+		const retrySave = '[data-chat-history-retry-write]';
+		const send = (draft: string) => {
+			const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+			input.value = draft;
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+			root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
+		};
+		const select = async (id: string) => {
+			root.querySelector<HTMLButtonElement>(`[data-chat-session-row][data-chat-session-id="${id}"]`)!.click();
+			await vi.waitFor(() => {
+				expect(root.querySelector('[data-chat-history-load-status="ready"]')).not.toBeNull();
+				expect(root.querySelector(retrySave)).not.toBeNull();
+			});
+		};
+		await select(other.id);
+		await select('chat');
+
+		send('保存失败前的旧草稿');
+		await vi.waitFor(() => expect(root.textContent).toContain('消息尚未保存，请重试。草稿已保留。'));
+		expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('保存失败前的旧草稿');
+		expect(root.querySelector(retrySave)).not.toBeNull();
+		expect(fixture.prepareHosted).not.toHaveBeenCalled();
+		expect(fixture.submit).not.toHaveBeenCalled();
+		expect(writes.mock.calls.map(([input]) => input.sessionId)).toEqual(['other', 'chat', 'chat']);
+
+		recoverCurrent = true;
+		send('重新编辑后的草稿');
+		await vi.waitFor(() => expect(fixture.submit).toHaveBeenCalledExactlyOnceWith(
+			expect.objectContaining({ conversationId: 'chat', message: '重新编辑后的草稿' }), fixture.request,
+		));
+		expect(writes.mock.calls.map(([input]) => input.sessionId)).toEqual(['other', 'chat', 'chat', 'chat']);
+		expect(root.querySelector(retrySave)).toBeNull();
+		await select(other.id);
+		expect(root.querySelector(retrySave)).not.toBeNull();
+		expect(writes.mock.calls.filter(([input]) => input.sessionId === other.id)).toHaveLength(1);
 	});
 
 	it('executes the hosted app request once and rebuilds the running turn after disposal', async () => {

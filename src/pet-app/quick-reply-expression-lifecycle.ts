@@ -1,7 +1,6 @@
 import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
 import type { PetRuntimeActionGroupMode } from "../runtime/pet-runtime-contract";
-import type { PetQuickTurnSettledPayload } from "../chat/pet-quick-turn-events";
-import type { PetDesktopReplyBubble } from "../chat/pet-desktop-reply-bubble";
+import type { PetDesktopReplyBubble, PetDesktopReplyBubblePayload } from "../chat/pet-desktop-reply-bubble";
 
 export interface PetQuickReplyExpressionIdentity {
 	suiteId: string;
@@ -21,7 +20,7 @@ export interface PetQuickReplyExpressionDispatchOutcome {
 }
 
 export interface PetQuickReplyExpressionLifecycle {
-	canOfferBubble(payload: PetQuickTurnSettledPayload): boolean;
+	canOfferBubble(payload: PetDesktopReplyBubblePayload): boolean;
 	onSuiteChanged(suiteId: string | undefined): void;
 	onBubbleShown(bubble: PetDesktopReplyBubble): void;
 	onBubbleDismissed(bubble: PetDesktopReplyBubble): void;

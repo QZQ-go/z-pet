@@ -2,7 +2,7 @@
 
 > 状态：done（自有轮次、上下文与表现边界已落地；受支持桌面路线统一由 Pi 执行）
 > 维护人：qzq
-> 最后更新：2026-12-03（ZP-2026-0193 完成：独立会话执行 owner、活动会话删除、侧栏状态投影与桌面 Presence 聚合；ZP-2026-0194：完整聊天收起后的回复气泡）
+> 最后更新：2026-12-06（ZP-2026-0197 清理退役的桌面窗口执行代码）
 
 ## 方向与事实源
 
@@ -53,17 +53,17 @@ flowchart TD
 | `src/assistant/assistant-client.ts`、`src/chat/pet-chat-assistant-controller.ts` | 当前 suite 快照、按 conversationId 投影活动任务与自动应用请求、目标会话精确停止、成果入口；suite handoff 由 preferences operation 与 native gate 协作 |
 | `src/chat/pet-chat-presence-feedback-router.ts`、`pet-chat-action-runtime-adapter.ts` | 按 round identity 和 active execution ID 归约 `working > thinking > expression > idle`；完整聊天为每会话维护 router 与 presentation；通过 trigger binding 明确 play / stop，不使用 toggle |
 | `src/chat/pet-chat-feedback-presentation.ts` | 每会话串行安排 working 与工具后 thinking 的翻面和 700 ms 稳定画面预算，再派发表情。取消、失败、换轮、切宠和页面卸载清理呈现与等待，文本和工具可独立推进 |
-| `src/chat/pet-chat-execution-owner.ts`、`src/chat/pet-chat-reply-controller.ts` | 跨 view/controller 生命周期的会话执行 owner 与按 session ID 索引的活动回复控制器；视图卸载/重建时保持流式写入、持久化、未读/终态标记、Presence 与助理轮询，仅在显式停止、套组切换或真实窗口卸载/进程退出时终止执行 |
-| `companion-turn-coordinator.ts` | headless 轮次协调器（ZP-2026-0076）：套组感知活动会话解析、用户消息写入、回复启动、workRequestId 关联、标题任务与终态事件，复用 reply controller / persistence / presence router / observability 模块；普通聊天保留 UI 专属装配，快捷入口使用 headless coordinator；单活动任务冲突（本地轮、提交在途、原生工作任务探测）不排队不合并；无终态流防御性兜底 settle；`entryPoint: quick-input` 只进 `turn-submitted` 低敏 trace，不进消息 schema |
-| `src/chat/pet-quick-turn-events.ts`、`src/chat/pet-desktop-reply-bubble.ts` | 轮次终态低敏投影（120 字摘要上限）经既有 transport 发主窗口：快捷轮走 `quick-turn-settled`（来源 `pet-quick-input`），完整聊天收起后成功答完的轮次走 `turn-settled`（来源 `pet-chat`，ack 丢失时重投一次），两个事件方向互不开放。桌面气泡控制器记录气泡来源，按 `sessionId+messageId` 跨来源去重、Markdown 摘要清洗，并按应用偏好 3–15 秒（默认 5 秒）过期。时长从高级设置写入并由主窗口偏好快照读取；气泡仅为内存态，不跨重启，只消费已落盘终态，不建第二份消息记录 |
-| `src/bootstrap/quick-input-view.ts`、`src/pet-app/desktop-reply-bubble-surface.ts` | 两处聊天入口共享逐轮上下文装配。快捷浮层支持 Enter、Esc 和按钮交互，待处理的窗口操作可从「查看详情」进入原会话；主窗口气泡宿主接线到透明层命中测试，点击经 `openPetChatWindow({ focusTarget })` 定位到会话与消息；完整聊天气泡展示前读取原生 presence 快照（桌宠主窗可见且聊天窗未打开），桌宠主窗隐藏即收起，且不进入快捷回复表情配对（ZP-2026-0194）；聊天窗口支持 `focusSessionId`/`focusMessageId` 与 `locate-message` 事件 |
-| `src/pet-app/quick-reply-expression-lifecycle.ts`、`src/pet-app/chat-action-bridge.ts` | 主窗以已验证 transport 来源区分快捷输入建议，按 suite/session/user-message identity 将动作建议与仍可见的成功气泡配对；单次或循环动作通过回复专属 `presenceLeaseId` 保持，气泡关闭、替换、到期、套组切换、下一轮开始和卸载按已播放目标释放，迟到回执按 lease 隔离。快捷回复生命周期只在主窗内存；完整聊天继续走表现队列 |
+| `src/chat/pet-chat-execution-owner.ts`、`src/chat/pet-chat-reply-controller.ts` | 视图之间复用会话、草稿、状态和桌宠反馈；窗口内回复控制器用于桌面离线演示、浏览器预览与注入 responder 的测试。桌面模型轮次由应用进程继续执行，可跨窗口重建 |
+| `src/chat/hosted-chat.ts`、`src/pet-app/hosted-chat-pet-projection.ts` | 两个桌面聊天入口通过宿主 client 提交与停止轮次。主窗读取宿主快照，将当前套组的活动轮次投影为思考与工作姿态，将已完成轮次投影为桌面回复气泡 |
+| `src/chat/pet-desktop-reply-bubble.ts` | 桌面气泡控制器记录来源，按会话和消息去重、清洗 Markdown 摘要，并按高级设置的时长偏好 3–15 秒（默认 5 秒）过期。气泡仅保存在内存，只消费已落盘的轮次终态 |
+| `src/bootstrap/quick-input-view.ts`、`src/pet-app/desktop-reply-bubble-surface.ts` | 快捷浮层支持 Enter、Esc 和按钮交互，待处理的窗口操作可从「查看详情」进入原会话。主窗气泡接入透明层命中测试，使用 `openPetChatWindow({ focusTarget })` 定位到会话与消息；聊天窗口支持 `focusSessionId` 与 `focusMessageId` 参数和 `locate-message` 事件 |
+| `src/pet-app/quick-reply-expression-lifecycle.ts`、`src/pet-app/chat-action-bridge.ts` | 将快捷输入的气泡和动作建议按套组、会话与用户消息配对。单次或循环动作通过回复专属 `presenceLeaseId` 保持，气泡关闭、替换、到期、套组切换、下一轮开始和卸载时释放对应 lease |
 | `src/pet-app/pet-speech-anchor.ts`、`src/pet-app/reply-bubble-placement.ts` | 主窗根据可见立绘定位脸侧，按工作区空间布局气泡并临时扩展透明窗口。位置随角色动作、拖动与比例更新，回复状态继续由聊天控制器管理。见[桌宠 UI](../../design/desktop-pet-ui-design.md#9-快捷回复气泡) |
 | `src/chat/conversation-store.ts` | 会话、可见消息、分支、附件、标题和脱敏动作建议摘要的 typed 存储边界 |
 
-快捷输入与聊天窗口复用动作路由与套组绑定，但呈现生命周期不同。快捷轮成功后，协调器转发路由选出的表情建议，经签名事件送达桌面主窗口；桌面以终态气泡和动作建议共有的 suite/session/user-message identity 配对，在气泡仍显示时才按绑定播放。气泡到期、手动收起、替换、切宠、下一轮开始或主窗卸载都释放对应 lease 并开始回翻；正在进行的翻牌可以自然播完。同一动作被新轮接管时，旧 lease 的迟到 stop 不会停止新动作。文字落盘与展示不等待动作，失败或取消不播放成功表情；完整聊天窗口继续由自己的表现队列管理。
+快捷输入与聊天窗口复用动作路由与套组绑定。快捷轮成功后，主窗从宿主投影读取动作建议或回复中的表情，在气泡仍显示时按绑定播放。气泡到期、手动收起、替换、切宠、下一轮开始或主窗卸载都会释放对应 lease 并开始回翻。正在进行的翻牌可以自然播完，同一动作被新轮接管后，迟到的停止只释放旧 lease。文字落盘与展示独立于动作播放，成功表情只在完成的轮次触发。
 
-完整聊天在收起期间保留 WebView。桌面端的轮次由应用进程的宿主持有，窗口只持有视图与表现投影（见[会话执行生命周期](./conversation-execution-lifecycle.done.md#宿主轮次默认聊天路径)）；窗口内的轮次控制器只服务浏览器演示和注入 responder 的测试。有效 thinking / working presence 由聊天舞台与桌面 Runtime 随窗口可见性交接，每次只由一个舞台承接。表现 lease 绑定 suite、conversation、message 和 turn，终态与迟到停止只释放匹配的轮次。首次真实工具执行后，working 跨工具间隙保留到终态。窗口生命周期见[宿主窗口架构](../host-shell-windowing.done.md)。
+完整聊天在收起期间保留 WebView。桌面端的轮次由应用进程的宿主持有，窗口只持有视图与表现投影（见[会话执行生命周期](./conversation-execution-lifecycle.done.md#宿主轮次默认聊天路径)）；桌面离线演示、浏览器预览和注入 responder 的测试在窗口内执行回复。有效 thinking / working presence 由聊天舞台与桌面 Runtime 随窗口可见性交接，每次只由一个舞台承接。表现 lease 绑定 suite、conversation、message 和 turn，终态与迟到停止只释放匹配的轮次。首次真实工具执行后，working 跨工具间隙保留到终态。窗口生命周期见[宿主窗口架构](../host-shell-windowing.done.md)。
 
 ## 最小 Contract
 

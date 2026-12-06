@@ -17,13 +17,12 @@ import {
 	type PetChatAppController,
 	type PetChatExecutionOwner,
 	type PetChatLocateTarget,
-	type PetChatResponderFactory,
 	type PetChatResponder,
 	type PetChatRouteCapability,
 } from "./pet-chat-app";
 import type { PetChatCompanionStageSnapshot } from "./pet-chat-companion-stage";
-import { resolveConversationPersistence, type ConversationPersistenceResolution, type ConversationPersistenceState } from './conversation-persistence-bootstrap';
-import type { ConversationStore } from "./conversation-store";
+import { hasDesktopConversationRuntime, resolveConversationPersistence, type ConversationPersistenceResolution, type ConversationPersistenceState } from './conversation-persistence-bootstrap';
+import type { ConversationSessionStore } from "./conversation-store";
 import type { ConversationTitleGenerator } from "./conversation-title-generator";
 import { createTauriChatAttachmentStorageDriver, type ChatAttachmentStorageDriver } from "./chat-attachment-storage";
 import {
@@ -40,7 +39,6 @@ import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
 import { createPetChatDemoResponder } from "./pet-chat-demo-responder";
 import type { PetChatConnectionIntent, PetChatConnectionIntentResult } from "./pet-chat-connection-intent";
-import type { PetChatTurnSettledPayload } from "./pet-quick-turn-events";
 import { getHostedChatClient } from './hosted-chat';
 import { captureHostedChatTurnContext } from './pet-chat-hosted-turn-context';
 
@@ -58,9 +56,7 @@ export interface MountDefaultPetChatAppOptions {
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void | Promise<void>;
 	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void | Promise<void>;
-	/** ZP-2026-0194: 提交给宿主转发到桌面的已完成轮次（仅窗口收起且正文已落盘时触发）。 */
-	onTurnSettled?: (payload: PetChatTurnSettledPayload) => void | Promise<void>;
-	conversationStore?: ConversationStore;
+	conversationStore?: ConversationSessionStore;
 	titleGenerator?: ConversationTitleGenerator;
 	attachmentStorage?: ChatAttachmentStorageDriver;
 	chatHistoryStore?: PetChatHistoryStore;
@@ -270,18 +266,18 @@ export async function mountDefaultPetChatApp(
 		? undefined
 		: options.titleGenerator
 			?? await createLazyDefaultConversationTitleGenerator(aiSettingsStore, aiCredentialStore);
-	const hostedChat = options.createResponder ? null : await getHostedChatClient();
-	// Only an injected responder runs a model turn from this window: the browser
-	// demo and tests. The desktop path is the host's and constructs none.
-	const windowCreateResponder: PetChatResponderFactory | undefined = options.createResponder
-		? (settings) => options.createResponder!(settings)
+	const executionMode = hasDesktopConversationRuntime() ? 'hosted' : 'local';
+	const hostedChat = executionMode === 'hosted' ? await getHostedChatClient().catch(() => null) : null;
+	const createResponder = options.createResponder;
+	const createBrowserResponder = executionMode === 'local' && createResponder
+		? (settings: AiSettingsSnapshot) => createResponder(settings)
 		: undefined;
 
 	let realExecutionOwner: PetChatExecutionOwner | undefined;
 	function ensureRealExecutionOwner(): PetChatExecutionOwner {
 		if (!realExecutionOwner || realExecutionOwner.isDisposed()) {
 			realExecutionOwner = createPetChatExecutionOwner({
-				hostedChat: hostedChat ?? undefined,
+				executionMode,
 				aiSettingsStore,
 				companionIdentity: resolveCompanionIdentityFromSnapshot(
 					preferencesService?.getSnapshot() ?? null,
@@ -290,7 +286,6 @@ export async function mountDefaultPetChatApp(
 				onPetEmotionSuggested: options.onPetEmotionSuggested,
 				onPetActionSuggested: options.onPetActionSuggested,
 				onPresenceFeedback: options.onPresenceFeedback,
-				onTurnSettled: options.onTurnSettled,
 				conversationStore: conversationPersistence?.store,
 				titleGenerator,
 				attachmentStorage,
@@ -315,8 +310,9 @@ export async function mountDefaultPetChatApp(
 		const executionOwner = ensureRealExecutionOwner();
 		return mountPetChatApp(root, {
 			executionOwner,
+			executionMode,
 			hostedChat: hostedChat ?? undefined,
-			createResponder: windowCreateResponder,
+			createResponder: createBrowserResponder,
 			captureResponderContext: hostedChat ? (suiteId, aiSettings) => captureHostedChatTurnContext({
 				suiteId,
 				aiSettings,

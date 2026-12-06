@@ -8,8 +8,7 @@ import {
 } from "../chat/pet-chat-connection-intent";
 import { PET_CHAT_WINDOW_HIDDEN_EVENT, PET_CHAT_WINDOW_SHOWN_EVENT } from "../shell/pet-chat-window-visibility";
 
-const { mountChatMock, contextMock, listenMock, emitMock, applyIntentMock, disposeMock, setWindowHiddenMock, listeners, unlistenMock, unlistenVisibilityMock, turnSettledEmitMock } = vi.hoisted(() => ({
-	turnSettledEmitMock: vi.fn(),
+const { mountChatMock, contextMock, listenMock, emitMock, applyIntentMock, disposeMock, setWindowHiddenMock, listeners, unlistenMock, unlistenVisibilityMock } = vi.hoisted(() => ({
 	mountChatMock: vi.fn(),
 	contextMock: vi.fn(),
 	listenMock: vi.fn(),
@@ -31,10 +30,6 @@ vi.mock("../chat/pet-chat-action-events", () => ({
 	emitPetChatActionSuggested: vi.fn(async () => undefined),
 	emitPetChatPresenceFeedback: vi.fn(async () => undefined),
 }));
-vi.mock("../chat/pet-quick-turn-events", () => ({
-	emitPetChatTurnSettled: turnSettledEmitMock,
-	PET_CHAT_TURN_SETTLED_EVENT: "z-pet://chat/turn-settled",
-}));
 vi.mock("../chat/pet-chat-observability", () => ({
 	createAiChatRoundTraceId: vi.fn(),
 	defaultAiChatTraceStore: { append: vi.fn() },
@@ -51,8 +46,6 @@ vi.mock("../shell/pet-chat-event-relay", () => ({
 	},
 }));
 
-import { defaultAiChatTraceStore } from "../chat/pet-chat-observability";
-import type { PetChatTurnSettledPayload } from "../chat/pet-quick-turn-events";
 import { mountChatView } from "./chat-view";
 
 describe("chat view connection handoff", () => {
@@ -146,41 +139,6 @@ describe("chat view connection handoff", () => {
 		window.dispatchEvent(new Event("beforeunload"));
 		expect(unlistenMock).toHaveBeenCalledOnce();
 		expect(disposeMock).toHaveBeenCalledOnce();
-	});
-
-	it("forwards a settled full chat turn to the native relay and traces the outcome (ZP-2026-0194)", async () => {
-		await mountChatView(document.createElement("div"));
-		const options = mountChatMock.mock.calls[0]![1] as { onTurnSettled: (payload: PetChatTurnSettledPayload) => Promise<void> };
-		const payload: PetChatTurnSettledPayload = {
-			sessionId: "session-1",
-			userMessageId: "message-user",
-			assistantMessageId: "message-assistant",
-			outcome: "completed",
-			suiteId: "suite-a",
-			summaryText: "两个文件内容相同，只有文件名不同。",
-			settledAt: 1,
-		};
-		const traceAppend = vi.mocked(defaultAiChatTraceStore.append);
-
-		turnSettledEmitMock.mockResolvedValueOnce({
-			transportId: "turn-1",
-			targetWindow: "main",
-			ack: { status: "received" },
-		});
-		await options.onTurnSettled(payload);
-		expect(turnSettledEmitMock).toHaveBeenCalledWith(payload);
-		expect(traceAppend).toHaveBeenLastCalledWith(expect.objectContaining({
-			step: "event-emit",
-			conversationId: "session-1",
-			result: "ok",
-			// The reply text itself stays out of the trace.
-			payloadSummary: expect.objectContaining({ eventType: "z-pet://chat/turn-settled", ackStatus: "received" }),
-		}));
-
-		turnSettledEmitMock.mockRejectedValueOnce(new Error("transport-ack-timeout"));
-		await expect(options.onTurnSettled(payload)).resolves.toBeUndefined();
-		expect(traceAppend).toHaveBeenLastCalledWith(expect.objectContaining({ step: "event-emit", result: "failed", reason: "transport-ack-timeout" }));
-		window.dispatchEvent(new Event("beforeunload"));
 	});
 
 	it("ordinary opens restore chat without an explicit connection selection", async () => {

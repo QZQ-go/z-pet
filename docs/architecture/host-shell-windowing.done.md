@@ -149,7 +149,7 @@ WebView 主桌宠仍通过整窗 `setIgnoreCursorEvents` 切换交互性，不�
 
 `src/shell/pet-chat-handoff.ts` 持有 `main` 与 `pet-chat` 的可见性交接，状态为 `desktop`、`chatDocking`、`chatDocked` 或 `chatUndocking`。首次打开后等待聊天舞台返回匹配的 `companion-stage-ready`，随后隐藏主桌宠。重开已收起的聊天时先等待舞台就绪，再隐藏主桌宠并显示聊天窗口，失败或超时仍可打开聊天。菜单栏或托盘入口由原生宿主执行同样的就绪交接。进入 `chatDocking` 前记录主桌宠桌面态 frame snapshot，回到桌面时按该快照恢复主窗的位置与尺寸。收起聊天、舞台失败、ready 超时、真实窗口销毁或交接失败都走主窗恢复规则。该 controller 管理窗口可见性与低敏诊断。[聊天轮次与表现交接](./ai/companion-chat-framework.done.md)
 
-完整聊天的关闭请求执行收起并保留 `pet-chat` WebView 与进程内跨视图执行 owner（`src/chat/pet-chat-execution-owner.ts`）：收起、重开以及控制器重建都不终止活动轮次，窗口收起后全部活动会话的 Presence 投影交接至 `main` 桌面聚合；窗口重新显示时只由当前查看会话接管聊天内舞台，其余后台会话继续静默执行。宿主发送带递增版本号的认证可见性事件，聊天只采用最新状态。支持后台调度配置的 WebView 使用禁用节流设置；桌面轮次由宿主执行，不再依赖窗口持锁保活。单会话停止与活动会话删除走按请求 / 会话归属的精确取消并等待原生流注册表排空，不再无差别按窗口取消全部流；只有页面重载、真实窗口销毁（`pagehide`）和应用退出走窗口 / 进程级原生请求清理并保留 ZP-2026-0186 的中断恢复契约。系统入口按 `pet-chat` 是否可见判断用户当前处于哪个表面。详见[会话执行生命周期架构](./ai/conversation-execution-lifecycle.done.md)。
+完整聊天的关闭请求收起并保留 `pet-chat` WebView。收起、重开、窗口销毁与重建期间，已受理轮次继续由应用进程执行。聊天收起后，`main` 聚合活动会话的 Presence。窗口重新显示后，聊天舞台呈现当前查看会话的状态。宿主发送带递增版本号的认证可见性事件，聊天只采用最新状态。支持后台调度配置的 WebView 使用禁用节流设置。系统入口按 `pet-chat` 是否可见判断用户当前处于哪个表面。宿主轮次的停止、删除及进程退出恢复见[会话执行生命周期](./ai/conversation-execution-lifecycle.done.md)。
 
 聊天内 companion stage 的 shell 职责只到 ready / failed / closing handoff、presence command 和恢复为止。它不是窗口级 recovery surface，也不拥有舞台专属动作集、控制台导航或桌宠配置入口；但作为同一只当前桌宠的 `chatDocked` Presence，它可以承接桌宠本体右键菜单、打开同一菜单的舞台常驻入口按钮和触摸反馈。主桌宠找回和全局恢复仍由系统级常驻入口、桌宠本体右键菜单与独立控制台承接。
 

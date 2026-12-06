@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createMemoryConversationStore } from './conversation-memory-store';
-import { runConversationStoreContractTests } from './conversation-store.contract.test';
+import { runConversationSessionStoreContractTests } from './conversation-store.contract.test';
 import type {
 	ActiveSessionInput,
 	AppendActionEventInput,
-	AppendMessageInput,
 	CreateSessionInput,
 	DeleteSessionInput,
 	GetAiFailureDiagnosticsInput,
@@ -135,19 +134,13 @@ describe('conversation-tauri-sqlite-store', () => {
 		});
 	});
 
-	it('retires the window history writes without invoking a retired command', async () => {
-		const store = createConversationTauriSqliteStore(createConversationTauriSqliteDriver());
-		const message: AppendMessageInput = { sessionId: 'session-1', role: 'user', content: '旧路径写入' };
-
-		await expect(store.appendMessage(message)).rejects.toThrow('window-history-write-retired: appendMessage');
-		await expect(store.updateMessageContent({ sessionId: 'session-1', messageId: 'message-1', content: '改写' }))
-			.rejects.toThrow('window-history-write-retired: updateMessageContent');
-		const guard = { expectedHistoryRevision: 0, expectedMessageIds: ['message-1'] };
-		await expect(store.replaceTail({ ...guard, sessionId: 'session-1', fromMessageId: 'message-1' }))
-			.rejects.toThrow('window-history-write-retired: replaceTail');
-		await expect(store.forkSession({ ...guard, sessionId: 'session-1', messageId: 'message-1' }))
-			.rejects.toThrow('window-history-write-retired: forkSession');
-		expect(invokeMock).not.toHaveBeenCalled();
+	it('exposes only the session store contract on desktop', () => {
+		const driver = createConversationTauriSqliteDriver();
+		const store = createConversationTauriSqliteStore(driver);
+		for (const method of ['appendMessage', 'updateMessageContent', 'replaceTail', 'forkSession']) {
+			expect(driver).not.toHaveProperty(method);
+			expect(store).not.toHaveProperty(method);
+		}
 	});
 
 	it('maps chat attachment file operations to native chat attachment commands', async () => {
@@ -242,5 +235,5 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 	};
 }
 
-runConversationStoreContractTests('tauri sqlite conversation store adapter', () =>
-	createConversationTauriSqliteStore(createConversationTauriSqliteDriver(createContractInvoke())), { messageWrites: false });
+runConversationSessionStoreContractTests('tauri sqlite conversation store adapter', () =>
+	createConversationTauriSqliteStore(createConversationTauriSqliteDriver(createContractInvoke())));

@@ -141,7 +141,7 @@ it('can reload after a failed assistant update and continue without retrying the
   const update = f.store.updateMessageContent.bind(f.store);
   let failReply = true;
   vi.spyOn(f.store, 'updateMessageContent').mockImplementation(async input => {
-    if (input.metadata?.status === 'completed' && failReply) { failReply = false; throw new Error('disk full'); }
+    if (input.metadata?.status === 'completed' && failReply) throw new Error('disk full');
     return update(input);
   });
   const send = (text: string) => {
@@ -160,6 +160,7 @@ it('can reload after a failed assistant update and continue without retrying the
   click(f.root, '[data-chat-history-reload]');
   await vi.waitFor(() => expect(f.root.textContent).not.toContain('消息尚未保存'));
   expect(f.root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('继续的草稿');
+  failReply = false;
   click(f.root, '[data-chat-send]');
   await vi.waitFor(() => expect(f.respond).toHaveBeenCalledTimes(2));
   await vi.waitFor(async () => expect((await f.store.getSession({sessionId:'chat'}))?.messages.map(m => m.content)).toEqual(['旧问题', '旧回复', '后续问题', '后续回复', '第一条新消息', '', '继续的草稿', '新回复']));

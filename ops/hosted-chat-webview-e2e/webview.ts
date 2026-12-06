@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getDefaultAiPersistenceBootstrap } from '/src/ai/ai-persistence-bootstrap';
 import { openPetChatWindow } from '/src/shell/pet-chat-window';
 import { getHostedChatClient } from '/src/chat/hosted-chat';
+import { defaultAiChatTraceStore } from '/src/chat/pet-chat-observability';
 import { bootstrapPetPreferences } from '/src/state/pet-preferences-bootstrap';
 import { forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
 import { capabilityFixture } from './capabilities-fixture.mjs';
@@ -18,6 +19,8 @@ let origin;
 const retiredControls = '[data-assistant-approve], [data-assistant-permission], [data-assistant-host], [data-chat-session-status-badge="waiting-confirmation"]';
 const composer = '[data-chat-input]';
 const messages = '[data-chat-messages]';
+const modelLabel = '[data-chat-model-label]';
+const demoLabel = '演示模式 · 本地离线';
 const chatSessionId = () => button(messages)?.dataset.conversationId;
 function report(id, data = {}) {
   return fetch('/hosted-qa/report', { method: 'POST', mode: 'no-cors', body: JSON.stringify({ id, label, ...data }) });
@@ -96,6 +99,8 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '') {
   let chatMounts = 0;
   let newSessionId;
   let setupOffered = false;
+  let demoSession;
+  let demoExited = false;
   let chatInSuite;
   let activeDeleted = false;
   let chatChecked = false;
@@ -238,6 +243,42 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '') {
         await tell('main', 'reopened-checked');
       } else if (data.action === 'setup-offered') {
         setupOffered = true;
+      } else if (data.action === 'open-demo') {
+        await click('[data-quick-input-status] [data-quick-input-action]:last-child',
+          element => element.textContent === '试试演示模式');
+      } else if (data.action === 'exercise-demo') {
+        const { request, draft } = data.text;
+        await until(() => button(modelLabel)?.textContent === demoLabel, 'offline demo identity');
+        await type(composer, request);
+        await click('[data-chat-send]');
+        const sessionId = await until(() => {
+          const log = button(messages);
+          return log?.textContent.includes(request) && log.textContent.includes('【演示回复】')
+            && !button('[data-chat-stop]') && chatSessionId();
+        }, 'complete offline demo reply');
+        const feedback = await until(() => defaultAiChatTraceStore.listRecent().find(trace =>
+          trace.conversationId === sessionId && trace.step === 'adapter-dispatch'
+          && trace.payloadSummary?.targetWindow === 'pet-chat'
+          && trace.payloadSummary?.eventType === 'pet-action-suggested' && trace.result === 'ok'),
+        'demo feedback reached the chat companion stage');
+        if (await invoke('chat_get_session', { input: { sessionId } }) != null) {
+          throw new Error('The offline demo conversation was stored in SQLite');
+        }
+        await type(composer, draft);
+        await tell('main', 'demo-exercised', { sessionId, feedback: feedback.result });
+      } else if (data.action === 'demo-exercised') {
+        demoSession = data.text;
+      } else if (data.action === 'check-demo-exit') {
+        const { modelId, draft, sessionId } = data.text;
+        await until(() => button(modelLabel)?.textContent.includes(modelId) && chatSessionId() !== sessionId
+          && button('[data-chat-send]')?.disabled === false, 'first model enables real chat');
+        if (button(composer)?.value !== draft) throw new Error('Enabling the first model lost the demo draft');
+        if (button('[data-chat-message]') || await invoke('chat_get_session', { input: { sessionId } }) != null) {
+          throw new Error('The demo transcript leaked into real chat');
+        }
+        await tell('main', 'demo-exited');
+      } else if (data.action === 'demo-exited') {
+        demoExited = true;
       } else if (data.action === 'try-before-setup') {
         await type('[data-quick-input-text]', data.text);
         await click('[data-quick-input-submit]');
@@ -451,6 +492,13 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '') {
     await until(() => quickMounted, 'quick input listening');
     await tell('pet-quick-input', 'try-before-setup', 'cross-stop');
     await until(() => setupOffered, 'quick input blocked before the first model is saved');
+    const mountsBeforeDemo = chatMounts;
+    await tell('pet-quick-input', 'open-demo');
+    await until(() => chatMounts > mountsBeforeDemo, 'quick input opened demo chat');
+    await until(async () => !(await quick.isVisible()), 'quick input hid after opening demo chat');
+    const demoDraft = '启用首个模型后保留这段草稿';
+    await tell('pet-chat', 'exercise-demo', { request: '离线演示你好', draft: demoDraft });
+    const demo = await until(() => demoSession, 'offline demo reply and companion feedback');
     const modelId = 'hosted-fixture';
     const c = p.aiSettingsStore.saveConfiguration({
       providerId: 'openai-compatible', servicePresetId: 'custom-openai-compatible', serviceName: 'Hosted QA',
@@ -461,6 +509,11 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '') {
     p.aiSettingsStore.setDefaultChatModel({ configurationId: c.id, modelId });
     p.aiSettingsStore.setTitleTaskModel(null);
     await p.aiSettingsStore.flush();
+    await tell('pet-chat', 'check-demo-exit', { modelId, draft: demoDraft, sessionId: demo.sessionId });
+    await until(() => demoExited, 'demo returned to real chat with the draft');
+    if ((await client.list(suite)).turns.length !== 0) throw new Error('The demo created a hosted turn');
+    await report('offline-demo', { feedback: demo.feedback, memoryOnly: true, draftPreserved: true });
+    await destroyWindow('pet-chat');
     await report('configured');
     await tell('pet-quick-input', 'retry-draft', 'cross-stop');
     const cross = await turn(client, t => t.origin === 'pet-quick-input' && t.state === 'running', 'quick submission');

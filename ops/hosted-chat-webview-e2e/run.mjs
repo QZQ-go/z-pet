@@ -98,7 +98,7 @@ let processOutcome;
 let timeout;
 const receipts = new Map();
 const required = ['direct-file-tools', 'direct-quick-tools', 'script-question-reopened', 'script-scope-changed-and-declined',
-  'script-specific-direct', 'complete', 'quick-retried-after-setup', 'cross-window-stop', 'app-tool-receipt',
+  'script-specific-direct', 'complete', 'offline-demo', 'quick-retried-after-setup', 'cross-window-stop', 'app-tool-receipt',
   'overlapping-poses-and-bubble', 'dedup', 'reverse-cross-window-stop',
   'pet-switch', 'active-delete', 'force-quit-reopened'];
 let forcedExit;
@@ -107,10 +107,13 @@ function failedChecks() {
   const viewports = receipts.get('viewport') ?? [];
   const expectedWidths = [1100, 820, 560];
   const direct = receipts.get('direct-file-tools');
+  const demo = receipts.get('offline-demo');
   const question = receipts.get('script-question-reopened');
   const decline = receipts.get('script-scope-changed-and-declined');
   const checks = {
     'model request counts': [...expectedRequests].every(([turn, count]) => requests.get(turn) === count),
+    'offline demo feedback, in-memory history, preserved draft and zero model requests': demo?.feedback === 'ok'
+      && demo.memoryOnly && demo.draftPreserved && demo.modelRequests === 0,
     'external file work': direct?.routineRequests === 0 && directExitCode === 0
       && receipts.get('direct-quick-tools')?.exitCode === 0,
     'clarification restored': question?.before === 0 && question.sameConversation
@@ -191,6 +194,9 @@ async function handle(req, res) {
     for await (const chunk of req) body += chunk;
     const receipt = JSON.parse(body);
     const { id } = receipt;
+    if (id === 'offline-demo') {
+      receipt.modelRequests = [...requests.values()].reduce((total, count) => total + count, 0);
+    }
     if (id === 'viewport' || id === 'invoke-error' || id === 'trace') receipts.set(id, [...(receipts.get(id) ?? []), receipt]);
     else receipts.set(id, receipt);
     console.log(new Date().toISOString().slice(11, 23), '[receipt]', JSON.stringify(receipt));

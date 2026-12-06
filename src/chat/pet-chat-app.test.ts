@@ -6336,12 +6336,13 @@ describe("pet-chat-app", () => {
 			]),
 		});
 
+		await waitForHistoryHydration(root);
+
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
 		if (!input || !send) {
 			throw new Error("Expected chat composer controls to mount");
 		}
-		await waitForHistoryHydration(root);
 
 		input.value = "帮我整理素材导入路线";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -6406,12 +6407,13 @@ describe("pet-chat-app", () => {
 			]),
 		});
 
+		await waitForHistoryHydration(root);
+
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
 		if (!input || !send) {
 			throw new Error("Expected chat composer controls to mount");
 		}
-		await waitForHistoryHydration(root);
 
 		input.value = "帮我写项目复盘";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -6483,12 +6485,13 @@ describe("pet-chat-app", () => {
 			]),
 		});
 
+		await waitForHistoryHydration(root);
+
 		const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
 		const send = root.querySelector<HTMLButtonElement>("[data-chat-send]");
 		if (!input || !send) {
 			throw new Error("Expected chat composer controls to mount");
 		}
-		await waitForHistoryHydration(root);
 
 		input.value = "整理今天的复盘";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
@@ -6588,17 +6591,19 @@ describe("pet-chat-app", () => {
 		expect(root.querySelector("[data-chat-messages]")?.textContent).not.toContain("持久化失败也能显示。");
 	});
 
-	it("retries session creation after a recoverable persistence failure", async () => {
+	it("retries session creation on ordinary send and saves only the current draft", async () => {
 		const root = document.createElement("div");
 		const backingStore = createMemoryConversationStore();
 		let createAttempts = 0;
+		const appendMessage = vi.fn(backingStore.appendMessage)
+			.mockRejectedValueOnce(new Error("message write rejected"));
 		const flakyStore: ConversationStore = {
 			...backingStore,
 			listSessions: (input) => backingStore.listSessions(input),
 			getSession: (input) => backingStore.getSession(input),
 			async createSession(input) {
 				createAttempts += 1;
-				if (createAttempts === 1) {
+				if (createAttempts <= 2) {
 					throw new Error("database temporarily unavailable");
 				}
 				return backingStore.createSession(input);
@@ -6607,7 +6612,7 @@ describe("pet-chat-app", () => {
 			updateSessionTitle: (input) => backingStore.updateSessionTitle(input),
 			setSessionModel: (input) => backingStore.setSessionModel(input),
 			deleteSession: (input) => backingStore.deleteSession(input),
-			appendMessage: (input) => backingStore.appendMessage(input),
+			appendMessage,
 			updateMessageContent: (input) => backingStore.updateMessageContent(input),
 			setCurrentMessage: (input) => backingStore.setCurrentMessage(input),
 			getActiveSessionId: () => backingStore.getActiveSessionId(),
@@ -6631,14 +6636,19 @@ describe("pet-chat-app", () => {
 		input.value = "第一次保存会失败";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 		send.click();
-		// 水合失败提示也含“消息尚未保存”，必须等发送自身的失败提示：它出现说明
-		// 本次提交已结算、historyMutation 已释放，“重试保存”才不会被判忙直接返回。
 		await vi.waitFor(() => expect(root.textContent).toContain("消息尚未保存，请重试"));
-		expect(root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.value).toBe("第一次保存会失败");
-		// ZP-2026-0195.7：水合先于发送消耗了第 1 次 createSession，失败记录只在
-		// “重试保存”里重放；恢复成功后再发送，草稿才能落库。
-		root.querySelector<HTMLButtonElement>("[data-chat-history-retry-write]")?.click();
-		await vi.waitFor(() => expect(root.textContent).toContain("消息已保存。"));
+		const retainedDraft = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		expect(retainedDraft.value).toBe("第一次保存会失败");
+		expect(root.querySelector("[data-chat-history-retry-write]")).not.toBeNull();
+		expect(createAttempts).toBe(2);
+		expect(appendMessage).not.toHaveBeenCalled();
+		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
+		await vi.waitFor(() => expect(root.textContent).toContain("若其他窗口更新了对话"));
+
+		const rejectedDraft = root.querySelector<HTMLTextAreaElement>("[data-chat-input]")!;
+		expect(rejectedDraft.value).toBe("第一次保存会失败");
+		rejectedDraft.value = "编辑后重新发送";
+		rejectedDraft.dispatchEvent(new Event("input", { bubbles: true }));
 		root.querySelector<HTMLButtonElement>("[data-chat-send]")!.click();
 		await vi.advanceTimersByTimeAsync(650);
 
@@ -6652,9 +6662,11 @@ describe("pet-chat-app", () => {
 		});
 		const restored = await backingStore.getSession({ sessionId: currentSessionId(root) });
 		expect(restored?.messages.map((message) => message.role)).toEqual(["user", "assistant"]);
-		expect(restored?.messages[0]?.content).toBe("第一次保存会失败");
+		expect(restored?.messages[0]?.content).toBe("编辑后重新发送");
 		expect(restored?.messages[1]?.parentId).toBe(restored?.messages[0]?.id);
-		expect(createAttempts).toBeGreaterThanOrEqual(2);
+		expect(createAttempts).toBe(3);
+		expect(appendMessage.mock.calls.filter(([message]) => message.role === "user")
+			.map(([message]) => message.content)).toEqual(["第一次保存会失败", "编辑后重新发送"]);
 	});
 
 	it("confirms native stop before deleting a busy session, keeps other running sessions alive, and supports retry on stop failure", async () => {

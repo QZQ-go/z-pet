@@ -166,7 +166,7 @@ API key 从日常凭据库读入被忽略的本机文件，只由夹具写进各
 | `1ff0d21a` | 性能对照驱动等历史读取完成后再发送；失败回执附上聊天窗状态。产品代码不变 |
 | `eeadeb9a` | 会话轮次日志测试按平台取私有 Node。产品代码不变 |
 
-逐项调用者影响见[窗口写历史路径的退役](../../architecture/ai/chat-persistence-boundary.done.md#窗口写历史路径的退役)。浏览器演示、内部 probe 与标题入口保留；桌面不再到达的窗口执行代码由 [ZP-2026-0197](../../tasks/doing/ZP-2026-0197-window-execution-path-cleanup.md) 清理。
+逐项调用者影响见[窗口写历史路径的退役](../../architecture/ai/chat-persistence-boundary.done.md#窗口写历史路径的退役)。浏览器演示、内部 probe 与标题入口保留；桌面不再到达的窗口执行代码由 [ZP-2026-0197](../../tasks/done/ZP-2026-0197-window-execution-path-cleanup.md) 清理。
 
 ## 已知边界与后续
 

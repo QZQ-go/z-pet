@@ -198,11 +198,6 @@ function createAckTimeoutError(): Error {
 	return new Error(TRANSPORT_ACK_TIMEOUT_MESSAGE);
 }
 
-/** The event was emitted but the target did not confirm receipt in time. */
-export function isPetChatTransportAckTimeoutError(error: unknown): boolean {
-	return error instanceof Error && error.message === TRANSPORT_ACK_TIMEOUT_MESSAGE;
-}
-
 export async function emitPetChatTransportEvent<TPayload>({
 	eventName,
 	ackEventName,

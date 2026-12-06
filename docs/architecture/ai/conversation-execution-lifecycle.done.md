@@ -8,7 +8,6 @@
 > Code-Anchor: src/chat/pet-chat-session-management-controller.ts#createPetChatSessionManagementController
 > Code-Anchor: src/pet-app/chat-action-bridge.ts#attachPetChatActionRuntimeBridge
 > Code-Anchor: src-tauri/src/commands/assistant/mod.rs#assistant_stop_task
-> Code-Anchor: src/chat/pet-quick-turn-events.ts#emitPetChatTurnSettled
 > Code-Anchor: src/pet-app/desktop-reply-bubble-surface.ts#attachDesktopReplyBubbleSurface
 > Code-Anchor: src-tauri/src/commands/chat_event_relay.rs#expected_direction
 > Code-Anchor: src/chat/hosted-chat.ts#createHostedChatClient
@@ -32,9 +31,9 @@
 
 ## 运行控制
 
-回复 controller、桌面流注册表与原生助理 broker 协作实现活动轮次。运行记录按套组和会话索引，取消操作必须指定目标轮次和其原生任务；停止 B 不取消 A 的回复、工具调用或 Presence。
+宿主轮次服务与原生助理 broker 协作执行桌面聊天。运行记录按套组和会话索引，取消操作必须指定目标轮次；停止 B 不取消 A 的回复、工具调用或 Presence。
 
-窗口执行路径只保留给浏览器演示与注入 responder 的测试，不再有依赖桌面窗口存活的协调。ZP-2026-0195.7 删除了快捷输入与完整聊天之间的 Web Locks、快捷输入写入后的原生变更通知，以及 WebView 写消息历史的四个命令；桌面消息正文只由宿主轮次写入。逐项调用者影响见[聊天持久化边界](chat-persistence-boundary.done.md#窗口写历史路径的退役)。
+窗口内的回复 controller 用于桌面离线演示、浏览器预览和注入 responder 的测试。桌面离线演示只产生本地确定性回复和桌宠反馈，消息保存在窗口内存。桌面聊天历史的消息正文由宿主轮次写入。[聊天持久化边界](chat-persistence-boundary.done.md#窗口写历史路径的退役)
 
 快捷输入与完整聊天的轮次都由宿主执行并投影到同一展示索引。完整聊天窗通过带版本的宿主快照和会话快照看到其他入口发起轮次的进度、流式正文与终态，并可以停止它们；桌面不再有窗口之间的历史变更通知。
 
@@ -44,11 +43,11 @@
 
 ## 宿主轮次（默认聊天路径）
 
-宿主轮次服务在应用进程内运行，是 macOS Apple Silicon 与 Windows x64 上完整聊天和快捷输入唯一的模型执行路径。ZP-2026-0195.7 起它随包默认启用，没有按构建、identifier 或环境变量选择的开关：这些构建不再保留窗口执行路径，开关只能让聊天不可用。轮次宿主在应用 setup 时按当前 profile 打开（`chat_turns.rs#startup`）：先结算上次退出留下的尝试和未完成的创建分支请求，并让单写入者保护先于任何窗口命令生效；打开失败只记诊断，由下一次宿主命令重试。
+宿主轮次服务在应用进程内运行，是 macOS Apple Silicon 与 Windows x64 上完整聊天和快捷输入唯一的模型执行路径。ZP-2026-0195.7 起它随包默认启用，没有按构建、identifier 或环境变量选择的开关：这些构建不再保留窗口执行路径，开关只能让聊天不可用。宿主 client 无法连接时，完整聊天保留草稿并暂停发送。轮次宿主在应用 setup 时按当前 profile 打开（`chat_turns.rs#startup`）：先结算上次退出留下的尝试和未完成的创建分支请求，并让单写入者保护先于任何窗口命令生效；打开失败只记诊断，由下一次宿主命令重试。
 
 两个聊天入口在发送时按当前会话选用模型与图像理解路线。共享上下文装配器读取当前桌宠的私人记忆及最新 Skill 快照，再通过 `chat_turn_submit` 受理并使用 `chat_turn_stop` 停止指定尝试。完整聊天窗还可以处理待办的应用请求和会话删除。原生侧按实际 WebView 身份验证命令，并检查套组、会话、尝试、原生任务和 `hostRequestId`。窗口销毁后应用继续执行。宿主受理失败时错误回到发起会话并保留草稿，不会改走其他执行器或自动再次派发。
 
-窗口路径写入的旧会话没有 Pi 历史，宿主无法从中续聊。这类会话保留为只读展示与检索历史，不提供重试、重新生成、编辑或创建分支入口，完整聊天显示只读提示；在其中发送消息时，消息落入当前套组的新宿主会话，与无套组遗留会话的规则相同，快捷入口同样新建会话。需要保留上下文的在用历史由 [.6 的一次性迁移工具](../../tasks/done/ZP-2026-0195.6-conversation-migration.md) 处理。窗口执行代码只服务浏览器演示与注入 responder 的测试。
+窗口路径写入的旧会话没有 Pi 历史，宿主无法从中续聊。这类会话保留为只读展示与检索历史，不提供重试、重新生成、编辑或创建分支入口，完整聊天显示只读提示；在其中发送消息时，消息落入当前套组的新宿主会话，与无套组遗留会话的规则相同，快捷入口同样新建会话。需要保留上下文的在用历史由 [.6 的一次性迁移工具](../../tasks/done/ZP-2026-0195.6-conversation-migration.md) 处理。
 
 会话标题仍由窗口负责。新会话的首条用户消息在受理后存为回退标题，首条回复成功后经原有标题请求入口生成标题；没有窗口观察时完成的回复在历史被读取时补做，失败过的生成不重复。
 
@@ -83,7 +82,7 @@
 
 回复、失败、停止和中断写回发起轮次，不改变当前查看目标。后台完成不抢焦点；会话列表状态由对应会话事实派生。删除和重试都只作用于目标会话，重试创建新轮次并保留其历史终态。
 
-可见窗口正在展示发起会话时，用户直接在时间线阅读。收起窗口或查看其他会话时，观察到成功终态的窗口在会话栏标记未读，窗口重新可见并进入该会话时清除。窗口执行路径在终态写入队列成功排空后通过原生签名事件通知主窗，完整聊天使用 `z-pet://chat/turn-settled`，快捷输入使用 `quick-turn-settled`。宿主路径由应用进程在终态写入后提供完成版本、完成时的桌面可见性和有界预览。主窗接入时恢复活动姿态，从接入时刻起处理新完成的轮次。两条路径的主窗气泡使用稳定的会话与助手消息身份去重，具体展示规则见[桌宠气泡设计](../../design/desktop-pet-ui-design.md#9-快捷回复气泡)。
+可见窗口正在展示发起会话时，用户直接在时间线阅读。收起窗口或查看其他会话时，观察到成功终态的窗口在会话栏标记未读，窗口重新可见并进入该会话时清除。应用进程写入轮次终态后，经宿主快照提供完成版本、完成时的桌面可见性和有界预览。主窗接入时恢复活动姿态，从接入时刻起处理新完成的轮次。回复气泡以会话与助手消息身份去重。[桌宠气泡设计](../../design/desktop-pet-ui-design.md#9-快捷回复气泡)
 
 ## 桌宠表现
 
@@ -93,5 +92,5 @@
 
 ## 验证范围
 
-实施任务 [ZP-2026-0193](../../tasks/done/ZP-2026-0193-conversation-execution-lifecycle.md) 已覆盖会话并行发送与各自回复、精确停止、多个会话请求、活动会话删除与失败重试、运行中重命名、切换桌宠交接失败与重试、桌面 Presence 聚合、视图卸载 / bootstrap 重建持续执行、窗口收起 / 重开以及进程退出恢复；收起窗口后的回复气泡、按窗口可见性维护的完成未读及其原生事件方向见 [ZP-2026-0194](../../tasks/verifying/ZP-2026-0194-background-chat-reply-bubble.md)。配套代码落点已同步回填至 [聊天框架](./companion-chat-framework.done.md) 与 [助理工作区](./companion-assistant-workspace.done.md)。
+实施任务 [ZP-2026-0193](../../tasks/done/ZP-2026-0193-conversation-execution-lifecycle.md) 已覆盖会话并行发送与各自回复、精确停止、多个会话请求、活动会话删除与失败重试、运行中重命名、切换桌宠交接失败与重试、桌面 Presence 聚合、视图卸载 / bootstrap 重建持续执行、窗口收起 / 重开以及进程退出恢复；收起窗口后的回复气泡与完成未读的交互验收见 [ZP-2026-0194](../../tasks/verifying/ZP-2026-0194-background-chat-reply-bubble.md)。配套代码落点已同步回填至 [聊天框架](./companion-chat-framework.done.md) 与 [助理工作区](./companion-assistant-workspace.done.md)。
 

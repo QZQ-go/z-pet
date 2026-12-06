@@ -19,7 +19,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0197](./doing/ZP-2026-0197-window-execution-path-cleanup.md) | 清理桌面不再到达的窗口执行路径代码 | 2026-12-06 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-11-29 |
 
 ## ready

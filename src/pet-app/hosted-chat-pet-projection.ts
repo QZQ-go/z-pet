@@ -4,21 +4,20 @@ import {
 	type HostedChatClient,
 	type HostedTurn,
 } from "../chat/hosted-chat";
-import type { PetDesktopReplyBubbleOrigin } from "../chat/pet-desktop-reply-bubble";
+import type { PetDesktopReplyBubbleOrigin, PetDesktopReplyBubblePayload } from "../chat/pet-desktop-reply-bubble";
 import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
-import type { PetQuickTurnSettledPayload } from "../chat/pet-quick-turn-events";
 import { PET_PRESENCE_HEARTBEAT_INTERVAL_MS } from "../runtime/pet-runtime-contract";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { PetChatActionRuntimeBridge } from "./chat-action-bridge";
 
 type StartedPresence = Extract<AiChatPresenceFeedbackSignal, { type: "presence-started" }>;
 export type HostedPetTurnSettledListener = (
-	payload: PetQuickTurnSettledPayload,
+	payload: PetDesktopReplyBubblePayload,
 	origin: PetDesktopReplyBubbleOrigin,
 	presentReaction: () => void,
 ) => void;
 
-function getOutcome(turn: HostedTurn): PetQuickTurnSettledPayload["outcome"] | undefined {
+function getOutcome(turn: HostedTurn): PetDesktopReplyBubblePayload["outcome"] | undefined {
 	if (turn.state === "succeeded") return "completed";
 	if (turn.origin !== "pet-quick-input") return undefined;
 	if (turn.state === "failed") return "failed";

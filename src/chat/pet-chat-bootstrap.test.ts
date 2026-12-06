@@ -807,6 +807,33 @@ describe('pet chat bootstrap', () => {
     expect(invokeMock.mock.calls.some(([command]) => /local_storage_v1|chat_append_message|chat_update_message_content|chat_replace_tail|chat_fork_session/.test(command))).toBe(false);
   });
 
+  it('keeps desktop chat paused when the hosted turn service is unavailable', async () => {
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
+    const root = document.createElement('div');
+    const createResponder = vi.fn(async () => () => streamEvents([]));
+    const store = createMemoryConversationStore();
+    const mounted = await mountDefaultPetChatApp(root, {
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' }),
+      conversationStore: store,
+      createResponder,
+      readCredentialStatus: async () => 'available',
+    });
+
+    try {
+      await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('聊天服务暂不可用'));
+      const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+      input.value = '本机服务恢复后发送';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
+      input.closest('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      expect(createResponder).not.toHaveBeenCalled();
+      expect(invokeMock.mock.calls.some(([command]) => command === 'chat_turn_submit')).toBe(false);
+      expect(mounted.controller?.getDraftText()).toBe('本机服务恢复后发送');
+    } finally {
+      mounted.controller?.dispose();
+    }
+  });
+
   it('blocks native initialization failure and retries SQLite with the draft preserved', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();

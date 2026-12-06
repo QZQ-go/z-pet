@@ -389,7 +389,7 @@ export interface CreatePetChatReplyControllerOptions {
 	 * is this turn's reply and `userMessageId` the submit boundary it answers;
 	 * both are turn-bound identities, never re-derived from ambient state.
 	 */
-	onReplyTerminal?: (session: PetChatSession, outcome: 'completed' | 'failed' | 'cancelled', reason?: AiChatCancellationReason, assistantMessage?: PetChatMessage, userMessageId?: string) => void;
+	onReplyTerminal?: (session: PetChatSession, outcome: 'completed' | 'failed' | 'cancelled', reason?: AiChatCancellationReason) => void;
 	render: () => void;
 	setTimeout?: (handler: () => void, timeout: number) => unknown;
 }
@@ -502,7 +502,7 @@ export function createPetChatReplyController({
 		applyEventResult(run.session, result);
 		finishStreamingMessage?.(run.session, run.messageId);
 		if (event.type === 'chat-completed' || event.type === 'chat-failed' || event.type === 'chat-cancelled') {
-			onReplyTerminal?.(run.session, event.type === 'chat-completed' ? 'completed' : event.type === 'chat-failed' ? 'failed' : 'cancelled', event.type === 'chat-cancelled' ? event.reason : undefined, run.state.assistantMessage, run.messageId);
+			onReplyTerminal?.(run.session, event.type === 'chat-completed' ? 'completed' : event.type === 'chat-failed' ? 'failed' : 'cancelled', event.type === 'chat-cancelled' ? event.reason : undefined);
 		}
 	}
 

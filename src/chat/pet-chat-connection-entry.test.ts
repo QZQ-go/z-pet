@@ -364,7 +364,7 @@ describe('explicit connection chat entry', () => {
     await vi.waitFor(() => expect(root.querySelector('[data-chat-attachment-drafts]')).not.toBeNull());
     expect(await controller.applyConnectionIntent({ intentId: 'attachment-b', configurationId: work.id })).toMatchObject({ status: 'busy' });
     root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
-    expect(writeImageAttachment).toHaveBeenCalledOnce();
+    await vi.waitFor(() => expect(writeImageAttachment).toHaveBeenCalledOnce());
     expect(await controller.applyConnectionIntent({ intentId: 'save-attachment-b', configurationId: work.id })).toMatchObject({ status: 'busy' });
     saving.resolve({ storageRef: 'a/keep.png' });
     await vi.waitFor(() => expect(createResponder).toHaveBeenCalledOnce());
