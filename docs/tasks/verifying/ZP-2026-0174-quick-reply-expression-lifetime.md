@@ -22,7 +22,7 @@ Related: ZP-2026-0076, ZP-2026-0172
 
 | 现有入口 | 开发时要利用的行为 |
 | --- | --- |
-| [快捷输入](../../../src/bootstrap/quick-input-view.ts) 与[轮次协调器](../../../src/chat/companion-turn-coordinator.ts) | 回复落盘后发送气泡终态。表情另经表现队列派发，可能晚于气泡。文字按现有时序显示。 |
+| 当时的[快捷输入](../../../src/bootstrap/quick-input-view.ts)与窗口轮次协调器 | 回复落盘后发送气泡终态。表情另经表现队列派发，可能晚于气泡。文字按现有时序显示。 |
 | [气泡控制器](../../../src/chat/pet-desktop-reply-bubble.ts) 与[主窗气泡宿主](../../../src/pet-app/desktop-reply-bubble-surface.ts) | 控制器已有显示、替换、到期、关闭和销毁回调。替换时宿主会复用同一个 DOM 元素，联动应订阅带消息身份的回调。 |
 | [主窗聊天动作桥](../../../src/pet-app/chat-action-bridge.ts) 与[动作适配器](../../../src/chat/pet-chat-action-runtime-adapter.ts) | 负责窗口路由、蓝图绑定、可用素材和 emoji 冷却。当前表情使用普通播放命令，动作组时长一到即可提前回落。 |
 | [桌宠运行时](../../../src/runtime/pet-runtime.ts) | `play-action-group` 已支持 `presenceLeaseId`，可让指定动作保持到同一标识的 `stop-action-group`。已有[运行时测试](../../../src/runtime/pet-runtime.test.ts)覆盖开心姿态持续和旧标识无法停止新动作。 |

@@ -19,13 +19,13 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0197](./doing/ZP-2026-0197-window-execution-path-cleanup.md) | 清理桌面不再到达的窗口执行路径代码 | 2026-12-06 |
 | [ZP-2026-0010](./doing/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-11-29 |
 
 ## ready
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0197](./ready/ZP-2026-0197-window-execution-path-cleanup.md) | 清理桌面不再到达的窗口执行路径代码 | 2026-12-06 |
 | [ZP-2026-0166](./ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-12-05 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 

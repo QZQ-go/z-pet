@@ -75,7 +75,7 @@ ZP-2026-0195.7 把桌面聊天切到宿主轮次后逐项核对了旧路径的�
 | TS `ConversationTauriSqliteDriver` 的四个写方法 | `ConversationStore` 形状 | 保留签名，调用即拒绝 `window-history-write-retired`；Tauri store 只跑会话元数据合同。 |
 | `ops/run-chat-recovery-e2e.mjs` | 窗口路径的中断恢复验收 | 随窗口路径删除；宿主路径的中断结算见本节与 `chat_turns` 测试。 |
 
-仍在仓库里、但桌面不再到达的窗口执行代码（回复 controller、持久化 controller 的消息写入、`companion-turn-coordinator` 及 `pet-chat-app.ts` 的非宿主分支）由后续清理任务 [ZP-2026-0197](../../tasks/ready/ZP-2026-0197-window-execution-path-cleanup.md) 处理；浏览器演示与依赖注入 responder 的测试仍在使用其中一部分。
+仍在仓库里、但桌面不再到达的窗口执行代码（回复 controller、持久化 controller 的消息写入、`companion-turn-coordinator` 及 `pet-chat-app.ts` 的非宿主分支）由后续清理任务 [ZP-2026-0197](../../tasks/doing/ZP-2026-0197-window-execution-path-cleanup.md) 处理；浏览器演示与依赖注入 responder 的测试仍在使用其中一部分。
 
 ### 宿主会话创建分支
 

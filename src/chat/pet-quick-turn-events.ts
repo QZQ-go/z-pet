@@ -1,4 +1,3 @@
-import type { CompanionTurnOutcome } from './companion-turn-coordinator';
 import {
 	emitPetChatTransportEvent,
 	isPetChatTransportAckTimeoutError,
@@ -25,11 +24,13 @@ export const PET_QUICK_TURN_SETTLED_ACK_EVENT = 'z-pet://chat/quick-turn-settled
 /** Bounded with the same limit as the desktop bubble summary. */
 export const PET_QUICK_TURN_SUMMARY_MAX_LENGTH = 120;
 
+export type PetQuickTurnOutcome = 'completed' | 'failed' | 'cancelled';
+
 export interface PetQuickTurnSettledPayload {
 	sessionId: string;
 	userMessageId: string;
 	assistantMessageId: string | undefined;
-	outcome: CompanionTurnOutcome;
+	outcome: PetQuickTurnOutcome;
 	suiteId: string | undefined;
 	summaryText: string | undefined;
 	settledAt: number;

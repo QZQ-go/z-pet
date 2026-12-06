@@ -1,19 +1,14 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { AiChatEvent } from "../ai/ai-chat-events";
 import { deferAiFirstRunSetup } from "../ai/ai-first-run-setup";
 import { createMemoryAiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
-import { streamAiTextChat } from "../ai/ai-gateway";
 import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
 import { createMemoryConversationStore } from "../chat/conversation-memory-store";
-import type { ConversationStore } from "../chat/conversation-store";
+import type { ConversationSessionStore } from "../chat/conversation-store";
 import type { HostedChatClient, HostedChatSnapshot, HostedTurn } from "../chat/hosted-chat";
-import * as petChatActionEvents from "../chat/pet-chat-action-events";
-import type { PetChatResponderInput } from "../chat/pet-chat-reply-controller";
-import type { CompanionTurnDescriptor, CompanionTurnSettledEvent } from "../chat/companion-turn-coordinator";
 import { buildPetQuickInputUrl, PET_QUICK_INPUT_VIEW, PET_QUICK_INPUT_WINDOW_LABEL } from "../shell/pet-quick-input-window";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { PetPreferences } from "../state/pet-preferences-types";
@@ -37,20 +32,12 @@ vi.mock("../chat/hosted-chat", async (importOriginal) => {
 	};
 });
 
-async function* completingResponder(input: PetChatResponderInput): AsyncIterable<AiChatEvent> {
-	const ids = { conversationId: input.conversationId ?? "", messageId: input.messageId ?? "" };
-	yield { type: "chat-started", ...ids, suiteId: "mock", providerId: "mock", modelId: "mock" };
-	yield { type: "chat-text-delta", ...ids, delta: "好的，交给我。" };
-	yield { type: "chat-completed", ...ids };
-}
-
 interface ViewHarness {
 	root: HTMLElement;
 	controller: QuickInputViewController;
-	store: ConversationStore;
+	store: ConversationSessionStore;
 	hidden: number[];
-	submitted: CompanionTurnDescriptor[];
-	settled: CompanionTurnSettledEvent[];
+	submit: ReturnType<typeof createAcceptingHostedChat>["submit"];
 	openChat: ReturnType<typeof vi.fn>;
 }
 
@@ -109,21 +96,18 @@ async function mountView(overrides: Partial<Parameters<typeof mountQuickInputVie
 	document.body.appendChild(root);
 	const store = overrides.conversationStore ?? createMemoryConversationStore();
 	const hidden: number[] = [];
-	const submitted: CompanionTurnDescriptor[] = [];
-	const settled: CompanionTurnSettledEvent[] = [];
+	const { client, submit } = createAcceptingHostedChat();
 	const openChat = vi.fn();
 	const controller = await mountQuickInputView(root, {
 		conversationStore: store,
-		createResponder: async () => completingResponder,
+		hostedChat: client,
 		aiSettingsStore: createTestAiSettingsStore(),
 		suiteId: "suite-a",
 		hideWindow: () => { hidden.push(Date.now()); },
-		onSubmitted: (turn) => { submitted.push(turn); },
-		onTurnSettled: (event) => { settled.push(event); },
 		onOpenChat: openChat,
 		...overrides,
 	});
-	return { root, controller, store, hidden, submitted, settled, openChat };
+	return { root, controller, store, hidden, submit, openChat };
 }
 
 function pressKey(target: HTMLElement, key: string, init: KeyboardEventInit = {}): void {
@@ -145,8 +129,9 @@ function createAcceptingHostedChat(initialTurns: readonly HostedTurn[] = []) {
 		},
 	}));
 	const list = vi.fn<HostedChatClient["list"]>(async (suiteId) => ({ suiteId, revision: 1, turns: [...initialTurns], forkCreationEnabled: true }));
-	const client = { submit, list, subscribe: () => () => {} } as unknown as HostedChatClient;
-	return { client, list, submit };
+	const stop = vi.fn<HostedChatClient["stop"]>();
+	const client = { submit, list, stop, subscribe: () => () => {} } as unknown as HostedChatClient;
+	return { client, list, submit, stop };
 }
 
 describe("hosted quick input", () => {
@@ -278,7 +263,7 @@ describe("hosted quick input", () => {
 		expect(submit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
 			suiteId: "suite-a", message: "发给当前桌宠", conversationId: expect.not.stringMatching(/^legacy$/),
 		}), expect.objectContaining({ route: expect.objectContaining({ modelId: "gpt-5.5" }) }));
-		const sessionId = h.submitted[0]!.sessionId;
+		const { conversationId: sessionId } = submit.mock.calls[0]![0];
 		expect(await store.getActiveSessionId()).toBe(sessionId);
 		expect((await store.getSession({ sessionId: old.id }))?.messages).toHaveLength(1);
 		expect(h.controller.getInput()!.value).toBe("");
@@ -309,16 +294,17 @@ function createSuiteSwitchPreferences(activeSuiteId: "suite-a" | "suite-b"): Pet
 
 /** 挂起读取活动会话，模拟提交边界内的第一个异步等待。 */
 function createActiveSessionGateStore(): {
-	store: ConversationStore;
+	store: ConversationSessionStore;
+	pauseActiveSession: () => void;
 	whenActiveSessionPending: Promise<void>;
 	releaseActiveSession: () => void;
 } {
 	const inner = createMemoryConversationStore();
-	let gated = true;
+	let gated = false;
 	let openGate: () => void = () => {};
 	let notifyPending: () => void = () => {};
 	const whenActiveSessionPending = new Promise<void>((resolve) => { notifyPending = resolve; });
-	const store: ConversationStore = {
+	const store: ConversationSessionStore = {
 		...inner,
 		async getActiveSessionId() {
 			if (gated) {
@@ -329,7 +315,7 @@ function createActiveSessionGateStore(): {
 			return inner.getActiveSessionId();
 		},
 	};
-	return { store, whenActiveSessionPending, releaseActiveSession: () => openGate() };
+	return { store, pauseActiveSession: () => { gated = true; }, whenActiveSessionPending, releaseActiveSession: () => openGate() };
 }
 
 interface CapturedTurnContext {
@@ -338,13 +324,12 @@ interface CapturedTurnContext {
 }
 
 /**
- * ZP-2026-0151 A2 回归：走真实 quick view -> 宿主提交链路，不注入 createResponder；
- * 只记录交给宿主的装配请求，验证每次提交绑定自己的提交时上下文。
+ * ZP-2026-0151 A2 回归：记录快捷输入交给宿主的装配请求，验证每次提交绑定自己的提交时上下文。
  */
 async function mountHostedSuiteView(options: {
-	store: ConversationStore;
+	store: ConversationSessionStore;
 	activeSuiteId: "suite-a" | "suite-b";
-	hostedChat?: HostedChatClient;
+	hostedChat?: ReturnType<typeof createAcceptingHostedChat>;
 }) {
 	const root = document.createElement("div");
 	document.body.appendChild(root);
@@ -354,20 +339,18 @@ async function mountHostedSuiteView(options: {
 		turnContexts.push(input as CapturedTurnContext);
 		return actualHostedChat.prepareHostedChatTurn(input, responderInput, messageText);
 	});
-	const accepting = createAcceptingHostedChat();
-	const submitted: CompanionTurnDescriptor[] = [];
+	const { client, submit } = options.hostedChat ?? createAcceptingHostedChat();
+	const hideWindow = vi.fn();
 	const controller = await mountQuickInputView(root, {
-		hostedChat: options.hostedChat ?? accepting.client,
+		hostedChat: client,
 		conversationStore: options.store,
 		aiSettingsStore: createTestAiSettingsStore(),
 		preferencesService: preferences.service,
 		installedAssetRegistry: {},
-		hideWindow: vi.fn(),
-		onSubmitted: (turn) => { submitted.push(turn); },
+		hideWindow,
 	});
 	return {
-		root, controller, store: options.store, preferences, turnContexts, submitted,
-		submit: options.hostedChat ? undefined : accepting.submit,
+		root, controller, preferences, turnContexts, submit, hideWindow,
 	};
 }
 
@@ -392,71 +375,22 @@ describe("mountQuickInputView", () => {
 	});
 
 	it("submits on Enter, clears the draft, hides the surface and keeps the turn running", async () => {
-		const harness = await mountView();
+		const { client, submit, stop } = createAcceptingHostedChat();
+		const harness = await mountView({ hostedChat: client });
 		const input = harness.controller.getInput()!;
 		input.value = "帮我看一下桌面上的新文件";
 		pressKey(input, "Enter");
 
-		await vi.waitFor(() => expect(harness.submitted).toHaveLength(1));
+		await vi.waitFor(() => expect(harness.hidden).toHaveLength(1));
 		expect(input.value).toBe("");
-		expect(harness.hidden).toHaveLength(1);
-		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
-		expect(harness.settled[0]!.outcome).toBe("completed");
 
 		const activeSessionId = await harness.store.getActiveSessionId();
-		const session = await harness.store.getSession({ sessionId: activeSessionId! });
-		expect(session?.messages.map((message) => [message.role, message.content])).toEqual([
-			["user", "帮我看一下桌面上的新文件"],
-			["assistant", "好的，交给我。"],
-		]);
-	});
-
-	it("sends the happy expression from a quick reply after its presence ends", async () => {
-		const reply = "你好呀。今天过得怎么样？ 😊";
-		const emitAction = vi.spyOn(petChatActionEvents, "emitPetChatActionSuggested").mockResolvedValue({
-			transportId: "quick-action",
-			targetWindow: "main",
-			ack: null,
-		});
-		let releasePresenceEnd!: () => void;
-		const presenceEnded = new Promise<void>((resolve) => { releasePresenceEnd = resolve; });
-		const harness = await mountView({
-			createResponder: async () => (input) => streamAiTextChat({
-				conversationId: input.conversationId ?? "",
-				messageId: input.messageId ?? "",
-				suiteId: "suite-a",
-				providerId: "openai",
-				modelId: "gpt-4.1-mini",
-				credential: { status: "available", source: "stored", key: "fixture-key" },
-				messages: input.messages,
-			}, async function* () { yield reply; }),
-			onPresenceSignal: async (signal) => {
-				if (signal.type === "presence-ended") await presenceEnded;
-			},
-		});
-		try {
-			harness.controller.getInput()!.value = "你好";
-			await harness.controller.submitCurrentDraft();
-			await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
-			const { turn, assistantText } = harness.settled[0]!;
-			expect(assistantText).toBe(reply);
-			expect(emitAction).not.toHaveBeenCalled();
-
-			releasePresenceEnd();
-			await vi.waitFor(() => expect(emitAction).toHaveBeenCalledExactlyOnceWith(
-				expect.objectContaining({
-					type: "pet-action-suggested",
-					conversationId: turn.sessionId,
-					messageId: turn.userMessageId,
-					intent: expect.objectContaining({ suiteId: "suite-a", actionToken: "expression-happy", source: "assistant-emoji" }),
-				}),
-				{ sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL },
-			));
-		} finally {
-			releasePresenceEnd();
-			harness.controller.dispose();
-			emitAction.mockRestore();
-		}
+		expect(submit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+			conversationId: activeSessionId, message: "帮我看一下桌面上的新文件",
+		}), expect.anything());
+		expect((await harness.store.getSession({ sessionId: activeSessionId! }))?.messages).toEqual([]);
+		harness.controller.dispose();
+		expect(stop).not.toHaveBeenCalled();
 	});
 
 	it("supports visible send and collapse buttons alongside keyboard shortcuts", async () => {
@@ -464,8 +398,8 @@ describe("mountQuickInputView", () => {
 		const input = harness.controller.getInput()!;
 		input.value = "通过按钮发送";
 		harness.root.querySelector<HTMLButtonElement>("[data-quick-input-submit]")?.click();
-		await vi.waitFor(() => expect(harness.submitted).toHaveLength(1));
-		expect(harness.hidden).toHaveLength(1);
+		await vi.waitFor(() => expect(harness.hidden).toHaveLength(1));
+		expect(harness.submit).toHaveBeenCalledOnce();
 
 		const second = await mountView();
 		second.root.querySelector<HTMLButtonElement>("[data-quick-input-close]")?.click();
@@ -477,26 +411,27 @@ describe("mountQuickInputView", () => {
 		const input = harness.controller.getInput()!;
 		input.value = "原来的话题";
 		pressKey(input, "Enter");
-		await vi.waitFor(() => expect(harness.settled).toHaveLength(1));
-		const originalId = harness.submitted[0].sessionId;
+		await vi.waitFor(() => expect(harness.hidden).toHaveLength(1));
+		const originalId = harness.submit.mock.calls[0]![0].conversationId;
 
 		const newChat = harness.root.querySelector<HTMLButtonElement>("[data-quick-input-new]")!;
 		input.value = "换个话题";
 		newChat.click();
 		newChat.click();
 		pressKey(input, "Enter");
-		await vi.waitFor(() => expect(harness.settled).toHaveLength(2));
-		const newId = harness.submitted[1].sessionId;
+		await vi.waitFor(() => expect(harness.hidden).toHaveLength(2));
+		const newId = harness.submit.mock.calls[1]![0].conversationId;
 		expect(newId).not.toBe(originalId);
 		expect(input.value).toBe("");
 
 		input.value = "接着说";
 		pressKey(input, "Enter");
-		await vi.waitFor(() => expect(harness.settled).toHaveLength(3));
-		expect(harness.submitted[2].sessionId).toBe(newId);
-		expect((await harness.store.getSession({ sessionId: newId }))?.messages.filter(
-			(message) => message.role === "user",
-		).map((message) => message.content)).toEqual(["换个话题", "接着说"]);
+		await vi.waitFor(() => expect(harness.hidden).toHaveLength(3));
+		expect(harness.submit.mock.calls.map(([turn]) => [turn.conversationId, turn.message])).toEqual([
+			[originalId, "原来的话题"],
+			[newId, "换个话题"],
+			[newId, "接着说"],
+		]);
 	});
 
 	it("keeps the composer labelled and its actions outside the draggable portrait", async () => {
@@ -515,12 +450,12 @@ describe("mountQuickInputView", () => {
 		const input = harness.controller.getInput()!;
 
 		pressKey(input, "Enter");
-		expect(harness.submitted).toHaveLength(0);
+		expect(harness.submit).not.toHaveBeenCalled();
 		expect(harness.hidden).toHaveLength(0);
 
 		input.value = "第一行";
 		pressKey(input, "Enter", { shiftKey: true });
-		expect(harness.submitted).toHaveLength(0);
+		expect(harness.submit).not.toHaveBeenCalled();
 		expect(harness.controller.getStatusText()).toBe("");
 	});
 
@@ -531,55 +466,8 @@ describe("mountQuickInputView", () => {
 		pressKey(input, "Escape");
 
 		expect(harness.hidden).toHaveLength(1);
-		expect(harness.submitted).toHaveLength(0);
+		expect(harness.submit).not.toHaveBeenCalled();
 		expect(input.value).toBe("先存着");
-	});
-
-	it("reports a busy work task with an entry to the full chat window", async () => {
-		const busyRoot = document.createElement("div");
-		document.body.appendChild(busyRoot);
-		const hidden: number[] = [];
-		const submitted: CompanionTurnDescriptor[] = [];
-		const openChat = vi.fn();
-		const controller = await mountQuickInputView(busyRoot, {
-			conversationStore: createMemoryConversationStore(),
-			createResponder: async () => completingResponder,
-			aiSettingsStore: createTestAiSettingsStore(),
-			suiteId: "suite-a",
-			hideWindow: () => { hidden.push(Date.now()); },
-			onSubmitted: (turn) => { submitted.push(turn); },
-			onOpenChat: openChat,
-			assistantClient: {
-				snapshot: async () => ({
-					suiteId: "suite-a",
-					workspacePath: "/tmp/workspace",
-					files: [],
-					tasks: [{
-						id: "chat-1",
-						suiteId: "suite-a",
-						title: "整理桌面",
-						status: "running",
-						startedAt: Date.now(),
-						finishedAt: null,
-						operations: [],
-					}],
-				}),
-			} as never,
-		});
-
-		const input = controller.getInput()!;
-		input.value = "再来一件事";
-		pressKey(input, "Enter");
-
-		await vi.waitFor(() => expect(controller.getStatusText()).toContain("当前正在处理"));
-		expect(submitted).toHaveLength(0);
-		expect(hidden).toHaveLength(0);
-
-		const action = busyRoot.querySelector<HTMLButtonElement>("[data-quick-input-action]");
-		expect(action?.textContent).toContain("查看详情");
-		expect(action?.classList.contains("pet-ui-button--ghost")).toBe(true);
-		action?.click();
-		expect(openChat).toHaveBeenCalledTimes(1);
 	});
 
 	it("keeps drafts editable across repeated openings", async () => {
@@ -590,7 +478,7 @@ describe("mountQuickInputView", () => {
 		expect(input.value).toBe("没发出去的草稿");
 	});
 
-	it("re-enables the coordinator when the shared persistence bootstrap recovers", async () => {
+	it("submits to the host after the shared persistence bootstrap recovers", async () => {
 		const failing = vi.fn((): { settings: Promise<AiSettingsStore>; credentials: Promise<AiCredentialStore> } => ({
 			settings: Promise.reject(new Error("canonical read failed")),
 			credentials: Promise.reject(new Error("canonical read failed")),
@@ -610,7 +498,7 @@ describe("mountQuickInputView", () => {
 		input.value = "先不要发送";
 		pressKey(input, "Enter");
 		await vi.waitFor(() => expect(harness.controller.getStatusText()).toContain("AI 配置存储"));
-		expect(harness.submitted).toHaveLength(0);
+		expect(harness.submit).not.toHaveBeenCalled();
 
 		failing.mockReturnValue({
 			settings: Promise.resolve(createTestAiSettingsStore()),
@@ -621,7 +509,8 @@ describe("mountQuickInputView", () => {
 
 		input.value = "恢复后发送";
 		pressKey(input, "Enter");
-		await vi.waitFor(() => expect(harness.submitted).toHaveLength(1));
+		await vi.waitFor(() => expect(harness.hidden).toHaveLength(1));
+		expect(harness.submit).toHaveBeenCalledOnce();
 	});
 
 	it("updates the portrait and accessible recipient when the active suite changes", async () => {
@@ -635,7 +524,6 @@ describe("mountQuickInputView", () => {
 		document.body.appendChild(root);
 		const view = await mountQuickInputView(root, {
 			conversationStore: createMemoryConversationStore(),
-			createResponder: async () => completingResponder,
 			aiSettingsStore: createTestAiSettingsStore(),
 			preferencesService: harness.service,
 			installedAssetRegistry: {},
@@ -670,7 +558,6 @@ describe("mountQuickInputView", () => {
 		document.body.appendChild(root);
 		const controller = await mountQuickInputView(root, {
 			conversationStore: createMemoryConversationStore(),
-			createResponder: async () => completingResponder,
 			aiSettingsStore: createTestAiSettingsStore(),
 			suiteId: "suite-a",
 			preferencesService: harness.service,
@@ -697,7 +584,6 @@ describe("mountQuickInputView", () => {
 		document.body.appendChild(root);
 		const controller = await mountQuickInputView(root, {
 			conversationStore: createMemoryConversationStore(),
-			createResponder: async () => completingResponder,
 			aiSettingsStore: createTestAiSettingsStore(),
 			preferencesService: harness.service,
 			hideWindow: vi.fn(),
@@ -713,40 +599,40 @@ describe("mountQuickInputView", () => {
 			const h = await mountHostedSuiteView({ store: createMemoryConversationStore(), activeSuiteId: "suite-a" });
 			h.controller.getInput()!.value = "第一轮";
 			await h.controller.submitCurrentDraft();
-			await vi.waitFor(() => expect(h.submitted).toHaveLength(1));
+			expect(h.submit).toHaveBeenCalledTimes(1);
 			h.controller.getInput()!.value = "第二轮";
 			await h.controller.submitCurrentDraft();
-			await vi.waitFor(() => expect(h.submitted).toHaveLength(2));
+			expect(h.submit).toHaveBeenCalledTimes(2);
 
 			expect(h.turnContexts.map((input) => input.suiteId)).toEqual(["suite-a", "suite-a"]);
 			expect(h.turnContexts.map((input) => input.aiPersona?.identity?.name)).toEqual(["第一套组", "第一套组"]);
-			expect(new Set(h.submitted.map((turn) => turn.sessionId)).size).toBe(1);
+			expect(new Set(h.submit.mock.calls.map(([turn]) => turn.conversationId)).size).toBe(1);
 			h.controller.dispose();
 			h.root.remove();
 		});
 
 		it("binds a fresh context to a retry after a failed submission instead of reusing the earlier one", async () => {
-			const { client } = createAcceptingHostedChat();
-			const submit = vi.mocked(client.submit).mockRejectedValueOnce(new Error("host unavailable"));
-			const h = await mountHostedSuiteView({ store: createMemoryConversationStore(), activeSuiteId: "suite-a", hostedChat: client });
+			const hostedChat = createAcceptingHostedChat();
+			hostedChat.submit.mockRejectedValueOnce(new Error("host unavailable"));
+			const h = await mountHostedSuiteView({ store: createMemoryConversationStore(), activeSuiteId: "suite-a", hostedChat });
 			const input = h.controller.getInput()!;
 			input.value = "第一次提交";
 			await h.controller.submitCurrentDraft();
 			await vi.waitFor(() => expect(h.controller.getStatusText()).toContain("暂时无法发送"));
-			expect(h.submitted).toHaveLength(0);
+			expect(h.hideWindow).not.toHaveBeenCalled();
 			expect(input.value).toBe("第一次提交");
 
 			h.preferences.publish(createSuiteSwitchPreferences("suite-b"));
 			input.value = "失败后的重试";
 			await h.controller.submitCurrentDraft();
-			await vi.waitFor(() => expect(h.submitted).toHaveLength(1));
-			expect(submit).toHaveBeenCalledTimes(2);
+			expect(h.hideWindow).toHaveBeenCalledOnce();
+			expect(h.submit).toHaveBeenCalledTimes(2);
 			expect(h.turnContexts).toHaveLength(2);
 			expect(h.turnContexts[1]).toMatchObject({
 				suiteId: "suite-b",
 				aiPersona: { identity: { name: "第二套组" } },
 			});
-			expect(h.submitted[0]!.suiteId).toBe("suite-b");
+			expect(h.submit.mock.calls[1]![0].suiteId).toBe("suite-b");
 			expect(input.value).toBe("");
 			h.controller.dispose();
 			h.root.remove();
@@ -755,6 +641,7 @@ describe("mountQuickInputView", () => {
 		it("keeps the draft instead of submitting when the suite changes while the turn is prepared", async () => {
 			const gate = createActiveSessionGateStore();
 			const h = await mountHostedSuiteView({ store: gate.store, activeSuiteId: "suite-a" });
+			gate.pauseActiveSession();
 			h.controller.getInput()!.value = "A 的请求";
 			const submission = h.controller.submitCurrentDraft();
 			await gate.whenActiveSessionPending;
@@ -765,7 +652,7 @@ describe("mountQuickInputView", () => {
 			await submission;
 			await vi.waitFor(() => expect(h.controller.getStatusText()).toContain("暂时无法发送"));
 			expect(h.submit).not.toHaveBeenCalled();
-			expect(h.submitted).toHaveLength(0);
+			expect(h.hideWindow).not.toHaveBeenCalled();
 			expect(h.controller.getInput()!.value).toBe("A 的请求");
 			h.controller.dispose();
 			h.root.remove();
@@ -774,6 +661,7 @@ describe("mountQuickInputView", () => {
 		it("drops the pending turn on dispose instead of letting a later turn consume it", async () => {
 			const gate = createActiveSessionGateStore();
 			const h = await mountHostedSuiteView({ store: gate.store, activeSuiteId: "suite-a" });
+			gate.pauseActiveSession();
 			h.controller.getInput()!.value = "会被卸载的请求";
 			const submission = h.controller.submitCurrentDraft();
 			await gate.whenActiveSessionPending;
@@ -782,7 +670,7 @@ describe("mountQuickInputView", () => {
 			gate.releaseActiveSession();
 			await submission;
 			expect(h.submit).not.toHaveBeenCalled();
-			expect(h.submitted).toHaveLength(0);
+			expect(h.hideWindow).not.toHaveBeenCalled();
 
 			// 卸载后的提交是 no-op，不会再向宿主派发回合。
 			h.controller.getInput()!.value = "卸载后的输入";
@@ -805,14 +693,14 @@ describe("mountQuickInputView", () => {
 			pressKey(input, "Enter");
 
 			const status = harness.root.querySelector<HTMLElement>("[data-quick-input-status]");
+			await vi.waitFor(() => expect(status?.textContent).toContain("还没有配置 AI"));
 			expect(status?.dataset.state).toBe("blocked");
-			expect(status?.textContent).toContain("还没有配置 AI");
 			const actions = [...harness.root.querySelectorAll<HTMLButtonElement>("[data-quick-input-action]")];
 			expect(actions.map((button) => button.textContent)).toEqual(["开始配置", "试试演示模式"]);
 			expect(actions.every((button) => button.classList.contains("pet-ui-button--ghost"))).toBe(true);
 			// 草稿保留，未提交任何回合。
 			expect(input.value).toBe("还没有 Key，想先试试");
-			expect(harness.submitted).toEqual([]);
+			expect(harness.submit).not.toHaveBeenCalled();
 
 			actions.find((button) => button.textContent === "试试演示模式")?.click();
 			expect(onOpenDemoChat).toHaveBeenCalledTimes(1);
@@ -832,7 +720,7 @@ describe("mountQuickInputView", () => {
 			pressKey(input, "Enter");
 
 			const status = harness.root.querySelector<HTMLElement>("[data-quick-input-status]");
-			expect(status?.textContent).toContain("还没完成");
+			await vi.waitFor(() => expect(status?.textContent).toContain("还没完成"));
 			const actions = [...harness.root.querySelectorAll<HTMLButtonElement>("[data-quick-input-action]")];
 			expect(actions.map((button) => button.textContent)).toEqual(["开始配置", "试试演示模式"]);
 			expect(input.value).toBe("稍后再配");

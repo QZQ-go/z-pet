@@ -299,9 +299,7 @@ export type ForkSessionInput = ConversationHistoryGuard & {
 	title?: string;
 };
 
-export type ConversationStore = {
-	replaceTail(input: ReplaceTailInput): Promise<ConversationSession>;
-	forkSession(input: ForkSessionInput): Promise<ConversationSession>;
+export type ConversationSessionStore = {
 	listSessions(input?: ListSessionsInput): Promise<SessionSummary[]>;
 	getSession(input: GetSessionInput): Promise<ConversationSession | undefined>;
 	createSession(input?: CreateSessionInput): Promise<ConversationSession>;
@@ -309,8 +307,6 @@ export type ConversationStore = {
 	renameSession(input: RenameSessionInput): Promise<void>;
 	updateSessionTitle(input: UpdateSessionTitleInput): Promise<UpdateSessionTitleResult>;
 	deleteSession(input: DeleteSessionInput): Promise<void>;
-	appendMessage(input: AppendMessageInput): Promise<ConversationMessage>;
-	updateMessageContent(input: UpdateMessageContentInput): Promise<ConversationMessage | undefined>;
 	setCurrentMessage(input: SetCurrentMessageInput): Promise<void>;
 	getActiveSessionId(): Promise<string | undefined>;
 	setActiveSession(input: ActiveSessionInput): Promise<void>;
@@ -318,4 +314,11 @@ export type ConversationStore = {
 	getAiFailureDiagnostics(input?: GetAiFailureDiagnosticsInput): Promise<AiFailureDiagnosticSummary[]>;
 	appendActionEvent(input: AppendActionEventInput): Promise<ConversationActionEvent>;
 	listActionEvents(input?: ListActionEventsInput): Promise<ConversationActionEvent[]>;
+};
+
+export type ConversationStore = ConversationSessionStore & {
+	replaceTail(input: ReplaceTailInput): Promise<ConversationSession>;
+	forkSession(input: ForkSessionInput): Promise<ConversationSession>;
+	appendMessage(input: AppendMessageInput): Promise<ConversationMessage>;
+	updateMessageContent(input: UpdateMessageContentInput): Promise<ConversationMessage | undefined>;
 };

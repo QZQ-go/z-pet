@@ -1,5 +1,4 @@
-import type { CompanionTurnOutcome } from './companion-turn-coordinator';
-import { truncateQuickTurnSummary, type PetQuickTurnSettledPayload } from './pet-quick-turn-events';
+import { truncateQuickTurnSummary, type PetQuickTurnOutcome, type PetQuickTurnSettledPayload } from './pet-quick-turn-events';
 
 /**
  * ZP-2026-0076 Wave 3: desktop reply bubble controller.
@@ -16,7 +15,7 @@ export const PET_REPLY_BUBBLE_SHOWN_HISTORY_LIMIT = 32;
 /** Which window settled the turn; the host keeps quick reply expression pairing to quick turns only (ZP-2026-0194). */
 export type PetDesktopReplyBubbleOrigin = 'quick-input' | 'full-chat';
 
-const OUTCOME_STATUS_LABELS: Record<CompanionTurnOutcome, string> = {
+const OUTCOME_STATUS_LABELS: Record<PetQuickTurnOutcome, string> = {
 	completed: '回复',
 	failed: '没答上来',
 	cancelled: '已停下',
@@ -26,7 +25,7 @@ export interface PetDesktopReplyBubble {
 	sessionId: string;
 	userMessageId: string;
 	assistantMessageId: string | undefined;
-	outcome: CompanionTurnOutcome;
+	outcome: PetQuickTurnOutcome;
 	statusLabel: string;
 	summary: string;
 	suiteId: string | undefined;
