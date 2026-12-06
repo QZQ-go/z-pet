@@ -36,18 +36,22 @@
 
 ## 下载地址
 
-安装包在 **Gitea Releases**：<https://qzq.zone/gitea/QZQ/z-pet-releases/releases>
+下载 z-pet 0.3.0 安装包。安装后可以直接使用，无需安装 Node.js、npm 或 Homebrew。
 
-- **macOS**：下载 `.dmg`（仅 Apple Silicon，macOS 13.5 及以上；Intel Mac 不支持）
-- **Windows**：下载 `setup.exe`
+- **macOS 13.5 及以上（仅 Apple Silicon）** · [下载 0.3.0 .dmg](https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com/v0.3.0/z-pet_0.3.0_aarch64.dmg)
+- **Windows x64** · [下载 0.3.0 setup.exe](https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com/v0.3.0/z-pet_0.3.0_x64-setup.exe)
 
-重要提示：首次打开可能被系统拦一下，这不是安装包坏了：macOS 版本是 ad-hoc 签名，Windows 版本没有 Authenticode 签名，所以会出现"无法验证开发者"或 SmartScreen 提示，按系统提示放行即可。
+首次打开时，macOS 的 ad-hoc 签名可能触发「无法验证开发者」提示，Windows 安装包也可能因缺少 Authenticode 签名而触发 SmartScreen。请先确认安装包来自上面的官方链接，再按系统提示操作。
 
 ## 创造桌宠的Skill
 
 为了让你更方便的制作自己的桌宠，我准备了 skill：它随应用一起装着，控制台技能列表里叫「制作桌宠」，聊天里写 `$zpet-character-production` 可以点名要它；仓库里放的是同一份原文，想拿给别的 Agent 用直接从这里取：[zpet-character-production](.agents/skills/zpet-character-production/SKILL.md)。
 
 格式心智见 [开放桌宠包格式](docs/product/开放桌宠包格式.md)。
+
+## 源码与贡献
+
+源码、Issue 和 Pull Request 都可以在 [GitHub 项目页](https://github.com/QZQ-go/z-pet) 找到。开发环境和提交前的检查见 [贡献指南](CONTRIBUTING.md)。安全问题请按 [私下报告流程](SECURITY.md) 提交。
 
 ## 许可证
 

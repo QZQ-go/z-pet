@@ -9,13 +9,15 @@
 
 本表检查的是源码公开与代码托管迁移。安装包的构建、签名、双源 Release 与客户端更新仍须单独通过[发行清单](./release-checklist.md)，GitHub 镜像和 updater 改造按 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 验收。
 
+迁移进度和 2026-12-06 候选 refs 的复扫证据见 [ZP-2026-0200](../tasks/doing/ZP-2026-0200-github-public-source-migration.md)。
+
 ## 迁移目标和当前基线
 
 - GitHub 承载唯一持续开发的源码仓、分支、tag、Issue、Pull Request 和 CI。
 - Gitea 的 `QZQ/z-pet` 代码仓在迁移后设为只读并指向 GitHub，不再接受日常开发提交。
 - `qzq.zone` stable feed 保留用于已安装客户端更新；版本资产自 ZP-2026-0190 起在京东云 OSS，Gitea 的 `QZQ/z-pet-releases` 不再保留。
 - 同一版本的 OSS 资产与 GitHub Release 使用同一批构建和签名产物。不得在两个平台分别构建出内容不一致的包。
-- 截至 2026-11-28，stable feed 已公告 `0.2.4`。当前已发布客户端仅配置自有 stable feed（`qzq.zone` 静态清单，资产在 OSS），新增 GitHub 源必须通过后续客户端版本带入，旧客户端迁移由该 feed 承接。客户端当前配置见 [`tauri.conf.json`](../../src-tauri/tauri.conf.json)，stable feed 为 [`latest.json`](https://qzq.zone/z-pet-updates/stable/latest.json)。
+- 2026-12-06，stable feed 已公告 `0.3.0`。当前已发布客户端仅配置自有 stable feed（`qzq.zone` 静态清单，资产在 OSS），新增 GitHub 源必须通过后续客户端版本带入，旧客户端迁移由该 feed 承接。客户端当前配置见 [`tauri.conf.json`](../../src-tauri/tauri.conf.json)，stable feed 为 [`latest.json`](https://qzq.zone/z-pet-updates/stable/latest.json)。
 
 ## 阶段 1 冻结迁移范围与代码基线
 
@@ -25,6 +27,7 @@
 - [ ] 约定迁移期间的写入冻结窗口，避免最终镜像期间 GitHub 与 Gitea 产生不同的新提交。
 - [ ] 记录迁移开始时的全部分支、tag、HEAD commit、tag 对象及必要的 Git LFS 对象清单。
 - [ ] 核对 v0.2.4 的源码 commit 与 tag、发行资产（原 Gitea Release，现 OSS）、stable feed 和发行回执之间的关联。
+- [x] 核对最新正式安装包 0.3.0 与注释 tag `v0.3.0` 对应。两个平台的 OSS 安装包均标记 tag 指向的源码提交 `20fbc9ef`。
 
 **阶段通过条件**
 
