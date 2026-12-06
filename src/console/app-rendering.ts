@@ -426,12 +426,17 @@ function renderAdvancedWorkspace(
 	dividerPercent: number,
 	appUpdateSnapshot?: AppUpdateSnapshot,
 ): string {
-	const isMac = typeof navigator !== "undefined"
-		&& /mac/i.test(`${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`);
+	const platformHint = typeof navigator === "undefined"
+		? ""
+		: `${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`;
+	const isMac = /mac/i.test(platformHint);
+	const isWindows = /win/i.test(platformHint);
 	const shortcutKeys = isMac ? ["⌘", "⌥", "P"] : ["Ctrl", "Alt", "P"];
 	const shortcutLabel = isMac ? "Command + Option + P" : "Ctrl + Alt + P";
-	const quickInputKeys = isMac ? ["⌘", "⇧", "Space"] : ["Ctrl", "Shift", "Space"];
-	const quickInputLabel = isMac ? "Command + Shift + Space" : "Ctrl + Shift + Space";
+	// Mirrors QUICK_INPUT_SHORTCUT in src-tauri/src/platform/shortcuts.rs. Windows
+	// avoids Ctrl+Shift because the system switches IME on that modifier pair alone.
+	const quickInputKeys = isMac ? ["⌘", "⇧", "Space"] : isWindows ? ["Ctrl", "Alt", "Space"] : ["Ctrl", "Shift", "Space"];
+	const quickInputLabel = isMac ? "Command + Shift + Space" : isWindows ? "Ctrl + Alt + Space" : "Ctrl + Shift + Space";
 	const isLowPower = performancePowerMode === "low-power";
 	const updateModel = describeAppUpdateSettings(appUpdateSnapshot);
 	const updateAction = updateModel.actionKind

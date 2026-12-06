@@ -9,6 +9,12 @@ pub(crate) const SYSTEM_PRESENCE_SHORTCUT: &str = "CommandOrControl+Alt+P";
 /// ZP-2026-0076 Wave 2: quick companion input. Must not reuse the presence
 /// toggle and must not collide with macOS Spotlight (Cmd+Space); the exact
 /// combo still needs real keyboard / IME validation on each platform.
+/// Windows must not start from `Ctrl+Shift`: the system switches IME as soon
+/// as that modifier pair goes down, before Space is pressed, so the hotkey
+/// cannot keep it from flipping the user's input method.
+#[cfg(target_os = "windows")]
+pub(crate) const QUICK_INPUT_SHORTCUT: &str = "Ctrl+Alt+Space";
+#[cfg(not(target_os = "windows"))]
 pub(crate) const QUICK_INPUT_SHORTCUT: &str = "CommandOrControl+Shift+Space";
 
 pub(crate) fn resolve_pet_visibility_shortcut_action(
@@ -89,6 +95,22 @@ mod tests {
             chat_window_open,
             chat_presence_folded,
         }
+    }
+
+    #[test]
+    fn quick_input_shortcut_parses_and_differs_from_presence() {
+        let shortcut: tauri_plugin_global_shortcut::Shortcut =
+            QUICK_INPUT_SHORTCUT.parse().expect("quick input shortcut parses");
+        let presence: tauri_plugin_global_shortcut::Shortcut =
+            SYSTEM_PRESENCE_SHORTCUT.parse().expect("system presence shortcut parses");
+        assert_ne!(shortcut.id(), presence.id());
+        assert_eq!(shortcut.key, tauri_plugin_global_shortcut::Code::Space);
+        #[cfg(target_os = "windows")]
+        assert_eq!(
+            shortcut.mods,
+            tauri_plugin_global_shortcut::Modifiers::CONTROL
+                | tauri_plugin_global_shortcut::Modifiers::ALT
+        );
     }
 
     #[test]
