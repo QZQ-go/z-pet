@@ -458,6 +458,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     if (!client || !suiteId || disposed || pendingAction) return;
     const epoch = generation;
     const currentSuite = suiteId;
+    const currentConversation = conversationId;
     pendingAction = true;
     error = '';
     actionError = false;
@@ -467,7 +468,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       if (disposed || epoch !== generation) return;
       await refresh();
     } catch {
-      if (disposed || epoch !== generation) return;
+      if (disposed || epoch !== generation || currentConversation !== conversationId) return;
       error = message;
       actionError = true;
     } finally {
@@ -796,6 +797,9 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       if (conversationId !== nextId) {
         conversationId = nextId;
         visibleTaskId = undefined;
+        if (actionError) error = '';
+        actionError = false;
+        spaceOpenFailed = false;
       }
     },
     setRoute(nextRoute: AssistantRoute | undefined, recheck = false) {

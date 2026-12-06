@@ -671,6 +671,35 @@ describe('assistant chat work records', () => {
     expect(root.querySelector('[data-assistant-space-panel]')).toBeNull();
     expect(root.textContent).not.toContain('总结 Windows 运维记录');
   });
+
+  it('clears a failed file action when switching conversations', async () => {
+    const f = createClient(fixture('pet-a', []));
+    f.client.revealResult.mockRejectedValue(new Error('result-not-found'));
+    const { controller } = mount(f.client);
+    controller.setConversation('conversation-a');
+
+    await controller.revealFileResult('C:\\workspace\\missing.txt');
+    expect(controller.activityHtml()).toContain('文件未能定位，可能已移动或删除。');
+
+    controller.setConversation('conversation-b');
+    expect(controller.activityHtml()).not.toContain('文件未能定位，可能已移动或删除。');
+  });
+
+  it('does not show an old file action failure in a conversation selected while it was pending', async () => {
+    const f = createClient(fixture('pet-a', []));
+    let rejectReveal!: (error: Error) => void;
+    const pendingReveal = new Promise<void>((_resolve, reject) => { rejectReveal = reject; });
+    f.client.revealResult.mockReturnValue(pendingReveal);
+    const { controller } = mount(f.client);
+    controller.setConversation('conversation-a');
+
+    const action = controller.revealFileResult('C:\\workspace\\missing.txt');
+    controller.setConversation('conversation-b');
+    rejectReveal(new Error('result-not-found'));
+    await action;
+
+    expect(controller.activityHtml()).not.toContain('文件未能定位，可能已移动或删除。');
+  });
 });
 
 describe('assistant application tool host requests', () => {
