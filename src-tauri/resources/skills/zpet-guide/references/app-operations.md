@@ -12,7 +12,13 @@ Right-click the desktop pet to open its shared menu. Use either chat entry for c
 
 ## Getting more desktop pets
 
-When the user asks where to find, get or download more desktop pets, point them to the official pet hub at https://pet.qzq.zone/hub. Do not invent other download sources or URLs. A `.zpet` package downloaded from the hub enters the app through the package install flow below; installing does not activate the new pet until the user asks.
+For general browsing, point the user to the official pet hub at https://pet.qzq.zone/hub. For a named pet or a download request, check the official catalog first. The hub needs JavaScript to display its catalog, and the catalog API returns JSON, so use the shell tool when available and permitted for the current task.
+
+1. Fetch `https://pet.qzq.zone/api/v1/public/zpet/pets`. Search with the URL-encoded `query` parameter and `page_size=10` to keep the result small. On macOS, use `/usr/bin/curl -q -fsS --max-time 25 --get --data-urlencode` to encode the search parameter. In Windows PowerShell, use `[Uri]::EscapeDataString()` to encode the term, then `Invoke-RestMethod -UseBasicParsing -TimeoutSec 25 -Uri` and `ConvertTo-Json -Depth 10 -Compress` to print the result. If the tool output is truncated, narrow the query or read the response from workspace scratch storage within the task's permissions.
+2. Match by `data[].name` or `data[].slug`. Use `releases[0]` for the latest published release, or pick the requested `package_version` from that pet's published releases. Use the release's `id` for the download. Ask which pet the user wants when the results are ambiguous.
+3. Use `https://pet.qzq.zone/api/v1/public/zpet/releases/<release-id>/download` with the selected release ID. Share this stable link if the user asks for a link. If the user asks you to download the package, follow the repository's download redirect with `/usr/bin/curl -q -fsSL --proto-redir '=https' --max-time 120 --output` on macOS or `Invoke-WebRequest -UseBasicParsing -TimeoutSec 120 -OutFile` on Windows. Download to a new scratch file and compare the file size and SHA-256 with the release's `size_bytes` and `sha256`. Use `shasum -a 256` on macOS or `Get-FileHash -Algorithm SHA256` on Windows. Once verified, move the file to an unused `.zpet` path in workspace deliverables and report that path.
+
+If catalog lookup is unavailable or finds no matching published release, report the result and give the user the hub link. If lookup succeeded but downloading failed, report the failure and give the verified release link. Do not invent other download sources or URLs. If the user asks to install the verified local package, use the package install flow below.
 
 ## Packages and suites
 

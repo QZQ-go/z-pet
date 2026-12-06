@@ -13,7 +13,7 @@ This is the read-only routing guide for the installed z-pet application. Skill t
 
 ## Choose a reference
 
-- Read `references/app-operations.md` for chat, settings, import, backup, activation, availability, where to get more desktop pets (official hub) and ordinary app operations.
+- Read `references/app-operations.md` for chat, settings, import, backup, activation, availability, and ordinary app operations. For a named pet or a download request, read this reference before fetching the hub. It documents the official catalog and download API.
 - Read `references/skills-and-storage.md` for Skill visibility, external discovery, imported copies or links, local data ownership and workspace boundaries.
 - Read `references/chat-history.md` when the user asks what this pet discussed earlier, this morning, in a first conversation or in another saved session. It describes the bounded `zpet-history:/` view and its limits.
 
