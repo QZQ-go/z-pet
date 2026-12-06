@@ -480,6 +480,8 @@ const model = createServer((req, res) => {
 });
 const identifier = `com.qzq.zpet.hosted-e2e-${Date.now()}-${process.pid}`;
 let dev;
+let cleanupNativeWindows;
+const devHttp = createServer((req, res) => dev.middlewares(req, res));
 try {
   model.listen(0, '127.0.0.1');
   await once(model, 'listening');
@@ -487,7 +489,8 @@ try {
   dev = await createVite({
     cacheDir: join(directory, 'vite-cache'),
     server: {
-      host: '127.0.0.1', port: 1421, strictPort: false, hmr: false,
+      // The harness owns shutdown so Vite cannot exit the process before teardown.
+      middlewareMode: true, hmr: false,
       proxy: { '/hosted-qa': { target: origin, rewrite: path => path.slice('/hosted-qa'.length) } },
     },
     plugins: [{
@@ -498,8 +501,9 @@ try {
       },
     }],
   });
-  await dev.listen();
-  const devUrl = 'http://127.0.0.1:' + dev.httpServer.address().port;
+  devHttp.listen(0, '127.0.0.1');
+  await once(devHttp, 'listening');
+  const devUrl = 'http://127.0.0.1:' + devHttp.address().port;
   console.log('[fixture]', JSON.stringify({ devUrl }));
   const config = createE2eCapabilityOverlay({ capabilitiesDirectory: 'src-tauri/capabilities', identifier });
   config.productName = 'z-pet Hosted QA';
@@ -522,6 +526,7 @@ try {
     });
     childClosed = false;
   };
+  cleanupNativeWindows = await externalLinks?.prepareCleanup?.();
   launch();
   timeout = setTimeout(timedOut, 600_000);
   process.on('SIGINT', stop);
@@ -542,7 +547,6 @@ try {
     }
     break;
   }
-  process.exitCode = processOutcome ?? 1;
 } finally {
   clearTimeout(timeout);
   clearTimeout(killTimeout);
@@ -551,7 +555,16 @@ try {
   signalChild('SIGKILL');
   model.closeAllConnections();
   model.close();
+  try {
+    await cleanupNativeWindows?.();
+  } catch (error) {
+    console.error('[fixture] native window cleanup failed', error);
+    processOutcome = 1;
+  }
+  devHttp.close();
+  devHttp.closeAllConnections();
   await dev?.close();
+  process.exitCode = processOutcome ?? 1;
   // A failed run keeps its isolated directory for diagnostics; it holds only fixture data.
   if (processOutcome === 0) removeIsolatedDirectories();
   else console.error('[fixture] isolated directories kept', directory, identifier);

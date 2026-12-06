@@ -53,6 +53,8 @@ macOS Apple Silicon 和 Windows x64 实机均已验证打开、定位和拒绝�
 - macOS 27.2.1 Apple Silicon。运行 `npm run ops:hosted-chat-webview-e2e -- --external-file-links`，在隔离 WKWebView 中用单条模拟模型回复链接两个真实测试文件。外部文本文件名含中文和空格，无工具记录。实测 TextEdit 打开该文件，Finder 选中该文件。隔离 profile 的私有文本文件在两种操作均显示受保护提示。回执 `external-file-open`（TextEdit）、`external-file-reveal`（Finder）、`private-file-refused`（2 次），场景通过。
 - Windows 10.0.26300.0 x64。用同一命令在 Yoga 的隔离 WebView2 中验证。单条回复指向未登记的外部 PNG 和隔离 profile 的私有文本文件。系统默认的 WPS 图片查看器显示外部文件，资源管理器选中同一路径，私有文件的打开和定位均显示受保护提示。回执 `external-file-open`（`photolaunch`）、`external-file-reveal`（Explorer）、`private-file-refused`（2 次），场景通过。最初的文本用例在这台机器上未观测到默认编辑器窗口，因此选用 PNG 观察 Windows 的默认应用。
 
+macOS 夹具在退出时关闭本轮临时目录内的 TextEdit 文档和本轮新开的 Finder 窗口。测试成功后再删除临时目录，失败或中断时保留目录供排查。
+
 ## 收尾记录
 
 2026-12-06，维护者 qzq 在本次会话明确授权本任务直接合入 `dev`。原草稿 [#45](https://qzq.zone/gitea/QZQ/z-pet/pulls/45) 记录了权限范围、双平台验证和回退条件。
