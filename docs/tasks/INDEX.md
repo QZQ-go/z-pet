@@ -32,7 +32,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0199](./proposed/ZP-2026-0199-external-chat-file-link-policy.md) | Decide external chat file link behavior | 2026-12-06 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |
 
 ## deferred

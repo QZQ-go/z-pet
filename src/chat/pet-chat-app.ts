@@ -3035,8 +3035,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				y,
 				path,
 				returnFocusTo: link,
-				onOpen: (filePath) => assistant.openFileResult(filePath),
-				onReveal: (filePath) => assistant.revealFileResult(filePath),
+				onOpen: (filePath) => assistant.openChatFileLink(filePath),
+				onReveal: (filePath) => assistant.revealChatFileLink(filePath),
 				copyText: writeClipboardText,
 				onClose: () => { if (openFileLinkMenu === handle) openFileLinkMenu = undefined; },
 			});
@@ -3051,7 +3051,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			const link = fileLinkFromTarget(event.target);
 			if (!link) return;
 			event.preventDefault();
-			if (link.dataset.chatFileLink) void assistant.openFileResult(link.dataset.chatFileLink);
+			if (link.dataset.chatFileLink) void assistant.openChatFileLink(link.dataset.chatFileLink);
 		}, { signal: persistentLayoutBindings?.signal });
 		shell.addEventListener('auxclick', (event) => {
 			if (fileLinkFromTarget(event.target)) event.preventDefault();

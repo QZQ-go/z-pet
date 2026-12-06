@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-12-06（ZP-2026-0198 统一聊天入口能力）
+> 最后更新：2026-12-06（ZP-2026-0199 聊天本机文件链接）
 
 ## 所有权与入口
 
@@ -184,11 +184,19 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 
 每次原生请求生成新的 `chat-<UUID>`，重试不复用历史 task ID。任务 ID 遵守原生入口的 1–160 位 ASCII 字母、数字、`-`、`_`、`.` 白名单；带冒号的观测 trace ID 不能充当 task ID。任务状态为 running / waiting-host / completed / failed / cancelled / interrupted。ZP-2026-0193 阶段一后，同一 suite 的不同 conversationId 可各有活动任务，同一会话仍只允许一个活动任务；缺少会话身份的旧调用保持 suite-wide 独占。阶段二增加 suite handoff gate，与流请求注册按 suite 锁顺序同步；gate 保持期间拒绝新请求，停止按 requestId 精确取消并等待 registry drain，确认全部排空后偏好层才提交新 activeSuite。失败保留旧 activeSuite 与 gate 供相同目标重试，发起切换的 task 可完成其切换回执但不能继续调用旧 suite 工具。任务结束释放终端会话和等待中的应用请求。工具 RPC 等待不消耗模型的活跃超时预算。
 
-原生快照记录当前任务、应用请求、目标与实际结果。聊天标题行右侧通过“空间”入口打开 `pet-assistant-space` 单例非模态窗口；Agent 的范围询问和用户答复保存在普通聊天记录中。工作过程按轮次插入用户消息与回复之间，活动步骤展开、结束收起，手动选择优先。空间文件与跨对话最近任务列表属于当前桌宠，在独立空间回看；聊天按轮次投影可见工作过程，最终交付文件由 Agent 在终态回复中通过 Markdown 文件链接选择，不将每次成功写入自动追加为成果卡。文件链接打开与定位复用 Tauri 结果命令的路径校验，右键菜单另提供复制本机路径。**当前实现**中，Tauri 结果命令接受当前空间中的常规文件、该桌宠记录的实际创建 / 更新产物或备份；命令只把 `outputPath` 当作输出文件，`cwd` 不作为成果。外部读取源文件和未登记的 shell 产物不满足这一路径校验。此实现范围尚无明确的产品决策作为依据，外部文件链接应如何开放由 [ZP-2026-0199](../../tasks/proposed/ZP-2026-0199-external-chat-file-link-policy.md) 跟进；它与 Pi 工具按当前任务访问外部资源的能力是不同入口。控制台仅额外获得打开保留空间的入口。空间窗口通过专用 capability 取得自身基本窗口操作；聊天额外取得恢复最小化窗口能力。Rust `reader` 只允许空间窗读取快照和打开 / 定位验证过的结果，`owner` 继续把应用请求与回执、停止和资料选择限制在 `pet-chat`。空间窗关闭只清理自己的轮询，不取消聊天任务。完整聊天当前可在同一 suite 并行查看不同会话的任务和自动应用请求，显式停止按 conversationId 选择目标 task，再由 request-scoped registry 精确取消对应流。套组切换由 preferences operation 在提交前先取得 native suite gate，封锁新流并枚举已注册请求，精确停止后等待 registry drain；失败保留旧身份和 gate 供重试。创建、复制、显式切换和删除活动套组后的回落共用该交接层。助理发起的 suite 切换结果路由回原 suite，旧 suite 后续工具动作在 canonical activeSuite 改变后拒绝。native gate token 绑定目标，WebView 重建可恢复同一目标；提交后恢复命令核验当前 profile 的 canonical activeSuite 再释放遗留 gate。活动会话删除前通过 `confirmStopForConversation` 与异步等待排空的 `assistant_stop_task` 确认目标会话任务与流停止，停止失败保留会话并可重试；`pet-chat-assistant-controller` 在视图 `detach()` 期间保持轮询并通过全会话回调同步后台工作状态。
+原生快照记录当前任务、应用请求、目标与实际结果。聊天标题行右侧通过“空间”入口打开 `pet-assistant-space` 单例非模态窗口；Agent 的范围询问和用户答复保存在普通聊天记录中。工作过程按轮次插入用户消息与回复之间，活动步骤展开、结束收起，手动选择优先。空间文件与跨对话最近任务列表属于当前桌宠，在独立空间回看；聊天按轮次投影可见工作过程，最终交付文件由 Agent 在终态回复中通过 Markdown 文件链接选择，不将每次成功写入自动追加为成果卡。
+
+控制台仅额外获得打开保留空间的入口。空间窗口通过专用 capability 取得自身基本窗口操作；聊天额外取得恢复最小化窗口能力。Rust `reader` 只允许空间窗读取快照和打开 / 定位验证过的结果，`owner` 继续把应用请求与回执、停止和资料选择限制在 `pet-chat`。空间窗关闭只清理自己的轮询，不取消聊天任务。完整聊天当前可在同一 suite 并行查看不同会话的任务和自动应用请求，显式停止按 conversationId 选择目标 task，再由 request-scoped registry 精确取消对应流。套组切换由 preferences operation 在提交前先取得 native suite gate，封锁新流并枚举已注册请求，精确停止后等待 registry drain；失败保留旧身份和 gate 供重试。创建、复制、显式切换和删除活动套组后的回落共用该交接层。助理发起的 suite 切换结果路由回原 suite，旧 suite 后续工具动作在 canonical activeSuite 改变后拒绝。native gate token 绑定目标，WebView 重建可恢复同一目标；提交后恢复命令核验当前 profile 的 canonical activeSuite 再释放遗留 gate。活动会话删除前通过 `confirmStopForConversation` 与异步等待排空的 `assistant_stop_task` 确认目标会话任务与流停止，停止失败保留会话并可重试；`pet-chat-assistant-controller` 在视图 `detach()` 期间保持轮询并通过全会话回调同步后台工作状态。
 
 原生每轮建立内部任务用于工具执行和取消，不等于需要展示工作卡。聊天仅把存在实际操作或已观察到待处理应用请求的任务投影到工作卡和空间最近任务；普通文本轮次只展示消息。前端在应用请求处理期间保留工作身份，切宠清空观察记录，轮询按最新快照裁剪；原生持久记录和取消逻辑不受此展示过滤影响。已完成的新任务可在聊天重开后按 conversationId / messageId 恢复；同一用户消息的重生成按可见回复创建时间选择对应尝试。无关联字段的旧完成任务不猜测插入历史，当前窗口还可从 runner-dispatch 的 requestId / conversationId / messageId 建立精确临时关联，兼容尚未重启的旧原生进程；不从日志存储反查，不按标题或当前会话猜测。
 
 询问范围时，Agent 以普通文本结束该轮，用户可在原会话下一条消息继续。执行中的任务使用实际工具结果、取消和失败更新进度。取消或切宠时清理该轮请求并保留已发生的操作。宿主轮次在窗口销毁或重载时继续，重新打开对应会话后可接续未领取的自动应用请求。已领取但缺少回执的调用按 `result-unconfirmed` 结算。应用重启按已持久化的事实恢复。[聊天轮次与表现交接](./companion-chat-framework.done.md)
+
+### 聊天本机文件链接
+
+用户激活完整聊天回复里的 Markdown 本机文件链接时，`assistant_open_result` 和 `assistant_reveal_result` 接收 `chatLink: true`。Rust 校验该模式仅来自 `pet-chat`，并按点击时的桌宠和工作区套用同一检查。允许当前工作区或普通外部目录内存在的受支持常规文件，兼容缺少工具记录的外部原稿、终端产物和历史回复。路径须通过宿主的格式、文件类型及文件身份校验。用户 profile 的其他子树、应用支持目录和凭据继续受私有路径规则约束。精确登记的备份使用原有例外。右键复制直接走剪贴板。
+
+工作过程和空间窗口的成果入口按默认模式调用同一对命令，范围涵盖当前工作区、该桌宠保留的成功创建或更新目标，以及精确登记的备份路径。终端产物在工作区内按工作区文件处理，命令输出使用 `outputPath`，`cwd` 表示工作目录。聊天将原生拒绝原因映射为路径范围、类型、缺失或系统动作失败等反馈。[实施与验收](../../tasks/done/ZP-2026-0199-external-chat-file-link-policy.md)
 
 ## 代码与验收
 

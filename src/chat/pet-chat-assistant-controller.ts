@@ -23,6 +23,34 @@ const CAPABILITY_MESSAGES: Record<string, string> = {
   'check-failed': '暂时无法检查文件助理；普通聊天仍可用。',
 };
 
+function fileActionErrorMessage(error: unknown, operation: 'open' | 'reveal'): string {
+  const code = error instanceof Error ? error.message : error;
+  switch (code) {
+    case 'result-out-of-scope':
+      return '文件超出允许打开和定位的范围。';
+    case 'private-app-data':
+    case 'forbidden-path':
+    case 'symlink-not-supported':
+    case 'hard-link-not-supported':
+      return '此文件路径受保护，无法打开或定位。';
+    case 'invalid-path':
+      return '文件路径无效。';
+    case 'symlink-or-invalid-directory':
+      return '文件路径无效或包含不支持的链接。';
+    case 'os-permission-denied':
+      return '当前系统用户没有访问此文件的权限。';
+    case 'unsupported-file-type':
+      return '此文件类型不支持打开或定位。';
+    case 'file-not-found':
+    case 'not-found':
+      return '文件已不存在，可能已移动或删除。';
+    case 'open-failed':
+      return operation === 'open' ? '系统未能打开文件，请重试。' : '系统未能定位文件，请重试。';
+    default:
+      return operation === 'open' ? '文件未能打开，请重试。' : '文件未能定位，请重试。';
+  }
+}
+
 function pathName(path: string): string {
   return path.split(/[\\/]/u).filter(Boolean).pop() ?? path;
 }
@@ -454,7 +482,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     }
   }
 
-  async function action(run: (currentSuite: string) => Promise<void>, message: string): Promise<void> {
+  async function action(run: (currentSuite: string) => Promise<void>, message: string | ((error: unknown) => string)): Promise<void> {
     if (!client || !suiteId || disposed || pendingAction) return;
     const epoch = generation;
     const currentSuite = suiteId;
@@ -467,9 +495,9 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
       await run(currentSuite);
       if (disposed || epoch !== generation) return;
       await refresh();
-    } catch {
+    } catch (cause) {
       if (disposed || epoch !== generation || currentConversation !== conversationId) return;
-      error = message;
+      error = typeof message === 'string' ? message : message(cause);
       actionError = true;
     } finally {
       if (!disposed && epoch === generation) { pendingAction = false; renderSlots(); }
@@ -661,7 +689,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     });
     listen(root.querySelector('[data-assistant-recheck-capability]'), 'click', () => { void checkCapability(true); });
     root.querySelectorAll<HTMLButtonElement>('[data-assistant-open], [data-assistant-reveal]').forEach((button) => {
-      listen(button, 'click', () => { void action((id) => button.dataset.assistantOpen ? client!.openResult(id, button.dataset.assistantOpen) : client!.revealResult(id, button.dataset.assistantReveal!), '文件未能打开，可能已移动或删除。'); });
+      listen(button, 'click', () => {
+        const path = button.dataset.assistantOpen;
+        if (path) void action((id) => client!.openResult(id, path), (cause) => fileActionErrorMessage(cause, 'open'));
+        else void action((id) => client!.revealResult(id, button.dataset.assistantReveal!), (cause) => fileActionErrorMessage(cause, 'reveal'));
+      });
     });
     bindFileMenus();
   }
@@ -776,11 +808,11 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     refresh,
     rememberDisclosures,
     hasWork(messageId: string) { return Boolean(taskForMessage(messageId)); },
-    openFileResult(path: string) {
-      return action((id) => client!.openResult(id, path), '文件未能打开，可能已移动或删除。');
+    openChatFileLink(path: string) {
+      return action((id) => client!.openResult(id, path, { chatLink: true }), (cause) => fileActionErrorMessage(cause, 'open'));
     },
-    revealFileResult(path: string) {
-      return action((id) => client!.revealResult(id, path), '文件未能定位，可能已移动或删除。');
+    revealChatFileLink(path: string) {
+      return action((id) => client!.revealResult(id, path, { chatLink: true }), (cause) => fileActionErrorMessage(cause, 'reveal'));
     },
     beginAttempt(messageId: string) {
       pendingAttempts.set(`${conversationId}/${messageId}`, null);

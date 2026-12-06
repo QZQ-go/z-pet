@@ -312,7 +312,7 @@ describe('assistant chat work records', () => {
     expect(root.querySelector('[data-assistant-disclosure="operation-op-bash-success"]')!.textContent).toContain('退出码：0');
     expect(record.querySelector('result')).toBeNull();
     click(root, '[data-assistant-open="/local/failed-command.log"]');
-    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', '/local/failed-command.log'));
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledExactlyOnceWith('pet-a', '/local/failed-command.log'));
   });
 
   it('keeps successful file operations in the work timeline without adding automatic deliverable cards', async () => {
@@ -674,15 +674,15 @@ describe('assistant chat work records', () => {
 
   it('clears a failed file action when switching conversations', async () => {
     const f = createClient(fixture('pet-a', []));
-    f.client.revealResult.mockRejectedValue(new Error('result-not-found'));
+    f.client.revealResult.mockRejectedValue(new Error('file-not-found'));
     const { controller } = mount(f.client);
     controller.setConversation('conversation-a');
 
-    await controller.revealFileResult('C:\\workspace\\missing.txt');
-    expect(controller.activityHtml()).toContain('文件未能定位，可能已移动或删除。');
+    await controller.revealChatFileLink('C:\\workspace\\missing.txt');
+    expect(controller.activityHtml()).toContain('文件已不存在，可能已移动或删除。');
 
     controller.setConversation('conversation-b');
-    expect(controller.activityHtml()).not.toContain('文件未能定位，可能已移动或删除。');
+    expect(controller.activityHtml()).not.toContain('文件已不存在，可能已移动或删除。');
   });
 
   it('does not show an old file action failure in a conversation selected while it was pending', async () => {
@@ -693,12 +693,12 @@ describe('assistant chat work records', () => {
     const { controller } = mount(f.client);
     controller.setConversation('conversation-a');
 
-    const action = controller.revealFileResult('C:\\workspace\\missing.txt');
+    const action = controller.revealChatFileLink('C:\\workspace\\missing.txt');
     controller.setConversation('conversation-b');
-    rejectReveal(new Error('result-not-found'));
+    rejectReveal(new Error('file-not-found'));
     await action;
 
-    expect(controller.activityHtml()).not.toContain('文件未能定位，可能已移动或删除。');
+    expect(controller.activityHtml()).not.toContain('文件已不存在，可能已移动或删除。');
   });
 });
 

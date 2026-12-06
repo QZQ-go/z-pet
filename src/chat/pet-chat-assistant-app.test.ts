@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
-import type { AssistantClient, AssistantSnapshot } from '../assistant/assistant-client';
+import { createTauriAssistantClient, type AssistantClient, type AssistantSnapshot } from '../assistant/assistant-client';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import { mountPetChatApp, type PetChatAppController, type PetChatResponder } from './pet-chat-app';
 import type { AiChatPresenceFeedbackSignal } from './pet-chat-presence-feedback-router';
@@ -316,7 +316,7 @@ describe('assistant integration in the chat app', () => {
     });
     const path = '/local/pet-a/report final.pdf';
     link.click();
-    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledExactlyOnceWith('pet-a', path));
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledExactlyOnceWith('pet-a', path, { chatLink: true }));
 
     // Let the first native file action finish its assistant snapshot refresh.
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -328,7 +328,56 @@ describe('assistant integration in the chat app', () => {
       '打开文件', '在资源管理器中打开', '复制文件路径',
     ]);
     menu.querySelector<HTMLButtonElement>('[role="menuitem"]:nth-child(2)')!.click();
-    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledExactlyOnceWith('pet-a', path));
+    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledExactlyOnceWith('pet-a', path, { chatLink: true }));
     expect(document.querySelector('.pet-chat-file-link-menu')).toBeNull();
+
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    document.querySelector<HTMLButtonElement>('.pet-chat-file-link-menu [role="menuitem"]:nth-child(3)')!.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(path));
+    expect(client.openResult).toHaveBeenCalledTimes(1);
+    expect(client.revealResult).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['result-out-of-scope', '文件超出允许打开和定位的范围。', '文件超出允许打开和定位的范围。'],
+    ['private-app-data', '此文件路径受保护，无法打开或定位。', '此文件路径受保护，无法打开或定位。'],
+    ['unsupported-file-type', '此文件类型不支持打开或定位。', '此文件类型不支持打开或定位。'],
+    ['file-not-found', '文件已不存在，可能已移动或删除。', '文件已不存在，可能已移动或删除。'],
+    ['open-failed', '系统未能打开文件，请重试。', '系统未能定位文件，请重试。'],
+    ['state-unavailable', '文件未能打开，请重试。', '文件未能定位，请重试。'],
+  ])('shows the reason for %s on left-click and menu reveal', async (code, openMessage, revealMessage) => {
+    const { snapshot } = clientFixture();
+    const call = vi.fn(async (command: string, _args: Record<string, unknown>) => {
+      if (command === 'assistant_open_result' || command === 'assistant_reveal_result') throw code;
+      return structuredClone(snapshot);
+    });
+    const root = document.createElement('div'); document.body.append(root);
+    const respond: PetChatResponder = async function* (input) {
+      const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      yield { type: 'chat-text-delta', ...ids, delta: '[报告](file:///external/report.pdf)' };
+      yield { type: 'chat-completed', ...ids };
+    };
+    controllers.push(mountPetChatApp(root, {
+      assistantClient: createTauriAssistantClient(call), respond, companionIdentity: { suiteId: 'pet-a', name: '小 Z' },
+    }));
+    submit(root);
+
+    const link = await vi.waitFor(() => {
+      const rendered = root.querySelector<HTMLAnchorElement>('a[data-chat-file-link]');
+      expect(rendered).not.toBeNull();
+      return rendered!;
+    });
+    const params = { suiteId: 'pet-a', path: '/external/report.pdf', chatLink: true };
+    const notice = () => root.querySelector('.pet-chat-assistant__error span')?.textContent;
+    link.click();
+    await vi.waitFor(() => expect(notice()).toBe(openMessage));
+    expect(call).toHaveBeenCalledWith('assistant_open_result', params);
+
+    link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    document.querySelector<HTMLButtonElement>('.pet-chat-file-link-menu [role="menuitem"]:nth-child(2)')!.click();
+    await vi.waitFor(() => expect(notice()).toBe(revealMessage));
+    expect(call).toHaveBeenCalledWith('assistant_reveal_result', params);
   });
 });
