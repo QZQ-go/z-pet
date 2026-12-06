@@ -109,11 +109,11 @@
           "version": "1.0.1"
         },
         {
-          "integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+          "integrity": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
           "license": "MIT",
           "name": "cross-spawn",
-          "resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
-          "version": "7.0.6"
+          "resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
+          "version": "7.1.2"
         },
         {
           "integrity": "sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==",
@@ -326,11 +326,11 @@
           "version": "2.0.2"
         },
         {
-          "integrity": "sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==",
+          "integrity": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==",
           "license": "MIT",
           "name": "ws",
-          "resolved": "https://registry.npmjs.org/ws/-/ws-8.21.0.tgz",
-          "version": "8.21.0"
+          "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz",
+          "version": "8.23.1"
         }
       ],
       "vendoredComponents": [
@@ -483,12 +483,12 @@
         },
         {
           "attributionFiles": [],
-          "integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+          "integrity": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
           "license": "MIT",
           "licenseOverride": null,
           "licenseSource": null,
           "name": "cross-spawn",
-          "version": "7.0.6"
+          "version": "7.1.2"
         },
         {
           "attributionFiles": [],
@@ -765,12 +765,12 @@
         },
         {
           "attributionFiles": [],
-          "integrity": "sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==",
+          "integrity": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==",
           "license": "MIT",
           "licenseOverride": null,
           "licenseSource": null,
           "name": "ws",
-          "version": "8.21.0"
+          "version": "8.23.1"
         }
       ],
       "vendoredComponents": [
@@ -880,11 +880,11 @@
           "version": "1.0.1"
         },
         {
-          "integrity": "sha512-uV2QOWP2nWzsy2aMp8aRibhi9dlzF5Hgh5SHaB9OiTGEyDTiJJyx0uy51QXdyWbtAHNua4XJzUKca3OzKUd3vA==",
+          "integrity": "sha512-8BPK2r+sKWC8sDinRwLwrFMq2lXTBBwzYYEB9LiCznfMurOi4FOvQflq3XOLGG+HPdMSVpe+k/s96+AtDEOgPg==",
           "license": "MIT",
           "name": "cross-spawn",
-          "resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.0.6.tgz",
-          "version": "7.0.6"
+          "resolved": "https://registry.npmjs.org/cross-spawn/-/cross-spawn-7.1.2.tgz",
+          "version": "7.1.2"
         },
         {
           "integrity": "sha512-0R9ikRb668HB7QDxT1vkpuUBtqc53YyAwMwGeUFKRojY/NWKvdZ+9UYtRfGmhqNbRkTSVpMbmyhXipFFv2cb/A==",
@@ -1097,11 +1097,11 @@
           "version": "2.0.2"
         },
         {
-          "integrity": "sha512-Vsp28b7DRcimFQvrqu2Wek3z1iYxDCWqHYB8Qsnk/S4RfaCQzPGPyBNuVjJV3cd6UiKtUtp6sNM77gWvzcCH+g==",
+          "integrity": "sha512-1rzWDSN0NOi3tpwgHsQExjWRoKUGtjCkJ2gZRaaRtzhYLboMytOI9pj9PU7yCgY37auqdd4OyLofZDbkeuZmPA==",
           "license": "MIT",
           "name": "ws",
-          "resolved": "https://registry.npmjs.org/ws/-/ws-8.21.0.tgz",
-          "version": "8.21.0"
+          "resolved": "https://registry.npmjs.org/ws/-/ws-8.23.1.tgz",
+          "version": "8.23.1"
         }
       ],
       "sdkVersion": "1.5.2"

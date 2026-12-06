@@ -29,7 +29,7 @@ delivered packages:
 | Package | Version | License | Reached through |
 | --- | --- | --- | --- |
 | `@earendil-works/pi-coding-agent` | 1.5.2 | MIT | the session store and its `config` / `paths` / `text` helpers |
-| `cross-spawn` | 7.0.6 | MIT | `pi-coding-agent`'s `utils/child-process.js`, imported by `config.js` |
+| `cross-spawn` | 7.1.2 | MIT | `pi-coding-agent`'s `utils/child-process.js`, imported by `config.js` |
 | `isexe`, `which` | 2.0.0, 2.0.2 | ISC | `cross-spawn` |
 | `path-key`, `shebang-command`, `shebang-regex` | 3.1.1, 2.0.0, 3.0.0 | MIT | `cross-spawn` |
 
@@ -39,15 +39,12 @@ in place by the exact SDK pin, by the per-file hashes in the manifest's
 `pi-coding-agent` files in the bundle changes. Treat an SDK upgrade as a reason
 to re-evaluate this surface rather than a routine bump.
 
-`npm audit` reports advisories for two of these packages as of 2026-12-04:
-`cross-spawn` 7.0.0–7.0.6 (command and argument injection when spawning Windows
-batch files) and, through the public root only, `minimatch` 11.0.3 (quadratic
-compile time for long patterns); the latter is not delivered by the narrow
-surface. z-pet never calls the `cross-spawn` code path: the session worker opens
-a session file and runs model and host-tool turns, and does not start processes
-through Pi. The code is nevertheless shipped, so this stays a release-review
-item and is not resolved here. The pre-existing `ws` 8.21.0 advisory is
-unchanged by this work.
+The npm lock applies patched versions of two dependencies in the delivered
+workers. `cross-spawn` 7.1.2 addresses Windows command and argument injection
+advisories. `ws` 8.23.1 addresses memory exhaustion from automatic pong responses.
+The build inventory and generated manifest record both updated archives. The
+full development dependency tree also includes `minimatch` 11.0.3 through Pi's
+public root. The session worker uses the narrower import surface described above.
 
 The Pi 1.5.2 npm packages omit their license files. `pi-1.5.2.LICENSE` preserves
 the full MIT text and Mario Zechner copyright notice from the
