@@ -202,7 +202,9 @@ function renderAiTitleTaskModelSetting({
 		<div class="pet-ui-settings-row pet-ai-advanced-setting-row" data-ai-default-model-setting>
 			<div class="pet-ai-advanced-setting-row__copy">
 				<label for="console-ai-default-chat-model-trigger">新会话默认模型</label>
-				<p id="ai-default-chat-model-help">聊天中可随时切换；已有会话保留自己的选择。</p>
+				<p id="ai-default-chat-model-help">${currentValue
+					? "聊天中可随时切换，已有会话保留自己的选择。"
+					: "没有最近使用记录时，自动选中唯一启用的模型。有多个时，请在聊天中选择。"}</p>
 			</div>
 			<div class="pet-ai-config-form-select-field">
 				<select id="${selectId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-ai-default-chat-model-select aria-hidden="true" tabindex="-1" ${hasOptions ? "" : "disabled"}>

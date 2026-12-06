@@ -406,6 +406,42 @@ describe("mountQuickInputView", () => {
 		expect(second.hidden).toHaveLength(1);
 	});
 
+	it("submits the retained draft with the sole model added back to a retained service", async () => {
+		const aiSettingsStore = createTestAiSettingsStore();
+		const original = aiSettingsStore.getConfigurations()[0];
+		const service = aiSettingsStore.saveConfiguration({ ...original, models: [] });
+		const harness = await mountView({ aiSettingsStore });
+
+		try {
+			const input = harness.controller.getInput()!;
+			input.value = "用新模型继续";
+			await harness.controller.submitCurrentDraft();
+			expect(harness.submit).not.toHaveBeenCalled();
+			expect(input.value).toBe("用新模型继续");
+
+			const replacement = aiSettingsStore.saveConfiguration({ ...service, modelId: "re-added-model", models: [
+				{ id: "re-added-model", added: true, enabled: true, source: "manual" },
+			] });
+			await harness.controller.submitCurrentDraft();
+
+			const sessionId = await harness.store.getActiveSessionId();
+			expect(harness.submit).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+				conversationId: sessionId, message: "用新模型继续",
+			}), expect.objectContaining({ route: expect.objectContaining({
+				modelId: replacement.modelId, credentialRef: original.credentialRef,
+			}) }));
+			expect((await harness.store.getSession({ sessionId: sessionId! }))?.modelSelection).toEqual({
+				configurationId: original.id, modelId: replacement.modelId,
+			});
+			expect(input.value).toBe("");
+			expect(harness.hidden).toHaveLength(1);
+			expect(aiSettingsStore.getLastUsedModel()).toBeNull();
+		} finally {
+			harness.controller.dispose();
+			harness.root.remove();
+		}
+	});
+
 	it("sends the draft to a new chat once and continues there on Enter", async () => {
 		const harness = await mountView();
 		const input = harness.controller.getInput()!;

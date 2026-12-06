@@ -968,7 +968,7 @@ describe("AI settings store", () => {
     })
   })
 
-  test("deletes configurations without silently selecting another connection", () => {
+  test("deletes configurations without changing the stored default or recent selection", () => {
     const store = createMemoryAiSettingsStore()
     const anthropicConfig = store.saveConfiguration({
       providerId: "anthropic",
@@ -996,7 +996,8 @@ describe("AI settings store", () => {
       },
     ])
     expect(store.getLastUsedModel()).toBeNull()
-    expect(resolveAiModelSelection(store)).toBeUndefined()
+    expect(resolveAiModelSelection(store)).toMatchObject({ id: compatibleConfig.id, modelId: "local-model" })
+    expect(resolveAiModelSelection(store, { configurationId: anthropicConfig.id, modelId: anthropicConfig.modelId })).toBeUndefined()
   })
 })
 
@@ -1149,13 +1150,13 @@ describe("conversation model selections", () => {
     expect(resolveAiModelSelection(store)?.modelId).toBe("second")
   })
 
-  test("preserves absent selection and rejects deleted or disabled references without fallback", () => {
+  test("rejects deleted or disabled session references even when a new chat can use the replacement", () => {
     const store = createMemoryAiSettingsStore({
       activeConfigurationId: null,
       configurations: [{ providerId: "openai", modelId: "first" }],
     })
     const first = store.getConfigurations()[0]
-    expect(resolveAiModelSelection(store)).toBeUndefined()
+    expect(store.getLastUsedModel()).toBeNull()
     const explicit = { configurationId: first.id, modelId: "first" }
     expect(resolveAiModelSelection(store, explicit)?.modelId).toBe("first")
     store.setLastUsedModel(explicit)
@@ -1167,14 +1168,16 @@ describe("conversation model selections", () => {
     store.deleteConfiguration(first.id)
     store.saveConfiguration({ providerId: "anthropic", modelId: "replacement" })
     expect(resolveAiModelSelection(store, explicit)).toBeUndefined()
-    expect(resolveAiModelSelection(store)).toBeUndefined()
+    expect(resolveAiModelSelection(store)?.modelId).toBe("replacement")
   })
 
-  test("only automatically resolves a sole enabled candidate when no choice was ever recorded", () => {
+  test("automatically resolves a sole enabled candidate with or without prior choices", () => {
     const single = createMemoryAiSettingsStore({ configurations: [{ providerId: "openai", modelId: "only" }] })
     expect(resolveAiModelSelection(single)?.modelId).toBe("only")
     single.setLastUsedModel(null)
-    expect(resolveAiModelSelection(single)).toBeUndefined()
+    expect(resolveAiModelSelection(single)?.modelId).toBe("only")
+    expect(resolveAiModelSelection(single, null)).toBeUndefined()
+    expect(single.getLastUsedModel()).toBeNull()
     expect(resolveAiModelSelection(createMemoryAiSettingsStore())).toBeUndefined()
     const multiple = createMemoryAiSettingsStore({ configurations: [{ providerId: "openai", modelId: "one", modelIds: ["one", "two"] }] })
     expect(resolveAiModelSelection(multiple)).toBeUndefined()
@@ -1213,13 +1216,13 @@ describe("conversation model selections", () => {
     expect(resolveAiModelSelection(createStorageAiSettingsStore(storage))).toMatchObject(selected)
   })
 
-  test("does not recover an unrelated deleted legacy ID by selecting the first connection", () => {
+  test("does not restore a deleted legacy reference as the recent model", () => {
     const store = createMemoryAiSettingsStore({
       activeConfigurationId: "openrouter__deleted-model__",
       configurations: [{ providerId: "openrouter", modelId: "available-model" }],
     })
     expect(store.getLastUsedModel()).toBeNull()
-    expect(resolveAiModelSelection(store)).toBeUndefined()
+    expect(resolveAiModelSelection(store)?.modelId).toBe("available-model")
   })
 
   test("keeps stable connection identity, credentials and route metadata when selecting or editing", () => {

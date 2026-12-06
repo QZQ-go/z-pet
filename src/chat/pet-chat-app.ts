@@ -709,7 +709,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     if (settingsRefreshFailed) return { status: 'blocked', message: '暂时无法读取 AI 配置，请重试', retryable: true };
     const settings = getCurrentAiSettings();
     if (!settings && getSessionById(activeSessionId)?.modelSelection) return { status: 'blocked', message: '此会话的模型已不可用，请重新选择' };
-    if (!settings && aiSettingsStore?.getConfigurations().length) return { status: 'blocked', message: '请选择聊天模型' };
+    if (!settings) {
+      const configurations = aiSettingsStore?.getConfigurations() ?? [];
+      if (configurations.length > 0) {
+        const hasEnabledModel = configurations.some((configuration) => configuration.models.some((model) => model.enabled));
+        return { status: 'blocked', message: hasEnabledModel ? '请选择聊天模型' : '请在 AI 设置中添加或启用模型' };
+      }
+    }
     const status = options.readCredentialStatus && settingsKey() !== credentialSettingsKey
       ? 'checking' : credentialStatus;
     const readiness = resolveAiChatReadiness(settings, status);

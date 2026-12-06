@@ -26,8 +26,6 @@ export function getChatModelKey(selection: AiModelSelection): string {
 }
 
 export function getInitialChatModelSelection(store: AiSettingsStore | undefined): AiModelSelection | undefined {
-	const configured = store?.getDefaultChatModel() ?? store?.getLastUsedModel();
-	if (configured) return { ...configured };
 	const settings = resolveAiModelSelection(store);
 	return settings ? { configurationId: settings.id, modelId: settings.modelId } : undefined;
 }

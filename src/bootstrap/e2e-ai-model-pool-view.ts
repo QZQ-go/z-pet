@@ -18,6 +18,7 @@ const COMMAND_EVENT = 'z-pet://e2e/connection-entry-command';
 const RESULT_EVENT = 'z-pet://e2e/connection-entry-result';
 
 type Check = { id: string; ok: boolean; expected?: string | number | boolean; actual?: string | number | boolean };
+type SendResult = { configurationId: string; modelId: string; messageCount: number; replyCompleted: boolean; menuOpen: boolean; error?: string };
 
 async function waitFor<T>(read: () => T | Promise<T>, ready: (value: T) => boolean, label: string, observe?: () => void): Promise<T> {
 	const deadline = Date.now() + TIMEOUT;
@@ -138,6 +139,18 @@ export async function runAiModelPoolE2e(
 	};
 	let unmount: (() => void) | undefined;
 	let chat: WebviewWindow | undefined;
+	async function sendChat(selection: { configurationId: string; modelId: string }, startNewSession = false): Promise<SendResult> {
+		const ready = await eventOnce(READY_EVENT);
+		await openPetChatWindow(startNewSession ? undefined : selection);
+		await ready.result;
+		chat = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
+		if (!chat) throw new Error('model pool chat entry did not open the native WebView');
+		const response = await eventOnce<SendResult>(RESULT_EVENT, TIMEOUT + 5_000);
+		await chat.emit(COMMAND_EVENT, { id: 'pool-first-send', action: 'send', ...selection, startNewSession });
+		const sent = await response.result;
+		if (sent.error) throw new Error(sent.error);
+		return sent;
+	}
 	try {
 		const url = new URL(window.location.href);
 		url.searchParams.set('section', 'ai');
@@ -196,18 +209,7 @@ export async function runAiModelPoolE2e(
 			defaultModel.dispatchEvent(new Event('change', { bubbles: true }));
 			await store.flush?.();
 			equal('pool:explicit-default-is-primary', PRIMARY, store.getDefaultChatModel()?.modelId ?? '');
-			// The model row no longer carries a chat action: the composer's model
-			// menu covers it. The chat observer announces itself once it listens;
-			// a command sent earlier would be lost.
-			const ready = await eventOnce(READY_EVENT);
-			await openPetChatWindow({ configurationId: saved.id, modelId: SECONDARY });
-			await ready.result;
-			chat = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
-			if (!chat) throw new Error('model pool chat entry did not open the native WebView');
-			const response = await eventOnce<{ id: string; configurationId: string; modelId: string; messageCount: number; replyCompleted: boolean; menuOpen: boolean; error?: string }>(RESULT_EVENT, TIMEOUT + 5_000);
-			await chat.emit(COMMAND_EVENT, { id: 'pool-first-send', action: 'send', configurationId: saved.id, modelId: SECONDARY });
-			const sent = await response.result;
-			if (sent.error) throw new Error(sent.error);
+			const sent = await sendChat({ configurationId: saved.id, modelId: SECONDARY });
 			equal('pool:chat-exact-service', saved.id, sent.configurationId);
 			equal('pool:chat-exact-model', SECONDARY, sent.modelId);
 			equal('pool:chat-no-extra-picker', false, sent.menuOpen);
@@ -247,6 +249,14 @@ export async function runAiModelPoolE2e(
 			equal('pool:explicit-readd-reuses-saved-service', 1, store.getConfigurations().length);
 			equal('pool:explicit-readd-reuses-key', saved.credentialRef, service(store)?.credentialRef ?? '');
 			equal('pool:explicit-readd-real-model-row', 1, root.querySelectorAll('[data-ai-model-row]').length);
+			equal('pool:readd-without-a-fixed-default', true, store.getDefaultChatModel() === null);
+			equal('pool:readd-without-a-recent-model', true, store.getLastUsedModel() === null);
+			const sent = await sendChat({ configurationId: saved.id, modelId: PRIMARY }, true);
+			equal('pool:readd-normal-chat-uses-retained-service', saved.id, sent.configurationId);
+			equal('pool:readd-normal-chat-uses-sole-model', PRIMARY, sent.modelId);
+			equal('pool:readd-normal-chat-no-picker', false, sent.menuOpen);
+			equal('pool:readd-fresh-chat-persisted-message-and-reply', 2, sent.messageCount);
+			equal('pool:readd-normal-chat-real-reply-completed', true, sent.replyCompleted);
 		} else {
 			throw new Error(`unsupported model pool E2E action: ${action}`);
 		}
