@@ -4,6 +4,7 @@ import { validateAppToolArguments } from "./app-tools.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
 import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
 import { responsesTextStream } from "./responses-fixture.mjs";
+import { createAgentExecutionPrompt } from "../../src/ai/agent-execution-prompt.ts";
 
 const input = () => ({
   version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space", fileTools: false, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
@@ -1240,15 +1241,18 @@ describe("Pi app tool loop", () => {
     };
     const receipt = { ok: true, code: "ok", taskId: "hatch-ab12", petName: "Star", status: "running", phase: "generate" };
     const executeTool = vi.fn(async () => receipt);
-    const messages = [];
+    const messages = [{ role: "system", content: createAgentExecutionPrompt() }];
     async function turn(user, answer) {
       messages.push({ role: "user", content: user });
       const fetchImpl = vi.fn(async (_url, init) => {
         const { messages: modelMessages } = JSON.parse(init.body);
         const context = modelMessages[0].content;
         expect(context).toContain("credential destination");
-        expect(context).toContain("end the turn before executing");
-        expect(context).toContain("Honor a refusal");
+        expect(context).toContain("end the turn before acting");
+        expect(context).toContain("Respect refusals and stop the declined action");
+        expect(context).toContain("Before running an external, imported or unverifiable Skill script");
+        expect(context).toContain("Never route a declined script through the shell");
+        expect(context.match(/end the turn before acting/g)).toHaveLength(1);
         expect(modelMessages.filter(message => message.role === "user").at(-1).content).toBe(user);
         if (user === accepted && fetchImpl.mock.calls.length === 1) {
           expect(modelMessages).toContainEqual(expect.objectContaining({ role: "assistant", content: question }));
