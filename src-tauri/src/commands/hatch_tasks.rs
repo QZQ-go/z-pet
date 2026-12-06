@@ -345,12 +345,17 @@ fn write_hatch_run_json(path: &Path, value: &Value) -> Result<(), String> {
     let temporary = parent.join(format!(".hatch-json-{}-{sequence}.tmp", std::process::id()));
     use std::io::Write;
     let result = (|| {
-        let mut file = fs::OpenOptions::new().create_new(true).write(true).open(&temporary)?;
+        let mut file = fs::OpenOptions::new()
+            .create_new(true)
+            .write(true)
+            .open(&temporary)?;
         file.write_all(format!("{text}\n").as_bytes())?;
         file.sync_all()?;
         fs::rename(&temporary, path)
     })();
-    if result.is_err() { let _ = fs::remove_file(&temporary); }
+    if result.is_err() {
+        let _ = fs::remove_file(&temporary);
+    }
     result.map_err(|_| "Hatch task file could not be written".to_string())
 }
 

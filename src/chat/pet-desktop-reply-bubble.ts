@@ -1,6 +1,3 @@
-import type { CompanionTurnOutcome } from './companion-turn-coordinator';
-import { truncateQuickTurnSummary, type PetQuickTurnSettledPayload } from './pet-quick-turn-events';
-
 /**
  * ZP-2026-0076 Wave 3: desktop reply bubble controller.
  *
@@ -12,11 +9,24 @@ import { truncateQuickTurnSummary, type PetQuickTurnSettledPayload } from './pet
  */
 export const PET_REPLY_BUBBLE_TTL_MS = 5_000;
 export const PET_REPLY_BUBBLE_SHOWN_HISTORY_LIMIT = 32;
+const PET_REPLY_BUBBLE_SUMMARY_MAX_LENGTH = 120;
 
 /** Which window settled the turn; the host keeps quick reply expression pairing to quick turns only (ZP-2026-0194). */
 export type PetDesktopReplyBubbleOrigin = 'quick-input' | 'full-chat';
 
-const OUTCOME_STATUS_LABELS: Record<CompanionTurnOutcome, string> = {
+type PetReplyOutcome = 'completed' | 'failed' | 'cancelled';
+
+export interface PetDesktopReplyBubblePayload {
+	sessionId: string;
+	userMessageId: string;
+	assistantMessageId: string | undefined;
+	outcome: PetReplyOutcome;
+	suiteId: string | undefined;
+	summaryText: string | undefined;
+	settledAt: number;
+}
+
+const OUTCOME_STATUS_LABELS: Record<PetReplyOutcome, string> = {
 	completed: '回复',
 	failed: '没答上来',
 	cancelled: '已停下',
@@ -26,7 +36,7 @@ export interface PetDesktopReplyBubble {
 	sessionId: string;
 	userMessageId: string;
 	assistantMessageId: string | undefined;
-	outcome: CompanionTurnOutcome;
+	outcome: PetReplyOutcome;
 	statusLabel: string;
 	summary: string;
 	suiteId: string | undefined;
@@ -50,14 +60,14 @@ export interface CreatePetDesktopReplyBubbleControllerOptions {
 
 export interface PetDesktopReplyBubbleController {
 	/** Returns the bubble when the settled event produced a new one, otherwise undefined (duplicate). */
-	offer(payload: PetQuickTurnSettledPayload, origin?: PetDesktopReplyBubbleOrigin): PetDesktopReplyBubble | undefined;
+	offer(payload: PetDesktopReplyBubblePayload, origin?: PetDesktopReplyBubbleOrigin): PetDesktopReplyBubble | undefined;
 	dismiss(): void;
 	openActive(): void;
 	getActive(): PetDesktopReplyBubble | undefined;
 	dispose(): void;
 }
 
-function bubbleKey(payload: PetQuickTurnSettledPayload): string {
+function bubbleKey(payload: PetDesktopReplyBubblePayload): string {
 	const messageId = payload.assistantMessageId ?? `${payload.userMessageId}:${payload.outcome}`;
 	return `${payload.sessionId}\u0000${messageId}`;
 }
@@ -70,7 +80,7 @@ export function summarizeReplyBubbleText(raw: string | undefined): string | unde
 	if (!raw) {
 		return undefined;
 	}
-	const withoutFences = raw
+	const normalized = raw
 		.replace(/```[\s\S]*?```/g, '（代码）')
 		.replace(/`([^`]+)`/g, '$1')
 		.replace(/!\[[^\]]*\]\([^)]*\)/g, '（图片）')
@@ -79,8 +89,13 @@ export function summarizeReplyBubbleText(raw: string | undefined): string | unde
 		.replace(/^\s*[-*+]\s+/gm, '')
 		.replace(/^\s*>\s?/gm, '')
 		.replace(/\*\*([^*]+)\*\*/g, '$1')
-		.replace(/\*([^*]+)\*/g, '$1');
-	return truncateQuickTurnSummary(withoutFences);
+		.replace(/\*([^*]+)\*/g, '$1')
+		.replace(/\s+/g, ' ')
+		.trim();
+	if (!normalized) return undefined;
+	return normalized.length > PET_REPLY_BUBBLE_SUMMARY_MAX_LENGTH
+		? `${normalized.slice(0, PET_REPLY_BUBBLE_SUMMARY_MAX_LENGTH)}…`
+		: normalized;
 }
 
 export function createPetDesktopReplyBubbleController({
@@ -115,7 +130,7 @@ export function createPetDesktopReplyBubbleController({
 		onBubbleDismissed?.(bubble, reason);
 	}
 
-	function offer(payload: PetQuickTurnSettledPayload, origin: PetDesktopReplyBubbleOrigin = 'quick-input'): PetDesktopReplyBubble | undefined {
+	function offer(payload: PetDesktopReplyBubblePayload, origin: PetDesktopReplyBubbleOrigin = 'quick-input'): PetDesktopReplyBubble | undefined {
 		if (disposed || !isFinite(payload.settledAt)) {
 			return undefined;
 		}

@@ -21,6 +21,7 @@ describe('shared operation presentation', () => {
   });
 
   it.each([
+    ['bash', 'private-app-data', '受保护的本机数据'],
     ['read', 'not-found', '未找到目标文件或目录'],
     ['skills_load', 'skill-not-found', '未找到该 Skill'],
     ['skills_read_reference', 'reference-changed', '参考资料已变化'],
@@ -33,7 +34,7 @@ describe('shared operation presentation', () => {
     expect(presentAssistantOperation(operation({ tool, code, ok: false }), 'failed').notice).toContain(expected);
   });
 
-  it.each<AssistantTaskStatus>(['running', 'waiting-approval', 'waiting-host'])('shows started operations as running during %s', (status) => {
+  it.each<AssistantTaskStatus>(['running', 'waiting-host'])('shows started operations as running during %s', (status) => {
     const op = operation({ ok: false, code: 'started' });
     expect(presentAssistantOperation(op, status)).toMatchObject({ state: 'running', statusLabel: '执行中', notice: undefined, details: [] });
     expect(assistantOperationFailureMessage(op)).toBeUndefined();

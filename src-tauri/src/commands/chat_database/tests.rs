@@ -1650,3 +1650,64 @@ fn session_model_selection_migrates_and_survives_reopen_without_resolving_connec
     drop(connection);
     let _ = fs::remove_dir_all(root);
 }
+
+mod e2e_seed {
+    use super::*;
+
+    fn seed(id: Option<&str>) -> E2eSeedChatSession {
+        E2eSeedChatSession {
+            session: chat_create_session_input(
+                id,
+                Some("E2E 播种会话"),
+                None,
+                "2026-12-05T01:00:00.000Z",
+            ),
+            messages: vec![ChatAppendMessageInput {
+                expected_history_revision: None,
+                id: Some("seed-message-1".to_string()),
+                session_id: id.unwrap_or_default().to_string(),
+                parent_id: None,
+                role: "user".to_string(),
+                content: "合成历史第一条。".to_string(),
+                include_in_ai_history: Some(true),
+                created_at: Some("2026-12-05T01:01:00.000Z".to_string()),
+                metadata: None,
+                attachments: None,
+            }],
+        }
+    }
+
+    #[test]
+    fn e2e_seed_writes_legacy_history_and_refuses_existing_or_unidentified_sessions() {
+        let root = create_test_root();
+        let database_path = root.join("chat.sqlite");
+        initialize_chat_database_at_path(&database_path).expect("chat database should initialize");
+        let mut connection = Connection::open(&database_path).expect("database should open");
+        connection
+            .pragma_update(None, "foreign_keys", "ON")
+            .expect("foreign keys should enable");
+
+        seed_legacy_chat_history_in_connection(&mut connection, &[seed(Some("session-e2e"))])
+            .expect("first seed should write the session and its messages");
+        let session = get_chat_session(&connection, "session-e2e")
+            .expect("session read should succeed")
+            .expect("seeded session should exist");
+        assert_eq!(session.messages.len(), 1);
+        assert_eq!(session.messages[0].id, "seed-message-1");
+
+        let refused =
+            seed_legacy_chat_history_in_connection(&mut connection, &[seed(Some("session-e2e"))]);
+        assert_eq!(
+            refused.expect_err("second seed of the same session should be refused"),
+            "e2e-history-seed-hosted-conversation"
+        );
+
+        let missing_id = seed_legacy_chat_history_in_connection(&mut connection, &[seed(None)]);
+        assert_eq!(
+            missing_id.expect_err("seed without an explicit session id should be refused"),
+            "e2e-history-seed-session-id-required"
+        );
+
+        let _ = fs::remove_dir_all(root);
+    }
+}

@@ -21,7 +21,7 @@ const response = (body) => new Response(body, { headers: { "content-type": "text
 const input = (patch = {}) => ({
   version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
   model: "vision-fixture", apiKey: "fixture-key", baseUrl: "https://provider.example/v1",
-  assistantContext: "Workspace: /pet-space; permission: approval",
+  assistantContext: "Workspace: /pet-space",
   fileTools: true, imageTools: true, webSearch: false, petFeedback: false, appTools: false,
   messages: [{ role: "user", content: "看看这张图" }], ...patch,
 });
@@ -60,7 +60,7 @@ function capturingFetch(streams) {
 }
 
 describe("view_image wire projection", () => {
-  it.each(["permission-denied", "not-found", "unsupported-image-format"])("returns %s to the model as a failed tool result without pixels", async (code) => {
+  it.each(["private-app-data", "not-found", "unsupported-image-format"])("returns %s to the model as a failed tool result without pixels", async (code) => {
     const { fetchImpl, bodies } = capturingFetch([completionsToolCall(), completionsText("图片暂时不可用，我会说明原因。")]);
     const failure = { ok: false, code };
     expect(await runTurn(input(), () => {}, { fetchImpl, executeTool: async () => failure })).toEqual({ type: "completed" });

@@ -1,4 +1,4 @@
-//! Task-authorized commands: macOS sandbox or trusted Windows PowerShell.
+//! Task-scoped commands with macOS sandbox or trusted Windows PowerShell.
 use super::*;
 #[cfg(target_os = "macos")]
 use std::process::Stdio;
@@ -88,7 +88,6 @@ pub(crate) fn valid_process_result(value: &Value) -> bool {
             ("timed-out", "command-timeout", false)
             | ("terminated", "process-terminated", true)
             | ("cancelled", "cancelled", false)
-            | ("permission-changed", "permission-changed", false)
             | ("failed", "command-failed" | "shell-sandbox-unavailable", false) => true,
             _ => false,
         }
@@ -123,21 +122,21 @@ fn profile(context: &ExecutionContext) -> files::Result<String> {
     let workspace = quoted(&context.workspace)?;
     let mut profile = format!("(version 1)\n(allow default)\n(deny file-read* file-write* (require-all (subpath {private}) (require-not (subpath {workspace}))))\n(deny appleevent-send)\n");
     for root in &context.private_roots {
-        profile.push_str(&format!(
-            "(deny file-read* file-write* (subpath {}))\n",
-            quoted(&root.path)?
-        ));
+        let private = quoted(&root.path)?;
+        if root.workspace_exception && root.contains(&context.workspace) {
+            profile.push_str(&format!(
+                "(deny file-read* file-write* (require-all (subpath {private}) (require-not (subpath {workspace}))))\n"
+            ));
+        } else {
+            profile.push_str(&format!(
+                "(deny file-read* file-write* (subpath {private}))\n"
+            ));
+        }
     }
     // Read-only shell cannot distinguish a new report from destructive redirection;
     // all filesystem writes are denied. Structured write may still create a report.
     if context.read_only {
         profile.push_str("(deny file-write* (require-not (literal \"/dev/null\")))\n");
-    }
-    for denied in &context.denials {
-        profile.push_str(&format!(
-            "(deny file-read* file-write* (subpath {}))\n",
-            quoted(&denied.path)?
-        ));
     }
     // `ls -la .` 这类惯用命令会 stat `..`：只放行工作区父目录自身的元数据，列出或读取
     // 其中的内容仍然拒绝。Seatbelt 里后出现的规则优先，所以放在最后。
@@ -213,18 +212,6 @@ fn spawn_mac(
     let group = ProcessGroup(child.id().ok_or("shell-spawn-failed")?);
     Ok((child, group))
 }
-fn permitted(state: &Suite, task_id: &str) -> bool {
-    state.active.get(task_id).is_some_and(|active| {
-        !active.cancelled
-            && !active.shell_denied
-            && !active.search_denied
-            && active.public_request_denials.is_empty()
-            && active.denials.is_empty()
-            && (state.permission == "full"
-                || is_quick_input_owner(&active.owner)
-                || active.shell_granted)
-    })
-}
 async fn capture(mut stream: impl tokio::io::AsyncRead + Unpin) -> (Vec<u8>, bool) {
     let mut output = Vec::new();
     let mut truncated = false;
@@ -257,14 +244,10 @@ pub(super) async fn execute(
         if *cancel.borrow() {
             return Err("cancelled");
         }
-        // A denied resource cannot be retried through another tool, including shell.
-        if !context.denials.is_empty() {
-            return Err("permission-denied");
-        }
         let (mut child, group) = {
             let locked = state.lock().map_err(|_| "state-unavailable")?;
-            if !permitted(&locked, task_id) {
-                return Err("permission-changed");
+            if !locked.live(task_id) {
+                return Err("cancelled");
             }
             #[cfg(windows)]
             if context.read_only {
@@ -294,15 +277,14 @@ pub(super) async fn execute(
         let mut policy_tick = tokio::time::interval(Duration::from_millis(100));
         let mut timed_out = false;
         let mut cancelled = false;
-        let mut policy_changed = false;
         let status = loop {
             tokio::select! {
                 biased;
                 _ = cancel.changed() => { cancelled = true; break None; }
                 _ = &mut deadline => { timed_out = true; break None; }
                 _ = policy_tick.tick() => {
-                    if !state.lock().is_ok_and(|state| permitted(&state, task_id)) {
-                        policy_changed = true;
+                    if !state.lock().is_ok_and(|state| state.live(task_id)) {
+                        cancelled = true;
                         break None;
                     }
                 }
@@ -390,8 +372,6 @@ pub(super) async fn execute(
             "cancelled"
         } else if timed_out {
             "command-timeout"
-        } else if policy_changed {
-            "permission-changed"
         } else if status.is_some_and(|s| s.success()) {
             "executed"
         } else {

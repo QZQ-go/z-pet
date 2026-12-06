@@ -18,7 +18,7 @@ function fixture() {
   };
   const task: AssistantTask = {
     id: 't1', suiteId: 'default-suite', conversationId: 's1', messageId: 'u1', title: 'sample', status: 'completed',
-    startedAt: 0, finishedAt: 1, approval: null,
+    startedAt: 0, finishedAt: 1,
     operations: [{ id: 'o1', tool: 'authoring_check', path: '', code: 'ok', ok: true, at: 1, bytes: null, backupPath: null }],
   };
   return { session, task };

@@ -8,7 +8,10 @@ use crate::commands::preferences::{
     LoadStatus, PreferencesStore,
 };
 use serde::Deserialize;
-use std::{collections::HashSet, path::{Path, PathBuf}};
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 use tauri::WebviewWindow;
 // Journal intent + all staged bodies form one process-local critical section.
 static RESTORE_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

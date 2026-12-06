@@ -47,9 +47,9 @@ pub(crate) fn handle_page_load<R: Runtime>(
     payload: &tauri::webview::PageLoadPayload<'_>,
 ) {
     if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
-        // 驱动本轮回复的前端运行随旧页面一起消失，重载后的页面无法再接管它。与窗口销毁一致：
-        // 拥有者换了页面就取消它遗留的请求，不留下没有界面可以停止的任务。
+        // 页面重载关闭旧页面的流和它已领取的请求。宿主轮次与未领取的请求可由新页面接续。
         crate::commands::ai::cancel_streams_for_window(webview.label());
+        crate::commands::assistant::hosted::detach_renderer(webview.label());
         #[cfg(target_os = "windows")]
         super::windows_webview::sync_pet_canvas_scale(webview);
     }
@@ -342,11 +342,14 @@ fn update_chat_window_visibility<R: Runtime>(manager: &impl Manager<R>, hidden: 
         .lock()
         .expect("chat visibility lock should not be poisoned")
         .transition(hidden);
+    // A window can dock the pet without ever receiving a focus event.
+    if hidden {
+        clear_native_chat_handoff(manager, None);
+        restore_desktop_from_chat(manager);
+    }
     let Some(revision) = revision else { return };
 
     let event = if hidden {
-        clear_native_chat_handoff(manager, None);
-        restore_desktop_from_chat(manager);
         PET_CHAT_WINDOW_HIDDEN_EVENT
     } else {
         PET_CHAT_WINDOW_SHOWN_EVENT
@@ -1020,9 +1023,7 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
 /// `create: false` 的配置窗口由壳层在这里建立：窗口属性仍以 `tauri.conf.json` 为事实来源，
 /// 但未打包时 WebView 数据按可执行文件名存放，非默认 identifier 的实例需要按 identifier
 /// 分库，这个运行时值写不进配置。必须在其余 setup 逻辑之前调用，后续逻辑按标签取窗口。
-pub(crate) fn create_deferred_windows<R: Runtime, M: Manager<R>>(
-    manager: &M,
-) -> tauri::Result<()> {
+pub(crate) fn create_deferred_windows<R: Runtime, M: Manager<R>>(manager: &M) -> tauri::Result<()> {
     let config = manager.config();
     let store = crate::profile::isolated_webview_data_store(&config.identifier);
     let deferred: Vec<tauri::utils::config::WindowConfig> = config
@@ -1034,8 +1035,9 @@ pub(crate) fn create_deferred_windows<R: Runtime, M: Manager<R>>(
         .collect();
     for window in &deferred {
         let builder = match store {
-            Some(store) => WebviewWindowBuilder::from_config(manager, window)?
-                .data_store_identifier(store),
+            Some(store) => {
+                WebviewWindowBuilder::from_config(manager, window)?.data_store_identifier(store)
+            }
             None => WebviewWindowBuilder::from_config(manager, window)?,
         };
         builder.build()?;

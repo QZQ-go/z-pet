@@ -68,17 +68,28 @@ function createFakeClient(options: {
 }
 
 function createFakeFacade() {
+	const suite = {
+		suiteId: 'suite-a',
+		name: 'A',
+		active: true,
+		source: 'imported' as const,
+		currentVersion: '0.2.0',
+		appearanceSlotCount: 1,
+		assetCount: 1,
+		recoveryState: 'available' as const,
+		recoveryVersion: { name: 'A', version: '0.1.0' },
+	};
 	return {
 		listSuites: vi.fn(() => ({
 			status: 'ready' as const,
 			revision: 7,
 			coverage: 'full' as const,
-			suites: [{ suiteId: 'suite-a', name: 'A', active: true, source: 'builtin' as const, assetCount: 1, recoveryState: 'none' as const }],
+			suites: [suite],
 		})),
 		showSuite: vi.fn((suiteId: string) =>
 			suiteId === 'ghost'
 				? { status: 'suite-not-found' as const, revision: 7 }
-				: { status: 'ready' as const, revision: 7, suite: { suiteId, name: 'A', active: true, source: 'builtin' as const, assetCount: 1, recoveryState: 'none' as const } },
+				: { status: 'ready' as const, revision: 7, suite: { ...suite, suiteId } },
 		),
 		previewDeleteSuite: vi.fn(async (suiteId: string) =>
 			suiteId === 'ghost'
@@ -136,10 +147,16 @@ describe('startMainPetManagementExecutor', () => {
 			status: 'ok',
 			code: 'ok',
 		});
-		expect((first.result as Record<string, unknown>).revision).toBe(7);
+		const expectedSummary = {
+			currentVersion: '0.2.0',
+			appearanceSlotCount: 1,
+			assetCount: 1,
+			recoveryVersion: { version: '0.1.0' },
+		};
+		expect(first.result).toMatchObject({ revision: 7, suites: [expectedSummary] });
 
 		const second = calls.responses[1].response as Record<string, unknown>;
-		expect(second.status).toBe('ok');
+		expect(second).toMatchObject({ status: 'ok', result: { suite: expectedSummary } });
 
 		const third = calls.responses[2].response as Record<string, unknown>;
 		expect(third).toMatchObject({ status: 'failed', code: 'suite-not-found' });

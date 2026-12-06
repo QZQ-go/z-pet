@@ -58,7 +58,7 @@ describe('story request isolation', () => {
     expect(requests).toHaveLength(1);
     expect(requests[0]).not.toHaveProperty('suiteId');
     expect(requests[0].disablePetActionTools).toBe(true);
-    expect(requests[0].messages[0].content).toContain('determine the requested outcome');
+    expect(requests[0].messages[0].content).toContain('Identify the requested outcome');
     expect(requests[0].messages[1].content).toContain('Name: 小Z');
     expect(events[0]).toMatchObject({ type: 'chat-started', suiteId: 'my-pet', conversationId: 'story-1' });
     expect(events[events.length - 1]).toMatchObject({ type: 'chat-completed' });

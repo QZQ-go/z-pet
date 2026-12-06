@@ -1,0 +1,28 @@
+{
+  "task": "ZP-2026-0190",
+  "version": "0.3.0",
+  "channel": "stable",
+  "sourceCommit": "0000000000000000000000000000000000000000",
+  "identifier": "com.qzq.zpet",
+  "artifactDir": "local/release/artifacts/0.3.0",
+  "currentVersion": "0.2.4",
+  "notesFile": "local/release/notes/0.3.0.md",
+  "sources": [
+    {
+      "id": "oss-primary",
+      "provider": "oss",
+      "oss": {
+        "endpoint": "https://s3.cn-north-1.jdcloud-oss.com",
+        "bucket": "example-releases",
+        "region": "cn-north-1",
+        "accessKeyIdEnv": "ZPET_OSS_ACCESS_KEY_ID",
+        "secretAccessKeyEnv": "ZPET_OSS_SECRET_ACCESS_KEY"
+      },
+      "feed": {
+        "url": "https://updates.example.invalid/z-pet-updates/stable/latest.json",
+        "ssh": "release-host",
+        "remoteDir": "/srv/example-updates/stable"
+      }
+    }
+  ]
+}

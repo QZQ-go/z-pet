@@ -1,4 +1,4 @@
-import { createCompanionMemoryPrompt, createTauriCompanionMemoryClient, isCompanionMemoryAvailable, type CompanionMemorySnapshot, type CompanionMemoryClient } from '../assistant/companion-memory';
+import { createCompanionMemoryPrompt, readCompanionMemoryForTurn, type CompanionMemorySnapshot, type CompanionMemoryClient } from '../assistant/companion-memory';
 import { type AiCredentialRef, type AiCredentialStore } from '../ai/ai-credential-store';
 import type { AiChatEvent } from '../ai/ai-chat-events';
 import type { AiChatMessage, AiChatStreamMessage, AiImageAnalysisRouteSnapshot, AiTextStreamRunner } from '../ai/ai-gateway';
@@ -31,11 +31,9 @@ import {
 import { assemblePetKnowledgeContextForQuery } from '../ai/pet-knowledge-recall';
 import {
   assemblePetSkillMetadataSection,
-  assemblePetSkillInvocationSection,
-  resolvePetSkillInvocation,
 } from '../skills/pet-skill-chat-assembly';
 import type { PetChatSkillsSnapshot } from '../skills/pet-skill-contract';
-import type { PetChatResponder } from './pet-chat-app';
+import type { PetChatResponder, PetChatResponderInput } from './pet-chat-reply-controller';
 import {
 	assembleAiContextMessages,
 	getAiMessageSize,
@@ -47,6 +45,7 @@ import { resolveActiveSuiteCompanionIdentity } from '../state/pet-suite-companio
 import type { PetPreferences } from '../state/pet-preferences';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import { DEFAULT_PET_SUITE_ID } from '../state/pet-preferences-types';
+import { resolveImageUnderstandingRoute } from './pet-chat-ai-routing-state';
 
 export type PetChatIdFactory = () => string;
 
@@ -67,9 +66,8 @@ export interface CreatePetChatAiResponderInput {
   memorySnapshot?: CompanionMemorySnapshot;
   /** Suite-owned read-only lore skill; matched excerpts join the system prompt per turn. */
   knowledgeSkill?: PetKnowledgeSkill;
-  /** Send-boundary snapshot of enabled agent skills (auto metadata + explicit bodies). */
+  /** Send-boundary snapshot of enabled agent skills for natural-language routing. */
   skillsSnapshot?: PetChatSkillsSnapshot;
-  supportsSkillReadTools?: boolean;
   /** Internal non-character requests supply their own system instructions. */
   suppressPersona?: boolean;
   createId?: PetChatIdFactory;
@@ -88,14 +86,13 @@ export interface CreateDefaultPetChatAiResponderInput {
   apiFormat?: AiApiFormat;
   model?: AiConnectionModel | null;
   baseURL?: string;
-  /** ZP-2026-0159 C：显式快照路径自带图像理解路线；省略时从设置存储解析。 */
-  imageAnalysisRoute?: AiImageAnalysisRouteSnapshot;
+  /** Null freezes an unconfigured route, while omission resolves the settings store. */
+  imageAnalysisRoute?: AiImageAnalysisRouteSnapshot | null;
   suiteId?: string;
   aiPersona?: PetAiPersona;
   memorySnapshot?: CompanionMemorySnapshot;
   knowledgeSkill?: PetKnowledgeSkill;
   skillsSnapshot?: PetChatSkillsSnapshot;
-  supportsSkillReadTools?: boolean;
   suppressPersona?: boolean;
   /** 发送边界捕获的 canonical snapshot；由 bootstrap 的 repository service 提供。 */
   memoryClient?: CompanionMemoryClient | null;
@@ -112,35 +109,75 @@ function createRandomId(): string {
 
 export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): PetChatResponder {
   const createId = input.createId ?? createRandomId;
-  const personaSnapshot = input.aiPersona ? clonePetAiPersona(input.aiPersona) : undefined;
-  const knowledgeSkillSnapshot = input.knowledgeSkill ? clonePetKnowledgeSkill(input.knowledgeSkill) : undefined;
-  // The skills snapshot is captured at the send boundary (the responder is
-  // created once per turn), so mid-turn source edits cannot pollute this
-  // turn's metadata or loaded bodies.
-  const skillsSnapshot = input.suppressPersona ? undefined : input.skillsSnapshot;
-  const maxContextChars = resolvePetChatContextChars(input.suppressPersona ? undefined : input.model);
-  const memorySnapshot = input.memorySnapshot ? { ...input.memorySnapshot } : undefined;
-  if (memorySnapshot && memorySnapshot.suiteId !== input.suiteId) throw new Error("私人记忆归属不匹配，请重试。");
+  const snapshot = {
+    ...input,
+    model: input.model ? structuredClone(input.model) : input.model,
+    skillsSnapshot: input.suppressPersona ? undefined : input.skillsSnapshot,
+  };
+  const assemble = createPetChatAiTurnAssembler(snapshot);
   const bridge = createCompanionAgentBridge(createCompanionGatewayAdapter(input.service, {
     providerId: input.providerId,
     servicePresetId: input.servicePresetId,
     modelId: input.modelId,
     apiFormat: input.apiFormat,
-    model: input.model,
+    model: snapshot.model,
     credentialRef: input.credentialRef,
     credentialPolicy: input.credentialPolicy,
     baseURL: input.baseURL,
-    ...(skillsSnapshot?.snapshotId ? { skillsSnapshotId: skillsSnapshot.snapshotId } : {}),
-    ...(input.imageAnalysisRoute ? { imageAnalysisRoute: input.imageAnalysisRoute } : {}),
+    ...(snapshot.skillsSnapshot?.snapshotId ? { skillsSnapshotId: snapshot.skillsSnapshot.snapshotId } : {}),
+    ...(!input.suppressPersona && input.imageAnalysisRoute ? { imageAnalysisRoute: { ...input.imageAnalysisRoute } } : {}),
   }));
 
   return (responderInput) => {
     const conversationId = responderInput.conversationId ?? createId();
     const messageId = responderInput.messageId ?? createId();
+    const context = assemble({ ...responderInput, conversationId, messageId });
+    if (context.status === 'over-limit') return createContextOverLimitStream(conversationId, messageId);
+    return bridge.streamTurn({
+      turn: {
+        conversationId,
+        messageId,
+        suiteId: input.suiteId,
+        turnId: responderInput.turnId ?? createId(),
+      },
+      signal: responderInput.signal,
+      traceId: responderInput.traceId,
+      appendTrace: responderInput.appendTrace,
+      messages: context.messages,
+    });
+  };
+}
+
+type PetChatAiTurnContextInput = Pick<CreatePetChatAiResponderInput,
+  'suiteId' | 'aiPersona' | 'memorySnapshot' | 'knowledgeSkill' | 'skillsSnapshot' | 'model' | 'suppressPersona'>;
+
+/** Construct a turn's model context using the captured suite and route. */
+export function createPetChatAiTurnAssembler(input: PetChatAiTurnContextInput) {
+  const personaSnapshot = input.aiPersona ? clonePetAiPersona(input.aiPersona) : undefined;
+  const knowledgeSkillSnapshot = input.knowledgeSkill ? clonePetKnowledgeSkill(input.knowledgeSkill) : undefined;
+  // The skills snapshot is captured at the send boundary (the responder is
+  // created once per turn), so mid-turn source edits cannot pollute this
+  // turn's metadata or loaded bodies.
+  const skillsSnapshot = input.suppressPersona || !input.skillsSnapshot ? undefined : structuredClone(input.skillsSnapshot);
+  const maxContextChars = resolvePetChatContextChars(input.suppressPersona ? undefined : input.model);
+  const memorySnapshot = input.memorySnapshot ? { ...input.memorySnapshot } : undefined;
+  if (memorySnapshot && memorySnapshot.suiteId !== input.suiteId) throw new Error("私人记忆归属不匹配，请重试。");
+  return (
+    responderInput: PetChatResponderInput & { conversationId: string; messageId: string },
+    historyOwner: 'host' | 'pi' = 'host',
+    supplementalSystemBlocks: readonly string[] = [],
+  ) => {
+    const { conversationId, messageId } = responderInput;
     const traceId = responderInput.traceId ?? `chat:${conversationId}:${messageId}`;
     const appendTrace = responderInput.appendTrace;
+    const currentMessage = findLatestUserMessage(responderInput.messages);
+    // Pi supplies the effective conversation history. The caller's projected
+    // summary and historical system blocks belong only to the existing route.
+    const history = historyOwner === 'pi'
+      ? currentMessage ? [currentMessage] : []
+      : responderInput.messages;
     // The fixed prompt and current question have first claim on input space,
-    // followed by the explicit guide and the bounded routing index.
+    // followed by the bounded routing index.
     const systemBlocks: AiChatStreamMessage[] = [];
     // Internal non-character requests supply their own instructions and never
     // receive the pet conversation rules.
@@ -154,9 +191,10 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
     if (!input.suppressPersona && memorySnapshot) {
       systemBlocks.push(createSystemAiChatMessage(createCompanionMemoryPrompt(memorySnapshot)));
     }
+    systemBlocks.push(...supplementalSystemBlocks.map((block) => createSystemAiChatMessage(block)));
     const fixedSystemBlockChars = systemBlocks.reduce((sum, block) => sum + getAiMessageSize(block), 0);
     const optionalBlockIndices: number[] = [];
-    const latestUserQuery = input.suppressPersona ? undefined : findLatestUserMessageText(responderInput.messages);
+    const latestUserQuery = input.suppressPersona ? undefined : getUserMessageQuery(currentMessage);
     let loreBlockIndex: number | undefined;
     let knowledgeAssembly: ReturnType<typeof assemblePetKnowledgeContextForQuery> | undefined;
 
@@ -179,29 +217,16 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       }
     }
 
-    const invocationMatch = latestUserQuery && skillsSnapshot
-      ? resolvePetSkillInvocation(latestUserQuery, skillsSnapshot)
-      : undefined;
-    const remainingChars = maxContextChars - fixedSystemBlockChars - resolveCurrentTurnCharCount(responderInput.messages);
-    const invocationAssembly = invocationMatch
-      ? assemblePetSkillInvocationSection(invocationMatch, {
-          maxChars: remainingChars,
-          supportsReadTools: input.supportsSkillReadTools,
-        })
-      : undefined;
-    if (invocationAssembly) {
-      systemBlocks.push(createSystemAiChatMessage(invocationAssembly.systemPromptSection));
-    }
-
+    const remainingChars = maxContextChars - fixedSystemBlockChars - resolveCurrentTurnCharCount(history);
     const metadataAssembly = skillsSnapshot
-      ? assemblePetSkillMetadataSection(skillsSnapshot, remainingChars - (invocationAssembly?.systemPromptSection.length ?? 0))
+      ? assemblePetSkillMetadataSection(skillsSnapshot, remainingChars)
       : undefined;
     if (metadataAssembly) {
       systemBlocks.push(createSystemAiChatMessage(metadataAssembly.systemPromptSection));
     }
 
     const assembledMessages = assembleAiContextMessages(
-      systemBlocks.length > 0 ? [...systemBlocks, ...responderInput.messages] : responderInput.messages,
+      systemBlocks.length > 0 ? [...systemBlocks, ...history] : history,
       {
         maxChars: maxContextChars,
         maxMessages: MAX_AI_CONTEXT_MESSAGES,
@@ -217,7 +242,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       },
     );
 
-    const requestFits = !assembledMessages.overLimit && (!invocationMatch || Boolean(invocationAssembly));
+    const requestFits = !assembledMessages.overLimit;
     if (knowledgeAssembly) {
       const injected = requestFits && loreBlockIndex !== undefined && assembledMessages.messages.includes(systemBlocks[loreBlockIndex]);
       appendTrace?.({
@@ -260,29 +285,6 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
       });
     }
 
-    if (invocationMatch) {
-      appendTrace?.({
-        traceId,
-        conversationId,
-        messageId,
-        step: 'skill-load',
-        result: invocationAssembly?.trace.loaded ? 'ok' : 'skipped',
-        ...(invocationMatch.skill.bodyError
-          ? { reason: invocationMatch.skill.bodyError }
-          : invocationAssembly ? {} : { reason: 'context-budget' }),
-        payloadSummary: invocationAssembly?.trace ?? {
-          skillId: invocationMatch.skill.skillId,
-          fingerprint: invocationMatch.skill.fingerprint,
-          sourceKind: invocationMatch.skill.skillId.split('/')[0] ?? 'unknown',
-          loaded: false,
-          truncated: false,
-          bodyChars: 0,
-          budgetChars: 0,
-          budgetLimited: false,
-        },
-      });
-    }
-
     // Required blocks and the current request either fit together or the turn is
     // refused with an explicit over-limit result; the request is never sent with
     // a shortened question or a silently missing guide.
@@ -294,15 +296,14 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
         messageId,
         step: 'request-assembly',
         result: 'rejected',
-        reason: invocationMatch && !invocationAssembly ? 'skill-guide-budget' : 'context-budget',
+        reason: 'context-budget',
         payloadSummary: {
           requiredChars: assembledMessages.totalCharCount,
           maxChars: assembledMessages.maxChars,
           requiredMessages: assembledMessages.messages.length,
-          guideRequested: Boolean(invocationMatch),
         },
       });
-      return createContextOverLimitStream(conversationId, messageId);
+      return { status: 'over-limit' } as const;
     }
 
     // A reduced or shortened assembly leaves one record of what actually went
@@ -310,8 +311,7 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
     const omittedOptionalBlocks = optionalBlockIndices
       .filter((index) => !assembledMessages.messages.includes(systemBlocks[index]))
       .length;
-    const guideTruncated = Boolean(invocationAssembly?.trace.truncated);
-    if (assembledMessages.contextBudget !== 'full' || omittedOptionalBlocks > 0 || guideTruncated) {
+    if (assembledMessages.contextBudget !== 'full' || omittedOptionalBlocks > 0) {
       appendTrace?.({
         traceId,
         conversationId,
@@ -322,32 +322,26 @@ export function createPetChatAiResponder(input: CreatePetChatAiResponderInput): 
           contextBudget: assembledMessages.contextBudget,
           systemBlocks: systemBlocks.length,
           omittedOptionalBlocks,
-          guideIncluded: Boolean(invocationAssembly),
-          guideTruncated,
           totalCharCount: assembledMessages.totalCharCount,
           maxChars: assembledMessages.maxChars,
           // Scope: the WebView's initial request. Pi appends its own capability
           // text, dynamic context and tool schemas, and later tool results are
           // outside this budget as well.
-          budgetScope: 'frontend-initial-request',
+          budgetScope: historyOwner === 'pi' ? 'frontend-session-turn' : 'frontend-initial-request',
         },
       });
     }
 
     responderInput.onContextBudget?.(assembledMessages.contextBudget);
 
-    return bridge.streamTurn({
-      turn: {
-        conversationId,
-        messageId,
-        suiteId: input.suiteId,
-        turnId: responderInput.turnId ?? createId(),
-      },
-      signal: responderInput.signal,
-      traceId: responderInput.traceId,
-      appendTrace: responderInput.appendTrace,
+    return {
+      status: 'ready' as const,
       messages: assembledMessages.messages,
-    });
+      systemBlocks: systemBlocks.filter((block) => assembledMessages.messages.includes(block)),
+      currentMessage,
+      contextBudget: assembledMessages.contextBudget,
+      maxChars: assembledMessages.maxChars,
+    };
   };
 }
 
@@ -367,28 +361,22 @@ async function* createContextOverLimitStream(conversationId: string, messageId: 
   yield { type: 'chat-failed', conversationId, messageId, error: 'context-over-limit', recoverable: true };
 }
 
-function findLatestUserMessageText(messages: readonly AiChatStreamMessage[]): string | undefined {
+function findLatestUserMessage(messages: readonly AiChatStreamMessage[]): AiChatStreamMessage | undefined {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    const message = messages[index];
-    if (message.role !== 'user') {
-      continue;
-    }
-
-    if (typeof message.content === 'string' && message.content.trim().length > 0) {
-      return message.content;
-    }
-
-    const parts = 'parts' in message ? message.parts : [];
-    const joined = parts
-      .filter((part): part is { type: 'text'; text: string } => part.type === 'text')
-      .map((part) => part.text)
-      .join('\n')
-      .trim();
-
-    return joined.length > 0 ? joined : undefined;
+    if (messages[index].role === 'user') return messages[index];
   }
-
   return undefined;
+}
+
+function getUserMessageQuery(message: AiChatStreamMessage | undefined): string | undefined {
+  if (!message) return undefined;
+  if (typeof message.content === 'string' && message.content.trim().length > 0) return message.content;
+  const parts = 'parts' in message ? message.parts : [];
+  return parts
+    .filter((part): part is { type: 'text'; text: string } => part.type === 'text')
+    .map((part) => part.text)
+    .join('\n')
+    .trim() || undefined;
 }
 
 function createSystemAiChatMessage(systemPrompt: string): AiChatMessage {
@@ -411,7 +399,7 @@ export async function createDefaultPetChatAiResponder(
   const aiSettingsStore = input.aiSettingsStore
     ?? (input.aiSettings ? undefined
       : persistenceOutcome?.status === 'ready' ? persistenceOutcome.aiSettingsStore : undefined);
-  const aiSettings = input.aiSettings ?? resolveAiModelSelection(aiSettingsStore);
+  const aiSettings = input.aiSettings ? structuredClone(input.aiSettings) : resolveAiModelSelection(aiSettingsStore);
   if (!aiSettings || !aiSettings.models?.some((model) => model.enabled && model.id === (input.modelId ?? aiSettings.modelId))) {
     throw new Error("AI connection or model is not configured");
   }
@@ -421,30 +409,38 @@ export async function createDefaultPetChatAiResponder(
     // Fail closed：AI 持久化不可用时不创建隐式内存凭据实现。
     throw new Error("AI credential store is unavailable");
   }
+  const runTextStream = input.runTextStream ?? createTauriAiTextStreamRunner();
+  const internalRunner: AiTextStreamRunner = ({ suiteId: _suiteId, ...request }) =>
+    runTextStream({ ...request, disablePetActionTools: true });
+  internalRunner.usesNativeCredentialBoundary = runTextStream.usesNativeCredentialBoundary;
   const service = createAiGatewayService({
     env: input.env ?? {},
     credentialStore,
-    runTextStream: input.runTextStream ?? createTauriAiTextStreamRunner(),
+    runTextStream: input.suppressPersona ? internalRunner : runTextStream,
   });
+  return createPetChatAiResponder({ ...await resolvePetChatAiTurnInput({ ...input, aiSettingsStore }, aiSettings), service });
+}
+
+export async function resolvePetChatAiTurnInput(
+  input: CreateDefaultPetChatAiResponderInput,
+  aiSettings: AiSettingsSnapshot,
+): Promise<Omit<CreatePetChatAiResponderInput, 'service'>> {
   const petPreferences = input.aiPersona
     ? undefined
     : input.petPreferencesSnapshot;
-  const companionIdentity = petPreferences
+  const companionIdentity = petPreferences && (!input.suiteId || petPreferences.suiteLibrary.activeSuiteId === input.suiteId)
     ? resolveActiveSuiteCompanionIdentity(petPreferences, input.installedAssetRegistry)
     : undefined;
 
   const suiteId = input.suiteId ?? companionIdentity?.suiteId ?? petPreferences?.suiteLibrary.activeSuiteId ?? DEFAULT_SUITE_ID;
   // Both full chat and quick input capture their suite at the send boundary.
   // A host failure must abort the send, never look like empty memory.
-  const memoryClient = input.memoryClient === null ? undefined : input.memoryClient ?? (isCompanionMemoryAvailable() ? createTauriCompanionMemoryClient() : undefined);
-  let memorySnapshot = input.suppressPersona ? undefined : input.memorySnapshot;
-  if (!input.suppressPersona && !memorySnapshot && memoryClient) {
-    try { memorySnapshot = await memoryClient.read({ suiteId }); }
-    catch { throw new Error('私人记忆读取失败，本轮尚未发送。请重试。'); }
-  }
+  const imageAnalysisRoute = input.imageAnalysisRoute === undefined
+    ? resolveImageUnderstandingRoute(input.aiSettingsStore) : input.imageAnalysisRoute ?? undefined;
+  const memorySnapshot = input.suppressPersona ? undefined : input.memorySnapshot
+    ?? (input.memoryClient === null ? undefined : await readCompanionMemoryForTurn(suiteId, input.memoryClient));
   if (memorySnapshot && memorySnapshot.suiteId !== suiteId) throw new Error('私人记忆归属不匹配，请重试。');
-  return createPetChatAiResponder({
-    service,
+  return {
     providerId: input.providerId ?? aiSettings.providerId,
     servicePresetId: input.servicePresetId ?? aiSettings.servicePresetId,
     modelId: input.modelId ?? aiSettings.modelId,
@@ -455,16 +451,15 @@ export async function createDefaultPetChatAiResponder(
     baseURL: input.baseURL ?? aiSettings.baseURL,
     // ZP-2026-0159 C：图像理解用途在发送边界解析为一次性路线快照；
     // 未配置或所选连接/模型已失效时保持未配置，模型不会看到 analyze_image。
-    imageAnalysisRoute: input.imageAnalysisRoute ?? resolveImageUnderstandingRoute(aiSettingsStore),
+    imageAnalysisRoute,
     suiteId,
     memorySnapshot,
     aiPersona: input.aiPersona ?? companionIdentity?.aiPersona,
     knowledgeSkill: input.knowledgeSkill ?? companionIdentity?.knowledgeSkill,
     skillsSnapshot: input.skillsSnapshot,
-    supportsSkillReadTools: input.supportsSkillReadTools,
     suppressPersona: input.suppressPersona,
     createId: input.createId,
-  });
+  };
 }
 
 function findAiSettingsModelMetadata(
@@ -472,27 +467,4 @@ function findAiSettingsModelMetadata(
   modelId: string,
 ): AiConnectionModel | null {
   return aiSettings.models?.find((model) => model.id === modelId) ?? null;
-}
-
-/**
- * ZP-2026-0159 C：把图像理解用途选择解析为委托分析路线快照。沿用主选择
- * 的解析规则（连接与模型必须启用有效），不做模型名称猜测；sanitize 层
- * 已保证只可能选中显式 supportsVision 的模型。
- */
-function resolveImageUnderstandingRoute(
-  store: AiSettingsStore | undefined,
-): AiImageAnalysisRouteSnapshot | undefined {
-  const selection = store?.getImageUnderstandingModel();
-  if (!selection) return undefined;
-  const configuration = resolveAiModelSelection(store, selection);
-  if (!configuration) return undefined;
-  return {
-    providerId: configuration.providerId,
-    modelId: selection.modelId,
-    ...(configuration.apiFormat ? { apiFormat: configuration.apiFormat } : {}),
-    ...(configuration.baseURL ? { baseURL: configuration.baseURL } : {}),
-    ...(configuration.credentialRef ? { credentialRef: configuration.credentialRef } : {}),
-    credentialPolicy: getAiCredentialPolicyForSettings(configuration),
-    ...(configuration.servicePresetId ? { servicePresetId: configuration.servicePresetId } : {}),
-  };
 }

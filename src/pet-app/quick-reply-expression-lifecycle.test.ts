@@ -1,12 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import type { PetDesktopReplyBubble } from "../chat/pet-desktop-reply-bubble";
-import type { PetQuickTurnSettledPayload } from "../chat/pet-quick-turn-events";
+import type { PetDesktopReplyBubble, PetDesktopReplyBubblePayload } from "../chat/pet-desktop-reply-bubble";
 import {
 	createPetQuickReplyExpressionLifecycle,
 	type PetQuickReplyExpressionDispatchOutcome,
 } from "./quick-reply-expression-lifecycle";
 
-function settled(userMessageId: string, overrides: Partial<PetQuickTurnSettledPayload> = {}): PetQuickTurnSettledPayload {
+function settled(userMessageId: string, overrides: Partial<PetDesktopReplyBubblePayload> = {}): PetDesktopReplyBubblePayload {
 	return {
 		sessionId: "session-a",
 		userMessageId,

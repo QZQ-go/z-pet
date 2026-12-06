@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
-import type { AssistantClient, AssistantSnapshot } from '../assistant/assistant-client';
+import { createTauriAssistantClient, type AssistantClient, type AssistantSnapshot } from '../assistant/assistant-client';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import { mountPetChatApp, type PetChatAppController, type PetChatResponder } from './pet-chat-app';
 import type { AiChatPresenceFeedbackSignal } from './pet-chat-presence-feedback-router';
@@ -15,11 +15,9 @@ afterEach(() => {
 });
 
 function clientFixture() {
-  const snapshot: AssistantSnapshot = { suiteId: 'pet-a', workspaceBinding: 'shared', permission: 'approval', workspacePath: '/local/pet-a', tasks: [], files: [] };
+  const snapshot: AssistantSnapshot = { suiteId: 'pet-a', workspaceBinding: 'shared', workspacePath: '/local/pet-a', tasks: [], files: [] };
   const client: AssistantClient = {
     snapshot: vi.fn(async () => structuredClone(snapshot)),
-    setPermission: vi.fn(async (_suite, permission) => { snapshot.permission = permission; return structuredClone(snapshot); }),
-    resolveApproval: vi.fn(async () => { snapshot.tasks[0].approval = null; snapshot.tasks[0].status = 'running'; }),
     stopTask: vi.fn(async () => { snapshot.tasks = []; }),
     openResult: vi.fn(async () => {}), revealResult: vi.fn(async () => {}), openWorkspace: vi.fn(async () => {}), chooseResource: vi.fn(async () => null),
   };
@@ -34,25 +32,7 @@ function submit(root: HTMLElement) {
 }
 
 describe('assistant integration in the chat app', () => {
-  it('changes the current pet permission next to the attachment trigger while preserving the composer', async () => {
-    const { client } = clientFixture();
-    const root = document.createElement('div'); document.body.append(root);
-    controllers.push(mountPetChatApp(root, { assistantClient: client, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
-    const permission = root.querySelector<HTMLButtonElement>('[data-chat-composer] [data-assistant-permission]')!;
-    await vi.waitFor(() => expect(permission.disabled).toBe(false));
-    const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
-    input.value = '保留草稿'; input.dispatchEvent(new Event('input', { bubbles: true }));
-    expect(root.querySelector('[data-chat-assistant-toolbar] [data-assistant-permission]')).toBeNull();
-    permission.click();
-    root.querySelector<HTMLButtonElement>('[data-assistant-permission-option="full"]')!.click();
-    await vi.waitFor(() => expect(client.setPermission).toHaveBeenCalledExactlyOnceWith('pet-a', 'full'));
-    await vi.waitFor(() => expect(root.querySelector('[data-chat-assistant-permission]')?.getAttribute('data-permission')).toBe('full'));
-    expect(root.querySelector<HTMLButtonElement>('[data-chat-composer] [data-assistant-permission]')!.textContent).toContain('完全开放');
-    expect(root.querySelector('[data-chat-input]')).toBe(input);
-    expect(input.value).toBe('保留草稿');
-  });
-
-  it.each(['file', 'directory'] as const)('selects a %s from the composer without granting access or losing the draft', async (kind) => {
+  it.each(['file', 'directory'] as const)('selects a %s from the composer without losing the draft', async (kind) => {
     const { client } = clientFixture();
     const path = kind === 'file' ? '/notes/summary.md' : '/notes';
     client.chooseResource = vi.fn(async () => path);
@@ -69,8 +49,6 @@ describe('assistant integration in the chat app', () => {
     expect(root.querySelector('[data-chat-input]')).toBe(input);
     expect(document.activeElement).toBe(input);
     expect(root.querySelector<HTMLElement>('[data-chat-attachment-menu]')!.hidden).toBe(true);
-    expect(client.setPermission).not.toHaveBeenCalled();
-    expect(client.resolveApproval).not.toHaveBeenCalled();
   });
 
   it('navigates the attachment menu by keyboard and dismisses it without replacing the input', () => {
@@ -198,7 +176,7 @@ describe('assistant integration in the chat app', () => {
     expect(draft.value).toBe('继续输入');
   });
 
-  it('ends visible work while waiting for approval and resumes it after approval', async () => {
+  it('maintains visible work while an application request completes', async () => {
     vi.useFakeTimers();
     const { client, snapshot } = clientFixture();
     const root = document.createElement('div'); document.body.append(root);
@@ -221,17 +199,12 @@ describe('assistant integration in the chat app', () => {
     await vi.advanceTimersByTimeAsync(10);
     expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'presence-started', slot: 'working' }));
     const working = onPresenceFeedback.mock.lastCall?.[0];
-    controller.setWindowHidden(true);
-    await vi.advanceTimersByTimeAsync(0);
-    snapshot.tasks = [{ id: 'work-task', suiteId: 'pet-a', title: '整理笔记', status: 'waiting-approval', startedAt: 1, finishedAt: null, operations: [], approval: { id: 'approval', taskId: 'work-task', path: '/notes', scope: '/notes', operation: 'read', directory: true, remoteContent: true } }];
+    snapshot.tasks = [{ id: 'work-task', suiteId: 'pet-a', title: '整理笔记', status: 'waiting-host', startedAt: 1, finishedAt: null, operations: [], hostRequest: { id: 'confirmation', taskId: 'work-task', tool: 'skill_run', createdAt: 1 } }];
     await vi.advanceTimersByTimeAsync(800);
-    expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'presence-ended', slot: 'working', reason: 'superseded' }));
-    expect(root.querySelector('[data-chat-typing]')?.textContent).toContain('等你授权');
-    controller.setWindowHidden(false);
-    await vi.advanceTimersByTimeAsync(0);
-    expect(onPresenceFeedback).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'presence-ended', slot: 'working' }));
-    root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.click();
-    await vi.advanceTimersByTimeAsync(0);
+    expect(onPresenceFeedback).toHaveBeenLastCalledWith(working);
+    expect(root.querySelector('[data-chat-typing]')?.textContent).toContain('正在处理');
+    snapshot.tasks[0] = { ...snapshot.tasks[0], status: 'running', hostRequest: null };
+    await vi.advanceTimersByTimeAsync(800);
     expect(onPresenceFeedback).toHaveBeenLastCalledWith(working);
     finishWork();
     await vi.advanceTimersByTimeAsync(3000);
@@ -258,7 +231,7 @@ describe('assistant integration in the chat app', () => {
       const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
       input.appendTrace?.({ ...ids, traceId: 'edited-work', step: 'runner-dispatch', result: 'ok', payloadSummary: { requestId: 'work-task' } });
       snapshot.tasks = [{
-        id: 'work-task', suiteId: 'pet-a', ...ids, title: '整理笔记', status: 'running', startedAt: Date.now(), finishedAt: null, approval: null,
+        id: 'work-task', suiteId: 'pet-a', ...ids, title: '整理笔记', status: 'running', startedAt: Date.now(), finishedAt: null,
         operations: [{
           id: 'command', tool: 'bash', command: 'pwd', path: '/local/pet-a', code: 'started',
           ok: false, at: Date.now(), bytes: null, backupPath: null,
@@ -343,18 +316,98 @@ describe('assistant integration in the chat app', () => {
     });
     const path = '/local/pet-a/report final.pdf';
     link.click();
-    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledExactlyOnceWith('pet-a', path));
-    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-assistant-permission]')?.disabled).toBe(false));
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledExactlyOnceWith('pet-a', path, { chatLink: true }));
 
+    // Let the first native file action finish its assistant snapshot refresh.
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     const contextMenuEvent = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 120, clientY: 80 });
     link.dispatchEvent(contextMenuEvent);
     expect(contextMenuEvent.defaultPrevented).toBe(true);
     const menu = document.querySelector<HTMLElement>('.pet-chat-file-link-menu')!;
     expect([...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual([
-      '打开文件', '在资源管理器中打开', '复制文件路径',
+      '打开文件', '在文件管理器中定位', '复制文件路径',
     ]);
     menu.querySelector<HTMLButtonElement>('[role="menuitem"]:nth-child(2)')!.click();
-    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledExactlyOnceWith('pet-a', path));
+    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledExactlyOnceWith('pet-a', path, { chatLink: true }));
     expect(document.querySelector('.pet-chat-file-link-menu')).toBeNull();
+
+    const writeText = vi.fn(async () => {});
+    vi.stubGlobal('navigator', { clipboard: { writeText } });
+    link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    document.querySelector<HTMLButtonElement>('.pet-chat-file-link-menu [role="menuitem"]:nth-child(3)')!.click();
+    await vi.waitFor(() => expect(writeText).toHaveBeenCalledExactlyOnceWith(path));
+    expect(client.openResult).toHaveBeenCalledTimes(1);
+    expect(client.revealResult).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ['result-out-of-scope', '文件超出允许打开和定位的范围。', '文件超出允许打开和定位的范围。'],
+    ['private-app-data', '此文件路径受保护，无法打开或定位。', '此文件路径受保护，无法打开或定位。'],
+    ['unsupported-file-type', '此文件类型不支持直接打开。右键可选择「在文件管理器中定位」。', '此文件类型不支持打开或定位。'],
+    ['file-not-found', '文件已不存在，可能已移动或删除。', '文件已不存在，可能已移动或删除。'],
+    ['open-failed', '系统未能打开文件。右键可选择「在文件管理器中定位」。', '系统未能定位文件，请重试。'],
+    ['state-unavailable', '文件未能打开，请重试。', '文件未能定位，请重试。'],
+  ])('shows the reason for %s on left-click and menu reveal', async (code, openMessage, revealMessage) => {
+    const { snapshot } = clientFixture();
+    const call = vi.fn(async (command: string, _args: Record<string, unknown>) => {
+      if (command === 'assistant_open_result' || command === 'assistant_reveal_result') throw code;
+      return structuredClone(snapshot);
+    });
+    const root = document.createElement('div'); document.body.append(root);
+    const respond: PetChatResponder = async function* (input) {
+      const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      yield { type: 'chat-text-delta', ...ids, delta: '[报告](file:///external/report.pdf)' };
+      yield { type: 'chat-completed', ...ids };
+    };
+    controllers.push(mountPetChatApp(root, {
+      assistantClient: createTauriAssistantClient(call), respond, companionIdentity: { suiteId: 'pet-a', name: '小 Z' },
+    }));
+    submit(root);
+
+    const link = await vi.waitFor(() => {
+      const rendered = root.querySelector<HTMLAnchorElement>('a[data-chat-file-link]');
+      expect(rendered).not.toBeNull();
+      return rendered!;
+    });
+    const params = { suiteId: 'pet-a', path: '/external/report.pdf', chatLink: true };
+    const notice = () => root.querySelector('.pet-chat-assistant__error span')?.textContent;
+    link.click();
+    await vi.waitFor(() => expect(notice()).toBe(openMessage));
+    expect(call).toHaveBeenCalledWith('assistant_open_result', params);
+
+    link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    document.querySelector<HTMLButtonElement>('.pet-chat-file-link-menu [role="menuitem"]:nth-child(2)')!.click();
+    await vi.waitFor(() => expect(notice()).toBe(revealMessage));
+    expect(call).toHaveBeenCalledWith('assistant_reveal_result', params);
+  });
+
+  it('offers Finder after a package link cannot be opened and clears the error after reveal', async () => {
+    const { client } = clientFixture();
+    const path = '/local/pet-a/deliverables/ganyu-0.1.2.zpet';
+    const root = document.createElement('div'); document.body.append(root);
+    const respond: PetChatResponder = async function* (input) {
+      const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      yield { type: 'chat-text-delta', ...ids, delta: `[甘雨](file://${path})` };
+      yield { type: 'chat-completed', ...ids };
+    };
+    vi.mocked(client.openResult).mockRejectedValue(new Error('unsupported-file-type'));
+    controllers.push(mountPetChatApp(root, { assistantClient: client, respond, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    submit(root);
+
+    const link = await vi.waitFor(() => {
+      const rendered = root.querySelector<HTMLAnchorElement>('a[data-chat-file-link]');
+      expect(rendered).not.toBeNull();
+      return rendered!;
+    });
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.stubGlobal('navigator', { platform: 'MacIntel' });
+    link.click();
+    await vi.waitFor(() => expect(root.querySelector('.pet-chat-assistant__error span')?.textContent)
+      .toBe('此文件类型不支持直接打开。右键可选择「在 Finder 中定位」。'));
+
+    link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    document.querySelector<HTMLButtonElement>('[data-chat-file-reveal]')!.click();
+    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledExactlyOnceWith('pet-a', path, { chatLink: true }));
+    expect(root.querySelector('.pet-chat-assistant__error')).toBeNull();
   });
 });

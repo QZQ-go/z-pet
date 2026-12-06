@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-28
-> Verified: 2026-11-27
+> 最后更新：2026-12-06
+> Verified: 2026-12-06
 > 更新触发：profile 分区、隔离规则、各 store 的物理路径或备份 / 恢复边界变化
 > Code-Anchor: src-tauri/src/profile.rs#Profile
 > Code-Anchor: src-tauri/src/profile.rs#resolve_aliases
@@ -63,7 +63,7 @@ ZP-2026-0181 已完成；本文只记录已落地并经测试的事实。
 - 所有桌宠默认解析到 `<home>/workspace`。用户在聊天空间窗把一只桌宠切换为专属后，它的后续任务解析到 `<home>/workspace-<短 ID>`；绑定原子保存在该 suite 私有目录的 `workspace.json`，文件不存在即共享，损坏按错误处理而不猜测落点。
 - 绑定只影响后续新任务：活动任务进行中时原生拒绝切换（`task-active`），空闲后的下一次解析才切换工作区；切换不搬运文件。
 - 每只 suite 的私有数据在 `<home>/data/assistant-private/<sha256(suiteId)>/`，与工作区分开：`state.json`（权限模式与最近任务）、`context/`（私人 MEMORY）、`backups/`、`workspace.json`，以及套组移除时写入的 `space.json`。
-- 文件工具的私有边界是“profile 根下除当前工作区外全部私有”，再精确登记 profile 之外的私有位置：application support 两个根、凭据文件及其原子写临时文件；按 identifier 隔离的实例另把用户目录下的整个日常 profile 设为私有。凭据保护精确到文件本身，不扩大到所在目录。macOS 的 shell 沙箱使用同一组路径：profile 根除当前工作区外拒绝读写，其余私有根整体拒绝。
+- 文件工具的私有边界是“profile 根下除当前工作区外全部私有”，再精确登记 profile 之外的私有位置：application support 两个根、凭据文件及其原子写临时文件；按 identifier 隔离的实例另把用户目录下的整个日常 profile 设为私有。若隔离 profile 位于 application support 内，只对当前身份校验通过的绑定工作区应用窄例外；profile 其余内容、application support 其他位置及工作区内另行登记的私有路径仍拒绝访问。凭据保护精确到文件本身，不扩大到所在目录。macOS 的 shell 沙箱应用相同例外与私有路径边界。
 - 收件箱路径只在 `<home>/workspace/inbox/<requestId>/<payload>` 或 `<home>/workspace-<短 ID>/inbox/…` 下有效，逐级拒绝链接并核对请求记录中的负载哈希。
 - 工作区首次建立时由宿主写入标准入口：`AGENTS.md`（目录与约定）、`PROJECTS.md`（工程索引，每个创作工程一行：入口、状态、当前版本、最近完成的阶段）与 `projects/`、`work/`、`deliverables/` 三个空目录；`inbox/` 由投递按需创建。宿主维护的两个入口始终存在：`.tmp/`（命令的 `TMPDIR`）与 `ENVIRONMENT.md`（命令环境：PATH、临时目录、常用工具位置，只有路径；内容变化时原子更新）。模板随二进制编译（`src-tauri/resources/workspace/`），共享与专属工作区各得一份，措辞只差一句说明工作区是否共用。不初始化 Git，也不建空工程。
 - 已存在的条目一律不动，包括符号链接；用户删掉的入口不会被重建。只有早于这份约定的工作区（标准入口一项都没有）会在下一次解析时补齐。空间列表本身仍不初始化任何目录。
@@ -80,6 +80,7 @@ ZP-2026-0181 已完成；本文只记录已落地并经测试的事实。
 - 恢复：先校验整份导出（格式与版本、回执里的清单哈希、每个文件的大小与哈希、没有清单外的文件或链接、SQLite 快照可用），再把要恢复的文件复制到暂存目录逐个核对，然后按单元（分区目录、单个工作区、`data/` 下其他条目或凭据文件）用一次改名整体替换；被替换的原件移到 `pre-restore-<时间>-<随机>/`，替换后逐文件复核，失败按相反顺序回滚。只替换导出里有的单元，当前 profile 里导出中没有的目录保持不动；单元名必须是宿主生成的形式（专属工作区按目录名形式校验），不能借恢复写出任意目录。
 - 回执：导出回执随目录落位；恢复回执写入 `data/backups/restore-receipt-<时间>-<随机>.json`，列出分区、单元、文件数、字节数、清单哈希、原件位置与校验结果。命令行成功时把回执（附 `ok` / `code`）以 JSON 打印到标准输出，失败时把错误码打印到标准错误（`export-not-found`、`export-invalid`、`export-incomplete`、`integrity-mismatch`、`part-not-in-export`、`credentials-opt-in-required`、`restore-failed`、`backup-unavailable`）。
 - application support（诊断、运行状态、安装 job、Hatch 任务）与 WebView profile 是可重建的运行状态，不进入导出。
+- 跨版本回退：恢复按单元整体替换，升级前的导出不包含升级后新增的数据。回到不认识宿主会话的旧版本之前，先用新版本 `--export-profile` 留一份升级后的导出；旧版本恢复升级前导出后，升级后新建的宿主会话整体不可见（`hosted-turns.sqlite` 与 Pi 会话文件随 `conversations` 分区一起被替换，原件在 `pre-restore-*`）。再次切回新版本时用新版本恢复升级后的导出。每次切换之前都要用当时正在运行的版本导出一次：两次导出之间新增的内容不在任何一份导出里，恢复时随单元一起被替换（原件同样保留在 `pre-restore-*`）。触发条件、保存方法与再切换条件见 [ZP-2026-0195.7 验收报告](../../material/reports/pi-hosted-chat-rollout-acceptance-2026-12-06.md#升级与回退演练)。
 
 ## 各 store 的提交与删除语义
 

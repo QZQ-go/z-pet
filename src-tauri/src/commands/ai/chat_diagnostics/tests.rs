@@ -359,3 +359,218 @@ fn fallback_reasons_are_fixed_routing_facts_in_both_diagnostic_channels() {
         .unwrap()
         .contains("private-provider-error"));
 }
+
+/// A hosted attempt keeps the same evidence shape as the window path: one
+/// journal, attempt identity, lifecycle stages, exactly one terminal, and no
+/// registered credential anywhere.
+#[tokio::test]
+async fn hosted_turn_trace_keeps_attempt_identity_and_bounded_terminal() {
+    let _guard = crate::commands::diagnostics::lock_diagnostic_tests();
+    let dir = Temp::new();
+    let trace = ChatTrace::at_root(
+        Some(&dir.0),
+        "turn-hosted-attempt-1",
+        DiagnosticContext {
+            trace_id: None,
+            conversation_id: Some("session-hosted".into()),
+            message_id: Some("user-9".into()),
+        },
+        Some("suite-1"),
+        "openai-compatible",
+        "fixture-model",
+    );
+    let file = trace.0.lock().unwrap().file.clone().unwrap();
+    trace
+        .scope(async {
+            register_secret("hosted-credential-value");
+            record_hosted_dispatch("pet-chat");
+            record("backend-selected", json!({"backend":"pi"}));
+            record("worker-started", json!({"childPid": 4242}));
+            record("worker-ready", json!({"sdk":"fixture-sdk","node":"v24"}));
+            reply_delta("hosted reply ");
+            reply_delta("hosted-credential-value tail");
+            record("completed", json!({}));
+        })
+        .await;
+    trace.finish_turn("completed", None);
+    // A second settlement attempt cannot reopen or re-terminate the journal.
+    trace.finish_turn("failed", Some("hosted-turn-failed"));
+    drop(trace);
+    let events = rows(&file);
+    assert_eq!(
+        events
+            .iter()
+            .filter(|event| event["stage"] == "request-end")
+            .count(),
+        1
+    );
+    let terminal = events.last().unwrap();
+    assert_eq!(terminal["data"]["outcome"], "completed");
+    assert!(terminal.get("causeCode").is_none() && terminal["data"].get("causeCode").is_none());
+    for (key, expected) in [
+        ("requestId", "turn-hosted-attempt-1"),
+        ("sessionId", "session-hosted"),
+        ("messageId", "user-9"),
+        ("providerId", "openai-compatible"),
+        ("modelId", "fixture-model"),
+        ("suiteId", "suite-1"),
+    ] {
+        assert_eq!(terminal[key], expected, "terminal metadata {key}");
+    }
+    let stages: Vec<&str> = events
+        .iter()
+        .filter_map(|event| event["stage"].as_str())
+        .collect();
+    for stage in [
+        "request-start",
+        "hosted-dispatch",
+        "backend-selected",
+        "worker-started",
+        "worker-ready",
+        "completed",
+        "request-end",
+    ] {
+        assert!(stages.contains(&stage), "missing stage {stage}: {stages:?}");
+    }
+    let raw = fs::read_to_string(&file).unwrap();
+    assert!(!raw.contains("hosted-credential-value"));
+    assert!(raw.contains("hosted reply"));
+    let ordinary = crate::commands::diagnostics::diagnostics_list_recent_buffer_events(Some(500));
+    let json = serde_json::to_string(&ordinary).unwrap();
+    assert!(json.contains("turn-hosted-attempt-1"));
+    assert!(json.contains("hosted-dispatch"));
+    assert!(!json.contains("hosted-credential-value"));
+}
+
+/// A stopped or crash-settled hosted attempt carries its outcome and a fixed
+/// cause code; the interrupted terminal is as addressable as a completed one.
+#[test]
+fn hosted_turn_terminal_covers_cancelled_and_interrupted_outcomes() {
+    let _guard = crate::commands::diagnostics::lock_diagnostic_tests();
+    let dir = Temp::new();
+    let trace = dir.trace("turn-hosted-stopped");
+    let file = trace.0.lock().unwrap().file.clone().unwrap();
+    trace.finish_turn("cancelled", Some("user-stop"));
+    let events = rows(&file);
+    let terminal = events.last().unwrap();
+    assert_eq!(terminal["stage"], "request-end");
+    assert_eq!(terminal["data"]["outcome"], "cancelled");
+    assert_eq!(terminal["data"]["causeCode"], "user-stop");
+
+    let trace = dir.trace("turn-hosted-crash");
+    let file = trace.0.lock().unwrap().file.clone().unwrap();
+    trace.finish_turn("interrupted", Some("app-exit"));
+    let terminal = rows(&file).last().unwrap().clone();
+    assert_eq!(terminal["data"]["outcome"], "interrupted");
+    assert_eq!(terminal["data"]["causeCode"], "app-exit");
+}
+
+/// The startup settlement closes a journal the previous host left open under
+/// its original run identity, after a torn final line, and stays idempotent.
+#[tokio::test]
+async fn recovered_attempt_settlement_closes_the_open_journal_once() {
+    let _guard = crate::commands::diagnostics::lock_diagnostic_tests();
+    let dir = Temp::new();
+    let trace = dir.trace("turn-crash-attempt");
+    let file = trace.0.lock().unwrap().file.clone().unwrap();
+    trace
+        .scope(async {
+            record("worker-started", json!({"childPid": 7}));
+        })
+        .await;
+    drop(trace);
+    // A forced exit can tear the final write; the settlement keeps one event
+    // per line instead of repairing the torn evidence.
+    {
+        use std::io::Write as _;
+        let mut torn = fs::OpenOptions::new().append(true).open(&file).unwrap();
+        torn.write_all(b"{\"stage\":\"wor").unwrap();
+    }
+    let settled = settle_journal(&dir.0, "turn-crash-attempt", "interrupted", Some("host-exited"));
+    let JournalSettlement::Settled(identity) = settled else {
+        panic!("an open journal must settle");
+    };
+    assert_eq!(identity.provider_id.as_deref(), Some("openai-compatible"));
+    assert_eq!(identity.model_id.as_deref(), Some("fixture"));
+    assert_eq!(identity.session_id.as_deref(), Some("session-1"));
+    // The torn line stays torn (the CLI reports it); three events remain valid.
+    let events: Vec<Value> = fs::read_to_string(&file)
+        .unwrap()
+        .lines()
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .collect();
+    let first = events.first().unwrap();
+    let last = events.last().unwrap();
+    assert_eq!(events.len(), 3);
+    assert_eq!(last["stage"], "request-end");
+    assert_eq!(last["data"]["outcome"], "interrupted");
+    assert_eq!(last["data"]["causeCode"], "host-exited");
+    assert_eq!(last["runId"], first["runId"]);
+    assert_eq!(last["sequence"], 3);
+    // The settlement is idempotent: an already-terminal journal reports back.
+    assert!(matches!(
+        settle_journal(&dir.0, "turn-crash-attempt", "interrupted", None),
+        JournalSettlement::Terminal
+    ));
+    // No journal for the attempt: nothing to settle.
+    assert!(matches!(
+        settle_journal(&dir.0, "turn-unknown-attempt", "interrupted", None),
+        JournalSettlement::Absent
+    ));
+    // The diagnostics CLI must see the settled terminal as a real event, not a
+    // partial final line.
+    let output = std::process::Command::new("node")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/read-chat-diagnostics.mjs"))
+        .args([
+            "--dir",
+            dir.0.to_str().unwrap(),
+            "--request",
+            "turn-crash-attempt",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let report: Value = serde_json::from_str(&String::from_utf8(output.stdout).unwrap()).unwrap();
+    let request = &report["requests"][0];
+    assert_eq!(request["outcome"], "interrupted");
+    assert_eq!(request["causeCode"], "host-exited");
+    assert_eq!(request["sessionId"], "session-1");
+}
+
+/// The settlement the database receives keeps the request identity and never
+/// the journal body; a completed recovery reads like any completed request.
+#[tokio::test]
+async fn recovered_settlement_row_keeps_identity_without_bodies() {
+    let _guard = crate::commands::diagnostics::lock_diagnostic_tests();
+    settle_recovered_turn(
+        None,
+        "turn-recovered-attempt",
+        DiagnosticContext {
+            trace_id: None,
+            conversation_id: Some("session-recovered".into()),
+            message_id: Some("user-3".into()),
+        },
+        Some("suite-1"),
+        "completed",
+        Some("recovered-committed"),
+    );
+    let events = crate::commands::diagnostics::diagnostics_list_recent_buffer_events(Some(200))
+        .into_iter()
+        .filter_map(|event| event.payload)
+        .filter(|payload| payload["requestId"] == "turn-recovered-attempt")
+        .collect::<Vec<_>>();
+    assert_eq!(events.len(), 1);
+    let row = &events[0];
+    assert_eq!(row["stage"], "request-end");
+    assert_eq!(row["outcome"], "completed");
+    assert_eq!(row["causeCode"], "recovered-committed");
+    assert_eq!(row["sessionId"], "session-recovered");
+    assert_eq!(row["messageId"], "user-3");
+    assert_eq!(row["suiteId"], "suite-1");
+    assert!(row.get("providerId").is_none() || row["providerId"].is_null());
+}

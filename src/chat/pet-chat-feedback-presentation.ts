@@ -24,7 +24,6 @@ export function createPetChatFeedbackPresentation(options: Options) {
   let queue = Promise.resolve();
   let generation = 0;
   let disposed = false;
-  let waitingForApproval = false;
   let surface: PetChatFeedbackSurface = "stage";
   let requestedSurface: PetChatFeedbackSurface = "stage";
   let releaseWait: (() => void) | undefined;
@@ -52,7 +51,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
     clearHeartbeat();
     const owner = active;
     const ownerGeneration = generation;
-    if (!owner || !owner.dispatched || surface === "none" || disposed || waitingForApproval) return;
+    if (!owner || !owner.dispatched || surface === "none" || disposed) return;
     heartbeatTimer = setTimeout(async () => {
       heartbeatTimer = undefined;
       if (active !== owner || generation !== ownerGeneration || surface === "none") return;
@@ -125,7 +124,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
       const previous = active?.signal;
       await stopActive("superseded");
       surface = requestedSurface;
-      if (previous && generation === scheduledGeneration && !waitingForApproval && !disposed) {
+      if (previous && generation === scheduledGeneration && !disposed) {
         await startPresence(previous).catch((error) => options.onPresenceError(previous, error));
       }
     }, options.onActionError);
@@ -139,7 +138,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
     },
 
     enqueuePresence(signal: AiChatPresenceFeedbackSignal): void {
-      if (disposed || waitingForApproval) return;
+      if (disposed) return;
       const scheduledGeneration = generation;
       enqueue(async () => {
         if (scheduledGeneration !== generation) return;
@@ -184,7 +183,7 @@ export function createPetChatFeedbackPresentation(options: Options) {
     },
 
     enqueueAction(event: AiPetActionSuggestedEvent): void {
-      if (disposed || waitingForApproval) return;
+      if (disposed) return;
       const scheduledGeneration = generation;
       enqueue(async () => {
         if (scheduledGeneration !== generation || surface === "none") return;
@@ -196,17 +195,6 @@ export function createPetChatFeedbackPresentation(options: Options) {
     },
 
     interrupt,
-
-    setApprovalWaiting(waiting: boolean, resumeSignal?: StartSignal): void {
-      if (disposed || waiting === waitingForApproval) return;
-      waitingForApproval = waiting;
-      if (waiting) {
-        // Waiting supersedes only the visual state; the native task remains pending.
-        interrupt('superseded');
-      } else if (resumeSignal) {
-        this.enqueuePresence(resumeSignal);
-      }
-    },
 
     dispose(): void {
       if (disposed) return;

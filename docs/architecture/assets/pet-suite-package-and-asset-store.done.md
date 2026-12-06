@@ -472,6 +472,8 @@ Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v2.json` 
 
 线上安装完成 staging 后，main 执行器以 job 已绑定的套组 ID 向最新 preferences 提交候选套组。普通安装按 operation ID 对账，保留期间保存的设置、套组和当前 active suite。显式替换和恢复还校验目标 revision。
 
+外部管理 CLI 的 `suites list/show` 以 `currentVersion` 返回当前套组的包版本，以 `recoveryVersion` 返回恢复槽里的上一版本。`appearanceSlotCount` 和兼容字段 `assetCount` 统计有图片的外观槽位。安装与升级回执的 `assetCount` 统计包内资产，例如头像和仅由动作组引用的图片也计入。
+
 ### 免 UI 离线导入（ops 工具，ZP-2026-0148）
 
 `ops/import-zpet.mjs`（`npm run ops:import-zpet`）把同一套导入与提交语义搬到 Node，用于对**已停止实例**做离线安装：套组恢复、跨机搬运、给隔离 dev 实例或 E2E 准备数据。它不是产品通道；控制台只提供「导入桌宠包」，应用内助理 inbox 仍可接收 Agent / CLI 交付的包。

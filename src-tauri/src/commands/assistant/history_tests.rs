@@ -38,25 +38,40 @@ async fn query(task: &mut TaskGuard, name: &str, args: Value) -> Value {
 }
 
 #[tokio::test]
-async fn history_reads_need_no_file_approval_but_require_chat_owner() {
+async fn history_namespace_is_shared_by_the_two_chat_origins() {
     let fixture = Fixture::new();
     let mut task = fixture.task("history-read", "pet-chat");
     let result = query(&mut task, "ls", json!({"path":"zpet-history:/"})).await;
     assert_eq!(result["ok"], true, "{result}");
     let state = task.state.lock().unwrap();
-    assert!(state.tasks[0].approval.is_none());
-    assert!(state.active[&task.id].grants.is_empty());
+    assert_eq!(state.tasks[0].status, "running");
     assert_eq!(state.tasks[0].operations[0].path, "zpet-history:/");
     drop(state);
     task.finish("completed");
     let mut quick = fixture.task("history-quick", "pet-quick-input");
     assert_eq!(
-        query(&mut quick, "ls", json!({"path":"zpet-history:/"})).await["code"],
-        "history-route-unavailable"
+        query(&mut quick, "ls", json!({"path":"zpet-history:/"})).await,
+        result
     );
-    assert!(!quick
-        .capability_context(false)
-        .contains("load zpet-guide and its chat-history reference"));
+    for compact in [false, true] {
+        assert!(!quick
+            .capability_context(compact, true)
+            .contains("zpet-history:/"));
+        quick.set_test_skills_env(crate::commands::skills::SkillsEnv {
+            root: fixture.root.path().join("skills"),
+            builtin_root: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills")),
+            global_roots: Vec::new(),
+        });
+        quick.capture_test_skills_snapshot();
+        let context = quick.capability_context(compact, true);
+        assert!(context.contains("zpet-history:/"));
+        assert!(context.contains("current visible chat"));
+        assert!(context.contains("do not query saved history merely to recover that context"));
+        assert!(!quick
+            .capability_context(compact, false)
+            .contains("zpet-history:/"));
+        quick.skills_env = None;
+    }
 }
 
 #[tokio::test]
@@ -76,7 +91,6 @@ async fn history_namespace_never_falls_through_to_disk_or_writes() {
         ("bash", json!({"cwd":"zpet-history:/","command":"pwd"})),
         ("ls", json!({"path":"ZPET-HISTORY:/"})),
         ("ls", json!({"path":"zpet-history:/../../chat.sqlite"})),
-        ("ls", json!({"path":".","scope":"zpet-history:/"})),
     ] {
         let result = query(&mut task, name, args).await;
         assert_eq!(result["ok"], false, "{result}");
@@ -103,7 +117,7 @@ async fn history_namespace_never_falls_through_to_disk_or_writes() {
             "work"
         ]
     );
-    assert!(task.state.lock().unwrap().tasks[0].approval.is_none());
+    assert_eq!(task.state.lock().unwrap().tasks[0].status, "running");
 }
 
 #[tokio::test]
@@ -165,7 +179,7 @@ async fn separate_app_local_data_root_stays_private_to_real_file_tools() {
         query(&mut task, "read", json!({"path":fixture.database})).await["code"],
         "private-app-data"
     );
-    assert!(task.state.lock().unwrap().tasks[0].approval.is_none());
+    assert_eq!(task.state.lock().unwrap().tasks[0].status, "running");
 }
 
 #[tokio::test]
@@ -191,7 +205,6 @@ async fn same_app_local_data_root_preserves_workspace_and_protects_raw_history()
             state.protect_private_root(alias);
         }
         assert_eq!(state.private_roots.len(), private_count);
-        state.permission = "full".into();
     }
     let database = app_root.join("chat/chat.sqlite");
     history_view::initialize_test_database(&database).unwrap();
@@ -216,7 +229,7 @@ async fn same_app_local_data_root_preserves_workspace_and_protects_raw_history()
         query(&mut task, "read", json!({"path":database})).await["code"],
         "private-app-data"
     );
-    assert!(task.state.lock().unwrap().tasks[0].approval.is_none());
+    assert_eq!(task.state.lock().unwrap().tasks[0].status, "running");
     #[cfg(target_os = "macos")]
     {
         let (_sender, mut cancel) = watch::channel(false);

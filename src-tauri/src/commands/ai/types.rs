@@ -45,15 +45,23 @@ pub(crate) fn is_ai_credential_required(credential_policy: Option<&str>) -> bool
     !matches!(credential_policy, Some("none" | "optional"))
 }
 
-#[derive(Clone, Default)]
+#[derive(Clone, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct AiModelRequestOptions {
+    #[serde(skip)]
+    pub(super) pi_session_id: Option<String>,
+    #[serde(rename = "modelContextWindow")]
     pub(super) context_window: Option<u32>,
+    #[serde(rename = "modelMaxOutputTokens")]
     pub(super) max_output_tokens: Option<u32>,
     pub(super) reasoning: Option<String>,
     pub(super) reasoning_budget: Option<u32>,
     pub(super) reasoning_toggle: Option<bool>,
     pub(super) reasoning_catalog_selection: bool,
     pub(super) reasoning_profile: Option<Value>,
+    // Host-assigned only (ZP-2026-0195.4); never accepted from a WebView.
+    #[serde(skip)]
+    pub(super) session: Option<super::pi_transport::PiSessionBinding>,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]

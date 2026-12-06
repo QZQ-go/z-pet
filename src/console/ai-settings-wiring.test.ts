@@ -9,19 +9,19 @@ import {
 describe("ai-settings-wiring", () => {
 	it("returns provider model recommendations for console AI rendering", () => {
 		expect(getConsoleAiModelOptions("openrouter")).toEqual([
-			"openai/gpt-4o-mini",
-			"anthropic/claude-sonnet-4",
+			"openai/gpt-6.2-sol",
+			"anthropic/claude-opus-5.5",
 		]);
 	});
 
 	it("returns API-format-specific model recommendations when the catalog provides them", () => {
 		expect(getConsoleAiModelOptions("openai-compatible")).toEqual([
-			"gpt-4o-mini",
-			"gpt-4.1-mini",
+			"gpt-6.2-sol",
+			"gpt-6-luna",
 		]);
 		expect(getConsoleAiModelOptions("openai-compatible", "openai-chat-completions")).toEqual([
-			"gpt-4o-mini",
-			"gpt-4.1-mini",
+			"gpt-6.2-sol",
+			"gpt-6-luna",
 			"local-model",
 		]);
 	});
@@ -32,6 +32,7 @@ describe("ai-settings-wiring", () => {
 			"openai-chat-completions",
 			"opencode-go",
 		)).toEqual([
+			"kimi-k3.1-pro",
 			"kimi-k3",
 			"kimi-k2.7-code",
 			"deepseek-v4.1-flash",
@@ -50,42 +51,42 @@ describe("ai-settings-wiring", () => {
 			"openai-compatible",
 			"openai-chat-completions",
 			"qwen-dashscope",
-		)).toEqual(["qwen-plus", "qwen3.6-plus", "qwen-turbo"]);
+		)).toEqual(["qwen4-max", "qwen3.7-plus", "qwen3.8-flash"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",
 			"moonshot-kimi",
-		)).toEqual(["kimi-k2.6", "kimi-k2.5", "moonshot-v1-128k-vision-preview"]);
+		)).toEqual(["kimi-k3.1-pro", "kimi-k3"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",
 			"groq",
-		)).toEqual(["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"]);
+		)).toEqual(["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",
 			"mistral",
-		)).toEqual(["mistral-small-latest", "mistral-medium-latest", "mistral-large-latest"]);
+		)).toEqual(["mistral-small-latest", "mistral-large-4"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",
 			"perplexity",
-		)).toEqual(["sonar", "sonar-pro", "sonar-reasoning-pro", "sonar-deep-research"]);
+		)).toEqual(["sonar"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",
 			"minimax",
-		)).toEqual(["MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.7-highspeed"]);
+		)).toEqual(["MiniMax-M4", "MiniMax-M3.1-Flash", "MiniMax-M3"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-responses",
 			"xai",
-		)).toEqual(["grok-4.3", "grok-build-0.1", "grok-latest"]);
+		)).toEqual(["grok-4.7", "grok-4.3", "grok-build-0.1"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",
 			"zhipu-glm",
-		)).toEqual(["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"]);
+		)).toEqual(["glm-5.3"]);
 		// ZP-2026-0090：Coding Plan 预设只推荐官方套餐模型，订阅外模型由远端候选承接。
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
@@ -96,12 +97,12 @@ describe("ai-settings-wiring", () => {
 			"openai-compatible",
 			"openai-chat-completions",
 			"zai-glm",
-		)).toEqual(["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"]);
+		)).toEqual(["glm-5.3", "glm-5.3-flash"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",
 			"zai-glm-coding",
-		)).toEqual(["glm-5.3", "glm-5.3-flash"]);
+		)).toEqual(["glm-5.4", "glm-5.3", "glm-5.3-flash"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",
@@ -116,16 +117,15 @@ describe("ai-settings-wiring", () => {
 			"openai-compatible",
 			"openai-chat-completions",
 			"baidu-qianfan",
-		)).toEqual(["ernie-5.1", "ernie-5.0", "ernie-4.5-turbo-128k", "ernie-x1.1"]);
+		)).toEqual(["ernie-5.1", "ernie-5.5-flash-preview", "ernie-5.0", "ernie-x1.1"]);
 		expect(getConsoleAiModelOptions(
 			"openai-compatible",
 			"openai-chat-completions",
 			"tencent-hunyuan",
 		)).toEqual([
-			"hunyuan-turbos-latest",
-			"hunyuan-t1-latest",
-			"hunyuan-2.0-instruct-20251111",
-			"hunyuan-2.0-thinking-20251109",
+			"hy4-flash",
+			"hy4",
+			"hy3",
 		]);
 	});
 

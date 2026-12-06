@@ -14,14 +14,14 @@ const READY_EVENT = 'z-pet://e2e/pi-images-ready';
 const RESULT_EVENT = 'z-pet://e2e/pi-images-result';
 const DIRECT = 'Pi image WebView direct';
 const DELEGATE = 'Pi image WebView delegate';
-const ALLOW = 'Pi image WebView allow';
-const DENY = 'Pi image WebView deny';
+const EXTERNAL = 'Pi image WebView external';
+const PRIVATE = 'Pi image WebView private';
 const ATTACHMENT = 'Pi image WebView attachment';
 const CANCEL = 'Pi image WebView cancel';
 const DIRECT_REPLY = '图片内容已读取。';
 const DELEGATE_REPLY = '委托模型已完成图片分析。';
-const ALLOW_REPLY = '已获授权并完成图片分析。';
-const DENY_REPLY = '图片访问被拒绝，任务已停止。';
+const EXTERNAL_REPLY = '已完成外部图片分析。';
+const PRIVATE_REPLY = '应用私有图片无法访问。';
 const ATTACHMENT_REPLY = '附件图片分析已完成。';
 const IMAGE_FILE = '验收 样本.png';
 const TEXT_MODEL = 'pi-image-main';
@@ -34,8 +34,8 @@ function normalizePiImageFixturePath(path: string): string {
 
 type Check = { id: string; ok: boolean; expected?: unknown; actual?: unknown };
 type AssistantOperation = { tool: string; path: string; code: string; ok: boolean; bytes?: number; hash?: string };
-type AssistantTask = { id: string; status: string; conversationId?: string; messageId?: string; operations: AssistantOperation[]; approval?: unknown };
-type AssistantSnapshot = { suiteId: string; workspacePath: string; permission: string; tasks: AssistantTask[]; files?: Array<{ name: string; bytes: number }> };
+type AssistantTask = { id: string; status: string; conversationId?: string; messageId?: string; operations: AssistantOperation[] };
+type AssistantSnapshot = { suiteId: string; workspacePath: string; tasks: AssistantTask[]; files?: Array<{ name: string; bytes: number }> };
 
 function addCheck(checks: Check[], id: string, ok: boolean, expected?: unknown, actual?: unknown): void {
   checks.push({ id, ok, ...(expected === undefined ? {} : { expected }), ...(actual === undefined ? {} : { actual }) });
@@ -90,14 +90,16 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
     if (!controller) throw new Error('production-chat-controller-missing');
     const suiteId = await getSuiteId();
     const initialSnapshot = await invoke<AssistantSnapshot>('assistant_snapshot', { suiteId });
-    if (initialSnapshot.suiteId !== suiteId || !initialSnapshot.workspacePath || initialSnapshot.permission !== 'approval') throw new Error('assistant-workspace-contract');
+    if (initialSnapshot.suiteId !== suiteId || !initialSnapshot.workspacePath) throw new Error('assistant-workspace-contract');
     const externalResponse = await fetch(new URL('/e2e-control/external-path', fixture));
     if (!externalResponse.ok) throw new Error('external-fixture-path-unavailable');
-    const externalPayload = await externalResponse.json() as { path?: unknown; workspacePath?: unknown };
+    const externalPayload = await externalResponse.json() as { path?: unknown; privatePath?: unknown; workspacePath?: unknown };
     const externalPath = typeof externalPayload.path === 'string' ? externalPayload.path : '';
     if (!externalPath || externalPath.includes('\0') || externalPath.startsWith(initialSnapshot.workspacePath)) throw new Error('external-fixture-path-invalid');
     if (typeof externalPayload.workspacePath !== 'string'
       || normalizePiImageFixturePath(externalPayload.workspacePath) !== normalizePiImageFixturePath(initialSnapshot.workspacePath)) throw new Error('seeded-workspace-mismatch');
+    if (typeof externalPayload.privatePath !== 'string' || !externalPayload.privatePath) throw new Error('private-fixture-path-invalid');
+    const privatePath = normalizePiImageFixturePath(externalPayload.privatePath);
     const persistence = await bootstrapAiPersistence().whenSettled();
     if (persistence.status !== 'ready') throw new Error('ai-persistence-not-ready');
     const configuration = persistence.aiSettingsStore.getConfigurations().find((entry) => entry.serviceName === 'Pi Images WebView acceptance');
@@ -178,19 +180,9 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
       const user = session.messages.find((message) => message.role === 'user' && message.content === userText);
       if (!user) throw new Error(`user-message-missing:${userText}`);
       const task = await until(`assistant-task:${userText}`, async () => (await invoke<AssistantSnapshot>('assistant_snapshot', { suiteId })).tasks
-        .find((entry) => entry.conversationId === session.id && entry.messageId === user.id), (entry) => Boolean(entry && !['running', 'waiting-approval', 'waiting-host'].includes(entry.status)));
+        .find((entry) => entry.conversationId === session.id && entry.messageId === user.id), (entry) => Boolean(entry && !['running', 'waiting-host'].includes(entry.status)));
       if (!task) throw new Error(`assistant-task-missing:${userText}`);
       return task;
-    };
-    const sendWithOptionalApproval = async (sessionId: string, userText: string, permission: 'allow' | 'deny' | null): Promise<ConversationSession> => {
-      const sending = send(userText);
-      if (permission) {
-        await until(`approval-card:${permission}`, () => root.querySelector('[data-assistant-approval]'), Boolean);
-        button(root, permission === 'allow' ? '[data-assistant-approve]' : '[data-assistant-deny]').click();
-      }
-      const session = await sending;
-      if (session.id !== sessionId) throw new Error('approval-session-changed');
-      return session;
     };
     const addSyntheticAttachment = async (): Promise<void> => {
       const input = root.querySelector<HTMLInputElement>('[data-chat-attachment-input]');
@@ -207,7 +199,6 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
     };
 
     addCheck(checks, 'chat:isolated-profile-loopback-and-production-controller', true);
-    addCheck(checks, 'workspace:active-suite-fixture-present', initialSnapshot.workspacePath.includes('/assistant/') || initialSnapshot.workspacePath.includes('\\assistant\\'));
     addCheck(checks, 'workspace:chinese-space-image-present', initialSnapshot.files?.some((file) => file.name === IMAGE_FILE && file.bytes > 0) === true);
     addCheck(checks, 'workspace:external-image-outside-workspace', !externalPath.startsWith(initialSnapshot.workspacePath));
     facts.suiteId = suiteId;
@@ -218,16 +209,16 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
       const sessions = (await Promise.all(summaries.map((summary) => sessionDriver.getSession({ sessionId: summary.id }))))
         .filter((session): session is ConversationSession => Boolean(session));
       const sessionFor = (text: string) => sessions.find((session) => session.messages.some((message) => message.role === 'user' && message.content === text));
-      const direct = sessionFor(DIRECT), delegated = sessionFor(DELEGATE), allowed = sessionFor(ALLOW), denied = sessionFor(DENY), attached = sessionFor(ATTACHMENT), cancelled = sessionFor(CANCEL);
+      const direct = sessionFor(DIRECT), delegated = sessionFor(DELEGATE), external = sessionFor(EXTERNAL), privateImage = sessionFor(PRIVATE), attached = sessionFor(ATTACHMENT), cancelled = sessionFor(CANCEL);
       addCheck(checks, 'reopen:six-scenario-sessions', sessions.length === 6, 6, sessions.length);
       addCheck(checks, 'reopen:direct-reply-persisted', direct?.messages.some((message) => message.role === 'assistant' && message.content === DIRECT_REPLY && message.metadata?.status === 'completed') === true);
       addCheck(checks, 'reopen:delegated-reply-persisted', delegated?.messages.some((message) => message.role === 'assistant' && message.content === DELEGATE_REPLY && message.metadata?.status === 'completed') === true);
-      addCheck(checks, 'reopen:external-grant-reply-persisted', allowed?.messages.some((message) => message.role === 'assistant' && message.content === ALLOW_REPLY && message.metadata?.status === 'completed') === true);
-      addCheck(checks, 'reopen:external-denial-reply-persisted', denied?.messages.some((message) => message.role === 'assistant' && message.content === DENY_REPLY && message.metadata?.status === 'completed') === true);
+      addCheck(checks, 'reopen:external-direct-reply-persisted', external?.messages.some((message) => message.role === 'assistant' && message.content === EXTERNAL_REPLY && message.metadata?.status === 'completed') === true);
+      addCheck(checks, 'reopen:private-rejection-reply-persisted', privateImage?.messages.some((message) => message.role === 'assistant' && message.content === PRIVATE_REPLY && message.metadata?.status === 'completed') === true);
       addCheck(checks, 'reopen:attachment-reply-and-reference-persisted', attached?.messages.some((message) => message.role === 'assistant' && message.content === ATTACHMENT_REPLY && message.metadata?.status === 'completed') === true
         && attached.messages.some((message) => message.role === 'user' && message.attachments?.length === 1 && message.attachments[0].storageRef.startsWith('chat/attachments/') && !message.attachments[0].dataUrl));
       addCheck(checks, 'reopen:cancelled-turn-retained', cancelled?.messages.some((message) => message.role === 'assistant' && message.metadata?.status === 'cancelled' && message.metadata.interruptionReason === 'user-stop' && !message.includeInAiHistory) === true);
-      for (const [id, session, modelId] of [['direct', direct, VISION_MODEL], ['delegate', delegated, TEXT_MODEL], ['allow', allowed, TEXT_MODEL], ['deny', denied, TEXT_MODEL], ['attachment', attached, TEXT_MODEL], ['cancel', cancelled, TEXT_MODEL]] as const) {
+      for (const [id, session, modelId] of [['direct', direct, VISION_MODEL], ['delegate', delegated, TEXT_MODEL], ['external', external, TEXT_MODEL], ['private', privateImage, TEXT_MODEL], ['attachment', attached, TEXT_MODEL], ['cancel', cancelled, TEXT_MODEL]] as const) {
         addCheck(checks, `reopen:${id}-model-selection`, session?.modelSelection?.configurationId === configuration.id && session.modelSelection.modelId === modelId);
       }
       const snapshot = await invoke<AssistantSnapshot>('assistant_snapshot', { suiteId });
@@ -236,13 +227,13 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
         return snapshot.tasks.find((task) => task.conversationId === session?.id && task.messageId === user?.id);
       };
       const directTask = taskFor(direct, DIRECT), delegatedTask = taskFor(delegated, DELEGATE);
-      const allowedTask = taskFor(allowed, ALLOW), deniedTask = taskFor(denied, DENY), attachedTask = taskFor(attached, ATTACHMENT), cancelledTask = taskFor(cancelled, CANCEL);
+      const externalTask = taskFor(external, EXTERNAL), privateImageTask = taskFor(privateImage, PRIVATE), attachedTask = taskFor(attached, ATTACHMENT), cancelledTask = taskFor(cancelled, CANCEL);
       addCheck(checks, 'reopen:direct-native-view-image-operation', directTask?.status === 'completed' && directTask.operations.some((operation) => operation.tool === 'view_image' && operation.ok && operation.path.endsWith(IMAGE_FILE)));
       addCheck(checks, 'reopen:delegated-native-analysis-operation', delegatedTask?.status === 'completed' && delegatedTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok));
-      addCheck(checks, 'reopen:external-read-was-authorized', allowedTask?.status === 'completed' && allowedTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok
+      addCheck(checks, 'reopen:external-read-completed-directly', externalTask?.status === 'completed' && externalTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok
         && normalizePiImageFixturePath(operation.path) === normalizePiImageFixturePath(externalPath)));
-      addCheck(checks, 'reopen:external-read-denial-recorded', deniedTask?.status === 'completed' && deniedTask.operations.some((operation) => operation.tool === 'analyze_image' && !operation.ok && operation.code === 'permission-denied'
-        && normalizePiImageFixturePath(operation.path) === normalizePiImageFixturePath(externalPath)));
+      addCheck(checks, 'reopen:private-read-rejection-recorded', privateImageTask?.status === 'completed' && privateImageTask.operations.some((operation) => operation.tool === 'analyze_image' && !operation.ok && operation.code === 'private-app-data'
+        && (operation.path === '' || normalizePiImageFixturePath(operation.path) === privatePath)));
       addCheck(checks, 'reopen:attachment-native-analysis-operation', attachedTask?.status === 'completed' && attachedTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok && operation.path.startsWith('zpet-attachment:')));
       addCheck(checks, 'reopen:cancelled-native-task', cancelledTask?.status === 'cancelled');
       const generationTraces = defaultAiChatTraceStore.listRecent().filter((trace) => Date.parse(trace.createdAt) >= Math.floor(performance.timeOrigin)
@@ -277,24 +268,24 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
     addCheck(checks, 'delegate:native-analyze-image-success', delegatedTask.status === 'completed' && delegatedTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok));
     addCheck(checks, 'delegate:vision-result-returned-to-main-model', delegatedSession.messages.some((message) => message.role === 'assistant' && message.content === DELEGATE_REPLY));
 
-    phase = 'external-grant';
+    phase = 'external-direct';
     session = await newSession(delegatedSession.id, TEXT_MODEL);
-    const allowedSession = await sendWithOptionalApproval(session.id, ALLOW, 'allow');
-    const allowedTask = await currentTask(allowedSession, ALLOW);
-    addCheck(checks, 'approval:outside-workspace-read-granted', allowedTask.status === 'completed' && allowedTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok
+    const externalSession = await send(EXTERNAL);
+    const externalTask = await currentTask(externalSession, EXTERNAL);
+    addCheck(checks, 'image:outside-workspace-read-completed-directly', externalTask.status === 'completed' && externalTask.operations.some((operation) => operation.tool === 'analyze_image' && operation.ok
       && normalizePiImageFixturePath(operation.path) === normalizePiImageFixturePath(externalPath)));
-    addCheck(checks, 'approval:granted-result-visible', allowedSession.messages.some((message) => message.role === 'assistant' && message.content === ALLOW_REPLY));
+    addCheck(checks, 'image:external-result-visible', externalSession.messages.some((message) => message.role === 'assistant' && message.content === EXTERNAL_REPLY));
 
-    phase = 'external-denial';
-    session = await newSession(allowedSession.id, TEXT_MODEL);
-    const deniedSession = await sendWithOptionalApproval(session.id, DENY, 'deny');
-    const deniedTask = await currentTask(deniedSession, DENY);
-    addCheck(checks, 'approval:outside-workspace-read-denied', deniedTask.status === 'completed' && deniedTask.operations.some((operation) => operation.tool === 'analyze_image' && !operation.ok && operation.code === 'permission-denied'
-      && normalizePiImageFixturePath(operation.path) === normalizePiImageFixturePath(externalPath)));
-    addCheck(checks, 'approval:denial-result-visible', deniedSession.messages.some((message) => message.role === 'assistant' && message.content === DENY_REPLY));
+    phase = 'private-rejection';
+    session = await newSession(externalSession.id, TEXT_MODEL);
+    const privateImageSession = await send(PRIVATE);
+    const privateImageTask = await currentTask(privateImageSession, PRIVATE);
+    addCheck(checks, 'image:private-path-rejected', privateImageTask.status === 'completed' && privateImageTask.operations.some((operation) => operation.tool === 'analyze_image' && !operation.ok && operation.code === 'private-app-data'
+      && (operation.path === '' || normalizePiImageFixturePath(operation.path) === privatePath)));
+    addCheck(checks, 'image:private-rejection-visible', privateImageSession.messages.some((message) => message.role === 'assistant' && message.content === PRIVATE_REPLY));
 
     phase = 'attachment-reference';
-    session = await newSession(deniedSession.id, TEXT_MODEL);
+    session = await newSession(privateImageSession.id, TEXT_MODEL);
     await addSyntheticAttachment();
     const attachedSession = await send(ATTACHMENT);
     const attachedTask = await currentTask(attachedSession, ATTACHMENT);
@@ -329,7 +320,7 @@ export async function mountPiImagesChatE2eObserver(root: HTMLElement, controller
     addCheck(checks, 'cancel:user-stop-recorded', cancelledSession?.messages.some((message) => message.role === 'assistant' && message.metadata?.status === 'cancelled' && message.metadata.interruptionReason === 'user-stop') === true);
     addCheck(checks, 'cancel:native-task-cancelled', cancelledTask.status === 'cancelled');
     addCheck(checks, 'cancel:provider-subrequest-aborted-before-exit', true);
-    await emitTo('main', RESULT_EVENT, { ok: checks.every((entry) => entry.ok), checks, facts: { ...facts, sessionIds: [directSession.id, delegatedSession.id, allowedSession.id, deniedSession.id, attachedSession.id, cancelSessionId] } });
+    await emitTo('main', RESULT_EVENT, { ok: checks.every((entry) => entry.ok), checks, facts: { ...facts, sessionIds: [directSession.id, delegatedSession.id, externalSession.id, privateImageSession.id, attachedSession.id, cancelSessionId] } });
   } catch (error) {
     const safe = error instanceof Error ? error.message.replace(/[^a-zA-Z0-9_.:-]/g, '').slice(0, 160) : 'Pi Images chat acceptance failed';
     await emitTo('main', RESULT_EVENT, { ok: false, checks: [...checks, { id: `phase:${phase}`, ok: false }], facts, error: safe });

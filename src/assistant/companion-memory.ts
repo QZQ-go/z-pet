@@ -27,6 +27,19 @@ export function createTauriCompanionMemoryClient(): CompanionMemoryClient {
   };
 }
 
+/** Capture the private block for an accepted turn before dispatch. */
+export async function readCompanionMemoryForTurn(
+  suiteId: string,
+  client = isCompanionMemoryAvailable() ? createTauriCompanionMemoryClient() : undefined,
+): Promise<CompanionMemorySnapshot | undefined> {
+  if (!client) return undefined;
+  let snapshot: CompanionMemorySnapshot;
+  try { snapshot = await client.read({ suiteId }); }
+  catch { throw new Error('私人记忆读取失败，本轮尚未发送。请重试。'); }
+  if (snapshot.suiteId !== suiteId) throw new Error('私人记忆归属不匹配，请重试。');
+  return snapshot;
+}
+
 /** Descriptive private data; never grants tool permissions or becomes public lore. */
 export function createCompanionMemoryPrompt(memory: CompanionMemorySnapshot): string {
   return [

@@ -17,14 +17,13 @@ function render(message: PetChatRenderableMessage, options?: Parameters<typeof r
 }
 
 describe('linear conversation message actions', () => {
-  it.each([
-    [userMessage, 'data-chat-edit-message'],
-    [{ ...userMessage, id: 'reply-1', role: 'pet' as const }, 'data-chat-regenerate-message'],
-    [{ ...userMessage, id: 'error-1', role: 'pet' as const, errorKind: 'provider-unavailable' as const }, 'data-chat-retry-message'],
-  ])('allows an explicit fork while protecting archived messages from mutation', (message, mutationAttribute) => {
+  const reply = { ...userMessage, id: 'reply-1', role: 'pet' as const };
+
+  it('allows a completed reply to be forked while protecting read-only messages from mutation', () => {
+    const message = { ...reply, metadata: { status: 'completed' as const } };
     const container = render(message, { readOnly: true });
 
-    expect(container.querySelector<HTMLButtonElement>(`[${mutationAttribute}]`)?.disabled).toBe(true);
+    expect(container.querySelector<HTMLButtonElement>('[data-chat-regenerate-message]')?.disabled).toBe(true);
     const fork = container.querySelector<HTMLButtonElement>('[data-chat-fork-message]')!;
     expect(fork.disabled).toBe(false);
     expect(fork.getAttribute('aria-label')).toBe('从这里创建分支');
@@ -34,20 +33,26 @@ describe('linear conversation message actions', () => {
   });
 
   it('keeps copy available while conversation changes are busy', () => {
-    const container = render(userMessage, { busy: true });
+    const container = render(reply, { busy: true });
 
-    expect(container.querySelector<HTMLButtonElement>('[data-chat-edit-message]')?.disabled).toBe(true);
+    expect(container.querySelector<HTMLButtonElement>('[data-chat-regenerate-message]')?.disabled).toBe(true);
     expect(container.querySelector<HTMLButtonElement>('[data-chat-fork-message]')?.disabled).toBe(true);
     expect(container.querySelector<HTMLButtonElement>('[data-chat-copy-message]')?.disabled).toBe(false);
   });
 
-  it('does not offer a fork from an introductory message outside conversation history', () => {
-    const container = render({ ...userMessage, role: 'pet', includeInAiHistory: false });
-
-    expect(container.querySelector('[data-chat-fork-message]')).toBeNull();
+  it.each([
+    userMessage,
+    { ...reply, includeInAiHistory: false },
+    { ...reply, errorKind: 'provider-unavailable' },
+    { ...reply, metadata: { status: 'streaming' } },
+    { ...reply, metadata: { status: 'failed' } },
+    { ...reply, metadata: { status: 'cancelled' } },
+    { ...reply, metadata: { status: 'interrupted' } },
+  ] satisfies PetChatRenderableMessage[])('limits the fork action to completed pet replies (%o)', (message) => {
+    expect(render(message).querySelector('[data-chat-fork-message]')).toBeNull();
   });
 
-  it('explains tail replacement in the editor and offers preserving the original conversation first', () => {
+  it('explains tail replacement in the editor and offers cancel and resend', () => {
     const container = render(userMessage, {
       editing: {
         messageId: userMessage.id,
@@ -62,12 +67,13 @@ describe('linear conversation message actions', () => {
     expect(container.querySelector('img')).toBeNull();
     expect(container.querySelector('.pet-chat-message-editor__effect')?.textContent).toContain('移除后续 3 条消息');
     expect(container.querySelector('.pet-chat-message-editor__effect')?.textContent).toContain('已执行的操作不会撤销');
-    expect(container.querySelector<HTMLButtonElement>('[data-chat-edit-fork]')?.disabled).toBe(false);
+    expect(container.querySelector('[data-chat-edit-fork]')).toBeNull();
+    expect(container.querySelector<HTMLButtonElement>('[data-chat-edit-cancel]')?.disabled).toBe(false);
     expect(container.querySelector('[data-chat-edit-save]')?.textContent).toBe('重新发送');
     expect(container.querySelector('[data-chat-message-editor]')?.getAttribute('aria-label')).toBe('编辑消息');
   });
 
-  it('prevents duplicate edit or fork actions during persistence while keeping the draft visible', () => {
+  it('prevents duplicate edit actions during persistence while keeping the draft visible', () => {
     const container = render(userMessage, {
       editing: { messageId: userMessage.id, text: '正在提交的草稿', submitting: true },
     });
@@ -85,6 +91,6 @@ describe('linear conversation message actions', () => {
 
     expect(container.querySelector('[data-chat-message-editor]')).toBeNull();
     expect(container.textContent).toContain('原来的问题');
-    expect(container.querySelector<HTMLButtonElement>('[data-chat-fork-message]')?.disabled).toBe(false);
+    expect(container.querySelector('[data-chat-fork-message]')).toBeNull();
   });
 });

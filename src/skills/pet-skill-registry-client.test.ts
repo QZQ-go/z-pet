@@ -58,7 +58,7 @@ describe('createTauriSkillRegistryClient', () => {
 	});
 
 	it('sanitizes chat snapshots with visible skills', async () => {
-		const { client } = createClient({
+		const { client, call } = createClient({
 			skills_chat_snapshot: {
 				format: 'z-pet-skills-chat-snapshot',
 				version: 1,
@@ -84,5 +84,6 @@ describe('createTauriSkillRegistryClient', () => {
 		});
 		const snapshot = await client.chatSnapshot('suite-1');
 		expect(snapshot?.skills.map((skill) => skill.skillId)).toEqual(['import/example-image-gen', 'global:agents/off-skill']);
+		expect(call).toHaveBeenCalledWith('skills_chat_snapshot', { suiteId: 'suite-1' });
 	});
 });

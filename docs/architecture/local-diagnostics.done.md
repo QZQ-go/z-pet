@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-04
-> 更新触发：ZP-2026-0162 事件契约 v2、进程 run 身份、有状态 ring sink 与 sink health、运行生命周期证据（run-state / startup 阶段 / 归档预算 / panic hook）、统一报告 v2 与保存导出、ZP-2026-0164 文件导出验收
+> 最后更新：2026-12-06
+> 更新触发：ZP-2026-0162 事件契约 v2、进程 run 身份、有状态 ring sink 与 sink health、运行生命周期证据（run-state / startup 阶段 / 归档预算 / panic hook）、统一报告 v2 与保存导出、ZP-2026-0164 文件导出验收、ZP-2026-0195.7 hosted turns 的请求证据与启动结算
 
 ## 边界定义
 
@@ -143,6 +143,8 @@ Tauri command 边界暴露：
 
 原生 `ai_stream_text_chat` 在校验和执行前创建请求日志；每次调用使用独立 `chat-<UUID>` requestId，重试不复用工作任务或授权。可选 `diagnosticContext` 携带前端 traceId、conversationId、messageId；日志将 conversationId 写作 sessionId。每行 JSONL 都包含 schemaVersion、runId、requestId、关联身份、providerId、modelId、createdAt、sequence、stage、elapsedMs 与 data。`request-end` 以 `failed`、`completed`、`cancelled` 或 `interrupted` 表达终态。失败摘要将 requestId 和受限 causeCode 返回 native runner，未知内部错误不会因 UI 不认识而丢失原因或被归为 provider 故障。
 
+ZP-2026-0195.7 起桌宠聊天默认由宿主主持的 hosted turns 承接（`chat_turn_submit` → `run_hosted_pi`）。每次尝试在派发前用 attempt id（`turn-…`）作为 requestId 打开同一类请求日志，`DiagnosticContext` 记录 conversationId（写作 sessionId）、messageId 与套组，provider/model 取自当次路由；阶段为 `request-start`、`hosted-dispatch`、`backend-selected`（pi）、`request-assembled`、`turn-tool-capabilities`、`worker-started`、`worker-ready`、会话 worker 逐轮的 `worker-diagnostic`（`provider.request` / `provider.response` 及工具步骤）、`first-output`、`response-text` 与 `request-end`。终态与任务一致：`completed`；`cancelled`（user-stop / conversation-delete）；`interrupted`（suite-switch / app-exit）；`failed` 的 causeCode 只取固定小写码，会话提交被拒折叠为 `session-commit-refused`，无法归类的折叠为 `hosted-turn-failed`。上次进程遗留的尝试在启动结算时按 Pi 已提交内容定级，并在原日志内以其原有 run 身份补写 `request-end`（恢复出完整回复为 `completed` / `recovered-committed`，其余为 `interrupted` / `host-exited` / `result-unconfirmed`）；低敏 `ai-chat-request` 行在每次构建都记录同一套阶段与终态，正文仍只在 debug 详细采集中。诊断失败不影响回合：trace 打开、写入与结算均为 best-effort。
+
 连接测试与认证状态分别使用 `connection-test-<UUID>` 和 `auth-status-<UUID>`，Pi worker 复用相同 requestId。宿主记录 `operation-start` / `operation-end`、worker ready / exit 与 `request-end`；成功、失败、取消均回收 worker 并有界排空 stderr。auth-status 只是本地凭据状态投影，不发生成请求；probe 仍是固定 16 token、禁用全部工具的最小生成请求。
 
 文件位置是 Tauri app local data 下的 `diagnostics/chat/run-*/request-<hash>.jsonl`；文件名使用 requestId 的 SHA-256 前 24 位，不把会话标题或正文写入路径。CLI 自动定位：
@@ -182,6 +184,8 @@ node ops/read-chat-diagnostics.mjs --request chat-<UUID> --details --json
 
 renderer 全局异常由 `src/main.ts` 安装 `installRendererDiagnostics()` 捕获 `window.error` 与 `unhandledrejection`，并按 `view` query 标记 surface。
 
+`window.error` 监听在 capture 阶段注册，只把具有 DOM `nodeType === 1` 的目标记为资源加载失败；Window 等其他目标保留窗口异常的 message、stack 与位置摘要。相同脱敏签名的 renderer error 在 5 秒内只保留首次事件，每 5 秒最多追加一条带 `suppressedCount` 的汇总事件；本地 buffer 与 native SQLite 写入共用这一限频边界，签名数量有界。
+
 renderer 非全局 producer 通过 `src/diagnostics/local-diagnostic-producer.ts` 写入。当前已接入：
 
 - `src/shell/pet-chat-window.ts`、`src/shell/pet-console-window.ts`：辅助窗口创建失败与 browser fallback
@@ -200,7 +204,7 @@ native producer 通过 `src-tauri/src/commands/diagnostics.rs` 写入。当前�
 - `src-tauri/src/commands/app_data_assets.rs`：app data asset index、asset 文件、staging、删除和路径解析命令失败摘要
 - `src-tauri/src/commands/chat_database.rs`：SQLite 初始化、session / message / action event、AI failure diagnostics、localStorage v1 import marker 与 image attachment 文件命令失败摘要
 - `src-tauri/src/commands/ai.rs`：AI chat native request、连接测试、模型发现、keychain credential 与本机 credential 文件命令失败摘要
-- `src-tauri/src/commands/ai/chat_diagnostics.rs`：流式和 operation 请求身份、后端、阶段、HTTP 状态与终态摘要；正文只进入独立开发日志
+- `src-tauri/src/commands/ai/chat_diagnostics.rs`：流式、operation 与 hosted turn 请求身份、后端、阶段、HTTP 状态与终态摘要；hosted 尝试由 `chat_turns` 在派发前以 attempt id 打开、在启动结算补写终态；正文只进入独立开发日志
 - `src-tauri/src/commands/window.rs`：cursor、native activate、窗口状态读写与主窗口 frame sync 命令失败摘要
 - `src-tauri/src/platform/shortcuts.rs` 与 `src-tauri/src/lib.rs`：系统级全局快捷键注册失败和快捷键 action 失败摘要，当前类别为 `system-presence-shortcut-register` 与 `system-presence-shortcut-action`
 
@@ -229,7 +233,7 @@ AI chat observability 的 action / presence trace 仍是聊天动作链路的专
 - `src-tauri/src/commands/diagnostics_context.rs`：进程 run 身份分配与 runtime context 命令
 - `src-tauri/src/runtime_lifecycle.rs`：run-state、startup 阶段、归档预算、panic hook 与上次运行分类；`src-tauri/src/bin/zpet-lifecycle-probe.rs` 与 `src-tauri/tests/runtime_lifecycle.rs` 为子进程注入回归
 - `contracts/diagnostics-redaction-fixtures.v1.json`：TS / Rust 共享 redaction fixtures 契约
-- `src-tauri/src/commands/ai/chat_diagnostics.rs`、`chat_diagnostics/tests.rs`：开发日志、凭据脱敏、限额、保留策略和低敏摘要；`chat_diagnostics_guide.md` 写入日志根目录作为读取指引
+- `src-tauri/src/commands/ai/chat_diagnostics.rs`、`chat_diagnostics/tests.rs`：开发日志、凭据脱敏、限额、保留策略和低敏摘要，含 hosted turn 终态与启动结算（`settle_recovered_turn` / `settle_journal`）；`chat_diagnostics_guide.md` 写入日志根目录作为读取指引
 - `ops/read-chat-diagnostics.mjs`、`ops/read-chat-diagnostics.test.mjs`：只读日志查询、覆盖范围报告与回归
 - `ops/pi/diagnostics.mjs`、`operation-worker.mjs`、`probe-worker.mjs`：Pi chat / operation worker stderr 的受限诊断、SDK console 捕获与 HTTP 预览脱敏
 - `src-tauri/src/commands/diagnostics_database/`：native diagnostics SQLite path、schema migration（v2 新增 schema_version / run_id 等列）、event CRUD、retention、status 与测试

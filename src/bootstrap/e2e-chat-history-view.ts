@@ -154,18 +154,26 @@ export async function mountChatHistoryE2eObserver(root: HTMLElement, controller:
       for (const summary of initial) await driver.deleteSession({ sessionId: summary.id });
       const now = new Date();
       const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      const sessions = [];
       for (let index = 1; index <= 5; index++) {
         const sessionId = `history-e2e-session-${index}`;
         const createdAt = index === 5 ? now.toISOString() : new Date(midnight.getTime() + index * 60_000).toISOString();
-        await driver.createSession({ id: sessionId, suiteId, title: '今天的计划', titleSource: 'user-renamed', createdAt, modelSelection: selection });
+        const messages = [];
         if (index < 5) {
           const userId = `history-e2e-user-${index}`;
-          await driver.appendMessage({ id: userId, sessionId, role: 'user', includeInAiHistory: true, createdAt,
+          messages.push({ id: userId, sessionId, role: 'user', includeInAiHistory: true, createdAt,
             content: index === 1 ? `第一次的计划：${FACT}` : `第 ${index} 次聊的是另一件事，独立标记 UNSELECTED_SESSION_${index}_PRIVATE_BODY。` });
-          await driver.appendMessage({ id: `history-e2e-reply-${index}`, sessionId, parentId: userId, role: 'assistant', includeInAiHistory: true,
+          messages.push({ id: `history-e2e-reply-${index}`, sessionId, parentId: userId, role: 'assistant', includeInAiHistory: true,
             content: '收到，记下这次聊天的安排。', createdAt: new Date(Date.parse(createdAt) + 1_000).toISOString() });
         }
+        sessions.push({
+          session: { id: sessionId, suiteId, title: '今天的计划', titleSource: 'user-renamed', createdAt, modelSelection: selection },
+          messages,
+        });
       }
+      // ZP-2026-0195.7：窗口写历史的 IPC 已退役，合成历史改由运行器用
+      // ZPET_E2E_HISTORY_SEED=1 开启的 E2E 造数命令一次写入。
+      await invoke('e2e_seed_chat_history', { payload: JSON.stringify(sessions) });
       await driver.setActiveSession({ sessionId: LAST_SESSION });
       url.searchParams.set('historySeeded', '1');
       window.location.replace(url.toString());

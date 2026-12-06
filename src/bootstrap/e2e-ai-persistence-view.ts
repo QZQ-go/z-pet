@@ -377,6 +377,19 @@ async function closeSecondaryWindow(secondary: WebviewWindow | undefined): Promi
 	}
 }
 
+// The shell collapses the chat window on a close request instead of destroying it
+// (ZP-2026-0186). A cold reopen inside one running app has to destroy it explicitly.
+async function destroySecondaryWindow(secondary: WebviewWindow | undefined): Promise<void> {
+	if (!secondary) {
+		return;
+	}
+	try {
+		await secondary.destroy();
+	} catch {
+		// 进程即将退出；销毁失败不视为失败。
+	}
+}
+
 // ---------------------------------------------------------------------------
 // 0084 原有动作：save / read（语义保持不变）
 // ---------------------------------------------------------------------------
@@ -1647,7 +1660,7 @@ async function runConnectionEntryAction(
 			[...root.querySelectorAll<HTMLElement>('[data-ai-model-row]')]
 				.filter((entry) => entry.dataset.configurationId === accountA.id || entry.dataset.configurationId === accountB.id).length);
 		recorder.equal('model-entry:A-connection-test-model-is-A1', CONNECTION_ENTRY_MODEL, multiModelA.modelId);
-		await closeSecondaryWindow(secondary);
+		await destroySecondaryWindow(secondary);
 		secondary = undefined;
 		await waitForConnectionEntry(() => WebviewWindow.getByLabel('pet-chat'), (value) => value === null);
 		const modelReady = waitForEvent(CONNECTION_ENTRY_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
@@ -1684,7 +1697,7 @@ async function runConnectionEntryAction(
 		await store.refresh?.();
 		recorder.equal('model-entry:last-used-canonical-is-B', accountB.id, store.getLastUsedModel()?.configurationId ?? 'none');
 		recorder.equal('model-entry:fixed-default-remains-A', accountA.id, store.getDefaultChatModel()?.configurationId ?? 'none');
-		await closeSecondaryWindow(secondary);
+		await destroySecondaryWindow(secondary);
 		secondary = undefined;
 		await waitForConnectionEntry(() => WebviewWindow.getByLabel('pet-chat'), (value) => value === null);
 		const reopenReady = waitForEvent(CONNECTION_ENTRY_READY_EVENT, SECONDARY_WINDOW_TIMEOUT_MS);
@@ -2421,12 +2434,6 @@ export async function mountE2eAiPersistenceView(root: HTMLElement): Promise<void
 		}
 		return;
 	}
-	if (action === 'chat-recovery-seed' || action === 'chat-recovery-reopen') {
-		const { runChatRecoveryE2e } = await import('./e2e-chat-recovery-view');
-		await runChatRecoveryE2e(root, action === 'chat-recovery-seed' ? 'seed' : 'reopen');
-		return;
-	}
-
 	if (action === 'observe') {
 		await runObserveRole(root, fixtureBase);
 		return;

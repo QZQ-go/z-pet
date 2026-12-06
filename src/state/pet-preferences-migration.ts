@@ -42,6 +42,25 @@ function hasSuiteLibraryCandidate(value: unknown): boolean {
   ));
 }
 
+/** Whole-package replacement starts from the suite library, with no legacy input to migrate. */
+export function sanitizeSuitePackageReplacementPreferences(
+  preferences: PetPreferences,
+  installedAssetRegistry?: PetPreferencesCandidate['installedAssetRegistry'],
+): PetPreferences {
+  return sanitizePetPreferences({
+    suiteLibrary: preferences.suiteLibrary,
+    suiteRecoverySlots: preferences.suiteRecoverySlots,
+    suiteRecoveryCorruptSuiteIds: preferences.suiteRecoveryCorruptSuiteIds,
+    localAppState: { ...preferences.localAppState, galleryItems: [] },
+    galleryItems: [],
+    performancePowerMode: preferences.performancePowerMode,
+    rendererPreference: preferences.rendererPreference,
+    themePreference: preferences.themePreference,
+    replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds,
+    installedAssetRegistry,
+  });
+}
+
 export function sanitizePetPreferences(preferences: PetPreferencesCandidate): PetPreferences {
   const fallbackSuite = createFallbackSuite(preferences);
   const localAppState = sanitizeLocalAppState(preferences.localAppState, {

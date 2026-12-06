@@ -84,6 +84,7 @@ try {
   const runtime = await run(join(root, "src-tauri/target/debug/z-pet"), [], {
     ZPET_AI_PERSISTENCE_E2E: "1", ZPET_AI_PERSISTENCE_E2E_ACTION: "chat-history",
     ZPET_HISTORY_E2E_CONNECTION: JSON.stringify(connection), ZPET_E2E_EXIT: "1",
+    ZPET_E2E_HISTORY_SEED: "1",
     ZPET_AI_BACKEND: "pi", ZPET_CHAT_DIAGNOSTICS: "detailed",
   }, 240_000);
   report.process = { code: runtime.code, timedOut: runtime.timedOut, spawnFailed: runtime.spawnFailed };

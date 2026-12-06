@@ -120,6 +120,17 @@ describe('tauri Windows installer config', () => {
     expect(templateSource).toContain('$(newerVersionInstalled)');
   });
 
+  it('keeps the welcome / finish sidebar bitmap in proportion under every wizard font', () => {
+    const templateSource = readFileSync(resolve('src-tauri/windows/installer.nsi'), 'utf8');
+
+    // 位图控件按对话框单位定尺寸，像素形状随向导字体变化；默认 FitControl 把图硬拉进控件，
+    // 中文字体下小Z 会被纵向压矮。STRETCH 必须排在欢迎 / 完成页宏之前才生效。
+    const stretch = templateSource.indexOf('!define MUI_WELCOMEFINISHPAGE_BITMAP_STRETCH AspectFitHeight');
+    expect(stretch).toBeGreaterThan(templateSource.indexOf('!define MUI_WELCOMEFINISHPAGE_BITMAP'));
+    expect(stretch).toBeLessThan(templateSource.indexOf('!insertmacro MUI_PAGE_WELCOME'));
+    expect(stretch).toBeLessThan(templateSource.indexOf('!insertmacro MUI_PAGE_FINISH'));
+  });
+
   it('gives every installer language the 猫娘小Z voice strings the wizard pages reference', () => {
     const languages = tauriWindowsConfig.bundle.windows.nsis.languages;
     const templateSource = readFileSync(resolve('src-tauri/windows/installer.nsi'), 'utf8');

@@ -53,7 +53,7 @@ const PHASE_ONE_TEXT_STREAMING_WITH_NATIVE_TOOLS: AiProviderPhaseOneCapabilities
   reasoning: false,
 }
 
-export const ANTHROPIC_RECOMMENDED_MODELS = ["claude-sonnet-4-6", "claude-haiku-4-5"] as const
+export const ANTHROPIC_RECOMMENDED_MODELS = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"] as const
 export const GEMINI_RECOMMENDED_MODELS = ["gemini-3.5-flash-lite", "gemini-3.8-flash"] as const
 
 const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescriptor> = {
@@ -62,8 +62,8 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     displayName: "OpenAI",
     credentialEnvVars: ["OPENAI_API_KEY"],
     requiresBaseUrl: false,
-    defaultModelId: "gpt-4o-mini",
-    recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini"],
+    defaultModelId: "gpt-6.2-sol",
+    recommendedModelIds: ["gpt-6.2-sol", "gpt-6-luna", "gpt-6.2-astra"],
     defaultApiFormat: "openai-responses",
     supportedApiFormats: ["openai-responses", "openai-chat-completions"],
     phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_SDK_TOOLS,
@@ -96,8 +96,8 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     displayName: "OpenRouter",
     credentialEnvVars: ["OPENROUTER_API_KEY"],
     requiresBaseUrl: false,
-    defaultModelId: "openai/gpt-4o-mini",
-    recommendedModelIds: ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4"],
+    defaultModelId: "openai/gpt-6.2-sol",
+    recommendedModelIds: ["openai/gpt-6.2-sol", "anthropic/claude-opus-5.5"],
     defaultApiFormat: "openai-chat-completions",
     supportedApiFormats: ["openai-chat-completions", "openai-responses"],
     phaseOne: PHASE_ONE_TEXT_STREAMING_WITH_SDK_TOOLS,
@@ -107,11 +107,11 @@ const AI_TEXT_STREAM_PROVIDERS: Record<AiTextStreamProviderId, AiProviderDescrip
     displayName: "OpenAI-compatible endpoint",
     credentialEnvVars: ["OPENAI_COMPATIBLE_API_KEY"],
     requiresBaseUrl: true,
-    defaultModelId: "gpt-4o-mini",
-    recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini", "local-model"],
+    defaultModelId: "gpt-6.2-sol",
+    recommendedModelIds: ["gpt-6.2-sol", "gpt-6-luna", "local-model"],
     recommendedModelIdsByApiFormat: {
-      "openai-responses": ["gpt-4o-mini", "gpt-4.1-mini"],
-      "openai-chat-completions": ["gpt-4o-mini", "gpt-4.1-mini", "local-model"],
+      "openai-responses": ["gpt-6.2-sol", "gpt-6-luna"],
+      "openai-chat-completions": ["gpt-6.2-sol", "gpt-6-luna", "local-model"],
     },
     defaultApiFormat: "openai-responses",
     supportedApiFormats: ["openai-responses", "openai-chat-completions"],

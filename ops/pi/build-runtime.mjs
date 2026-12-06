@@ -59,73 +59,53 @@ async function validateRuntimeInputs() {
   const lockBytes = await readFile(path.join(ROOT, "package-lock.json"));
   const lock = JSON.parse(lockBytes);
   const inventory = await json(path.join(SOURCE, "runtime-dependencies.json"));
-  const reviewed = new Map(inventory.packages.map((entry) => [entry.name, entry]));
+  const reviewed = new Map(inventory.packages.map((entry) => [`${entry.name}@${entry.version}`, entry]));
   if (lock.packages["node_modules/esbuild"]?.version !== esbuildVersion) throw new Error("esbuild does not match package-lock.json");
-  for (const name of ["@earendil-works/pi-ai", "@earendil-works/pi-agent-core"]) {
+  for (const name of ["@earendil-works/pi-ai", "@earendil-works/pi-agent-core", "@earendil-works/pi-coding-agent"]) {
     if (lock.packages[`node_modules/${name}`]?.version !== SDK_VERSION) throw new Error(`Unexpected SDK version: ${name}`);
   }
   return { lockBytes, lock, inventory, reviewed };
 }
 
-// Bundle 阶段：4 个 esbuild 入口 + 依赖清点 + 许可证装配。产物只由锁定输入
+const BANNER = { js: "// Bundled for z-pet; dependency sources are combined and transformed by esbuild. See THIRD-PARTY-NOTICES.txt.\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" };
+// Hosted turns only (ZP-2026-0195.4): the session store stays out of the
+// general worker, so ordinary requests keep their bundle size and start time.
+const BUNDLE_ENTRIES = [
+  { entry: "ops/pi/worker.mjs", label: "Pi" },
+  { entry: "ops/pi/model-catalog-worker.mjs", label: "Pi catalog" },
+  { entry: "ops/pi/auth-status-worker.mjs", label: "Pi auth-status" },
+  { entry: "ops/pi/probe-worker.mjs", label: "Pi probe" },
+  { entry: "ops/pi/session-worker.mjs", label: "Pi session" },
+];
+
+async function bundleWorker({ entry, label }) {
+  const outfile = path.basename(entry);
+  const result = await build({
+    absWorkingDir: ROOT, entryPoints: [entry], outfile,
+    bundle: true, platform: "node", format: "esm", target: "node22.19", write: false,
+    metafile: true, sourcemap: false, legalComments: "linked", charset: "utf8", logLevel: "silent",
+    banner: BANNER,
+  });
+  if (result.warnings.length) throw new Error(`${label} bundling needs review: ${result.warnings.map((warning) => warning.text).join("; ")}`);
+  const output = result.metafile.outputs[outfile];
+  if (!output || output.imports.some(unresolvedImport)) {
+    throw new Error(`${label} bundle contains unresolved non-Node imports`);
+  }
+  return { output, files: result.outputFiles };
+}
+
+// Bundle 阶段：esbuild 入口 + 依赖清点 + 许可证装配。产物只由锁定输入
 // 决定，与目标平台 / preparedNode 无关；同一输入的两次构建字节级一致（由
 // build-runtime.test.mjs 的双构建确定性用例证明），因此测试可在平台变体间
 // 复用同一份工件，省去重复打包。
 async function buildRuntimeBundles({ lock, reviewed, inventory }) {
-  const result = await build({
-    absWorkingDir: ROOT, entryPoints: ["ops/pi/worker.mjs"], outfile: "worker.mjs",
-    bundle: true, platform: "node", format: "esm", target: "node22.19", write: false,
-    metafile: true, sourcemap: false, legalComments: "linked", charset: "utf8", logLevel: "silent",
-    banner: { js: "// Bundled for z-pet; dependency sources are combined and transformed by esbuild. See THIRD-PARTY-NOTICES.txt.\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
-  });
-  if (result.warnings.length) throw new Error(`Pi bundling needs review: ${result.warnings.map((warning) => warning.text).join("; ")}`);
-  const output = result.metafile.outputs["worker.mjs"];
-  if (!output || output.imports.some(unresolvedImport)) {
-    throw new Error("Pi bundle contains unresolved non-Node imports");
-  }
+  const bundles = [];
+  for (const descriptor of BUNDLE_ENTRIES) bundles.push(await bundleWorker(descriptor));
 
-  const catalogResult = await build({
-    absWorkingDir: ROOT, entryPoints: ["ops/pi/model-catalog-worker.mjs"], outfile: "model-catalog-worker.mjs",
-    bundle: true, platform: "node", format: "esm", target: "node22.19", write: false,
-    metafile: true, sourcemap: false, legalComments: "linked", charset: "utf8", logLevel: "silent",
-    banner: { js: "// Bundled for z-pet; dependency sources are combined and transformed by esbuild. See THIRD-PARTY-NOTICES.txt.\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
-  });
-  if (catalogResult.warnings.length) throw new Error(`Pi catalog bundling needs review: ${catalogResult.warnings.map((warning) => warning.text).join("; ")}`);
-  const catalogOutput = catalogResult.metafile.outputs["model-catalog-worker.mjs"];
-  if (!catalogOutput || catalogOutput.imports.some(unresolvedImport)) {
-    throw new Error("Pi catalog bundle contains unresolved non-Node imports");
+  const content = new Map();
+  for (const bundle of bundles) {
+    for (const file of bundle.files) content.set(path.basename(file.path), file.contents);
   }
-
-  const authStatusResult = await build({
-    absWorkingDir: ROOT, entryPoints: ["ops/pi/auth-status-worker.mjs"], outfile: "auth-status-worker.mjs",
-    bundle: true, platform: "node", format: "esm", target: "node22.19", write: false,
-    metafile: true, sourcemap: false, legalComments: "linked", charset: "utf8", logLevel: "silent",
-    banner: { js: "// Bundled for z-pet; dependency sources are combined and transformed by esbuild. See THIRD-PARTY-NOTICES.txt.\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
-  });
-  if (authStatusResult.warnings.length) throw new Error(`Pi auth-status bundling needs review: ${authStatusResult.warnings.map((warning) => warning.text).join("; ")}`);
-  const authStatusOutput = authStatusResult.metafile.outputs["auth-status-worker.mjs"];
-  if (!authStatusOutput || authStatusOutput.imports.some(unresolvedImport)) {
-    throw new Error("Pi auth-status bundle contains unresolved non-Node imports");
-  }
-
-  const probeResult = await build({
-    absWorkingDir: ROOT, entryPoints: ["ops/pi/probe-worker.mjs"], outfile: "probe-worker.mjs",
-    bundle: true, platform: "node", format: "esm", target: "node22.19", write: false,
-    metafile: true, sourcemap: false, legalComments: "linked", charset: "utf8", logLevel: "silent",
-    banner: { js: "// Bundled for z-pet; dependency sources are combined and transformed by esbuild. See THIRD-PARTY-NOTICES.txt.\nimport { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
-  });
-  if (probeResult.warnings.length) throw new Error(`Pi probe bundling needs review: ${probeResult.warnings.map((warning) => warning.text).join("; ")}`);
-  const probeOutput = probeResult.metafile.outputs["probe-worker.mjs"];
-  if (!probeOutput || probeOutput.imports.some(unresolvedImport)) {
-    throw new Error("Pi probe bundle contains unresolved non-Node imports");
-  }
-
-  const content = new Map([
-    ...result.outputFiles.map((file) => [path.basename(file.path), file.contents]),
-    ...catalogResult.outputFiles.map((file) => [path.basename(file.path), file.contents]),
-    ...authStatusResult.outputFiles.map((file) => [path.basename(file.path), file.contents]),
-    ...probeResult.outputFiles.map((file) => [path.basename(file.path), file.contents]),
-  ]);
   const bindingDocument = await json(path.join(ROOT, "src/ai/ai-provider-bindings.json"));
   const catalogProviderIds = [...new Set(Object.values(bindingDocument.bindings)
     .map((binding) => binding.catalogProviderId)
@@ -135,8 +115,8 @@ async function buildRuntimeBundles({ lock, reviewed, inventory }) {
   )));
   const included = new Map();
   const sourceHashes = {};
-  for (const bundle of [output, catalogOutput, authStatusOutput, probeOutput]) {
-    for (const [filename, contribution] of Object.entries(bundle.inputs).sort(([a], [b]) => a.localeCompare(b))) {
+  for (const { output } of bundles) {
+    for (const [filename, contribution] of Object.entries(output.inputs).sort(([a], [b]) => a.localeCompare(b))) {
       if (!contribution.bytesInOutput) continue;
       sourceHashes[portable(filename)] = sha256(await readFile(path.resolve(ROOT, filename)));
       if (!filename.includes("node_modules/")) continue;
@@ -147,7 +127,9 @@ async function buildRuntimeBundles({ lock, reviewed, inventory }) {
 
   const packages = [];
   for (const [directory, metadata] of [...included].sort(([, a], [, b]) => a.name.localeCompare(b.name))) {
-    const approval = reviewed.get(metadata.name);
+    // Keyed by name and version: one package may legitimately ship two locked
+    // versions side by side, and each delivered copy needs its own review.
+    const approval = reviewed.get(`${metadata.name}@${metadata.version}`);
     const lockEntry = lock.packages[portable(path.relative(ROOT, directory))];
     if (!approval || approval.version !== metadata.version || approval.license !== metadata.license
       || lockEntry?.version !== metadata.version || !lockEntry.integrity || approval.integrity !== lockEntry.integrity) {

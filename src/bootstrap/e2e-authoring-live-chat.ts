@@ -130,6 +130,9 @@ export async function mountAuthoringLiveChatE2eObserver(root: HTMLElement, contr
         && value.modelSelection.configurationId === configuration?.id && controller.getDraftState().sessionId === value.id
         && !controller.isConnectionIntentBusy());
       if (!initial || initial.messages.length) throw new Error('fresh-session-required');
+      // The composer refuses attachments while a connection intent is pending; the busy flag alone
+      // does not cover its preparing phases, which can still be running on a slower machine.
+      await until('connection-intent-settled', () => root.querySelector('[data-chat-connection-intent-notice]'), (notice) => notice === null, 30_000);
       const random = crypto.getRandomValues(new Uint32Array(1))[0];
       const nonce = String(1000 + random % 9000);
       const image = await syntheticImage(nonce);

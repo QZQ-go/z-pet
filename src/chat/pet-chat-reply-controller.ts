@@ -32,6 +32,7 @@ import {
 import { getCurrentMessageId, type PetChatMessage, type PetChatSession } from './pet-chat-session-state';
 import { canGenerateTitleForCompletedReply } from './pet-chat-title-task';
 import type { ConversationContextBudget } from './conversation-store';
+import type { HostedChatTurnRequest } from './hosted-chat';
 
 export const SIMULATED_REPLY_DELAY_MS = 650;
 export const SIMULATED_REPLY = '我听到啦。等接上模型后，我就能更认真地陪你聊天了。';
@@ -61,6 +62,10 @@ export type PetChatResponder = (input: PetChatResponderInput) => AsyncIterable<A
  */
 export interface PetChatResponderTurnContext {
 	readonly suiteId?: string;
+	readonly aiSettings?: AiSettingsSnapshot;
+	readonly attachmentProjection?: 'pixels' | 'reference';
+	readonly responder?: Promise<PetChatResponder>;
+	readonly prepareHosted?: (input: PetChatResponderInput & { conversationId: string; messageId: string }, text: string, continuationContext?: string) => Promise<HostedChatTurnRequest>;
 }
 
 export type PetChatResponderFactory = (
@@ -384,14 +389,20 @@ export interface CreatePetChatReplyControllerOptions {
 	 * is this turn's reply and `userMessageId` the submit boundary it answers;
 	 * both are turn-bound identities, never re-derived from ambient state.
 	 */
-	onReplyTerminal?: (session: PetChatSession, outcome: 'completed' | 'failed' | 'cancelled', reason?: AiChatCancellationReason, assistantMessage?: PetChatMessage, userMessageId?: string) => void;
+	onReplyTerminal?: (session: PetChatSession, outcome: 'completed' | 'failed' | 'cancelled', reason?: AiChatCancellationReason) => void;
 	render: () => void;
 	setTimeout?: (handler: () => void, timeout: number) => unknown;
 }
 
 export interface PetChatReplyController {
 	hasActiveReply(sessionId: string, turnId: string): boolean;
-	queueAiReply(sessionId: string, turnId?: string, userMessageId?: string, turnContext?: PetChatResponderTurnContext): Promise<void>;
+	queueAiReply(
+		sessionId: string,
+		turnId?: string,
+		userMessageId?: string,
+		turnContext?: PetChatResponderTurnContext,
+		selectedSettings?: AiSettingsSnapshot,
+	): Promise<void>;
 	queueSimulatedReply(sessionId: string, turnId?: string, userMessageId?: string): void;
 	cancelReply(sessionId?: string, reason?: AiChatCancellationReason): void;
 	dispose(): void;
@@ -491,7 +502,7 @@ export function createPetChatReplyController({
 		applyEventResult(run.session, result);
 		finishStreamingMessage?.(run.session, run.messageId);
 		if (event.type === 'chat-completed' || event.type === 'chat-failed' || event.type === 'chat-cancelled') {
-			onReplyTerminal?.(run.session, event.type === 'chat-completed' ? 'completed' : event.type === 'chat-failed' ? 'failed' : 'cancelled', event.type === 'chat-cancelled' ? event.reason : undefined, run.state.assistantMessage, run.messageId);
+			onReplyTerminal?.(run.session, event.type === 'chat-completed' ? 'completed' : event.type === 'chat-failed' ? 'failed' : 'cancelled', event.type === 'chat-cancelled' ? event.reason : undefined);
 		}
 	}
 
@@ -520,7 +531,13 @@ export function createPetChatReplyController({
 		return run;
 	}
 
-	async function queueAiReply(sessionId: string, turnId?: string, userMessageId?: string, turnContext?: PetChatResponderTurnContext): Promise<void> {
+	async function queueAiReply(
+		sessionId: string,
+		turnId?: string,
+		userMessageId?: string,
+		turnContext?: PetChatResponderTurnContext,
+		selectedSettings?: AiSettingsSnapshot,
+	): Promise<void> {
 		const activeRespondFn = getRespond?.() ?? respond;
 		const activeCreateResponderFn = getCreateResponder?.() ?? createResponder;
 		if (disposed || (!activeRespondFn && !activeCreateResponderFn)) {
@@ -537,12 +554,12 @@ export function createPetChatReplyController({
 		const traceId = createAiChatRoundTraceId(session.id, messageId);
 		const userIndex = session.messages.findIndex((message) => message.id === messageId);
 		const query = session.messages[userIndex]?.text;
-		const aiSettings = getAiSettings();
+		const aiSettings = selectedSettings ?? turnContext?.aiSettings ?? getAiSettings();
 		// ZP-2026-0159 D: the send-boundary snapshot decides how attachments
 		// reach a text-only chat model before the responder is created.
-		const attachmentProjection = aiSettings && resolveAttachmentProjection?.(aiSettings) === 'reference'
-			? ('reference' as const)
-			: ('pixels' as const);
+		const attachmentProjection = turnContext?.attachmentProjection
+			?? (aiSettings ? resolveAttachmentProjection?.(aiSettings) : undefined)
+			?? 'pixels';
 		const projection = assembleAiContextFromSession(
 			{ ...session, messages: session.messages.slice(0, userIndex + 1), currentMessageId: messageId },
 			{

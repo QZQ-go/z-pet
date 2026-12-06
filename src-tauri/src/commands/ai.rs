@@ -1,13 +1,17 @@
 mod chat;
-mod chat_diagnostics;
+// Hosted turn admission and settlement (crate::commands::chat_turns) write the
+// same chat request evidence as the window path, so the module is crate-visible.
+pub(crate) mod chat_diagnostics;
 mod connection_tests;
 pub(crate) mod credentials;
 mod discovery;
 #[cfg(test)]
-mod loopback_tests;
+pub(crate) mod loopback_tests;
 mod messages;
 mod pi_runtime;
 mod pi_transport;
+#[cfg(test)]
+pub(crate) use pi_transport::tests::responses_stream;
 #[cfg(test)]
 pub(super) use pi_transport::WORKER_PROTOCOL_VERSION;
 mod response_budget;
@@ -17,7 +21,8 @@ mod types;
 
 pub(crate) use pi_runtime::check_installed_runtime as check_pi_runtime;
 pub(crate) use pi_runtime::initialize as initialize_pi_runtime;
-pub(crate) use pi_transport::ImageAnalysisRoute;
+pub(crate) use pi_runtime::supported_platform as pi_supported_platform;
+pub(crate) use pi_transport::{prepare_session_fork, FrozenImageAnalysisRoute, ImageAnalysisRoute, PiSessionBinding};
 pub(crate) use streaming::{
     active_stream_requests_for_suite, cancel_stream_for_request, cancel_stream_for_suite_request,
     cancel_streams_for_window, has_active_streams, is_shutting_down,
@@ -26,13 +31,17 @@ pub(crate) use streaming::{
 };
 #[cfg(test)]
 pub(crate) use streaming::{cancellation_reason, register_test_stream_for_suite};
+pub(crate) use streaming::{
+    run_hosted_pi, HostedActivity, HostedPiRoute, HostedPiTurnContext, HostedSession,
+};
+pub(crate) use types::OpenAiPetActionSuggestion;
 
 /// ZP-2026-0159 C：assistant broker 内的委托分析子请求入口。父任务的取消
-/// 信号贯穿子 worker；凭据只在原生边界解析，不进入 worker 或工具结果。
+/// 信号贯穿子 worker。模型配置与凭据由原生受理时固定，工具结果仅返回分析与图像元数据。
 /// 返回分析文本，或一个可修复的单次终态错误码（映射在本模块内完成）。
 /// 子请求计入聊天诊断的低敏摘要；图片字节永不入账。
 pub(crate) async fn run_image_analysis(
-    route: &ImageAnalysisRoute,
+    snapshot: &FrozenImageAnalysisRoute,
     request_id: &str,
     prompt: &str,
     image: &crate::commands::assistant::ImagePayload,
@@ -40,6 +49,7 @@ pub(crate) async fn run_image_analysis(
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<String, &'static str> {
     let started = std::time::Instant::now();
+    let route = &snapshot.route;
     chat_diagnostics::record(
         "image-analysis-start",
         serde_json::json!({
@@ -52,7 +62,7 @@ pub(crate) async fn run_image_analysis(
         }),
     );
     let outcome = pi_transport::analyze_image_with_route(
-        route,
+        snapshot,
         request_id,
         prompt,
         image,
@@ -131,8 +141,6 @@ pub(crate) async fn ai_assistant_capability(
     match pi_runtime::resolve().await {
         Ok(_) => serde_json::json!({
             "available":true,"reason":null,
-            "shell":if cfg!(windows) { "powershell" } else { "bash" },
-            "shellIsolation":if cfg!(windows) { "current-user" } else { "sandbox" },
         }),
         Err(error) => serde_json::json!({"available":false,"reason":error.kind}),
     }
@@ -177,37 +185,40 @@ pub(crate) async fn ai_stream_text_chat(
         &model_id,
     );
     let diagnostic_request_id = request_id.clone();
-    let mut result = trace
-        .scope(streaming::stream_chat(
-            window,
-            provider_id,
-            model_id,
-            api_format,
-            credential_ref,
-            credential_policy,
-            base_url,
-            enable_pet_action_tools,
-            suite_id,
-            skills_snapshot_id,
-            conversation_id,
-            message_id,
-            messages,
-            request_id,
-            on_event,
-            service_preset_id,
-            model_supports_images,
-            image_analysis,
-            types::AiModelRequestOptions {
-                context_window: model_context_window,
-                max_output_tokens: model_max_output_tokens,
-                reasoning,
-                reasoning_budget,
-                reasoning_toggle,
-                reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
-                reasoning_profile,
-            },
-        ))
-        .await;
+    // Keep the IPC command future small so Tauri can move it through its spawn
+    // wrappers on the Windows UI thread's limited stack.
+    let stream = Box::pin(streaming::stream_chat(
+        window,
+        provider_id,
+        model_id,
+        api_format,
+        credential_ref,
+        credential_policy,
+        base_url,
+        enable_pet_action_tools,
+        suite_id,
+        skills_snapshot_id,
+        conversation_id,
+        message_id,
+        messages,
+        request_id,
+        on_event,
+        service_preset_id,
+        model_supports_images,
+        image_analysis,
+        types::AiModelRequestOptions {
+            pi_session_id: None,
+            context_window: model_context_window,
+            max_output_tokens: model_max_output_tokens,
+            reasoning,
+            reasoning_budget,
+            reasoning_toggle,
+            reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
+            reasoning_profile,
+            session: None,
+        },
+    ));
+    let mut result = trace.scope(stream).await;
     if let Err(error) = &mut result {
         error.diagnostic_summary.request_id = Some(diagnostic_request_id);
     }
@@ -271,6 +282,7 @@ pub(crate) async fn ai_complete_text_chat(
         messages,
         service_preset_id,
         types::AiModelRequestOptions {
+            pi_session_id: None,
             context_window: model_context_window,
             max_output_tokens: model_max_output_tokens,
             reasoning,
@@ -278,6 +290,7 @@ pub(crate) async fn ai_complete_text_chat(
             reasoning_toggle,
             reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
             reasoning_profile,
+            session: None,
         },
     )
     .await;

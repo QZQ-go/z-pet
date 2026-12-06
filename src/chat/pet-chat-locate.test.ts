@@ -148,4 +148,18 @@ describe("pet-chat-app locateMessage (quick input entry)", () => {
 		expect(root.querySelector('[data-chat-message-id="quick-reply-after-hide"]')?.textContent).toContain("从快捷输入完成的回复");
 		controller.dispose();
 	});
+
+	it("reloads an existing conversation on reveal when its invalidation was missed", async () => {
+		const conversationStore = seedStore();
+		const { root, controller } = await mountChat({ conversationStore });
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-message-id="message-a1"]')).not.toBeNull());
+		controller.setWindowHidden(true);
+		await conversationStore.appendMessage({
+			id: "quick-message-without-event", sessionId: "session-active", role: "user",
+			content: "从存储补读的消息", includeInAiHistory: true, parentId: "message-a1",
+		});
+		controller.setWindowHidden(false);
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-message-id="quick-message-without-event"]')).not.toBeNull());
+		controller.dispose();
+	});
 });

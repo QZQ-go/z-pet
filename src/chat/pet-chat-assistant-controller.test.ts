@@ -3,28 +3,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AssistantCapability, AssistantClient, AssistantSnapshot, AssistantTask } from '../assistant/assistant-client';
 import { createPetChatAssistantController } from './pet-chat-assistant-controller';
 
-function waitingTask(suiteId = 'pet-a'): AssistantTask {
+function runningTask(suiteId = 'pet-a'): AssistantTask {
   return {
-    id: `task-${suiteId}`, suiteId, title: '总结 Windows 运维记录', status: 'waiting-approval',
-    startedAt: 1, finishedAt: null, operations: [],
-    approval: { id: `approval-${suiteId}`, taskId: `task-${suiteId}`, path: '/notes/Windows/记录.md', scope: '/notes/Windows', operation: 'read', directory: true, remoteContent: true },
+    id: `task-${suiteId}`, suiteId, title: '总结 Windows 运维记录', status: 'running',
+    startedAt: 1, finishedAt: null, operations: [{ id: 'read', tool: 'read', path: '/notes/Windows/记录.md', code: 'ok', ok: true, at: 1, bytes: 20, backupPath: null }],
   };
 }
 
-function fixture(suiteId = 'pet-a', tasks = [waitingTask(suiteId)]): AssistantSnapshot {
-  return { suiteId, workspaceBinding: 'shared', workspacePath: `/local/assistant/${suiteId}`, permission: 'approval', tasks, files: [] };
+function fixture(suiteId = 'pet-a', tasks = [runningTask(suiteId)]): AssistantSnapshot {
+  return { suiteId, workspaceBinding: 'shared', workspacePath: `/local/assistant/${suiteId}`, tasks, files: [] };
 }
 
 function createClient(initial = fixture()) {
   let state = initial;
   const client = {
     snapshot: vi.fn(async () => structuredClone(state)),
-    setPermission: vi.fn(async (_suite: string, permission: 'approval' | 'full') => { state = { ...state, permission }; return structuredClone(state); }),
-    resolveApproval: vi.fn(async (_suite: string, _task: string, _approval: string, allow: boolean) => {
-      state.tasks[0] = { ...state.tasks[0], status: allow ? 'running' : 'failed', approval: null };
-    }),
     stopTask: vi.fn(async (_suite: string, taskId: string) => {
-      state.tasks = state.tasks.map((task) => task.id === taskId ? { ...task, status: 'cancelled', approval: null } : task);
+      state.tasks = state.tasks.map((task) => task.id === taskId ? { ...task, status: 'cancelled', hostRequest: null } : task);
     }),
     openWorkspace: vi.fn(async () => {}), openResult: vi.fn(async () => {}), revealResult: vi.fn(async () => {}),
     chooseResource: vi.fn(async () => '/notes/selected.md'),
@@ -42,8 +37,7 @@ function mount(client?: AssistantClient, options: { isMenuOpen?: boolean } = {})
   const openSpace = vi.fn(async () => {});
   const controller = createPetChatAssistantController({ client, suiteId: 'pet-a', companionName: '小 Z', onOpenSpace: openSpace, onResourceSelected: selected });
   // `+` 菜单壳与生产 layout 同构：能力原因和重检项落在"添加图片"与"选择文本文件"之间。
-  // ZP-2026-0183：统一授权入口与生产 composer 同位，渲染在活动槽之后。
-  root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.authorizationHtml()}${controller.permissionHtml()}
+  root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}
     <button data-chat-attach type="button"></button>
     <div id="pet-chat-attachment-menu" class="pet-ui-menu" data-chat-attachment-menu role="menu"${options.isMenuOpen ? '' : ' hidden'}>
       <button class="pet-ui-menu__item" data-chat-add-image role="menuitem" type="button">添加图片</button>
@@ -63,10 +57,10 @@ function click(root: HTMLElement, selector: string) {
   button!.click();
 }
 
-describe('assistant chat state and authorization', () => {
+describe('assistant chat work records', () => {
   it.each(['running', 'completed', 'failed', 'cancelled', 'interrupted'] as const)(
     'keeps an ordinary %s chat out of task cards and workspace work history', async (status) => {
-      const task = { ...waitingTask(), title: '你好', status: 'running' as const, approval: null };
+      const task = { ...runningTask(), title: '你好', status: 'running' as const, operations: [] };
       const f = createClient(fixture('pet-a', [task]));
       const { root, controller } = mount(f.client);
       await controller.refresh();
@@ -80,7 +74,7 @@ describe('assistant chat state and authorization', () => {
   );
 
   it.each(['running', 'completed'] as const)('shows file work without auto-listing its file when a later ordinary chat is %s', async (status) => {
-    const chat = { ...waitingTask(), status: 'running' as const, approval: null };
+    const chat = { ...runningTask(), status: 'running' as const, operations: [] };
     const f = createClient(fixture('pet-a', [chat]));
     const { root, controller } = mount(f.client);
     await controller.refresh();
@@ -102,214 +96,6 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector('[data-assistant-space-panel]')).toBeNull();
   });
 
-  it('discloses the real directory, operation, task and remote reading before approval', async () => {
-    const { client } = createClient();
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    expect(root.textContent).not.toContain('总结 Windows 运维记录');
-    expect(root.textContent).toContain('此目录及子目录 · 只读 · 本次任务');
-    expect(root.textContent).toContain('当前远端模型');
-    const details = root.querySelector<HTMLDetailsElement>('[data-assistant-approval] [data-assistant-disclosure]')!;
-    expect(details.open).toBe(false);
-    expect(details.textContent).toContain('/notes/Windows');
-    expect(details.textContent).toContain('/notes/Windows/记录.md');
-    expect(root.querySelector('[data-assistant-approve]')!.closest('details')).toBeNull();
-    root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.focus();
-    click(root, '[data-assistant-approve]');
-    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', true));
-    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
-    expect(root.querySelector('[data-assistant-task-status="running"]')).not.toBeNull();
-    expect(document.activeElement).toBe(root.querySelector('[data-assistant-focus="task-task-pet-a"]'));
-  });
-
-  it('presents the pending approval in the unified composer entry instead of the timeline', async () => {
-    const { client } = createClient();
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    // 时间线只承载工作状态与结果，授权卡片统一出现在输入框附近的入口里。
-    expect(root.querySelector('[data-chat-assistant-activity] [data-assistant-approval]')).toBeNull();
-    const entry = root.querySelector('[data-chat-assistant-authorization]')!;
-    expect(entry.querySelector('[data-assistant-approval]')).not.toBeNull();
-    expect(entry.textContent).toContain('允许');
-    const allow = entry.querySelector<HTMLButtonElement>('[data-assistant-approve]')!;
-    const deny = entry.querySelector<HTMLButtonElement>('[data-assistant-deny]')!;
-    expect(allow.tagName).toBe('BUTTON');
-    expect(deny.dataset.assistantFocus).toContain('deny-');
-    click(root, '[data-assistant-approve]');
-    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
-    expect(root.querySelector('[data-chat-assistant-authorization]')!.textContent!.trim()).toBe('');
-  });
-
-  it('routes parallel task approvals and stop to the selected conversation', async () => {
-    const firstTask = {
-      ...waitingTask(),
-      id: 'task-conversation-a',
-      conversationId: 'conversation-a',
-      approval: { ...waitingTask().approval!, id: 'approval-conversation-a', taskId: 'task-conversation-a' },
-    };
-    const secondTask = {
-      ...waitingTask(),
-      id: 'task-conversation-b',
-      conversationId: 'conversation-b',
-      approval: { ...waitingTask().approval!, id: 'approval-conversation-b', taskId: 'task-conversation-b' },
-    };
-    const f = createClient(fixture('pet-a', [firstTask, secondTask]));
-    const { root, controller } = mount(f.client);
-    controller.setConversation('conversation-b');
-    await controller.refresh();
-
-    expect(root.querySelector('[data-assistant-approval]')?.getAttribute('data-assistant-approval')).toBe('approval-conversation-b');
-    await controller.stopActiveForConversation('conversation-b');
-
-    expect(f.client.stopTask).toHaveBeenCalledTimes(1);
-    expect(f.client.stopTask).toHaveBeenCalledWith('pet-a', 'task-conversation-b');
-		const snapshot = await f.client.snapshot();
-    expect(snapshot.tasks.find((task) => task.id === 'task-conversation-a')?.status).toBe('waiting-approval');
-    expect(snapshot.tasks.find((task) => task.id === 'task-conversation-b')?.status).toBe('cancelled');
-  });
-
-  it('clears the unified entry when the authorization request is cancelled or replaced', async () => {
-    const { client, set } = createClient();
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    expect(root.querySelector('[data-chat-assistant-authorization] [data-assistant-approval]')).not.toBeNull();
-    // 授权对象被原生撤下（任务继续运行但不再等待授权）后，入口不残留旧卡。
-    set(fixture('pet-a', [{ ...waitingTask(), status: 'running', approval: null }]));
-    await controller.refresh();
-    expect(root.querySelector('[data-chat-assistant-authorization]')!.textContent!.trim()).toBe('');
-    // 新的授权请求渲染为新对象，旧授权节点不能命中。
-    set(fixture('pet-a', [{ ...waitingTask(), approval: { ...waitingTask().approval!, id: 'approval-next' } }]));
-    await controller.refresh();
-    const entry = root.querySelector('[data-chat-assistant-authorization]')!;
-    expect(entry.querySelector('[data-assistant-approval]')!.getAttribute('data-assistant-approval')).toBe('approval-next');
-    // 授权属于发起工作的对话：切到其他会话不提供控制入口，回到原会话恢复。
-    // 无对话锚点的旧任务保持随处可见。
-		controller.setConversation('conversation-a');
-    set(fixture('pet-a', [{ ...waitingTask(), id: 'task-anchored', conversationId: 'conversation-a', approval: { ...waitingTask().approval!, id: 'approval-anchored', taskId: 'task-anchored' } }]));
-    await controller.refresh();
-    expect(root.querySelector('[data-chat-assistant-authorization] [data-assistant-approval]')!.getAttribute('data-assistant-approval')).toBe('approval-anchored');
-    controller.setConversation('conversation-b');
-    await controller.refresh();
-    expect(root.querySelector('[data-chat-assistant-authorization]')!.textContent!.trim()).toBe('');
-    controller.setConversation('conversation-a');
-    await controller.refresh();
-    expect(root.querySelector('[data-chat-assistant-authorization] [data-assistant-approval]')!.getAttribute('data-assistant-approval')).toBe('approval-anchored');
-  });
-
-  it('denies once and does not re-approve an old detached approval node', async () => {
-    const { client } = createClient();
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    const oldApprove = root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!;
-    click(root, '[data-assistant-deny]');
-    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
-    oldApprove.click();
-    expect(client.resolveApproval).toHaveBeenCalledTimes(1);
-    expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', false);
-  });
-
-  it.each([true, false])('shows the exact command and task-wide system scope before allow=%s', async (allow) => {
-    const command = `mv -- '/notes/未命名 "配置".md' '/notes/设备配置.md'\nprintf '%s\\n' '<script>alert(1)</script> & $HOME'`;
-    const task = waitingTask();
-    task.approval = { ...task.approval!, operation: 'execute', path: '/local/assistant/pet-a', scope: 'current-task-shell', command, directory: false };
-    const { client } = createClient(fixture('pet-a', [task]));
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    const approval = root.querySelector('[data-assistant-approval]')!;
-    expect(approval.getAttribute('aria-label')).toBe('等待命令执行授权');
-    expect(approval.textContent).toContain('当前系统用户身份运行');
-    expect(approval.textContent).toContain('工作目录之外的文件与网络');
-    expect(approval.textContent).toContain('本次任务的后续命令同样有效');
-    expect(approval.textContent).toContain('工作目录：/local/assistant/pet-a');
-    expect(approval.textContent).not.toContain('授权范围：');
-    expect(approval.querySelector('pre code')!.textContent).toBe(command);
-    expect(approval.querySelector('pre')!.closest('details')).toBeNull();
-    expect(approval.querySelector('script')).toBeNull();
-    click(root, allow ? '[data-assistant-approve]' : '[data-assistant-deny]');
-    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', allow));
-    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
-  });
-
-  it('shows the native Windows shell isolation boundary before task approval', async () => {
-    const task = waitingTask();
-    task.approval = { ...task.approval!, operation: 'execute', command: "Get-Content -LiteralPath 'notes.txt'" };
-    const { client } = createClient(fixture('pet-a', [task]));
-    const capability = vi.fn(async (): Promise<AssistantCapability> => ({ available: true, reason: null, shell: 'powershell', shellIsolation: 'current-user' }));
-    const { root, controller } = mount({ ...client, capability });
-    controller.setRoute({ providerId: 'openai-compatible', modelId: 'model' });
-    await controller.refresh();
-    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')?.textContent).toContain('不提供文件系统沙箱'));
-    expect(root.querySelector('[data-assistant-permission]')?.getAttribute('title')).toContain('不提供文件系统沙箱');
-    expect(root.querySelector('[data-assistant-approval] pre code')?.textContent).toBe(task.approval.command);
-  });
-
-  it('keeps rejection available when a command approval has no reviewable command', async () => {
-    const task = waitingTask();
-    task.approval = { ...task.approval!, operation: 'execute' };
-    const { client } = createClient(fixture('pet-a', [task]));
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    expect(root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.disabled).toBe(true);
-    expect(root.textContent).toContain('命令内容不可用');
-    click(root, '[data-assistant-deny]');
-    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', false));
-  });
-
-  it.each([true, false])('shows a reviewable search and its data sharing before allow=%s', async (allow) => {
-    const query = '<script>alert("search")</script> & Tauri / Rust';
-    const task = waitingTask();
-    task.approval = { ...task.approval!, operation: 'search', path: 'https://mcp.exa.ai', scope: 'current-task-web-search', query, directory: false };
-    const { client } = createClient(fixture('pet-a', [task]));
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    const approval = root.querySelector('[data-assistant-approval]')!;
-    expect(approval.getAttribute('aria-label')).toBe('等待联网搜索授权');
-    expect(approval.textContent).toContain('允许本次任务联网搜索');
-    expect(approval.textContent).toContain(`首次查询：${query}`);
-    expect(approval.textContent).toContain('无需 API Key');
-    expect(approval.textContent).toContain('查询词会发送给 Exa，搜索结果会发送给当前模型');
-    expect(approval.textContent).toContain('本次任务的后续搜索同样有效');
-    expect(approval.textContent).not.toContain('文件');
-    expect(approval.querySelector('script')).toBeNull();
-    expect(root.querySelector('.pet-chat-assistant__execution-meta')!.textContent).toBe('联网搜索');
-    click(root, allow ? '[data-assistant-approve]' : '[data-assistant-deny]');
-    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', allow));
-    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
-  });
-
-  it.each([
-    ['fetch', '等待读取公开网页授权', '网页正文与来源会发送给当前模型。', true],
-    ['import-image', '等待导入公开参考图片授权', '图片和来源记录会保存到这只桌宠的创作空间。', false],
-  ] as const)('shows the target and resolves the request-scoped %s approval', async (operation, label, notice, allow) => {
-    const task = waitingTask();
-    const url = 'https://example.com/character?title=<img>';
-    task.approval = { ...task.approval!, operation, path: url };
-    const { client } = createClient(fixture('pet-a', [task]));
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    const card = root.querySelector('[data-assistant-approval]')!;
-    expect(card.getAttribute('aria-label')).toBe(label);
-    expect(card.textContent).toContain(url);
-    expect(card.textContent).toContain(notice);
-    expect(card.textContent).toContain('本次授权只覆盖此请求。');
-    expect(card.querySelector('img, a')).toBeNull();
-    click(root, allow ? '[data-assistant-approve]' : '[data-assistant-deny]');
-    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', allow));
-    await vi.waitFor(() => expect(root.querySelector('[data-assistant-approval]')).toBeNull());
-  });
-
-  it.each([undefined, '   '])('keeps rejection available when search query %s cannot be reviewed', async (query) => {
-    const task = waitingTask();
-    task.approval = { ...task.approval!, operation: 'search', query };
-    const { client } = createClient(fixture('pet-a', [task]));
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    expect(root.querySelector<HTMLButtonElement>('[data-assistant-approve]')!.disabled).toBe(true);
-    expect(root.textContent).toContain('查询内容不可用');
-    click(root, '[data-assistant-deny]');
-    await vi.waitFor(() => expect(client.resolveApproval).toHaveBeenCalledWith('pet-a', 'task-pet-a', 'approval-pet-a', false));
-  });
-
   it.each([
     ['ok', true, ''],
     ['search-rate-limited', false, '搜索次数暂时受限'],
@@ -317,7 +103,7 @@ describe('assistant chat state and authorization', () => {
     ['search-unavailable', false, '搜索暂时不可用'],
   ] as const)('shows search %s as a query record without file actions', async (code, ok, message) => {
     const query = '<img src=x onerror=alert(1)> Tauri / Rust';
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [
       { id: 'search', tool: 'web_search', path: 'https://mcp.exa.ai', query, code, ok, at: 1, bytes: null, backupPath: null },
     ] };
     const { client } = createClient(fixture('pet-a', [task]));
@@ -330,44 +116,6 @@ describe('assistant chat state and authorization', () => {
     expect(record.textContent).not.toContain('https://mcp.exa.ai');
     expect(root.querySelector('img, [data-assistant-open], [data-assistant-reveal]')).toBeNull();
     expect(client.openResult).not.toHaveBeenCalled();
-  });
-
-  it('persists exactly two permission modes without another confirmation', async () => {
-    const { client } = createClient();
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    const trigger = root.querySelector<HTMLButtonElement>('[data-assistant-permission]')!;
-    expect(trigger.textContent).toContain('需审批');
-    trigger.click();
-    const options = [...root.querySelectorAll<HTMLButtonElement>('[data-assistant-permission-option]')];
-    expect(options.map((option) => option.dataset.assistantPermissionOption)).toEqual(['approval', 'full']);
-    expect(options.map((option) => option.getAttribute('aria-selected'))).toEqual(['true', 'false']);
-    options[1].click();
-    await vi.waitFor(() => expect(client.setPermission).toHaveBeenCalledWith('pet-a', 'full'));
-    await vi.waitFor(() => expect(root.querySelector<HTMLButtonElement>('[data-assistant-permission]')!.textContent).toContain('完全开放'));
-  });
-
-  it('opens the permission menu by keyboard, navigates options and dismisses by Escape or outside press', async () => {
-    const { client } = createClient();
-    const { root, controller } = mount(client);
-    await controller.refresh();
-    const trigger = root.querySelector<HTMLButtonElement>('[data-assistant-permission]')!;
-    const list = root.querySelector<HTMLElement>('.pet-chat-assistant__permission-menu')!;
-    trigger.focus();
-    trigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-    expect(list.hidden).toBe(false);
-    expect(trigger.getAttribute('aria-expanded')).toBe('true');
-    expect(document.activeElement).toBe(root.querySelector('[data-assistant-permission-option="approval"]'));
-    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true }));
-    expect(document.activeElement).toBe(root.querySelector('[data-assistant-permission-option="full"]'));
-    (document.activeElement as HTMLElement).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-    expect(list.hidden).toBe(true);
-    expect(document.activeElement).toBe(trigger);
-    trigger.click();
-    expect(list.hidden).toBe(false);
-    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
-    expect(list.hidden).toBe(true);
-    expect(client.setPermission).not.toHaveBeenCalled();
   });
 
   it('keeps drafts, keyboard focus and expanded paths while native state is polled', async () => {
@@ -388,7 +136,7 @@ describe('assistant chat state and authorization', () => {
   it.each(['skills_list', 'skills_load', 'app_list_capabilities', 'suite_list', 'unknown-tool', 'bash', 'read'])(
     'renders legacy %s without readable details as a static status row', async (tool) => {
       const operation = { id: 'empty', tool, path: '  ', code: 'ok', ok: true, at: 1, bytes: null, backupPath: null, command: '  ', outputPath: '  ' };
-      const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+      const task: AssistantTask = { ...runningTask(), status: 'running', operations: [operation] };
       const { client } = createClient(fixture('pet-a', [task]));
       const { root, controller } = mount(client);
       await controller.refresh();
@@ -401,7 +149,7 @@ describe('assistant chat state and authorization', () => {
   );
 
   it('keeps a failed skill reason visible without an empty disclosure', async () => {
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [
       { id: 'failed-skill', tool: 'skills_load', path: '', code: 'skill-not-found', ok: false, at: 1, bytes: null, backupPath: null },
     ] };
     const { client } = createClient(fixture('pet-a', [task]));
@@ -417,7 +165,7 @@ describe('assistant chat state and authorization', () => {
 
   it('only exposes nonempty skill and application summaries as readable details', async () => {
     const base = { path: '', code: 'ok', ok: true, at: 1, bytes: null, backupPath: null };
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [
       { ...base, id: 'list', tool: 'skills_list', summary: { itemCount: 0, externalDiscovery: false } },
       { ...base, id: 'load', tool: 'skills_load', skillId: 'builtin/guide', bytes: 512, summary: { target: '桌宠指南', sourceKind: 'builtin', truncated: true } },
       { ...base, id: 'ref', tool: 'skills_read_reference', path: 'references/install.md', skillId: 'builtin/guide', bytes: 256 },
@@ -435,24 +183,9 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector('[data-assistant-operation="load"] .pet-chat-assistant__record-target')!.textContent).toBe('桌宠指南');
   });
 
-  it('keeps zero-operation work static through approval and completion', async () => {
-    const task = waitingTask();
-    const f = createClient(fixture('pet-a', [task]));
-    const { root, controller } = mount(f.client);
-    await controller.refresh();
-    expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).toBeNull();
-    expect(root.querySelector('[data-assistant-approve]')).not.toBeNull();
-    for (const status of ['running', 'waiting-host', 'completed', 'failed'] as const) {
-      f.set(fixture('pet-a', [{ ...task, approval: null, status }]));
-      await controller.refresh();
-      expect(root.querySelector('[data-assistant-disclosure="task-task-pet-a"]')).toBeNull();
-      expect(root.querySelector('.pet-chat-assistant__execution-summary--static')).not.toBeNull();
-    }
-  });
-
   it('preserves focus when an operation and its parent become static', async () => {
     const operation = { id: 'changing', tool: 'read', path: '/notes/file.md', code: 'started', ok: false, at: 1, bytes: null, backupPath: null };
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [operation] };
     const f = createClient(fixture('pet-a', [task]));
     const { root, controller } = mount(f.client);
     await controller.refresh();
@@ -468,7 +201,7 @@ describe('assistant chat state and authorization', () => {
 
   it('does not steal the draft focus when details arrive and preserves a manual collapse', async () => {
     const operation = { id: 'changing', tool: 'skills_load', path: '', code: 'started', ok: false, at: 1, bytes: null, backupPath: null };
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [operation] };
     const f = createClient(fixture('pet-a', [task]));
     const { root, controller } = mount(f.client);
     await controller.refresh();
@@ -487,7 +220,7 @@ describe('assistant chat state and authorization', () => {
   });
 
   it('returns focus to the task heading when completion folds the focused operation', async () => {
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [
       { id: 'active', tool: 'read', path: '/notes/file.md', code: 'started', ok: false, at: 1, bytes: null, backupPath: null },
     ] };
     const f = createClient(fixture('pet-a', [task]));
@@ -501,7 +234,7 @@ describe('assistant chat state and authorization', () => {
   });
 
   it('folds execution into a summary without repeating the prompt or a full path', async () => {
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [
       { id: 'op-list', tool: 'list_directory', path: '/Users/example/Documents/Notes', code: 'listed', ok: true, at: 1, bytes: null, backupPath: null },
     ] };
     const f = createClient(fixture('pet-a', [task]));
@@ -527,7 +260,7 @@ describe('assistant chat state and authorization', () => {
 
   it('preserves a focused execution disclosure across opening, unrelated polling and new operations', async () => {
     const operation = { id: 'op-read', tool: 'read_text_file', path: '/notes/Windows/记录.md', code: 'read', ok: true, at: 1, bytes: 10, backupPath: null };
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [operation] };
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [operation] };
     const f = createClient(fixture('pet-a', [task]));
     const { root, controller } = mount(f.client);
     await controller.refresh();
@@ -560,7 +293,7 @@ describe('assistant chat state and authorization', () => {
   it('maps Pi file results and command logs without treating command working directories as files', async () => {
     const command = `printf '%s\\n' '<result> & "quoted"'\nexit 2`;
     const operation = { id: 'op-write', tool: 'write', path: '/local/result.md', code: 'ok', ok: true, at: 1, bytes: 20, backupPath: null };
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [
       operation,
       { ...operation, id: 'op-edit', tool: 'edit' },
       { ...operation, id: 'op-grep', tool: 'grep', path: '/notes' },
@@ -579,12 +312,12 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector('[data-assistant-disclosure="operation-op-bash-success"]')!.textContent).toContain('退出码：0');
     expect(record.querySelector('result')).toBeNull();
     click(root, '[data-assistant-open="/local/failed-command.log"]');
-    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', '/local/failed-command.log'));
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledExactlyOnceWith('pet-a', '/local/failed-command.log'));
   });
 
   it('keeps successful file operations in the work timeline without adding automatic deliverable cards', async () => {
     const operation = (id: string, path: string) => ({ id, tool: 'create_text_file', path, code: 'created', ok: true, at: 1, bytes: 10, backupPath: null });
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [
       operation('op-image', '/local/cover.webp'),
       operation('op-text', '/local/notes.md'),
       operation('op-archive', '/local/pet.zpet'),
@@ -599,7 +332,7 @@ describe('assistant chat state and authorization', () => {
   });
 
   it('keeps the file action menu open across polling re-renders and dismisses it predictably', async () => {
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [
       { id: 'op-1', tool: 'bash', path: '/local', command: 'cat report.md', code: 'completed', ok: true, at: 1, bytes: 10, backupPath: null, exitCode: 0, outputPath: '/local/result.md' },
     ] };
     const f = createClient(fixture('pet-a', [task]));
@@ -635,7 +368,7 @@ describe('assistant chat state and authorization', () => {
   });
 
   it.each(['failed', 'cancelled', 'interrupted'] as const)('preserves %s status and failed operation details in the compact trace', async (status) => {
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [
       { id: 'op-failed', tool: 'read_text_file', path: '/notes/missing.md', code: 'not-found', ok: false, at: 1, bytes: null, backupPath: null },
     ] };
     const f = createClient(fixture('pet-a', [task]));
@@ -649,7 +382,7 @@ describe('assistant chat state and authorization', () => {
   });
 
   it.each(['cancelled', 'user-declined', ' started '])('does not count a %s operation as a failure in a stopped task', async (code) => {
-    const task: AssistantTask = { ...waitingTask(), status: 'running', approval: null, operations: [
+    const task: AssistantTask = { ...runningTask(), status: 'running', operations: [
       { id: 'op-done', tool: 'bash', path: '/command/cwd', command: 'echo done', code: 'executed', ok: true, at: 1, bytes: 4, backupPath: null, exitCode: 0 },
       { id: 'op-stopped', tool: 'bash', path: '/command/cwd', command: 'ping 192.0.2.10', code, ok: false, at: 2, bytes: null, backupPath: null },
     ] };
@@ -675,14 +408,14 @@ describe('assistant chat state and authorization', () => {
     let resolveOld: (snapshot: AssistantSnapshot) => void = () => {};
     f.client.snapshot.mockImplementationOnce(() => new Promise((resolve) => { resolveOld = resolve; }));
     const oldRefresh = controller.refresh();
-    f.client.snapshot.mockImplementation(async (id?: string) => fixture(id ?? 'pet-b', id === 'pet-a' ? [waitingTask()] : []));
+    f.client.snapshot.mockImplementation(async (id?: string) => fixture(id ?? 'pet-b', id === 'pet-a' ? [runningTask()] : []));
     controller.setIdentity({ suiteId: 'pet-b', name: '小 B' });
-    expect(root.querySelector('[data-assistant-approval]')).toBeNull();
+    expect(root.querySelector('[data-assistant-host]')).toBeNull();
     expect(f.client.stopTask).not.toHaveBeenCalled();
     resolveOld(fixture());
     await oldRefresh;
     expect(root.querySelector('[data-assistant-space]')?.getAttribute('aria-label')).toBe('打开小 B的空间');
-    expect(root.querySelector('[data-assistant-approval]')).toBeNull();
+    expect(root.querySelector('[data-assistant-host]')).toBeNull();
     expect(f.client.stopTask).not.toHaveBeenCalled();
   });
 
@@ -703,7 +436,7 @@ describe('assistant chat state and authorization', () => {
     const f = createClient();
     const { root, controller } = mount(f.client);
     await controller.refresh();
-    f.set(fixture('pet-a', [{ ...waitingTask(), status: 'cancelled', approval: null }]));
+    f.set(fixture('pet-a', [{ ...runningTask(), status: 'cancelled' }]));
     await controller.stopActive();
     expect(f.client.stopTask).not.toHaveBeenCalled();
     expect(root.textContent).toContain('已停止');
@@ -758,8 +491,6 @@ describe('assistant chat state and authorization', () => {
     await controller.refresh();
     await controller.chooseResource('directory');
     await vi.waitFor(() => expect(selected).toHaveBeenCalledWith('/notes/selected.md'));
-    expect(client.resolveApproval).not.toHaveBeenCalled();
-    expect(client.setPermission).not.toHaveBeenCalled();
   });
 
   it('reports unavailable native tools honestly in a browser', () => {
@@ -915,7 +646,7 @@ describe('assistant chat state and authorization', () => {
     const f = createClient();
     const { root, controller } = mount(f.client);
     await controller.refresh();
-    f.set(fixture('pet-a', [{ ...waitingTask(), status: 'completed', approval: null, operations: [
+    f.set(fixture('pet-a', [{ ...runningTask(), status: 'completed', operations: [
       { id: 'failed-read', tool: 'read_text_file', path: '/notes/missing.md', ok: false, code: 'not-found', at: 1, bytes: null, backupPath: null },
       { id: 'pending-read', tool: 'read_text_file', path: '/notes/next.md', ok: false, code: 'started', at: 2, bytes: null, backupPath: null },
     ] }]));
@@ -925,11 +656,11 @@ describe('assistant chat state and authorization', () => {
   });
 
   it('keeps a finished task out of a new conversation while the independent space stays available', async () => {
-    const f = createClient(fixture('pet-a', [{ ...waitingTask(), conversationId: 'conversation-a' }]));
+    const f = createClient(fixture('pet-a', [{ ...runningTask(), conversationId: 'conversation-a' }]));
     const { root, controller } = mount(f.client);
     controller.setConversation('conversation-a');
     await controller.refresh();
-		f.set(fixture('pet-a', [{ ...waitingTask(), conversationId: 'conversation-a', status: 'completed', approval: null }]));
+		f.set(fixture('pet-a', [{ ...runningTask(), conversationId: 'conversation-a', status: 'completed' }]));
     await controller.refresh();
     expect(root.querySelector('[data-assistant-task-status="completed"]')).not.toBeNull();
     controller.setConversation('conversation-b');
@@ -940,16 +671,45 @@ describe('assistant chat state and authorization', () => {
     expect(root.querySelector('[data-assistant-space-panel]')).toBeNull();
     expect(root.textContent).not.toContain('总结 Windows 运维记录');
   });
+
+  it('clears a failed file action when switching conversations', async () => {
+    const f = createClient(fixture('pet-a', []));
+    f.client.revealResult.mockRejectedValue(new Error('file-not-found'));
+    const { controller } = mount(f.client);
+    controller.setConversation('conversation-a');
+
+    await controller.revealChatFileLink('C:\\workspace\\missing.txt');
+    expect(controller.activityHtml()).toContain('文件已不存在，可能已移动或删除。');
+
+    controller.setConversation('conversation-b');
+    expect(controller.activityHtml()).not.toContain('文件已不存在，可能已移动或删除。');
+  });
+
+  it('does not show an old file action failure in a conversation selected while it was pending', async () => {
+    const f = createClient(fixture('pet-a', []));
+    let rejectReveal!: (error: Error) => void;
+    const pendingReveal = new Promise<void>((_resolve, reject) => { rejectReveal = reject; });
+    f.client.revealResult.mockReturnValue(pendingReveal);
+    const { controller } = mount(f.client);
+    controller.setConversation('conversation-a');
+
+    const action = controller.revealChatFileLink('C:\\workspace\\missing.txt');
+    controller.setConversation('conversation-b');
+    rejectReveal(new Error('file-not-found'));
+    await action;
+
+    expect(controller.activityHtml()).not.toContain('文件已不存在，可能已移动或删除。');
+  });
 });
 
 describe('assistant application tool host requests', () => {
   function hostWaitingTask(tool: string, extra: Record<string, unknown> = {}): AssistantTask {
     return {
-      ...waitingTask(),
+      ...runningTask(),
+      operations: [],
       status: 'waiting-host',
-      approval: null,
       hostRequest: {
-        id: 'host-1', taskId: 'task-pet-a', tool, kind: 'confirm', createdAt: 1, ...extra,
+        id: 'host-1', taskId: 'task-pet-a', tool, createdAt: 1, ...extra,
       },
     };
   }
@@ -963,7 +723,7 @@ describe('assistant application tool host requests', () => {
       onOpenSpace: vi.fn(async () => {}), onResourceSelected: vi.fn(),
       appTools: appTools as never,
     });
-    root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}${controller.authorizationHtml()}${controller.permissionHtml()}`;
+    root.innerHTML = `${controller.toolbarHtml()}${controller.activityHtml()}`;
     controller.bind(root);
     cleanups.push(() => controller.dispose());
     return { root, controller, client: f.client, set: f.set };
@@ -971,167 +731,13 @@ describe('assistant application tool host requests', () => {
 
   it.each([{}, { payloadPath: '/Downloads/foo.zpet' }, { sourceKind: 'directory' }])('observes package selection without rendering a host card', async (source) => {
     const appTools = { observe: vi.fn() };
-    const task = hostWaitingTask('suite_package_select', { kind: 'auto', ...source });
+    const task = hostWaitingTask('suite_package_select', { ...source });
     const { root, controller } = mountWithTools(appTools, task);
-    await controller.refresh();
     await controller.refresh();
     expect(appTools.observe).toHaveBeenCalledTimes(1);
     expect(appTools.observe).toHaveBeenCalledWith(task.hostRequest);
     expect(root.querySelector('[data-assistant-host]')).toBeNull();
     expect(root.textContent).not.toContain('/Downloads/foo.zpet');
-  });
-
-  it('shows the skill execution details and runs only after explicit confirmation', async () => {
-    const task = hostWaitingTask('skill_run', {
-      skillId: 'zpet-character-production',
-      entrypoint: 'scripts/assemble.py',
-      skillArgs: ['--config', 'config.json'],
-      resources: ['references/guide.md'],
-      skillInputs: ['authoring/inputs/授权透明图.png'],
-      projectPath: 'projects/鲸鱼娘-3f9a2c',
-      skillRuntime: 'managed-python 3.12.16',
-      timeoutSecs: 120,
-    });
-    const request = task.hostRequest!;
-    const observe = vi.fn();
-    const runSkillRun = vi.fn(async (_request: unknown) => {});
-    const appTools = { observe, isHandled: vi.fn(() => false), decline: vi.fn(), runSkillRun };
-    const { root, controller } = mountWithTools(appTools, task);
-
-    await controller.refresh();
-
-    expect(root.textContent).toContain('执行 Skill 脚本「scripts/assemble.py」');
-    expect(root.textContent).toContain('Skill：zpet-character-production');
-    expect(root.textContent).toContain('参数：--config config.json');
-    expect(root.textContent).toContain('随行资源：references/guide.md');
-    expect(root.textContent).toContain('输入文件：authoring/inputs/授权透明图.png');
-    expect(root.textContent).toContain('写入工程：projects/鲸鱼娘-3f9a2c');
-    expect(root.textContent).toContain('快照不提供文件系统沙箱');
-    expect(root.textContent).toContain('managed-python 3.12.16');
-    expect(root.querySelector('[data-assistant-host-confirm-skill-run]')?.textContent).toContain('确认执行');
-    expect(observe).toHaveBeenCalledTimes(1);
-    expect(runSkillRun).not.toHaveBeenCalled();
-
-    click(root, '[data-assistant-host-confirm-skill-run]');
-    await vi.waitFor(() => expect(runSkillRun).toHaveBeenCalledWith(request));
-  });
-
-  it('declines a skill execution request without running it and ignores its stale confirmation button', async () => {
-    const task = hostWaitingTask('skill_run', { skillId: 'zpet-character-production', entrypoint: 'scripts/assemble.py' });
-    const decline = vi.fn(async () => {});
-    const runSkillRun = vi.fn(async (_request: unknown) => {});
-    const appTools = { observe: vi.fn(), isHandled: vi.fn(() => false), decline, runSkillRun };
-    const { root, controller, set } = mountWithTools(appTools, task);
-
-    await controller.refresh();
-    const staleConfirm = root.querySelector<HTMLButtonElement>('[data-assistant-host-confirm-skill-run]')!;
-    click(root, '[data-assistant-host-decline]');
-    await vi.waitFor(() => expect(decline).toHaveBeenCalledWith(task.hostRequest));
-    expect(runSkillRun).not.toHaveBeenCalled();
-
-    set(fixture('pet-a', [{ ...task, status: 'running', hostRequest: null }]));
-    await controller.refresh();
-    staleConfirm.click();
-    expect(runSkillRun).not.toHaveBeenCalled();
-  });
-
-  it('exposes the exact image plan and quota before allowing a generation request', async () => {
-    const task = hostWaitingTask('pet_hatch_start', {
-      petName: '星灯',
-      idleMotionStyle: 'vertical',
-      generationPlan: {
-        format: 'z-pet-generation-plan', version: 1, packageVersion: '1.0.0',
-        provider: { id: 'grsai', model: 'gpt-image-2.5-sunburst', endpoint: 'https://grsai.dakka.com.cn', credentialRef: 'ai-connection:private-reference' },
-        parameters: { quality: 'xhigh', dimensions: '2880x2880', background: 'transparent', outputFormat: 'png' },
-        references: [{ role: 'identity', sourcePath: '/授权/角色.png' }, { role: 'style', sourcePath: '/授权/风格.png' }],
-        outputs: [{ groupId: 'idle', materialId: 'main', prompt: '保留星形面孔，完整身体居中。<script>unsafe</script>' }],
-        budget: { maxRequests: 2, maxAttemptsPerOutput: 2 },
-      },
-    });
-    const runHatchStart = vi.fn(async (_request: unknown) => {});
-    const { root, controller } = mountWithTools({ observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchStart }, task);
-    await controller.refresh();
-    expect(root.textContent).toContain('gpt-image-2.5-sunburst');
-    expect(root.textContent).toContain('静息动效：上下呼吸');
-    expect(root.textContent).toContain('本机凭据引用：ai-connection:private-reference');
-    expect(root.textContent).toContain('会把这条本机凭据用于向上方 Grsai 地址发送生图请求');
-    expect(root.textContent).toContain('本计划最多提交 2 次，每张最多 2 次');
-    expect(root.textContent).toContain('参考图 1（identity）：/授权/角色.png');
-    expect(root.textContent).toContain('参考图 2（style）：/授权/风格.png');
-    expect(root.textContent).toContain('工程位置：当前工作区的 projects/ 下新建');
-    expect(root.querySelector('details')?.textContent).toContain(task.hostRequest!.generationPlan!.outputs[0].prompt);
-    expect(root.querySelector('script')).toBeNull();
-    expect(runHatchStart).not.toHaveBeenCalled();
-    click(root, '[data-assistant-host-confirm-hatch-start]');
-    await vi.waitFor(() => expect(runHatchStart).toHaveBeenCalledWith(task.hostRequest));
-  });
-
-  it('names the creative project location on the generation card', async () => {
-    const cases: [Record<string, string>, string][] = [
-      [{ projectId: '星灯-3f9a2c' }, '工程位置：projects/星灯-3f9a2c（续做已有工程）'],
-      [{ projectPath: '/示例/文档/星灯' }, '工程位置：/示例/文档/星灯'],
-    ];
-    for (const [fields, expected] of cases) {
-      const task = hostWaitingTask('pet_hatch_start', { petName: '星灯', referencePath: '/授权/角色.png', ...fields });
-      const { root, controller } = mountWithTools({ observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchStart: vi.fn() }, task);
-      await controller.refresh();
-      expect(root.textContent).toContain(expected);
-    }
-  });
-
-  it('keeps a targeted retry behind confirmation and rejects a stale card after cancellation', async () => {
-    // ZP-2026-0183：计划覆盖的续作是 auto，时间线不渲染确认卡。
-    const covered = hostWaitingTask('pet_hatch_retry', { kind: 'auto', hatchTaskId: 'hatch-abc123', hatchRetryKind: 'repackage' });
-    const coveredTools = { observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchRetry: vi.fn() };
-    const coveredMount = mountWithTools(coveredTools, covered);
-    await coveredMount.controller.refresh();
-    expect(coveredMount.root.querySelector('[data-assistant-host]')).toBeNull();
-    coveredMount.controller.dispose();
-  });
-
-  it('keeps a targeted retry behind confirmation and rejects a stale card after cancellation', async () => {
-    const task = hostWaitingTask('pet_hatch_retry', { hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'retry-slot' });
-    const runHatchRetry = vi.fn(async (_request: unknown) => {});
-    const decline = vi.fn(async () => {});
-    const { root, controller, set } = mountWithTools({ observe: vi.fn(), isHandled: vi.fn(() => false), decline, runHatchRetry }, task);
-    await controller.refresh();
-    expect(root.textContent).toContain('仅补这一张图');
-    expect(root.textContent).toContain('hatch-abc123');
-    expect(root.textContent).toContain('greet-main');
-    expect(root.textContent).toContain('沿用已确认的生成计划与重试额度');
-    expect(root.textContent).toContain('补图会消耗图像服务额度');
-    expect(runHatchRetry).not.toHaveBeenCalled();
-    const staleConfirm = root.querySelector<HTMLButtonElement>('[data-assistant-host-confirm-hatch-retry]')!;
-    click(root, '[data-assistant-host-decline]');
-    await vi.waitFor(() => expect(decline).toHaveBeenCalledWith(task.hostRequest));
-    set(fixture('pet-a', [{ ...task, status: 'running', hostRequest: null }]));
-    await controller.refresh();
-    staleConfirm.click();
-    expect(runHatchRetry).not.toHaveBeenCalled();
-    const next = hostWaitingTask('pet_hatch_retry', { hatchTaskId: 'hatch-abc123', hatchRetryKind: 'repackage' });
-    set(fixture('pet-a', [next]));
-    await controller.refresh();
-    expect(root.textContent).toContain('重新构包');
-    click(root, '[data-assistant-host-confirm-hatch-retry]');
-    await vi.waitFor(() => expect(runHatchRetry).toHaveBeenCalledWith(next.hostRequest));
-  });
-
-  it('confirms resuming an existing image job as polling only', async () => {
-    const task = hostWaitingTask('pet_hatch_retry', {
-      hatchTaskId: 'hatch-abc123', hatchSlotId: 'greet-main', hatchRetryKind: 'resume-submission',
-    });
-    const runHatchRetry = vi.fn(async (_request: unknown) => {});
-    const { root, controller } = mountWithTools(
-      { observe: vi.fn(), isHandled: vi.fn(() => false), decline: vi.fn(), runHatchRetry },
-      task,
-    );
-    await controller.refresh();
-    expect(root.textContent).toContain('继续已提交的图片任务');
-    expect(root.textContent).toContain('只查询并下载同一任务中已提交图片的结果');
-    expect(root.textContent).not.toContain('会消耗图像服务额度');
-    expect(runHatchRetry).not.toHaveBeenCalled();
-    click(root, '[data-assistant-host-confirm-hatch-retry]');
-    await vi.waitFor(() => expect(runHatchRetry).toHaveBeenCalledWith(task.hostRequest));
   });
 
   it('auto-executes an install host request without a confirmation card', async () => {
@@ -1140,12 +746,11 @@ describe('assistant application tool host requests', () => {
     const appTools = {
       observe,
       isHandled: vi.fn(() => false),
-      decline: vi.fn(),
       runInstall,
       suiteNameOf: vi.fn(() => 'Firefly'),
       activeSuiteId: vi.fn(() => 'pet-a'),
     };
-    const installTask = hostWaitingTask('suite_package_install', { requestId: 'req-1', kind: 'auto' });
+    const installTask = hostWaitingTask('suite_package_install', { requestId: 'req-1' });
     const { root, controller } = mountWithTools(appTools, installTask);
     await controller.refresh();
     // The app layer owns the job, so the chat only observes the request once.
@@ -1157,26 +762,22 @@ describe('assistant application tool host requests', () => {
     expect(runInstall).not.toHaveBeenCalled();
   });
 
-  it('auto-executes auto host requests once per request id without a tool card', async () => {
+  it('observes host requests without rendering a tool card', async () => {
     const observe = vi.fn();
     const appTools = {
       observe,
       isHandled: vi.fn(() => false),
-      decline: vi.fn(),
       suiteNameOf: vi.fn(() => 'Firefly'),
       activeSuiteId: vi.fn(() => 'pet-a'),
     };
     const autoTask: AssistantTask = {
-      ...hostWaitingTask('suite_package_inspect', { requestId: 'req-1', kind: 'auto' }),
+      ...hostWaitingTask('suite_package_inspect', { requestId: 'req-1' }),
     };
     const { controller } = mountWithTools(appTools, autoTask);
     await controller.refresh();
     expect(observe).toHaveBeenCalledTimes(1);
-    await controller.refresh();
-    expect(observe).toHaveBeenCalledTimes(1);
-    // ZP-2026-0183：切换与外部 Skill 源按明确指令直接执行；时间线不再渲染
-    // 切换卡、Skill 源卡或“等待应用操作”占位卡。
-    const activate = hostWaitingTask('suite_activate', { kind: 'auto', suiteId: 'suite-2' });
+    // 切换与外部 Skill 源由应用执行并记录操作。
+    const activate = hostWaitingTask('suite_activate', { suiteId: 'suite-2' });
     const f2 = { client: createClient(fixture('pet-a', [activate])).client };
     controller.dispose();
     const root2 = document.createElement('div');
@@ -1190,7 +791,6 @@ describe('assistant application tool host requests', () => {
     controller2.bind(root2);
     cleanups.push(() => controller2.dispose());
     await controller2.refresh();
-    // 状态行保留“等待应用操作”，但没有任何带确认按钮或占位正文的工具卡。
     expect(root2.querySelector('[data-assistant-host]')).toBeNull();
     expect(root2.textContent).not.toContain('确认切换');
     expect(root2.querySelector('[data-assistant-host-confirm]')).toBeNull();

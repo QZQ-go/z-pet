@@ -19,8 +19,9 @@ use tokio::process::{Child, ChildStdin, ChildStdout};
 // v10 adds reasoning intensity. v11 expands the bounded reasoning levels and
 // adds manual mappings, toggle and budget. Native, worker and runtime manifest
 // must move together (`ops/pi/protocol-versions.mjs`).
-pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 11;
-const MAX_REQUEST_BYTES: usize = 512 * 1024;
+pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 12;
+pub(super) const MAX_REQUEST_BYTES: usize = 512 * 1024;
+pub(super) const MAX_REQUEST_MESSAGES: usize = 128;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
 // Tool arguments can contain 256 KiB of text; JSON escaping expands it up to sixfold.
 const MAX_TOOL_FRAME_BYTES: u64 = 2 * 1024 * 1024;
@@ -350,8 +351,8 @@ fn operation_protocol_error() -> AiNativeChatError {
     AiNativeChatError::with_stage("pi-frame-invalid", "worker-protocol")
 }
 
-fn parse_operation_frame(bytes: &[u8]) -> Result<OperationFrame, AiNativeChatError> {
-    if bytes.len() > MAX_OPERATION_FRAME_BYTES as usize || bytes.last() != Some(&b'\n') {
+fn parse_operation_frame(bytes: &[u8], limit: usize) -> Result<OperationFrame, AiNativeChatError> {
+    if bytes.len() > limit || bytes.last() != Some(&b'\n') {
         return Err(operation_protocol_error());
     }
     let frame: OperationFrame =
@@ -363,7 +364,7 @@ fn parse_operation_frame(bytes: &[u8]) -> Result<OperationFrame, AiNativeChatErr
 }
 
 fn validate_operation_ready(bytes: &[u8]) -> Result<(), AiNativeChatError> {
-    match parse_operation_frame(bytes)?.event {
+    match parse_operation_frame(bytes, MAX_OPERATION_FRAME_BYTES as usize)?.event {
         OperationEvent::Ready { sdk, node }
             if sdk == super::pi_runtime::SDK_VERSION
                 && super::pi_runtime::supported_version(&format!("v{node}")) =>
@@ -386,7 +387,7 @@ fn parse_operation_output(
         return Err(operation_protocol_error());
     }
     validate_operation_ready(frames[0])?;
-    match parse_operation_frame(frames[1])?.event {
+    match parse_operation_frame(frames[1], operation_frame_limit(operation))?.event {
         OperationEvent::OperationResult {
             request_id: frame_request_id,
             operation: frame_operation,
@@ -453,7 +454,13 @@ async fn run_operation_worker_at(
     payload: Value,
 ) -> Result<Value, AiNativeChatError> {
     let bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
-    if bytes.len() > MAX_OPERATION_REQUEST_BYTES {
+    let is_fork = operation == "fork-session";
+    let request_limit = if is_fork {
+        FORK_OPERATION_BYTE_LIMIT
+    } else {
+        MAX_OPERATION_REQUEST_BYTES
+    };
+    if bytes.len() > request_limit {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
             "request-build",
@@ -464,19 +471,21 @@ async fn run_operation_worker_at(
     }
     chat_diagnostics::record("backend-selected", json!({"backend":"pi"}));
     chat_diagnostics::record("operation-start", json!({"operation":operation}));
-    if chat_diagnostics::is_detailed() {
+    if !is_fork && chat_diagnostics::is_detailed() {
         chat_diagnostics::record("request-assembled", payload.clone());
     }
     let mut command = super::pi_runtime::clean_command(node);
-    command
-        .arg(script)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(if chat_diagnostics::is_detailed() {
+    command.arg(script);
+    if is_fork {
+        command.arg("--fork-session");
+    }
+    command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(
+        if chat_diagnostics::is_detailed() {
             Stdio::piped()
         } else {
             Stdio::null()
-        });
+        },
+    );
     if chat_diagnostics::is_detailed() {
         command.env("ZPET_CHAT_DIAGNOSTICS", "detailed");
     }
@@ -511,7 +520,7 @@ async fn run_operation_worker_at(
         validate_operation_ready(&output)?;
         chat_diagnostics::record("worker-ready", json!({"operation":operation}));
         let mut stdin = process.child_mut()?.stdin.take().ok_or_else(unavailable)?;
-        let execution_timeout = if operation == "probe" {
+        let execution_timeout = if matches!(operation, "probe" | "fork-session") {
             Duration::from_secs(30)
         } else {
             OPERATION_QUERY_TIMEOUT
@@ -521,13 +530,18 @@ async fn run_operation_worker_at(
             stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
             stdin.shutdown().await.map_err(|_| unavailable())?;
             drop(stdin);
-            let remaining = MAX_OPERATION_RESPONSE_BYTES.saturating_sub(output.len());
+            let response_limit = if is_fork {
+                FORK_OPERATION_BYTE_LIMIT + MAX_OPERATION_FRAME_BYTES as usize
+            } else {
+                MAX_OPERATION_RESPONSE_BYTES
+            };
+            let remaining = response_limit.saturating_sub(output.len());
             stdout
                 .take((remaining + 1) as u64)
                 .read_to_end(&mut output)
                 .await
                 .map_err(|_| unavailable())?;
-            if output.len() > MAX_OPERATION_RESPONSE_BYTES {
+            if output.len() > response_limit {
                 return Err(operation_protocol_error());
             }
             process.child_mut()?.wait().await.map_err(|_| unavailable())
@@ -561,6 +575,31 @@ async fn run_operation_worker_at(
         },
     );
     result
+}
+
+const FORK_OPERATION_BYTE_LIMIT: usize = 64 * 1024 * 1024;
+
+fn operation_frame_limit(operation: &str) -> usize {
+    if operation == "fork-session" {
+        FORK_OPERATION_BYTE_LIMIT
+    } else {
+        MAX_OPERATION_FRAME_BYTES as usize
+    }
+}
+
+pub(crate) async fn prepare_session_fork(
+    request_id: &str,
+    mut payload: Value,
+) -> Result<Value, String> {
+    let (node, script) = super::pi_runtime::resolve_session_worker()
+        .await
+        .map_err(|error| error.kind)?;
+    payload["version"] = json!(OPERATION_PROTOCOL_VERSION);
+    payload["requestId"] = json!(request_id);
+    payload["operation"] = json!("fork-session");
+    run_operation_worker_at(&node, &script, request_id, "fork-session", payload)
+        .await
+        .map_err(|error| format!("hosted-fork-worker-{}", error.kind))
 }
 
 /// Run the Pi auth-status operation. A key, when present, is scoped to this
@@ -757,8 +796,199 @@ const IMAGE_MATERIAL_TOOL_NAMES: &[&str] = &["image_import", "image_crop"];
 const WEB_FETCH_TOOL_NAME: &str = "web_fetch";
 const MAX_APP_CALLS: usize = 16;
 
+/// Tool families admitted for one native request. The worker receives the same
+/// capabilities that its replies are checked against.
+#[derive(Clone, Copy, Default)]
+pub(super) struct TurnToolCapabilities {
+    file_tools: bool,
+    pet_feedback: bool,
+    app_tools: bool,
+    image_tools: bool,
+    image_analysis: bool,
+}
+
+impl TurnToolCapabilities {
+    pub(super) fn for_chat_turn(
+        owner: &str,
+        has_task: bool,
+        pet_feedback: bool,
+        supports_vision: bool,
+        has_analysis_route: bool,
+    ) -> Self {
+        let companion = matches!(owner, "pet-chat" | "pet-quick-input");
+        let file_tools = companion && has_task;
+        Self {
+            file_tools,
+            pet_feedback: companion && pet_feedback,
+            app_tools: file_tools,
+            image_tools: file_tools && supports_vision,
+            image_analysis: file_tools && has_analysis_route,
+        }
+    }
+
+    pub(super) fn has_app_tools(self) -> bool {
+        self.app_tools
+    }
+
+    fn allows_daily_tools(self) -> bool {
+        self.file_tools && self.app_tools
+    }
+
+    fn allows_tool(self, name: &str) -> bool {
+        match name {
+            "suggest_pet_action" => self.pet_feedback,
+            "web_search" => self.file_tools,
+            "view_image" => self.image_tools,
+            "analyze_image" => self.image_analysis,
+            _ if PROCESS_TOOL_NAMES.contains(&name)
+                || IMAGE_MATERIAL_TOOL_NAMES.contains(&name)
+                || name == WEB_FETCH_TOOL_NAME =>
+            {
+                self.allows_daily_tools()
+            }
+            _ if FILE_TOOL_NAMES.contains(&name) => self.file_tools,
+            _ => self.app_tools && APP_TOOL_NAMES.contains(&name),
+        }
+    }
+
+    pub(super) fn names(self) -> Vec<&'static str> {
+        FILE_TOOL_NAMES
+            .iter()
+            .chain(PROCESS_TOOL_NAMES)
+            .chain(IMAGE_MATERIAL_TOOL_NAMES)
+            .chain(&[WEB_FETCH_TOOL_NAME, "web_search", "suggest_pet_action"])
+            .chain(APP_TOOL_NAMES)
+            .copied()
+            .filter(|name| self.allows_tool(name))
+            .collect()
+    }
+}
+
 fn unavailable() -> AiNativeChatError {
     AiNativeChatError::with_stage("provider-unavailable", "chat-request")
+}
+
+/// The Pi session one hosted attempt is dispatched against (ZP-2026-0195.4).
+/// The host chooses the branch boundary; the worker alone writes the file.
+#[derive(Clone, Debug)]
+pub(crate) struct PiSessionBinding {
+    pub(crate) directory: std::path::PathBuf,
+    /// Known once the first durable entry exists; absent for a new session.
+    pub(crate) file: Option<String>,
+    pub(crate) cwd: std::path::PathBuf,
+    /// Entry the attempt continues from, or `None` for a new root.
+    pub(crate) branch_from: Option<String>,
+    pub(crate) attempt_id: String,
+    pub(crate) submission_id: String,
+    pub(crate) message_id: String,
+    pub(crate) retry_of: Option<String>,
+}
+
+impl PiSessionBinding {
+    pub(crate) fn validate(&self, pi_session_id: &str) -> Result<(), AiNativeChatError> {
+        let invalid = || AiNativeChatError::with_stage("invalid-pi-session", "request-build");
+        let record = |id: &str| {
+            !id.is_empty()
+                && id.len() <= 128
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_alphanumeric() || b"._:-".contains(&byte))
+        };
+        let entry = |id: &str| {
+            (id.len() == 8 || id.len() == 36)
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+        };
+        if !self.directory.is_absolute()
+            || !self.cwd.is_absolute()
+            || self.file.as_ref().is_some_and(|file| {
+                file.len() > 240
+                    || file
+                        .bytes()
+                        .any(|byte| byte.is_ascii_control() || matches!(byte, b'/' | b'\\'))
+                    || !file.ends_with(&format!("_{pi_session_id}.jsonl"))
+            })
+            || self.branch_from.as_deref().is_some_and(|id| !entry(id))
+            || !record(&self.attempt_id)
+            || !record(&self.submission_id)
+            || !record(&self.message_id)
+            || self.retry_of.as_deref().is_some_and(|id| !record(id))
+        {
+            return Err(invalid());
+        }
+        Ok(())
+    }
+
+    fn wire(&self, pi_session_id: &str) -> Value {
+        let mut wire = json!({
+            "dir": self.directory,
+            "cwd": self.cwd,
+            "id": pi_session_id,
+            "branchFrom": self.branch_from,
+            "attempt": {
+                "attemptId": self.attempt_id,
+                "submissionId": self.submission_id,
+                "messageId": self.message_id,
+                "retryOf": self.retry_of,
+            },
+        });
+        // `file` is absent, not null, until the first durable entry exists.
+        if let Some(file) = &self.file {
+            wire["file"] = json!(file);
+        }
+        wire
+    }
+}
+
+fn valid_commit(commit: &SessionCommit) -> bool {
+    let entry = |id: &str| {
+        (id.len() == 8 || id.len() == 36)
+            && id
+                .bytes()
+                .all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+    };
+    let fields = usize::from(commit.entry.role.is_some())
+        + usize::from(commit.entry.stop_reason.is_some())
+        + usize::from(commit.entry.tool_call_ids.is_some())
+        + usize::from(commit.entry.tool_call_id.is_some())
+        + usize::from(commit.entry.is_error.is_some())
+        + usize::from(commit.entry.custom_type.is_some());
+    entry(&commit.entry.id)
+        && commit.entry.parent_id.as_deref().is_none_or(entry)
+        && !commit.file.is_empty()
+        && commit.file.len() <= 240
+        && !commit
+            .file
+            .bytes()
+            .any(|byte| byte.is_ascii_control() || b"/\\".contains(&byte))
+        && commit.file.ends_with(".jsonl")
+        && match (commit.entry.kind.as_str(), commit.entry.role.as_deref()) {
+            ("custom", None) => {
+                commit.entry.custom_type.as_deref() == Some("zpet-attempt") && fields == 1
+            }
+            ("message", Some(role @ ("user" | "assistant" | "toolResult"))) => match role {
+                "user" => fields == 1,
+                "assistant" => {
+                    commit.entry.stop_reason.is_some()
+                        && commit.entry.tool_call_ids.as_ref().is_some_and(|ids| {
+                            ids.len() <= MAX_WORK_CALLS
+                                && ids.iter().all(|id| !id.is_empty() && id.len() <= 256)
+                        })
+                        && fields == 3
+                }
+                _ => {
+                    commit
+                        .entry
+                        .tool_call_id
+                        .as_deref()
+                        .is_some_and(|id| !id.is_empty() && id.len() <= 256)
+                        && commit.entry.is_error.is_some()
+                        && fields == 3
+                }
+            },
+            _ => false,
+        }
 }
 
 #[cfg(test)]
@@ -808,11 +1038,12 @@ fn request_with_policy(
         key,
         messages,
         tools,
-        file_tools,
-        pet_feedback,
-        app_tools,
-        false,
-        false,
+        TurnToolCapabilities {
+            file_tools,
+            pet_feedback,
+            app_tools,
+            ..Default::default()
+        },
         base,
         assistant_context,
         service_preset_id,
@@ -829,11 +1060,7 @@ fn request_with_route(
     key: String,
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
-    file_tools: bool,
-    pet_feedback: bool,
-    app_tools: bool,
-    image_tools: bool,
-    image_analysis: bool,
+    capabilities: TurnToolCapabilities,
     base: Option<&str>,
     assistant_context: &str,
     service_preset_id: Option<&str>,
@@ -855,7 +1082,7 @@ fn request_with_route(
             .any(|part| matches!(part, AiChatMessagePart::Image { .. }))
     });
     if tools
-        || messages.len() > 128
+        || messages.len() > MAX_REQUEST_MESSAGES
         || (has_images && !supports_image_route(provider_id, api_format))
     {
         return Err(AiNativeChatError::with_stage(
@@ -944,15 +1171,58 @@ fn request_with_route(
         return Err(unavailable());
     };
     let mut payload = json!({
-        "version": WORKER_PROTOCOL_VERSION, "providerId": provider_id, "apiFormat": api_format, "model": model, "baseUrl": base_url, "assistantContext": assistant_context, "apiKey": key, "messages": messages, "fileTools": file_tools, "webSearch": file_tools, "petFeedback": pet_feedback, "appTools": app_tools, "imageTools": image_tools, "imageAnalysis": image_analysis, "dailyTools": file_tools && app_tools,
+        "version": WORKER_PROTOCOL_VERSION,
+        "providerId": provider_id,
+        "apiFormat": api_format,
+        "model": model,
+        "baseUrl": base_url,
+        "assistantContext": assistant_context,
+        "apiKey": key,
+        "messages": messages,
+        "fileTools": capabilities.file_tools,
+        "webSearch": capabilities.file_tools,
+        "petFeedback": capabilities.pet_feedback,
+        "appTools": capabilities.app_tools,
+        "imageTools": capabilities.image_tools,
+        "imageAnalysis": capabilities.image_analysis,
+        "dailyTools": capabilities.allows_daily_tools(),
     });
     if let Some(service_preset_id) = service_preset_id.filter(|value| !value.trim().is_empty()) {
         payload["servicePresetId"] = json!(service_preset_id);
     }
-    if let Some(context_window) = model_request_options.context_window.filter(|value| *value > 0) {
+    if let Some(pi_session_id) = &model_request_options.pi_session_id {
+        if pi_session_id.is_empty()
+            || pi_session_id.len() > 128
+            || !pi_session_id
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_'))
+        {
+            return Err(AiNativeChatError::with_stage(
+                "invalid-pi-session-id",
+                "request-build",
+            ));
+        }
+        payload["piSessionId"] = json!(pi_session_id);
+        if let Some(session) = &model_request_options.session {
+            session.validate(pi_session_id)?;
+            payload["session"] = session.wire(pi_session_id);
+        }
+    } else if model_request_options.session.is_some() {
+        return Err(AiNativeChatError::with_stage(
+            "invalid-pi-session-id",
+            "request-build",
+        ));
+    }
+    if let Some(context_window) = model_request_options
+        .context_window
+        .filter(|value| *value > 0)
+    {
         payload["modelContextWindow"] = json!(context_window);
     }
-    if let Some(max_output_tokens) = model_request_options.max_output_tokens.filter(|value| *value > 0) {
+    if let Some(max_output_tokens) = model_request_options
+        .max_output_tokens
+        .filter(|value| *value > 0)
+    {
         payload["modelMaxOutputTokens"] = json!(max_output_tokens);
     }
     let reasoning_selections = usize::from(model_request_options.reasoning.is_some())
@@ -960,9 +1230,10 @@ fn request_with_route(
         + usize::from(model_request_options.reasoning_toggle.is_some());
     let catalog_selection = model_request_options.reasoning_catalog_selection;
     if reasoning_selections > 1
-        || (catalog_selection && (reasoning_selections != 1
-            || model_request_options.reasoning_budget.is_some()
-            || model_request_options.reasoning_profile.is_some()))
+        || (catalog_selection
+            && (reasoning_selections != 1
+                || model_request_options.reasoning_budget.is_some()
+                || model_request_options.reasoning_profile.is_some()))
     {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
@@ -1045,10 +1316,57 @@ enum Event {
         arguments: Value,
     },
     Completed,
+    /// One durable Pi session entry (ZP-2026-0195.4). It carries no message
+    /// body: text still travels as `TextDelta` ahead of its commit.
+    SessionCommit {
+        file: String,
+        entry: CommitEntry,
+    },
     Error {
         kind: String,
         status: Option<u16>,
     },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct CommitEntry {
+    id: String,
+    parent_id: Option<String>,
+    #[serde(rename = "type")]
+    kind: String,
+    role: Option<String>,
+    stop_reason: Option<String>,
+    tool_call_ids: Option<Vec<String>>,
+    tool_call_id: Option<String>,
+    is_error: Option<bool>,
+    custom_type: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(super) struct SessionCommit {
+    file: String,
+    entry: CommitEntry,
+}
+
+impl SessionCommit {
+    pub(super) fn file(&self) -> &str {
+        &self.file
+    }
+
+    pub(super) fn id(&self) -> &str {
+        &self.entry.id
+    }
+
+    pub(super) fn parent_id(&self) -> Option<&str> {
+        self.entry.parent_id.as_deref()
+    }
+
+    /// `Some(role)` for a durable message, `None` for the attempt marker.
+    pub(super) fn role(&self) -> Option<&str> {
+        self.entry.role.as_deref()
+    }
 }
 
 #[derive(Debug)]
@@ -1077,6 +1395,7 @@ pub(super) enum StreamItem {
         name: String,
         arguments: Value,
     },
+    SessionCommit(SessionCommit),
 }
 
 #[derive(Debug)]
@@ -1099,14 +1418,13 @@ fn is_image_tool(name: &str) -> bool {
 }
 
 const IMAGE_BUSINESS_FAILURE_CODES: &[&str] = &[
-    "permission-denied",
+    "private-app-data",
     "not-found",
     "unsupported-image-format",
     "invalid-image",
     "image-too-large",
     "image-encode-failed",
     "invalid-path",
-    "invalid-scope",
     "unsupported-file-type",
     "is-directory",
     "resource-changed",
@@ -1348,7 +1666,6 @@ fn valid_tool_result(kind: &PendingToolKind, name: &str, value: &Value) -> bool 
                             "command-failed"
                                 | "command-timeout"
                                 | "cancelled"
-                                | "permission-changed"
                                 | "shell-sandbox-unavailable"
                         )
                     ) && value["content"].is_string()
@@ -1394,9 +1711,7 @@ pub(super) struct TextStream {
     child: Child,
     stdout: BufReader<ChildStdout>,
     stdin: Option<ChildStdin>,
-    file_tools: bool,
-    pet_feedback: bool,
-    app_tools: bool,
+    capabilities: TurnToolCapabilities,
     tool_count: usize,
     file_tool_count: usize,
     pet_action_tool_count: usize,
@@ -1405,6 +1720,7 @@ pub(super) struct TextStream {
     app_tool_count: usize,
     pending_tool: Option<PendingTool>,
     has_text: bool,
+    session_turn: bool,
     bytes: usize,
     frames: usize,
     finished: bool,
@@ -1415,24 +1731,34 @@ impl TextStream {
         node: &Path,
         script: &Path,
         request: &[u8],
-        file_tools: bool,
-        pet_feedback: bool,
-        app_tools: bool,
+        capabilities: TurnToolCapabilities,
     ) -> Result<Self, AiNativeChatError> {
-        let mut stream = Self::launch(node, script, file_tools, pet_feedback, app_tools).await?;
-        let stdin = stream.stdin.as_mut().ok_or_else(unavailable)?;
+        let mut stream = Self::launch(node, script, capabilities).await?;
+        stream.write_request(request).await?;
+        Ok(stream)
+    }
+
+    async fn write_request(&mut self, request: &[u8]) -> Result<(), AiNativeChatError> {
+        let stdin = self.stdin.as_mut().ok_or_else(unavailable)?;
         stdin.write_all(request).await.map_err(|_| unavailable())?;
         stdin.write_all(b"\n").await.map_err(|_| unavailable())?;
-        stdin.flush().await.map_err(|_| unavailable())?;
-        Ok(stream)
+        stdin.flush().await.map_err(|_| unavailable())
     }
 
     async fn launch(
         node: &Path,
         script: &Path,
-        file_tools: bool,
-        pet_feedback: bool,
-        app_tools: bool,
+        capabilities: TurnToolCapabilities,
+    ) -> Result<Self, AiNativeChatError> {
+        let mut stream = Self::spawn_child(node, script, capabilities)?;
+        stream.await_ready().await?;
+        Ok(stream)
+    }
+
+    fn spawn_child(
+        node: &Path,
+        script: &Path,
+        capabilities: TurnToolCapabilities,
     ) -> Result<Self, AiNativeChatError> {
         let mut command = super::pi_runtime::clean_command(node);
         command
@@ -1464,14 +1790,12 @@ impl TextStream {
         });
         let stdout = child.stdout.take().ok_or_else(unavailable)?;
         let stdin = child.stdin.take().ok_or_else(unavailable)?;
-        let mut stream = Self {
+        Ok(Self {
             stderr_task,
             child,
             stdout: BufReader::new(stdout),
             stdin: Some(stdin),
-            file_tools,
-            pet_feedback,
-            app_tools,
+            capabilities,
             tool_count: 0,
             file_tool_count: 0,
             pet_action_tool_count: 0,
@@ -1480,21 +1804,33 @@ impl TextStream {
             app_tool_count: 0,
             pending_tool: None,
             has_text: false,
+            // Only the session worker may report durable session entries.
+            session_turn: script
+                .file_name()
+                .is_some_and(|name| name == super::pi_runtime::SESSION_WORKER),
             bytes: 0,
             frames: 0,
             finished: false,
-        };
-        let ready = stream.frame().await.map_err(|mut e| {
+        })
+    }
+
+    async fn await_ready(&mut self) -> Result<(), AiNativeChatError> {
+        let ready = self.frame().await.map_err(|mut e| {
             e.failure_stage = "worker-start".into();
             e
         });
         if ready.is_err() {
-            stream.drain_stderr().await;
+            self.drain_stderr().await;
         }
         match ready?.event {
             Event::Ready { sdk, node }
                 if sdk == super::pi_runtime::SDK_VERSION
-                    && super::pi_runtime::supported_version(&format!("v{node}")) => {}
+                    && super::pi_runtime::supported_version(&format!("v{node}")) =>
+            {
+                // Session turns and operations share this handshake record; the
+                // hosted turn host relies on it for the worker lifecycle evidence.
+                chat_diagnostics::record("worker-ready", json!({"sdk": sdk, "node": node}));
+            }
             _ => {
                 return Err(AiNativeChatError::with_stage(
                     "pi-ready-invalid",
@@ -1502,7 +1838,7 @@ impl TextStream {
                 ))
             }
         }
-        Ok(stream)
+        Ok(())
     }
 
     async fn frame(&mut self) -> Result<Frame, AiNativeChatError> {
@@ -1568,14 +1904,16 @@ impl TextStream {
                 self.has_text |= !delta.trim().is_empty();
                 Ok(Some(StreamItem::Text(delta)))
             }
+            Event::ToolCall { name, .. } if !self.capabilities.allows_tool(&name) => Err(
+                AiNativeChatError::with_stage("unsupported-capability", "worker-protocol"),
+            ),
             Event::ToolCall {
                 id,
                 name,
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
                 && (FILE_TOOL_NAMES.contains(&name.as_str())
-                    || (self.app_tools && PROCESS_TOOL_NAMES.contains(&name.as_str())))
-                && self.file_tools
+                    || PROCESS_TOOL_NAMES.contains(&name.as_str()))
                 && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS =>
             {
                 self.tool_count += 1;
@@ -1596,8 +1934,6 @@ impl TextStream {
                 name,
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
-                && self.file_tools
-                && self.app_tools
                 && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS
                 && (IMAGE_MATERIAL_TOOL_NAMES.contains(&name.as_str())
                     || (name == WEB_FETCH_TOOL_NAME
@@ -1624,7 +1960,6 @@ impl TextStream {
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
                 && name == "web_search"
-                && self.file_tools
                 && self.file_tool_count + self.search_tool_count < MAX_WORK_CALLS
                 && self.search_tool_count
                     < crate::commands::assistant::web_search::MAX_SEARCH_CALLS =>
@@ -1646,7 +1981,6 @@ impl TextStream {
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
                 && name == "suggest_pet_action"
-                && self.pet_feedback
                 && self.pet_action_tool_count < 1 =>
             {
                 self.tool_count += 1;
@@ -1667,7 +2001,6 @@ impl TextStream {
                 arguments,
             } if id == format!("tool-{}", self.tool_count + 1)
                 && APP_TOOL_NAMES.contains(&name.as_str())
-                && self.app_tools
                 && self.app_tool_count < MAX_APP_CALLS =>
             {
                 self.tool_count += 1;
@@ -1682,6 +2015,13 @@ impl TextStream {
                     name,
                     arguments,
                 }))
+            }
+            Event::SessionCommit { file, entry } if self.session_turn => {
+                let commit = SessionCommit { file, entry };
+                if !valid_commit(&commit) {
+                    return Err(unavailable());
+                }
+                Ok(Some(StreamItem::SessionCommit(commit)))
             }
             Event::Completed if self.has_text => {
                 self.stdin.take();
@@ -1715,6 +2055,7 @@ impl TextStream {
                         | "model-unavailable"
                         | "rate-limited"
                         | "request-timeout"
+                        | "session-unavailable"
                 ) || status.is_some_and(|status| !(400..=599).contains(&status))
                 {
                     return Err(unavailable());
@@ -1781,10 +2122,19 @@ impl TextStream {
     }
 
     pub(super) async fn cancel(&mut self) {
-        self.finished = true;
         self.pending_tool = None;
         self.stdin.take();
-        let _ = self.child.kill().await;
+        while !self.finished {
+            if self.child.try_wait().is_ok_and(|status| status.is_some())
+                || self.child.kill().await.is_ok()
+            {
+                self.finished = true;
+                break;
+            }
+            // An unconfirmed exit must keep ownership of the child. The host can
+            // time out waiting without releasing the turn's active slot.
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
         self.drain_stderr().await;
     }
 
@@ -1823,11 +2173,40 @@ pub(crate) struct ImageAnalysisRoute {
     pub credential_ref: Option<String>,
 }
 
+/// Delegated analysis snapshots the credential with its route at task intake.
+#[derive(Clone)]
+pub(crate) struct FrozenImageAnalysisRoute {
+    pub(super) route: ImageAnalysisRoute,
+    key: Result<String, AiNativeChatError>,
+}
+
+impl ImageAnalysisRoute {
+    pub(crate) fn freeze(self) -> FrozenImageAnalysisRoute {
+        let missing = || AiNativeChatError::with_stage("missing-credential", "credential");
+        let key = match self.credential_policy.as_deref() {
+            Some("none") => Ok(String::new()),
+            _ => super::credentials::ai_get_local_credential_for_ref(
+                self.credential_ref.clone(),
+                self.provider_id.clone(),
+                None,
+            )
+            .map_err(|_| missing())
+            .and_then(|value| {
+                value
+                    .map(|value| value.trim().to_string())
+                    .filter(|value| !value.is_empty())
+                    .ok_or_else(missing)
+            }),
+        };
+        FrozenImageAnalysisRoute { route: self, key }
+    }
+}
+
 /// One bounded, tool-free analysis sub-request on the configured vision
 /// model. Parent cancellation kills the child worker instead of leaking a
 /// late success; the wait budget stays inside the parent task deadline.
 pub(super) async fn analyze_image_with_route(
-    route: &ImageAnalysisRoute,
+    snapshot: &FrozenImageAnalysisRoute,
     request_id: &str,
     prompt: &str,
     image: &crate::commands::assistant::ImagePayload,
@@ -1835,24 +2214,15 @@ pub(super) async fn analyze_image_with_route(
     cancel: &mut tokio::sync::watch::Receiver<bool>,
 ) -> Result<String, AiNativeChatError> {
     const ANALYSIS_DEADLINE: Duration = Duration::from_secs(60);
+    let route = &snapshot.route;
     if route.model_id.trim().is_empty() {
         return Err(AiNativeChatError::with_stage(
             "image-analysis-unconfigured",
             "analysis-request",
         ));
     }
-    let key = match route.credential_policy.as_deref() {
-        Some("none") => String::new(),
-        _ => super::credentials::ai_get_local_credential_for_ref(
-            route.credential_ref.clone(),
-            route.provider_id.clone(),
-            None,
-        )
-        .map_err(|_| AiNativeChatError::with_stage("missing-credential", "credential"))?
-        .map(|value| value.trim().to_string())
-        .filter(|value| !value.is_empty())
-        .ok_or_else(|| AiNativeChatError::with_stage("missing-credential", "credential"))?,
-    };
+    let key = snapshot.key.clone()?;
+    chat_diagnostics::register_secret(&key);
     let message = AiTextOnlyChatMessage {
         role: "user".into(),
         content: prompt.to_string(),
@@ -1888,11 +2258,7 @@ pub(super) async fn analyze_image_with_route(
             key,
             vec![message],
             false,
-            false,
-            false,
-            false,
-            false,
-            false,
+            TurnToolCapabilities::default(),
             route.base_url.as_deref(),
             "",
             route.service_preset_id.as_deref(),
@@ -1900,6 +2266,7 @@ pub(super) async fn analyze_image_with_route(
             &route.provider_id,
             &route.api_format,
             AiModelRequestOptions::default(),
+            None,
         )
         .await?;
         let mut text = String::new();
@@ -1935,7 +2302,14 @@ pub(super) async fn verify_runtime() -> Result<(), AiNativeChatError> {
         for worker_name in ["probe-worker.mjs", "auth-status-worker.mjs"] {
             super::pi_runtime::operation_worker_at(operation_directory, worker_name)?;
         }
-        let mut stream = TextStream::launch(&node, &script, false, false, false).await?;
+        // The session worker hosts application-owned chat turns; check that it
+        // starts as well, without opening any session or reaching a model.
+        let session = super::pi_runtime::session_worker_at(operation_directory)?;
+        let mut stream =
+            TextStream::launch(&node, &script, TurnToolCapabilities::default()).await?;
+        stream.cancel().await;
+        let mut stream =
+            TextStream::launch(&node, &session, TurnToolCapabilities::default()).await?;
         stream.cancel().await;
         Ok(())
     })
@@ -1948,11 +2322,7 @@ pub(super) async fn start_stream_with_route(
     key: String,
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
-    file_tools: bool,
-    pet_feedback: bool,
-    app_tools: bool,
-    image_tools: bool,
-    image_analysis: bool,
+    capabilities: TurnToolCapabilities,
     base: Option<&str>,
     assistant_context: &str,
     service_preset_id: Option<&str>,
@@ -1960,17 +2330,15 @@ pub(super) async fn start_stream_with_route(
     provider_id: &str,
     api_format: &str,
     model_request_options: AiModelRequestOptions,
+    cancel: Option<&mut tokio::sync::watch::Receiver<bool>>,
 ) -> Result<TextStream, AiNativeChatError> {
+    let session_turn = model_request_options.session.is_some();
     let bytes = request_with_route(
         model,
         key,
         messages,
         tools,
-        file_tools,
-        pet_feedback,
-        app_tools,
-        image_tools,
-        image_analysis,
+        capabilities,
         base,
         assistant_context,
         service_preset_id,
@@ -1979,8 +2347,48 @@ pub(super) async fn start_stream_with_route(
         api_format,
         model_request_options,
     )?;
-    let (node, script) = super::pi_runtime::resolve().await?;
-    TextStream::spawn(&node, &script, &bytes, file_tools, pet_feedback, app_tools).await
+    let (node, script) = if session_turn {
+        super::pi_runtime::resolve_session_worker().await?
+    } else {
+        super::pi_runtime::resolve().await?
+    };
+    chat_diagnostics::record(
+        "turn-tool-capabilities",
+        json!({ "tools": capabilities.names() }),
+    );
+    let Some(cancel) = cancel else {
+        return TextStream::spawn(&node, &script, &bytes, capabilities).await;
+    };
+    start_observed_stream(&node, &script, &bytes, capabilities, cancel).await
+}
+
+async fn start_observed_stream(
+    node: &Path,
+    script: &Path,
+    bytes: &[u8],
+    capabilities: TurnToolCapabilities,
+    cancel: &mut tokio::sync::watch::Receiver<bool>,
+) -> Result<TextStream, AiNativeChatError> {
+    let cancelled = || AiNativeChatError::with_stage("cancelled", "worker-start");
+    if *cancel.borrow() {
+        return Err(cancelled());
+    }
+    let mut stream = TextStream::spawn_child(node, script, capabilities)?;
+    // Keep ownership outside the timed/cancellable future so startup failure
+    // and stop both wait for a worker that was already spawned.
+    let ready = tokio::select! {
+        biased;
+        _ = cancel.changed() => Err(cancelled()),
+        result = tokio::time::timeout(Duration::from_secs(120), async {
+            stream.await_ready().await?;
+            stream.write_request(bytes).await
+        }) => result.unwrap_or_else(|_| Err(AiNativeChatError::with_stage("request-timeout", "worker-start"))),
+    };
+    if let Err(error) = ready {
+        stream.cancel().await;
+        return Err(error);
+    }
+    Ok(stream)
 }
 
 pub(super) async fn complete_text_chat_with_route(
@@ -2005,11 +2413,7 @@ pub(super) async fn complete_text_chat_with_route(
             key,
             messages,
             tools,
-            false,
-            false,
-            false,
-            false,
-            false,
+            TurnToolCapabilities::default(),
             base,
             "",
             service_preset_id,
@@ -2017,6 +2421,7 @@ pub(super) async fn complete_text_chat_with_route(
             provider_id,
             api_format,
             model_request_options,
+            None,
         )
         .await?;
         let mut text = String::new();

@@ -5,6 +5,7 @@ import type { AiCredentialStore } from '../ai/ai-credential-store';
 import type { AiSettingsConfiguration, AiSettingsStore } from '../ai/ai-settings-store';
 import { isAiChatErrorKind } from '../ai/ai-chat-events';
 import { hasEnabledAiChatModel } from '../ai/ai-first-run-setup';
+import { openPetChatWindow } from '../shell/pet-chat-window';
 
 const SERVICE_NAME = 'zpet-e2e-model-pool';
 const PRIMARY = 'loopback-primary';
@@ -195,8 +196,11 @@ export async function runAiModelPoolE2e(
 			defaultModel.dispatchEvent(new Event('change', { bubbles: true }));
 			await store.flush?.();
 			equal('pool:explicit-default-is-primary', PRIMARY, store.getDefaultChatModel()?.modelId ?? '');
+			// The model row no longer carries a chat action: the composer's model
+			// menu covers it. The chat observer announces itself once it listens;
+			// a command sent earlier would be lost.
 			const ready = await eventOnce(READY_EVENT);
-			modelAction(root, saved.id, SECONDARY, 'chat');
+			await openPetChatWindow({ configurationId: saved.id, modelId: SECONDARY });
 			await ready.result;
 			chat = await WebviewWindow.getByLabel('pet-chat') ?? undefined;
 			if (!chat) throw new Error('model pool chat entry did not open the native WebView');

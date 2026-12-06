@@ -1,4 +1,47 @@
+use super::policy;
 use tauri::AppHandle;
+
+/// ZP-2026-0195.7：隔离聊天历史 E2E 的合成历史播种通道。
+///
+/// WebView 写历史命令已退役，宿主（turn host）是聊天消息历史的唯一写者；
+/// 本命令只服务于 `ZPET_E2E_HISTORY_SEED=1` 的隔离 E2E 运行：载荷只允许
+/// 合成的 legacy 风格会话（无 Pi 绑定），普通运行一律拒绝，保持惰性。
+#[tauri::command]
+pub(crate) fn e2e_seed_chat_history(
+    window: tauri::WebviewWindow,
+    payload: String,
+) -> Result<(), String> {
+    policy::require_command_window(&window, "e2e_seed_chat_history")?;
+    if !history_seed_enabled(std::env::var("ZPET_E2E_HISTORY_SEED")) {
+        return Err("e2e-history-seed-disabled".to_owned());
+    }
+    if payload.len() > 1_048_576 {
+        return Err("e2e-history-seed-too-large".to_owned());
+    }
+    let sessions: Vec<crate::commands::chat_database::E2eSeedChatSession> =
+        serde_json::from_str(&payload).map_err(|_| "e2e-history-seed-invalid".to_owned())?;
+    crate::commands::chat_database::seed_legacy_chat_history(&sessions)
+}
+
+/// The gate is a pure predicate on the env read so tests never mutate process
+/// environment; only the literal "1" enables seeding.
+fn history_seed_enabled(value: Result<String, std::env::VarError>) -> bool {
+    value.as_deref() == Ok("1")
+}
+
+#[cfg(test)]
+mod e2e_seed_tests {
+    use super::*;
+
+    #[test]
+    fn history_seed_gate_stays_closed_by_default() {
+        assert!(!history_seed_enabled(Err(std::env::VarError::NotPresent)));
+        assert!(!history_seed_enabled(Ok(String::new())));
+        assert!(!history_seed_enabled(Ok("true".to_string())));
+        assert!(!history_seed_enabled(Ok("0".to_string())));
+        assert!(history_seed_enabled(Ok("1".to_string())));
+    }
+}
 
 /// ZP-2026-0069：隔离 E2E 的结果通道。
 ///

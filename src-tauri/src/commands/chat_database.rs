@@ -9,6 +9,7 @@ mod action_events;
 mod attachments;
 mod connection;
 pub(crate) mod history_view;
+pub(crate) mod hosted;
 mod linear_history;
 mod messages;
 mod reset_history;
@@ -23,7 +24,6 @@ use attachments::{
     write_chat_image_attachment_file,
 };
 use connection::*;
-use linear_history::*;
 use messages::*;
 use schema::*;
 use sessions::*;
@@ -336,31 +336,21 @@ pub(crate) struct ChatSessionSummary {
     preview: Option<String>,
 }
 
-#[derive(Clone, Deserialize, Serialize)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessageOrigin {
-    session_id: String,
-    message_id: String,
+    pub(crate) session_id: String,
+    pub(crate) message_id: String,
 }
 
+/// One synthetic legacy-style session the isolated chat-history E2E seeds.
+/// ZP-2026-0195.7 retired the window history-write commands, so this payload
+/// is the only remaining seeding path and only for test runs.
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ChatReplaceTailInput {
-    session_id: String,
-    from_message_id: String,
-    expected_history_revision: i64,
-    expected_message_ids: Vec<String>,
-    replacement: Option<ChatAppendMessageInput>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub(crate) struct ChatForkSessionInput {
-    session_id: String,
-    message_id: String,
-    expected_history_revision: i64,
-    expected_message_ids: Vec<String>,
-    title: Option<String>,
+pub(crate) struct E2eSeedChatSession {
+    session: ChatCreateSessionInput,
+    messages: Vec<ChatAppendMessageInput>,
 }
 
 #[derive(Serialize)]
@@ -409,8 +399,7 @@ pub(crate) struct ChatAttachmentFileWriteResult {
 }
 
 #[tauri::command]
-pub(crate) fn initialize_chat_database(
-) -> Result<ChatDatabaseStatus, String> {
+pub(crate) fn initialize_chat_database() -> Result<ChatDatabaseStatus, String> {
     run_chat_database_command("initialize_chat_database", None, || {
         let database_path = chat_database_path()?;
         initialize_chat_database_at_path(&database_path)
@@ -434,9 +423,7 @@ pub(crate) fn chat_list_sessions(
 }
 
 #[tauri::command]
-pub(crate) fn chat_get_session(
-    input: ChatGetSessionInput,
-) -> Result<Option<ChatSession>, String> {
+pub(crate) fn chat_get_session(input: ChatGetSessionInput) -> Result<Option<ChatSession>, String> {
     run_chat_database_command("chat_get_session", None, || {
         let connection = open_chat_database_connection()?;
         get_chat_session(&connection, &input.session_id)
@@ -444,9 +431,7 @@ pub(crate) fn chat_get_session(
 }
 
 #[tauri::command]
-pub(crate) fn chat_create_session(
-    input: ChatCreateSessionInput,
-) -> Result<ChatSession, String> {
+pub(crate) fn chat_create_session(input: ChatCreateSessionInput) -> Result<ChatSession, String> {
     let payload = serde_json::json!({
         "hasExplicitId": input.id.as_deref().is_some_and(|id| !id.trim().is_empty()),
         "hasSuiteId": input.suite_id.is_some(),
@@ -459,9 +444,7 @@ pub(crate) fn chat_create_session(
 }
 
 #[tauri::command]
-pub(crate) fn chat_set_session_model(
-    input: ChatSetSessionModelInput,
-) -> Result<(), String> {
+pub(crate) fn chat_set_session_model(input: ChatSetSessionModelInput) -> Result<(), String> {
     run_chat_database_command("chat_set_session_model", None, || {
         let connection = open_chat_database_connection()?;
         set_chat_session_model(&connection, &input)
@@ -469,9 +452,7 @@ pub(crate) fn chat_set_session_model(
 }
 
 #[tauri::command]
-pub(crate) fn chat_rename_session(
-    input: ChatRenameSessionInput,
-) -> Result<(), String> {
+pub(crate) fn chat_rename_session(input: ChatRenameSessionInput) -> Result<(), String> {
     let payload = serde_json::json!({ "titleLength": input.title.len() });
     run_chat_database_command("chat_rename_session", Some(payload), || {
         let connection = open_chat_database_connection()?;
@@ -494,71 +475,93 @@ pub(crate) fn chat_update_session_title(
     })
 }
 
-#[tauri::command]
-pub(crate) fn chat_delete_session(
-    input: ChatDeleteSessionInput,
+pub(crate) fn validate_hosted_conversation(
+    conversation_id: &str,
+    suite_id: &str,
 ) -> Result<(), String> {
+    let connection = open_chat_database_connection()?;
+    match hosted_conversation_suite(&connection, conversation_id)? {
+        Some(Some(owner)) if owner == suite_id => Ok(()),
+        _ => Err("hosted-conversation-not-found".into()),
+    }
+}
+
+fn hosted_conversation_suite(
+    connection: &rusqlite::Connection,
+    conversation_id: &str,
+) -> Result<Option<Option<String>>, String> {
+    use rusqlite::OptionalExtension;
+    connection
+        .query_row(
+            "SELECT suite_id FROM chat_sessions WHERE id = ?1",
+            [conversation_id],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())
+}
+
+pub(crate) fn delete_hosted_conversation(
+    conversation_id: &str,
+    suite_id: &str,
+) -> Result<(), String> {
+    let mut connection = open_chat_database_connection()?;
+    match hosted_conversation_suite(&connection, conversation_id)? {
+        Some(Some(owner)) if owner == suite_id => {
+            delete_chat_session(&mut connection, conversation_id)?;
+        }
+        Some(_) => return Err("hosted-conversation-not-found".into()),
+        None => {}
+    }
+    delete_session_attachment_files(conversation_id)
+}
+
+/// Writes legacy-style history for the isolated chat-history E2E. Sessions that
+/// already carry a Pi session are refused: the host is their only writer.
+pub(crate) fn seed_legacy_chat_history(sessions: &[E2eSeedChatSession]) -> Result<(), String> {
+    let _lifecycle = crate::commands::suite_lifecycle::write_guard();
+    let mut connection = open_chat_database_connection()?;
+    seed_legacy_chat_history_in_connection(&mut connection, sessions)
+}
+
+fn seed_legacy_chat_history_in_connection(
+    connection: &mut rusqlite::Connection,
+    sessions: &[E2eSeedChatSession],
+) -> Result<(), String> {
+    for seed in sessions {
+        let session_id = seed
+            .session
+            .id
+            .as_deref()
+            .and_then(|id| sanitize::sanitize_optional_string(Some(id)))
+            .ok_or_else(|| "e2e-history-seed-session-id-required".to_string())?;
+        if hosted_conversation_suite(connection, &session_id)?.is_some() {
+            return Err("e2e-history-seed-hosted-conversation".into());
+        }
+        create_chat_session(connection, &seed.session)?;
+        for message in &seed.messages {
+            append_chat_message(connection, message)?;
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub(crate) fn chat_delete_session(input: ChatDeleteSessionInput) -> Result<(), String> {
     run_chat_database_command("chat_delete_session", None, || {
+        let _lifecycle = crate::commands::suite_lifecycle::write_guard();
         let mut connection = open_chat_database_connection()?;
-        delete_chat_session(&mut connection, &input.session_id)
+        let session_id =
+            sanitize::sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+        if let Some(Some(suite_id)) = hosted_conversation_suite(&connection, &session_id)? {
+            crate::commands::chat_turns::guard_legacy_delete(&suite_id, &session_id)?;
+        }
+        delete_chat_session(&mut connection, &session_id)
     })
 }
 
 #[tauri::command]
-pub(crate) fn chat_replace_tail(
-    input: ChatReplaceTailInput,
-) -> Result<ChatSession, String> {
-    run_chat_database_command("chat_replace_tail", None, || {
-        let mut connection = open_chat_database_connection()?;
-        replace_chat_tail(&mut connection, &input)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn chat_fork_session(
-    input: ChatForkSessionInput,
-) -> Result<ChatSession, String> {
-    run_chat_database_command("chat_fork_session", None, || {
-        let root = chat_data_root()?;
-        let mut connection = open_chat_database_connection()?;
-        fork_chat_session(&mut connection, &root, &input)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn chat_append_message(
-    input: ChatAppendMessageInput,
-) -> Result<ChatMessage, String> {
-    let payload = serde_json::json!({
-        "contentLength": input.content.len(),
-        "attachmentCount": input.attachments.as_ref().map_or(0, Vec::len),
-        "includeInAiHistory": input.include_in_ai_history,
-        "hasMetadata": input.metadata.is_some()
-    });
-    run_chat_database_command("chat_append_message", Some(payload), || {
-        let mut connection = open_chat_database_connection()?;
-        append_chat_message(&mut connection, &input)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn chat_update_message_content(
-    input: ChatUpdateMessageContentInput,
-) -> Result<Option<ChatMessage>, String> {
-    let payload = serde_json::json!({
-        "contentLength": input.content.len(),
-        "hasMetadata": input.metadata.is_some()
-    });
-    run_chat_database_command("chat_update_message_content", Some(payload), || {
-        let mut connection = open_chat_database_connection()?;
-        update_chat_message_content(&mut connection, &input)
-    })
-}
-
-#[tauri::command]
-pub(crate) fn chat_set_current_message(
-    input: ChatSetCurrentMessageInput,
-) -> Result<(), String> {
+pub(crate) fn chat_set_current_message(input: ChatSetCurrentMessageInput) -> Result<(), String> {
     let payload = serde_json::json!({ "hasMessageId": input.message_id.is_some() });
     run_chat_database_command("chat_set_current_message", Some(payload), || {
         let mut connection = open_chat_database_connection()?;
@@ -567,8 +570,7 @@ pub(crate) fn chat_set_current_message(
 }
 
 #[tauri::command]
-pub(crate) fn chat_get_active_session_id(
-) -> Result<Option<String>, String> {
+pub(crate) fn chat_get_active_session_id() -> Result<Option<String>, String> {
     run_chat_database_command("chat_get_active_session_id", None, || {
         let connection = open_chat_database_connection()?;
         get_chat_meta(&connection, "active_session_id")
@@ -576,9 +578,7 @@ pub(crate) fn chat_get_active_session_id(
 }
 
 #[tauri::command]
-pub(crate) fn chat_set_active_session(
-    input: ChatSetActiveSessionInput,
-) -> Result<(), String> {
+pub(crate) fn chat_set_active_session(input: ChatSetActiveSessionInput) -> Result<(), String> {
     let payload = serde_json::json!({ "hasSessionId": input.session_id.is_some() });
     run_chat_database_command("chat_set_active_session", Some(payload), || {
         let mut connection = open_chat_database_connection()?;
@@ -621,8 +621,8 @@ pub(crate) fn chat_get_ai_failure_diagnostics(
 #[tauri::command]
 pub(crate) fn diagnostics_get_ai_failure_summaries(
 ) -> Result<Vec<ChatAiFailureDiagnosticSummary>, String> {
-    let database_path = chat_database_path()
-        .map_err(|_| "AI failure summary source is unavailable".to_string())?;
+    let database_path =
+        chat_database_path().map_err(|_| "AI failure summary source is unavailable".to_string())?;
     run_chat_database_command("diagnostics_get_ai_failure_summaries", None, || {
         get_ai_failure_report_summaries_at_path(&database_path)
     })

@@ -11,7 +11,7 @@ use super::{
 };
 use serde::Deserialize;
 use serde_json::{json, Value};
-use tokio::sync::{oneshot, watch};
+use tokio::sync::watch;
 
 mod network;
 pub(crate) use network::public_url;
@@ -37,13 +37,6 @@ impl PublicTool {
         match self {
             Self::Fetch => "web_fetch",
             Self::Import => "image_import",
-        }
-    }
-
-    fn operation(self) -> &'static str {
-        match self {
-            Self::Fetch => "fetch",
-            Self::Import => "import-image",
         }
     }
 }
@@ -294,7 +287,6 @@ pub(crate) struct PreparedPublicRequest {
     suite_id: String,
     preferences_root: Option<std::path::PathBuf>,
     operation_id: String,
-    revision: u64,
     url: Url,
     tool: PublicTool,
     network: PublicNetwork,
@@ -313,7 +305,7 @@ impl TaskGuard {
     pub(crate) fn public_image_candidate(&self, source_url: &Url, url: &Url) -> bool {
         self.state.lock().is_ok_and(|state| {
             state.active.get(&self.id).is_some_and(|active| {
-                !active.cancelled
+                active.live()
                     && active
                         .public_image_candidates
                         .contains(&(source_url.to_string(), url.to_string()))
@@ -370,31 +362,7 @@ impl TaskGuard {
         url: Url,
         cancel: &mut watch::Receiver<bool>,
     ) -> Result<PreparedPublicRequest, Value> {
-        let prepared = self
-            .prepare_public_request(tool, url, cancel)
-            .map_err(fail)?;
-        let (request, waiting) = prepared;
-        if let Some(receiver) = waiting {
-            let allowed = tokio::select! {
-                biased;
-                _ = cancel.changed() => {
-                    request.record_failure("cancelled");
-                    self.finish("cancelled");
-                    return Err(fail("cancelled"));
-                }
-                answer = receiver => answer.unwrap_or(false),
-            };
-            let outcome = request.resolve_approval(allowed);
-            if let Err(code) = outcome {
-                request.record_failure(code);
-                return Err(fail(code));
-            }
-        }
-        if *cancel.borrow() {
-            request.record_failure("cancelled");
-            return Err(fail("cancelled"));
-        }
-        Ok(request)
+        self.prepare_public_request(tool, url, cancel).map_err(fail)
     }
 
     fn prepare_public_request(
@@ -402,7 +370,7 @@ impl TaskGuard {
         tool: PublicTool,
         url: Url,
         cancel: &watch::Receiver<bool>,
-    ) -> Result<(PreparedPublicRequest, Option<oneshot::Receiver<bool>>), &'static str> {
+    ) -> Result<PreparedPublicRequest, &'static str> {
         let url = public_url(url.as_str())?;
         let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
         if *cancel.borrow() {
@@ -414,15 +382,11 @@ impl TaskGuard {
             return Err("suite-removed");
         }
         let mut state = self.state.lock().map_err(|_| "state-unavailable")?;
-        let approval_mode = state.permission != "full";
         let active = state
             .active
             .get_mut(&self.id)
-            .filter(|active| !active.cancelled)
+            .filter(|active| active.live())
             .ok_or("cancelled")?;
-        if active.owner != "pet-chat" {
-            return Err("public-web-unavailable");
-        }
         active.attempts += 1;
         if active.attempts > MAX_OPERATIONS {
             return Err("tool-budget-exceeded");
@@ -433,7 +397,6 @@ impl TaskGuard {
             suite_id: self.suite_id.clone(),
             preferences_root: self.preferences_root.clone(),
             operation_id: format!("operation-{}-{}", self.id, active.attempts),
-            revision: active.search_permission_revision,
             url,
             tool,
             network: PublicNetwork {
@@ -460,42 +423,8 @@ impl TaskGuard {
             let _ = state.persist();
             return Err(code);
         }
-        let waiting = if approval_mode {
-            let approval_id = format!("approval-{}", request.operation_id);
-            let (sender, receiver) = oneshot::channel();
-            state.active.get_mut(&self.id).ok_or("cancelled")?.pending =
-                Some((approval_id.clone(), sender));
-            let task = state.task_mut(&self.id)?;
-            task.status = "waiting-approval".into();
-            task.approval = Some(super::Approval {
-                id: approval_id,
-                task_id: self.id.clone(),
-                path: request.url.to_string(),
-                scope: "current-operation-public-web".into(),
-                operation: tool.operation().into(),
-                directory: false,
-                remote_content: true,
-                command: None,
-                query: None,
-            });
-            if state.persist().is_err() {
-                clear_pending_approval(&mut state, &self.id)?;
-                return Err("state-write-failed");
-            }
-            Some(receiver)
-        } else {
-            None
-        };
-        Ok((request, waiting))
+        Ok(request)
     }
-}
-
-fn clear_pending_approval(state: &mut Suite, task_id: &str) -> Result<(), &'static str> {
-    state.active.get_mut(task_id).ok_or("cancelled")?.pending = None;
-    let task = state.task_mut(task_id)?;
-    task.approval = None;
-    task.status = "running".into();
-    Ok(())
 }
 
 impl PreparedPublicRequest {
@@ -512,35 +441,12 @@ impl PreparedPublicRequest {
         let active = state
             .active
             .get(&self.task_id)
-            .filter(|active| !active.cancelled)
+            .filter(|active| active.live())
             .ok_or("cancelled")?;
         if self.tool == PublicTool::Import && active.read_only {
             return Err("user-read-only");
         }
-        if active.public_request_denials.contains(self.url.as_str()) {
-            return Err("permission-denied");
-        }
-        if state.permission != "full" && active.search_permission_revision != self.revision {
-            return Err("permission-changed");
-        }
         Ok(())
-    }
-
-    fn resolve_approval(&self, allowed: bool) -> Result<(), &'static str> {
-        let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
-        self.check_suite()?;
-        let mut state = self.state.lock().map_err(|_| "state-unavailable")?;
-        clear_pending_approval(&mut state, &self.task_id)?;
-        if !allowed {
-            state
-                .active
-                .get_mut(&self.task_id)
-                .ok_or("cancelled")?
-                .public_request_denials
-                .insert(self.url.to_string());
-        }
-        state.persist().map_err(|_| "state-write-failed")?;
-        self.check_active(&state)
     }
 
     fn record(&self, state: &mut Suite, result: &Value, final_url: Option<&Url>) {
@@ -569,13 +475,6 @@ impl PreparedPublicRequest {
         }
     }
 
-    fn record_failure(&self, code: &str) {
-        if let Ok(mut state) = self.state.lock() {
-            self.record(&mut state, &fail(code), None);
-            let _ = state.persist();
-        }
-    }
-
     fn start(&self, cancel: &watch::Receiver<bool>) -> Result<(), &'static str> {
         let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
         self.check_suite()?;
@@ -590,19 +489,11 @@ impl PreparedPublicRequest {
 
     async fn download(&self, cancel: &mut watch::Receiver<bool>) -> Result<Download, &'static str> {
         self.start(cancel)?;
-        let check_policy = |url: &Url| {
+        let check_policy = |_: &Url| {
             let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
             self.check_suite()?;
             let state = self.state.lock().map_err(|_| "state-unavailable")?;
-            self.check_active(&state)?;
-            if state
-                .active
-                .get(&self.task_id)
-                .is_some_and(|active| active.public_request_denials.contains(url.as_str()))
-            {
-                return Err("permission-denied");
-            }
-            Ok(())
+            self.check_active(&state)
         };
         let download = tokio::time::timeout(
             WEB_FETCH_TIMEOUT,

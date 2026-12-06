@@ -1,0 +1,5 @@
+{
+  "identifier": "pi-session-spike",
+  "windows": ["quick", "control"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

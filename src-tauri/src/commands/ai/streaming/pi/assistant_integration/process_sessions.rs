@@ -75,9 +75,9 @@ async fn bundled_worker_foreground_process_round_trip() {
         event_tx.send(serde_json::from_str(&body).unwrap()).unwrap();
         Ok(())
     });
-    let done = AtomicBool::new(false);
-    let run = async {
-        let result = stream_request_with_preset(
+    let result = tokio::time::timeout(
+        Duration::from_secs(45),
+        stream_request_with_preset(
             &mut stop,
             &channel,
             "process-task",
@@ -86,46 +86,19 @@ async fn bundled_worker_foreground_process_round_trip() {
             vec![message("用交互命令接收一行输入并保存，确认退出状态。")],
             false,
             Some(&mut guard),
-            false,
-            true,
-            false,
-            false,
+            TurnToolCapabilities::for_chat_turn("pet-chat", true, false, false, false),
             Some(&provider.url),
             None,
             Some("required"),
             "openai-compatible",
             "openai-chat-completions",
             Default::default(),
-        )
-        .await;
-        done.store(true, Ordering::SeqCst);
-        result
-    };
-    let approvals = async {
-        let mut approvals = Vec::new();
-        while !done.load(Ordering::SeqCst) {
-            let snapshot =
-                serde_json::to_value(assistant::test_snapshot(&app, "process-pet")).unwrap();
-            let approval = &snapshot["tasks"][0]["approval"];
-            if approval.is_object() && approvals.last() != Some(approval) {
-                assert_eq!(approval["operation"], "execute");
-                assert_eq!(approval["command"], command);
-                assert!(!deliverable.exists());
-                approvals.push(approval.clone());
-                assert!(assistant::test_resolve_pending(&app, "process-pet", true));
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        approvals
-    };
-    let (result, approvals) = tokio::time::timeout(Duration::from_secs(45), async {
-        tokio::join!(run, approvals)
-    })
+        ),
+    )
     .await
-    .unwrap();
+    .expect("interactive command should finish directly");
     result.unwrap();
     guard.finish("completed");
-    assert_eq!(approvals.len(), 1);
     assert_eq!(fs::read_to_string(deliverable).unwrap(), "验收文本\n");
     assert_eq!(results.lock().unwrap().len(), 3);
     let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "process-pet")).unwrap();

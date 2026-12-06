@@ -121,7 +121,7 @@ jobs:
         run: |
           npm run build:pi
           cargo test --locked --manifest-path src-tauri/Cargo.toml
-          cargo test --locked --manifest-path src-tauri/Cargo.toml bundled_worker_native_files_approval_denial_and_cancel -- --ignored
+          cargo test --locked --manifest-path src-tauri/Cargo.toml bundled_worker_native_files_direct_private_denial_and_cancel -- --ignored
 
       - name: Build and verify standalone macOS Tauri application
         run: |

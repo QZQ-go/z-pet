@@ -96,37 +96,41 @@ pub(crate) fn validate_ai_image_part_metadata(
 pub(crate) fn validate_ai_chat_image_limits(
     messages: &[AiTextOnlyChatMessage],
 ) -> Result<(), String> {
+    validate_ai_chat_image_parts(messages.iter().flat_map(|message| &message.parts))
+}
+
+pub(super) fn validate_ai_chat_image_parts<'a>(
+    parts: impl IntoIterator<Item = &'a AiChatMessagePart>,
+) -> Result<(), String> {
     let mut image_count = 0usize;
     let mut total_size_bytes = 0u64;
 
-    for message in messages {
-        for part in &message.parts {
-            if let AiChatMessagePart::Image {
-                attachment_id,
-                media_type,
-                name,
-                size_bytes,
-                data_url,
-                ..
-            } = part
-            {
-                image_count += 1;
-                if image_count > AI_CHAT_IMAGE_ATTACHMENT_MAX_COUNT {
-                    return Err("unsupported-capability".to_string());
-                }
-
-                total_size_bytes = total_size_bytes
-                    .checked_add(*size_bytes)
-                    .ok_or_else(|| "unsupported-capability".to_string())?;
-                if total_size_bytes
-                    > AI_CHAT_IMAGE_ATTACHMENT_MAX_BYTES * AI_CHAT_IMAGE_ATTACHMENT_MAX_COUNT as u64
-                {
-                    return Err("unsupported-capability".to_string());
-                }
-
-                validate_ai_image_part_metadata(attachment_id, name, *size_bytes)?;
-                let _ = decode_ai_image_data_url(media_type, data_url.as_ref())?;
+    for part in parts {
+        if let AiChatMessagePart::Image {
+            attachment_id,
+            media_type,
+            name,
+            size_bytes,
+            data_url,
+            ..
+        } = part
+        {
+            image_count += 1;
+            if image_count > AI_CHAT_IMAGE_ATTACHMENT_MAX_COUNT {
+                return Err("unsupported-capability".to_string());
             }
+
+            total_size_bytes = total_size_bytes
+                .checked_add(*size_bytes)
+                .ok_or_else(|| "unsupported-capability".to_string())?;
+            if total_size_bytes
+                > AI_CHAT_IMAGE_ATTACHMENT_MAX_BYTES * AI_CHAT_IMAGE_ATTACHMENT_MAX_COUNT as u64
+            {
+                return Err("unsupported-capability".to_string());
+            }
+
+            validate_ai_image_part_metadata(attachment_id, name, *size_bytes)?;
+            let _ = decode_ai_image_data_url(media_type, data_url.as_ref())?;
         }
     }
 

@@ -26,6 +26,7 @@ export function assertIpcPolicyResult(result) {
 		"main:handoff-signature-verified", "main:handoff-forged-denied", "main:handoff-verification-replay-denied",
 		"main:quick-input-presence", "pet-quick-input:thinking-ack", "pet-quick-input:working-ack",
 		"pet-chat:handoff-authenticated", "pet-chat:handoff-signature-verified", "pet-chat:handoff-forged-denied", "pet-chat:handoff-verification-replay-denied", "pet-chat:handoff-replay-denied", "pet-console:show_main_pet_from_presence", "pet-quick-input:asset-index-read",
+		"pet-chat:assistant_set_permission-retired", "pet-chat:assistant_resolve_approval-retired", "pet-chat:chat_turn_resolve_approval-retired",
 		"main:resize-apply-source-denied", "main:resize-ready-signature-verified", "main:resize-apply-signature-verified", "main:resize-apply-forged-denied", "main:resize-apply-verification-replay-denied",
 		"pet-resize-editor:init-signature-verified", "pet-resize-editor:init-forged-denied", "pet-resize-editor:init-verification-replay-denied", "pet-resize-editor:apply-source-mismatch-denied", "pet-resize-editor:init-source-denied", "pet-resize-editor:ready-replay-denied", "pet-resize-editor:apply-replay-denied",
 		"ipc-e2e-untrusted:exit-denied", "ipc-e2e-untrusted:window-write-denied", "ipc-e2e-untrusted:window-sync-denied", "ipc-e2e-untrusted:suite-read-denied", "ipc-e2e-untrusted:suite-write-denied", "ipc-e2e-untrusted:window-hide-denied", "ipc-e2e-untrusted:store-denied",

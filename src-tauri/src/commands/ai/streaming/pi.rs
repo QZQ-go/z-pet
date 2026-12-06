@@ -1,12 +1,13 @@
 use super::super::{
-    pi_transport,
+    pi_transport::{self, TurnToolCapabilities},
     types::{AiModelRequestOptions, AiTextOnlyChatMessage},
 };
-use super::{send, AiStreamEvent, StreamError};
+use super::{send, AiStreamEvent, StreamError, StreamEventSink};
 use crate::commands::assistant::TaskGuard;
 use crate::commands::diagnostics::append_native_diagnostic_event_with_payload;
 use serde_json::{json, Value};
 use std::time::{Duration, Instant};
+#[cfg(test)]
 use tauri::ipc::Channel;
 use tokio::sync::watch;
 
@@ -36,17 +37,14 @@ fn trace_execution(execution_id: &str, state: &str, outcome: Option<&str>) {
 
 pub(super) async fn stream_request_with_preset(
     cancel: &mut watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
+    channel: &dyn StreamEventSink,
     request_id: &str,
     model: &str,
     key: String,
     messages: Vec<AiTextOnlyChatMessage>,
     tools: bool,
     task: Option<&mut TaskGuard>,
-    pet_feedback: bool,
-    app_tools: bool,
-    image_tools: bool,
-    image_analysis_ready: bool,
+    capabilities: TurnToolCapabilities,
     base: Option<&str>,
     service_preset_id: Option<&str>,
     credential_policy: Option<&str>,
@@ -60,24 +58,42 @@ pub(super) async fn stream_request_with_preset(
     let context = task
         .as_ref()
         .map(|task| {
-            let compact = app_tools
-                && model_request_options.context_window.is_some_and(|window| window <= 32_768);
-            task.capability_context(compact)
+            let compact = capabilities.has_app_tools()
+                && model_request_options
+                    .context_window
+                    .is_some_and(|window| window <= 32_768);
+            task.capability_context(compact, capabilities.has_app_tools())
         })
         .unwrap_or_default();
-    let stream = tokio::select! {
-        biased;
-        _ = cancel.changed() => return Err(StreamError::Cancelled),
-        // ZP-2026-0159 B: the host gates image tools on explicit route vision
-        // metadata before the worker ever declares them to the model.
-        result = tokio::time::timeout(Duration::from_secs(120), pi_transport::start_stream_with_route(model, key, messages, tools, task.is_some(), pet_feedback, app_tools, image_tools, image_analysis_ready, base, &context, service_preset_id, credential_policy, provider_id, api_format, model_request_options)) => result.map_err(|_| StreamError::Native(super::super::types::AiNativeChatError::new("request-timeout")))?.map_err(StreamError::Native)?,
-    };
+    let stream = pi_transport::start_stream_with_route(
+        model,
+        key,
+        messages,
+        tools,
+        capabilities,
+        base,
+        &context,
+        service_preset_id,
+        credential_policy,
+        provider_id,
+        api_format,
+        model_request_options,
+        Some(cancel),
+    )
+    .await
+    .map_err(|error| {
+        if error.kind == "cancelled" {
+            StreamError::Cancelled
+        } else {
+            StreamError::Native(error)
+        }
+    })?;
     forward_stream(cancel, channel, request_id, stream, task).await
 }
 
 async fn forward_stream(
     cancel: &mut watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
+    channel: &dyn StreamEventSink,
     request_id: &str,
     mut stream: pi_transport::TextStream,
     mut task: Option<&mut TaskGuard>,
@@ -92,16 +108,17 @@ async fn forward_stream(
     .await;
     if result.is_err() {
         if let Some(task) = task {
-            task.close_process_sessions().await;
+            tokio::join!(task.close_process_sessions(), stream.cancel());
+        } else {
+            stream.cancel().await;
         }
-        stream.cancel().await;
     }
     result
 }
 
 async fn forward_items(
     cancel: &mut watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
+    channel: &dyn StreamEventSink,
     request_id: &str,
     stream: &mut pi_transport::TextStream,
     task: Option<&mut TaskGuard>,
@@ -121,6 +138,12 @@ async fn forward_items(
             return Err(StreamError::Cancelled);
         }
         let result = match result {
+            Some(pi_transport::StreamItem::SessionCommit(commit)) => {
+                channel
+                    .session_commit(&commit)
+                    .map_err(|_| StreamError::Channel)?;
+                continue;
+            }
             Some(pi_transport::StreamItem::WorkToolCall {
                 id,
                 name,
@@ -224,14 +247,14 @@ async fn forward_items(
                     Ok(prepared) => {
                         execution_sequence += 1;
                         let execution_id = format!("execution-{execution_sequence}");
-                        daily_execution(channel, request_id, &execution_id, None)?;
+                        work_execution(channel, request_id, &execution_id, None)?;
                         let result = prepared.execute(cancel).await;
                         let outcome = match (result["ok"].as_bool(), result["code"].as_str()) {
                             (Some(true), _) => "succeeded",
                             (_, Some("cancelled")) => "cancelled",
                             _ => "failed",
                         };
-                        daily_execution(channel, request_id, &execution_id, Some(outcome))?;
+                        work_execution(channel, request_id, &execution_id, Some(outcome))?;
                         result
                     }
                     Err(result) => result,
@@ -362,24 +385,13 @@ async fn forward_items(
                         continue;
                     }
                 };
+                let track_execution =
+                    !prepared.waits_for_host() || !channel.window_tool_executions_start_on_claim();
                 execution_sequence += 1;
                 let execution_id = format!("execution-{execution_sequence}");
-                send(
-                    channel,
-                    AiStreamEvent {
-                        request_id: request_id.into(),
-                        event_type: "chat-execution-started".into(),
-                        delta: None,
-                        intent: None,
-                        execution_id: Some(execution_id.clone()),
-                        category: Some("work".into()),
-                        outcome: None,
-                        source: None,
-                        cancellation_reason: None,
-                    },
-                )
-                .map_err(|_| StreamError::Channel)?;
-                trace_execution(&execution_id, "started", None);
+                if track_execution {
+                    work_execution(channel, request_id, &execution_id, None)?;
+                }
                 let result = prepared.execute_async(cancel).await;
                 let outcome_label = if result["ok"] == true {
                     "succeeded"
@@ -388,22 +400,9 @@ async fn forward_items(
                 } else {
                     "failed"
                 };
-                send(
-                    channel,
-                    AiStreamEvent {
-                        request_id: request_id.into(),
-                        event_type: "chat-execution-ended".into(),
-                        delta: None,
-                        intent: None,
-                        execution_id: Some(execution_id.clone()),
-                        category: Some("work".into()),
-                        outcome: Some(outcome_label.into()),
-                        source: None,
-                        cancellation_reason: None,
-                    },
-                )
-                .map_err(|_| StreamError::Channel)?;
-                trace_execution(&execution_id, "ended", Some(outcome_label));
+                if track_execution {
+                    work_execution(channel, request_id, &execution_id, Some(outcome_label))?;
+                }
                 if result["code"] == "cancelled" {
                     return Err(StreamError::Cancelled);
                 }
@@ -454,8 +453,8 @@ impl DailyOperation {
     }
 }
 
-fn daily_execution(
-    channel: &Channel<AiStreamEvent>,
+fn work_execution(
+    channel: &dyn StreamEventSink,
     request_id: &str,
     id: &str,
     outcome: Option<&str>,
@@ -591,15 +590,14 @@ mod tests {
     async fn forwards_existing_channel_events_and_one_completion() {
         let (_sender, mut cancel) = watch::channel(false);
         let (channel, mut events) = channel();
-        forward_stream(
-            &mut cancel,
-            &channel,
-            "pi-request",
-            pi_transport::tests::fixture("ok").await,
-            None,
-        )
-        .await
-        .unwrap();
+        let stream = pi_transport::tests::fixture("ok").await;
+        #[cfg(unix)]
+        let pid = pi_transport::tests::child_pid(&stream);
+        forward_stream(&mut cancel, &channel, "pi-request", stream, None)
+            .await
+            .unwrap();
+        #[cfg(unix)]
+        pi_transport::tests::assert_process_reaped(pid).await;
         let delta = events.try_recv().unwrap();
         assert_eq!(delta["requestId"], "pi-request");
         assert_eq!(delta["type"], "text-delta");

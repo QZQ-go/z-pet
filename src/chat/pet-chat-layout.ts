@@ -4,7 +4,7 @@ export type PetChatLayoutVariant = "classic" | "rail-stage";
 
 export type PetChatLayoutHistoryLoadStatus = "idle" | "loading" | "ready" | "failed";
 
-export type PetChatSessionRowStatus = "waiting-approval" | "running" | "failed" | "interrupted" | "unread";
+export type PetChatSessionRowStatus = "running" | "failed" | "interrupted" | "unread";
 
 export interface PetChatLayoutModel {
   variant?: PetChatLayoutVariant;
@@ -13,6 +13,7 @@ export interface PetChatLayoutModel {
   historyLoadStatus: PetChatLayoutHistoryLoadStatus;
   historyTabStatus?: PetChatSessionRowStatus;
   isThinking: boolean;
+  canStopCurrentReply?: boolean;
   shouldShowSessionSearch: boolean;
   sessionSearchQuery: string;
   searchSummary: string | undefined;
@@ -25,9 +26,6 @@ export interface PetChatLayoutModel {
   assistantToolbarHtml?: string;
   assistantCapabilityHtml?: string;
   assistantActivityHtml?: string;
-  assistantPermissionHtml?: string;
-  /** ZP-2026-0183：composer 附近的统一宿主授权入口（文件/命令/搜索与生成计划、脚本）。 */
-  assistantAuthorizationHtml?: string;
   shouldShowIntro: boolean;
   messagesHtml: string;
   typingMessageHtml: string;
@@ -87,7 +85,6 @@ function renderHistoryControls(model: PetChatLayoutModel): string {
 }
 
 const HISTORY_TAB_STATUS_ARIA: Record<PetChatSessionRowStatus, string> = {
-  "waiting-approval": "聊天记录（有待授权对话）",
   running: "聊天记录（有进行中对话）",
   failed: "聊天记录（有失败对话）",
   interrupted: "聊天记录（有已中断对话）",
@@ -200,7 +197,6 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             <span>${escapeHtml(model.readinessMessage)}</span>
             ${model.isConversationPersistenceUnavailable ? '' : '<button class="pet-ui-button" data-chat-configure-ai type="button">配置 AI</button>'}${model.isReadinessRetryable ? '<button class="pet-ui-button pet-ui-button--ghost" data-chat-recheck-ai type="button">重试</button>' : ''}
           </div>` : ''}
-          ${model.assistantAuthorizationHtml ?? ''}
           <label class="pet-chat-composer__label" for="pet-chat-input">输入消息</label>
           ${model.attachmentDraftsHtml}
           ${model.attachmentNotice && !model.isReadinessBlocked ? `<p class="pet-chat-composer__notice" data-chat-attachment-notice>${escapeHtml(model.attachmentNotice)}</p>` : ""}
@@ -221,7 +217,6 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
                 <button class="pet-ui-menu__item" data-assistant-choose="directory" role="menuitem" type="button"${model.canChooseResource ? '' : ' disabled title="文件助理仅在桌面版可用"'}>选择目录</button>
               </div>
               </div>
-              ${model.assistantPermissionHtml ?? ''}
               ${model.attachmentCount > 0 ? `<span class="pet-chat-composer__attachment-count" data-chat-attachment-count>${model.attachmentCount} / ${model.attachmentMaxCount}</span>` : ""}
             </div>
             <div class="pet-chat-composer__routing" aria-label="当前聊天链路">
@@ -229,7 +224,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
                 <button class="pet-ui-route-chip pet-ui-route-chip--quiet pet-chat-composer__route-chip" data-chat-model-switch data-chat-model-label type="button" aria-label="切换 AI 模型" title="${escapeHtml(model.modelLabel)}" aria-haspopup="dialog" aria-expanded="${model.isModelMenuOpen ? "true" : "false"}" aria-controls="${escapeHtml(model.modelMenuId)}"${model.isModelSwitchDisabled ? " disabled" : ""}>${escapeHtml(model.modelLabel)}</button>
                 ${model.routingMenuHtml}
               </div>
-              ${model.isThinking
+              ${model.isThinking && model.canStopCurrentReply !== false
                 ? `<button class="pet-ui-icon-button pet-ui-icon-button--solid pet-chat-send pet-chat-stop" data-chat-stop type="button" aria-label="停止回复" title="停止回复">
                 <span class="pet-chat-stop__icon" aria-hidden="true"></span>
                 <span class="pet-chat-send__label">停止</span>

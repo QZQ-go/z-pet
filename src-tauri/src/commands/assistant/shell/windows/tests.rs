@@ -28,11 +28,6 @@ impl Fixture {
         )
         .unwrap()
     }
-    fn full_task(&self) -> TaskGuard {
-        let task = self.task("执行 Windows 任务");
-        task.state.lock().unwrap().permission = "full".into();
-        task
-    }
 }
 impl Drop for Fixture {
     fn drop(&mut self) {
@@ -53,49 +48,22 @@ async fn run(task: &mut TaskGuard, script: &str, timeout: u64) -> Value {
         Err(error) => error,
     }
 }
-async fn pending(state: &Shared) -> Approval {
-    tokio::time::timeout(Duration::from_secs(5), async {
-        loop {
-            if let Some(approval) = state
-                .lock()
-                .unwrap()
-                .tasks
-                .last()
-                .and_then(|t| t.approval.clone())
-            {
-                return approval;
-            }
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .unwrap()
-}
 fn ps_quote(path: &Path) -> String {
     format!("'{}'", path.display().to_string().replace('\'', "''"))
 }
 
 #[tokio::test]
-async fn windows_shell_approval_is_reused_and_renames_chinese_space_filename() {
+async fn windows_shell_directly_renames_chinese_space_filename() {
     let f = Fixture::new();
     let mut task = f.task("重命名文件");
     let source = f.0.join("原始 文档.txt");
     let target = f.0.join("已整理 文档.txt");
     fs::write(&source, "中文原文").unwrap();
-    let state = task.state.clone();
     let script = format!(
         "Rename-Item -LiteralPath {} -NewName '已整理 文档.txt'; [Console]::Write('完成 中文')",
         ps_quote(&source)
     );
-    let running = tokio::spawn(async move {
-        let result = run(&mut task, &script, 15).await;
-        (task, result)
-    });
-    let approval = pending(&state).await;
-    assert_eq!(approval.operation, "execute");
-    assert!(approval.command.as_ref().unwrap().contains("原始 文档"));
-    resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
-    let (mut task, result) = running.await.unwrap();
+    let result = run(&mut task, &script, 15).await;
     assert_eq!(result["code"], "executed", "{result}");
     assert_eq!(result["content"], "完成 中文");
     assert_eq!(fs::read_to_string(target).unwrap(), "中文原文");
@@ -109,44 +77,21 @@ async fn windows_shell_approval_is_reused_and_renames_chinese_space_filename() {
 }
 
 #[tokio::test]
-async fn windows_shell_rejects_readonly_and_every_denial_kind() {
+async fn windows_shell_rejects_readonly() {
     let f = Fixture::new();
     let mut task = f.task("只读检查资料");
-    task.state.lock().unwrap().permission = "full".into();
+
     assert_eq!(
         run(&mut task, "[Console]::Write('blocked')", 15).await["code"],
         "user-read-only"
     );
     task.finish("completed");
-    for kind in ["resource", "terminal", "search"] {
-        let mut task =
-            begin_task_at(&f.0.join("app"), "pet-shell", kind, "pet-chat", "运行任务").unwrap();
-        let state = task.state.clone();
-        {
-            let mut state = state.lock().unwrap();
-            let active = state.active.get_mut(kind).unwrap();
-            match kind {
-                "terminal" => active.shell_denied = true,
-                "search" => active.search_denied = true,
-                _ => active.denials.push(Scope {
-                    path: f.0.clone(),
-                    identity: files::inspect(&f.0).unwrap(),
-                    operation: "read".into(),
-                }),
-            }
-        }
-        assert_eq!(
-            run(&mut task, "[Console]::Write('blocked')", 15).await["code"],
-            "permission-denied"
-        );
-        task.finish("completed");
-    }
 }
 
 #[tokio::test]
 async fn windows_shell_has_utf8_pipes_long_multiline_commands_and_clean_environment() {
     let f = Fixture::new();
-    let mut task = f.full_task();
+    let mut task = f.task("执行 Windows 任务");
     const CANARY: &str = "ZPET_SHELL_TEST_PROVIDER_TOKEN";
     // A unique canary avoids touching env names used by other tests/worker launches.
     struct EnvGuard;
@@ -212,10 +157,10 @@ async fn assert_exited(handle: &OwnedHandle) {
 }
 
 #[tokio::test]
-async fn windows_shell_cancellation_abort_and_policy_change_reclaim_descendants() {
-    for ending in ["cancel", "abort", "policy"] {
+async fn windows_shell_cancellation_abort_and_task_stop_reclaim_descendants() {
+    for ending in ["cancel", "abort", "task-stop"] {
         let f = Fixture::new();
-        let mut task = f.full_task();
+        let mut task = f.task("执行 Windows 任务");
         let (send, mut cancel) = watch::channel(false);
         let op = task
             .authorize(
@@ -234,14 +179,14 @@ async fn windows_shell_cancellation_abort_and_policy_change_reclaim_descendants(
         );
         match ending {
             "abort" => running.abort(),
-            "policy" => {
+            "task-stop" => {
                 task.state
                     .lock()
                     .unwrap()
                     .active
                     .get_mut("windows-shell")
                     .unwrap()
-                    .search_denied = true;
+                    .cancelled = true;
             }
             _ => {
                 send.send_replace(true);
@@ -256,14 +201,7 @@ async fn windows_shell_cancellation_abort_and_policy_change_reclaim_descendants(
                 Err(error) => assert!(error.is_cancelled()),
             }
         } else {
-            assert_eq!(
-                result.unwrap().result["code"],
-                if ending == "cancel" {
-                    "cancelled"
-                } else {
-                    "permission-changed"
-                }
-            );
+            assert_eq!(result.unwrap().result["code"], "cancelled");
         }
         assert_exited(&child).await;
         assert_exited(&parent).await;
@@ -274,7 +212,7 @@ async fn windows_shell_cancellation_abort_and_policy_change_reclaim_descendants(
 async fn windows_shell_timeout_and_success_reclaim_background_descendants() {
     for wait in [true, false] {
         let f = Fixture::new();
-        let mut task = f.full_task();
+        let mut task = f.task("执行 Windows 任务");
         let result = tokio::time::timeout(
             Duration::from_secs(10),
             run(&mut task, &descendants_script(wait), 3),
@@ -300,7 +238,7 @@ async fn windows_shell_timeout_and_success_reclaim_background_descendants() {
 #[tokio::test]
 async fn windows_shell_does_not_execute_user_command_before_job_assignment() {
     let f = Fixture::new();
-    let mut task = f.full_task();
+    let mut task = f.task("执行 Windows 任务");
     let (_send, mut cancel) = watch::channel(false);
     let op = task
         .authorize(

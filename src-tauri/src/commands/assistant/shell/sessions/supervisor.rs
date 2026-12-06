@@ -30,7 +30,6 @@ enum End {
     Failed,
     SandboxFailed,
     Cancelled,
-    PolicyChanged,
     Terminated,
     TimedOut,
 }
@@ -40,11 +39,14 @@ impl End {
         let (status, code, exit_code) = match self {
             Self::Exited(status) if status.success() => ("exited", "executed", status.code()),
             // 被信号终止时按 shell 惯例报 128 + 信号。
-            Self::Exited(status) => ("exited", "command-failed", super::super::exit_code(Some(&status))),
+            Self::Exited(status) => (
+                "exited",
+                "command-failed",
+                super::super::exit_code(Some(&status)),
+            ),
             Self::Failed => ("failed", "command-failed", observed_exit),
             Self::SandboxFailed => ("failed", "shell-sandbox-unavailable", observed_exit),
             Self::Cancelled => ("cancelled", "cancelled", observed_exit),
-            Self::PolicyChanged => ("permission-changed", "permission-changed", observed_exit),
             Self::Terminated => ("terminated", "process-terminated", observed_exit),
             Self::TimedOut => ("timed-out", "command-timeout", observed_exit),
         };
@@ -92,17 +94,10 @@ impl Supervisor {
             {
                 return Some(End::Cancelled);
             }
-            match state.lock() {
-                Ok(locked) if !locked.live(&task_id) => Some(End::Cancelled),
-                Ok(locked)
-                    if permitted(&locked, &task_id)
-                        && locked.active[&task_id].search_permission_revision
-                            == session.permission_revision =>
-                {
-                    None
-                }
-                _ => Some(End::PolicyChanged),
+            if !state.lock().is_ok_and(|locked| locked.live(&task_id)) {
+                return Some(End::Cancelled);
             }
+            None
         };
 
         let mut policy_tick = tokio::time::interval(Duration::from_millis(100));

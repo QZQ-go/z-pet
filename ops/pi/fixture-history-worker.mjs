@@ -29,6 +29,7 @@ await runWorker({ run: async (request, emit, options) => {
       switch (index) {
         case 0:
           if (raw.includes("青禾 4821") || body.messages.at(-1).content.includes("$chat-history")) throw new Error("fixture-initial-history");
+          if (!body.messages.some((message) => message.role === "system" && message.content.includes("zpet-history:/"))) throw new Error("fixture-history-guidance");
           name = "skills_list"; args = {};
           break;
         case 1:

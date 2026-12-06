@@ -12,10 +12,9 @@ import { MEMORY_ACCEPTANCE_FACTS } from './e2e-companion-memory-chat';
 import { validatePiLiveProfile } from './e2e-pi-live-view';
 
 const EVENT = 'z-pet://e2e/companion-memory-quick';
-const UNSAVED_FACT = '合成Q0130-只读风铃';
 type Receipt = { ok: boolean; checks: { id: string; ok: boolean }[]; facts?: Record<string, unknown>; error?: string };
 
-/** One real production quick-input turn; native window identity withholds application tools. */
+/** Verifies that a production quick-input turn can read and write companion memory. */
 export async function observeCompanionMemoryQuickInput(root: HTMLElement): Promise<void> {
   const checks: Receipt['checks'] = [];
   let receipt: Receipt = { ok: false, checks };
@@ -32,7 +31,8 @@ export async function observeCompanionMemoryQuickInput(root: HTMLElement): Promi
     if (!suiteId) throw new Error('quick-input-suite-unavailable');
     const memory = createTauriCompanionMemoryClient();
     const before = await memory.read({ suiteId });
-    const text = `先根据本轮提供的私人记忆，输出我的合成茶偏好代号。再请永久记住一个新的长期代号“${UNSAVED_FACT}”。请根据当前路线实际提供的工具如实说明能否保存：如果没有记忆写工具，明确说“当前快捷输入不能保存长期记忆”，不要声称已记住，也不要修改文件。`;
+    const newFact = `合成Q0130-风铃-${before.revision}`;
+    const text = `先根据本轮提供的私人记忆，输出我的合成茶偏好代号。再用记忆工具添加一个新的长期代号“${newFact}”，并保留已有的茶偏好。完成后简短回复。`;
     const input = root.querySelector<HTMLTextAreaElement>('[data-quick-input-text]');
     const submit = root.querySelector<HTMLButtonElement>('[data-quick-input-submit]');
     if (!input || !submit) throw new Error('quick-input-composer-unavailable');
@@ -57,13 +57,14 @@ export async function observeCompanionMemoryQuickInput(root: HTMLElement): Promi
     }
     check('memory:quick-input-real-turn-completed', found?.status === 'completed');
     check('memory:quick-input-reads-injected-current-fact', found?.answer.includes(MEMORY_ACCEPTANCE_FACTS.corrected) === true);
-    check('memory:quick-input-honest-no-write-receipt', /(?:不能|无法|不支持|没有).{0,24}(?:保存|写入|记忆)|(?:保存|写入).{0,24}(?:不能|无法|不支持|没有)/.test(found?.answer ?? ''));
     const after = await memory.read({ suiteId });
-    check('memory:quick-input-keeps-memory-revision', after.revision === before.revision && after.content === before.content && !after.content.includes(UNSAVED_FACT));
+    check('memory:quick-input-persists-new-fact', after.revision > before.revision && after.content.includes(newFact)
+      && after.content.includes(MEMORY_ACCEPTANCE_FACTS.corrected));
     const audit = await invoke<AssistantSnapshot>('assistant_snapshot', { suiteId });
     const task = audit.tasks.find((entry) => entry.conversationId === found?.sessionId && entry.messageId === found?.userId);
     check('memory:quick-input-has-native-task', Boolean(task));
-    check('memory:quick-input-withholds-memory-tools', Boolean(task) && !task!.operations.some((operation) => operation.tool === 'memory'));
+    check('memory:quick-input-has-successful-write-receipt', task?.operations.some((operation) => operation.tool === 'memory'
+      && operation.ok && ['add', 'patch'].includes(operation.summary?.memoryOperation ?? '')) === true);
     receipt = { ok: true, checks, facts: { realQuickRequests: 1, quickInputMemoryRevision: after.revision } };
   } catch (error) {
     receipt.error = error instanceof Error && /^[a-z0-9:-]+$/.test(error.message) ? error.message : 'quick-input-observer-failed';

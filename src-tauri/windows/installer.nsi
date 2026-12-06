@@ -5,6 +5,8 @@
 ; Local change: interactive same-version installs and upgrades use the existing in-place update path.
 ; Local change: welcome / directory / finish pages speak as 猫娘小Z through the `zpet*` LangStrings
 ; defined after the language includes; every installer language needs each of them (missing ones show empty).
+; Local change: the welcome / finish sidebar bitmap keeps its aspect ratio (`AspectFitHeight`) instead of
+; stretching to the dialog-unit control, whose shape follows the wizard font and squashes it under CJK fonts.
 Unicode true
 ManifestDPIAware true
 ; Add in `dpiAwareness` `PerMonitorV2` to manifest for Windows 10 1607+ (note this should not affect lower versions since they should be able to ignore this and pick up `dpiAware` `true` set by `ManifestDPIAware true`)
@@ -134,6 +136,10 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 ; Installer sidebar image
 !if "${SIDEBARIMAGE}" != ""
   !define MUI_WELCOMEFINISHPAGE_BITMAP "${SIDEBARIMAGE}"
+  ; The MUI2 bitmap control is sized in dialog units (109u x 193u), so its pixel shape follows the wizard
+  ; font: it is 164x314 at 96 DPI with Tahoma, but the SimpChinese font makes it about 8% shorter. The default
+  ; FitControl mode stretches the picture into it and squashes 小Z, so scale by the control height instead.
+  !define MUI_WELCOMEFINISHPAGE_BITMAP_STRETCH AspectFitHeight
 !endif
 
 ; Installer header image

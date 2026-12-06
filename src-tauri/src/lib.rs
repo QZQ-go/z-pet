@@ -4,7 +4,7 @@ pub(crate) mod profile;
 pub mod runtime_lifecycle;
 
 use commands::{
-    ai, app_data_assets, app_update, assistant, backup, chat_database, diagnostics,
+    ai, app_data_assets, app_update, assistant, backup, chat_database, chat_turns, diagnostics,
     diagnostics_database, e2e, hatch_tasks, install_jobs, native_pet_surface, pet_management,
     preferences, presence, skills, suite_package, user_profile, window,
 };
@@ -47,10 +47,7 @@ fn register_user_data_asset_scope(app: &tauri::App) -> Result<(), String> {
 /// asset protocol 可读取的用户数据子树：只有用户素材与聊天附件。会话库及其 WAL、
 /// 历史备份、套组库、AI 设置、凭据、助理私有数据与工作区都不在其中。
 fn user_data_asset_directories(resolved: &profile::Profile) -> [std::path::PathBuf; 2] {
-    [
-        resolved.assets_root(),
-        resolved.chat_attachments_root(),
-    ]
+    [resolved.assets_root(), resolved.chat_attachments_root()]
 }
 
 fn should_run_chat_transport_smoke() -> bool {
@@ -270,6 +267,7 @@ pub fn run() {
         .on_window_event(|window, event| {
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 ai::cancel_streams_for_window(window.label());
+                assistant::hosted::detach_renderer(window.label());
             }
             platform::windowing::handle_window_event(window, event);
         })
@@ -367,6 +365,9 @@ pub fn run() {
             }
             tauri::async_runtime::block_on(app_update::initialize(app.handle()));
             ai::initialize_pi_runtime(app);
+            // 宿主轮次是桌宠聊天的唯一路径：启动即建立轮次宿主，结算上次退出留下的尝试，
+            // 并让单写入者保护先于任何窗口写入命令生效（ZP-2026-0195.7）。
+            chat_turns::startup(app);
             if let Err(code) = user_data_directory_result {
                 diagnostics::append_native_diagnostic_event(
                     "startup-user-data-directory",
@@ -513,9 +514,7 @@ pub fn run() {
                 assistant::memory::assistant_memory_read,
                 assistant::memory::assistant_memory_write,
                 assistant::memory::assistant_memory_undo,
-                assistant::assistant_set_permission,
                 assistant::assistant_set_workspace_binding,
-                assistant::assistant_resolve_approval,
                 assistant::assistant_stop_task,
                 assistant::assistant_begin_suite_handoff,
                 assistant::assistant_stop_suite_handoff_request,
@@ -533,11 +532,18 @@ pub fn run() {
                 assistant::spaces::assistant_space_reveal_result,
                 assistant::assistant_choose_resource,
                 assistant::assistant_resolve_app_tool,
+                assistant::hosted::assistant_claim_hosted_app_tool,
                 assistant::assistant_skill_run_execute,
                 assistant::assistant_hatch_start_execute,
                 assistant::assistant_deliver_inbox_payload,
                 assistant::assistant_write_inbox_status,
                 window::greet,
+                chat_turns::chat_turn_enabled,
+                chat_turns::chat_turn_submit,
+                chat_turns::chat_turn_list,
+                chat_turns::chat_turn_stop,
+                chat_turns::chat_turn_delete,
+                chat_turns::fork_hosted_chat_session,
                 commands::chat_event_relay::read_chat_event_relay_token,
                 commands::chat_event_relay::relay_chat_runtime_event,
                 commands::chat_event_relay::cancel_chat_runtime_handoff,
@@ -552,6 +558,7 @@ pub fn run() {
                 app_update::app_update_install,
                 app_update::app_update_set_auto_check,
                 e2e::e2e_report_result,
+                e2e::e2e_seed_chat_history,
                 window::read_pet_window_state,
                 window::write_pet_window_state,
                 window::sync_pet_window_frame,
@@ -633,10 +640,6 @@ pub fn run() {
                 chat_database::chat_set_session_model,
                 chat_database::chat_update_session_title,
                 chat_database::chat_delete_session,
-                chat_database::chat_append_message,
-                chat_database::chat_replace_tail,
-                chat_database::chat_fork_session,
-                chat_database::chat_update_message_content,
                 chat_database::chat_set_current_message,
                 chat_database::chat_get_active_session_id,
                 chat_database::chat_set_active_session,
@@ -692,9 +695,11 @@ pub fn run() {
                 tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
             ) {
                 ai::shutdown_streams();
+                chat_turns::shutdown();
             }
             if matches!(event, tauri::RunEvent::Exit) {
                 ai::wait_for_stream_shutdown();
+                chat_turns::wait_for_shutdown();
                 // ZP-2026-0162：clean 标记只写在真实终止点。ExitRequested
                 // 可以被取消，不在此处置 true；重复 Exit 幂等。
                 runtime_lifecycle::mark_exit_complete();
@@ -751,10 +756,7 @@ mod user_data_directory_tests {
         let directories = user_data_asset_directories(&profile);
         assert_eq!(
             directories,
-            [
-                profile.assets_root(),
-                profile.chat_attachments_root(),
-            ]
+            [profile.assets_root(), profile.chat_attachments_root(),]
         );
         let is_registered = |path: &Path| {
             directories
@@ -763,7 +765,9 @@ mod user_data_directory_tests {
         };
         for readable in [
             profile.assets_root().join("user/uploaded/image.webp"),
-            profile.chat_attachments_root().join("session-1/attachment-1.png"),
+            profile
+                .chat_attachments_root()
+                .join("session-1/attachment-1.png"),
         ] {
             assert!(is_registered(&readable), "{}", readable.display());
         }

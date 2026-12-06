@@ -137,9 +137,7 @@ pub(super) fn write_chat_image_attachment_file(
     })
 }
 
-pub(super) fn resolve_chat_attachment_file_path(
-    storage_ref: &str,
-) -> Result<String, String> {
+pub(super) fn resolve_chat_attachment_file_path(storage_ref: &str) -> Result<String, String> {
     let _connection = open_chat_database_connection()?;
     let root = chat_data_root()?;
     fs::create_dir_all(&root).map_err(|error| error.to_string())?;
@@ -192,9 +190,7 @@ pub(super) fn resolve_chat_attachment_for_task(
     Ok(path)
 }
 
-pub(super) fn delete_session_attachment_files(
-    session_id: &str,
-) -> Result<(), String> {
+pub(super) fn delete_session_attachment_files(session_id: &str) -> Result<(), String> {
     let safe_session_id = sanitize_storage_ref_segment(session_id)?;
     let connection = open_chat_database_connection()?;
     let prefix = format!("chat/attachments/{safe_session_id}/");

@@ -1,7 +1,9 @@
+mod hosted;
 mod pi;
 mod registry;
 use super::chat_diagnostics;
 use super::credentials::ai_get_local_credential_for_ref;
+use super::pi_transport::TurnToolCapabilities;
 use super::routing::{
     create_ai_chat_command_error, missing_openai_base_url_error,
     normalize_legacy_ai_provider_input, openai_compatible_route_missing_base_url,
@@ -12,6 +14,9 @@ use super::types::{
     AiTextOnlyChatMessage, OpenAiPetActionSuggestion,
 };
 use crate::commands::assistant::{self, TaskGuard};
+pub(crate) use hosted::{
+    run_hosted_pi, HostedActivity, HostedPiRoute, HostedPiTurnContext, HostedSession,
+};
 use serde::Serialize;
 use serde_json;
 use std::time::Duration;
@@ -120,7 +125,9 @@ fn register_suite_request(
     assistant::with_suite_stream_admission(suite_id, |suite_key| {
         registry::registry().register_for_suite(owner, request_id, Some(suite_key))
     })
-    .map_err(|_| super::types::AiNativeChatError::with_stage("provider-unavailable", "request-build"))?
+    .map_err(|_| {
+        super::types::AiNativeChatError::with_stage("provider-unavailable", "request-build")
+    })?
 }
 
 #[tauri::command]
@@ -192,7 +199,7 @@ pub(crate) async fn stream_chat(
         );
     let normalized_format = resolve_native_ai_api_format(&normalized_provider, normalized_format);
     // The quick input is a first-class assistant entry point. It uses the
-    // same suite-scoped task store and permission policy as the full chat.
+    // same suite-scoped task store and execution protections as the full chat.
     // Image turns also open assistant tasks on image-capable routes
     // (ZP-2026-0158 D); the request projection carries bounded image parts
     // with attachment identity and elided diagnostics.
@@ -210,10 +217,6 @@ pub(crate) async fn stream_chat(
             enable_pet_action_tools.unwrap_or(false),
             &messages,
         );
-    let pet_feedback = pi::pet_feedback_enabled(&owner);
-    // Application tools need the full chat window's host UI (pickers, confirm
-    // cards, preferences service); quick input keeps the plain work tools only.
-    let app_tools = owner == "pet-chat";
     let registration = (if matches!(owner.as_str(), "pet-chat" | "pet-quick-input") {
         match suite_id.as_deref() {
             Some(suite_id) => register_suite_request(&owner, &request_id, suite_id),
@@ -223,14 +226,14 @@ pub(crate) async fn stream_chat(
         registry::registry().register(&owner, &request_id)
     })
     .map_err(|e| {
-            command_error(
-                &provider_id,
-                &model_id,
-                Some(normalized_format.as_str()),
-                base_url.as_deref(),
-                e,
-            )
-        })?;
+        command_error(
+            &provider_id,
+            &model_id,
+            Some(normalized_format.as_str()),
+            base_url.as_deref(),
+            e,
+        )
+    })?;
     let mut cancel = registration.receiver.clone();
     let assistant_eligible = assistant_candidate
         && tokio::select! {
@@ -301,11 +304,17 @@ pub(crate) async fn stream_chat(
     } else {
         None
     };
-    if let (Some(task), Some(route)) = (task.as_mut(), image_analysis_route.clone()) {
+    let has_task = task.is_some();
+    let capabilities = TurnToolCapabilities::for_chat_turn(
+        &owner,
+        has_task,
+        suite_id.is_some() && pi::pet_feedback_enabled(&owner),
+        model_supports_images == Some(true),
+        image_analysis_route.is_some(),
+    );
+    if let (Some(task), Some(route)) = (task.as_mut(), image_analysis_route) {
         task.set_image_analysis(Some(route));
     }
-    let has_task = task.is_some();
-    let image_analysis_ready = image_analysis_route.is_some();
     let future = stream_impl(
         &mut cancel,
         &on_event,
@@ -319,14 +328,11 @@ pub(crate) async fn stream_chat(
         enable_pet_action_tools.unwrap_or(false),
         messages,
         task.as_mut(),
-        pet_feedback,
-        app_tools && has_task,
+        capabilities,
         service_preset_id,
-        model_supports_images,
-        image_analysis_ready,
         model_request_options,
     );
-    // Pi applies an active-time deadline around worker IO. Approval waits must not expire a user task.
+    // Pi applies an active-time deadline around worker I/O and budgets tool work separately.
     let result = if has_task {
         Ok(future.await)
     } else {
@@ -409,7 +415,24 @@ fn command_error(
         e,
     )
 }
-fn send(channel: &Channel<AiStreamEvent>, event: AiStreamEvent) -> Result<(), ()> {
+trait StreamEventSink: Sync {
+    fn send_event(&self, event: AiStreamEvent) -> Result<(), ()>;
+    fn window_tool_executions_start_on_claim(&self) -> bool {
+        false
+    }
+    // Only hosted turns observe durable Pi session entries; other sinks drop them.
+    fn session_commit(&self, _commit: &super::pi_transport::SessionCommit) -> Result<(), ()> {
+        Ok(())
+    }
+}
+
+impl StreamEventSink for Channel<AiStreamEvent> {
+    fn send_event(&self, event: AiStreamEvent) -> Result<(), ()> {
+        self.send(event).map_err(|_| ())
+    }
+}
+
+fn send(sink: &dyn StreamEventSink, event: AiStreamEvent) -> Result<(), ()> {
     if let Some(delta) = &event.delta {
         chat_diagnostics::reply_delta(delta);
     }
@@ -422,12 +445,12 @@ fn send(channel: &Channel<AiStreamEvent>, event: AiStreamEvent) -> Result<(), ()
             serde_json::json!({"executionId":event.execution_id,"outcome":event.outcome}),
         );
     }
-    channel.send(event).map_err(|_| ())
+    sink.send_event(event)
 }
 
 async fn stream_impl(
     cancel: &mut tokio::sync::watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
+    sink: &dyn StreamEventSink,
     request_id: &str,
     provider_id: String,
     model_id: String,
@@ -438,11 +461,8 @@ async fn stream_impl(
     tools: bool,
     messages: Vec<AiTextOnlyChatMessage>,
     mut task: Option<&mut TaskGuard>,
-    pet_feedback: bool,
-    app_tools: bool,
+    capabilities: TurnToolCapabilities,
     service_preset_id: Option<String>,
-    model_supports_images: Option<bool>,
-    image_analysis_ready: bool,
     model_request_options: AiModelRequestOptions,
 ) -> Result<(), StreamError> {
     let (provider_id, fmt, base_url, legacy) =
@@ -459,10 +479,6 @@ async fn stream_impl(
         return Err(StreamError::Native(missing_openai_base_url_error()));
     }
     let required = is_ai_credential_required(credential_policy.as_deref());
-    // ZP-2026-0159 B: image tools exist only for owned assistant tasks whose
-    // route carries explicit vision metadata; the frontend resolves that
-    // capability from model settings, never from the model name.
-    let image_tools = task.is_some() && model_supports_images == Some(true);
     let creds = if credential_policy.as_deref() == Some("none") {
         vec![String::new()]
     } else {
@@ -483,7 +499,7 @@ async fn stream_impl(
     {
         return stream_request_with_policy(
             cancel,
-            channel,
+            sink,
             request_id,
             &provider_id,
             &model_id,
@@ -493,12 +509,9 @@ async fn stream_impl(
             tools,
             messages,
             task.as_deref_mut(),
-            pet_feedback,
-            app_tools,
+            capabilities,
             service_preset_id.as_deref(),
             credential_policy.as_deref(),
-            image_tools,
-            image_analysis_ready,
             model_request_options.clone(),
         )
         .await;
@@ -513,7 +526,7 @@ async fn stream_impl(
     for cred in creds {
         match stream_request_with_policy(
             cancel,
-            channel,
+            sink,
             request_id,
             &provider_id,
             &model_id,
@@ -523,12 +536,9 @@ async fn stream_impl(
             tools,
             messages.clone(),
             task.as_deref_mut(),
-            pet_feedback,
-            app_tools,
+            capabilities,
             service_preset_id.as_deref(),
             credential_policy.as_deref(),
-            image_tools,
-            image_analysis_ready,
             model_request_options.clone(),
         )
         .await
@@ -550,7 +560,7 @@ fn validate_native(id: &str) -> Result<String, AiNativeChatError> {
 
 async fn stream_request_with_policy(
     cancel: &mut tokio::sync::watch::Receiver<bool>,
-    channel: &Channel<AiStreamEvent>,
+    sink: &dyn StreamEventSink,
     request_id: &str,
     provider: &str,
     model: &str,
@@ -560,12 +570,9 @@ async fn stream_request_with_policy(
     tools: bool,
     messages: Vec<AiTextOnlyChatMessage>,
     mut task: Option<&mut TaskGuard>,
-    pet_feedback: bool,
-    app_tools: bool,
+    capabilities: TurnToolCapabilities,
     service_preset_id: Option<&str>,
     credential_policy: Option<&str>,
-    image_tools: bool,
-    image_analysis_ready: bool,
     model_request_options: AiModelRequestOptions,
 ) -> Result<(), StreamError> {
     if *cancel.borrow() {
@@ -591,17 +598,14 @@ async fn stream_request_with_policy(
         chat_diagnostics::record("backend-selected", serde_json::json!({"backend":"pi"}));
         return pi::stream_request_with_preset(
             cancel,
-            channel,
+            sink,
             request_id,
             model,
             key,
             messages,
             tools,
             task.as_deref_mut(),
-            pet_feedback,
-            app_tools,
-            image_tools,
-            image_analysis_ready,
+            capabilities,
             base,
             service_preset_id,
             credential_policy,

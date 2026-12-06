@@ -142,7 +142,7 @@ describe("console app render model", () => {
 		expect(model.aiSettingsFormStage).toBe("provider-selection");
 		expect(model.aiSettingsEditingConfigurationId).toBeNull();
 		expect(model.aiSettingsFormHasDraftApiKey).toBe(false);
-		expect(model.aiModelOptions).toContain("gpt-4o-mini");
+		expect(model.aiModelOptions).toContain("gpt-6.2-sol");
 		expect(model.defaultChatModel).toBeNull();
 		expect(model.titleTaskModel).toEqual({
 			configurationId: activeConfiguration.id,

@@ -1,13 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createMemoryConversationStore } from './conversation-memory-store';
-import { runConversationStoreContractTests } from './conversation-store.contract.test';
+import { runConversationSessionStoreContractTests } from './conversation-store.contract.test';
 import type {
-	ReplaceTailInput,
-	ForkSessionInput,
 	ActiveSessionInput,
 	AppendActionEventInput,
-	AppendMessageInput,
 	CreateSessionInput,
 	DeleteSessionInput,
 	GetAiFailureDiagnosticsInput,
@@ -19,7 +16,6 @@ import type {
 	SetCurrentMessageInput,
 	SetSessionModelInput,
 	UpdateSessionTitleInput,
-	UpdateMessageContentInput,
 } from './conversation-store';
 import type { ConversationTauriSqliteInvoke } from './conversation-tauri-sqlite-store';
 
@@ -138,6 +134,15 @@ describe('conversation-tauri-sqlite-store', () => {
 		});
 	});
 
+	it('exposes only the session store contract on desktop', () => {
+		const driver = createConversationTauriSqliteDriver();
+		const store = createConversationTauriSqliteStore(driver);
+		for (const method of ['appendMessage', 'updateMessageContent', 'replaceTail', 'forkSession']) {
+			expect(driver).not.toHaveProperty(method);
+			expect(store).not.toHaveProperty(method);
+		}
+	});
+
 	it('maps chat attachment file operations to native chat attachment commands', async () => {
 		invokeMock.mockResolvedValueOnce({
 			storageRef: 'chat/attachments/session-1/attachment-1.png',
@@ -186,10 +191,6 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 		const input = args?.input;
 
 		switch (command) {
-			case 'chat_replace_tail':
-				return await memoryStore.replaceTail(input as ReplaceTailInput) as T;
-			case 'chat_fork_session':
-				return await memoryStore.forkSession(input as ForkSessionInput) as T;
 			case 'initialize_chat_database':
 				return {
 					path: '/Users/example/Library/Application Support/com.qzq.zpet/chat/chat.sqlite',
@@ -212,10 +213,6 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 			case 'chat_delete_session':
 				await memoryStore.deleteSession(input as DeleteSessionInput);
 				return undefined as T;
-			case 'chat_append_message':
-				return await memoryStore.appendMessage(input as AppendMessageInput) as T;
-			case 'chat_update_message_content':
-				return await memoryStore.updateMessageContent(input as UpdateMessageContentInput) as T;
 			case 'chat_set_current_message':
 				await memoryStore.setCurrentMessage(input as SetCurrentMessageInput);
 				return undefined as T;
@@ -238,5 +235,5 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 	};
 }
 
-runConversationStoreContractTests('tauri sqlite conversation store adapter', () =>
+runConversationSessionStoreContractTests('tauri sqlite conversation store adapter', () =>
 	createConversationTauriSqliteStore(createConversationTauriSqliteDriver(createContractInvoke())));

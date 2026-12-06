@@ -2,7 +2,7 @@ use super::*;
 use crate::commands::chat_database::history_view::{self, Context, Request};
 
 pub(super) fn is_target(args: &Value) -> bool {
-    ["path", "scope", "cwd"].iter().any(|key| {
+    ["path", "cwd"].iter().any(|key| {
         args[*key].as_str().is_some_and(|path| {
             path.trim_start()
                 .to_ascii_lowercase()
@@ -12,7 +12,7 @@ pub(super) fn is_target(args: &Value) -> bool {
 }
 
 pub(super) fn audit_path(args: &Value) -> String {
-    ["path", "scope", "cwd"]
+    ["path", "cwd"]
         .iter()
         .filter_map(|key| args[*key].as_str())
         .find(|path| {
@@ -38,11 +38,8 @@ pub(super) fn authorize(
     let active = state
         .active
         .get_mut(&task.id)
-        .filter(|active| !active.cancelled)
+        .filter(|active| active.live())
         .ok_or_else(|| fail("cancelled"))?;
-    if active.owner != "pet-chat" {
-        return Err(fail("history-route-unavailable"));
-    }
     active.history_queries += 1;
     if active.history_queries > history_view::MAX_TASK_QUERIES
         || active.history_chars >= history_view::MAX_TASK_CHARS
@@ -84,12 +81,7 @@ impl PreparedHistoryOperation {
         let stopped = || {
             cancelled()
                 || self.state.lock().map_or(true, |state| {
-                    state.id != self.suite_id
-                        || !state.live(&self.task_id)
-                        || state
-                            .active
-                            .get(&self.task_id)
-                            .is_none_or(|active| active.owner != "pet-chat")
+                    state.id != self.suite_id || !state.live(&self.task_id)
                 })
         };
         if stopped() {

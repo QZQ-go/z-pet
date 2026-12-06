@@ -1,5 +1,6 @@
 import {
   sanitizePetPreferences,
+  sanitizeSuitePackageReplacementPreferences,
 } from './pet-preferences-migration';
 import { createPortablePetAiPersona } from '../ai/pet-ai-persona';
 import { sanitizePackageMetadata } from '../suite/pet-suite-package-metadata';
@@ -83,17 +84,18 @@ export function importPetSuitePackage(
     galleryItems: cloneGalleryItems(portableSuite.galleryItems),
   };
 
-  return sanitizePetPreferences({
+  const nextPreferences = {
     ...preferences,
-    installedAssetRegistry: options.installedAssetRegistry,
     suiteLibrary: {
       activeSuiteId: preferences.suiteLibrary.activeSuiteId,
       suites: replacementIndex >= 0
         ? preferences.suiteLibrary.suites.map((suite, index) => index === replacementIndex ? importedSuite : suite)
         : [...preferences.suiteLibrary.suites, importedSuite],
     },
-    localAppState: preferences.localAppState,
-  });
+  };
+  return options.replaceSuiteId
+    ? sanitizeSuitePackageReplacementPreferences(nextPreferences, options.installedAssetRegistry)
+    : sanitizePetPreferences({ ...nextPreferences, installedAssetRegistry: options.installedAssetRegistry });
 }
 
 const IMPORTED_SUITE_DUPLICATE_SUFFIX_PATTERN = /^(.+)\uff08(\d+)\uff09$/u;

@@ -7,9 +7,11 @@ import { listAiProviders } from "../ai/ai-provider-registry";
 import { getAiZhipuRouteRepairAdvice } from "../ai/ai-zhipu-route";
 import {
 	AI_RECOMMENDED_MODEL_CATALOG_REVISION,
+	getAiServicePreset,
 	listAiServicePresets,
 	resolveAiServicePresetCredentialPolicy,
 	type AiCredentialPolicy,
+	type AiServicePresetId,
 } from "../ai/ai-service-preset-catalog";
 import type {
 	AiConnectionDiscoveryRecord,
@@ -512,44 +514,47 @@ function renderAiSettingsModelEditor({
 		})
 		.join("");
 
+	// 候选行与列表行分离渲染：推荐与远端候选合并进同一张列表卡，全部为空时给统一空态。
+	const recommendedRows = mode !== "edit" ? renderAiRecommendedModelOptions({
+		aiModelOptions: mode === "add" ? aiModelOptions.filter((id) => !existingModelIds.includes(id)) : aiModelOptions,
+		modelIds,
+		currentModelId: aiSettings.modelId,
+		servicePresetId: getServicePresetForSettings(aiSettings).id,
+	}) : "";
+	const discoveredRows = mode !== "edit" ? renderAiDiscoveredModelOptions({
+		aiModelDiscoveryResult,
+		modelIds,
+		currentModelId: aiSettings.modelId,
+		modelMetadata: aiSettings.models,
+	}) : "";
+
 	return `
 		<div class="pet-ai-model-manager">
 			<div class="pet-ai-config-form-row__control">
 				<input id="console-ai-model" data-ai-setting="modelId" data-ai-credential-ref="${escapeHtml(aiSettings.credentialRef ?? "")}" type="hidden" value="${escapedCurrentModelId}" />
-				<ul class="pet-ai-config-model-list" data-ai-model-list>${modelRows}</ul>
-				${mode !== "edit" ? `<details class="pet-ai-model-sources" data-ai-model-sources open><summary>快速添加</summary>
-				<div class="pet-ai-model-sources__body">
-				<label class="${PET_CONSOLE_UI_CLASSES.searchField}">${renderPetUiSearchFieldIcon()}<input class="${PET_CONSOLE_UI_CLASSES.searchInput}" data-ai-model-candidate-search type="search" aria-label="搜索模型" placeholder="搜索模型名称或 ID" /></label>
-				<div class="pet-ai-config-recommended-models" data-ai-recommended-models>
-					<small class="pet-ai-config-model-catalog-note">内置推荐 · 目录 ${escapeHtml(AI_RECOMMENDED_MODEL_CATALOG_REVISION)} · 未逐一验证，以服务端实际可用为准。</small>
-					${renderAiRecommendedModelOptions({
-						aiModelOptions: mode === "add" ? aiModelOptions.filter((id) => !existingModelIds.includes(id)) : aiModelOptions,
+				${modelRows ? `<ul class="pet-ai-config-model-list" data-ai-model-list>${modelRows}</ul>` : ""}
+				${mode !== "edit" ? `<section class="pet-ai-config-candidate-section" data-ai-model-sources data-ai-model-discovery>
+					${renderAiCandidateSectionHeader({
+						aiModelDiscoveryResult,
 						modelIds,
-						currentModelId: aiSettings.modelId,
+						isDiscoveringAiModels,
+						modelDiscovery,
+						modelMetadata: aiSettings.models,
+						discovery: aiSettings.discovery,
 					})}
-				</div>
-				${renderAiDiscoveredModelOptions({
-					aiModelDiscoveryResult,
-					modelIds,
-					currentModelId: aiSettings.modelId,
-					isDiscoveringAiModels,
-					modelDiscovery,
-					modelMetadata: aiSettings.models,
-					discovery: aiSettings.discovery,
-				})}
-				<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
-				</div>
-				</details><details class="pet-ai-config-manual-models" data-ai-manual-models open>
-					<summary>手动添加模型 ID</summary>
-					<div class="pet-ai-config-manual-models__body">
-						<small class="pet-ai-config-model-catalog-note">手动模型保存后为“未测试”状态，可在模型池测试确认真实可用性。</small>
-						<div class="pet-ai-config-model-entry">
-							<textarea id="console-ai-model-entry" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ai-config-model-entry__input" data-ai-model-list-input rows="2" placeholder="输入模型 ID，回车添加；也可粘贴多行"></textarea>
-							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-add>添加</button>
-						</div>
+					<label class="${PET_CONSOLE_UI_CLASSES.searchField}">${renderPetUiSearchFieldIcon()}<input class="${PET_CONSOLE_UI_CLASSES.searchInput}" data-ai-model-candidate-search type="search" aria-label="搜索模型" placeholder="搜索模型名称或 ID" /></label>
+					<small class="pet-ai-config-model-catalog-note">内置推荐 · 目录 ${escapeHtml(AI_RECOMMENDED_MODEL_CATALOG_REVISION)} · 未逐一验证，以服务端实际可用为准。</small>
+					<div class="pet-ai-config-candidates" data-ai-recommended-models>
+						${recommendedRows}${discoveredRows}${!recommendedRows && !discoveredRows ? '<p class="pet-ai-config-recommended-models__empty">暂无内置推荐模型，可手动添加。</p>' : ""}
 					</div>
-				</details>
-				` : ""}
+					<datalist id="${escapeHtml(modelOptionsListId)}">${modelOptions}</datalist>
+				</section><section class="pet-ai-config-manual-models" data-ai-manual-models>
+					<div class="pet-ai-config-candidate-section__title"><strong>手动添加模型 ID</strong></div>
+					<div class="pet-ai-config-model-entry">
+						<textarea id="console-ai-model-entry" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ai-config-model-entry__input" data-ai-model-list-input rows="2" placeholder="输入模型 ID，回车添加；也可粘贴多行"></textarea>
+						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-list-add>添加</button>
+					</div>
+				</section>` : ""}
 			</div>
 		</div>
 	`.trim();
@@ -643,10 +648,14 @@ function formatAiDiscoveryHeaderSummary({
 	return "";
 }
 
-function renderAiDiscoveredModelOptions({
+/**
+ * 候选区分区头部：标题 + 状态摘要 + 刷新 / 批量启用操作。
+ * 服务不支持远端发现时不渲染刷新入口（对齐默认模型选择器同款行为），
+ * 摘要退化为引导文案。
+ */
+function renderAiCandidateSectionHeader({
 	aiModelDiscoveryResult,
 	modelIds,
-	currentModelId,
 	isDiscoveringAiModels,
 	modelDiscovery,
 	modelMetadata,
@@ -654,7 +663,6 @@ function renderAiDiscoveredModelOptions({
 }: {
 	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
 	modelIds: readonly string[];
-	currentModelId: string;
 	isDiscoveringAiModels: boolean;
 	modelDiscovery: ConsoleAiSettingsFormDraft["modelDiscovery"];
 	modelMetadata: readonly AiConnectionModel[];
@@ -675,32 +683,16 @@ function renderAiDiscoveredModelOptions({
 		: discoveryUnsupported
 			? "可选择推荐模型或手动添加。"
 			: "";
-	const modelOptions = candidates
-		.map((candidate) => {
-			const escapedModelId = escapeHtml(candidate.id);
-			const checked = modelIds.includes(candidate.id) ? "checked" : "";
-			const isDefault = candidate.id === currentModelId;
-			const lastSeenLabel = formatAiModelLastSeenLabel(candidate.lastSeenAt);
-
-			return `
-				<label class="pet-ai-config-discovered-model">
-					<input type="checkbox" data-ai-discovered-model="${escapedModelId}" value="${escapedModelId}" ${checked} />
-					<span>${escapeHtml(candidate.displayName ?? candidate.id)}${isDefault ? " · 默认" : ""}${lastSeenLabel ? ` · 发现于 ${escapeHtml(lastSeenLabel)}` : ""}</span>
-				</label>
-			`;
-		})
-		.join("");
 
 	return `
-		<div class="pet-ai-config-discovery" data-ai-model-discovery>
-			<div class="pet-ai-config-discovery__header">
-				<div>
-					<strong>远端模型</strong>
-					${discoverySummary ? `<small>${escapeHtml(discoverySummary)}</small>` : ""}
-					${
-						discoveryEndpointPath || aiModelDiscoveryResult?.errorKind
-							? `
-					<details class="pet-ai-config-discovery__diagnostic">
+		<div class="pet-ai-config-candidate-section__header">
+			<div class="pet-ai-config-candidate-section__title">
+				<strong>候选模型</strong>
+				${discoverySummary ? `<small>${escapeHtml(discoverySummary)}</small>` : ""}
+				${
+					discoveryEndpointPath || aiModelDiscoveryResult?.errorKind
+						? `
+					<details class="pet-ai-config-candidate-section__diagnostic">
 						<summary>刷新诊断</summary>
 						${
 							discoveryEndpointPath
@@ -719,50 +711,102 @@ function renderAiDiscoveredModelOptions({
 						}
 					</details>
 					`
-							: ""
-					}
-				</div>
-				<div class="pet-ai-config-discovery__actions">
-					${
-						uncheckedCandidateCount > 0 && !isDiscoveringAiModels && !discoveryUnsupported
-							? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-discovery-enable-all>启用全部候选（${uncheckedCandidateCount}）</button>`
-							: ""
-					}
-					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels || discoveryUnsupported ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : discoveryUnsupported ? "手动管理" : "刷新模型"}</button>
-				</div>
+						: ""
+				}
 			</div>
-			${
-				modelOptions
-					? `<div class="pet-ai-config-discovered-models">${modelOptions}</div>`
-					: ""
-			}
+			<div class="pet-ai-config-candidate-section__actions">
+				${
+					uncheckedCandidateCount > 0 && !isDiscoveringAiModels && !discoveryUnsupported
+						? `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-discovery-enable-all>启用全部候选（${uncheckedCandidateCount}）</button>`
+						: ""
+				}
+				${discoveryUnsupported ? "" : `<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-model-discovery-refresh ${isDiscoveringAiModels ? "disabled" : ""}>${isDiscoveringAiModels ? "刷新中…" : "刷新模型"}</button>`}
+			</div>
 		</div>
 	`.trim();
+}
+
+/**
+ * 远端候选行：合并“本次刷新结果”与“已持久化的远端候选”，
+ * 与推荐候选共用同一列表卡形态（ZP-2026-0088 合并规则不变）。
+ */
+function renderAiDiscoveredModelOptions({
+	aiModelDiscoveryResult,
+	modelIds,
+	currentModelId,
+	modelMetadata,
+}: {
+	aiModelDiscoveryResult: AiModelDiscoveryResult | null;
+	modelIds: readonly string[];
+	currentModelId: string;
+	modelMetadata: readonly AiConnectionModel[];
+}): string {
+	const candidates = collectAiDiscoveredModelCandidates({
+		aiModelDiscoveryResult,
+		modelIds,
+		modelMetadata,
+	});
+
+	return candidates
+		.map((candidate) => {
+			const escapedModelId = escapeHtml(candidate.id);
+			const checked = modelIds.includes(candidate.id) ? "checked" : "";
+			const isDefault = candidate.id === currentModelId;
+			const lastSeenLabel = formatAiModelLastSeenLabel(candidate.lastSeenAt);
+
+			return `
+				<label class="pet-ai-config-discovered-model">
+					<input type="checkbox" data-ai-discovered-model="${escapedModelId}" value="${escapedModelId}" ${checked} />
+					<span class="pet-ai-config-candidate__name">${escapeHtml(candidate.displayName ?? candidate.id)}</span>
+					<span class="pet-ai-config-candidate__meta">远端${isDefault ? " · 默认" : ""}${lastSeenLabel ? ` · 发现于 ${escapeHtml(lastSeenLabel)}` : ""}</span>
+				</label>
+			`;
+		})
+		.join("");
 }
 
 function renderAiRecommendedModelOptions({
 	aiModelOptions,
 	modelIds,
 	currentModelId,
+	servicePresetId,
 }: {
 	aiModelOptions: readonly string[];
 	modelIds: readonly string[];
 	currentModelId: string;
+	servicePresetId: AiServicePresetId;
 }): string {
-	if (!aiModelOptions.length) {
-		return '<p class="pet-ai-config-recommended-models__empty">暂无内置推荐模型，可手动添加。</p>';
-	}
+	const glmPresetIds: readonly AiServicePresetId[] = [
+		"zhipu-glm",
+		"zhipu-glm-coding",
+		"zai-glm",
+		"zai-glm-coding",
+	];
+	const isGlmPreset = glmPresetIds.includes(servicePresetId);
+	const candidates = isGlmPreset
+		? Array.from(new Set(glmPresetIds.flatMap((presetId) => getAiServicePreset(presetId).recommendedModelIds)))
+		: aiModelOptions;
 
-	return aiModelOptions
+	return candidates
 		.map((modelId) => {
 			const escapedModelId = escapeHtml(modelId);
 			const checked = modelIds.includes(modelId) ? "checked" : "";
 			const isDefault = modelId === currentModelId;
+			const matchingPresets = isGlmPreset
+				? glmPresetIds.filter((presetId) => getAiServicePreset(presetId).recommendedModelIds.includes(modelId))
+				: [];
+			const isAvailableForCurrentPreset = !isGlmPreset || matchingPresets.includes(servicePresetId);
+			const routeKinds = new Set(matchingPresets.map((presetId) => presetId.endsWith("-coding") ? "Coding Plan" : "通用 API"));
+			const regions = new Set(matchingPresets.map((presetId) => presetId.startsWith("zai-") ? "Z.ai" : "BigModel"));
+			const availability = isGlmPreset
+				? `${Array.from(routeKinds).join(" / ")} · ${Array.from(regions).join(" / ")}${isAvailableForCurrentPreset ? "" : " · 切换服务后添加"}`
+				: "推荐";
 
 			return `
-				<label class="pet-ai-config-recommended-model">
-					<input type="checkbox" data-ai-recommended-model="${escapedModelId}" value="${escapedModelId}" ${checked} />
-					<span>${escapedModelId}${isDefault ? " · 默认" : ""}</span>
+				<label class="pet-ai-config-recommended-model${isAvailableForCurrentPreset ? "" : " pet-ai-config-recommended-model--other-route"}"${isAvailableForCurrentPreset ? "" : ' aria-disabled="true"'}>
+					<input type="checkbox" data-ai-recommended-model="${escapedModelId}" value="${escapedModelId}" ${checked}${isAvailableForCurrentPreset ? "" : " disabled"} />
+					<span class="pet-ai-config-candidate__name">${escapedModelId}</span>
+					<span class="pet-ai-config-candidate__meta">${escapeHtml(availability)}${isDefault ? " · 默认" : ""}</span>
 				</label>
 			`;
 		})
@@ -831,6 +875,20 @@ export function renderAiSettingsFormDialog({
 		aiSettings.authPolicy,
 	);
 	const isModelForm = aiSettingsFormMode === "add-model" || aiSettingsFormMode === "edit-model";
+	// 「服务设置」摘要盒的状态行：凭据状态 + 当前生效地址，读作信息摘要而非下拉框。
+	const sharedServiceCredentialStatus = credentialPolicy === "none"
+		? "无需 API Key"
+		: aiSettings.clearStoredCredential
+			? "保存后清除 API Key"
+			: aiCredentialStore.getCredentialStatus(aiSettings.credentialRef ?? aiSettings.providerId, aiSettings.providerId).status === "configured"
+				? "API Key 已保存"
+				: credentialPolicy === "required"
+					? "待填写 API Key"
+					: "未填写 API Key";
+	const sharedServiceAddress = redactAiConnectionBaseURL(
+		getEffectiveAiApiBaseURL(aiSettings.baseURL, defaultApiBaseURL),
+	) ?? "";
+	const sharedServiceStatus = [sharedServiceCredentialStatus, sharedServiceAddress].filter(Boolean).join(" · ");
 	const testSaveBlocker = getAiConnectionTestSaveBlocker({
 				aiSettings,
 				aiCredentialStore,
@@ -960,7 +1018,7 @@ export function renderAiSettingsFormDialog({
 					<button class="${PET_CONSOLE_UI_CLASSES.secondaryWindowClose} pet-ai-config-dialog__close" type="button" aria-label="关闭" data-ai-settings-form-cancel>×</button>
 				</div>
 				<div class="${PET_CONSOLE_UI_CLASSES.secondaryWindowBody} pet-ai-config-dialog__body">
-					${isModelForm ? `<details class="pet-ui-disclosure pet-ai-config-form-section" data-ai-shared-service-settings><summary class="pet-ui-disclosure__summary">服务设置 · ${escapedServiceName}</summary><div class="pet-ui-disclosure__body"><p class="pet-ui-field-help">共享修改影响 ${aiSettings.models.filter((model) => model.added ?? model.enabled).length} 个模型：${escapeHtml(aiSettings.models.filter((model) => model.added ?? model.enabled).map((model) => model.displayName || model.id).join("、") || "暂无模型")}。</p>` : `<section class="pet-ai-config-form-section" data-ai-settings-basic-section>`}
+					${isModelForm ? `<details class="pet-ui-disclosure pet-ai-config-form-section" data-ai-shared-service-settings><summary class="pet-ui-disclosure__summary"><span class="pet-ai-config-shared-service-summary"><span>服务设置 · ${escapedServiceName}</span><small>${escapeHtml(sharedServiceStatus)}</small></span></summary><div class="pet-ui-disclosure__body"><p class="pet-ui-field-help">共享修改影响 ${aiSettings.models.filter((model) => model.added ?? model.enabled).length} 个模型：${escapeHtml(aiSettings.models.filter((model) => model.added ?? model.enabled).map((model) => model.displayName || model.id).join("、") || "暂无模型")}。</p>` : `<section class="pet-ai-config-form-section" data-ai-settings-basic-section>`}
 						<div class="pet-ai-config-form-table">
 							<label class="pet-ai-config-form-row pet-ai-config-form-row--top" for="console-ai-service-name">
 								<span class="pet-ai-config-form-row__label">服务名称 *</span>

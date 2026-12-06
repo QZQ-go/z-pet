@@ -41,6 +41,8 @@ struct AiLocalCredentialEntry {
     value: String,
 }
 
+pub(crate) const MAX_AI_CONNECTION_ID_BYTES: usize = 512;
+
 pub(crate) fn validate_ai_credential_ref(credential_ref: &str) -> Result<&str, String> {
     if matches!(
         credential_ref,
@@ -57,7 +59,7 @@ pub(crate) fn validate_ai_credential_ref(credential_ref: &str) -> Result<&str, S
         return Err("Unsupported AI credential ref".to_string());
     };
 
-    if connection_id.is_empty() || connection_id.len() > 512 {
+    if connection_id.is_empty() || connection_id.len() > MAX_AI_CONNECTION_ID_BYTES {
         return Err("Unsupported AI credential ref".to_string());
     }
 

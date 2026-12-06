@@ -10,6 +10,8 @@
 
 2026-11-27，维护者裁决 AI 设置「管理服务商」窗口收敛为服务商配置维护（[ZP-2026-0182](../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md)）：服务商卡改为逐配置紧凑行，只保留名称、模型数、仅缺必填 API Key 时的「待填写 API Key」，以及编辑 / 删除两个动作；服务商级「开始聊天」、状态驱动修复主动作、卡片测试、「检查认证」与认证状态、「查看概览」、更多菜单与「管理模型」链接下线，标题栏加入「添加模型」。AI 设置用户可见术语统一为「服务商」与「API Key」。上文 11-21 条提到的服务商卡片测试按钮 tooltip 随之不再存在，测试风险披露由连接表单页脚与模型行触发时的 toast 承担。方向裁决不替代实机验收，实现后的三档观察记录在任务正文。
 
+2026-12-06，维护者要求智谱 GLM 的 BigModel / Z.ai 通用 API 与 Coding Plan 入口归入同一服务家族，避免把不同端点误认为互不相关；模型候选列表合并呈现推荐 ID，并标出套餐与地区适用范围，当前路由不适用的项显示切换服务提示。四条服务预设的地址、凭据和套餐路由继续独立维护。
+
 2026-11-28，维护者指出蓝图 inspector 头部的「动作属性 · 状态组」kicker 与标题下逐入口触发 chips 信息量少且占位（与画布状态组选择器、行为参数的触发方式选择器重复），确认移除；未连接动作保留单个「未连接」chip 作为头部唯一常态例外标记。见 [0031](./action-orchestration-workspace/decisions/0031-inspector-header-title-only.md)。
 
 2026-11-26，维护者选择参考 OpenBitFun 的模型池行内下拉，将模型思考开关与强度合并为「思考强度」，档位由模型与 endpoint 明确能力决定，中文映射为自动、关闭、轻、中、高、极高、最大。ZP-2026-0188 扩展至随包目录，开关和预算使用独立控制。浏览器 smoke 的 `ai-overview` 场景可检查档位、预算与单模型编辑。
@@ -48,7 +50,7 @@
 
 | 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
 | --- | --- | --- | --- |
-| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 分组卡片结构：模型服务 chip、模型池、默认模型；凭据存储说明收进模型服务组头的 ⓘ 信息弹层；常驻添加；停用成员与候选区分；逐模型操作；「管理服务商」窗口的逐配置紧凑行（名称 · 模型数 · 缺 Key 提示，编辑 / 删除）与标题栏「添加模型」；模型服务 chip 与模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
+| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 分组卡片结构：模型服务 chip、模型池、默认模型；凭据存储说明收进模型服务组头的 ⓘ 信息弹层；常驻添加；停用成员与候选区分；逐模型操作；服务选择器把四条智谱 GLM 路线集中分组；候选区合并展示 GLM 推荐 ID 并标明 API / 套餐适用范围；「管理服务商」窗口的逐配置紧凑行（名称 · 模型数 · 缺 Key 提示，编辑 / 删除）与标题栏「添加模型」；模型服务 chip 与模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
 | 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；默认进入动作最多的状态组；画布顶部居中悬浮分段按钮组单行显示组名，窄窗口内水平滚动；自由活动组专属频率滑块与右端齿轮命令菜单；右下角待处理警告弹层；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [action-workflow-workspace.ts](../../src/action-authoring/action-workflow-workspace.ts)、[action-authoring-workflow.css](../../src/styles/action-authoring-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
 | 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；单一诊断文件导出操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
 

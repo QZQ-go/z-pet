@@ -1,7 +1,7 @@
 # Chat Persistence Boundary
 
 > 状态：done
-> Verified: 2026-11-03
+> Verified: 2026-12-06
 > Code-Anchor: src/chat/conversation-persistence-bootstrap.ts#resolveConversationPersistence
 > Code-Anchor: src/chat/pet-chat-bootstrap.ts#mountDefaultPetChatApp
 > Code-Anchor: src/chat/pet-chat-persistence-controller.ts#createPetChatPersistenceController
@@ -10,10 +10,11 @@
 > Code-Anchor: src-tauri/src/commands/chat_database/connection.rs#initialize_chat_database_at_path
 > Code-Anchor: src-tauri/src/commands/chat_database/messages.rs#append_chat_message
 > Code-Anchor: src-tauri/src/commands/chat_database/history_view.rs#execute
+> Code-Anchor: src-tauri/src/commands/chat_turns/projection.rs#repair
 
 ## 存储所有权
 
-`ConversationStore` 是会话、消息、标题、附件 metadata 和受控动作摘要的 typed 边界。存储由聊天 bootstrap 一次解析，业务操作不重新选择后端，也不双写。
+`ConversationSessionStore` 定义桌面窗口可用的会话元数据、消息读取、搜索和受控动作摘要。浏览器和测试的 `ConversationStore` 在此基础上提供追加消息、更新正文、替换尾部和创建分支。聊天 bootstrap 一次解析存储后端。
 
 | 场景 | 事实源 | 失败策略 |
 | --- | --- | --- |
@@ -22,7 +23,7 @@
 | 离线演示 | 单窗口内存消息 | 明确演示模式，退出演示不迁移消息到真实 store |
 | 测试 / 宿主明确注入 | 调用者提供的 `ConversationStore` | 由调用者决定持久性；`injected` 不代表已落盘 |
 
-Tauri 初始化无论成功或失败，均不构造 browser history store、不读写或清除 browser history key。`__TAURI_INTERNALS__` 和 `__TAURI__` 两种宿主标识都守住这条边界。仅注入 `chatHistoryStore` 不能覆盖桌面默认后端；明确注入完整 `conversationStore` 才交由宿主负责。
+Tauri 初始化无论成功或失败，均不构造 browser history store、不读写或清除 browser history key。`__TAURI_INTERNALS__` 和 `__TAURI__` 两种宿主标识都守住这条边界。仅注入 `chatHistoryStore` 不能覆盖桌面默认后端；显式注入 `conversationStore` 时由调用者负责存储。
 
 `conversation-memory-store.ts` 是测试实现；正常桌面失败不自动切换到它。history adapter 仅用于 browser-only 或明确的测试适配，不能成为桌面的另一份长期历史。
 
@@ -32,7 +33,7 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 
 异步写入失败按 session 保留“部分消息尚未保存”提示。切换会话或重新加载另一段会话不能清除失败会话的提示；显式重新加载该会话只恢复已保存记录，并清除该会话的提示。用户消息提交失败时保留草稿且不调用 responder。窗口内消息是可见投影，不能因为仍显示在屏幕上就视为持久化成功。
 
-被拒绝的用户消息留在 composer，不留在写入重放队列；再次发送必须重新提交。新发送和回复重试不能丢弃此前失败的 assistant 写入，必须先显式重试保存或重新加载。
+普通发送先自动重试一次当前会话此前失败的本地写入，按原顺序处理该会话的待保存操作。其他会话的待保存操作留在队列中。保存恢复后提交本次草稿。持续失败时保留草稿和「重试保存」，宿主不受理轮次，浏览器不启动 responder。被拒绝的用户消息留在 composer，需要通过普通发送重新提交。回复重试和编辑等操作仍需先保存或重新加载。
 
 低敏诊断类别为 `chat-persistence-initialize` 和 `chat-persistence-write`。初始化只记录后端和 `fallback: false`，不记录原始异常、路径、SQL、消息正文、凭据或 provider payload。原生详细证据和聊天请求诊断仍按各自保留规则管理。
 
@@ -40,11 +41,57 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 
 ## 未完成回复与重试
 
+本节描述浏览器与测试使用的窗口内回复。桌面宿主的中断结算见 [Pi 历史与展示索引](#宿主轮次的-pi-历史与展示索引)。
+
 [ZP-2026-0118.4](../../tasks/done/ZP-2026-0118.4-interrupted-chat-recovery.md) 复用 v10 的 `status / interruptionReason`，不增加 schema 或迁移。真实请求前先写入空的 assistant `streaming` 占位并等待同会话 flush；保存失败不调用 responder。正文 delta 按既有 300ms 合并策略保存，终态立即入队，并把 `includeInAiHistory` 和 metadata 同事务更新。空正文仅允许 assistant 的未完成状态，空 user 和空 completed 仍拒绝。
 
 用户主动停止为 `cancelled / user-stop`；已知 provider、网络和空结果失败为 `failed`；controller 销毁、切换取消及未知终态为 `interrupted`。重开时遗留 `streaming` 只在可见投影中归一为 `interrupted / unknown`，保留已保存正文，不推断成功或重新发起请求。退出后的最后一次写入仍为尽力提交；强杀只恢复成功落盘部分。
 
 重试引用原 user ID、附件和截至该用户消息的上下文，创建新的 turn 和 assistant ID，在同一用户回合追加尝试，保留旧失败 / 停止 / 中断记录。已有后续用户消息时须确认移除后续路线；已有成功回复时旧失败入口禁用。未完成回复不进入初始 AI 投影或原生只读历史工具，即便旧数据的 `includeInAiHistory` 为 true；停止 / 失败 / 中断只清理 thinking，不触发完成动作。
+
+## 宿主轮次的 Pi 历史与展示索引
+
+[ZP-2026-0195.4](../../tasks/done/ZP-2026-0195.4-session-persistence-and-recovery.md) 起，宿主轮次把跨轮有效历史交给 Pi 会话文件；ZP-2026-0195.7 起它是 macOS Apple Silicon 与 Windows x64 的默认聊天路径。`data/conversations/pi-sessions/<时间>_<piSessionId>.jsonl` 只由宿主派发的尝试经随包 `session-worker.mjs` 写入，是 append-only 树，不原地改写。`hosted-turns.sqlite` 保存受理、原用户消息、尝试、重试与编辑引用，以及指回文件内条目的恢复游标（会话文件、分支起点、标记与叶子）。`chat.sqlite` 在这条路径上是展示与检索索引，由宿主投影器写入：每条消息一行用户行，身份是受理时生成的消息 ID；每次尝试一行助手行，身份是尝试 ID。
+
+旧 `chat.sqlite` 的一次性转换入口为 [`ops/migrate-legacy-conversations.mjs`](../../../ops/migrate-legacy-conversations.mjs)。命令接受 `<export>/data/data/conversations` 与独立 staging 目标。输入必须是 manifest、回执、文件哈希和 SQLite 检查均通过的 profile export，且 schema 为 v10；命令只写 staging 目录，锁与临时复制目录是 staging 上级目录中带同名前缀的临时项，成功运行后清除。只有套组绑定明确、完整线性、无分支且成功的纯文本 user/assistant 对进入 Pi 历史和 `hosted-turns.sqlite`，会话文件命名为 `legacy_<piSessionId>.jsonl`；宿主按 `_<piSessionId>.jsonl` 后缀识别绑定文件，不依赖时间戳前缀。原 `chat.sqlite` 作为展示索引保留在 staging 副本中。附件、动作审计关联、分支、半稿、缺套组和无法映射的消息身份留在旧索引中，回执给出原因。迁入轮次的 usage 保持未知，不补零；迁移不按模型上下文窗口裁剪，过长的迁入历史在宿主路径的下一轮以 `context-over-limit` 失败。切换真实 profile 仍须先停机、保留迁前备份并经迁移维护者审阅，入口不会自行改写日常 profile。[ZP-2026-0195.6 验收](../../tasks/done/ZP-2026-0195.6-conversation-migration.md) · [脱敏演练回执](../../material/reports/conversation-migration-acceptance-2026-12-05.md)
+
+派发前先投影用户消息与空 `streaming` 占位，投影被拒绝时不调用模型。worker 从宿主指定的边界条目分支，先写一条不进模型上下文的尝试标记，再逐条提交消息；每个提交帧推进游标，不衔接该尝试链的帧立即终止流。正文沿用 300 毫秒合并写入。收到最终事件后宿主只读核对 Pi 段末是完整助手消息，核对不通过记 `failed / session-unverified`。投影终态先于尝试终态写入：投影失败留下待补标记，在下次启动或读取该会话时补齐，不会留下已成功却仍显示流式的记录。
+
+冷启动只按 Pi 文件实际留下的内容结算，不重新派发。段末是完整助手消息的尝试补投影为 `succeeded`；助手工具调用没有已提交结果的尝试记 `interrupted`，并在行上写 `errorCode: result-unconfirmed`；其余记 `interrupted`。标记必须指名该尝试自己的提交与消息，别的尝试的回复不算数。已保存的半稿保留在助手行，从不进入下一轮模型历史。重试只接受会话的最新尝试，复用原用户消息并从原尝试的边界新建分支；`editsMessageId` 让新消息从被编辑消息首次尝试的边界分支。两者都保留旧记录。会话文件不再含边界条目时，后续派发以 `session-boundary-missing` 失败关闭。
+
+索引可重建：已完成回复的正文取自 Pi，未完成正文只存在于 `chat.sqlite`，附件行与时间取自轮次存储；重建在单个事务内替换整会话并逐行读回核对。ZP-2026-0195.7 起 WebView 写消息历史的四个命令（append、update、replace-tail、fork）已从 IPC 面删除，任何窗口对它们都落到 `command-not-allowed`；消息正文只由宿主轮次写入，重命名与模型选择仍由窗口负责。没有受理记录的旧会话是窗口路径留下的只读历史：桌面端不再向它写入消息，发送落入新的宿主会话。会话标题是窗口保留的写入：新会话首条用户消息受理后以 `first-user-message` 为条件存为回退标题，生成的标题只按这一来源替换；宿主投影不改写标题字段。删除会话先移除 Pi 文件，移除失败则整个删除不发生。崩溃点对照表、冷启动后的模型输入与重建清单见[验收回执](../../material/reports/pi-session-recovery-acceptance-2026-12-05.md)。
+
+
+### 窗口写历史路径的退役
+
+ZP-2026-0195.7 把桌面聊天切到宿主轮次后逐项核对了旧路径的调用者。原则：消息正文只有宿主一个写入者，窗口保留会话元数据（新建会话行、重命名、模型选择、活动会话、当前消息）与附件文件的写入。
+
+| 退役项 | 原调用者 | 现状 |
+| --- | --- | --- |
+| `chat_append_message`、`chat_update_message_content` | 窗口路径持久化 controller（用户消息、流式 delta、终态）；`ops:chat-history-e2e` 造数 | 宿主投影写入展示索引，聊天窗经宿主快照刷新。造数改用 `ZPET_E2E_HISTORY_SEED=1` 才生效、仅 `pet-chat` 可调的 `e2e_seed_chat_history`，拒绝已有 Pi 会话的会话。 |
+| `chat_replace_tail`、`chat_fork_session` 及原生 `replace_chat_tail` / `fork_chat_session` | 完整聊天的编辑、重生成、重试与分支 | 编辑与重试经 `chat_turn_submit` 由宿主从原尝试边界分支，分支经 `fork_hosted_chat_session`；窗口路径留下的旧会话只读，不提供这些入口。 |
+| `guard_window_write` 与 `hosted-conversation-write-required` | 四个命令对宿主会话的保护 | 随命令删除；未知命令由命令策略统一拒绝。 |
+| 快捷输入写入后的 `quick-history-changed` 通知 | 完整聊天窗据此重读快捷输入轮次的历史 | 删除；完整聊天窗改由宿主快照获知其他入口的轮次。 |
+| Web Locks（`z-pet-full-chat-turn`、`z-pet-quick-input-turn`） | 窗口路径在轮次期间为隐藏 WebView 保活 | 删除；桌面没有窗口执行的轮次。 |
+| 快捷输入与聊天 bootstrap 的默认窗口 responder | 无宿主 client 时在窗口内执行模型轮次 | 删除；桌面只走宿主，宿主 client 不可用时按未连接处理。只有注入 responder 的浏览器演示与测试仍在窗口内执行。 |
+| TS `ConversationTauriSqliteDriver` 的四个写方法 | 退役 IPC 后为兼容完整 `ConversationStore` 保留拒绝桩 | 拒绝桩已移除，Tauri driver 与 store 通过 `ConversationSessionStore` 暴露会话元数据与消息读取。 |
+| `ops/run-chat-recovery-e2e.mjs` | 窗口路径的中断恢复验收 | 随窗口路径删除；宿主路径的中断结算见本节与 `chat_turns` 测试。 |
+
+[ZP-2026-0197](../../tasks/done/ZP-2026-0197-window-execution-path-cleanup.md) 移除了快捷输入的旧轮次协调器、窗口完成通知和桌面聊天对窗口回复 controller 的接线。桌宠气泡订阅宿主快照。窗口内回复由桌面离线演示、浏览器和注入 responder 的测试使用。
+
+### 宿主会话创建分支
+
+完整聊天对已完成的桌宠回复提供分支入口。窗口在调用 `fork_hosted_chat_session` 前保存创建请求 ID。该命令要求完整聊天窗口和当前套组，检查来源会话没有活动轮次，并验证所选成功尝试的 Pi 段末。轮次宿主持有写入锁，与新轮次受理和删除串行。浏览器通过自己的会话存储建立本地分支。桌面的分支由宿主命令创建。
+
+宿主在 `hosted-turns.sqlite` 的 `hosted_forks` 先保存请求、直接来源、目标会话与 Pi 身份、标题和模型选择。随包会话 worker 沿所选助手条目的父链复制，保留原始时间、模型消息及工具调用与结果的对应关系，重写尝试标记和受控图片引用。文件暂存使用每次执行独有的名字，由宿主发布。分支附件拥有独立文件。创建和恢复均无需派发模型或工具。
+
+恢复分为三个持久阶段。
+
+- `prepared` 已写身份。宿主启动时清理该请求未绑定的 Pi 文件和附件。窗口重试时沿用原目标身份。
+- `bound` 已原子写入宿主绑定和复制的轮次。启动或重试时从分支 Pi 文件及轮次存储完成展示会话。
+- `complete` 展示会话与消息已在 `chat.sqlite` 提交。同一个请求返回原分支，再次主动创建使用新的请求 ID。
+
+轮次保存逐条消息的最初来源及回复对应的工作记录 ID。展示索引重建时恢复来源和附件行，连续分支仍定位到最初消息。跨会话消息搜索按原始消息命中。`ZPET_HOSTED_CHAT_FORK=0` 关闭新建入口，已有分支仍支持读取、重建、恢复及续聊。[宿主会话分支任务](../../tasks/done/ZP-2026-0195.8-hosted-session-fork.md)
 
 ## 并发与套组
 
@@ -80,13 +127,15 @@ browser-only store 仅接受 schema 2，构造时按既有开发期规则清除�
 - `src/chat/pet-chat-bootstrap.test.ts`：初始化失败、重试与草稿、实际 dispose / remount、旧历史不导入。
 - `src/chat/pet-chat-linear-history.test.ts`：写失败即时提示、冲突保留草稿、显式重新加载。
 - `src/chat/pet-chat-persistence-boundary.test.ts`：实例释放、套组往返与会话级故障隔离。
+- `src/chat/pet-chat-hosted-turns.test.ts`、`src/chat/pet-chat-app.test.ts`：普通发送按当前会话重试保存，故障时保留草稿，恢复后仅发送当前稿。
 - `src/chat/pet-chat-recovery.test.ts`：空占位、保存先于请求、停止 / 失败 / 销毁 / 重开、连续重试、图片与上下文保留、重复点击、迟到事件和后续路线确认。
 - `src/chat/pet-chat-context-budget-feedback.test.ts` 与 `src/chat/pet-chat-persistence-controller.test.ts`：预算边界、最终装配结果重开、delta / 焦点 / 滚动稳定、快速回复的写入顺序。
 - `src-tauri/src/commands/chat_database/context_budget_tests.rs`：v8→v9 保留数据、metadata 白名单、CRUD / 搜索 / 分支和 SQLite 重开。
 - `src-tauri/src/commands/chat_database/linear_history/tests.rs`：双连接同时竞争写与重新打开保留赢家。
 - `src-tauri/src/commands/chat_database/reset_history/tests.rs`：v8 一次性重置、清理重试、新会话重启保留。
 - `src-tauri/src/commands/chat_database/history_view/tests.rs` 与 `src-tauri/src/commands/assistant/history.rs` 的测试：合成会话只读查询、有效历史 / suite 隔离、日期与稳定排序、分页 / 超长消息、过期定位、取消和累计预算。
-- `node ops/run-chat-recovery-e2e.mjs`：macOS 隔离 debug WebView，合成回复配合真实 SQLite 分两次进程启动验证恢复与重试；独立 profile 验收后清理，低敏回执写入忽略的 `local/e2e/chat-recovery/`。
+- `src-tauri/src/commands/chat_turns/store.rs`、`tests.rs` 与 `chat_database/hosted.rs`：列迁移、提交链、重试与编辑边界、冷启动分类、投影重建、套组过滤，以及随包 `session-worker` 的丢失宿主集成。
+- `src-tauri/src/commands/assistant/hosted.rs`：broker 重载结算留在磁盘上的中断任务。
 
 ## 私人记忆与聊天历史分离（ZP-2026-0130）
 

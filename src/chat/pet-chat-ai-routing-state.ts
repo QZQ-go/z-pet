@@ -1,7 +1,8 @@
 import { resolveAiModelRoute } from '../ai/ai-model-routing';
 import { resolveAiModelSelection } from '../ai/ai-settings-store';
 import { getAiProvider } from '../ai/ai-provider-registry';
-import { getAiServicePreset } from '../ai/ai-service-preset-catalog';
+import { getAiCredentialPolicyForSettings, getAiServicePreset } from '../ai/ai-service-preset-catalog';
+import type { AiImageAnalysisRouteSnapshot } from '../ai/ai-gateway';
 import type {
 	AiConnectionModel,
 	AiSettingsSnapshot,
@@ -90,4 +91,23 @@ export function getRouteVisionCapabilityFromSettings(
 		apiFormat: aiSettings.apiFormat,
 		model: activeModel,
 	}).vision;
+}
+
+/** Resolve the delegated analysis model without retaining the settings store. */
+export function resolveImageUnderstandingRoute(
+	store: AiSettingsStore | undefined,
+): AiImageAnalysisRouteSnapshot | undefined {
+	const selection = store?.getImageUnderstandingModel();
+	if (!selection) return undefined;
+	const configuration = resolveAiModelSelection(store, selection);
+	if (!configuration) return undefined;
+	return {
+		providerId: configuration.providerId,
+		modelId: selection.modelId,
+		apiFormat: configuration.apiFormat,
+		baseURL: configuration.baseURL,
+		credentialRef: configuration.credentialRef,
+		credentialPolicy: getAiCredentialPolicyForSettings(configuration),
+		servicePresetId: configuration.servicePresetId,
+	};
 }

@@ -359,6 +359,24 @@ describe("pet-suite-package-import", () => {
 		expect(preferences.suiteLibrary.suites).toHaveLength(1);
 	});
 
+	it("stages replacement of the active suite without restoring the old avatar or gallery projections", async () => {
+		const preferences = sanitizePetPreferences({});
+		const suiteId = preferences.suiteLibrary.activeSuiteId;
+		expect(preferences.avatar).toBeDefined();
+		expect(preferences.galleryItems.length).toBeGreaterThan(0);
+
+		const result = await importPetSuitePackageBundleWithResult(preferences, createBundle(), createDriver(), {
+			...withPackageInstanceId("replacement"),
+			replaceSuiteId: suiteId,
+		});
+		if (result.status !== "imported") throw new Error("Expected the package to install");
+		const suite = result.preferences.suiteLibrary.suites.find((candidate) => candidate.id === suiteId)!;
+		expect(result.preferences.suiteLibrary.activeSuiteId).toBe(suiteId);
+		expect(suite.avatar).toBeUndefined();
+		expect(suite.galleryItems.map((item) => item.assetId)).toEqual(["user:imported/replacement/idle"]);
+		expect(result.preferences.galleryItems).toEqual(suite.galleryItems);
+	});
+
 	it("installs package assets and imports the suite without changing the active suite", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();

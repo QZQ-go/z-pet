@@ -1,22 +1,22 @@
 import { resolveAiChatReadiness, type AiCredentialStatus, type AiCredentialStatusReader, type AiChatReadiness } from '../ai/ai-chat-readiness';
 import { AI_SETTINGS_KEY } from '../ai/ai-settings-store';
 import type { AiChatEvent, AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from '../ai/ai-chat-events';
-import type { AiSettingsStore } from '../ai/ai-settings-store';
+import type { AiSettingsSnapshot, AiSettingsStore } from '../ai/ai-settings-store';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
+import { createEmojiEmotionPetActionIntent, extractEmojiEmotionSignal } from '../ai/emoji-emotion-router';
 import {
   appendChatImageAttachmentDrafts,
   CHAT_IMAGE_ATTACHMENT_ACCEPT,
   CHAT_IMAGE_ATTACHMENT_MAX_COUNT,
 } from './chat-attachment-draft';
 import type { ChatAttachmentStorageDriver } from './chat-attachment-storage';
-import type { ConversationMessageAttachment, ConversationStore } from './conversation-store';
+import type { ConversationMessageAttachment, ConversationSessionStore } from './conversation-store';
 import type { AiChatPresenceFeedbackSignal } from './pet-chat-presence-feedback-router';
 import type { AiChatTraceStore } from './pet-chat-observability';
 import {
 	createPetChatExecutionOwner,
 	type PetChatExecutionOwner,
 } from './pet-chat-execution-owner';
-import type { PetChatTurnSettledPayload } from './pet-quick-turn-events';
 import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
 import {
 	createPetChatCompanionStageLifecycleController,
@@ -64,18 +64,22 @@ import { getLatestContextBudgetMessage, renderContextBudgetFeedback } from './pe
 import { resolvePetChatLayoutVariant } from './pet-chat-layout-variant';
 import { createPetChatSidebarResizeController } from './pet-chat-sidebar-resize';
 import {
+	canForkChatReply,
 	renderMessage,
 	renderPetChatMessageContent,
 	type PetChatMessageEditingState,
 	type ResolvedPetChatCompanionIdentity,
 } from './pet-chat-message-rendering';
 import {
+	deriveFallbackSessionTitleFromFirstUserMessage,
 	getCurrentMessageId,
 	getSessionTitle,
 	getVisibleMessages,
 	hydrateConversationSession,
+	fromPersistedDate,
 	hydrateConversationSessionSummary,
 	markSessionMessageAppended,
+	getPersistedSessionTitle,
 	type PetChatHistoryLoadStatus,
 	type PetChatMessage,
 	type PetChatSession,
@@ -95,6 +99,7 @@ import { createPetChatSessionManagementController, findSessionRowForFocus } from
 import { createMessageAttachmentsFromDrafts } from './pet-chat-attachment-flow';
 import {
 	getIdleRuntimeStatus,
+	getStreamingRuntimeStatus,
 	getSubmittedThinkingRuntimeStatus,
 	type PetChatRouteCapability,
 	type PetChatRuntimeStatus,
@@ -102,9 +107,10 @@ import {
 import type {
 	PetChatResponder,
 	PetChatResponderFactory,
+	PetChatResponderTurnContext,
 } from './pet-chat-reply-controller';
 import { PET_CHAT_DEMO_MODE_LABEL } from './pet-chat-demo-responder';
-import { applyFirstUserMessageFallbackTitle } from './pet-chat-title-task';
+import { applyFirstUserMessageFallbackTitle, canGenerateTitleForCompletedReply } from './pet-chat-title-task';
 import { createLocalThinkingStartedEvent } from './pet-chat-lifecycle-events';
 import {
 	getModelSwitchOptions,
@@ -121,6 +127,15 @@ import {
 	type PetChatConnectionSelection,
 } from './pet-chat-connection-intent';
 import { bindComposingTextInput, captureTextInputSelection, restoreTextInputSelection } from '../text-input';
+import {
+	isHostedTurnActive,
+	createVisibleInterruptedTurnContext,
+	type HostedChatClient,
+	type HostedChatSnapshot,
+	type HostedTurn,
+} from './hosted-chat';
+import { createAiMessage } from './pet-chat-ai-message-projection';
+import { hostedStageTurnId, isHostedStageTurn, projectHostedChatSession } from './pet-chat-hosted-turns';
 
 export type { PetChatRouteCapability } from './pet-chat-runtime-status';
 export { createPetChatExecutionOwner, type PetChatExecutionOwner } from './pet-chat-execution-owner';
@@ -144,10 +159,13 @@ export interface PetChatLocateTarget {
 }
 
 export interface MountPetChatAppOptions {
+  executionMode?: 'hosted' | 'local';
+  hostedChat?: HostedChatClient;
   assistantClient?: AssistantClient;
   onOpenAssistantSpace?: (identity: PetAssistantSpaceIdentity) => Promise<void>;
   respond?: PetChatResponder;
   createResponder?: PetChatResponderFactory;
+  captureResponderContext?: (suiteId: string | undefined, settings: AiSettingsSnapshot, query: string) => PetChatResponderTurnContext;
   aiSettingsStore?: AiSettingsStore;
   requireAiConfiguration?: boolean;
   /** ZP-2026-0086：离线演示模式——本地确定性回复，明确标记非真实 AI；不进入真实会话存储。 */
@@ -170,7 +188,7 @@ export interface MountPetChatAppOptions {
   onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
   onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void | Promise<void>;
   onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void | Promise<void>;
-  conversationStore?: ConversationStore;
+  conversationStore?: ConversationSessionStore;
   titleGenerator?: ConversationTitleGenerator;
   attachmentStorage?: ChatAttachmentStorageDriver;
   layoutVariant?: PetChatLayoutVariant;
@@ -193,8 +211,6 @@ export interface MountPetChatAppOptions {
 	visibilityReasonController?: PetVisibilityReasonController;
 	/** Optional view-independent execution owner preserved across controller remounts (ZP-2026-0193). */
 	executionOwner?: PetChatExecutionOwner;
-	/** ZP-2026-0194: forwards a completed turn persisted while the window is collapsed to the desktop. */
-	onTurnSettled?: (payload: PetChatTurnSettledPayload) => void | Promise<void>;
 }
 
 export interface PetChatAppController {
@@ -216,7 +232,12 @@ export interface PetChatAppController {
 const IMAGE_ATTACHMENT_UNSUPPORTED_MESSAGE = '当前模型还不能看图，图片会保留在草稿里；换成支持视觉的模型或配置图像理解模型后再发送。';
 const IMAGE_ATTACHMENT_DELEGATED_MESSAGE = '当前模型不直接看图；附件将交给已配置的图像理解模型分析。';
 const IMAGE_ATTACHMENT_SAVE_FAILED_MESSAGE = '图片保存失败，草稿还在；请稍后再试一次。';
-const connectionIntentStoreOwners = new WeakMap<ConversationStore, object>();
+const HOSTED_READ_REPLIES_KEY = 'zpet.hosted-chat.read-replies';
+const HOSTED_FORK_REQUEST_KEY = 'zpet.hosted-chat.fork-request';
+/** The host lists turns only for the canonical active suite; see rereadHistoryAfterSuiteChange. */
+const ACTIVE_SUITE_MISMATCH = 'active-suite-mismatch';
+const HOSTED_READ_REPLIES_LIMIT = 128;
+const connectionIntentStoreOwners = new WeakMap<ConversationSessionStore, object>();
 
 const COMPANION_MENU_ID = 'pet-chat-companion-menu';
 /** Gap between the stage menu button and the menu it opens. */
@@ -280,7 +301,6 @@ function renderCompanionStageMenuButton(): string {
 }
 
 const SESSION_ROW_STATUS_LABELS: Record<PetChatSessionRowStatus, string> = {
-	'waiting-approval': '待授权',
 	running: '进行中',
 	failed: '失败',
 	interrupted: '已中断',
@@ -288,7 +308,6 @@ const SESSION_ROW_STATUS_LABELS: Record<PetChatSessionRowStatus, string> = {
 };
 
 const SESSION_ROW_STATUS_PRIORITY: Record<PetChatSessionRowStatus, number> = {
-	'waiting-approval': 5,
 	running: 4,
 	failed: 3,
 	interrupted: 2,
@@ -446,7 +465,7 @@ function renderDeleteDialog(
 
 	const showActiveWarning = options.isBusy || options.isStopping || Boolean(options.error);
 	const bodyText = showActiveWarning
-		? '该对话仍有正在进行或等待授权的工作。确认后将先停止该对话的当前轮次并撤销其待处理授权，再永久删除本地聊天记录；其他对话不受影响，已经完成的文件或命令操作不会撤销。'
+		? '该对话仍有正在进行的操作。确认后将先停止该对话的当前轮次，再永久删除本地聊天记录；其他对话不受影响，已经完成的文件或命令操作不会撤销。'
 		: '这会永久删除该对话的本地聊天记录。删除后会自动切换到最近一段对话；如果没有剩余对话，会创建一段新的空白对话。';
 	const confirmLabel = options.isStopping
 		? '正在停止并删除…'
@@ -479,10 +498,13 @@ function renderDeleteDialog(
 export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptions = {}): PetChatAppController {
 	type ChatOperationIdentity = Readonly<{ suiteId?: string; sessionId: string; generation: number }>;
 	type SuiteHistoryIdentity = Readonly<{ suiteId?: string; generation: number }>;
+	const hostedChat = options.hostedChat;
+	const usesHostedChat = options.executionMode === 'hosted' || Boolean(hostedChat);
 	const connectionIntentStoreOwner = {};
 	if (options.conversationStore) connectionIntentStoreOwners.set(options.conversationStore, connectionIntentStoreOwner);
 	let companionIdentity = resolveCompanionIdentity(options.companionIdentity);
 	const executionOwner = options.executionOwner ?? createPetChatExecutionOwner({
+		executionMode: usesHostedChat ? 'hosted' : 'local',
 		assistantClient: options.assistantClient,
 		onOpenAssistantSpace: options.onOpenAssistantSpace,
 		aiSettingsStore: options.aiSettingsStore,
@@ -490,7 +512,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		onPetEmotionSuggested: options.onPetEmotionSuggested,
 		onPetActionSuggested: options.onPetActionSuggested,
 		onPresenceFeedback: options.onPresenceFeedback,
-		onTurnSettled: options.onTurnSettled,
 		conversationStore: options.conversationStore,
 		titleGenerator: options.titleGenerator,
 		attachmentStorage: options.attachmentStorage,
@@ -568,8 +589,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	} | undefined;
 	let suppressCompanionClick = false;
   let openRoutingMenu: PetChatRoutingMenuKind | undefined;
-  const respond = options.respond;
-  const createResponder = options.createResponder;
+  const respond = usesHostedChat ? undefined : options.respond;
+  const createResponder = usesHostedChat ? undefined : options.createResponder;
   const layoutVariant = options.layoutVariant ?? resolvePetChatLayoutVariant();
   const aiSettingsStore = options.aiSettingsStore;
   const requiresConfiguration = options.requireAiConfiguration ?? Boolean(aiSettingsStore);
@@ -691,7 +712,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     if (!settings && aiSettingsStore?.getConfigurations().length) return { status: 'blocked', message: '请选择聊天模型' };
     const status = options.readCredentialStatus && settingsKey() !== credentialSettingsKey
       ? 'checking' : credentialStatus;
-    return resolveAiChatReadiness(settings, status);
+    const readiness = resolveAiChatReadiness(settings, status);
+    return readiness.status === 'ready' && usesHostedChat && !hostedChat
+      ? { status: 'blocked', message: '聊天服务暂不可用，发送已暂停。' }
+      : readiness;
   }
 
   async function refreshReadiness(refreshStore = false): Promise<void> {
@@ -742,20 +766,28 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
     }
   }
-  const fallbackRouteCapability: PetChatRouteCapability = options.routeCapability ?? ((respond || createResponder) ? 'pet-actions' : 'text-only');
+  const fallbackRouteCapability: PetChatRouteCapability = options.routeCapability ?? ((respond || createResponder || hostedChat) ? 'pet-actions' : 'text-only');
   const conversationStore = options.conversationStore;
+  const hostedLatest = new Map<string, HostedTurn>();
+  const hostedHistory = new Map<string, HostedTurn[]>();
+  const hostedReadReplies = new Set<string>();
+  let hostedForkCreationEnabled = false;
+  let unsubscribeHosted: (() => void) | undefined;
   const titleGenerator = options.titleGenerator;
   const attachmentStorage = options.attachmentStorage;
 	const visibilityReasonController =
 		options.visibilityReasonController ?? tauriPetVisibilityReasonController;
   let runtimeStatus: PetChatRuntimeStatus = sessionRuntimeStatuses.get(activeSessionId) ?? getIdleRuntimeStatus({
-    hasResponder: Boolean(respond || createResponder),
+    hasResponder: Boolean(respond || createResponder || hostedChat),
     routeCapability: getActiveRouteCapability(),
     demoMode: isDemoMode,
   });
   let historyLoadStatus: PetChatHistoryLoadStatus = conversationStore
     ? (executionOwner.getHasHydratedHistory() || executionOwner.hasActiveExecutions() ? 'ready' : 'loading')
     : 'idle';
+  const dirtyQuickHistory = new Set<string>();
+  let quickHistoryRefreshScheduled = false;
+  let quickHistoryRefreshInFlight = false;
 	let isSessionSearchComposing = false;
 	let pendingSessionSearchRender = false;
 	const requestSessionSearchRender = (): void => {
@@ -978,9 +1010,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			},
 			isSessionBusy: (sessionId) => isSessionThinking(sessionId) || assistant.hasActiveTaskForConversation(sessionId),
 			canManageSessions: () => !historyMutation,
+			prepareDelete: (sessionId) => {
+				const suiteId = getSessionById(sessionId)?.suiteId;
+				if (!hostedChat || !suiteId) return undefined;
+				const turn = hostedLatest.get(sessionId);
+				const confirmedAttemptId = isHostedTurnActive(turn) ? turn.target.attemptId : undefined;
+				return () => hostedChat.delete(suiteId, sessionId, confirmedAttemptId);
+			},
 			stopSession: async (sessionId) => {
 				await assistant.confirmStopForConversation(sessionId);
-				replyController.cancelReply(sessionId, 'user-stop');
+				replyController?.cancelReply(sessionId, 'user-stop');
 				feedbackPresentations.get(sessionId)?.interrupt('cancelled');
 			},
 			getSessionById,
@@ -1043,8 +1082,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		if (result === 'handled') {
 			return;
 		}
-
-		await options.onPresenceFeedback?.(signal);
+		if (!isHostedStageTurn(signal.turnId)) await options.onPresenceFeedback?.(signal);
 	}
 
 	async function dispatchPetActionSuggestion(event: AiPetActionSuggestedEvent): Promise<void> {
@@ -1054,7 +1092,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			return;
 		}
 
-		await options.onPetActionSuggested?.(event);
+		if (!isHostedStageTurn(event.turnId)) await options.onPetActionSuggested?.(event);
 	}
 
   function createMessageId(): string {
@@ -1102,6 +1140,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     activeSessionId = sessionId;
     executionOwner.setActiveSessionId(sessionId);
     unreadCompletedSessions.delete(sessionId);
+    syncHostedUnread();
 		runtimeStatus = sessionRuntimeStatuses.get(sessionId) ?? getIdleRuntimeStatusForSession(sessionId);
     syncActiveAttachmentReadState();
     syncFeedbackPresentationSurfaces();
@@ -1148,7 +1187,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
    * Sessions of other suites are filtered out of the sidebar, and this guard
    * keeps them from ever becoming the context for a new message even when a
    * stale reference re-enters (late turn, direct locate). Legacy sessions
-   * without a suite id are treated the same way once they contain history.
+   * without a suite id are treated the same way once they contain history,
+   * and so is a conversation the retired window path wrote: the host has no
+   * Pi history for it, so the message goes to a conversation the host owns.
    */
   function ensureCurrentSuiteSession(session: PetChatSession): PetChatSession {
     if (!hasSessionContent(session)) {
@@ -1159,7 +1200,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       return session;
     }
 
-    if (session.suiteId === companionIdentity.suiteId) {
+    if (session.suiteId === companionIdentity.suiteId && !isLegacyConversation(session)) {
       return session;
     }
 
@@ -1246,9 +1287,207 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       return undefined;
     }
 
+    const identity = captureSuiteHistoryIdentity();
+    const hosted = hostedChat && identity.suiteId ? await hostedChat.list(identity.suiteId, sessionId) : undefined;
+    if (hosted && isCurrentSuiteHistoryIdentity(identity)) {
+      hostedHistory.set(sessionId, hosted.turns);
+      hostedForkCreationEnabled = hosted.forkCreationEnabled;
+    }
     const session = await store.getSession({ sessionId });
 
-    return session ? await resolveSessionAttachmentSources(hydrateConversationSession(session)) : undefined;
+    if (!session) return undefined;
+    const tail = session.messages[session.messages.length - 1];
+    const liveReplyId = tail && assistant.hasActiveTaskForConversation(sessionId) ? tail.id : undefined;
+    const hydrated = hydrateConversationSession(session, liveReplyId);
+    const projected = projectHostedChatSession(hydrated, hosted?.turns ?? []);
+    const firstUser = projected.messages.find((message) => message.role === 'user');
+    if (hosted?.turns.length && firstUser) applyFirstUserMessageFallbackTitle(projected, firstUser);
+    return resolveSessionAttachmentSources(projected);
+  }
+
+  function syncHostedUnread(): void {
+    if (!hostedChat || historyLoadStatus !== 'ready') return;
+    for (const [sessionId, turn] of hostedLatest) {
+      if (turn.state !== 'succeeded' || turn.projectionPending || turn.completedAtMs == null) continue;
+      const readKey = JSON.stringify([turn.target.suiteId, sessionId, turn.target.attemptId]);
+      if (sessionId === activeSessionId && !executionOwner.getIsWindowHidden()) {
+        unreadCompletedSessions.delete(sessionId);
+        if (hostedReadReplies.has(readKey)) continue;
+        hostedReadReplies.add(readKey);
+        if (hostedReadReplies.size > HOSTED_READ_REPLIES_LIMIT) {
+          const oldest = hostedReadReplies.values().next().value;
+          if (oldest !== undefined) hostedReadReplies.delete(oldest);
+        }
+        try {
+          root.ownerDocument.defaultView?.localStorage.setItem(HOSTED_READ_REPLIES_KEY, JSON.stringify([...hostedReadReplies]));
+        } catch { /* The in-memory receipt still covers this window. */ }
+      } else if (!hostedReadReplies.has(readKey)) {
+        unreadCompletedSessions.add(sessionId);
+      }
+    }
+  }
+
+  function applyHostedSnapshot(snapshot: HostedChatSnapshot): void {
+    if (readinessDisposed || snapshot.suiteId !== companionIdentity.suiteId) return;
+    const previousTurns = new Map(hostedLatest);
+    hostedLatest.clear();
+    for (const turn of snapshot.turns) hostedLatest.set(turn.target.conversationId, turn);
+    executionOwner.setHostedTurns([...hostedLatest.values()]);
+    let rerender = hostedForkCreationEnabled !== snapshot.forkCreationEnabled;
+    hostedForkCreationEnabled = snapshot.forkCreationEnabled;
+    let refreshAssistant = false;
+    for (const sessionId of new Set([...previousTurns.keys(), ...hostedLatest.keys()])) {
+      const previous = previousTurns.get(sessionId);
+      const next = hostedLatest.get(sessionId);
+      const wasActive = isHostedTurnActive(previous);
+      const active = isHostedTurnActive(next);
+      const previousAttemptId = previous?.target.attemptId;
+      const newAttempt = next?.target.attemptId !== previousAttemptId;
+      if (wasActive && (!active || newAttempt)) {
+        const identity = { conversationId: sessionId, messageId: previous.messageId,
+          turnId: hostedStageTurnId(previous.target.attemptId) };
+        const didComplete = next?.state === 'succeeded' && !newAttempt;
+        if (didComplete && !next.projectionPending && !next.desktopVisibleAtCompletion && sessionId === activeSessionId
+          && !executionOwner.getIsWindowHidden()) {
+          const emotion = extractEmojiEmotionSignal(next.reply ?? '');
+          const source = { conversationId: sessionId, suiteId: snapshot.suiteId };
+          const intent = next.reaction ? { ...next.reaction, ...source, schemaVersion: 1 as const,
+            source: 'llm-tool-call' as const, reason: 'assistant-reply' as const }
+            : emotion ? createEmojiEmotionPetActionIntent(emotion, source) : undefined;
+          if (intent) executionOwner.routePresenceFeedback({ type: 'pet-action-suggested', ...identity, intent });
+        }
+        executionOwner.routePresenceFeedback({
+          type: didComplete ? 'chat-completed' : 'chat-cancelled',
+          ...identity,
+        });
+      }
+      if (active) {
+        const identity = { conversationId: sessionId, messageId: next.messageId, turnId: hostedStageTurnId(next.target.attemptId) };
+        if (!wasActive || newAttempt) {
+          executionOwner.routePresenceFeedback({ type: 'chat-started', ...identity, suiteId: snapshot.suiteId, providerId: '', modelId: '' });
+        }
+        if (next.worked && (!previous?.worked || newAttempt)) {
+          executionOwner.routePresenceFeedback({ type: 'chat-execution-started', ...identity,
+            executionId: next.target.attemptId, category: 'work' });
+        }
+      }
+      const current = getSessionById(sessionId);
+      const reply = current?.messages.find((message) => message.id === next?.target.attemptId);
+      const text = next?.liveReply ?? next?.reply;
+      if (active && current && reply && typeof text === 'string' && reply.text !== text) {
+        reply.text = text;
+        if (sessionId === activeSessionId) scheduleStreamingMessageRender(current, reply);
+      }
+      if (next?.taskId !== previous?.taskId || next?.hostRequestId !== previous?.hostRequestId) refreshAssistant = true;
+      if (newAttempt || next?.state !== previous?.state || next?.taskId !== previous?.taskId || next?.projectionPending !== previous?.projectionPending) {
+        rerender = true;
+        queueHostedHistoryRead(sessionId);
+      }
+      if (sessionId === activeSessionId && (wasActive || active)) {
+        runtimeStatus = active
+          ? (next.liveReply?.length ? getStreamingRuntimeStatus() : getSubmittedThinkingRuntimeStatus())
+          : getIdleRuntimeStatusForSession(sessionId);
+        sessionRuntimeStatuses.set(sessionId, runtimeStatus);
+      }
+    }
+    if (rerender && historyLoadStatus === 'ready') renderHostedUpdate();
+    if (refreshAssistant) void assistant.refresh();
+  }
+
+  const hostedHistoryReads = new Map<string, symbol>();
+  function renderHostedUpdate(): void {
+    const messages = root.querySelector<HTMLElement>('[data-chat-messages]');
+    render({ preserveMessageScroll: Boolean(messages && messages.scrollHeight - messages.scrollTop - messages.clientHeight > 48) });
+  }
+
+  function queueHostedHistoryRead(sessionId: string): void {
+    const scope = captureSuiteHistoryIdentity();
+    const read = Symbol();
+    hostedHistoryReads.set(sessionId, read);
+    void historyHydrationPromise.then(async () => {
+      if (hostedHistoryReads.get(sessionId) !== read || !isCurrentSuiteHistoryIdentity(scope)) return;
+      const next = await loadConversationSession(sessionId);
+      if (!next || hostedHistoryReads.get(sessionId) !== read || !isCurrentSuiteHistoryIdentity(scope)) return;
+      const latest = hostedLatest.get(sessionId);
+      const reply = next.messages.find((message) => message.id === latest?.target.attemptId);
+      if (reply && latest?.liveReply !== undefined && latest.liveReply !== null) reply.text = latest.liveReply;
+      replaceSession(next);
+      renderHostedUpdate();
+      startHostedTitleTask(sessionId);
+    }).catch(() => {
+      // The next version or explicit history reload can retry the read.
+    }).finally(() => {
+      if (hostedHistoryReads.get(sessionId) === read) hostedHistoryReads.delete(sessionId);
+    });
+  }
+
+  const hostedFallbackTitleWrites = new Map<string, Promise<void>>();
+  const hostedTitleTasks = new Set<string>();
+
+  /**
+   * The host projects a new conversation without a title. Titles remain a
+   * window concern, so the first user message is stored as the fallback
+   * title before any generated title can replace it.
+   */
+  function persistHostedFallbackTitle(session: PetChatSession, message: PetChatMessage): void {
+    // The host projects the message later, so a new conversation is still empty here.
+    if (!conversationStore || session.titleSource !== 'default' || session.messages.some((candidate) => candidate.role === 'user')) return;
+    session.title = deriveFallbackSessionTitleFromFirstUserMessage(message);
+    session.titleSource = 'first-user-message';
+    const write = conversationStore.updateSessionTitle({
+      sessionId: session.id,
+      title: getPersistedSessionTitle(session),
+      titleSource: 'first-user-message',
+      expectedTitleSources: ['default'],
+    }).then((result) => {
+      const current = getSessionById(session.id);
+      if (result.applied === false && result.session && current) {
+        current.title = result.session.title;
+        current.titleSource = result.session.titleSource;
+        current.updatedAt = fromPersistedDate(result.session.updatedAt);
+        render();
+      }
+    });
+    hostedFallbackTitleWrites.set(session.id, write);
+    void write.catch(() => {
+      // Later reads show the stored title; the next hosted attempt retries nothing.
+    });
+  }
+
+  /**
+   * A finished first reply is titled the way the window path titles one. A
+   * reply that finished while no window watched is caught when its history
+   * is read. Each conversation gets one task per window, and a generation
+   * that failed is not repeated.
+   */
+  function startHostedTitleTask(sessionId: string): void {
+    if (!hostedChat || hostedTitleTasks.has(sessionId)) return;
+    const session = getSessionById(sessionId);
+    const latest = latestHostedTurn(sessionId);
+    if (!session || !titleGenerator || session.titleGenerationErrorCode
+      || latest?.state !== 'succeeded' || latest.projectionPending) return;
+    const reply = session.messages.find((message) => message.id === latest.target.attemptId);
+    if (!reply || !canGenerateTitleForCompletedReply(session, reply, true)) return;
+    hostedTitleTasks.add(sessionId);
+    const scope = captureSuiteHistoryIdentity();
+    void (hostedFallbackTitleWrites.get(sessionId) ?? Promise.resolve())
+      .catch(() => undefined)
+      .then(async () => {
+        // The fallback write moved the stored update time, and the generated
+        // title is only stored against the row as it is now.
+        const fresh = conversationStore ? await loadConversationSession(sessionId) : undefined;
+        if (!fresh || !isCurrentSuiteHistoryIdentity(scope)) return;
+        replaceSession(fresh);
+        executionOwner.runConversationTitleTask(sessionId, reply.id);
+      });
+  }
+
+  function subscribeToHostedChat(): void {
+    unsubscribeHosted?.();
+    const identity = captureSuiteHistoryIdentity();
+    unsubscribeHosted = identity.suiteId ? hostedChat?.subscribe(identity.suiteId, (snapshot) => {
+      if (isCurrentSuiteHistoryIdentity(identity)) applyHostedSnapshot(snapshot);
+    }) : undefined;
   }
 
   function replaceSession(session: PetChatSession): void {
@@ -1272,19 +1511,54 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
     try {
       const hydratedSession = await loadConversationSession(sessionId);
-      if (!isCurrentSuiteHistoryIdentity(identity)) return false;
+      // A suite switch made this read stale; the status belongs to the suite that follows.
+      if (!isCurrentSuiteHistoryIdentity(identity)) return true;
       if (!hydratedSession) {
         return false;
       }
       if (hydratedSession.suiteId !== undefined && hydratedSession.suiteId !== identity.suiteId) return false;
 
       replaceSession(hydratedSession);
+      startHostedTitleTask(sessionId);
       return true;
-    } catch {
-      if (!isCurrentSuiteHistoryIdentity(identity)) return false;
+    } catch (error) {
+      if (!isCurrentSuiteHistoryIdentity(identity)) return true;
+      if (error === ACTIVE_SUITE_MISMATCH) {
+        void rereadHistoryAfterSuiteChange();
+        // The reread sets the final status once the suite identity has caught up.
+        return true;
+      }
       historyLoadStatus = 'failed';
       return false;
     }
+  }
+
+  /**
+   * The host lists turns only for the canonical active suite. A pet switch committed by
+   * another window reaches the host before this window's identity updates, so a history
+   * read that is in flight fails with ACTIVE_SUITE_MISMATCH. Canonical preferences are
+   * reloaded and history is read again under the identity that follows; a read that still
+   * mismatches is reported as a failure.
+   */
+  async function rereadHistoryAfterSuiteChange(): Promise<void> {
+    const before = captureSuiteHistoryIdentity();
+    try {
+      await options.petPreferencesRepositoryService?.reload();
+    } catch {
+      // The identity stays as it is; the check below reports the failure.
+    }
+    // Identity subscribers are told during the reload; a turn of the event loop also covers
+    // a window that applies it asynchronously.
+    await new Promise<void>((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    if (readinessDisposed) return;
+    if (isCurrentSuiteHistoryIdentity(before)) {
+      historyLoadStatus = 'failed';
+      render();
+      return;
+    }
+    await hydrateFromConversationStore();
   }
 
   async function loadSessionSummaries(identity: SuiteHistoryIdentity) {
@@ -1323,6 +1597,72 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
   }
 
+  function canRefreshQuickHistory(sessionId: string): boolean {
+    return Boolean(conversationStore) && !readinessDisposed && !executionOwner.getIsWindowHidden()
+      && historyLoadStatus === 'ready' && !historyMutation && !isCheckingSubmission && !isSavingAttachments
+      && !executionOwner.isSessionThinking(sessionId)
+      && !failedPersistenceSessions.has(sessionId) && !failedPersistenceSessions.has(undefined);
+  }
+
+  function scheduleQuickHistoryRefresh(): void {
+    if (!dirtyQuickHistory.size || quickHistoryRefreshScheduled || quickHistoryRefreshInFlight) return;
+    quickHistoryRefreshScheduled = true;
+    queueMicrotask(() => {
+      quickHistoryRefreshScheduled = false;
+      const sessionId = [...dirtyQuickHistory].find((id) => canRefreshQuickHistory(id)
+        && (id === activeSessionId || !getSessionById(id)));
+      if (!sessionId) return;
+      quickHistoryRefreshInFlight = true;
+      dirtyQuickHistory.delete(sessionId);
+      void reloadQuickHistorySession(sessionId).finally(() => {
+        quickHistoryRefreshInFlight = false;
+        scheduleQuickHistoryRefresh();
+      });
+    });
+  }
+
+  async function reloadQuickHistorySession(sessionId: string): Promise<void> {
+    const identity = captureSuiteHistoryIdentity();
+    try {
+      await persistence.flush(sessionId);
+      if (!isCurrentSuiteHistoryIdentity(identity)) return;
+      if (!canRefreshQuickHistory(sessionId)) {
+        dirtyQuickHistory.add(sessionId);
+        return;
+      }
+      const currentSession = getSessionById(sessionId);
+      const currentUpdatedAt = currentSession?.updatedAt;
+      const currentModelSelection = currentSession?.modelSelection;
+      const operation = captureChatOperationIdentity();
+      const session = await loadConversationSession(sessionId);
+      if (!isCurrentSuiteHistoryIdentity(identity) || !session
+        || (identity.suiteId && session.suiteId && session.suiteId !== identity.suiteId)) return;
+      if (!canRefreshQuickHistory(sessionId) || !isCurrentChatOperation(operation)
+        || getSessionById(sessionId) !== currentSession || currentSession?.updatedAt !== currentUpdatedAt
+        || currentSession?.modelSelection !== currentModelSelection) {
+        dirtyQuickHistory.add(sessionId);
+        return;
+      }
+      if (currentSession?.isHydrated && currentSession.updatedAt === session.updatedAt
+        && currentSession.currentMessageId === session.currentMessageId
+        && currentSession.messages.length === session.messages.length
+        && JSON.stringify(currentSession.messages) === JSON.stringify(session.messages)) return;
+      replaceSession(session);
+      render({ preserveMessageScroll: Boolean(currentSession && session.messages.length === currentSession.messages.length) });
+    } catch {
+      // A missed refresh can be retried on the next change or window reveal.
+    }
+  }
+
+  /**
+   * Hydration that a suite switch made stale is finished under the identity that replaced it.
+   * History that already loaded is left alone: the switch only merges the new suite's rows.
+   */
+  async function settleHistoryAfterSuiteChange(): Promise<void> {
+    if (readinessDisposed || executionOwner.getHasHydratedHistory()) return;
+    await hydrateFromConversationStore();
+  }
+
   async function hydrateFromConversationStore(): Promise<void> {
     if (!conversationStore) {
       return;
@@ -1337,9 +1677,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
     try {
       const activeStoreSessionId = await conversationStore.getActiveSessionId();
-      if (!isCurrentSuiteHistoryIdentity(identity)) return;
+      if (!isCurrentSuiteHistoryIdentity(identity)) return settleHistoryAfterSuiteChange();
       const summaries = await loadSessionSummaries(identity);
-      if (!summaries || !isCurrentSuiteHistoryIdentity(identity)) return;
+      if (!summaries || !isCurrentSuiteHistoryIdentity(identity)) return settleHistoryAfterSuiteChange();
       const summarySessions = summaries.map(hydrateConversationSessionSummary);
       const activeSummarySession = activeStoreSessionId
         ? summarySessions.find((session) => session.id === activeStoreSessionId)
@@ -1355,7 +1695,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       const activeHydratedSession = initialSession && initialSession.messageCount !== 0
         ? await loadConversationSession(initialSession.id)
         : initialSession;
-      if (!isCurrentSuiteHistoryIdentity(identity)) return;
+      if (!isCurrentSuiteHistoryIdentity(identity)) return settleHistoryAfterSuiteChange();
 
       if (persistence.hasLocalConversationChanges || executionOwner.hasActiveExecutions()) {
         executionOwner.setHasHydratedHistory(true);
@@ -1371,16 +1711,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         persistence.persistSessionCreated(freshSession);
         persistence.persistActiveSession(activeSessionId);
         await persistence.flush();
-        if (!isCurrentSuiteHistoryIdentity(identity)) return;
+        if (!isCurrentSuiteHistoryIdentity(identity)) return settleHistoryAfterSuiteChange();
       }
       if (activeHydratedSession) {
         replaceSession(activeHydratedSession);
+        startHostedTitleTask(activeSessionId);
       }
       executionOwner.setHasHydratedHistory(true);
       historyLoadStatus = 'ready';
       render();
-    } catch {
-      if (!isCurrentSuiteHistoryIdentity(identity)) return;
+    } catch (error) {
+      if (!isCurrentSuiteHistoryIdentity(identity)) return settleHistoryAfterSuiteChange();
+      if (error === ACTIVE_SUITE_MISMATCH) return rereadHistoryAfterSuiteChange();
       // Loading history is recoverable; keep the blank in-memory session mounted.
       historyLoadStatus = 'failed';
       render();
@@ -1645,6 +1987,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	    if (failedPersistenceSessions.has(activeSessionId) || failedPersistenceSessions.has(undefined)) notices.push('<div class="pet-chat-history-notice" role="alert">部分消息尚未保存，请保留当前窗口；重新加载只恢复已保存记录。<button class="pet-ui-pill-action" type="button" data-chat-history-retry-write>重试保存</button><button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载已保存记录</button></div>');
     if (historyLoadStatus === 'failed') notices.push('<div class="pet-chat-history-notice" role="alert">历史暂时无法读取，原记录已保留。<button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载</button></div>');
     if (session.forkedFrom) notices.push('<div class="pet-chat-history-notice" role="status">分支对话 · 已保留此前的上下文</div>');
+    if (isLegacyConversation(session)) notices.push('<div class="pet-chat-history-notice" role="status" data-chat-legacy-conversation>旧版本会话 · 仅可查看，发送消息会新建会话</div>');
     if (historyNotice) notices.push(`<div class="pet-chat-history-notice" role="status">${escapeHtml(historyNotice)}<button class="pet-ui-pill-action" data-chat-history-dismiss type="button" aria-label="关闭对话提示">知道了</button><button class="pet-ui-pill-action" type="button" data-chat-history-reload>重新加载</button></div>`);
     return notices.join('');
   }
@@ -1738,9 +2081,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     if (pendingRegeneration !== messageId) return '';
     const messages = getActiveSession().messages;
     const recovery = getChatRecoveryTarget(getActiveSession(), messageId);
-    if (recovery) return `<div class="pet-chat-history-notice" role="region" aria-label="重新生成确认">重试会移除后续 ${recovery.followingCount} 条消息，保留本轮未完成回复。已执行的操作不会撤销。<div class="pet-chat-history-notice__actions"><button class="pet-ui-pill-action" data-chat-regenerate-cancel type="button">取消</button><button class="pet-ui-pill-action" data-chat-fork-message data-chat-message-id="${escapeHtml(messageId)}" type="button">先创建分支</button><button class="pet-ui-pill-action" data-chat-regenerate-confirm type="button"${historyMutation ? ' disabled' : ''}>重试</button></div></div>`;
     const count = messages.length - messages.findIndex((message) => message.id === messageId) - 1;
-    return `<div class="pet-chat-history-notice" role="region" aria-label="重新生成确认">重新生成会移除这条回复和之后的 ${count} 条消息。已执行的操作不会撤销。<div class="pet-chat-history-notice__actions"><button class="pet-ui-pill-action" data-chat-regenerate-cancel type="button">取消</button><button class="pet-ui-pill-action" data-chat-fork-message data-chat-message-id="${escapeHtml(messageId)}" type="button">先创建分支</button><button class="pet-ui-pill-action" data-chat-regenerate-confirm type="button"${historyMutation ? ' disabled' : ''}>重新生成</button></div></div>`;
+    const effect = recovery
+      ? `重试会移除后续 ${recovery.followingCount} 条消息，保留本轮未完成回复。`
+      : `重新生成会移除这条回复和之后的 ${count} 条消息。`;
+    return `<div class="pet-chat-history-notice" role="region" aria-label="重新生成确认">${effect}已执行的操作不会撤销。<div class="pet-chat-history-notice__actions"><button class="pet-ui-pill-action" data-chat-regenerate-cancel type="button">取消</button><button class="pet-ui-pill-action" data-chat-regenerate-confirm type="button"${historyMutation ? ' disabled' : ''}>${recovery ? '重试' : '重新生成'}</button></div></div>`;
   }
 
   function getActiveRouteCapability(): PetChatRouteCapability {
@@ -1776,6 +2121,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       && !isSavingAttachments
       && !isReadingAttachmentDrafts
       && !historyMutation
+      // The conversation mounted first is a blank placeholder until the stored sessions
+      // arrive. A send addressed to it is dropped when hydration replaces the session list.
+      && historyLoadStatus !== 'loading'
 		&& (inputText.trim().length > 0 || currentDraft().attachments.length > 0)
       && !hasBlockingAttachmentCapabilityWarning()
     );
@@ -1868,10 +2216,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function resolveSessionRowStatus(session: PetChatSession): PetChatSessionRowStatus | undefined {
+		const hosted = hostedLatest.get(session.id);
+		if (isHostedTurnActive(hosted)) return 'running';
 		const assistantStatus = assistantConversationStatuses.get(session.id);
-		if (assistantStatus === 'waiting-approval' || assistantStatus === 'waiting-host') {
-			return 'waiting-approval';
-		}
 		if (isSessionThinking(session.id) || assistantStatus === 'running') {
 			return 'running';
 		}
@@ -1939,7 +2286,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				dot.setAttribute('aria-hidden', 'true');
 				if (!existingDot) label.append(dot);
 				const ariaMap: Record<PetChatSessionRowStatus, string> = {
-					'waiting-approval': '聊天记录（有待授权对话）',
 					running: '聊天记录（有进行中对话）',
 					failed: '聊天记录（有失败对话）',
 					interrupted: '聊天记录（有已中断对话）',
@@ -1955,6 +2301,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 	function render(renderOptions: { preserveMessageScroll?: boolean } = {}): void {
     if (readinessDisposed) return;
+    syncHostedUnread();
+    scheduleQuickHistoryRefresh();
     isRendering = true;
     try {
     openTextMenu?.close();
@@ -2012,8 +2360,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     if (previousMessages?.dataset.conversationId === activeSession.id && sameVisibleUsers
       && previousMessages.scrollHeight - previousMessages.scrollTop - previousMessages.clientHeight > 48) preserveMessageScroll = true;
     assistant.rememberDisclosures();
-    assistant.setConversation(activeSession.id, activeMessages);
-		const isAiConnected = Boolean(respond || createResponder);
+    const hosted = usesHostedChat;
+    // The window path wrote this history, so the host has nothing to edit,
+    // retry, regenerate or fork from.
+    const legacyConversation = isLegacyConversation(activeSession);
+    const latestAttempt = latestHostedTurn(activeSession.id);
+    const hostedForkPoints = hosted ? hostedForkAttemptIds(activeSession.id) : undefined;
+    assistant.setConversation(activeSession.id, activeMessages, hosted);
+		const isAiConnected = Boolean(respond || createResponder || hostedChat);
 		const allModelOptions = aiSettingsStore ? getModelSwitchOptions(aiSettingsStore) : [];
 		const intentConfigurationId = pendingConnectionIntent?.intent.configurationId;
 		const modelOptions = intentConfigurationId ? allModelOptions.filter((option) => option.configurationId === intentConfigurationId) : allModelOptions;
@@ -2048,6 +2402,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					historyLoadStatus,
 					historyTabStatus: resolveHistoryTabStatus(visibleSessions),
 					isThinking,
+					canStopCurrentReply: executionOwner.isSessionThinking(activeSession.id) || isHostedTurnActive(hostedLatest.get(activeSession.id)),
 					shouldShowSessionSearch,
 					sessionSearchQuery: sessionSearch.query,
 					searchSummary,
@@ -2060,16 +2415,21 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				assistantToolbarHtml: assistant.toolbarHtml(),
         assistantCapabilityHtml: assistant.capabilityHtml(),
 				assistantActivityHtml: assistant.activityHtml(),
-				assistantPermissionHtml: assistant.permissionHtml(),
-				assistantAuthorizationHtml: assistant.authorizationHtml(),
 				shouldShowIntro,
 				messagesHtml: renderHistoryNotice(activeSession) + activeMessages.map((message) => {
-					const rendered = renderMessage(message, companionIdentity, { editing: messageEditing, canRetry: Boolean(getChatRecoveryTarget(activeSession, message.id)), busy: Boolean(isSessionThinking() || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent) });
+					const rendered = renderMessage(message, companionIdentity, {
+						editing: messageEditing,
+						readOnly: legacyConversation,
+						canRetry: hosted ? message.id === latestAttempt?.target.attemptId : Boolean(getChatRecoveryTarget(activeSession, message.id)),
+						canFork: !hosted || (hostedForkCreationEnabled && hostedForkPoints?.has(message.id) === true),
+						canRegenerate: !hosted || message.id === latestAttempt?.target.attemptId,
+						busy: Boolean(isSessionThinking() || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent),
+					});
 					const userSuffix = message.role === 'user' ? contextBudgetSlotHtml(activeSession, message) + assistant.activityHtml(message.id) : '';
 					return rendered + userSuffix + renderRegenerationNotice(message.id);
 			}).join(''),
 				typingMessageHtml: isThinking
-					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing pet-speech-bubble" data-pet-speech-bubble-side="left">${assistant.getStatus() === 'waiting-approval' ? '正在等你授权…' : assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
+					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing pet-speech-bubble" data-pet-speech-bubble-side="left">${assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
 					: '',
 				readinessMessage: readiness.status === 'ready' ? undefined : readiness.message,
 				isReadinessBlocked: readiness.status === 'blocked',
@@ -2675,8 +3035,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				y,
 				path,
 				returnFocusTo: link,
-				onOpen: (filePath) => assistant.openFileResult(filePath),
-				onReveal: (filePath) => assistant.revealFileResult(filePath),
+				onOpen: (filePath) => assistant.openChatFileLink(filePath),
+				onReveal: (filePath) => assistant.revealChatFileLink(filePath),
 				copyText: writeClipboardText,
 				onClose: () => { if (openFileLinkMenu === handle) openFileLinkMenu = undefined; },
 			});
@@ -2691,7 +3051,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			const link = fileLinkFromTarget(event.target);
 			if (!link) return;
 			event.preventDefault();
-			if (link.dataset.chatFileLink) void assistant.openFileResult(link.dataset.chatFileLink);
+			if (link.dataset.chatFileLink) void assistant.openChatFileLink(link.dataset.chatFileLink);
 		}, { signal: persistentLayoutBindings?.signal });
 		shell.addEventListener('auxclick', (event) => {
 			if (fileLinkFromTarget(event.target)) event.preventDefault();
@@ -3159,7 +3519,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	function getIdleRuntimeStatusForSession(sessionId: string): PetChatRuntimeStatus {
 		const settings = resolveCurrentAiSettings(aiSettingsStore, getSessionById(sessionId)?.modelSelection);
 		return getIdleRuntimeStatus({
-      hasResponder: Boolean(respond || createResponder),
+      hasResponder: Boolean(respond || createResponder || hostedChat),
 			routeCapability: options.routeCapability ?? getRouteCapabilityFromSettings(settings, fallbackRouteCapability),
       demoMode: isDemoMode,
     });
@@ -3173,16 +3533,103 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function isSessionThinking(sessionId = activeSessionId): boolean {
-		return executionOwner.isSessionThinking(sessionId);
+		if (hostedLatest.has(sessionId)) return isHostedTurnActive(hostedLatest.get(sessionId));
+		const messages = getSessionById(sessionId)?.messages;
+		return executionOwner.isSessionThinking(sessionId)
+			|| Boolean(messages?.[messages.length - 1]?.metadata?.status === 'streaming');
 	}
 
 	function setSessionThinking(sessionId: string, isThinking: boolean): void {
 		executionOwner.setSessionThinking(sessionId, isThinking);
 	}
 
-  function startReplyForSession(session: PetChatSession, userMessageId = getCurrentMessageId(session)): void {
-    if (readinessDisposed || !getSessionById(session.id) || activeSessionId !== session.id
-      || getReadiness().status !== 'ready') { render(); return; }
+  function captureResponderContext(session: PetChatSession, query: string): PetChatResponderTurnContext | undefined {
+    const settings = getCurrentAiSettings();
+    return settings ? options.captureResponderContext?.(session.suiteId ?? companionIdentity.suiteId, settings, query) : undefined;
+  }
+
+  function isLegacyConversation(session: PetChatSession): boolean {
+    // A summary that is not loaded yet cannot tell the two kinds of history apart.
+    return Boolean(usesHostedChat && session.isHydrated && hasSessionContent(session)
+      && !hostedLatest.has(session.id) && !hostedHistory.get(session.id)?.length);
+  }
+
+  function latestHostedTurn(sessionId: string): HostedTurn | undefined {
+    const history = hostedHistory.get(sessionId);
+    return hostedLatest.get(sessionId) ?? history?.[history.length - 1];
+  }
+
+  function hostedForkAttemptIds(sessionId: string): Set<string> {
+    const ids = new Set((hostedHistory.get(sessionId) ?? [])
+      .filter((turn) => turn.state === 'succeeded' && !turn.projectionPending)
+      .map((turn) => turn.target.attemptId));
+    const latest = latestHostedTurn(sessionId);
+    if (latest) {
+      if (latest.state === 'succeeded' && !latest.projectionPending) ids.add(latest.target.attemptId);
+      else ids.delete(latest.target.attemptId);
+    }
+    return ids;
+  }
+
+  async function submitHostedChat(
+    session: PetChatSession,
+    message: PetChatMessage,
+    context: PetChatResponderTurnContext | undefined,
+    mutation: { retryAttemptId?: string; editsMessageId?: string } = {},
+  ): Promise<void> {
+    if (!hostedChat || !session.suiteId || context?.suiteId !== session.suiteId || !context.prepareHosted) {
+      throw new Error('hosted-chat-context-unavailable');
+    }
+    const attachments = message.attachments?.map(({ id, kind, mediaType, displayName, sizeBytes, width, height, storageRef }) =>
+      ({ id, kind, mediaType, displayName, sizeBytes, width, height, storageRef }));
+    const operation = captureChatOperationIdentity(session.id);
+    const submissionId = mutation.retryAttemptId ? createMessageId() : message.id;
+    const previousTurn = mutation.retryAttemptId || mutation.editsMessageId
+      ? undefined
+      : latestHostedTurn(session.id);
+    const continuationContext = createVisibleInterruptedTurnContext(previousTurn);
+    const request = await context.prepareHosted({
+      conversationId: session.id,
+      messageId: submissionId,
+      messages: [createAiMessage(message, true, context.attachmentProjection)],
+    }, message.text, continuationContext);
+    await persistence.ensureSessionPersisted(session);
+    await persistence.flush(session.id);
+    if (!isCurrentChatOperation(operation)) throw new Error('hosted-chat-submission-superseded');
+    const result = await hostedChat.submit({
+      suiteId: session.suiteId,
+      conversationId: session.id,
+      submissionId,
+      message: mutation.retryAttemptId ? undefined : message.text,
+      ...mutation,
+      attachmentRecords: mutation.retryAttemptId ? undefined : attachments,
+    }, request);
+    if (result.status === 'busy') throw new Error('hosted-conversation-busy');
+  }
+
+  function stopCurrentReply(): void {
+    const sessionId = activeSessionId;
+    const turn = hostedLatest.get(sessionId);
+    if (hostedChat && isHostedTurnActive(turn)) {
+      void hostedChat.stop(turn.target).catch(() => {
+        if (sessionId !== activeSessionId || readinessDisposed) return;
+        historyNotice = '尚未确认停止本轮，请重试。';
+        render({ preserveMessageScroll: true });
+      });
+      return;
+    }
+    replyController?.cancelReply(sessionId);
+    void assistant.stopActiveForConversation(sessionId);
+    feedbackPresentationFor(sessionId).interrupt('cancelled');
+  }
+
+  function startLocalReply(
+    session: PetChatSession,
+    userMessageId = getCurrentMessageId(session),
+    turnContext?: PetChatResponderTurnContext,
+  ): void {
+    if (!replyController || readinessDisposed || !getSessionById(session.id) || activeSessionId !== session.id
+      || (!turnContext && getReadiness().status !== 'ready')) { render(); return; }
     historyNotice = undefined;
     pendingRegeneration = undefined;
     unreadCompletedSessions.delete(session.id);
@@ -3202,7 +3649,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     routePresenceFeedback(localThinkingEvent);
 
     if (respond || createResponder) {
-      void replyController.queueAiReply(session.id, turnId, userId);
+      void replyController.queueAiReply(session.id, turnId, userId, turnContext);
     } else {
       replyController.queueSimulatedReply(session.id, turnId, userId);
     }
@@ -3222,8 +3669,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const index = session.messages.findIndex((message) => message.id === messageId && message.role === 'pet');
     if (index < 0 || !isSessionUsableForCurrentSuite(session)) return;
     const recovery = getChatRecoveryTarget(session, messageId);
-    if (isRecoverableChatMessage(session.messages[index]) && !recovery) return;
-    if ((recovery ? recovery.followingCount > 0 : index < session.messages.length - 1) && !confirmed) {
+    const hosted = usesHostedChat;
+    const hostedAttempt = latestHostedTurn(session.id);
+    if (hosted && hostedAttempt?.target.attemptId !== messageId) return;
+    if (!hosted && isRecoverableChatMessage(session.messages[index]) && !recovery) return;
+    if (!hosted && (recovery ? recovery.followingCount > 0 : index < session.messages.length - 1) && !confirmed) {
       pendingRegeneration = messageId;
       render({ preserveMessageScroll: true });
       root.querySelector<HTMLButtonElement>('[data-chat-regenerate-confirm]')?.focus({ preventScroll: true });
@@ -3237,12 +3687,22 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       render({ preserveMessageScroll: true });
       return;
     }
+    const userMessage = hosted
+      ? session.messages.find((message) => message.id === hostedAttempt?.messageId)
+      : (recovery?.userMessage ?? session.messages[index - 1]);
+    const turnContext = captureResponderContext(session, userMessage?.text ?? '');
     const operationOwner = {};
     historyMutationOwner = operationOwner;
     historyMutation = true;
     historyNotice = undefined;
     render({ preserveMessageScroll: true });
     try {
+      if (hosted) {
+        if (!userMessage) return;
+        await submitHostedChat(session, userMessage, turnContext, { retryAttemptId: messageId });
+        if (isCurrentChatOperation(operationIdentity)) pendingRegeneration = undefined;
+        return;
+      }
       let next = session;
       if (!recovery || recovery.followingMessageId) {
         const replaced = await persistence.replaceTail(session, recovery?.followingMessageId ?? messageId);
@@ -3255,7 +3715,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
       }
       pendingRegeneration = undefined;
-      if (isCurrentChatOperation(operationIdentity) && activeSessionId === session.id) startReplyForSession(next, recovery?.userMessage.id);
+      if (isCurrentChatOperation(operationIdentity) && activeSessionId === session.id) startLocalReply(next, recovery?.userMessage.id, turnContext);
     } catch {
       if (isCurrentChatOperation(operationIdentity) && historyMutationOwner === operationOwner) {
         historyNotice = '暂时无法更新这段对话，原记录已保留。请重试；若其他窗口修改了对话，请重新加载。';
@@ -3271,48 +3731,64 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     await retryFromMessage(messageId);
   }
 
-  async function forkFromMessage(messageId: string, editDraft?: string): Promise<void> {
-    if (historyMutation || isSessionThinking() || isCheckingSubmission || isConnectionIntentPending()) return;
+  async function forkFromMessage(messageId: string): Promise<void> {
+    if (messageEditing || historyMutation || isSessionThinking() || isCheckingSubmission || isConnectionIntentPending()) return;
     const session = getActiveSession();
+    const message = session.messages.find((candidate) => candidate.id === messageId);
+    if (!message || !canForkChatReply(message)) return;
+    const hosted = usesHostedChat;
+    if (hosted && (!hostedForkCreationEnabled || !hostedForkAttemptIds(session.id).has(messageId))) return;
     const operationIdentity = captureChatOperationIdentity(session.id);
-    const index = session.messages.findIndex((message) => message.id === messageId);
-    if (index < 0) return;
     const operationOwner = {};
     historyMutationOwner = operationOwner;
     historyMutation = true;
-    if (messageEditing) messageEditing.submitting = true;
     historyNotice = undefined;
     render({ preserveMessageScroll: true });
     let switchedToBranch = false;
     try {
-      const forked = await persistence.forkSession(session, messageId);
-      if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
-      const next = await resolveSessionAttachmentSources(forked);
-      if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
-      replaceSession(next);
-		switchActiveSession(next.id);
-		switchedToBranch = true;
-      persistence.persistActiveSession(next.id);
-      messageEditing = undefined;
-      pendingRegeneration = undefined;
-		clearSessionDraft(next.id);
-      resetRuntimeStatus();
-      if (editDraft !== undefined) {
-        const target = next.messages[index];
-        if (target?.role === 'user') messageEditing = { messageId: target.id, text: editDraft, submitting: false, followingCount: 0 };
+      let next: PetChatSession | undefined;
+      let acknowledge: (() => void) | undefined;
+      if (hosted) {
+        if (!hostedChat || !session.suiteId) throw new Error('hosted-chat-context-unavailable');
+        await persistence.flush(session.id);
+        if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
+        const storage = root.ownerDocument.defaultView?.localStorage;
+        if (!storage) throw new Error('hosted-fork-storage-unavailable');
+        const key = `${HOSTED_FORK_REQUEST_KEY}:${JSON.stringify([session.suiteId, session.id, messageId])}`;
+        const requestId = storage.getItem(key) ?? crypto.randomUUID();
+        storage.setItem(key, requestId);
+        const forked = await hostedChat.fork({ suiteId: session.suiteId, sessionId: session.id, attemptId: messageId, requestId });
+        if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
+        next = await loadConversationSession(forked.id);
+        acknowledge = () => {
+          if (storage.getItem(key) === requestId) storage.removeItem(key);
+        };
+      } else {
+        const forked = await persistence.forkSession(session, messageId);
+        if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
+        next = await resolveSessionAttachmentSources(forked);
       }
+      if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
+      if (!next) throw new Error('forked-session-unavailable');
+      replaceSession(next);
+      switchActiveSession(next.id);
+      switchedToBranch = true;
+      persistence.persistActiveSession(next.id);
+      pendingRegeneration = undefined;
+      clearSessionDraft(next.id);
+      resetRuntimeStatus();
       historyNotice = '已创建独立分支，可以从这里继续。';
+      if (acknowledge) void persistence.flush(next.id).then(acknowledge).catch(() => {});
     } catch {
       if (isCurrentChatOperation(operationIdentity) && historyMutationOwner === operationOwner) {
-        historyNotice = '创建分支失败，原对话和编辑内容已保留，请重试。';
-        if (messageEditing) messageEditing.submitting = false;
+        historyNotice = '创建分支失败，原对话和草稿已保留，请重试。';
       }
     } finally {
       const released = finishHistoryMutationOperation(operationOwner);
       if (!readinessDisposed && (released || switchedToBranch)) {
-        render();
+        render({ preserveMessageScroll: !switchedToBranch });
         if (switchedToBranch) {
-          root.querySelector<HTMLTextAreaElement>(messageEditing ? '[data-chat-edit-input]' : '[data-chat-input]')?.focus();
+          root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.focus();
         }
       }
     }
@@ -3320,6 +3796,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   function startEditingMessage(messageId: string): void {
     if (isSessionThinking() || messageEditing || isCheckingSubmission || historyMutation || isConnectionIntentPending()) return;
+    if (isLegacyConversation(getActiveSession())) return;
     const message = getEditableUserMessage(getActiveSession(), messageId);
     if (!message) return;
     const messages = getActiveSession().messages;
@@ -3350,7 +3827,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     if (!editing || editing.submitting || !editing.text.trim() || isSessionThinking() || historyMutation || isConnectionIntentPending() || connectionIntentFailure) return;
     const session = getActiveSession();
     const operationIdentity = captureChatOperationIdentity(session.id);
-    const message = getEditableUserMessage(session, editing.messageId);
+    const message = isLegacyConversation(session) ? undefined : getEditableUserMessage(session, editing.messageId);
     if (!message) return;
     editing.submitting = true;
     editing.notice = undefined;
@@ -3374,10 +3851,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       ...attachment, id: createAttachmentId(), messageId: editedMessage.id,
       createdAt: new Date(editedMessage.createdAt).toISOString(),
     }));
+    const turnContext = captureResponderContext(session, editedMessage.text);
     const operationOwner = {};
     historyMutationOwner = operationOwner;
     historyMutation = true;
     try {
+      if (usesHostedChat) {
+        await submitHostedChat(session, editedMessage, turnContext, { editsMessageId: message.id });
+        if (isCurrentChatOperation(operationIdentity)) messageEditing = undefined;
+        return;
+      }
       const replaced = await persistence.replaceTail(session, message.id, editedMessage);
       if (!isCurrentChatOperation(operationIdentity) || historyMutationOwner !== operationOwner) return;
       const next = await resolveSessionAttachmentSources(replaced);
@@ -3385,7 +3868,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       replaceSession(next);
       messageEditing = undefined;
       maybeApplyFirstUserMessageFallbackTitle(next, next.messages[next.messages.length - 1]!);
-      if (isCurrentChatOperation(operationIdentity) && activeSessionId === session.id) startReplyForSession(next);
+      if (isCurrentChatOperation(operationIdentity) && activeSessionId === session.id) startLocalReply(next, undefined, turnContext);
     } catch {
       if (isCurrentChatOperation(operationIdentity) && historyMutationOwner === operationOwner) {
         editing.submitting = false;
@@ -3491,9 +3974,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		scope.querySelectorAll<HTMLButtonElement>('[data-chat-fork-message]').forEach((button) => {
       button.addEventListener('click', () => { if (button.dataset.chatMessageId) void forkFromMessage(button.dataset.chatMessageId); });
     });
-		scope.querySelector<HTMLButtonElement>('[data-chat-edit-fork]')?.addEventListener('click', () => {
-      if (messageEditing) void forkFromMessage(messageEditing.messageId, messageEditing.text);
-    });
 		scope.querySelector<HTMLButtonElement>('[data-chat-regenerate-confirm]')?.addEventListener('click', () => {
       if (pendingRegeneration) void retryFromMessage(pendingRegeneration, true);
     });
@@ -3551,6 +4031,32 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	const sessionDraft = draftState.read(session.id);
 	draftState.setText(session.id, input.value);
 	const sessionAttachments = sessionDraft.attachments;
+    const hosted = usesHostedChat;
+    if (hosted || conversationStore) {
+      historyMutation = true;
+      historyMutationOwner = operationOwner;
+      historyNotice = undefined;
+      render({ preserveMessageScroll: true });
+      try {
+        const recoveredSessionIds = await persistence.retryFailedWrites(session.id);
+        for (const sessionId of recoveredSessionIds) failedPersistenceSessions.delete(sessionId);
+      } catch {
+        finishSubmissionOperation(operationOwner);
+        if (isCurrentChatOperation(operationIdentity)) {
+          historyNotice = '消息尚未保存，请重试。草稿已保留。';
+          render({ preserveMessageScroll: true });
+        }
+        return;
+      }
+      if (!isCurrentChatOperation(operationIdentity)
+        || currentDraft().text !== submittedDraft
+        || currentDraft().attachments !== sessionAttachments
+        || submittedSettings !== settingsKey()) {
+        finishSubmissionOperation(operationOwner);
+        if (isCurrentChatOperation(operationIdentity)) render({ preserveMessageScroll: true });
+        return;
+      }
+    }
     const message: PetChatMessage = {
       id: createMessageId(),
       role: 'user',
@@ -3594,10 +4100,21 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	      finishSubmissionOperation(operationOwner);
 	      return;
     }
-    if (conversationStore) {
-      historyMutation = true;
-      historyMutationOwner = operationOwner;
-      render();
+    const turnContext = captureResponderContext(session, message.text);
+    if (hosted) {
+      try {
+        await submitHostedChat(session, message, turnContext);
+        persistHostedFallbackTitle(session, message);
+      } catch {
+        finishSubmissionOperation(operationOwner);
+        if (isCurrentChatOperation(operationIdentity)) {
+          historyNotice = '消息尚未受理，草稿已保留。请检查当前轮次或重试。';
+          render({ preserveMessageScroll: true });
+        }
+        return;
+      }
+    }
+    if (conversationStore && !hosted) {
       try {
         await persistence.appendUserMessage(session, message);
       } catch {
@@ -3611,9 +4128,11 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
 	finishSubmissionOperation(operationOwner);
 	if (readinessDisposed) return;
-    session.messages.push(message);
-    markSessionMessageAppended(session);
-    maybeApplyFirstUserMessageFallbackTitle(session, message);
+    if (!hosted) {
+      session.messages.push(message);
+      markSessionMessageAppended(session);
+      maybeApplyFirstUserMessageFallbackTitle(session, message);
+    }
 	const currentSessionDraft = draftState.read(session.id);
 	if (currentSessionDraft.text === submittedDraft
 		&& currentSessionDraft.attachments.length === sessionAttachments.length
@@ -3625,8 +4144,13 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 		}
 	}
 	if (!isCurrentChatOperation(operationIdentity)) return;
+    if (hosted) {
+      render();
+      scrollMessagesToLatest();
+      return;
+    }
 	root.querySelector<HTMLButtonElement>('[data-chat-send]')?.setAttribute('disabled', '');
-	startReplyForSession(session);
+	startLocalReply(session, message.id, turnContext);
   }
 
   function closeAttachmentMenu(restoreFocus = false): boolean {
@@ -3673,11 +4197,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     syncComposerHeight(false);
     composerInput.readOnly = isConnectionIntentPending();
     if (attach) attach.disabled = isConnectionIntentPending();
-    stop?.addEventListener('click', () => {
-	      replyController.cancelReply(activeSessionId);
-	      void assistant.stopActiveForConversation(activeSessionId);
-	      feedbackPresentationFor(activeSessionId).interrupt('cancelled');
-    });
+    stop?.addEventListener('click', stopCurrentReply);
     root.querySelector<HTMLButtonElement>('[data-chat-configure-ai]')?.addEventListener('click', () => {
       void openPetConsoleWindow({ section: 'ai', aiSetup: 'first-run' });
     });
@@ -3803,8 +4323,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       });
     });
 		root.querySelectorAll<HTMLButtonElement>('[data-chat-retry-message], [data-chat-regenerate-message]').forEach((button) => {
+			// The rendered state repeats here because readiness and busy state change between renders.
+			const session = getActiveSession();
+			const hostedAttemptId = usesHostedChat ? latestHostedTurn(session.id)?.target.attemptId : undefined;
 			button.disabled = getReadiness().status !== 'ready' || Boolean(isSessionThinking() || messageEditing || historyMutation || isCheckingSubmission || isConnectionIntentPending() || connectionIntentFailure)
-        || (button.hasAttribute('data-chat-retry-message') && !getChatRecoveryTarget(getActiveSession(), button.dataset.chatMessageId ?? ''));
+				|| isLegacyConversation(session) || (hostedAttemptId !== undefined && button.dataset.chatMessageId !== hostedAttemptId)
+				|| (button.hasAttribute('data-chat-retry-message') && !getChatRecoveryTarget(session, button.dataset.chatMessageId ?? ''));
     });
     input.addEventListener('input', () => {
       syncSendState();
@@ -3904,7 +4428,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     onAssistantStatusChange: (status) => {
       if (readinessDisposed) return;
       const typing = root.querySelector('[data-chat-typing] .pet-chat-message__bubble');
-      if (typing) typing.textContent = status === 'waiting-approval' ? '正在等你授权…' : status === 'waiting-host' ? '正在等你确认应用操作…' : status === 'running' ? '正在处理你的任务…' : '正在想怎么回答…';
+      if (typing) typing.textContent = status === 'running' ? '正在处理你的任务…' : '正在想怎么回答…';
     },
     onAssistantResourceSelected: (path) => {
       if (readinessDisposed) return;
@@ -3919,14 +4443,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         input.focus();
       }
     },
-    getCredentialLabelForRef: (credentialRef) => {
-      const configuration = aiSettingsStore?.getConfigurations().find((item) => item.credentialRef === credentialRef);
-      return configuration ? `${configuration.serviceName} · ${configuration.providerId}` : undefined;
-    },
-    getNavigatorLocks: () => root.ownerDocument.defaultView?.navigator.locks,
   });
 
   function teardownView(): void {
+    unsubscribeHosted?.();
     companionStageLifecycle.dispose();
     persistentLayoutBindings?.abort();
     openTextMenu?.close();
@@ -3950,12 +4470,21 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     teardownView();
     executionOwner.dispose();
   };
+  if (hostedChat) {
+    try {
+      const saved: unknown = JSON.parse(chatWindow?.localStorage.getItem(HOSTED_READ_REPLIES_KEY) ?? '[]');
+      if (Array.isArray(saved)) for (const key of saved.slice(-HOSTED_READ_REPLIES_LIMIT)) {
+        if (typeof key === 'string') hostedReadReplies.add(key);
+      }
+    } catch { /* A missing read receipt can be rebuilt from the live snapshot. */ }
+  }
   root.ownerDocument.defaultView?.addEventListener('pagehide', handlePageHide, { once: true });
   render();
   handleViewportChange();
   void assistant.refresh();
   void refreshReadiness();
 	historyHydrationPromise = hydrateFromConversationStore();
+	subscribeToHostedChat();
 	if (connectionIntentFailure || connectionIntentNotice) void historyHydrationPromise.then(revealConnectionIntentNotice);
 	if (options.initialConnectionIntent && !initialConnectionIntentApplied) {
 		initialConnectionIntentApplied = true;
@@ -3966,8 +4495,14 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
   return {
     setWindowHidden(hidden) {
+      const wasHidden = executionOwner.getIsWindowHidden();
       executionOwner.setWindowHidden(hidden);
+      if (!hidden) syncHostedUnread();
       if (!hidden && historyLoadStatus === 'ready') {
+        if (wasHidden && !isDemoMode) {
+          dirtyQuickHistory.add(activeSessionId);
+          scheduleQuickHistoryRefresh();
+        }
         void mergeMissingSuiteSessionsFromStore(captureSuiteHistoryIdentity());
       }
     },
@@ -4005,13 +4540,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 				connectionIntentFailure = undefined;
 				connectionIntentNotice = undefined;
 			if (!isAssistantDesktopAvailable()) {
-				replyController.cancelReply(undefined, 'suite-switch');
+				replyController?.cancelReply(undefined, 'suite-switch');
 				void assistant.stopActive();
 			}
 			executionOwner.resetForSuiteSwitch();
+        hostedLatest.clear();
+        hostedHistory.clear();
+        hostedHistoryReads.clear();
+        dirtyQuickHistory.clear();
         suiteHistoryGeneration += 1;
         invalidateChatOperationIdentity();
         companionIdentity = nextIdentity;
+        subscribeToHostedChat();
         sessionSearch.refreshForCurrentScope();
         // The sidebar keeps only the new suite's sessions (legacy unassigned
         // sessions stay visible); other suites' records return with their pet.
@@ -4042,9 +4582,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       render();
     },
     cancelReply() {
-		replyController.cancelReply(activeSessionId);
-		void assistant.stopActiveForConversation(activeSessionId);
-		feedbackPresentationFor(activeSessionId).interrupt('cancelled');
+		stopCurrentReply();
     },
     locateMessage,
     applyConnectionIntent,

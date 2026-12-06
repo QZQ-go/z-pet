@@ -893,6 +893,28 @@
   margin-top: 4px;
 }
 
+/* 「服务设置」摘要盒：标题 + 状态行，读作信息摘要而非下拉框。 */
+.pet-ai-config-shared-service-summary {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.pet-ai-config-shared-service-summary > span,
+.pet-ai-config-shared-service-summary > small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-ai-config-shared-service-summary > small {
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.3;
+}
+
 .pet-ai-config-form-section {
   display: grid;
   gap: 12px;
@@ -983,6 +1005,14 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
 .pet-ai-service-preset-card:hover {
   border-color: var(--pet-ui-border-strong);
   background: var(--pet-ui-surface-strong);
+}
+
+/* 已保存服务行的模型数：与「管理服务商」行的计数同样降权，窄卡片时整体换行不拆开。 */
+.pet-ai-service-preset-card__count {
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .pet-ai-service-preset-card__recommendation {
@@ -1194,82 +1224,45 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
   resize: vertical;
 }
 
-.pet-ai-config-recommended-models {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-/* 目录说明独占一行，不与推荐模型 chip 抢同一 flex 行。 */
-.pet-ai-config-recommended-models > .pet-ai-config-model-catalog-note {
-  flex: 1 1 100%;
-}
-
-.pet-ai-config-recommended-model {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  min-height: 34px;
-  padding: 7px 10px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
-  background: var(--pet-ui-surface-soft);
-  color: var(--pet-ui-content-primary);
-  font-family: var(--pet-ui-font-body);
-  font-size: 13px;
-  line-height: 1.3;
-}
-
-.pet-ai-config-recommended-model span {
-  overflow-wrap: anywhere;
-}
-
-.pet-ai-config-recommended-models__empty {
-  margin: 0;
-  color: var(--pet-ui-content-secondary);
-  font-family: var(--pet-ui-font-body);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.pet-ai-config-discovery {
+/* 「候选模型 / 手动添加」是同级的两条静态添加路径：分组标题 + 内容，不再折叠。 */
+.pet-ai-config-candidate-section,
+.pet-ai-config-manual-models {
   display: grid;
   gap: 10px;
-  padding: 12px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
-  background: var(--pet-ui-surface-soft);
+  min-width: 0;
 }
 
-.pet-ai-config-discovery__header {
+.pet-ai-config-candidate-section__header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   min-width: 0;
 }
 
-.pet-ai-config-discovery__header div {
+.pet-ai-config-candidate-section__title {
   display: grid;
   gap: 4px;
   min-width: 0;
 }
 
-.pet-ai-config-discovery__header strong {
-  color: var(--pet-ui-content-primary);
+.pet-ai-config-candidate-section__title > strong {
+  color: var(--pet-ui-text-muted);
   font-family: var(--pet-ui-font-display);
-  font-size: 14px;
-  line-height: 1.3;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
 }
 
-.pet-ai-config-discovery__diagnostic > * + * {
-  margin-top: 4px;
+.pet-ai-config-candidate-section__title > small {
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
+  font-size: 12px;
+  line-height: 1.4;
 }
 
-/* ZP-2026-0088：批量启用候选与刷新动作并排，窄宽度换行。 */
-.pet-ai-config-discovery__actions {
+.pet-ai-config-candidate-section__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1277,81 +1270,109 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
   gap: 8px;
 }
 
+.pet-ai-config-candidate-section__diagnostic > * + * {
+  margin-top: 4px;
+}
+
+.pet-ai-config-candidate-section__diagnostic summary {
+  width: fit-content;
+  cursor: pointer;
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-display);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+/* 候选模型统一列表卡：推荐与远端候选共用 hairline 分隔的可勾选行。 */
+.pet-ai-config-candidates {
+  display: grid;
+  min-width: 0;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--pet-ui-surface-raised);
+}
+
+.pet-ai-config-recommended-model,
+.pet-ai-config-discovered-model {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--pet-ui-border);
+  color: var(--pet-ui-content-primary);
+  font-family: var(--pet-ui-font-body);
+  font-size: 13px;
+  line-height: 1.3;
+  cursor: pointer;
+}
+
+.pet-ai-config-candidates > :last-child {
+  border-bottom: 0;
+}
+
+.pet-ai-config-recommended-model:hover,
+.pet-ai-config-discovered-model:hover {
+  background: var(--pet-ui-surface-strong);
+}
+
+.pet-ai-config-recommended-model--other-route {
+  grid-template-columns: auto minmax(0, 1fr);
+  color: var(--pet-ui-content-secondary);
+  cursor: default;
+}
+
+.pet-ai-config-recommended-model--other-route .pet-ai-config-candidate__meta {
+  grid-column: 2;
+  white-space: normal;
+}
+
+.pet-ai-config-recommended-model:has(input:checked),
+.pet-ai-config-discovered-model:has(input:checked) {
+  background: var(--pet-ui-action-selected-bg);
+}
+
+.pet-ai-config-recommended-model input[type="checkbox"],
+.pet-ai-config-discovered-model input[type="checkbox"] {
+  accent-color: var(--pet-ui-accent);
+}
+
+/* 搜索过滤通过 hidden 收起候选行；grid 布局会盖过 UA 的 [hidden] 规则，显式声明。 */
+.pet-ai-config-recommended-model[hidden],
+.pet-ai-config-discovered-model[hidden] {
+  display: none;
+}
+
+.pet-ai-config-candidate__name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pet-ai-config-candidate__meta {
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+  line-height: 1.3;
+  white-space: nowrap;
+}
+
+.pet-ai-config-recommended-models__empty {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--pet-ui-content-secondary);
+  font-family: var(--pet-ui-font-body);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
 .pet-ai-config-model-catalog-note {
   color: var(--pet-ui-content-secondary);
   font-family: var(--pet-ui-font-body);
   font-size: 12px;
   line-height: 1.4;
-}
-
-.pet-ai-config-discovery__diagnostic summary {
-  width: fit-content;
-  cursor: pointer;
-  color: var(--pet-ui-content-secondary);
-  font-family: var(--pet-ui-font-display);
-  font-size: 12px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.pet-ai-config-discovered-models {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.pet-ai-config-discovered-model {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  max-width: 100%;
-  min-height: 34px;
-  padding: 7px 10px;
-  border: 1px solid var(--pet-ui-border);
-  border-radius: 8px;
-  background: var(--pet-ui-surface-raised);
-  color: var(--pet-ui-content-primary);
-  font-family: var(--pet-ui-font-body);
-  font-size: 13px;
-  line-height: 1.3;
-}
-
-.pet-ai-config-discovered-model span {
-  overflow-wrap: anywhere;
-}
-
-/* 「快速添加 / 手动添加」是同级的两条模型添加路径：summary 统一中性样式，
-   内容间距由 __body 普通网格容器承担（details 自身的 grid gap 不能分隔子项）。 */
-.pet-ai-model-sources > summary,
-.pet-ai-config-manual-models > summary {
-  width: fit-content;
-  padding: 8px 0;
-  cursor: pointer;
-  border-radius: 6px;
-  color: var(--pet-ui-content-primary);
-  font-family: var(--pet-ui-font-display);
-  font-size: 13px;
-  font-weight: 600;
-  line-height: 1.35;
-}
-
-.pet-ai-model-sources > summary:hover,
-.pet-ai-config-manual-models > summary:hover {
-  color: var(--pet-ui-accent-hover);
-}
-
-.pet-ai-model-sources > summary:focus-visible,
-.pet-ai-config-manual-models > summary:focus-visible {
-  outline: var(--pet-ui-focus-outline);
-  outline-offset: 2px;
-}
-
-.pet-ai-model-sources__body,
-.pet-ai-config-manual-models__body {
-  display: grid;
-  gap: 10px;
-  min-width: 0;
-  padding-bottom: 4px;
 }
 
 .pet-ai-config-model-list {

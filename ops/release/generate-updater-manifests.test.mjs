@@ -48,6 +48,18 @@ describe('updater manifest release gate', () => {
     expect(result.checksums['z-pet_0.2.0_x64-setup.exe']).toMatch(/^[a-f0-9]{64}$/);
   });
 
+  it('files an oss source under v<version>, which is where the oss publisher puts it', () => {
+    const { artifacts } = fixture();
+    const base = 'https://example-releases.s3.cn-north-1.example.invalid';
+    const result = buildManifests({
+      version: '0.2.0',
+      artifactDir: artifacts,
+      sources: [{ id: 'oss', provider: 'oss', assetBaseUrl: `${base}/` }],
+    });
+    expect(result.manifests.oss.platforms['darwin-aarch64'].url).toBe(`${base}/v0.2.0/z-pet_0.2.0_aarch64.app.tar.gz`);
+    expect(result.manifests.oss.platforms['windows-x86_64'].url).toBe(`${base}/v0.2.0/z-pet_0.2.0_x64-setup.exe`);
+  });
+
   it('keeps the same signatures on every enabled source', () => {
     const { artifacts } = fixture();
     const result = buildManifests({

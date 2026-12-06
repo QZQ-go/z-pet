@@ -1,34 +1,36 @@
 # 开源发行 Release Checklist
 
 > 维护人：qzq
-> 最后更新：2026-11-26（新增版本、分支与 tag 约定：不设 release 分支，发布以 main 上的 vX.Y.Z tag 标记）
+> 最后更新：2026-12-06（ZP-2026-0195.7：新增宿主聊天 WebView 验收硬门禁；跨版本升级与回退的数据边界）
+> 上次更新：2026-12-05（ZP-2026-0190：发行资产迁到京东云 OSS；发布计划新增 oss provider、下载页索引、存量迁移、归档重建与同版本 feed 改写）
+> 上次更新：2026-11-26（新增版本、分支与 tag 约定：不设 release 分支，发布以 main 上的 vX.Y.Z tag 标记）
 > 上次更新：2026-11-23（ZP-2026-0161 首发验收归档）
 > 上次更新：2026-11-02（ZP-2026-0161：首发采用单一自有 stable endpoint 与公开 Gitea 版本资产，新增发布计划、资产 inventory 和 Gitea 发布适配）
 > 上次更新：2026-10-30（更新源改为 GitHub Release + qzq.zone 静态目录；新增受控测试通道，见 [update-test-channel.md](./update-test-channel.md)）
 > 上次更新：2026-10-26（ZP-2026-0093 已验收：Pi 随包运行时 + 16 动作完整门禁，macOS arm64 / Windows x64 双平台通过；Linux 与安装器链路为不覆盖项）
 > 适用范围：任何面向公开渠道的 z-pet 发行（tag、安装包、Release 发布）
 
-> Gitea 单源首发已通过真实发布与桌面验收。双平台正式包升级、Windows 正式包错误与重试验收、公开回读和发行回执见 [ZP-2026-0161](../tasks/done/ZP-2026-0161-gitea-first-release-distribution.md)。GitHub 镜像与双源接入由 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟踪。
+> Gitea 单源首发已通过真实发布与桌面验收。双平台正式包升级、Windows 正式包错误与重试验收、公开回读和发行回执见 [ZP-2026-0161](../tasks/done/ZP-2026-0161-gitea-first-release-distribution.md)。GitHub 镜像与双源接入由 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟踪。发行资产自 2026-12-05 起在京东云 OSS，Gitea 发行仓不再承担发行、仓库待维护者确认后删除；迁移、归档与同版本 feed 改写的回执见 [ZP-2026-0190](../tasks/verifying/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)。
 
 源码首次公开及 GitHub 代码托管迁移按[源码公开与托管迁移检查表](./public-source-migration-checklist.md)依次验收。通过源码公开门禁不代表安装包双源发行或客户端更新迁移已完成。
 
 ## 桌面 updater 发行门禁（ZP-2026-0161）
 
-正式 Release 由维护者手工触发。提交、合并和 tag 不会上传正式资产或推进更新清单。发布计划记录版本、源码 commit、应用 identifier、资产目录、当前已公告版本、启用的来源与静态 feed 目标。按[发布计划样板](../../ops/release/plans/gitea-first-release.example.json)创建 `local/release/plans/` 下的 JSON。计划中的凭据字段填写环境变量名，发布进程从环境读取对应的值。
+正式 Release 由维护者手工触发。提交、合并和 tag 不会上传正式资产或推进更新清单。发布计划记录版本、源码 commit、应用 identifier、资产目录、当前已公告版本、启用的来源与静态 feed 目标。按[发布计划样板](../../ops/release/plans/oss-release.example.json)创建 `local/release/plans/` 下的 JSON（provider `oss`；[gitea-first-release.example.json](../../ops/release/plans/gitea-first-release.example.json) 是回滚到 Gitea 发行仓时的样板）。计划中的凭据字段填写环境变量名，发布进程从环境读取对应的值。
 
 ```bash
 # 1) dry run：校验资产、生成清单，不上传、不改公告
 node ops/release/publish-release.mjs --plan local/release/plans/release.json
 
-# 2) 只读匿名预检：Gitea 版本、仓是否匿名可读、tag 现状、已公开资产能否匿名下载
+# 2) 只读匿名预检：tag 现状、已公开资产与下载索引能否匿名读取
 node ops/release/publish-release.mjs --plan local/release/plans/release.json --check-anonymous
 
-# 3) 执行发布（需要 token；stable 需要计划里的 currentVersion）
-# 先在受控发布环境设置并导出计划指定的 token 变量
+# 3) 执行发布（需要计划指定的凭据：OSS 来源是访问密钥对，Gitea 来源是 token；stable 需要计划里的 currentVersion）
+# 先在受控发布环境设置并导出计划指定的凭据变量
 node ops/release/publish-release.mjs --plan local/release/plans/release.json --apply
 ```
 
-发布顺序固定，脚本逐步推进并在每步留回执：本地资产 → Gitea draft 与附件 → draft 完整性 → 公开 Release → 匿名下载每个资产 → 原子替换静态 `latest.json` → 公网回读清单并按其中的两个平台 URL 重新下载校验。任一步失败都不会把公告指向尚未就绪的资产。
+发布顺序固定，脚本逐步推进并在每步留回执：本地资产 → 版本与资产（OSS 是条件写入 `v<version>/` 下的对象，Gitea 是 draft 与附件）→ 匿名下载每个资产 → 下载页索引 → 原子替换静态 `latest.json` → 公网回读清单并按其中的两个平台 URL 重新下载校验。任一步失败都不会把公告指向尚未就绪的资产；被阻断的运行同样落回执，`blocked` 记录来源、错误码与原因。
 
 - 资产 inventory 要求：macOS 必须有首次安装 `.dmg`、updater `.app.tar.gz` 与 `.sig`；Windows 必须有 NSIS `.exe` 与 `.sig`（同一个 `.exe` 同时承担首次安装和更新）。stable 强制双平台，`--allow-partial-platforms` 只对 test 通道有效，stable 也拒绝 prerelease 版本。
 - 身份校验读的是二进制本身，不是文件名：macOS 取 `.app.tar.gz` 内 `Contents/Info.plist` 的 `CFBundleShortVersionString` / `CFBundleIdentifier` 与主可执行文件的 Mach-O cputype；Windows 取 NSIS 里的版本字符串表；有 `hdiutil` 时还会挂载 `.dmg` 比对同一可执行文件的 SHA-256。
@@ -45,16 +47,18 @@ npm run release:verify-feed:fixture
 发布后可以单独复核已公开的清单（目录或 HTTPS URL 都接受，单源合法，多源则要求版本、签名和资源名一致）：
 
 ```bash
-npm run release:verify-feed -- --feed gitea=https://qzq.zone/z-pet-updates/stable/latest.json --channel stable --current-version <installed-version>
+npm run release:verify-feed -- --feed stable=https://qzq.zone/z-pet-updates/stable/latest.json --channel stable --current-version <installed-version>
 ```
 
 校验器只检查清单契约（平台范围、HTTPS、非 MSI、资源名含版本、签名结构、版本方向）。包级哈希与密码学验签由 `publish-release.mjs` 和客户端下载路径负责。
 
 ### 更新源配置与测试包
 
-- 客户端更新源以 `src-tauri/tauri.conf.json` 的 `plugins.updater.endpoints` 为唯一事实来源，首期只有一个：`https://qzq.zone/z-pet-updates/stable/latest.json`（qzq.zone 静态目录）。清单里的包 URL 指向公开 Gitea Release 的固定版本资产。`src-tauri/src/commands/app_update.rs` 只保留同值的 `DEFAULT_UPDATE_ENDPOINTS` 兜底，配置缺失或为空时才生效，并由 `updater_endpoints_come_from_the_shipped_config_with_a_documented_fallback` 断言与配置一致。
+- 客户端更新源以 `src-tauri/tauri.conf.json` 的 `plugins.updater.endpoints` 为唯一事实来源，首期只有一个：`https://qzq.zone/z-pet-updates/stable/latest.json`（qzq.zone 静态目录）。清单里的包 URL 指向 OSS bucket `z-pet-releases` 的 `v<version>/<文件名>`。`src-tauri/src/commands/app_update.rs` 只保留同值的 `DEFAULT_UPDATE_ENDPOINTS` 兜底，配置缺失或为空时才生效，并由 `updater_endpoints_come_from_the_shipped_config_with_a_documented_fallback` 断言与配置一致。
 - 首期刻意不预置 GitHub endpoint：没有清单的 URL 只会增加失败等待。后续接入 GitHub 时，必须先由本自有 feed 发布一个带新 endpoint 列表的客户端，再验证双源切换；旧客户端不会因为服务器新增 GitHub 而自动知道第二源。
-- Gitea Release 只承载**不可变版本资产**，不承载更新清单：Gitea 1.27.3 没有 `releases/latest/download/<asset>` 路由。公开仓的固定 tag 资产地址可匿名下载（2026-10-30 实测），发布脚本使用 API 返回的 `browser_download_url`，不靠路径规则拼接。
+- 正式版本资产是 OSS bucket `z-pet-releases`（华北-北京 `cn-north-1`，公有读私有写）里的不可变对象：键为 `v<version>/<文件名>`，公开地址由 `ops/release/release-plan.mjs` 的 `assetUrl` 从 `<assetBaseUrl>/v<version>/<文件名>` 推导，当前 `assetBaseUrl` 是默认 Bucket 域名 `https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com`。上传用 `PutObject` 加 `If-None-Match: *` 的原子条件创建：同名同字节复用，异内容阻断。版本资产带 `Cache-Control: max-age=31536000, immutable`（平台上限 30 字节）与 `attachment` 的 `Content-Disposition`。
+- 下划线开头的对象前缀与 feed 目录是草稿区（发布凭据可删）：真实发行计划不得使用，演练计划（`"rehearsal": true`）只能使用。发布凭据是只能写这个 bucket、删不了正式区对象的 IAM 子用户；bucket 没有版本控制与对象锁定，不可变性靠条件写入、凭据边界与离线归档。
+- `gitea` provider 仍然合法，只作回滚路径：Gitea Release 只承载不可变版本资产，不承载更新清单（1.27.3 没有 `releases/latest/download/<asset>` 路由），发布脚本使用 API 返回的 `browser_download_url`，不靠路径规则拼接。
 - 验收测试包指向受控测试通道，不必先发 Release，也不需要本地 HTTPS feed 或 `dangerousAcceptInvalidCerts`：复制 `ops/release/channels/test.example.json` 到 `local/release/test-channel.config.json`，填入通道随机段后用 `npm run tauri -- build --bundles app --config local/release/test-channel.config.json` 出包。完整流程、版本号规则与故障注入见 [受控更新测试通道](./update-test-channel.md)。这类包只允许装在验收机器上，不得上传到任何正式源，也不得计入发行资产。
 - `.sig` 是 base64 包裹的 minisign 文本，`minisign -V` 之前必须先 `base64 -d`（直接传原文件会报 `Untrusted signature comment too long`）；清单里的 `signature` 字段用的仍是这层 base64 文本。
 
@@ -95,7 +99,7 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
 - 首版官方渠道为 macOS `.app` / `.dmg` 与 Windows NSIS `.exe`；不上传 MSI，不承诺 Linux 官方更新。macOS 使用 ad-hoc 签名，Windows 不做 Authenticode 签名；这些平台签名边界不能替代 updater `.sig` 硬门禁。
 - 每个平台都必须有安装包、updater artifact 与非空 `.sig`。确认 updater 公钥与当前应用配置一致。私钥、口令和上传凭据由维护者在受控发布环境提供。发行验签记录包括校验结果、公开的 key id 与脱敏验收证据。
 - 资产目录必须能被发布计划直接消费：`z-pet_<version>_aarch64.app.tar.gz` 与 `.sig`、`z-pet_<version>_aarch64.dmg`、`z-pet_<version>_x64-setup.exe` 与 `.sig`。缺一个平台、缺签名、混入其它版本文件名或 MSI 时 `publish-release.mjs` 在联网前就失败。
-- 需要单独生成清单（例如只做本地核对或预演）时用：`npm run release:manifests -- --version <version> --artifact-dir <dir> --channel stable --source gitea:gitea:<asset-base-url> --output-dir <manifest-dir>`。冻结的首发只启用一个来源；未启用的来源不需要仓库、URL、凭据或网络。
+- 需要单独生成清单（例如只做本地核对或预演）时用：`npm run release:manifests -- --version <version> --artifact-dir <dir> --channel stable --source oss-primary:oss:https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com --output-dir <manifest-dir>`。冻结的首发只启用一个来源；未启用的来源不需要仓库、URL、凭据或网络。
 
 ### 客户端和真实包验收
 
@@ -105,12 +109,22 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
 - 首期只有一个 endpoint：不可达时必须明确报错并可手动重试，不循环切自己、不自动退出，已安装版本保持可用。验收网络中可以完全阻断 GitHub 域名并断言首期 updater 不发任何 GitHub 请求。Linux 自行构建时更新服务应返回 `unsupported` 且不访问官方清单。
 - 旧客户端迁移边界：已经分发的旧包按其自身配置查询源。旧包主源成功返回"无更新"时不会再查镜像，因此不能声称换静态 feed 就覆盖所有旧包；核清已分发版本，必要时在主源保留过渡清单或提供人工安装入口。
 - 更新前确认 app local data、套组、偏好、聊天历史和凭据已持久化；更新后读取结果与更新前一致。未完成真实 macOS / Windows 包验收时不得把任务或发行标记为完成。
+- 从窗口执行路径的旧版本（0.2.4 及更早）升级到宿主轮次版本：旧会话只读保留，发送落入当前套组的新宿主会话；需要保留上下文的旧历史用一次性迁移工具处理。回退旧版本之前必须先用新版本 `--export-profile` 留一份升级后的导出——恢复按分区整体替换，升级后新增的宿主会话不在升级前的备份里。每次切换（回退或再切回）之前都要用当时正在运行的版本导出一次，两次导出之间新增的内容才会被带过去。[ZP-2026-0195.7 验收报告](../material/reports/pi-hosted-chat-rollout-acceptance-2026-12-06.md#升级与回退演练)
 
 ### 发布回执
 
-- `publish-release.mjs` 把脱敏回执写到 `local/release/receipts/<version>-<stamp>.json`：版本、源码 commit、Gitea 仓与 Release 身份、资产 URL 与 SHA-256、签名 key id、每阶段状态、匿名回读与验签结果、旧新 feed 摘要、未覆盖范围。token 与测试通道随机段不写入回执。
+- `publish-release.mjs` 把脱敏回执写到 `local/release/receipts/<version>-<stamp>.json`：版本、源码 commit、来源 provider 与身份（OSS：bucket、对象键、URL；Gitea：仓与 Release）、资产 URL 与 SHA-256、签名 key id、每阶段状态、匿名回读与验签结果、旧新 feed 摘要、未覆盖范围。访问密钥、token 与测试通道随机段不写入回执。
 - 回执中的失败状态要区分：Release 已公开但公告未推进、公告已推进但回读失败（先回读实际版本再决定，不盲目重发或回退）。真实安装 / 更新 / 重启结果与剩余风险另写入脱敏发布说明；截图和原始包不入 Git。
 - 任一 P0 验收失败、签名失败、资产缺失、公告回读不一致或数据连续性失败，都必须阻止正式发布并修复后重新执行本节全部门禁。
+
+### 存量迁移、下载索引与同版本 feed 改写
+
+这三条路径都不发新版客户端，ZP-2026-0190 用它们把已公开的发行从 Gitea 搬到 OSS。
+
+- **存量迁移** `npm run release:migrate -- --manifest <migration.json> [--apply]`：清单给出公开 Gitea 发行仓、要迁的版本与各自的源码 commit、目标 OSS 源和归档目录。运行时匿名读取发行与附件，每个版本先取回归档目录、按正式发布的同一套检查校验（身份、updater 验签、DMG 载荷），全部通过后才做条件写入、匿名回读与索引发布；live feed 手头的每个包都必须在迁移清单里。默认 dry-run 只读。归档含 `manifest.json`、`SHA256SUMS`、`feed-before/latest.json`、`releases/<tag>.json` 与各版本文件，`npm run release:migrate -- --verify-archive <dir>` 逐个核对摘要。
+- **归档重建** `npm run release:rebuild -- --archive <dir> --server <gitea> --target <owner>/<repo> [--apply] [--publish]`：按归档在指定的 Gitea 仓重建 Release、tag、说明与附件，逐个回读比对摘要。仓必须已存在，建仓与删仓不在这个工具里；归档的来源仓默认拒绝。它既是发行仓删除后的回滚路径，也是删除前的演练。
+- **同版本 feed 改写** `npm run release:rewrite-feed -- --plan <release-plan.json> --expect-manifest-sha256 <sha256> [--apply]`：只把 live 清单里各平台的 `url` 换成 OSS 地址。本地先证明 live 清单就是操作者准备时的那一份（哈希一致）、每个包在新地址上与现网逐字节一致且验签通过、除 `url` 外没有任何差异；远端在与发布相同的 `.publish.lock` 内重新读取并核对旧清单哈希与版本后才原子替换。基线不符、已被改写或并发修改都拒绝并落回执。
+- **下载页索引** `<assetBaseUrl>/index.json`（`Cache-Control: no-cache`）：给人看的版本列表，`latest.json` 仍是机器 feed。按版本降序列出 `version`、`pubDate`、`notes`、`sourceCommit` 与 `assets`（`platform`、`kind`、`name`、`url`、`size`、`sha256`；Windows `.exe` 只列一次，`kind` 为 `installer`）。它是 bucket 里唯一可变的对象，用 `If-Match` CAS 更新，同版本异资产拒绝覆盖；只在该版本所有资产匿名回读通过后发布，且先于 feed。bucket 目前没有配置 CORS，跨域读取它的页面需要先配 CORS，或由服务端转读。
 
 ## 硬门禁（任何一项失败都不得发行）
 
@@ -127,14 +141,24 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
    - 通过后把脱敏报告（`local/e2e/ai-release-e2e/<timestamp>/report.md`）的关键结论摘录进发布说明草稿：平台、版本 / commit、入口命令、通过的动作与检查数、未覆盖平台与剩余风险。原始报告与截图不入 Git；持久脱敏摘要可按 material 规则入库。
    - 覆盖矩阵与边界见 [ZP-2026-0093](../tasks/done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)；fixture 行为契约见 `ops/ai-loopback-provider-fixture.mjs` 与其测试。
 
-2. **既有持久化门禁**：
+2. **宿主聊天 WebView 验收（ZP-2026-0195.7）**：
+
+   ```bash
+   npm run ops:hosted-chat-webview-e2e
+   ```
+
+   - macOS Apple Silicon 与 Windows x64 各跑一次当前源码。Windows 需要在交互式会话里运行（WebView2 不在会话 0 创建窗口）。使用隔离 identifier、隔离 profile 与回环 Chat Completions 夹具，不访问真实网络。
+   - 覆盖完整聊天与快捷输入的新建两轮、真实窗口销毁后重开并回复普通询问、跨窗停止、A/B 并行与桌宠投影、切换桌宠、删除活动会话、流式回复中强制结束应用进程后以同一 profile 重开。发行包没有窗口执行路径，开关只能让聊天不可用，这项失败等同聊天不可用。
+   - 跨版本升级与回退用 `node ops/upgrade-drill/run.mjs --old-tree <上一发行版本的源码树>` 演练，旧树须是仍在窗口执行路径上运行的版本。
+
+3. **既有持久化门禁**：
 
    ```bash
    npm run ops:ai-persistence-e2e   # 保存 → 冷重启读回（ZP-2026-0084）
    npm run ops:preferences-e2e     # preferences 隔离 canonical（ZP-2026-0069）
    ```
 
-3. **仓库通用门禁**：
+4. **仓库通用门禁**：
 
    ```bash
    npm test
@@ -143,6 +167,8 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
    ```
 
    Rust 侧按变更范围补 `cargo test --lib`（发行前至少在打包目标平台各跑一次）。
+
+   Windows x64 上 `cargo test --lib` 目前不能直接运行：库测试可执行文件没有嵌入 common-controls v6 清单，导入 `TaskDialogIndirect` 失败，进程以 `0xC0000139` 退出。先 `cargo test --lib --no-run`，在生成的 `z_pet_lib-<hash>.exe` 旁放一份声明 `Microsoft.Windows.Common-Controls` 6.0 的同名 `.manifest`（必须在首次启动前放好），再直接运行该文件；它要留在 cargo target 目录里，因为测试按可执行文件的位置判断开发检出。会话 0 里另有 22 项依赖符号链接权限或 POSIX 路径语义的既有测试失败，按名称登记即可。实测见 [ZP-2026-0195.7 验收报告](../material/reports/pi-hosted-chat-rollout-acceptance-2026-12-06.md#工程检查)。
 
 ## 真实 Provider 补充验收（可选，不能替代门禁）
 
@@ -157,6 +183,7 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
 ## 当前已知边界（发布说明需如实声明）
 
 - 2026-10-26 的 macOS Apple Silicon / Windows x64 当前 Pi 路线均已完整通过 11 动作；版本、工作区状态与剩余范围见[持久报告](../material/reports/pi-ai-release-gate-repair-2026-10-26.md)。此回执不替代候选发行 commit 的重新构建与验收。Linux 不在官方发行安装包范围。
+- ZP-2026-0195.7（2026-12-06）：双平台 WebView 场景、性能对照与升级 / 回退演练在隔离标识的调试构建上完成；安装包级只做了 `z-pet-ci` 验收包的安装、随包运行时核对与真实 provider 验收，正式标识的候选安装包只记录了哈希，没有做安装器级的升级 / 降级。宿主路径每轮拉起会话 worker，首段正文比旧窗口路径慢约 60–65 ms（macOS）与 120–290 ms（Windows），每个会话 worker 的常驻内存高约 1–1.6 MiB。
 - DComp 渲染模式按仓库约定不作为默认发行门禁。
 - 安装器级安装 → 卸载 → 重装链路未纳入本门禁（使用隔离 debug .app / 独立 Windows 工件布局）。
 - 聊天窗口 GUI 级键盘输入自动化未纳入（消息经生产 DOM composer 与 Pi streaming 发送）。

@@ -7,7 +7,7 @@
 
 ## 职责
 
-`AI Pet Action Intents` 定义 AI 聊天如何长期、受控地驱动桌宠表情和动作组。
+`AI Pet Action Intents` 定义 AI 聊天如何长期、受控地驱动桌宠表情和动作组。本文只约束动作建议进入桌宠 Runtime 的路径，不定义桌宠助理的文件、命令、生成或安装权限；后者见[桌宠助理产品说明](../../product/桌宠助理产品说明.md)与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md)。
 
 它的核心结论是：**内部以 provider-neutral 的应用级动作意图作为主干；AI Gateway 可以在内部使用模型原生 tool/function calling、结构化 JSON 或 assistant emoji 情绪标记，但 Pet Runtime 不消费 provider 原始工具调用或聊天文本；MCP 只作为未来外部 agent 的适配边界，不作为第一阶段内部运行时协议。**
 
@@ -57,7 +57,7 @@ MCP 适合连接外部 AI 应用、agent host 与本地能力。它有工具列�
 但桌宠聊天中的表情 / 动作组触发是高频、本地、低延迟、强 UI 状态相关的运行时能力。如果第一阶段把内部动作调度 MCP 化，会带来不必要的复杂度：
 
 - 内部每次表情动作都要经过 client/server/transport 心智；
-- 工具发现、权限弹窗、协议版本和连接生命周期会进入基础聊天路径；
+- 工具发现、外部连接配置、协议版本和连接生命周期会进入基础聊天路径；
 - 本地 server 的安全面扩大，后续还需要处理命令执行、网络暴露或 sandbox 策略；
 - Pet Runtime 容易被迫理解外部 agent 协议，破坏现有边界。
 
@@ -183,7 +183,7 @@ type PetActionIntent = {
 - `emotion` 是可降级的情绪语义，缺少动作素材时优先回退到它；
 - `durationHintMs` 只是建议，最终持续时间仍由 scheduler / runtime 控制；
 - `interruptPolicy` 只是意图侧偏好，真正能否打断由 scheduler 裁决；
-- `source` 用于日志、调试和权限策略，不代表来源拥有更高执行权。
+- `source` 用于日志和调试，不代表来源拥有更高执行权；助理工具的执行范围由 ADR 0004 定义，不从动作意图来源推导。
 
 禁止字段：
 
@@ -204,7 +204,7 @@ type PetActionIntent = {
 - 校验 `actionToken` 是否在当前套组或系统 allowlist 中；
 - 把不可用动作降级为 `fallbackEmotion`；
 - 应用冷却时间、频率限制和禁用开关；
-- 根据来源和风险等级决定是否需要用户授权；
+- 根据 allowlist、冷却、禁用绑定和当前 runtime 状态决定是否接受或降级动作建议；
 - 把可执行意图转成 `PetOrchestratorIntent`、runtime command 或等价 runtime-facing signal；
 - 记录可审计的调用日志，例如来源、原因、动作、是否执行、是否降级。
 
@@ -235,15 +235,15 @@ type PetActionIntent = {
 
 ## Risk and Permission Model
 
-AI 可触发能力应按风险分层：
+本节的动作范围只适用于 `PetActionIntent` / `suggest_pet_action`。它不是助理工具的权限策略，也不把文件、命令或安装概括为聊天中的默认禁用能力。动作建议按其对桌宠 Runtime 的影响受限：
 
 | 风险级别 | 示例 | 默认策略 |
 | --- | --- | --- |
 | 低风险 | 表情、眨眼、轻晃、短促开心 / 害羞反馈 | 可由明确结构化建议触发，但需冷却和 fallback |
 | 中风险 | 长动作、打断当前动作、明显吸引注意的表现、较长音效 | 需要更严格 allowlist、频率限制或用户开关 |
-| 高风险 | 文件读写、安装素材包、运行本机命令、移动窗口、修改套组配置 | 默认禁止；只能走独立高级模式和明确授权 |
+| 不由动作意图表达 | 文件读写、安装素材包、运行本机命令、修改套组配置 | 不进入 `PetActionIntent`；助理工具按 ADR 0004 的用户请求范围与原生执行边界处理 |
 
-第一阶段只应开放低风险和少量受控中风险动作。高风险能力不属于 AI 聊天默认范围。
+动作意图只接受已经登记的动作 token 和情绪，并继续受调度时机、冷却、禁用绑定与 fallback 规则约束。它不会启动其他桌宠助理工具。
 
 ## Schema and Versioning
 
@@ -278,7 +278,7 @@ AI 可触发能力应按风险分层：
 - `src/chat/pet-chat-action-runtime-adapter.ts` 把 accepted action token 转成 `play-action-group`；thinking / working 查询各自 presence trigger，start 捕获精确 action group / token，end 对同一目标发 `stop-action-group`；
 - `src/runtime/pet-runtime.ts` 通过 `play-action-group` command 播放受控动作组或表情动作组，并在短暂表现后回到主线状态。
 
-当前已经落地 OpenAI-compatible Responses / chat-completions、Anthropic Messages API 与 Gemini GenerateContent 的 provider-native parsing 切片，以及 Pi debug `suggest_pet_action` 闭环和最小脱敏建议事件摘要；通用 provider-native tool-call 运行时仍默认 disabled。尚未落地：structured JSON side-channel、MCP / OpenClaw adapter、更完整的执行结果审计日志与权限 UI。
+当前已经落地 OpenAI-compatible Responses / chat-completions、Anthropic Messages API 与 Gemini GenerateContent 的 provider-native parsing 切片，以及 Pi debug `suggest_pet_action` 闭环和最小脱敏建议事件摘要；通用 provider-native action tool-call 运行时仍默认 disabled。这个限制只约束桌宠动作建议，不影响按 ADR 0004 提供的桌宠助理工具。尚未落地：structured JSON side-channel、MCP / OpenClaw adapter 与更完整的执行结果审计日志。
 
 ## Future Extensions
 
@@ -289,7 +289,7 @@ AI 可触发能力应按风险分层：
 - AI 常用情绪到动作组的套组级映射；
 - 可选 MCP server，把 `list_pet_capabilities`、`trigger_pet_action_group`、`set_pet_expression` 暴露给外部 agent；
 - OpenClaw adapter，把外部 gateway 请求转换成 `PetActionIntent`；
-- 调用日志、权限 UI 和高级用户策略面板。
+- 更清楚的动作建议调用日志。
 
 这些扩展都必须复用同一套受控意图和 dispatcher，不应另起一套能绕过 runtime 规则的外部控制通道。
 

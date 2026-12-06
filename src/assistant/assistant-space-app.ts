@@ -18,7 +18,7 @@ import { escapeHtml } from '../chat/chat-html';
 import { assistantSpaceWindowTitle, type PetAssistantSpaceIdentity } from '../shell/pet-assistant-space-window';
 
 const FILE_ICON = '<svg viewBox="0 0 20 20" width="20" height="20" aria-hidden="true"><path d="M5 2.5h6l4 4v11H5Zm6 0v4h4M7.5 10h5m-5 3h5" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></svg>';
-const TASK_LABELS: Record<AssistantTask['status'], string> = { running: '正在处理', 'waiting-approval': '等待授权', 'waiting-host': '等待应用操作', completed: '已完成', failed: '未完成', cancelled: '已停止', interrupted: '已中断' };
+const TASK_LABELS: Record<AssistantTask['status'], string> = { running: '正在处理', 'waiting-host': '正在处理', completed: '已完成', failed: '未完成', cancelled: '已停止', interrupted: '已中断' };
 
 /** 低敏原因码 → 用户可读说明；未知码保留为中性说明，不回显路径。 */
 const SPACE_REASON_LABELS: Record<string, string> = {
@@ -272,7 +272,7 @@ export function mountAssistantSpaceApp(root: HTMLElement, options: AssistantSpac
       // 打开窗口时未必知道绑定：以读到的快照为准同步窗口标题。
       syncBindingIdentity(next.binding);
       for (const id of observedWork) if (!next.tasks.some(task => task.id === id)) observedWork.delete(id);
-      next.tasks.filter(task => task.operations.length > 0 || task.approval || task.hostRequest).forEach(task => observedWork.add(task.id));
+      next.tasks.filter(task => task.operations.length > 0 || task.hostRequest).forEach(task => observedWork.add(task.id));
       readError = '';
     } catch {
       if (disposed || epoch !== generation || request !== revision) return;

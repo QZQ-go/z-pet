@@ -36,6 +36,8 @@
     "ops:pi-responses-webview-e2e": "node ops/run-pi-responses-webview-e2e.mjs",
     "ops:pi-images-webview-e2e": "node ops/run-pi-images-webview-e2e.mjs",
     "ops:pi-live-webview-e2e": "node ops/run-pi-live-webview-e2e.mjs",
+    "ops:hosted-chat-webview-e2e": "node ops/hosted-chat-webview-e2e/run.mjs",
+    "ops:hosted-fork-webview-e2e": "node ops/hosted-chat-fork-webview-e2e/run.mjs",
     "ops:desktop-input-e2e": "node ops/run-desktop-input-e2e.mjs",
     "ops:perf-monitor": "node tools/z-pet-perf-monitor/src/cli.mjs",
     "ops:run-mac-idle-profile-matrix": "node ops/run-mac-idle-profile-matrix.mjs",
@@ -50,6 +52,7 @@
     "build:authoring": "node ops/build-authoring-components.mjs",
     "ops:import-zpet": "node ops/import-zpet.mjs",
     "ops:prune-empty-chat-sessions": "node ops/prune-empty-chat-sessions.mjs",
+    "ops:migrate-legacy-conversations": "node ops/migrate-legacy-conversations.mjs",
     "ops:chat-diagnostics": "node ops/read-chat-diagnostics.mjs",
     "ops:chat-history-e2e": "node ops/run-chat-history-e2e.mjs",
     "ops:pi-upstream-check": "node ops/pi/upstream-check.mjs",
@@ -57,6 +60,9 @@
     "release:publish-release": "node ops/release/publish-release.mjs",
     "release:verify-feed": "node ops/release/verify-updater-feed.mjs",
     "release:publish-channel": "node ops/release/publish-update-channel.mjs",
+    "release:migrate": "node ops/release/migrate-release-assets.mjs",
+    "release:rebuild": "node ops/release/rebuild-releases.mjs",
+    "release:rewrite-feed": "node ops/release/rewrite-feed-urls.mjs",
     "release:verify-feed:fixture": "node ops/release/verify-updater-feed.mjs --github-dir ops/release/fixtures/updater/valid/github --gitea-dir ops/release/fixtures/updater/valid/gitea --current-version 0.1.0",
     "ops:prune-old-chat-sessions": "node ops/prune-old-chat-sessions.mjs",
     "ops:profile-paths": "node ops/profile-paths.mjs",
@@ -72,8 +78,10 @@
     "markdown-it": "^14.3.3"
   },
   "devDependencies": {
+    "@aws-sdk/client-s3": "3.1184.0",
     "@earendil-works/pi-agent-core": "1.5.2",
     "@earendil-works/pi-ai": "1.5.2",
+    "@earendil-works/pi-coding-agent": "1.5.2",
     "@tauri-apps/cli": "^2",
     "@types/css-tree": "^3.2.0",
     "@types/markdown-it": "^14.1.2",
@@ -84,5 +92,9 @@
     "typescript": "~5.6.2",
     "vite": "^6.4.6",
     "vitest": "^4.1.12"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "ws": "8.23.1"
   }
 }

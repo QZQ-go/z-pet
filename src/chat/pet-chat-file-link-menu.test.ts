@@ -8,6 +8,7 @@ const menus: PetChatFileLinkMenuHandle[] = [];
 afterEach(() => {
   menus.splice(0).forEach((menu) => menu.close());
   document.body.innerHTML = '';
+  vi.unstubAllGlobals();
 });
 
 describe('pet chat file link menu', () => {
@@ -30,7 +31,7 @@ describe('pet chat file link menu', () => {
     const items = [...document.querySelectorAll<HTMLButtonElement>('.pet-chat-file-link-menu [role="menuitem"]')];
     expect(items.map((item) => item.textContent)).toEqual([
       '打开文件',
-      '在资源管理器中打开',
+      '在文件管理器中定位',
       '复制文件路径',
     ]);
     expect(document.activeElement).toBe(items[0]);
@@ -49,6 +50,24 @@ describe('pet chat file link menu', () => {
     document.querySelector<HTMLButtonElement>('.pet-chat-file-link-menu [role="menuitem"]:nth-child(3)')!.click();
     await vi.waitFor(() => expect(copyText).toHaveBeenCalledExactlyOnceWith(path, document));
     await vi.waitFor(() => expect(document.querySelector('.pet-chat-file-link-menu')).toBeNull());
+  });
+
+  it.each([
+    ['MacIntel', '在 Finder 中定位'],
+    ['Win32', '在文件资源管理器中定位'],
+  ])('labels the reveal action for the %s desktop', (platform, label) => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.stubGlobal('navigator', { platform });
+    menus.push(openPetChatFileLinkMenu({
+      ownerDocument: document,
+      x: 20,
+      y: 20,
+      path: '/local/package.zpet',
+      onOpen: vi.fn(),
+      onReveal: vi.fn(),
+    }));
+
+    expect(document.querySelector('[data-chat-file-reveal]')?.textContent).toBe(label);
   });
 
   it('closes with Escape and returns focus to the source link', () => {

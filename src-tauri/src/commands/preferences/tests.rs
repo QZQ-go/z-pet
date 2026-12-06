@@ -382,7 +382,11 @@ fn both_corrupt_reports_corrupt_no_recovery_without_reset() {
     let store = PreferencesStore::new(root.path());
     initialize_default(&store);
 
-    std::fs::write(root.path().join("suite-library/preferences.json"), "not json").expect("corrupt");
+    std::fs::write(
+        root.path().join("suite-library/preferences.json"),
+        "not json",
+    )
+    .expect("corrupt");
 
     assert!(matches!(store.load(), LoadStatus::CorruptNoRecovery));
     assert!(matches!(
@@ -548,7 +552,8 @@ fn receipts_are_trimmed_to_retained_window() {
         revision = commit_ok(&store, revision, &format!("op-{index}"));
     }
 
-    let raw = std::fs::read_to_string(root.path().join("suite-library/preferences.json")).expect("read");
+    let raw =
+        std::fs::read_to_string(root.path().join("suite-library/preferences.json")).expect("read");
     let envelope: Value = serde_json::from_str(&raw).expect("parse");
     let receipts = envelope["receipts"].as_array().expect("receipts");
 
@@ -596,9 +601,11 @@ fn revision_watermark_file_tracks_committed_revision() {
     initialize_default(&store);
     let revision = commit_ok(&store, 0, "op-1");
 
-    let watermark =
-        std::fs::read_to_string(root.path().join("suite-library/preferences.revision-watermark"))
-            .expect("watermark");
+    let watermark = std::fs::read_to_string(
+        root.path()
+            .join("suite-library/preferences.revision-watermark"),
+    )
+    .expect("watermark");
     assert_eq!(watermark.trim().parse::<u64>().expect("u64"), revision);
 }
 
@@ -1084,7 +1091,8 @@ fn reconcile_keeps_scene_when_canonical_missing_but_recovery_material_remains() 
         .expect("mark committed");
 
     commit_ok(&preferences, 0, "op-1");
-    std::fs::remove_file(root.path().join("suite-library/preferences.json")).expect("remove canonical");
+    std::fs::remove_file(root.path().join("suite-library/preferences.json"))
+        .expect("remove canonical");
 
     let results = imports.reconcile();
     assert_eq!(results.len(), 2);
@@ -1205,7 +1213,8 @@ fn reconcile_evidence_checks_distinguish_confirmed_absent_and_unknown() {
     );
 
     // canonical 缺失但 last-good 仍在：恢复材料可能取回引用与回执，仍为 Unknown。
-    std::fs::remove_file(root.path().join("suite-library/preferences.json")).expect("remove canonical");
+    std::fs::remove_file(root.path().join("suite-library/preferences.json"))
+        .expect("remove canonical");
     assert_eq!(
         preferences.has_committed_operation("op-imports-n2"),
         CanonicalEvidence::Unknown

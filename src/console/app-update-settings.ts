@@ -53,7 +53,9 @@ export function describeAppUpdateSettings(
 			statusLabel = `正在下载${updateProgress?.total ? ` ${Math.round((updateProgress.downloaded / updateProgress.total) * 100)}%` : ""}`;
 			break;
 		case "ready":
-			statusLabel = `已下载 ${versionLabel}`;
+			statusLabel = snapshot?.error?.code === "update-busy"
+				? "有任务正在运行，安装已暂缓"
+				: snapshot?.error?.message ?? `已下载 ${versionLabel}`;
 			break;
 		case "checking":
 			statusLabel = "正在检查更新";
@@ -84,7 +86,7 @@ export function describeAppUpdateSettings(
 		actionLabel = "下载更新";
 	} else if (status === "ready") {
 		actionKind = "install";
-		actionLabel = "重启更新";
+		actionLabel = snapshot?.error ? "重试安装" : "重启更新";
 	} else if (status === "error") {
 		actionKind = "check";
 		actionLabel = "重试";

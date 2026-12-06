@@ -160,7 +160,11 @@ impl Registry {
         Ok(owner.clone())
     }
 
-    pub(super) fn cancellation_reason(&self, owner: &str, request_id: &str) -> Option<&'static str> {
+    pub(super) fn cancellation_reason(
+        &self,
+        owner: &str,
+        request_id: &str,
+    ) -> Option<&'static str> {
         self.requests
             .lock()
             .unwrap_or_else(|error| error.into_inner())
@@ -287,14 +291,19 @@ mod tests {
         let first = registry
             .register_for_suite("pet-chat", "suite-request", Some("suite-a"))
             .unwrap();
-        assert_eq!(registry.request_ids_for_suite("suite-a"), vec!["suite-request"]);
+        assert_eq!(
+            registry.request_ids_for_suite("suite-a"),
+            vec!["suite-request"]
+        );
         assert!(registry
             .register_for_suite("pet-quick-input", "suite-request", Some("suite-a"))
             .is_err());
         assert!(registry
             .register_for_suite("pet-quick-input", "suite-request", Some("suite-b"))
             .is_ok());
-        assert!(registry.cancel_for_suite("suite-a", "suite-request").is_ok());
+        assert!(registry
+            .cancel_for_suite("suite-a", "suite-request")
+            .is_ok());
         assert!(*first.receiver.borrow());
     }
 
@@ -304,20 +313,26 @@ mod tests {
         let request = registry()
             .register_for_suite("pet-chat", &request_id, Some("suite-drain-test"))
             .unwrap();
-        assert!(!super::super::wait_for_suite_stream_request_drain(
-            "suite-drain-test",
-            &request_id,
-            Duration::from_millis(10)
-        )
-        .await);
-        registry().cancel_for_suite("suite-drain-test", &request_id).unwrap();
+        assert!(
+            !super::super::wait_for_suite_stream_request_drain(
+                "suite-drain-test",
+                &request_id,
+                Duration::from_millis(10)
+            )
+            .await
+        );
+        registry()
+            .cancel_for_suite("suite-drain-test", &request_id)
+            .unwrap();
         drop(request);
-        assert!(super::super::wait_for_suite_stream_request_drain(
-            "suite-drain-test",
-            &request_id,
-            Duration::from_secs(1)
-        )
-        .await);
+        assert!(
+            super::super::wait_for_suite_stream_request_drain(
+                "suite-drain-test",
+                &request_id,
+                Duration::from_secs(1)
+            )
+            .await
+        );
     }
 
     #[test]
@@ -361,7 +376,9 @@ mod tests {
 
         let overflow = registry.register_for_suite("pet-chat", "req-overflow", Some("suite-cap"));
         assert!(overflow.is_err());
-        assert!(active.iter().all(|registration| !*registration.receiver.borrow()));
+        assert!(active
+            .iter()
+            .all(|registration| !*registration.receiver.borrow()));
     }
 
     #[test]

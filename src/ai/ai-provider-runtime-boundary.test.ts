@@ -78,9 +78,10 @@ describe("AI provider runtime boundary", () => {
     expect(galleryPreviewViewSource).toMatch(/import\(\s*["']\.\.\/gallery\/pet-gallery-preview-app["']\s*\)/)
     expect(mainSource).not.toMatch(/import\(\s*["']\.\/ai\/ai-credential-store["']\s*\)/)
     expect(mainSource).not.toMatch(/from\s+["']\.\/ai\/ai-credential-store["']/)
-    expect(bootstrapSource).toMatch(/import\(\s*["']\.\/pet-chat-ai-responder["']\s*\)/)
-    expect(bootstrapSource).not.toContain("from './pet-chat-ai-responder'")
-    expect(bootstrapSource).not.toContain('from "./pet-chat-ai-responder"')
+    // ZP-2026-0195.7：桌面聊天只走宿主轮次，bootstrap 不再构造窗口流 responder；
+    // 宿主轮次请求由 hosted-chat 边界准备，同样只在惰性聊天视图内加载。
+    expect(bootstrapSource).toContain("from './hosted-chat'")
+    expect(bootstrapSource).not.toContain("pet-chat-ai-responder")
     expect(consoleBootstrapSource).toContain("mountPetConsoleApp")
     expect(rootConsoleBootstrapSource).toMatch(/from\s+["']\.\/bootstrap\/console-app["']/)
   })

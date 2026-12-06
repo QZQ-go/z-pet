@@ -14,7 +14,7 @@ import { openPetAssistantSpaceWindow, type PetAssistantSpaceIdentity } from '../
 import type { PetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
 import type { PetPreferencesOperations } from '../state/pet-preferences-service-operations';
 import type { ChatAttachmentStorageDriver } from './chat-attachment-storage';
-import type { ConversationStore } from './conversation-store';
+import type { ConversationSessionStore } from './conversation-store';
 import type { ConversationTitleGenerator } from './conversation-title-generator';
 import {
 	persistEmotionSuggestionActionEvent,
@@ -47,7 +47,6 @@ import {
 	routeAiChatPresenceFeedbackEvent,
 	type AiChatPresenceFeedbackSignal,
 } from './pet-chat-presence-feedback-router';
-import type { PetChatTurnSettledPayload } from './pet-quick-turn-events';
 import {
 	createPetChatReplyController,
 	type PetChatReplyController,
@@ -58,6 +57,8 @@ import {
 import { getIdleRuntimeStatus, type PetChatRuntimeStatus } from './pet-chat-runtime-status';
 import type { PetChatMessage, PetChatSession } from './pet-chat-session-state';
 import { queueConversationTitleTask } from './pet-chat-title-task';
+import type { HostedTurn } from './hosted-chat';
+import { isHostedStageTurn } from './pet-chat-hosted-turns';
 
 export interface PetChatExecutionOwnerViewHooks {
 	getRespond?: () => PetChatResponder | undefined;
@@ -78,11 +79,10 @@ export interface PetChatExecutionOwnerViewHooks {
 	dispatchStageAction: (event: AiPetActionSuggestedEvent) => Promise<void>;
 	onAssistantStatusChange: (status: AssistantTaskStatus | undefined) => void;
 	onAssistantResourceSelected: (path: string) => void;
-	getCredentialLabelForRef?: (credentialRef: string) => string | undefined;
-	getNavigatorLocks?: () => LockManager | undefined;
 }
 
 export interface CreatePetChatExecutionOwnerOptions {
+	executionMode?: 'hosted' | 'local';
 	assistantClient?: AssistantClient;
 	onOpenAssistantSpace?: (identity: PetAssistantSpaceIdentity) => Promise<void>;
 	aiSettingsStore?: AiSettingsStore;
@@ -90,19 +90,13 @@ export interface CreatePetChatExecutionOwnerOptions {
 	onPetEmotionSuggested?: (event: AiPetEmotionSuggestedEvent) => void;
 	onPetActionSuggested?: (event: AiPetActionSuggestedEvent) => void | Promise<void>;
 	onPresenceFeedback?: (event: AiChatPresenceFeedbackSignal) => void | Promise<void>;
-	conversationStore?: ConversationStore;
+	conversationStore?: ConversationSessionStore;
 	titleGenerator?: ConversationTitleGenerator;
 	attachmentStorage?: ChatAttachmentStorageDriver;
 	traceStore?: AiChatTraceStore;
 	petPreferencesOperations?: PetPreferencesOperations;
 	petPreferencesRepositoryService?: PetPreferencesRepositoryService;
 	installedAssetRegistry?: InstalledAssetRegistry;
-	/**
-	 * ZP-2026-0194: a completed turn whose final reply is persisted while the
-	 * full chat window is collapsed. Delivered once that session's write queue
-	 * drained successfully; the receiver decides whether a desktop can show it.
-	 */
-	onTurnSettled?: (payload: PetChatTurnSettledPayload) => Promise<unknown> | void;
 }
 
 export interface PetChatExecutionOwner {
@@ -118,10 +112,9 @@ export interface PetChatExecutionOwner {
 	readonly failedPersistenceSessions: Set<string | undefined>;
 	readonly draftState: ReturnType<typeof createPetChatDraftStateStore>;
 	readonly traceStore: AiChatTraceStore;
-	readonly replyController: PetChatReplyController;
+	readonly replyController: PetChatReplyController | undefined;
 	readonly assistant: ReturnType<typeof createPetChatAssistantController>;
 	getPersistence(): PetChatPersistenceController;
-	getConversationStore(): ConversationStore | undefined;
 	getActiveSessionId(): string;
 	setActiveSessionId(sessionId: string): void;
 	getHasHydratedHistory(): boolean;
@@ -137,14 +130,13 @@ export interface PetChatExecutionOwner {
 	routePresenceFeedback(event: AiChatEvent): void;
 	appendTrace(input: AppendAiChatTraceInput): void;
 	traceChatLifecycleEvent(event: AiChatEvent): void;
-	applyReplyControllerEffects(session: PetChatSession, effects: readonly PetChatReplyControllerEffect[]): void;
 	runConversationTitleTask(sessionId: string, assistantMessageId: string): void;
-	finishStreamingMessage(session: PetChatSession, messageId: string): void;
 	resetRuntimeStatus(sessionId?: string): PetChatRuntimeStatus;
 	cleanupSessionState(sessionId: string): void;
 	resetForSuiteSwitch(): void;
+	setHostedTurns(turns: readonly HostedTurn[]): void;
 	updateDependencies(next: {
-		conversationStore?: ConversationStore;
+		conversationStore?: ConversationSessionStore;
 		attachmentStorage?: ChatAttachmentStorageDriver;
 		titleGenerator?: ConversationTitleGenerator;
 		aiSettingsStore?: AiSettingsStore;
@@ -168,7 +160,6 @@ export function createPetChatExecutionOwner(
 ): PetChatExecutionOwner {
 	const sessions: PetChatSession[] = [];
 	const thinkingSessionIds = new Set<string>();
-	const releaseBackgroundLocks = new Map<string, () => void>();
 	const sessionRuntimeStatuses = new Map<string, PetChatRuntimeStatus>();
 	const presenceFeedbackStates = new Map<string, ReturnType<typeof createAiChatPresenceFeedbackRouterState>>();
 	const feedbackPresentations = new Map<string, ReturnType<typeof createPetChatFeedbackPresentation>>();
@@ -193,6 +184,7 @@ export function createPetChatExecutionOwner(
 	let aiSettingsStore = options.aiSettingsStore;
 	let lastSuiteId = options.companionIdentity?.suiteId;
 	let assistantWorkspacePath: string | undefined;
+	let hostedTurns = new Map<string, HostedTurn>();
 
 	function getSessionById(sessionId: string | undefined): PetChatSession | undefined {
 		return sessionId ? sessions.find((session) => session.id === sessionId) : undefined;
@@ -237,23 +229,8 @@ export function createPetChatExecutionOwner(
 	}
 
 	function setSessionThinking(sessionId: string, isThinking: boolean): void {
-		if (isThinking && thinkingSessionIds.has(sessionId)) return;
-		if (!isThinking && !thinkingSessionIds.delete(sessionId)) return;
-		if (isThinking) {
-			thinkingSessionIds.add(sessionId);
-			if (!isAssistantDesktopAvailable()) return;
-			const locks = viewHooks?.getNavigatorLocks?.()
-				?? (typeof navigator !== 'undefined' ? navigator.locks : undefined);
-			if (locks) {
-				const held = new Promise<void>((resolve) => {
-					releaseBackgroundLocks.set(sessionId, resolve);
-				});
-				void locks.request('z-pet-full-chat-turn', { mode: 'shared' }, () => held).catch(() => {});
-			}
-			return;
-		}
-		releaseBackgroundLocks.get(sessionId)?.();
-		releaseBackgroundLocks.delete(sessionId);
+		if (isThinking) thinkingSessionIds.add(sessionId);
+		else thinkingSessionIds.delete(sessionId);
 	}
 
 	const defaultIdleRuntimeStatus = getIdleRuntimeStatus({
@@ -299,10 +276,10 @@ export function createPetChatExecutionOwner(
 					await options.onPetActionSuggested?.(event);
 				},
 				dispatchDesktopPresence: async (signal) => {
-					await options.onPresenceFeedback?.(signal);
+					if (!isHostedStageTurn(signal.turnId)) await options.onPresenceFeedback?.(signal);
 				},
 				dispatchDesktopAction: async (event) => {
-					await options.onPetActionSuggested?.(event);
+					if (!isHostedStageTurn(event.turnId)) await options.onPetActionSuggested?.(event);
 				},
 				onPresenceError: (signal, error) => appendTrace(createPresenceFeedbackFailedTraceInput(signal, error)),
 				onActionError: () => {},
@@ -318,9 +295,6 @@ export function createPetChatExecutionOwner(
 		const previous = presenceFeedbackStates.get(sessionId) ?? createAiChatPresenceFeedbackRouterState();
 		const result = routeAiChatPresenceFeedbackEvent(event, previous);
 		if (result.state !== previous) {
-			if (event.type === 'chat-started' || event.type === 'chat-completed' || event.type === 'chat-cancelled' || event.type === 'chat-failed') {
-				feedbackPresentationFor(sessionId).setApprovalWaiting(false);
-			}
 			if (event.type === 'chat-started') feedbackPresentationFor(sessionId).interrupt('superseded');
 			if (event.type === 'chat-failed') feedbackPresentationFor(sessionId).interrupt('failed');
 			if (event.type === 'chat-cancelled') feedbackPresentationFor(sessionId).interrupt('cancelled');
@@ -372,54 +346,21 @@ export function createPetChatExecutionOwner(
 			viewHooks?.onAssistantResourceSelected(path);
 		},
 		appTools: appToolsExecutor,
-		credentialLabelForRef: (credentialRef) => {
-			const fromView = viewHooks?.getCredentialLabelForRef?.(credentialRef);
-			if (fromView !== undefined) return fromView;
-			const configuration = aiSettingsStore?.getConfigurations().find((item) => item.credentialRef === credentialRef);
-			return configuration ? `${configuration.serviceName} · ${configuration.providerId}` : undefined;
+		hostedRequestId: (taskId) => {
+			const turn = hostedTurns.get(taskId);
+			if (turn?.origin === 'pet-quick-input' && !isSessionBeingViewed(turn.target.conversationId)) return undefined;
+			return turn?.hostRequest?.id;
 		},
 		onWorkspacePath: (path) => {
 			assistantWorkspacePath = path;
 		},
 		onStatusChange: (status) => {
 			viewHooks?.onAssistantStatusChange(status);
-			const round = presenceFeedbackStates.get(activeSessionId)?.activeRound;
-			feedbackPresentationFor(activeSessionId).setApprovalWaiting(
-				(status === 'waiting-approval' || status === 'waiting-host') && Boolean(round),
-				round?.activePresence
-					? {
-						type: 'presence-started',
-						slot: round.activePresence,
-						conversationId: round.conversationId,
-						messageId: round.messageId,
-						suiteId: round.suiteId,
-						...(round.turnId === undefined ? {} : { turnId: round.turnId }),
-					}
-					: undefined,
-			);
 		},
 		onConversationStatusesChange: (statuses) => {
 			assistantConversationStatuses.clear();
 			for (const [id, status] of statuses.entries()) {
 				assistantConversationStatuses.set(id, status);
-			}
-			const sessionIds = new Set<string>([...presenceFeedbackStates.keys(), ...assistantConversationStatuses.keys()]);
-			for (const sessionId of sessionIds) {
-				const status = assistantConversationStatuses.get(sessionId);
-				const round = presenceFeedbackStates.get(sessionId)?.activeRound;
-				feedbackPresentationFor(sessionId).setApprovalWaiting(
-					(status === 'waiting-approval' || status === 'waiting-host') && Boolean(round),
-					round?.activePresence
-						? {
-							type: 'presence-started',
-							slot: round.activePresence,
-							conversationId: round.conversationId,
-							messageId: round.messageId,
-							suiteId: round.suiteId,
-							...(round.turnId === undefined ? {} : { turnId: round.turnId }),
-						}
-						: undefined,
-				);
 			}
 			if (!disposed) {
 				viewHooks?.syncSessionRowStatusesInDom();
@@ -550,33 +491,7 @@ export function createPetChatExecutionOwner(
 		}
 	}
 
-	function notifyCollapsedTurn(session: PetChatSession, userMessageId: string, assistantMessage: PetChatMessage): void {
-		const notify = options.onTurnSettled;
-		// The desktop bubble is a projection of chat history, so only a persisted turn notifies.
-		if (!notify || !conversationStore) return;
-		const settled: Omit<PetChatTurnSettledPayload, 'suiteId' | 'settledAt'> = {
-			sessionId: session.id,
-			userMessageId,
-			assistantMessageId: assistantMessage.id,
-			outcome: 'completed',
-			summaryText: assistantMessage.text,
-		};
-		// The terminal effect only queued the final write. Wait until this
-		// session's queue drained, then re-check the window and the suite that
-		// may have changed while the write was in flight.
-		void persistence.flush(session.id)
-			.then(() => {
-				if (disposed || !isWindowHidden || getSessionById(session.id) !== session) return;
-				const suiteId = viewHooks?.getCompanionSuiteId() ?? lastSuiteId;
-				if (session.suiteId !== undefined && session.suiteId !== suiteId) return;
-				return notify({ ...settled, suiteId: session.suiteId ?? suiteId, settledAt: Date.now() });
-			})
-			.catch(() => {
-				// A failed write keeps the existing save-error handling and never becomes a success bubble.
-			});
-	}
-
-	const replyController = createPetChatReplyController({
+	const replyController = options.executionMode !== 'hosted' ? createPetChatReplyController({
 		getRespond: () => viewHooks?.getRespond?.(),
 		getCreateResponder: () => viewHooks?.getCreateResponder?.(),
 		getAiSettings: () => viewHooks?.getAiSettings(),
@@ -612,16 +527,12 @@ export function createPetChatExecutionOwner(
 			persistence.persistMessageContent(session, message, { immediate: true });
 			if (activeSessionId === session.id) viewHooks?.syncContextBudgetFeedback(session.id);
 		},
-		onReplyTerminal: (session, outcome, reason, assistantMessage, userMessageId) => {
+		onReplyTerminal: (session, outcome, reason) => {
 			if (outcome === 'completed') {
 				sessionTerminalStatuses.delete(session.id);
 				// A collapsed window leaves its session unread, including the one selected before closing.
 				if (!isSessionBeingViewed(session.id)) {
 					unreadCompletedSessions.add(session.id);
-				}
-				// The collapsed window offers the reply on the desktop instead.
-				if (isWindowHidden && userMessageId && assistantMessage?.text.trim()) {
-					notifyCollapsedTurn(session, userMessageId, assistantMessage);
 				}
 			} else if (outcome === 'failed') {
 				unreadCompletedSessions.delete(session.id);
@@ -641,7 +552,7 @@ export function createPetChatExecutionOwner(
 		render: () => {
 			if (!disposed) viewHooks?.render();
 		},
-	});
+	}) : undefined;
 
 	function cleanupSessionState(sessionId: string): void {
 		viewHooks?.cancelScheduledStreamingRender(sessionId);
@@ -680,7 +591,6 @@ export function createPetChatExecutionOwner(
 		replyController,
 		assistant,
 		getPersistence: () => persistence,
-		getConversationStore: () => conversationStore,
 		getActiveSessionId: () => activeSessionId,
 		setActiveSessionId: (sessionId) => {
 			activeSessionId = sessionId;
@@ -692,7 +602,10 @@ export function createPetChatExecutionOwner(
 		getIsWindowHidden: () => isWindowHidden,
 		setWindowHidden: (hidden) => {
 			isWindowHidden = hidden;
-			if (!hidden) markActiveSessionRead();
+			if (!hidden) {
+				markActiveSessionRead();
+				void assistant.refresh();
+			}
 			syncFeedbackPresentationSurfaces();
 		},
 		isSessionThinking,
@@ -704,12 +617,13 @@ export function createPetChatExecutionOwner(
 		routePresenceFeedback,
 		appendTrace,
 		traceChatLifecycleEvent,
-		applyReplyControllerEffects,
 		runConversationTitleTask,
-		finishStreamingMessage,
 		resetRuntimeStatus,
 		cleanupSessionState,
 		resetForSuiteSwitch,
+		setHostedTurns(turns) {
+			hostedTurns = new Map(turns.flatMap((turn) => turn.taskId ? [[turn.taskId, turn]] : []));
+		},
 		updateDependencies(next) {
 			if ('aiSettingsStore' in next) aiSettingsStore = next.aiSettingsStore;
 			if ('titleGenerator' in next) titleGenerator = next.titleGenerator;
@@ -743,12 +657,10 @@ export function createPetChatExecutionOwner(
 			disposed = true;
 			activeViewToken = undefined;
 			viewHooks = undefined;
-			replyController.dispose();
+			replyController?.dispose();
 			assistant.dispose();
 			for (const presentation of feedbackPresentations.values()) presentation.dispose();
 			feedbackPresentations.clear();
-			for (const release of releaseBackgroundLocks.values()) release();
-			releaseBackgroundLocks.clear();
 			thinkingSessionIds.clear();
 			void persistence.flush().catch(() => undefined);
 			traceStore.flush();

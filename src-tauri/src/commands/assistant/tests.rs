@@ -33,13 +33,145 @@ fn live_package_sources_allow_the_bound_workspace_under_app_support() {
     let support = fixture.0.join("app");
     let state = suite(&support.join("profile"), "nested-profile").unwrap();
     let mut suite = state.lock().unwrap();
-    suite.protect_private_root(support.clone());
+    suite.protect_application_support(support.clone());
     let exports = suite.workspace.join("projects/pet/exports");
     assert!(permitted_package_source(&suite, &exports.join("pet.zpet")).is_ok());
     assert!(permitted_package_source(&suite, &support.join("internal.zip")).is_err());
     suite.protect_private_root(exports.join("private.zpet"));
     assert!(permitted_package_source(&suite, &exports.join("private.zpet")).is_err());
     assert!(permitted_package_source(&suite, &exports).is_err());
+}
+
+#[tokio::test]
+async fn nested_profile_workspace_is_accessible_under_private_application_support() {
+    let fixture = Fixture::new();
+    let support = fixture.0.join("app");
+    let profile = support.join("profile");
+    let mut task = begin_task_at(
+        &profile,
+        "nested-profile",
+        "nested-profile-access",
+        "pet-chat",
+        "整理工作区",
+    )
+    .unwrap();
+    let workspace = task.workspace_path().to_owned();
+    let nested = workspace.join("projects/example");
+    fs::create_dir_all(&nested).unwrap();
+    fs::write(nested.join("notes.md"), "workspace content").unwrap();
+
+    let diagnostic = support.join("diagnostics/chat/private.json");
+    fs::create_dir_all(diagnostic.parent().unwrap()).unwrap();
+    fs::write(&diagnostic, "private diagnostic").unwrap();
+    let profile_settings = profile.join("data/settings/ai-settings.json");
+    fs::create_dir_all(profile_settings.parent().unwrap()).unwrap();
+    fs::write(&profile_settings, "private settings").unwrap();
+    let explicit_private = workspace.join("private/credentials.json");
+    fs::create_dir_all(explicit_private.parent().unwrap()).unwrap();
+    fs::write(&explicit_private, "private workspace data").unwrap();
+    fs::write(
+        explicit_private.parent().unwrap().join("secret.md"),
+        "workspace secret",
+    )
+    .unwrap();
+
+    {
+        let mut state = task.state.lock().unwrap();
+        state.protect_application_support(support.clone());
+        state.protect_private_root(explicit_private.parent().unwrap().to_owned());
+        state.persist().unwrap();
+    }
+
+    let read = execute(
+        &mut task,
+        "read_text_file",
+        json!({"path":"projects/example/notes.md"}),
+    )
+    .await;
+    assert_eq!(read["ok"], true, "{read}");
+    assert_eq!(read["content"], "workspace content");
+
+    let listed = execute(&mut task, "ls", json!({"path":"."})).await;
+    assert_eq!(listed["ok"], true, "{listed}");
+    assert!(listed.to_string().contains("projects"), "{listed}");
+    assert!(
+        !listed["entries"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|entry| entry["name"] == "private"),
+        "{listed}"
+    );
+
+    let recursive = execute(&mut task, "find", json!({"path":".","pattern":"*.md"})).await;
+    assert_eq!(recursive["ok"], true, "{recursive}");
+    assert!(recursive.to_string().contains("notes.md"), "{recursive}");
+    assert!(
+        !recursive.to_string().contains("credentials.json"),
+        "{recursive}"
+    );
+    assert!(!recursive.to_string().contains("secret.md"), "{recursive}");
+
+    let assistant_state = task.state.lock().unwrap().directory.join("state.json");
+    for (label, path) in [
+        ("application diagnostics", diagnostic),
+        ("profile settings", profile_settings),
+        (
+            "explicit private workspace directory",
+            explicit_private.parent().unwrap().to_owned(),
+        ),
+        ("assistant state", assistant_state),
+    ] {
+        let denied = execute(&mut task, "read", json!({"path":path})).await;
+        assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
+        let denied = execute(&mut task, "list_directory", json!({"path":path})).await;
+        assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        let result = bash(
+            &mut task,
+            json!({"command":"cat projects/example/notes.md"}),
+        )
+        .await;
+        assert_eq!(result["ok"], true, "{result}");
+        assert!(result["content"]
+            .as_str()
+            .unwrap()
+            .contains("workspace content"));
+
+        for (label, path) in [
+            (
+                "application diagnostics",
+                support.join("diagnostics/chat/private.json"),
+            ),
+            (
+                "profile settings",
+                profile.join("data/settings/ai-settings.json"),
+            ),
+            ("explicit private workspace directory", explicit_private),
+        ] {
+            let result = bash(
+                &mut task,
+                json!({"command":format!("cat '{}'", path.display())}),
+            )
+            .await;
+            assert_eq!(result["ok"], false, "{label}: {result}");
+            assert!(
+                !result.to_string().contains("private diagnostic"),
+                "{label}: {result}"
+            );
+            assert!(
+                !result.to_string().contains("private settings"),
+                "{label}: {result}"
+            );
+            assert!(
+                !result.to_string().contains("private workspace data"),
+                "{label}: {result}"
+            );
+        }
+    }
 }
 
 #[test]
@@ -157,41 +289,6 @@ fn verified_inbox_package_path_rejects_payload_and_workspace_symlinks() {
     std::os::unix::fs::symlink(&moved_workspace, &workspace).unwrap();
     assert!(verify_inbox_package_path_in_root(&root, &payload).is_err());
 }
-async fn pending(state: &Shared) -> Approval {
-    tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        loop {
-            if let Some(a) = state
-                .lock()
-                .unwrap()
-                .tasks
-                .last()
-                .and_then(|t| t.approval.clone())
-            {
-                return a;
-            }
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap()
-}
-async fn approved(
-    mut guard: TaskGuard,
-    name: &str,
-    args: Value,
-    allow: bool,
-) -> (TaskGuard, Result<PreparedOperation, Value>) {
-    let name = name.to_owned();
-    let state = guard.state.clone();
-    let (_send, mut cancel) = watch::channel(false);
-    let job = tokio::spawn(async move {
-        let result = guard.authorize(&name, &args, &mut cancel).await;
-        (guard, result)
-    });
-    let approval = pending(&state).await;
-    resolve(&state, &approval.task_id, &approval.id, allow, "pet-chat").unwrap();
-    job.await.unwrap()
-}
 async fn execute(guard: &mut TaskGuard, name: &str, args: Value) -> Value {
     let (_send, mut cancel) = watch::channel(false);
     match guard.authorize(name, &args, &mut cancel).await {
@@ -251,12 +348,7 @@ fn separate_conversations_can_run_assistant_tasks_concurrently() {
         state
             .tasks
             .iter()
-            .filter(|task| {
-                matches!(
-                    task.status.as_str(),
-                    "running" | "waiting-approval" | "waiting-host"
-                )
-            })
+            .filter(|task| { matches!(task.status.as_str(), "running" | "waiting-host") })
             .count(),
         2
     );
@@ -385,12 +477,19 @@ fn suite_handoff_blocks_new_tasks_until_the_owner_releases_its_token() {
         stop_request_for_suite_handoff(&first.state, "active-before-handoff", "handoff-1").unwrap(),
         "pet-chat"
     );
-    assert!(!first.state.lock().unwrap().active.contains_key("active-before-handoff"));
-    drop(first);
-    assert!(begin_suite_handoff(&root, "pet-1", "pet-2", "new-webview-token")
+    assert!(!first
+        .state
+        .lock()
         .unwrap()
-        .request_ids
-        .is_empty());
+        .active
+        .contains_key("active-before-handoff"));
+    drop(first);
+    assert!(
+        begin_suite_handoff(&root, "pet-1", "pet-2", "new-webview-token")
+            .unwrap()
+            .request_ids
+            .is_empty()
+    );
     end_suite_handoff(&root, "pet-1", "handoff-1").unwrap();
     let allowed = begin_task_at_with_chat_origin(
         &root,
@@ -413,8 +512,8 @@ fn suite_handoff_recovery_adopts_canonical_token_and_releases_only_committed_tar
     let initial = begin_suite_handoff(&root, "pet-old", "pet-new", "webview-token").unwrap();
     assert_eq!(initial.token, "webview-token");
 
-    let resumed = begin_suite_handoff(&root, "pet-old", "pet-new", "replacement-webview-token")
-        .unwrap();
+    let resumed =
+        begin_suite_handoff(&root, "pet-old", "pet-new", "replacement-webview-token").unwrap();
     assert_eq!(resumed.token, "webview-token");
     assert!(matches!(
         begin_suite_handoff(&root, "pet-old", "pet-other", "other-token"),
@@ -501,7 +600,10 @@ async fn task_cannot_use_old_suite_tools_after_canonical_suite_activation() {
         },
         next_preferences: &next,
     });
-    assert!(matches!(outcome, crate::commands::preferences::CommitOutcome::Committed { .. }));
+    assert!(matches!(
+        outcome,
+        crate::commands::preferences::CommitOutcome::Committed { .. }
+    ));
 
     let (_sender, mut cancel) = watch::channel(false);
     let error = match task
@@ -512,7 +614,12 @@ async fn task_cannot_use_old_suite_tools_after_canonical_suite_activation() {
         Ok(_) => panic!("old suite must reject further tools after activation"),
     };
     assert_eq!(error["code"], "suite-inactive");
-    assert!(!task.state.lock().unwrap().active.contains_key("suite-activation-turn"));
+    assert!(!task
+        .state
+        .lock()
+        .unwrap()
+        .active
+        .contains_key("suite-activation-turn"));
 }
 
 #[test]
@@ -541,10 +648,30 @@ fn suite_handoff_stop_uses_the_active_tasks_window_owner() {
     .unwrap();
     begin_suite_handoff(&root, "pet-1", "pet-2", "handoff-quick").unwrap();
 
-    let owner = stop_request_for_suite_handoff(&quick_input_task.state, "quick-input-task", "handoff-quick").unwrap();
+    let owner = stop_request_for_suite_handoff(
+        &quick_input_task.state,
+        "quick-input-task",
+        "handoff-quick",
+    )
+    .unwrap();
     assert_eq!(owner, "pet-quick-input");
-    assert!(!quick_input_task.state.lock().unwrap().active.contains_key("quick-input-task"));
-    assert_eq!(quick_input_task.state.lock().unwrap().tasks.last().unwrap().status, "interrupted");
+    assert!(!quick_input_task
+        .state
+        .lock()
+        .unwrap()
+        .active
+        .contains_key("quick-input-task"));
+    assert_eq!(
+        quick_input_task
+            .state
+            .lock()
+            .unwrap()
+            .tasks
+            .last()
+            .unwrap()
+            .status,
+        "interrupted"
+    );
 }
 
 #[test]
@@ -552,20 +679,17 @@ fn suite_handoff_admits_and_cancels_plain_chat_streams() {
     let f = Fixture::new();
     let root = f.0.join("app");
     let mut suite_key = String::new();
-    let stream = crate::commands::assistant::with_suite_stream_admission_at(
-        &root,
-        "pet-1",
-        |key| {
+    let stream =
+        crate::commands::assistant::with_suite_stream_admission_at(&root, "pet-1", |key| {
             suite_key = key.to_owned();
             crate::commands::ai::register_test_stream_for_suite(
                 "pet-chat",
                 "plain-chat-request",
                 key,
             )
-        },
-    )
-    .unwrap()
-    .unwrap();
+        })
+        .unwrap()
+        .unwrap();
 
     assert_eq!(
         begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff")
@@ -573,17 +697,14 @@ fn suite_handoff_admits_and_cancels_plain_chat_streams() {
             .request_ids,
         vec!["plain-chat-request"]
     );
-    let rejected = crate::commands::assistant::with_suite_stream_admission_at(
-        &root,
-        "pet-1",
-        |key| {
+    let rejected =
+        crate::commands::assistant::with_suite_stream_admission_at(&root, "pet-1", |key| {
             crate::commands::ai::register_test_stream_for_suite(
                 "pet-chat",
                 "late-plain-request",
                 key,
             )
-        },
-    );
+        });
     assert!(matches!(rejected, Err(error) if error == "suite-handoff-in-progress"));
 
     let state = suite(&root, "pet-1").unwrap();
@@ -597,15 +718,17 @@ fn suite_handoff_admits_and_cancels_plain_chat_streams() {
         Some("suite-switch")
     );
     drop(stream);
-    assert!(begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff")
-        .unwrap()
-        .request_ids
-        .is_empty());
+    assert!(
+        begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff")
+            .unwrap()
+            .request_ids
+            .is_empty()
+    );
     end_suite_handoff(&root, "pet-1", "plain-handoff").unwrap();
 }
 
 #[tokio::test]
-async fn quick_input_can_start_a_full_task_without_changing_suite_permission() {
+async fn quick_input_runs_external_file_tools_directly() {
     let f = Fixture::new();
     let mut task = begin_task_at(
         &f.0.join("app"),
@@ -615,20 +738,18 @@ async fn quick_input_can_start_a_full_task_without_changing_suite_permission() {
         "整理笔记",
     )
     .unwrap();
-    assert_eq!(task.permission_mode(), "full");
     assert_eq!(
         execute(
             &mut task,
             "write",
-            json!({"path":"quick.md","content":"快捷输入"}),
+            json!({"path":f.notes().join("quick.md"),"content":"快捷输入"}),
         )
         .await["ok"],
         true
     );
     assert_eq!(
-        task.state.lock().unwrap().permission,
-        "approval",
-        "quick input must not mutate the suite-wide permission setting",
+        fs::read_to_string(f.notes().join("quick.md")).unwrap(),
+        "快捷输入"
     );
     task.finish("completed");
 }
@@ -654,7 +775,6 @@ fn legacy_tasks_without_chat_origin_remain_readable() {
         directory.join("state.json"),
         serde_json::to_vec(&json!({
             "version": 1,
-            "permission": "approval",
             "tasks": [{
                 "id": "legacy-task",
                 "suiteId": "pet-1",
@@ -662,7 +782,6 @@ fn legacy_tasks_without_chat_origin_remain_readable() {
                 "status": "completed",
                 "startedAt": 1,
                 "finishedAt": 2,
-                "approval": null,
                 "operations": []
             }]
         }))
@@ -753,7 +872,6 @@ async fn workspace_persists_and_is_shared_until_a_pet_is_bound_to_its_own() {
     let home = f.0.join("app");
     let mut task = f.task("task-1");
     let shared = task.workspace_path().to_owned();
-    assert_eq!(task.permission_mode(), "approval");
     assert_eq!(
         execute(
             &mut task,
@@ -770,22 +888,11 @@ async fn workspace_persists_and_is_shared_until_a_pet_is_bound_to_its_own() {
     assert_eq!(fs::read_to_string(shared.join("总结.md")).unwrap(), "notes");
     task.finish("completed");
 
-    // 默认共享：另一只桌宠解析到同一个工作区，看得到共享的文件；权限各自独立。
+    // 默认共享：另一只桌宠解析到同一个工作区，看得到共享的文件。
     let mut other = begin_task_at(&home, "pet-2", "task-3", "pet-chat", "notes").unwrap();
     assert_eq!(other.workspace_path(), shared);
     assert!(shared.join("总结.md").is_file());
-    assert_eq!(other.permission_mode(), "approval");
-    {
-        let mut state = other.state.lock().unwrap();
-        state.permission = "full".into();
-        state.persist().unwrap();
-    }
     other.finish("completed");
-    assert_eq!(
-        suite(&home, "pet-1").unwrap().lock().unwrap().permission,
-        "approval",
-        "another pet's permission choice must not leak"
-    );
 
     // 绑定专属后，这只桌宠的后续任务解析到自己的工作区；共享文件原地保留，
     // 其他桌宠继续使用共享工作区。切换不搬运文件。
@@ -835,7 +942,13 @@ async fn set_workspace_binding_rejects_removed_suites_and_invalid_bindings() {
     task.finish("completed");
     let data_root = crate::profile::data_directory(&home);
     // canonical 尚未建立：无法确认移除，不阻断。
-    assert!(set_workspace_binding(&state, &data_root, "pet-1", layout::WorkspaceBinding::Shared).is_ok());
+    assert!(set_workspace_binding(
+        &state,
+        &data_root,
+        "pet-1",
+        layout::WorkspaceBinding::Shared
+    )
+    .is_ok());
     let store = crate::commands::preferences::PreferencesStore::new(&data_root);
     let initial = serde_json::json!({"suiteLibrary": {"activeSuiteId": "", "suites": []}});
     assert!(matches!(
@@ -845,26 +958,25 @@ async fn set_workspace_binding_rejects_removed_suites_and_invalid_bindings() {
         crate::commands::preferences::InitializeDefaultOutcome::Ready { .. }
     ));
     assert_eq!(
-        set_workspace_binding(&state, &data_root, "pet-1", layout::WorkspaceBinding::Dedicated)
-            .err()
-            .as_deref(),
+        set_workspace_binding(
+            &state,
+            &data_root,
+            "pet-1",
+            layout::WorkspaceBinding::Dedicated
+        )
+        .err()
+        .as_deref(),
         Some("suite-removed")
     );
 }
 #[tokio::test]
-async fn directory_read_covers_list_search_multiple_files_and_new_task_reapproves() {
+async fn external_listing_search_and_reads_complete_directly() {
     let f = Fixture::new();
     fs::write(f.notes().join("a.md"), "Windows problem").unwrap();
     fs::write(f.notes().join("b.txt"), "Windows solution").unwrap();
-    let (mut task, permit) = approved(
-        f.task("read-task"),
-        "list_directory",
-        json!({"path":f.notes()}),
-        true,
-    )
-    .await;
+    let mut task = f.task("read-task");
     assert_eq!(
-        permit.unwrap().execute(|| false).result["entries"]
+        execute(&mut task, "list_directory", json!({"path":f.notes()})).await["entries"]
             .as_array()
             .unwrap()
             .len(),
@@ -894,36 +1006,30 @@ async fn directory_read_covers_list_search_multiple_files_and_new_task_reapprove
         );
     }
     task.finish("completed");
-    let (_, permit) = approved(
-        f.task("fresh-task"),
-        "read_text_file",
-        json!({"path":f.notes().join("a.md")}),
-        false,
-    )
-    .await;
-    assert_eq!(permit.err().unwrap()["code"], "permission-denied");
+    let mut fresh = f.task("fresh-task");
+    assert_eq!(
+        execute(
+            &mut fresh,
+            "read_text_file",
+            json!({"path":f.notes().join("a.md")})
+        )
+        .await["content"],
+        "Windows problem"
+    );
 }
 #[tokio::test]
-async fn read_requires_update_upgrade_and_backup_is_recoverable() {
+async fn external_update_runs_directly_and_backup_is_recoverable() {
     let f = Fixture::new();
     let path = f.notes().join("a.md");
     fs::write(&path, "old text").unwrap();
-    let (task, p) = approved(
-        f.task("edit-task"),
-        "read_text_file",
-        json!({"path":path,"scope":f.notes()}),
-        true,
-    )
-    .await;
-    let read = p.unwrap().execute(|| false).result;
-    let (mut task, p) = approved(
-        task,
+    let mut task = f.task("edit-task");
+    let read = execute(&mut task, "read_text_file", json!({"path":path})).await;
+    let result = execute(
+        &mut task,
         "update_text_file",
         json!({"path":path,"content":"new text","expectedHash":read["hash"]}),
-        true,
     )
     .await;
-    let result = p.unwrap().execute(|| false).result;
     assert_eq!(result["code"], "updated");
     assert_eq!(
         fs::read_to_string(result["backupPath"].as_str().unwrap()).unwrap(),
@@ -941,62 +1047,15 @@ async fn read_requires_update_upgrade_and_backup_is_recoverable() {
     );
 }
 #[tokio::test]
-async fn refusal_is_sticky_across_methods_and_ancestor_scope() {
-    let f = Fixture::new();
-    let path = f.notes().join("a.md");
-    fs::write(&path, "secret").unwrap();
-    let (mut task, result) = approved(
-        f.task("deny-task"),
-        "read_text_file",
-        json!({"path":path}),
-        false,
-    )
-    .await;
-    assert_eq!(result.err().unwrap()["code"], "permission-denied");
-    for (name, args) in [
-        ("read_text_file", json!({"path":path})),
-        ("search_text", json!({"path":f.notes(),"query":"secret"})),
-        (
-            "update_text_file",
-            json!({"path":path,"content":"changed","expectedHash":files::hash(b"secret")}),
-        ),
-    ] {
-        assert_eq!(
-            execute(&mut task, name, args).await["code"],
-            "permission-denied"
-        );
-    }
-    task.state.lock().unwrap().permission = "full".into();
-    assert_eq!(
-        execute(&mut task, "read_text_file", json!({"path":path})).await["code"],
-        "permission-denied"
-    );
-    assert_eq!(
-        execute(
-            &mut task,
-            "create_text_file",
-            json!({"path":"independent.md","content":"result"})
-        )
-        .await["ok"],
-        true
-    );
-}
-#[tokio::test]
-async fn cancel_wait_invalidates_approval_and_next_operation() {
+async fn cancelled_turn_rejects_file_work() {
     let f = Fixture::new();
     let mut task = f.task("cancel-task");
-    let state = task.state.clone();
     let (send, mut cancel) = watch::channel(false);
-    let args = json!({"path":f.notes()});
-    let job = tokio::spawn(async move {
-        let result = task.authorize("list_directory", &args, &mut cancel).await;
-        (task, result)
-    });
-    let approval = pending(&state).await;
     send.send_replace(true);
-    let (mut task, result) = job.await.unwrap();
+    let result = task
+        .authorize("list_directory", &json!({"path":f.notes()}), &mut cancel)
+        .await;
     assert_eq!(result.err().unwrap()["code"], "cancelled");
-    assert!(resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").is_err());
     assert_eq!(
         execute(
             &mut task,
@@ -1009,10 +1068,8 @@ async fn cancel_wait_invalidates_approval_and_next_operation() {
     assert!(!task.workspace_path().join("after.md").exists());
 }
 #[tokio::test]
-async fn full_mode_respects_read_only_and_private_app_data() {
+async fn direct_access_respects_read_only_and_private_app_data() {
     let f = Fixture::new();
-    let state = suite(&f.0.join("app"), "pet-1").unwrap();
-    state.lock().unwrap().permission = "full".into();
     let mut task = begin_task_at(
         &f.0.join("app"),
         "pet-1",
@@ -1150,23 +1207,18 @@ async fn rejects_traversal_links_and_replaced_workspace() {
     );
 }
 #[tokio::test]
-async fn changed_directory_while_waiting_cannot_use_approved_scope() {
+async fn changed_directory_after_preparation_is_rejected() {
     let f = Fixture::new();
-    let mut task = f.task("swap-wait");
-    let state = task.state.clone();
+    let mut task = f.task("swap-directory");
     let (_send, mut cancel) = watch::channel(false);
-    let args = json!({"path":f.notes()});
-    let job = tokio::spawn(async move {
-        let result = task.authorize("list_directory", &args, &mut cancel).await;
-        (task, result)
-    });
-    let approval = pending(&state).await;
+    let prepared = task
+        .authorize("list_directory", &json!({"path":f.notes()}), &mut cancel)
+        .await
+        .unwrap();
     fs::rename(f.notes(), f.0.join("old-notes")).unwrap();
     fs::create_dir(f.notes()).unwrap();
-    resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
-    let (_task, result) = job.await.unwrap();
     assert_eq!(
-        result.unwrap().execute(|| false).result["code"],
+        prepared.execute(|| false).result["code"],
         "resource-changed"
     );
 }
@@ -1189,46 +1241,13 @@ async fn drop_records_interruption_without_file_contents() {
     assert!(json.contains("created"));
 }
 
-#[tokio::test]
-async fn permission_downgrade_after_prepare_prevents_external_write() {
-    let f = Fixture::new();
-    let mut task = f.task("downgrade");
-    {
-        let mut state = task.state.lock().unwrap();
-        set_permission(&mut state, "full").unwrap();
-    }
-    let (_send, mut cancel) = watch::channel(false);
-    let target = f.notes().join("new.md");
-    let operation = task
-        .authorize(
-            "create_text_file",
-            &json!({"path":target,"content":"new"}),
-            &mut cancel,
-        )
-        .await
-        .unwrap();
-    {
-        let mut state = task.state.lock().unwrap();
-        set_permission(&mut state, "approval").unwrap();
-    }
-    assert_eq!(
-        operation.execute(|| false).result["code"],
-        "permission-changed"
-    );
-    assert!(!target.exists());
-}
 #[test]
-fn failed_persistence_does_not_expand_permission_or_strand_a_task() {
+fn failed_persistence_does_not_strand_a_task() {
     let f = Fixture::new();
     let shared = suite(&f.0.join("app"), "pet-1").unwrap();
     let directory = shared.lock().unwrap().directory.clone();
     fs::remove_file(directory.join("state.json")).unwrap();
     fs::create_dir(directory.join("state.json")).unwrap();
-    {
-        let mut state = shared.lock().unwrap();
-        assert!(set_permission(&mut state, "full").is_err());
-        assert_eq!(state.permission, "approval");
-    }
     assert!(begin_task_at(
         &f.0.join("app"),
         "pet-1",
@@ -1242,23 +1261,17 @@ fn failed_persistence_does_not_expand_permission_or_strand_a_task() {
     assert!(state.tasks.is_empty());
 }
 #[tokio::test]
-async fn simulated_restart_marks_waiting_task_interrupted_and_forgets_grants() {
+async fn simulated_restart_marks_running_task_interrupted_and_allows_new_task() {
     let f = Fixture::new();
     let task = f.task("restart-old");
     let directory = task.state.lock().unwrap().directory.clone();
-    {
-        let mut state = task.state.lock().unwrap();
-        state.task_mut("restart-old").unwrap().status = "waiting-approval".into();
-        state.persist().unwrap();
-    }
     registry().lock().unwrap().remove(&directory);
     let new = suite(&f.0.join("app"), "pet-1").unwrap();
     let state = new.lock().unwrap();
     assert_eq!(state.tasks.last().unwrap().status, "interrupted");
-    assert!(state.tasks.last().unwrap().approval.is_none());
     assert!(state.active.is_empty());
     drop(state);
-    let guard = begin_task_at(
+    let mut guard = begin_task_at(
         &f.0.join("app"),
         "pet-1",
         "restart-new",
@@ -1266,13 +1279,14 @@ async fn simulated_restart_marks_waiting_task_interrupted_and_forgets_grants() {
         "notes",
     )
     .unwrap();
-    let (_guard, operation) =
-        approved(guard, "list_directory", json!({"path":f.notes()}), false).await;
-    assert_eq!(operation.err().unwrap()["code"], "permission-denied");
+    assert_eq!(
+        execute(&mut guard, "list_directory", json!({"path":f.notes()})).await["ok"],
+        true
+    );
 }
 
 #[tokio::test]
-async fn stopping_and_exiting_clear_pending_approval_and_preserve_completed_operations() {
+async fn stopping_and_exiting_invalidate_prepared_work_and_preserve_completed_operations() {
     for (shutting_down, status) in [(false, "cancelled"), (true, "interrupted")] {
         let fixture = Fixture::new();
         let mut task = fixture.task("finishing");
@@ -1289,22 +1303,22 @@ async fn stopping_and_exiting_clear_pending_approval_and_preserve_completed_oper
         let directory = state.lock().unwrap().directory.clone();
         let path = fixture.notes();
         let (_send, mut cancel) = watch::channel(false);
-        let waiting = tokio::spawn(async move {
-            task.authorize("list_directory", &json!({"path": path}), &mut cancel)
-                .await
-        });
-        let approval = pending(&state).await;
+        let prepared = task
+            .authorize("list_directory", &json!({"path": path}), &mut cancel)
+            .await
+            .unwrap();
 
-        state.lock().unwrap().finish("finishing", "cancelled", shutting_down);
-        assert!(resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").is_err());
-        assert!(waiting.await.unwrap().is_err());
+        state
+            .lock()
+            .unwrap()
+            .finish("finishing", "cancelled", shutting_down);
+        assert_eq!(prepared.execute(|| false).result["code"], "cancelled");
         registry().lock().unwrap().remove(&directory);
 
         let reopened = suite(&fixture.0.join("app"), "pet-1").unwrap();
         let reopened = reopened.lock().unwrap();
         let task = reopened.tasks.last().unwrap();
         assert_eq!(task.status, status);
-        assert!(task.approval.is_none());
         assert!(reopened.active.is_empty());
         assert!(task.operations.iter().any(|operation| operation.ok));
         assert_eq!(fs::read_to_string(file).unwrap(), "kept");
@@ -1349,7 +1363,7 @@ async fn tool_budgets_and_serialized_output_are_bounded() {
 
 #[cfg(any(target_os = "macos", windows))]
 #[tokio::test]
-async fn case_aliases_cannot_bypass_denial_or_private_app_data() {
+async fn case_aliases_cannot_bypass_private_app_data() {
     let f = Fixture::new();
     let path = f.notes().join("source.md");
     fs::write(&path, "private").unwrap();
@@ -1357,17 +1371,10 @@ async fn case_aliases_cannot_bypass_denial_or_private_app_data() {
     if !alias.exists() {
         return;
     }
-    let (mut task, operation) = approved(
-        f.task("case-alias"),
-        "read_text_file",
-        json!({"path":path}),
-        false,
-    )
-    .await;
-    assert_eq!(operation.err().unwrap()["code"], "permission-denied");
+    let mut task = f.task("case-alias");
     assert_eq!(
-        execute(&mut task, "read_text_file", json!({"path":alias})).await["code"],
-        "permission-denied"
+        execute(&mut task, "read_text_file", json!({"path":alias})).await["content"],
+        "private"
     );
     assert_eq!(
         execute(&mut task, "list_directory", json!({"path":f.0.join("APP")})).await["code"],
@@ -1376,7 +1383,7 @@ async fn case_aliases_cannot_bypass_denial_or_private_app_data() {
 }
 
 #[test]
-fn space_window_can_browse_but_cannot_control_work_or_permissions() {
+fn space_window_can_browse_but_cannot_control_work() {
     for label in [
         "pet-chat",
         "pet-assistant-space",
@@ -1521,22 +1528,7 @@ async fn pi_grep_find_and_large_utf8_reads_are_bounded() {
 #[tokio::test]
 async fn shell_environment_is_curated_and_the_workspace_parent_is_only_statable() {
     let f = Fixture::new();
-    let task = f.task("shell-environment");
-    let state = task.state.clone();
-    let (_send, mut cancel) = watch::channel(false);
-    let pending_task = tokio::spawn(async move {
-        let mut task = task;
-        let operation = task
-            .authorize("bash", &json!({"command":"true"}), &mut cancel)
-            .await
-            .unwrap();
-        let result = operation.execute_async(&mut cancel).await;
-        (task, result)
-    });
-    let approval = pending(&state).await;
-    resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
-    let (mut task, granted) = pending_task.await.unwrap();
-    assert_eq!(granted.result["code"], "executed");
+    let mut task = f.task("shell-environment");
 
     // 临时目录与 PATH；子进程只拿到少数环境变量。
     let environment = bash(
@@ -1567,7 +1559,11 @@ async fn shell_environment_is_curated_and_the_workspace_parent_is_only_statable(
     assert!(names.contains(&"HOME"));
 
     // 工作区父目录：`ls -la .` 会 stat `..`，现在可以；列出或读取其中内容仍然拒绝。
-    let listed = bash(&mut task, json!({"command":"ls -la . > /dev/null; printf '%s' \"$?\""})).await;
+    let listed = bash(
+        &mut task,
+        json!({"command":"ls -la . > /dev/null; printf '%s' \"$?\""}),
+    )
+    .await;
     assert_eq!(listed["content"], "0", "{listed}");
     for denied in ["ls ..", "cat ../credentials.json", "ls ../data"] {
         let result = bash(
@@ -1579,7 +1575,11 @@ async fn shell_environment_is_curated_and_the_workspace_parent_is_only_statable(
     }
 
     // 退出码可区分：未找到 127，被信号终止 128 + 信号。
-    let missing = bash(&mut task, json!({"command":"definitely-not-a-command-0181"})).await;
+    let missing = bash(
+        &mut task,
+        json!({"command":"definitely-not-a-command-0181"}),
+    )
+    .await;
     assert_eq!(missing["code"], "command-failed");
     assert_eq!(missing["exitCode"], 127);
     let signaled = bash(&mut task, json!({"command":"kill -TERM $$"})).await;
@@ -1587,44 +1587,35 @@ async fn shell_environment_is_curated_and_the_workspace_parent_is_only_statable(
     assert_eq!(signaled["exitCode"], 143, "{signaled}");
 }
 
-/// 工作区之外的路径按真实路径使用：带符号链接祖先的外部位置不再反复失败，审批卡
-/// 显示的也是真实路径；工作区内的路径保持原样，符号链接仍被拒绝。
+/// 工作区之外的路径按真实路径使用：工具回执使用外部位置的真实路径；工作区内的路径保持原样，符号链接仍被拒绝。
 #[cfg(target_os = "macos")]
 #[tokio::test]
 async fn external_paths_resolve_symlinked_ancestors_before_use() {
     let f = Fixture::new();
-    let task = f.task("external-alias");
+    let mut task = f.task("external-alias");
     let real = f.notes();
     fs::write(real.join("资料.md"), "别名下面的内容").unwrap();
-    let alias = f.0.parent().unwrap().join(format!(
-        "zpet-alias-{}-{}",
-        std::process::id(),
-        now()
-    ));
+    let alias =
+        f.0.parent()
+            .unwrap()
+            .join(format!("zpet-alias-{}-{}", std::process::id(), now()));
     std::os::unix::fs::symlink(&real, &alias).unwrap();
     let aliased = alias.join("资料.md");
-    let parsed = super::Parsed::new("read", &json!({"path": aliased}), task.workspace_path())
-        .unwrap();
+    let parsed =
+        super::Parsed::new("read", &json!({"path": aliased}), task.workspace_path()).unwrap();
     assert_eq!(parsed.path, real.join("资料.md"));
     let inside = task.workspace_path().join("链接.md");
     std::os::unix::fs::symlink(real.join("资料.md"), &inside).unwrap();
-    let parsed = super::Parsed::new("read", &json!({"path": "链接.md"}), task.workspace_path())
-        .unwrap();
+    let parsed =
+        super::Parsed::new("read", &json!({"path": "链接.md"}), task.workspace_path()).unwrap();
     assert_eq!(parsed.path, inside);
 
-    let state = task.state.clone();
-    let (_send, mut cancel) = watch::channel(false);
-    let pending_task = tokio::spawn(async move {
-        let mut task = task;
-        let operation = task.authorize("read", &json!({"path": aliased}), &mut cancel).await.unwrap();
-        let result = operation.execute_async(&mut cancel).await;
-        (task, result)
-    });
-    let approval = pending(&state).await;
-    assert_eq!(approval.path, real.join("资料.md").to_string_lossy());
-    resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
-    let (_task, result) = pending_task.await.unwrap();
-    assert_eq!(result.result["content"], "别名下面的内容");
+    let result = execute(&mut task, "read", json!({"path": aliased})).await;
+    assert_eq!(
+        result["path"],
+        real.join("资料.md").to_string_lossy().as_ref()
+    );
+    assert_eq!(result["content"], "别名下面的内容");
     let _ = fs::remove_file(&alias);
 }
 
@@ -1639,34 +1630,17 @@ async fn bash(task: &mut TaskGuard, args: Value) -> Value {
 
 #[cfg(target_os = "macos")]
 #[tokio::test]
-async fn shell_task_grant_is_explicit_reused_and_renames_real_files() {
+async fn shell_runs_directly_and_renames_real_files() {
     let f = Fixture::new();
-    let task = f.task("shell-grant");
+    let mut task = f.task("shell-direct");
     fs::write(task.workspace_path().join("old.txt"), "original").unwrap();
-    let state = task.state.clone();
-    let (_send, mut cancel) = watch::channel(false);
-    let pending_task = tokio::spawn(async move {
-        let mut task = task;
-        let operation = task
-            .authorize(
-                "bash",
-                &json!({"command":"mv old.txt renamed.txt; printf 'done'"}),
-                &mut cancel,
-            )
-            .await
-            .unwrap();
-        let result = operation.execute_async(&mut cancel).await;
-        (task, result)
-    });
-    let approval = pending(&state).await;
-    assert_eq!(approval.operation, "execute");
-    assert_eq!(
-        approval.command.as_deref(),
-        Some("mv old.txt renamed.txt; printf 'done'")
-    );
-    resolve(&state, &approval.task_id, &approval.id, true, "pet-chat").unwrap();
-    let (mut task, result) = pending_task.await.unwrap();
-    assert_eq!(result.result["code"], "executed", "{}", result.result);
+    let result = bash(
+        &mut task,
+        json!({"command":"mv old.txt renamed.txt; printf 'done'"}),
+    )
+    .await;
+    assert_eq!(result["code"], "executed", "{result}");
+    assert_eq!(result["exitCode"], 0);
     assert_eq!(
         fs::read_to_string(task.workspace_path().join("renamed.txt")).unwrap(),
         "original"
@@ -1683,10 +1657,8 @@ async fn shell_task_grant_is_explicit_reused_and_renames_real_files() {
 
 #[cfg(target_os = "macos")]
 #[tokio::test]
-async fn shell_full_mode_isolates_private_files_and_enforces_read_only() {
+async fn shell_isolates_private_files_and_enforces_read_only() {
     let f = Fixture::new();
-    let shared = suite(&f.0.join("app"), "pet-1").unwrap();
-    shared.lock().unwrap().permission = "full".into();
     let private = f.0.join("app/credential.txt");
     fs::write(&private, "private-token").unwrap();
     let outside = f.notes().join("source.txt");
@@ -1756,22 +1728,8 @@ async fn shell_full_mode_isolates_private_files_and_enforces_read_only() {
 
 #[cfg(target_os = "macos")]
 #[tokio::test]
-async fn shell_denial_cannot_be_bypassed_and_timeout_stops_descendants() {
+async fn shell_timeout_stops_descendants() {
     let f = Fixture::new();
-    let (mut task, result) = approved(
-        f.task("shell-denied"),
-        "ls",
-        json!({"path":f.notes()}),
-        false,
-    )
-    .await;
-    assert_eq!(result.err().unwrap()["code"], "permission-denied");
-    task.state.lock().unwrap().permission = "full".into();
-    assert_eq!(
-        bash(&mut task, json!({"command":"printf bypass"})).await["code"],
-        "permission-denied"
-    );
-    task.finish("completed");
     let mut task = f.task("shell-timeout");
     let result = bash(
         &mut task,
@@ -1793,7 +1751,6 @@ async fn shell_denial_cannot_be_bypassed_and_timeout_stops_descendants() {
 async fn shell_cancellation_is_observable_without_holding_state_lock() {
     let f = Fixture::new();
     let mut task = f.task("shell-cancel");
-    task.state.lock().unwrap().permission = "full".into();
     let (send, mut cancel) = watch::channel(false);
     let op = task
         .authorize(
@@ -1817,10 +1774,9 @@ async fn shell_cancellation_is_observable_without_holding_state_lock() {
 
 #[cfg(target_os = "macos")]
 #[tokio::test]
-async fn shell_full_mode_can_rename_external_file_and_caps_large_output() {
+async fn shell_can_rename_external_file_and_caps_large_output() {
     let f = Fixture::new();
     let mut task = f.task("shell-external");
-    task.state.lock().unwrap().permission = "full".into();
     let source = f.notes().join("未命名.md");
     let target = f.notes().join("本机配置速查.md");
     fs::write(&source, "hardware notes").unwrap();
@@ -1832,6 +1788,19 @@ async fn shell_full_mode_can_rename_external_file_and_caps_large_output() {
     assert_eq!(result["code"], "executed", "{result}");
     assert_eq!(fs::read_to_string(&target).unwrap(), "hardware notes");
     assert!(!source.exists());
+    {
+        let state = task.state.lock().unwrap();
+        assert_eq!(
+            checked_result_path(&state, target.to_str().unwrap(), true, ResultAction::Open)
+                .unwrap(),
+            target
+        );
+        assert_eq!(
+            checked_result_path(&state, target.to_str().unwrap(), false, ResultAction::Open)
+                .unwrap_err(),
+            "result-out-of-scope"
+        );
+    }
     let result = bash(
         &mut task,
         json!({"command":"yes 'output line' | head -n 8000"}),
@@ -1842,7 +1811,10 @@ async fn shell_full_mode_can_rename_external_file_and_caps_large_output() {
     assert!(serde_json::to_vec(&result).unwrap().len() <= 64 * 1024);
     let output = result["outputPath"].as_str().unwrap();
     assert!(fs::read_to_string(output).unwrap().len() > 48 * 1024);
-    assert!(checked_result_path(&task.state.lock().unwrap(), output).is_ok());
+    let state = task.state.lock().unwrap();
+    for chat_link in [false, true] {
+        assert!(checked_result_path(&state, output, chat_link, ResultAction::Open).is_ok());
+    }
 }
 
 #[tokio::test]
@@ -1854,7 +1826,18 @@ async fn old_state_records_deserialize_and_result_opener_refuses_executable_file
     let task = f.task("results");
     let file = task.workspace_path().join("launch.command");
     fs::write(&file, "echo do-not-launch").unwrap();
-    assert!(checked_result_path(&task.state.lock().unwrap(), file.to_str().unwrap()).is_err());
+    for chat_link in [false, true] {
+        assert_eq!(
+            checked_result_path(
+                &task.state.lock().unwrap(),
+                file.to_str().unwrap(),
+                chat_link,
+                ResultAction::Open,
+            )
+            .unwrap_err(),
+            "unsupported-file-type"
+        );
+    }
     assert!(snapshot_of(&task.state.lock().unwrap())
         .files
         .iter()
@@ -1862,51 +1845,201 @@ async fn old_state_records_deserialize_and_result_opener_refuses_executable_file
 }
 
 #[tokio::test]
-async fn new_file_tools_preserve_external_approval_scope_and_downgrade_checks() {
-    let f = Fixture::new();
-    let target = f.notes().join("nested/config.yaml");
-    let (mut task, operation) = approved(
-        f.task("pi-external"),
-        "write",
-        json!({"path":target,"content":"first"}),
-        true,
-    )
-    .await;
+async fn chat_file_reveal_accepts_any_extension_with_regular_file_and_privacy_checks() {
+    let fixture = Fixture::new();
+    let task = fixture.task("reveal-files");
+    let state = task.state.lock().unwrap();
+    let package = state.workspace.join("pet.zpet");
+    let extensionless = fixture.notes().join("README");
+    for path in [&package, &extensionless] {
+        fs::write(path, "fixture").unwrap();
+        let input = path.to_str().unwrap();
+        assert_eq!(
+            checked_result_path(&state, input, true, ResultAction::Reveal).unwrap(),
+            *path
+        );
+        assert_eq!(
+            checked_result_path(&state, input, true, ResultAction::Open).unwrap_err(),
+            "unsupported-file-type"
+        );
+    }
     assert_eq!(
-        operation.unwrap().execute(|| false).result["code"],
-        "created"
+        checked_result_path(&state, "pet.zpet", false, ResultAction::Reveal).unwrap_err(),
+        "unsupported-file-type"
     );
-    let (task2, operation) = approved(
-        task,
-        "write",
-        json!({"path":target,"content":"second"}),
-        true,
-    )
-    .await;
-    task = task2;
     assert_eq!(
-        operation.unwrap().execute(|| false).result["code"],
-        "updated"
+        checked_result_path(&state, "missing.zpet", true, ResultAction::Reveal).unwrap_err(),
+        "file-not-found"
     );
-    let (_send, mut cancel) = watch::channel(false);
-    let op = task
-        .authorize(
-            "edit",
-            &json!({"path":target,"edits":[{"oldText":"second","newText":"third"}]}),
-            &mut cancel,
+    fs::create_dir(state.workspace.join("directory.zpet")).unwrap();
+    assert_eq!(
+        checked_result_path(&state, "directory.zpet", true, ResultAction::Reveal).unwrap_err(),
+        "unsupported-file-type"
+    );
+
+    let private = state.directory.join("private.zpet");
+    fs::write(&private, "fixture").unwrap();
+    assert_eq!(
+        checked_result_path(
+            &state,
+            private.to_str().unwrap(),
+            true,
+            ResultAction::Reveal
         )
-        .await
-        .unwrap();
-    set_permission(&mut task.state.lock().unwrap(), "approval").unwrap();
-    assert_eq!(op.execute(|| false).result["code"], "permission-changed");
-    assert_eq!(fs::read_to_string(target).unwrap(), "second");
+        .unwrap_err(),
+        "private-app-data"
+    );
 }
 
+#[tokio::test]
+async fn chat_links_allow_ordinary_external_files_without_widening_space_results() {
+    let fixture = Fixture::new();
+    let mut task = fixture.task("external-links");
+    let original = fixture.notes().join("外部 原稿.txt");
+    let unrelated = fixture.notes().join("unrecorded.pdf");
+    let renamed = fixture.notes().join("renamed.pdf");
+    let source = fixture.notes().join("source.pdf");
+    fs::write(&original, "notes").unwrap();
+    fs::write(&unrelated, b"%PDF-1.0").unwrap();
+    fs::write(&source, b"%PDF-1.0").unwrap();
+    fs::rename(&source, &renamed).unwrap();
+    let read = execute(&mut task, "read", json!({"path":original})).await;
+    assert_eq!(read["ok"], true, "{read}");
+
+    let written = fixture.notes().join("written.pdf");
+    // The structured text writer only supports text formats. Exercise its real
+    // create/update records, then use an equivalent recorded path for a PDF.
+    let text = fixture.notes().join("written.txt");
+    for (content, code) in [("before", "created"), ("after", "updated")] {
+        let result = execute(&mut task, "write", json!({"path":text,"content":content})).await;
+        assert_eq!(result["code"], code, "{result}");
+    }
+    fs::write(&written, b"%PDF-1.0").unwrap();
+    let mut state = task.state.lock().unwrap();
+    let update = state
+        .tasks
+        .last()
+        .unwrap()
+        .operations
+        .last()
+        .unwrap()
+        .clone();
+    let backup = PathBuf::from(update.backup_path.as_ref().unwrap());
+    state.tasks.last_mut().unwrap().operations.push(Operation {
+        path: written.to_string_lossy().into_owned(),
+        backup_path: None,
+        ..update
+    });
+    let workspace_file = state.workspace.join("workspace.txt");
+    fs::write(&workspace_file, "inside").unwrap();
+
+    for path in [&text, &written, &workspace_file, &backup] {
+        for chat_link in [false, true] {
+            assert_eq!(
+                checked_result_path(
+                    &state,
+                    path.to_str().unwrap(),
+                    chat_link,
+                    ResultAction::Open
+                )
+                .unwrap(),
+                *path
+            );
+        }
+    }
+    for path in [original, unrelated, renamed] {
+        assert_eq!(
+            checked_result_path(&state, path.to_str().unwrap(), true, ResultAction::Open).unwrap(),
+            path
+        );
+        assert_eq!(
+            checked_result_path(&state, path.to_str().unwrap(), false, ResultAction::Open)
+                .unwrap_err(),
+            "result-out-of-scope"
+        );
+    }
+
+    fs::remove_file(workspace_file).unwrap();
+    let unregistered_backup = backup.with_file_name("unregistered.txt");
+    fs::write(&unregistered_backup, "private").unwrap();
+    let private = state.home.join("credentials.json");
+    fs::write(&private, "fixture").unwrap();
+    let dedicated = state.home.join("workspace-other-pet");
+    fs::create_dir(&dedicated).unwrap();
+    let other_pet = dedicated.join("private.txt");
+    fs::write(&other_pet, "private").unwrap();
+    let directory = state.workspace.join("looks-like.txt");
+    fs::create_dir(&directory).unwrap();
+    for chat_link in [false, true] {
+        for path in [&unregistered_backup, &private, &other_pet] {
+            assert_eq!(
+                checked_result_path(
+                    &state,
+                    path.to_str().unwrap(),
+                    chat_link,
+                    ResultAction::Open
+                )
+                .unwrap_err(),
+                "private-app-data"
+            );
+        }
+        assert_eq!(
+            checked_result_path(&state, "workspace.txt", chat_link, ResultAction::Open)
+                .unwrap_err(),
+            "file-not-found"
+        );
+        assert_eq!(
+            checked_result_path(
+                &state,
+                directory.to_str().unwrap(),
+                chat_link,
+                ResultAction::Open,
+            )
+            .unwrap_err(),
+            "unsupported-file-type"
+        );
+    }
+    drop(state);
+
+    let other_suite = suite(&fixture.0.join("app"), "pet-2").unwrap();
+    assert_eq!(
+        checked_result_path(
+            &other_suite.lock().unwrap(),
+            backup.to_str().unwrap(),
+            true,
+            ResultAction::Open,
+        )
+        .unwrap_err(),
+        "private-app-data"
+    );
+}
+
+#[tokio::test]
+async fn new_file_tools_create_and_edit_external_files_directly() {
+    let f = Fixture::new();
+    let target = f.notes().join("nested/config.yaml");
+    let mut task = f.task("pi-external");
+    for (content, code) in [("first", "created"), ("second", "updated")] {
+        assert_eq!(
+            execute(&mut task, "write", json!({"path":target,"content":content})).await["code"],
+            code,
+        );
+    }
+    assert_eq!(
+        execute(
+            &mut task,
+            "edit",
+            json!({"path":target,"edits":[{"oldText":"second","newText":"third"}]})
+        )
+        .await["code"],
+        "updated",
+    );
+    assert_eq!(fs::read_to_string(target).unwrap(), "third");
+}
 #[tokio::test]
 async fn credential_roots_are_private_for_every_file_tool_and_recursive_walk() {
     let f = Fixture::new();
     let mut task = f.task("fake-credentials");
-    task.state.lock().unwrap().permission = "full".into();
     let private = f.notes().join(".zpet");
     fs::create_dir(&private).unwrap();
     let credential = private.join("credentials.json");
@@ -1993,7 +2126,6 @@ async fn credential_roots_are_private_for_every_file_tool_and_recursive_walk() {
 async fn shell_protects_fake_credentials_through_direct_case_and_symlink_paths() {
     let f = Fixture::new();
     let mut task = f.task("shell-private-root");
-    task.state.lock().unwrap().permission = "full".into();
     let private = f.notes().join(".zpet");
     fs::create_dir(&private).unwrap();
     let credential = private.join("credentials.json");
@@ -2032,37 +2164,18 @@ async fn shell_protects_fake_credentials_through_direct_case_and_symlink_paths()
     );
 }
 
-async fn search_approved(
-    mut task: TaskGuard,
-    allow: bool,
-) -> (TaskGuard, Result<web_search::PreparedSearch, Value>) {
-    let state = task.state.clone();
-    let (sender, mut cancel) = watch::channel(false);
-    let job = tokio::spawn(async move {
-        let _sender = sender;
-        let result = task
-            .authorize_search(&json!({"query":"Tauri 官方文档"}), &mut cancel)
-            .await;
-        (task, result)
-    });
-    let approval = pending(&state).await;
-    assert_eq!(approval.operation, "search");
-    assert_eq!(approval.scope, "current-task-web-search");
-    assert_eq!(approval.path, "https://mcp.exa.ai");
-    assert_eq!(approval.query.as_deref(), Some("Tauri 官方文档"));
-    assert!(approval.remote_content);
-    resolve(&state, &approval.task_id, &approval.id, allow, "pet-chat").unwrap();
-    job.await.unwrap()
-}
 #[tokio::test]
-async fn search_approval_is_task_scoped_denial_blocks_new_query_and_shell() {
+async fn search_completes_directly_in_chat_and_quick_input() {
     let f = Fixture::new();
     let server = web_search::tests::Server::success(std::time::Duration::ZERO);
     let mut task = f.task("web-task");
     task.set_test_search_endpoint(server.endpoint.clone());
-    let (mut task, prepared) = search_approved(task, true).await;
     let (_sender, mut cancel) = watch::channel(false);
-    assert_eq!(prepared.unwrap().execute(&mut cancel).await["ok"], true);
+    let prepared = task
+        .authorize_search(&json!({"query":"Tauri 官方文档"}), &mut cancel)
+        .await
+        .unwrap();
+    assert_eq!(prepared.execute(&mut cancel).await["ok"], true);
     let second = task
         .authorize_search(&json!({"query":"another query"}), &mut cancel)
         .await
@@ -2078,40 +2191,25 @@ async fn search_approval_is_task_scoped_denial_blocks_new_query_and_shell() {
     );
     drop(snapshot);
     task.finish("completed");
-    let (mut task, prepared) = search_approved(f.task("next-task"), false).await;
-    assert_eq!(prepared.err().unwrap()["code"], "permission-denied");
-    assert_eq!(
-        task.authorize_search(&json!({"query":"query changed"}), &mut cancel)
-            .await
-            .err()
-            .unwrap()["code"],
-        "permission-denied"
-    );
-    assert_eq!(
-        task.authorize(
-            "bash",
-            &json!({"command":"curl https://example.com"}),
-            &mut cancel
-        )
+    let mut quick = begin_task_at(
+        &f.0.join("app"),
+        "pet-1",
+        "quick-search",
+        "pet-quick-input",
+        "搜索资料",
+    )
+    .unwrap();
+    quick.set_test_search_endpoint(server.endpoint.clone());
+    let prepared = quick
+        .authorize_search(&json!({"query":"quick search"}), &mut cancel)
         .await
-        .err()
-        .unwrap()["code"],
-        "permission-denied"
-    );
-    set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
-    assert_eq!(
-        task.authorize_search(&json!({"query":"full still respects denial"}), &mut cancel)
-            .await
-            .err()
-            .unwrap()["code"],
-        "permission-denied"
-    );
+        .unwrap();
+    assert_eq!(prepared.execute(&mut cancel).await["ok"], true);
 }
 #[tokio::test]
 async fn search_and_files_share_work_budget_with_an_independent_search_cap() {
     let f = Fixture::new();
     let mut task = f.task("web-budget");
-    set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
     let (_sender, mut cancel) = watch::channel(false);
     for _ in 0..8 {
         assert!(task
@@ -2145,66 +2243,40 @@ async fn search_and_files_share_work_budget_with_an_independent_search_cap() {
     );
 }
 #[tokio::test]
-async fn search_cancellation_and_permission_downgrade_recheck_before_and_during_io() {
+async fn search_rechecks_cancellation_before_and_during_io() {
     let f = Fixture::new();
     let server = web_search::tests::Server::success(std::time::Duration::from_secs(5));
-    let mut task = f.task("web-policy");
+    let mut task = f.task("web-cancellation");
     task.set_test_search_endpoint(server.endpoint.clone());
-    set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
-    let (sender, mut cancel) = watch::channel(false);
+    let (before, mut cancel) = watch::channel(false);
     let prepared = task
         .authorize_search(&json!({"query":"before"}), &mut cancel)
         .await
         .unwrap();
-    set_permission(&mut task.state.lock().unwrap(), "approval").unwrap();
-    assert_eq!(
-        prepared.execute(&mut cancel).await["code"],
-        "permission-changed"
-    );
+    before.send_replace(true);
+    assert_eq!(prepared.execute(&mut cancel).await["code"], "cancelled");
     assert!(server.requests.lock().unwrap().is_empty());
-    set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
+
+    let (during, mut cancel) = watch::channel(false);
     let prepared = task
         .authorize_search(&json!({"query":"during"}), &mut cancel)
         .await
         .unwrap();
     let job = tokio::spawn(async move { prepared.execute(&mut cancel).await });
     server.wait_request().await;
-    set_permission(&mut task.state.lock().unwrap(), "approval").unwrap();
+    during.send_replace(true);
     assert_eq!(
         tokio::time::timeout(std::time::Duration::from_secs(1), job)
             .await
             .unwrap()
             .unwrap()["code"],
-        "permission-changed"
+        "cancelled"
     );
-    set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
-    let mut cancel = sender.subscribe();
-    let prepared = task
-        .authorize_search(&json!({"query":"cancelled"}), &mut cancel)
-        .await
-        .unwrap();
-    sender.send(true).unwrap();
-    assert_eq!(prepared.execute(&mut cancel).await["code"], "cancelled");
+    assert_eq!(
+        task.state.lock().unwrap().tasks[0].operations[0].code,
+        "cancelled"
+    );
 }
-#[tokio::test]
-async fn search_cancel_while_waiting_releases_approval_without_network_request() {
-    let f = Fixture::new();
-    let mut task = f.task("web-wait-cancel");
-    let state = task.state.clone();
-    let (sender, mut cancel) = watch::channel(false);
-    let job = tokio::spawn(async move {
-        task.authorize_search(&json!({"query":"waiting"}), &mut cancel)
-            .await
-    });
-    pending(&state).await;
-    sender.send(true).unwrap();
-    assert_eq!(job.await.unwrap().err().unwrap()["code"], "cancelled");
-    let state = state.lock().unwrap();
-    let task = state.tasks.last().unwrap();
-    assert!(task.approval.is_none());
-    assert_eq!(task.status, "cancelled");
-}
-
 /// ZP-2026-0181：profile 根下只有当前绑定的工作区是自有空间。suite 私有目录、偏好、
 /// 凭据、另一只桌宠的专属工作区乃至共享目录本身（作为目录）都对文件工具私有。
 #[tokio::test]
@@ -2212,23 +2284,21 @@ async fn shared_workspace_is_common_while_private_data_and_other_pets_workspaces
     let f = Fixture::new();
     let home = f.0.join("app");
     let mut task = f.task("profile-private-roots");
-    {
-        let mut state = task.state.lock().unwrap();
-        state.permission = "full".into();
-        state.persist().unwrap();
-    }
     let shared = task.workspace_path().to_owned();
     fs::write(shared.join("shared.md"), "shared").unwrap();
     let private = task.state.lock().unwrap().directory.clone();
-    assert!(private.starts_with(
-        crate::profile::assistant_private_directory(&crate::profile::data_directory(&home))
-    ));
+    assert!(
+        private.starts_with(crate::profile::assistant_private_directory(
+            &crate::profile::data_directory(&home)
+        ))
+    );
     assert!(!private.starts_with(&shared));
     fs::create_dir_all(private.join("context")).unwrap();
     fs::write(private.join("context/MEMORY.md"), "secret-memory").unwrap();
     fs::write(home.join("credentials.json"), "secret-token").unwrap();
-    let preferences = crate::profile::suite_library_directory(&crate::profile::data_directory(&home))
-        .join("preferences.json");
+    let preferences =
+        crate::profile::suite_library_directory(&crate::profile::data_directory(&home))
+            .join("preferences.json");
     fs::create_dir_all(preferences.parent().unwrap()).unwrap();
     fs::write(&preferences, "secret-preferences").unwrap();
     layout::write_binding(&home, "pet-2", layout::WorkspaceBinding::Dedicated).unwrap();
@@ -2241,7 +2311,12 @@ async fn shared_workspace_is_common_while_private_data_and_other_pets_workspaces
     assert_eq!(read["ok"], true, "{read}");
     assert_eq!(read["content"], "shared");
     assert_eq!(
-        execute(&mut task, "create_text_file", json!({"path":"result.md","content":"ok"})).await["ok"],
+        execute(
+            &mut task,
+            "create_text_file",
+            json!({"path":"result.md","content":"ok"})
+        )
+        .await["ok"],
         true
     );
 
@@ -2252,14 +2327,22 @@ async fn shared_workspace_is_common_while_private_data_and_other_pets_workspaces
         ("credentials", home.join("credentials.json")),
         ("data root", crate::profile::data_directory(&home)),
         ("profile root", home.clone()),
-        ("other pet's workspace file", other_workspace.join("pet2.md")),
+        (
+            "other pet's workspace file",
+            other_workspace.join("pet2.md"),
+        ),
         ("other pet's workspace", other_workspace.clone()),
     ] {
         let denied = execute(&mut task, "read", json!({"path":path})).await;
         assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
         let denied = execute(&mut task, "list_directory", json!({"path":path})).await;
         assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
-        let denied = execute(&mut task, "create_text_file", json!({"path":path.join("x.md"),"content":"x"})).await;
+        let denied = execute(
+            &mut task,
+            "create_text_file",
+            json!({"path":path.join("x.md"),"content":"x"}),
+        )
+        .await;
         assert_eq!(denied["code"], "private-app-data", "{label}: {denied}");
     }
 
@@ -2276,8 +2359,16 @@ async fn shared_workspace_is_common_while_private_data_and_other_pets_workspaces
     assert_eq!(listed["ok"], true, "{listed}");
     let serialized = listed.to_string();
     assert!(serialized.contains("shared.md"), "{serialized}");
-    for secret in ["pet2.md", "MEMORY.md", "credentials.json", "preferences.json"] {
-        assert!(!serialized.contains(secret), "{secret} leaked: {serialized}");
+    for secret in [
+        "pet2.md",
+        "MEMORY.md",
+        "credentials.json",
+        "preferences.json",
+    ] {
+        assert!(
+            !serialized.contains(secret),
+            "{secret} leaked: {serialized}"
+        );
     }
     let found = execute(&mut task, "find", json!({"path":".","pattern":"*.md"})).await;
     assert_eq!(found["ok"], true, "{found}");
@@ -2285,15 +2376,11 @@ async fn shared_workspace_is_common_while_private_data_and_other_pets_workspaces
 }
 
 #[tokio::test]
-async fn credentials_outside_the_profile_root_are_protected_exactly_without_hiding_their_directory() {
+async fn credentials_outside_the_profile_root_are_protected_exactly_without_hiding_their_directory()
+{
     let f = Fixture::new();
     let home = f.0.join("app");
     let mut task = f.task("external-credentials");
-    {
-        let mut state = task.state.lock().unwrap();
-        state.permission = "full".into();
-        state.persist().unwrap();
-    }
     // 按 identifier 隔离的实例：profile 根在 app，凭据仍在用户目录下的 .zpet。
     let user_dir = f.0.join("user-zpet");
     let credentials = user_dir.join("credentials.json");
@@ -2311,13 +2398,23 @@ async fn credentials_outside_the_profile_root_are_protected_exactly_without_hidi
         user_dir.clone(),
     ] {
         let denied = execute(&mut task, "read", json!({"path":path})).await;
-        assert_eq!(denied["code"], "private-app-data", "{}: {denied}", path.display());
+        assert_eq!(
+            denied["code"],
+            "private-app-data",
+            "{}: {denied}",
+            path.display()
+        );
     }
     // 日常 profile 整体对该实例私有：它的共享工作区与数据都不可见。
     let daily_workspace = crate::profile::shared_workspace_directory(&user_dir);
     fs::create_dir_all(&daily_workspace).unwrap();
     fs::write(daily_workspace.join("daily.md"), "daily").unwrap();
-    let denied = execute(&mut task, "read", json!({"path":daily_workspace.join("daily.md")})).await;
+    let denied = execute(
+        &mut task,
+        "read",
+        json!({"path":daily_workspace.join("daily.md")}),
+    )
+    .await;
     assert_eq!(denied["code"], "private-app-data", "{denied}");
 }
 
@@ -2342,9 +2439,14 @@ fn inbox_payloads_are_verified_in_shared_and_dedicated_workspaces_only() {
     assert!(verify_inbox_package_path_in_root(&root, &own_payload).is_ok());
 
     // 同样的相对布局放到 data 下、或目录名不是宿主生成的专属形式，都不是收件箱。
-    let relative = payload.strip_prefix(&shared_workspace).unwrap().to_path_buf();
+    let relative = payload
+        .strip_prefix(&shared_workspace)
+        .unwrap()
+        .to_path_buf();
     for outside in [
-        crate::profile::data_directory(&root).join("workspace").join(&relative),
+        crate::profile::data_directory(&root)
+            .join("workspace")
+            .join(&relative),
         root.join("workspace-not-a-workspace").join(&relative),
         root.join("workspace-ABCDEF012345").join(&relative),
     ] {
@@ -2365,11 +2467,6 @@ async fn shell_cannot_reach_profile_data_or_another_pets_workspace_under_the_san
     let f = Fixture::new();
     let home = f.0.join("app");
     let mut task = f.task("shell-profile-private");
-    {
-        let mut state = task.state.lock().unwrap();
-        state.permission = "full".into();
-        state.persist().unwrap();
-    }
     let shared = task.workspace_path().to_owned();
     fs::write(shared.join("note.md"), "workspace note").unwrap();
     let private = task.state.lock().unwrap().directory.clone();
@@ -2384,7 +2481,10 @@ async fn shell_cannot_reach_profile_data_or_another_pets_workspace_under_the_san
     // 工作区里的命令照常可用。
     let result = bash(&mut task, json!({"command":"cat note.md"})).await;
     assert_eq!(result["ok"], true, "{result}");
-    assert!(result["content"].as_str().unwrap().contains("workspace note"));
+    assert!(result["content"]
+        .as_str()
+        .unwrap()
+        .contains("workspace note"));
 
     for (label, path) in [
         ("memory", private.join("context/MEMORY.md")),
@@ -2453,7 +2553,12 @@ fn cancel_task_for_owner_cancels_owned_task_and_allows_retry_while_stream_is_act
         cancel_task_for_owner(&task.state, "stop-retry-req", "pet-chat").unwrap(),
         suite_key
     );
-    assert!(!task.state.lock().unwrap().active.contains_key("stop-retry-req"));
+    assert!(!task
+        .state
+        .lock()
+        .unwrap()
+        .active
+        .contains_key("stop-retry-req"));
 
     // While the stream registration is still draining, retrying stop succeeds so
     // callers can re-await drain confirmation after a timeout.

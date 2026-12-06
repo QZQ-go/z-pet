@@ -41,9 +41,9 @@ pub(super) fn build_task_snapshot_with_status_override(
             let slot_id = job["slot_id"].as_str()?;
             (job["submission_state"] == "submitted"
                 && job["status"] != "completed"
-                && job["provider_job_id"]
-                    .as_str()
-                    .is_some_and(|id| !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control))
+                && job["provider_job_id"].as_str().is_some_and(|id| {
+                    !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
+                })
                 && super::task_root::is_safe_hatch_slot_id(slot_id))
             .then(|| {
                 json!({

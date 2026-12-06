@@ -18,7 +18,6 @@ struct Registry {
 struct Session {
     id: String,
     path: PathBuf,
-    permission_revision: u64,
     snapshot: Mutex<Snapshot>,
     changes: watch::Sender<u64>,
     close: watch::Sender<bool>,
@@ -188,13 +187,6 @@ impl ProcessSessions {
             if !locked.live(task_id) || *cancel.borrow() {
                 return Err("cancelled");
             }
-            if !permitted(&locked, task_id) {
-                return Err("permission-changed");
-            }
-            let permission_revision = locked.active[task_id].search_permission_revision;
-            if context.permission_revision != permission_revision {
-                return Err("permission-changed");
-            }
             #[cfg(windows)]
             if context.read_only {
                 return Err("user-read-only");
@@ -217,7 +209,6 @@ impl ProcessSessions {
             let session = Arc::new(Session {
                 id: nonce.iter().map(|byte| format!("{byte:02x}")).collect(),
                 path: parsed.path.clone(),
-                permission_revision,
                 snapshot: Mutex::new(Snapshot {
                     stdin_open: true,
                     terminal: None,
@@ -282,7 +273,7 @@ impl ProcessSessions {
         let active = locked
             .active
             .get(task_id)
-            .filter(|active| !active.cancelled)
+            .filter(|active| active.live())
             .ok_or("cancelled")?;
         let operation_id = format!("operation-{task_id}-{}", active.attempts);
         locked.task_mut(task_id)?.operations.push(Operation {
@@ -424,12 +415,6 @@ impl PreparedStdin {
             let state = self.state.lock().map_err(|_| "state-unavailable")?;
             if !state.live(&self.task_id) || *session.close.borrow() {
                 return Err("cancelled");
-            }
-            if !permitted(&state, &self.task_id)
-                || state.active[&self.task_id].search_permission_revision
-                    != session.permission_revision
-            {
-                return Err("permission-changed");
             }
         }
         if self.parsed.terminate {

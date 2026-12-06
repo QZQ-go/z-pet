@@ -1,0 +1,12 @@
+{
+  "productName": "Z-Pet Pi Session Spike",
+  "identifier": "com.qzq.zpet.pi-session-spike",
+  "version": "0.1.0",
+  "build": { "frontendDist": "frontend" },
+  "app": {
+    "withGlobalTauri": true,
+    "security": { "csp": "default-src 'self'; connect-src 'self' ipc: http://ipc.localhost" },
+    "windows": []
+  },
+  "bundle": { "active": false }
+}

@@ -721,8 +721,8 @@ pub(crate) fn management_space_probe(
     if !valid_suite_id(&suite_id) {
         return Err("invalid-arguments".to_owned());
     }
-    let profile = crate::profile::Profile::detect()
-        .map_err(|_| "management-root-unavailable".to_owned())?;
+    let profile =
+        crate::profile::Profile::detect().map_err(|_| "management-root-unavailable".to_owned())?;
     let probe = crate::commands::assistant::spaces::probe_suite_space(profile.home(), &suite_id)
         .map_err(|code| format!("management-space-probe-failed:{code}"))?;
 
@@ -736,8 +736,8 @@ pub(crate) fn management_space_probe(
     }
     if probe.binding == "dedicated" && probe.status == "exists" {
         let space_id = crate::profile::suite_directory_id(&suite_id);
-        let directory = crate::profile::assistant_private_directory(&profile.data_root())
-            .join(&space_id);
+        let directory =
+            crate::profile::assistant_private_directory(&profile.data_root()).join(&space_id);
         if let Some(archive) = read_space_archive_summary(&directory) {
             result["archived"] = archive;
         }
@@ -1084,7 +1084,10 @@ mod tests {
             suite_id: Some("suite-x".to_owned()),
             ..base.clone()
         };
-        assert_eq!(validate_inbox_request(&restore_without_revision).unwrap_err(), "invalid-arguments");
+        assert_eq!(
+            validate_inbox_request(&restore_without_revision).unwrap_err(),
+            "invalid-arguments"
+        );
         let restore = ManagementInboxRequest {
             command: "suite-restore".to_owned(),
             operation_id: Some("op-restore".to_owned()),

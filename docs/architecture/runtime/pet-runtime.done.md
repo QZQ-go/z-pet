@@ -188,7 +188,7 @@ runtime command 仍是动作语义的事实来源。`PetRuntime.dispatch()` 返�
 
 thinking / working presence 的命令带 `presenceLeaseId`，由聊天 adapter 按 conversation / message / slot 构造；生命周期跟随 presence end，不使用动作组 `editable.durationMs` 或默认 5 秒时长提前返回。这条规则按命令来源生效，同一动作组的手动播放、预览、点击反馈和自动自由活动仍使用原有计时规则。once applied action 仍按原契约完成并回交当前语义态的基础动效，不因 presence 自动改成循环。默认 `working` 的 `expression-angry-pop` 入场完成后清除 applied action / effect / playback 数据，让基础 idle animation driver 在 `working` 姿态上持续呼吸和轻摆；这一交接保留当前抽取的素材、action group 和 presence 租赁，只有动画投影 generation 增加一次。后续工具、流式文字和续租不重播入场；自定义 `loop` 动作继续占有 motion layer，直到动作组结束或被打断。
 
-聊天表现层每 15 秒发送一次 `presence-renewed`；adapter 经开始时租赁的目标派发 `renew-action-group-presence`，只重置 120 秒失联 watchdog，不重播动画、不重新抽取素材。stop / renew 必须匹配租赁 ID、action token 和 group ID；旧轮次事件不能影响新轮次或同组的手动播放，过期或被打断的租赁不能由迟到心跳复活。正常 end、显式中断、动作组移除与 detach 清理租赁；缺失 end 且持续收不到心跳时回 idle。无关 scheduler / free activity 配置更新不得丢失 presence 的归属或 watchdog。
+聊天表现层每 15 秒发送一次 `presence-renewed`；adapter 经开始时租赁的目标派发 `renew-action-group-presence`，只重置 120 秒失联 watchdog，不重播动画、不重新抽取素材。stop / renew 必须匹配租赁 ID、action token 和 group ID；旧轮次事件不能影响新轮次或同组的手动播放，过期或被打断的租赁不能由迟到心跳复活。正常 end、显式中断、动作组移除与 detach 清理租赁；缺失 end 且持续收不到心跳时回 idle。右键菜单开合、聊天交接中的主窗隐藏和显示、休息循环刷新、无关 scheduler / free activity 配置更新均保留活动租赁及其 watchdog。
 
 当 AI chat bridge 触发 `play-action-group` 时，runtime result 与最近 render snapshot 会进入本机 trace。trace 只记录 source / target window、action token、action group id、mode、visual slot、asset key 和 asset source kind 等低敏摘要；provider stream、聊天正文、API key、本机绝对路径或 provider raw body 仍不得进入 runtime 或 trace。聊天内 embedded runtime 使用同一套 runtime contract、motion layer、trigger binding、duration override 和 action group projection；它不能另写一套和主 runtime 漂移的动画规则。
 

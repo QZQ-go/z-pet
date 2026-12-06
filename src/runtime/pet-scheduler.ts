@@ -15,6 +15,7 @@ export interface PetSchedulerFreeActivityCandidate {
 export type PetSchedulerRestTargetCandidate = PetSchedulerFreeActivityCandidate;
 
 const DEFAULT_PET_SCHEDULER_FREE_ACTIVITY_CANDIDATES: PetSchedulerFreeActivityCandidate[] = [];
+const MIN_BLOCKED_FREE_ACTIVITY_RETRY_DELAY_MS = 1_000;
 
 export type PetSchedulerIntent =
 	| { type: 'request-enter-free-activity'; actionGroupId: string }
@@ -143,11 +144,15 @@ export function createPetScheduler({
 		return true;
 	}
 
-	function scheduleIdleFreeActivity(): void {
+	function scheduleIdleFreeActivity(minimumDelayMs = 0): void {
+		const delayMs = getJitteredDelay(schedulerConfig.freeActivityDelayMs, schedulerConfig.freeActivityDelayJitterMs);
 		idleFreeActivityTimeoutId = setTimeout(() => {
 			idleFreeActivityTimeoutId = null;
-			requestFreeActivity();
-		}, getJitteredDelay(schedulerConfig.freeActivityDelayMs, schedulerConfig.freeActivityDelayJitterMs));
+			// A short pointer gesture can outlast this deadline without dispatching a runtime command on release.
+			if (!requestFreeActivity() && getMode() === 'idle' && freeActivityCandidates.length > 0) {
+				scheduleIdleFreeActivity(MIN_BLOCKED_FREE_ACTIVITY_RETRY_DELAY_MS);
+			}
+		}, Math.max(minimumDelayMs, delayMs));
 	}
 
 	function scheduleFreeActivityReturn(timerState?: ActiveFreeActivityReturnTimer): void {
@@ -173,7 +178,7 @@ export function createPetScheduler({
 	function refresh(): void {
 		clearAll();
 		const mode = getMode();
-		if (mode === 'idle' && isEligibleForFreeActivity()) {
+		if (mode === 'idle') {
 			scheduleIdleFreeActivity();
 			return;
 		}

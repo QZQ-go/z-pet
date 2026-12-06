@@ -1,4 +1,4 @@
-import { resolveAiChatReadiness, type AiCredentialStatusReader } from "../ai/ai-chat-readiness";
+import { readAiCredentialStatus, resolveAiChatReadiness, type AiChatReadiness, type AiCredentialStatusReader } from "../ai/ai-chat-readiness";
 import { resolveAiFirstRunSetupDecision } from "../ai/ai-first-run-setup";
 import { createDefaultAiFirstRunSetupRecordStore, type AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import {
@@ -7,24 +7,23 @@ import {
 	type AiPersistenceOutcome,
 } from "../ai/ai-persistence-bootstrap";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
-import { createTauriAssistantClient, isAssistantDesktopAvailable, isAssistantTaskActive, type AssistantClient } from "../assistant/assistant-client";
-import { emitPetChatActionSuggested, emitPetChatPresenceFeedback } from "../chat/pet-chat-action-events";
-import { emitPetQuickTurnSettled } from "../chat/pet-quick-turn-events";
+import { isAssistantDesktopAvailable } from "../assistant/assistant-client";
 import {
-	createCompanionTurnCoordinator,
-	type CompanionTurnDescriptor,
-	type CompanionTurnSettledEvent,
-	type CompanionTurnSubmission,
-} from "../chat/companion-turn-coordinator";
+	getHostedChatClient,
+	isHostedTurnActive,
+	createVisibleInterruptedTurnContext,
+	type HostedChatClient,
+	type HostedTurn,
+} from "../chat/hosted-chat";
+import { captureHostedChatTurnContext } from "../chat/pet-chat-hosted-turn-context";
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "../chat/conversation-tauri-sqlite-store";
-import type { ConversationStore } from "../chat/conversation-store";
-import type { PetChatResponderFactory, PetChatResponderTurnContext } from "../chat/pet-chat-reply-controller";
+import type { ConversationSessionStore } from "../chat/conversation-store";
 import { getInitialChatModelSelection, resolveCurrentAiSettings } from "../chat/pet-chat-ai-routing-state";
-import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
+import { deriveFallbackSessionTitleFromFirstUserMessage } from "../chat/pet-chat-session-state";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { openPetConsoleWindow } from "../shell/pet-console-window";
-import { openPetChatWindow } from "../shell/pet-chat-window";
-import { hidePetQuickInputWindow, PET_QUICK_INPUT_WINDOW_LABEL } from "../shell/pet-quick-input-window";
+import { openPetChatWindow, type PetChatFocusTarget } from "../shell/pet-chat-window";
+import { hidePetQuickInputWindow } from "../shell/pet-quick-input-window";
 import { createDefaultPetBootstrapContext } from "./default-pet-context";
 import { mountPetTheme } from "../pet-theme";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
@@ -35,10 +34,10 @@ import type { PetPreferences } from "../state/pet-preferences-types";
 const EMPTY_PLACEHOLDER = "聊点什么，或是交给我一件小事…";
 const BUSY_MESSAGE = "当前正在处理上一件事";
 const BLOCKED_MESSAGE = "暂时无法发送，请稍后再试";
+type QuickInputSubmission = "submitted" | "busy" | "blocked";
 
 export interface MountQuickInputViewOptions {
-	conversationStore?: ConversationStore;
-	createResponder?: PetChatResponderFactory;
+	conversationStore?: ConversationSessionStore;
 	aiSettingsStore?: AiSettingsStore;
 	/** 测试 / 宿主注入的 AI 持久化 bootstrap；缺省复用窗口级共享实例。 */
 	aiPersistenceBootstrap?: AiPersistenceBootstrapHandle;
@@ -46,11 +45,8 @@ export interface MountQuickInputViewOptions {
 	suiteId?: string;
 	preferencesService?: PetPreferencesRepositoryService;
 	installedAssetRegistry?: InstalledAssetRegistry;
-	assistantClient?: AssistantClient;
-	onSubmitted?: (turn: CompanionTurnDescriptor) => void;
-	onTurnSettled?: (event: CompanionTurnSettledEvent) => void;
-	onPresenceSignal?: (signal: AiChatPresenceFeedbackSignal) => void | Promise<void>;
-	onOpenChat?: () => void;
+	hostedChat?: HostedChatClient | null;
+	onOpenChat?: (target?: PetChatFocusTarget) => void;
 	/** ZP-2026-0086：演示模式入口（缺省以 demo 参数打开聊天窗口；测试注入）。 */
 	onOpenDemoChat?: () => void;
 	/** ZP-2026-0086：首启向导记录 store（测试注入；缺省按运行环境解析）。 */
@@ -66,7 +62,7 @@ export interface QuickInputViewController {
 	getStatusText(): string;
 }
 
-async function createDefaultConversationStore(): Promise<ConversationStore | undefined> {
+async function createDefaultConversationStore(): Promise<ConversationSessionStore | undefined> {
 	if (typeof window === "undefined" || !('__TAURI_INTERNALS__' in window)) {
 		return undefined;
 	}
@@ -100,9 +96,6 @@ interface QuickInputSuiteIdentity {
 	suiteId?: string;
 	companionName?: string;
 	avatarSrc?: string;
-	aiPersona?: ReturnType<typeof resolveActiveSuiteCompanionIdentity>["aiPersona"];
-	knowledgeSkill?: ReturnType<typeof resolveActiveSuiteCompanionIdentity>["knowledgeSkill"];
-	petPreferencesSnapshot?: PetPreferences;
 }
 
 interface QuickInputPreferencesState {
@@ -145,36 +138,19 @@ function resolveSuiteIdentity(
 		suiteId: identity.suiteId,
 		companionName: identity.name,
 		avatarSrc: identity.avatarSrc,
-		aiPersona: identity.aiPersona,
-		knowledgeSkill: identity.knowledgeSkill,
-		petPreferencesSnapshot: JSON.parse(JSON.stringify(preferences)) as PetPreferences,
 	};
 }
 
-function cloneInstalledAssetRegistry(registry: InstalledAssetRegistry): InstalledAssetRegistry {
-	return Object.fromEntries(
-		Object.entries(registry).map(([assetId, entry]) => [assetId, { ...entry }]),
-	);
-}
-
-interface QuickInputResponderTurnContext extends PetChatResponderTurnContext {
-	/** Submit-time identity snapshot (suite / persona / knowledge / preferences); never ambient state. */
-	identity: QuickInputSuiteIdentity;
-	installedAssetRegistry: InstalledAssetRegistry;
-}
-
 /**
- * ZP-2026-0076 Wave 2: quick companion input surface.
- *
- * The quick companion surface submits through the shared headless coordinator.
- * Submitting hides the window immediately without cancelling the running turn;
- * closing the surface never cancels a submitted task.
+ * The quick input submits to the host. Hiding or disposing the window after
+ * admission leaves the host running the turn.
  */
 export async function mountQuickInputView(
 	root: HTMLElement,
 	options: MountQuickInputViewOptions = {},
 ): Promise<QuickInputViewController> {
 	const conversationStore = options.conversationStore ?? await createDefaultConversationStore();
+	const hostedChat = options.hostedChat === undefined ? await getHostedChatClient() : options.hostedChat;
 	const aiPersistence = options.aiSettingsStore
 		? { bootstrap: undefined, aiSettingsStore: options.aiSettingsStore }
 		: await resolveDefaultAiPersistence(options.aiPersistenceBootstrap);
@@ -203,96 +179,14 @@ export async function mountQuickInputView(
 		? resolveSuiteIdentity(preferencesService?.getSnapshot(), installedAssetRegistry)
 		: { suiteId: options.suiteId };
 	const suiteIdOverride = options.suiteId;
-	const assistantClient = options.assistantClient
-		?? (isAssistantDesktopAvailable() ? createTauriAssistantClient() : undefined);
-
-	let lazyCreateResponder: PetChatResponderFactory | undefined = options.createResponder;
-	function createDefaultResponderFactory(): void {
-		if (lazyCreateResponder || !aiSettingsStore) return;
-		lazyCreateResponder = async (settings, turnContext) => {
-			const { createDefaultPetChatAiResponder } = await import("../chat/pet-chat-ai-responder");
-			// ZP-2026-0151 A2：responder 只消费提交时随回合传递的不可变上下文；
-			// 上下文缺失显式失败，绝不回退 ambient 当前身份。
-			const context = turnContext as QuickInputResponderTurnContext | undefined;
-			if (!context) {
-				throw new Error("Quick input turn identity context is missing");
-			}
-			const identity = context.identity;
-			return createDefaultPetChatAiResponder({
-				aiSettings: settings,
-				suiteId: identity.suiteId,
-				aiPersona: identity.aiPersona,
-				knowledgeSkill: identity.knowledgeSkill,
-				petPreferencesSnapshot: identity.petPreferencesSnapshot,
-				installedAssetRegistry: cloneInstalledAssetRegistry(context.installedAssetRegistry),
-			});
-		};
-	}
-	createDefaultResponderFactory();
 
 	const hideWindow = options.hideWindow ?? (() => { void hidePetQuickInputWindow(); });
-	const onOpenChat = options.onOpenChat ?? (() => { void openPetChatWindow(); });
+	const onOpenChat = options.onOpenChat ?? ((focusTarget) => { void openPetChatWindow({ focusTarget }); });
 	const onOpenDemoChat = options.onOpenDemoChat ?? (() => { void openPetChatWindow({ demoMode: true }); });
 	// ZP-2026-0086：首启向导记录 store。记录读取失败按"从未交互"处理
 	// （fail-open），不影响发送链路；决策在使用时按当前 settings store 实时计算。
 	const firstRunSetupRecordStore = options.firstRunSetupRecordStore
 		?? await createDefaultAiFirstRunSetupRecordStore().catch(() => undefined);
-
-	function defaultOnTurnSettled(event: CompanionTurnSettledEvent): void {
-		// The desktop reply bubble consumes this low-sensitivity projection;
-		// delivery is best effort and never duplicates the chat record.
-		try {
-			void emitPetQuickTurnSettled(
-				{
-					sessionId: event.turn.sessionId,
-					userMessageId: event.turn.userMessageId,
-					assistantMessageId: event.assistantMessageId,
-					outcome: event.outcome,
-					suiteId: event.turn.suiteId,
-					summaryText: event.assistantText,
-					settledAt: event.settledAt,
-				},
-				{ sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL },
-			).catch(() => {
-				// Bubble delivery failure keeps the result in chat history.
-			});
-		} catch {
-			// A missing Tauri runtime (tests, browser fallback) must not break the turn.
-		}
-	}
-
-	let coordinator: ReturnType<typeof createCompanionTurnCoordinator> | undefined;
-
-	function createCoordinator(): void {
-		if (coordinator || !conversationStore || !lazyCreateResponder) return;
-		coordinator = createCompanionTurnCoordinator({
-			conversationStore,
-			getSuiteId: () => currentIdentity.suiteId,
-			getNewSessionModelSelection: () => getInitialChatModelSelection(aiSettingsStore),
-			createResponder: lazyCreateResponder,
-			getAiSettings: (session) => resolveCurrentAiSettings(aiSettingsStore, session?.modelSelection),
-			isActiveWorkTask: assistantClient
-				? async () => {
-						const activeSuiteId = currentIdentity.suiteId;
-						if (!activeSuiteId) return false;
-						try {
-							const snapshot = await assistantClient.snapshot(activeSuiteId);
-							return snapshot.tasks.some(isAssistantTaskActive);
-						} catch {
-							return false;
-						}
-					}
-				: undefined,
-			onPresenceSignal: options.onPresenceSignal ?? (async (signal) => {
-				await emitPetChatPresenceFeedback(signal, { sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL });
-			}),
-			async onPetActionSuggested(event) {
-				await emitPetChatActionSuggested(event, { sourceWindow: PET_QUICK_INPUT_WINDOW_LABEL });
-			},
-			onTurnSettled: options.onTurnSettled ?? defaultOnTurnSettled,
-		});
-	}
-	createCoordinator();
 
 	root.innerHTML = `
 		<div class="quick-input-surface" data-quick-input-surface>
@@ -345,12 +239,20 @@ export async function mountQuickInputView(
 		if (suiteIdOverride !== undefined) {
 			return;
 		}
+		const previousSuiteId = currentIdentity.suiteId;
 		currentIdentity = resolveSuiteIdentity(preferences, installedAssetRegistry);
 		renderCompanion();
+		if (previousSuiteId !== currentIdentity.suiteId) subscribeToHostedTurns();
 	}
 
 	let disposed = false;
 	let submitting = false;
+	let unsubscribeHostedTurns: (() => void) | undefined;
+	let hostedStatusKey: string | undefined;
+	let hostedTurns: readonly HostedTurn[] = [];
+	let selectedHostedSessionId: string | undefined;
+	const stoppingAttempts = new Set<string>();
+	const stopErrors = new Set<string>();
 
 	const unsubscribePreferences = suiteIdOverride === undefined
 		? preferencesService?.subscribe(applyPreferencesSnapshot)
@@ -362,6 +264,7 @@ export async function mountQuickInputView(
 		state: "idle" | "info" | "busy" | "blocked" = message ? "info" : "idle",
 		secondaryAction?: { label: string; run: () => void },
 	): void {
+		hostedStatusKey = undefined;
 		statusElement.dataset.state = state;
 		statusElement.replaceChildren();
 		if (message) {
@@ -383,13 +286,87 @@ export async function mountQuickInputView(
 		}
 	}
 
+	function renderHostedTurn(turn: HostedTurn | undefined): void {
+		if (!turn) {
+			if (hostedStatusKey) setStatus("");
+			return;
+		}
+		const { target, state } = turn;
+		const stopping = state === "stopping" || stoppingAttempts.has(target.attemptId);
+		const stopFailed = state === "stop-failed" || stopErrors.has(target.attemptId);
+		const requiresChatWindow = turn.requiresChatWindow === true;
+		const key = JSON.stringify([target.attemptId, stopping, stopFailed, requiresChatWindow]);
+		if (key === hostedStatusKey) return;
+		const openTurn = () => {
+			hideWindow();
+			onOpenChat({ sessionId: target.conversationId, messageId: target.attemptId });
+		};
+		setStatus(
+			stopping ? "正在停止当前任务"
+				: stopFailed ? "尚未停止，可以重试"
+				: requiresChatWindow ? "请在聊天窗口继续"
+				: BUSY_MESSAGE,
+			{ label: "查看详情", run: openTurn },
+			"busy",
+			stopping ? undefined : {
+				label: stopFailed ? "重试停止" : "停止",
+				async run() {
+					stoppingAttempts.add(target.attemptId);
+					stopErrors.delete(target.attemptId);
+					renderHostedTurn(turn);
+					try {
+						await hostedChat?.stop(target);
+					} catch {
+						if (target.suiteId === currentIdentity.suiteId) stopErrors.add(target.attemptId);
+					} finally {
+						stoppingAttempts.delete(target.attemptId);
+						if (!disposed && currentIdentity.suiteId === target.suiteId) void refreshHostedSelection();
+					}
+				},
+			},
+		);
+		hostedStatusKey = key;
+	}
+
+	function renderHostedSelection(): void {
+		const active = hostedTurns.filter(isHostedTurnActive);
+		for (const attemptId of stopErrors) {
+			if (!active.some(turn => turn.target.attemptId === attemptId)) stopErrors.delete(attemptId);
+		}
+		renderHostedTurn(active.find(turn => turn.target.conversationId === selectedHostedSessionId) ?? active[active.length - 1]);
+	}
+
+	async function refreshHostedSelection(): Promise<void> {
+		if (!hostedChat || !conversationStore) return;
+		const suiteId = currentIdentity.suiteId;
+		const sessionId = await conversationStore.getActiveSessionId().catch(() => undefined);
+		if (disposed || suiteId !== currentIdentity.suiteId) return;
+		selectedHostedSessionId = sessionId;
+		renderHostedSelection();
+	}
+
+	function subscribeToHostedTurns(): void {
+		unsubscribeHostedTurns?.();
+		hostedTurns = [];
+		selectedHostedSessionId = undefined;
+		stopErrors.clear();
+		renderHostedSelection();
+		const suiteId = currentIdentity.suiteId;
+		if (!hostedChat || !suiteId) return;
+		unsubscribeHostedTurns = hostedChat.subscribe(suiteId, (snapshot) => {
+			if (disposed || snapshot.suiteId !== currentIdentity.suiteId) return;
+			hostedTurns = snapshot.turns;
+			renderHostedSelection();
+		});
+		void refreshHostedSelection();
+	}
+	subscribeToHostedTurns();
+
 	const unsubscribeAiPersistence = aiPersistence.bootstrap?.subscribe((outcome) => {
 		if (disposed) return;
 		if (outcome.status === "ready") {
 			aiSettingsStore = outcome.aiSettingsStore;
 			aiPersistenceFailure = undefined;
-			createDefaultResponderFactory();
-			createCoordinator();
 			if (statusElement.dataset.state === "blocked") setStatus("");
 			return;
 		}
@@ -451,25 +428,89 @@ export async function mountQuickInputView(
 			);
 			return false;
 		}
-		if (!coordinator || !lazyCreateResponder) {
-			if (!renderFirstRunSetupStatus()) {
-				setStatus("还没有可用的聊天配置", { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
-			}
-			return false;
-		}
-		if (aiSettingsStore) {
-			const settings = resolveCurrentAiSettings(aiSettingsStore, undefined);
-			const readiness = resolveAiChatReadiness(settings, "available");
-			if (readiness.status !== "ready") {
-				// 有连接但不可用（缺 Key / 缺地址 / 模型停用）→ 保持原设置入口；
-				// 零连接首启用户 → 向导 + 演示路径。
-				if (!renderFirstRunSetupStatus()) {
-					setStatus(readiness.message || "先完成 AI 连接配置", { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
-				}
-				return false;
-			}
-		}
 		return true;
+	}
+
+	function showModelBlocked(readiness: Pick<AiChatReadiness, "message">): void {
+		if (!renderFirstRunSetupStatus()) {
+			setStatus(readiness.message, { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
+		}
+	}
+
+	async function submitHostedDraft(
+		store: ConversationSessionStore,
+		client: HostedChatClient,
+		text: string,
+		newSession: boolean,
+		suiteId: string,
+		preferences: PetPreferences | null | undefined,
+	): Promise<QuickInputSubmission | undefined> {
+		const activeId = await store.getActiveSessionId();
+		const activeSession = !newSession && activeId ? await store.getSession({ sessionId: activeId }) : undefined;
+		const activeSnapshot = activeSession?.suiteId === suiteId
+			? await client.list(suiteId, activeSession.id)
+			: undefined;
+		const useActive = activeSession?.suiteId === suiteId && (
+			activeSession.messages.length === 0 || (activeSnapshot?.turns.length ?? 0) > 0
+		);
+		if (disposed || suiteId !== currentIdentity.suiteId) {
+			return "blocked";
+		}
+		const conversationId = useActive ? activeSession.id : `session-${crypto.randomUUID()}`;
+		const settingsStore = aiSettingsStore;
+		const selection = (useActive ? activeSession.modelSelection : undefined) ?? getInitialChatModelSelection(settingsStore);
+		const settings = resolveCurrentAiSettings(settingsStore, selection);
+		const readCredential = options.readCredentialStatus ?? (isAssistantDesktopAvailable() ? readAiCredentialStatus : undefined);
+		let readiness = resolveAiChatReadiness(settings, readCredential ? "checking" : "available");
+		if (settings && readCredential && readiness.status === "checking") {
+			readiness = resolveAiChatReadiness(settings, await readCredential(settings).catch(() => "unavailable"));
+		}
+		if (disposed || suiteId !== currentIdentity.suiteId) {
+			return "blocked";
+		}
+		if (!settings || readiness.status !== "ready") {
+			showModelBlocked(!settings && useActive && activeSession.modelSelection
+				? { message: "此会话的模型已不可用，请在聊天窗口重新选择" }
+				: readiness);
+			return undefined;
+		}
+		const context = captureHostedChatTurnContext({
+			aiSettings: settings, aiSettingsStore: settingsStore, suiteId, preferences, installedAssetRegistry,
+		});
+		const submissionId = `quick-${crypto.randomUUID()}`;
+		const turns = activeSnapshot?.turns;
+		const previousTurn = useActive && turns?.length ? turns[turns.length - 1] : undefined;
+		const continuationContext = createVisibleInterruptedTurnContext(previousTurn);
+		const request = await context.prepareHosted(
+			{ messages: [{ role: "user", content: text }], conversationId, messageId: submissionId }, text,
+			continuationContext,
+		);
+		if (disposed || suiteId !== currentIdentity.suiteId) {
+			return "blocked";
+		}
+		if (!useActive) {
+			await store.createSession({ id: conversationId, suiteId, titleSource: "default", modelSelection: selection });
+		}
+		const admission = await client.submit({ suiteId, conversationId, submissionId, message: text }, request);
+		const { turn } = admission;
+		if (admission.status === "busy") {
+			renderHostedTurn(turn);
+			return "busy";
+		}
+		const mayActivate = !useActive && suiteId === currentIdentity.suiteId
+			&& await store.getActiveSessionId().catch(() => undefined) === activeId;
+		await Promise.allSettled([
+			...(mayActivate ? [store.setActiveSession({ sessionId: conversationId })] : []),
+			store.updateSessionTitle({
+				sessionId: conversationId,
+				title: deriveFallbackSessionTitleFromFirstUserMessage({
+					id: turn.messageId, role: "user", text, includeInAiHistory: true, createdAt: Date.parse(turn.createdAt),
+				}),
+				titleSource: "first-user-message",
+				expectedTitleSources: ["default"],
+			}),
+		]);
+		return "submitted";
 	}
 
 	async function submitCurrentDraft(newSession = false): Promise<void> {
@@ -478,54 +519,61 @@ export async function mountQuickInputView(
 		}
 		const text = input.value;
 		if (!text.trim()) {
-			setStatus("");
+			if (hostedChat) renderHostedSelection();
+			else setStatus("");
 			return;
 		}
-		if (!checkReadiness()) {
-			return;
-		}
-
-		if (suiteIdOverride === undefined) {
-			const latestPreferences = preferencesService?.getSnapshot();
-			if (latestPreferences) {
-				applyPreferencesSnapshot(latestPreferences);
-			}
-		}
-
-		// ZP-2026-0151 A2：提交边界绑定不可变回合上下文，随 turn 显式传递到
-		// responder 工厂；持久化 / 动态 import 等待期间的套组切换不会改写它。
-		const responderTurnContext: QuickInputResponderTurnContext = {
-			suiteId: currentIdentity.suiteId,
-			identity: currentIdentity,
-			installedAssetRegistry: cloneInstalledAssetRegistry(installedAssetRegistry),
-		};
-
 		submitting = true;
 		submitButton.disabled = true;
 		newChatButton.disabled = true;
 		input.setAttribute("aria-busy", "true");
-		let submission: CompanionTurnSubmission;
+		let submission: QuickInputSubmission | undefined;
+		let suiteId: string | undefined;
 		try {
-			submission = await coordinator!.submit({ text, newSession, entryPoint: "quick-input", responderContext: responderTurnContext });
+			const preferences = suiteIdOverride === undefined ? preferencesService?.getSnapshot() : undefined;
+			if (preferences) applyPreferencesSnapshot(preferences);
+			suiteId = currentIdentity.suiteId;
+
+			// The settings window can save a model after this WebView has already loaded.
+			if (aiSettingsStore?.refresh) {
+				try {
+					await aiSettingsStore.refresh();
+				} catch {
+					if (!disposed) setStatus("暂时无法读取 AI 配置，请重试。", undefined, "blocked");
+					return;
+				}
+			}
+			if (disposed || suiteId !== currentIdentity.suiteId || !checkReadiness()) return;
+
+			if (!conversationStore || !hostedChat) {
+				showModelBlocked({ message: "还没有可用的聊天配置" });
+				return;
+			}
+			submission = suiteId
+				? await submitHostedDraft(conversationStore, hostedChat, text.trim(), newSession, suiteId, preferences)
+				: "blocked";
 		} catch {
-			submission = { status: "blocked", reason: "store-unavailable" };
+			submission = "blocked";
 		} finally {
 			submitting = false;
 			submitButton.disabled = false;
 			newChatButton.disabled = false;
 			input.removeAttribute("aria-busy");
 		}
+		if (!submission || disposed) return;
 
-		if (submission.status === "submitted") {
-			input.value = "";
+		if (submission === "submitted") {
+			if (suiteId !== currentIdentity.suiteId) return;
+			if (input.value === text) input.value = "";
 			setStatus("");
-			options.onSubmitted?.(submission.turn);
 			hideWindow();
 			return;
 		}
 
-		if (submission.status === "busy") {
-			setStatus(BUSY_MESSAGE, { label: "查看详情", run: () => { hideWindow(); onOpenChat(); } }, "busy");
+		if (submission === "busy") {
+			if (!hostedStatusKey) {
+				setStatus(BUSY_MESSAGE, { label: "查看详情", run: () => { hideWindow(); onOpenChat(); } }, "busy");
+			}
 			return;
 		}
 
@@ -556,6 +604,7 @@ export async function mountQuickInputView(
 	// ZP-2026-0097.4：preferences reload 由 mountPetTheme 统一承接（含 suiteOverride）。
 	const refreshOnReveal = () => {
 		focusInput();
+		void refreshHostedSelection();
 	};
 	const focusListener = refreshOnReveal;
 	const visibilityListener = () => {
@@ -582,13 +631,11 @@ export async function mountQuickInputView(
 			document.removeEventListener("visibilitychange", visibilityListener);
 			unsubscribePreferences?.();
 			unsubscribeAiPersistence?.();
+			unsubscribeHostedTurns?.();
 			unmountPetTheme?.();
 			if (defaultPreferencesState.ownedService) {
 				preferencesService?.unmount();
 			}
-			// The coordinator owns any in-flight run and its submit-bound turn
-			// context; disposing it cancels the run and drops the context.
-			coordinator?.dispose();
 		},
 		getInput: () => input,
 		getStatusText: () => statusElement.textContent ?? "",

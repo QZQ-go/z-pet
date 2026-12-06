@@ -268,12 +268,13 @@ pub(crate) fn workspace_short_id(suite_id: &str) -> String {
 
 /// 专属工作区目录名是否为宿主生成的合法形式。
 pub(crate) fn is_dedicated_workspace_name(name: &str) -> bool {
-    name.strip_prefix(DEDICATED_WORKSPACE_DIR_PREFIX).is_some_and(|id| {
-        id.len() == WORKSPACE_SHORT_ID_LENGTH
-            && id
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
-    })
+    name.strip_prefix(DEDICATED_WORKSPACE_DIR_PREFIX)
+        .is_some_and(|id| {
+            id.len() == WORKSPACE_SHORT_ID_LENGTH
+                && id
+                    .bytes()
+                    .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte))
+        })
 }
 
 /// 解析路径的符号链接别名：已存在则规范化，尚不存在时规范化最近的已存在祖先再
@@ -339,7 +340,6 @@ pub(crate) mod app_support {
             .app_local_data_dir()
             .map_err(|_| "app-support-dir-unavailable".to_owned())
     }
-
 }
 
 #[cfg(test)]
@@ -361,7 +361,10 @@ mod tests {
     #[test]
     fn default_profile_is_a_dot_directory_in_the_user_home() {
         let profile = detect(&[("HOME", "/nonexistent/users/example")]).unwrap();
-        assert_eq!(profile.home(), Path::new("/nonexistent/users/example/.zpet"));
+        assert_eq!(
+            profile.home(),
+            Path::new("/nonexistent/users/example/.zpet")
+        );
         assert_eq!(profile, Profile::at("/nonexistent/users/example/.zpet"));
         assert_eq!(
             profile.credentials_file(),
@@ -372,20 +375,23 @@ mod tests {
     #[test]
     fn user_profile_directory_falls_back_when_home_is_unset() {
         let profile = detect(&[("USERPROFILE", "/nonexistent/users/example")]).unwrap();
-        assert_eq!(profile.home(), Path::new("/nonexistent/users/example/.zpet"));
         assert_eq!(
-            detect(&[("HOME", "/nonexistent/users/first"), ("USERPROFILE", "/nonexistent/users/second")])
-                .unwrap()
-                .home(),
+            profile.home(),
+            Path::new("/nonexistent/users/example/.zpet")
+        );
+        assert_eq!(
+            detect(&[
+                ("HOME", "/nonexistent/users/first"),
+                ("USERPROFILE", "/nonexistent/users/second")
+            ])
+            .unwrap()
+            .home(),
             Path::new("/nonexistent/users/first/.zpet")
         );
         #[cfg(windows)]
         {
             let profile = detect(&[("USERPROFILE", r"C:\Users\example")]).unwrap();
-            assert_eq!(
-                profile.home().to_string_lossy(),
-                r"C:\Users\example\.zpet"
-            );
+            assert_eq!(profile.home().to_string_lossy(), r"C:\Users\example\.zpet");
         }
     }
 
@@ -472,8 +478,16 @@ mod tests {
             .chain(std::iter::once(profile.credentials_file()))
             .collect();
         for path in private {
-            assert!(!path.starts_with(&shared), "{} leaks into the workspace", path.display());
-            assert!(!shared.starts_with(path), "workspace nests inside {}", path.display());
+            assert!(
+                !path.starts_with(&shared),
+                "{} leaks into the workspace",
+                path.display()
+            );
+            assert!(
+                !shared.starts_with(path),
+                "workspace nests inside {}",
+                path.display()
+            );
         }
     }
 
@@ -482,13 +496,25 @@ mod tests {
         let profile = detect(&[
             ("HOME", "/nonexistent/users/example"),
             (PROFILE_HOME_ENV, "/nonexistent/agent-profile"),
-            (CREDENTIALS_FILE_ENV, "/nonexistent/secrets/credentials.json"),
+            (
+                CREDENTIALS_FILE_ENV,
+                "/nonexistent/secrets/credentials.json",
+            ),
         ])
         .unwrap();
         assert_eq!(profile.home(), Path::new("/nonexistent/agent-profile"));
-        assert_eq!(shared_workspace_directory(profile.home()), Path::new("/nonexistent/agent-profile/workspace"));
-        assert_eq!(profile.data_root(), Path::new("/nonexistent/agent-profile/data"));
-        assert_eq!(profile.credentials_file(), Path::new("/nonexistent/secrets/credentials.json"));
+        assert_eq!(
+            shared_workspace_directory(profile.home()),
+            Path::new("/nonexistent/agent-profile/workspace")
+        );
+        assert_eq!(
+            profile.data_root(),
+            Path::new("/nonexistent/agent-profile/data")
+        );
+        assert_eq!(
+            profile.credentials_file(),
+            Path::new("/nonexistent/secrets/credentials.json")
+        );
 
         let home_only = detect(&[
             ("HOME", "/nonexistent/users/example"),
@@ -502,10 +528,16 @@ mod tests {
 
         let credentials_only = detect(&[
             ("HOME", "/nonexistent/users/example"),
-            (CREDENTIALS_FILE_ENV, "/nonexistent/secrets/credentials.json"),
+            (
+                CREDENTIALS_FILE_ENV,
+                "/nonexistent/secrets/credentials.json",
+            ),
         ])
         .unwrap();
-        assert_eq!(credentials_only.home(), Path::new("/nonexistent/users/example/.zpet"));
+        assert_eq!(
+            credentials_only.home(),
+            Path::new("/nonexistent/users/example/.zpet")
+        );
     }
 
     #[test]
@@ -525,10 +557,7 @@ mod tests {
             (PROFILE_HOME_ENV, "/nonexistent/agent-2"),
         ])
         .unwrap();
-        for root in [
-            shared_workspace_directory(agent.home()),
-            agent.data_root(),
-        ] {
+        for root in [shared_workspace_directory(agent.home()), agent.data_root()] {
             assert!(!root.starts_with(daily.home()));
             assert!(!root.starts_with(other.home()));
         }
@@ -560,7 +589,10 @@ mod tests {
     #[test]
     fn only_the_daily_identifier_shares_the_user_profile() {
         let app_data = PathBuf::from("/nonexistent/support/com.qzq.zpet.agent.x");
-        assert_eq!(super::isolated_home_for(super::DEFAULT_IDENTIFIER, app_data.clone()), None);
+        assert_eq!(
+            super::isolated_home_for(super::DEFAULT_IDENTIFIER, app_data.clone()),
+            None
+        );
         assert_eq!(
             super::isolated_home_for("com.qzq.zpet.agent.x", app_data.clone()),
             Some(app_data.join("profile"))
@@ -587,8 +619,14 @@ mod tests {
 
         assert_eq!(profile.home(), isolated);
         assert_eq!(profile.data_root(), isolated.join("data"));
-        assert_eq!(shared_workspace_directory(profile.home()), isolated.join("workspace"));
-        for root in [profile.data_root(), shared_workspace_directory(profile.home())] {
+        assert_eq!(
+            shared_workspace_directory(profile.home()),
+            isolated.join("workspace")
+        );
+        for root in [
+            profile.data_root(),
+            shared_workspace_directory(profile.home()),
+        ] {
             assert!(!root.starts_with(daily.home()), "{}", root.display());
         }
         // 隐式隔离只隔离用户数据：凭据留在用户目录下的 .zpet。
@@ -614,7 +652,10 @@ mod tests {
         let credentials_override = detect_isolated(
             &[
                 ("HOME", "/nonexistent/users/example"),
-                (CREDENTIALS_FILE_ENV, "/nonexistent/secrets/credentials.json"),
+                (
+                    CREDENTIALS_FILE_ENV,
+                    "/nonexistent/secrets/credentials.json",
+                ),
             ],
             isolated,
         )
@@ -629,9 +670,12 @@ mod tests {
     #[test]
     fn blank_overrides_fall_back_and_invalid_ones_are_rejected() {
         assert_eq!(
-            detect(&[("HOME", "/nonexistent/users/example"), (PROFILE_HOME_ENV, "   ")])
-                .unwrap()
-                .home(),
+            detect(&[
+                ("HOME", "/nonexistent/users/example"),
+                (PROFILE_HOME_ENV, "   ")
+            ])
+            .unwrap()
+            .home(),
             Path::new("/nonexistent/users/example/.zpet")
         );
         assert_eq!(
@@ -642,7 +686,10 @@ mod tests {
             Err("profile-home-override-invalid")
         );
         assert_eq!(
-            detect(&[("HOME", "/nonexistent/users/example"), (PROFILE_HOME_ENV, "/")]),
+            detect(&[
+                ("HOME", "/nonexistent/users/example"),
+                (PROFILE_HOME_ENV, "/")
+            ]),
             Err("profile-home-override-invalid")
         );
         assert_eq!(
@@ -670,14 +717,26 @@ mod tests {
         let suite_id = "suite-550e8400-e29b-41d4-a716-446655440000";
         assert_eq!(workspace_short_id(suite_id), "01c550b5d112");
         let dedicated = dedicated_workspace_directory(profile.home(), suite_id);
-        assert_eq!(dedicated, Path::new("/nonexistent/users/example/.zpet/workspace-01c550b5d112"));
-        assert_eq!(dedicated.parent(), shared_workspace_directory(profile.home()).parent());
+        assert_eq!(
+            dedicated,
+            Path::new("/nonexistent/users/example/.zpet/workspace-01c550b5d112")
+        );
+        assert_eq!(
+            dedicated.parent(),
+            shared_workspace_directory(profile.home()).parent()
+        );
         assert!(!dedicated.starts_with(shared_workspace_directory(profile.home())));
         assert!(!dedicated.starts_with(profile.data_root()));
         // 绑定只取决于 suite ID：改名不产生新目录，不同 suite 不共用目录。
-        assert_eq!(dedicated_workspace_directory(profile.home(), suite_id), dedicated);
+        assert_eq!(
+            dedicated_workspace_directory(profile.home(), suite_id),
+            dedicated
+        );
         assert_ne!(
-            dedicated_workspace_directory(profile.home(), "suite-550e8400-e29b-41d4-a716-446655440001"),
+            dedicated_workspace_directory(
+                profile.home(),
+                "suite-550e8400-e29b-41d4-a716-446655440001"
+            ),
             dedicated
         );
         assert!(is_dedicated_workspace_name("workspace-01c550b5d112"));

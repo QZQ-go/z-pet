@@ -2,7 +2,7 @@ import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-produc
 import { createConversationStoreFromPetChatHistoryStore } from './conversation-history-store-adapter';
 import { createStoragePetChatHistoryStore, type PetChatHistoryStore } from './pet-chat-history-store';
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from './conversation-tauri-sqlite-store';
-import type { ConversationStore } from './conversation-store';
+import type { ConversationSessionStore } from './conversation-store';
 
 export type ConversationPersistenceState =
 	| { status: 'ready'; backend: 'sqlite' | 'browser-local' | 'injected' }
@@ -10,7 +10,7 @@ export type ConversationPersistenceState =
 
 export type ConversationPersistenceResolution = {
 	state: ConversationPersistenceState;
-	store?: ConversationStore;
+	store?: ConversationSessionStore;
 };
 
 export function hasDesktopConversationRuntime(): boolean {
@@ -18,7 +18,7 @@ export function hasDesktopConversationRuntime(): boolean {
 }
 
 export async function resolveConversationPersistence(options: {
-	conversationStore?: ConversationStore;
+	conversationStore?: ConversationSessionStore;
 	chatHistoryStore?: PetChatHistoryStore;
 } = {}): Promise<ConversationPersistenceResolution> {
 	if (options.conversationStore) {

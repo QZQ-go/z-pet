@@ -216,7 +216,19 @@ describe("runCommand external upgrade", () => {
 });
 
 describe("runCommand queries", () => {
-  it("delivers a suite-list request and returns the response result", async () => {
+  it("shows the query field meanings with --help", async () => {
+    const report = await runCommand(["--help"]);
+    expect(report).toMatchObject({ ok: true, exitCode: 0 });
+    expect(report.help).toContain("currentVersion");
+    expect(report.help).toContain("appearanceSlotCount");
+  });
+
+  it.each([
+    { assetCount: 6 },
+    { assetCount: 6, appearanceSlotCount: 6, currentVersion: "0.2.0" },
+  ])("forwards suite-list summaries with fields %j", async (fields) => {
+    const suite = { suiteId: "suite-a", name: "A", ...fields };
+    const result = { status: "ready", revision: 7, coverage: "full", suites: [suite] };
     const { managementRoot } = await createInstance();
     const responding = respondToQuery(managementRoot, () => ({
       schemaVersion: 1,
@@ -224,7 +236,7 @@ describe("runCommand queries", () => {
       command: "suite-list",
       status: "ok",
       code: "ok",
-      result: { status: "ready", revision: 7, coverage: "full", suites: [] },
+      result,
     }));
 
     const report = await runCommand(
@@ -246,7 +258,7 @@ describe("runCommand queries", () => {
       command: "suites list",
       instanceId: INSTANCE_ID,
     });
-    expect(report.result).toMatchObject({ status: "ready", revision: 7, coverage: "full" });
+    expect(report.result).toEqual(result);
   });
 
   it("maps failed query responses to exit code 1 with the server code", async () => {

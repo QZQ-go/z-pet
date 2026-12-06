@@ -8,15 +8,19 @@ import { escapeHtml } from "./rendering";
 import { renderPetUiSearchFieldIcon } from "./search-field";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import type { AiSettingsConfiguration } from "../ai/ai-settings-store";
-import { redactAiConnectionBaseURL } from "../ai/ai-connection-diagnostic";
 
 const RECOMMENDED_PRESET_IDS: readonly AiServicePresetId[] = [
 	"deepseek",
-	"zhipu-glm",
 	"qwen-dashscope",
 	"moonshot-kimi",
 	"volcengine-doubao",
 	"minimax",
+];
+const ZHIPU_GLM_PRESET_IDS: readonly AiServicePresetId[] = [
+	"zhipu-glm",
+	"zhipu-glm-coding",
+	"zai-glm",
+	"zai-glm-coding",
 ];
 const DOMESTIC_PRESET_IDS = new Set<AiServicePresetId>([
 	...RECOMMENDED_PRESET_IDS,
@@ -86,15 +90,18 @@ function renderAiServicePresetCard(preset: AiServicePresetDescriptor): string {
 
 export function renderAiServicePresetChooser(configurations: readonly AiSettingsConfiguration[] = []): string {
 	const presets = listAiServicePresets();
-	const recommendedIds = new Set(RECOMMENDED_PRESET_IDS);
+	const primaryPresetIds = new Set([...RECOMMENDED_PRESET_IDS, ...ZHIPU_GLM_PRESET_IDS]);
 	// 展开列表只包含推荐以外的服务，保证“更多服务（N）”的 N 与实际新增项数一致；
 	// 搜索跨推荐组 + 展开列表过滤，任一服务只会出现一次。
-	const remainingPresets = presets.filter((preset) => !recommendedIds.has(preset.id));
+	const remainingPresets = presets.filter((preset) => !primaryPresetIds.has(preset.id));
 	const groups = PRESET_GROUP_LABELS.map((label) => ({
 		label,
 		presets: remainingPresets.filter((preset) => getAiServicePresetGroupLabel(preset.id) === label),
 	})).filter((group) => group.presets.length > 0);
 	const recommendedPresets = RECOMMENDED_PRESET_IDS
+		.map((presetId) => presets.find((preset) => preset.id === presetId))
+		.filter((preset): preset is AiServicePresetDescriptor => Boolean(preset));
+	const zhipuGlmPresets = ZHIPU_GLM_PRESET_IDS
 		.map((presetId) => presets.find((preset) => preset.id === presetId))
 		.filter((preset): preset is AiServicePresetDescriptor => Boolean(preset));
 	const remainingCount = remainingPresets.length;
@@ -105,13 +112,21 @@ export function renderAiServicePresetChooser(configurations: readonly AiSettings
 				const baseName = configuration.serviceName || configuration.providerId;
 				const duplicateServices = configurations.filter((candidate) => (candidate.serviceName || candidate.providerId) === baseName);
 				const name = duplicateServices.length > 1 ? `${baseName} · 账号 ${duplicateServices.findIndex((candidate) => candidate.id === configuration.id) + 1}` : baseName;
-				const address = redactAiConnectionBaseURL(configuration.baseURL) ?? "默认地址";
-				return `<button class="pet-ai-service-preset-card" type="button" data-ai-saved-service-choose="${escapeHtml(configuration.id)}" data-ai-service-preset-search-text="${escapeHtml(`${name} ${configuration.modelIds.join(" ")} ${address}`.toLowerCase())}"><span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(name.slice(0, 1))}</span><span>${escapeHtml(name)}<small>${escapeHtml(address)} · ${configuration.models.filter((model) => model.added ?? model.enabled).length} 个模型</small></span><span class="pet-ai-service-preset-card__arrow" aria-hidden="true">›</span></button>`;
+				const modelCount = configuration.models.filter((model) => model.added ?? model.enabled).length;
+				// 已保存服务只靠名称与模型数辨认，不展示 API 地址：地址属于选定服务后的表单，
+				// 摆在这里只会把卡片挤成多行；搜索索引同样只覆盖名称与模型 ID。
+				return `<button class="pet-ai-service-preset-card" type="button" data-ai-saved-service-choose="${escapeHtml(configuration.id)}" data-ai-service-preset-search-text="${escapeHtml(`${name} ${configuration.modelIds.join(" ")}`.toLowerCase())}"><span class="pet-ai-provider-mark" aria-hidden="true">${escapeHtml(name.slice(0, 1))}</span><span>${escapeHtml(name)}<small class="pet-ai-service-preset-card__count"> · ${modelCount} 个模型</small></span><span class="pet-ai-service-preset-card__arrow" aria-hidden="true">›</span></button>`;
 			}).join("")}</div></section>` : ""}
 			<section class="pet-ai-provider-picker__group pet-ai-provider-picker__group--recommended" data-ai-service-preset-group data-ai-service-preset-recommended-group aria-label="推荐服务">
 				<h4>推荐服务</h4>
 				<div class="pet-ai-service-preset-grid">
 					${recommendedPresets.map(renderAiServicePresetCard).join("")}
+				</div>
+			</section>
+			<section class="pet-ai-provider-picker__group pet-ai-provider-picker__group--family" data-ai-service-preset-group data-ai-service-preset-family-group aria-label="智谱 GLM 服务">
+				<h4>智谱 GLM · 通用 API 与 Coding Plan</h4>
+				<div class="pet-ai-service-preset-grid">
+					${zhipuGlmPresets.map(renderAiServicePresetCard).join("")}
 				</div>
 			</section>
 			<button class="pet-ui-link-action pet-ai-provider-picker__more" type="button" data-ai-service-preset-more aria-expanded="false">
@@ -146,6 +161,7 @@ export function mountAiServicePresetSearch(root: HTMLElement): void {
 	}
 
 	const recommendedGroup = section.querySelector<HTMLElement>("[data-ai-service-preset-recommended-group]");
+	const familyGroup = section.querySelector<HTMLElement>("[data-ai-service-preset-family-group]");
 	const fullList = section.querySelector<HTMLElement>("[data-ai-service-preset-full-list]");
 	const moreToggle = section.querySelector<HTMLButtonElement>("[data-ai-service-preset-more]");
 	const moreLabel = moreToggle?.querySelector<HTMLElement>("[data-ai-service-preset-more-label]");
@@ -172,16 +188,16 @@ export function mountAiServicePresetSearch(root: HTMLElement): void {
 		if (savedGroup) savedGroup.hidden = savedMatches === 0;
 		total += savedMatches;
 
-		let recommendedMatches = 0;
-		recommendedGroup?.querySelectorAll<HTMLElement>("[data-ai-service-preset-search-text]").forEach((option) => {
-			const visible = matchesQuery(option);
-			option.hidden = !visible;
-			if (visible) recommendedMatches += 1;
-		});
-		if (recommendedGroup) {
-			recommendedGroup.hidden = recommendedMatches === 0;
+		for (const group of [recommendedGroup, familyGroup]) {
+			let matches = 0;
+			group?.querySelectorAll<HTMLElement>("[data-ai-service-preset-search-text]").forEach((option) => {
+				const visible = matchesQuery(option);
+				option.hidden = !visible;
+				if (visible) matches += 1;
+			});
+			if (group) group.hidden = matches === 0;
+			total += matches;
 		}
-		total += recommendedMatches;
 
 		for (const group of fullGroups) {
 			let matches = 0;

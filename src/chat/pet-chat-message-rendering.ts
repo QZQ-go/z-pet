@@ -169,17 +169,21 @@ function renderMessageEditor(editing: PetChatMessageEditingState): string {
       <span class="pet-chat-message-editor__hint">Esc 取消 · ⌘ / Ctrl + Enter 重发</span>
       <div class="pet-chat-message-editor__buttons">
         <button class="pet-ui-pill-action" type="button" data-chat-edit-cancel${editing.submitting ? ' disabled' : ''}>取消</button>
-        <button class="pet-ui-pill-action" type="button" data-chat-edit-fork${editing.submitting ? ' disabled' : ''}>先创建分支</button>
         <button class="pet-ui-pill-action pet-chat-message-editor__save" type="button" data-chat-edit-save${editing.submitting || !editing.text.trim() ? ' disabled' : ''}>${editing.submitting ? '正在保存…' : '重新发送'}</button>
       </div>
     </div>
   </form>`;
 }
 
+export function canForkChatReply(message: PetChatRenderableMessage): boolean {
+  return message.role === 'pet' && message.includeInAiHistory && !message.errorKind
+    && (message.metadata?.status === undefined || message.metadata.status === 'completed');
+}
+
 export function renderMessage(
   message: PetChatRenderableMessage,
   companionIdentity: ResolvedPetChatCompanionIdentity,
-  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean; canRetry?: boolean; afterBubbleHtml?: string } = {},
+  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean; canRetry?: boolean; canFork?: boolean; canRegenerate?: boolean; afterBubbleHtml?: string } = {},
 ): string {
   if (message.metadata?.status === 'streaming' && !message.text.trim()) return '';
   const escapedMessageId = escapeHtml(message.id);
@@ -191,9 +195,8 @@ export function renderMessage(
     : isRecoverableChatMessage(message)
       ? renderMessageAction('重试', 'retry', `data-chat-retry-message ${attributes}`, mutationDisabled || options.canRetry === false)
       : message.includeInAiHistory
-        ? renderMessageAction('重新生成', 'retry', `data-chat-regenerate-message ${attributes}`, mutationDisabled)
+        ? renderMessageAction('重新生成', 'retry', `data-chat-regenerate-message ${attributes}`, mutationDisabled || options.canRegenerate === false)
         : '';
-  const canFork = message.role === 'user' || message.includeInAiHistory || isRecoverableChatMessage(message);
 
   return `
     <article class="pet-chat-message pet-chat-message--${message.role}${message.errorKind ? ' pet-chat-message--error' : ''}${editing ? ' pet-chat-message--editing' : ''}" data-chat-message="${message.role}" data-chat-message-id="${escapedMessageId}" aria-label="${message.role === 'user' ? '你的消息' : `${escapeHtml(companionIdentity.name)}的消息`}"${message.errorKind ? ` data-chat-message-error="${escapeHtml(message.errorKind)}"` : ''}>
@@ -206,7 +209,7 @@ export function renderMessage(
         ${editing ? '' : `<div class="pet-chat-message__actions" role="group" aria-label="消息操作">
           ${renderMessageAction('复制消息', 'copy', `data-chat-copy-message ${attributes}`)}
           ${actionButton}
-          ${canFork ? renderMessageAction('从这里创建分支', 'fork', `data-chat-fork-message ${attributes}`, options.busy) : ''}
+          ${canForkChatReply(message) && options.canFork !== false ? renderMessageAction('从这里创建分支', 'fork', `data-chat-fork-message ${attributes}`, options.busy) : ''}
         </div>`}
       </div>
     </article>

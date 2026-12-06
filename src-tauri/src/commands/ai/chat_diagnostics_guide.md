@@ -11,6 +11,15 @@ Each `run-*/request-*.jsonl` belongs to one request attempt. Every line carries
 Use the repository's `node ops/read-chat-diagnostics.mjs --latest` or
 `--request <requestId>`; `--dir <this-directory>` overrides discovery.
 
+Hosted chat turns (the desktop chat default) journal one attempt each under the
+attempt's own id (`turn-…`) as `requestId`, with dispatch, worker and provider
+stages, the reply and a terminal outcome (`completed`, `cancelled`, `failed` or
+`interrupted` plus a fixed cause such as `user-stop` or `host-exited`). An attempt
+that a previous host left open is closed at the next startup inside the same
+journal, under its original run identity. The low-sensitivity `ai-chat-request`
+rows in the adjacent diagnostics database record the same stages and terminal in
+every build; request and response bodies remain debug-only.
+
 Detailed input is captured after credential resolution; a rejection before that point
 may have metadata and its cause only. `request-body` (native HTTP) and
 `worker-diagnostic` / `provider.request` (Pi SDK) identify transport payloads;

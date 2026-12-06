@@ -469,6 +469,7 @@ pub(super) fn search_chat_messages(
              INNER JOIN chat_sessions AS s ON s.id = m.session_id
              WHERE (?1 = 1 OR s.archived_at IS NULL)
                AND (?5 IS NULL OR s.suite_id = ?5 OR s.suite_id IS NULL)
+               AND m.origin_session_id IS NULL
                AND lower(m.content) LIKE ?2 ESCAPE '\\'
              ORDER BY s.updated_at DESC, m.sequence DESC, m.created_at DESC
              LIMIT ?3 OFFSET ?4",

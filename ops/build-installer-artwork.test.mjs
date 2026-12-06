@@ -1,18 +1,67 @@
-// 已入库 Windows 安装向导美术资产的结构与品牌锚点校验。
-// 像素锚点只卡设计源里的固定色（渐变起点、品牌基线、页眉白底），
+// 已入库 Windows 安装向导美术资产的结构与设计锚点校验，以及纯 Node 编码管线的单元守卫。
+// 像素锚点只卡设计源里的固定色（侧栏渐变起止、页眉白底），
 // 不逐字节锁定渲染结果——文字与线稿的抗锯齿随渲染机字体环境略有差异属正常。
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { describe, expect, it } from "vitest";
 import {
   INSTALLER_DIR,
   PARTS,
   checkArtwork,
-  normalizeBmpBottomUp,
+  decodePng,
+  encodeBmp24,
+  encodePart,
   parseBmp,
   readPixel,
+  resizeAreaAverage,
 } from "./build-installer-artwork.mjs";
+
+/** 把 RGBA 像素编成 8 位 PNG；第 n 行用第 n 种行过滤器，五种全走一遍。 */
+function encodePng(width, height, rgba) {
+  const chunk = (type, data) => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const ihdr = Buffer.alloc(13);
+  ihdr.writeUInt32BE(width, 0);
+  ihdr.writeUInt32BE(height, 4);
+  ihdr.set([8, 6, 0, 0, 0], 8);
+  const stride = width * 4;
+  const filtered = Buffer.alloc((stride + 1) * height);
+  for (let y = 0; y < height; y += 1) {
+    filtered[y * (stride + 1)] = y % 5;
+    for (let i = 0; i < stride; i += 1) {
+      const at = y * stride + i;
+      const left = i >= 4 ? rgba[at - 4] : 0;
+      const up = y > 0 ? rgba[at - stride] : 0;
+      const upperLeft = i >= 4 && y > 0 ? rgba[at - stride - 4] : 0;
+      const estimate = left + up - upperLeft;
+      const dl = Math.abs(estimate - left);
+      const du = Math.abs(estimate - up);
+      const dul = Math.abs(estimate - upperLeft);
+      const predictors = [
+        0,
+        left,
+        up,
+        (left + up) >> 1,
+        dl <= du && dl <= dul ? left : du <= dul ? up : upperLeft,
+      ];
+      filtered[y * (stride + 1) + 1 + i] = (rgba[at] - predictors[y % 5]) & 0xff;
+    }
+  }
+  return Buffer.concat([
+    Buffer.from("89504e470d0a1a0a", "hex"),
+    chunk("IHDR", ihdr),
+    chunk("IDAT", deflateSync(filtered)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
 
 describe("windows installer artwork", () => {
   for (const part of PARTS) {
@@ -25,39 +74,75 @@ describe("windows installer artwork", () => {
     });
   }
 
-  it("normalizeBmpBottomUp 翻转行序并修正 biSizeImage", () => {
-    // 2x2 / 24bpp：行宽 6 字节，对齐到 8；构造 top-down（负高度）样本。
+  it("decodePng 还原五种行过滤器，并把半透明像素按白底合成", () => {
     const width = 2;
-    const height = 2;
-    const rowSize = 8;
-    const dataOffset = 54;
-    const buf = Buffer.alloc(dataOffset + rowSize * height);
-    buf.write("BM", 0, "latin1");
-    buf.writeUInt32LE(buf.length, 2);
-    buf.writeUInt32LE(dataOffset, 10);
-    buf.writeUInt32LE(40, 14);
-    buf.writeInt32LE(width, 18);
-    buf.writeInt32LE(-height, 22);
-    buf.writeUInt16LE(1, 26);
-    buf.writeUInt16LE(24, 28);
-    buf.writeUInt32LE(0, 30);
-    // top-down 第 0 行（图像顶行）：像素 A=(r10,g20,b30)、B=(r40,g50,b60)
-    buf.set([30, 20, 10, 60, 50, 40, 0, 0], dataOffset);
-    // top-down 第 1 行（图像底行）：像素 C=(r70,g80,b90)、D=(r100,g110,b120)
-    buf.set([90, 80, 70, 120, 110, 100, 0, 0], dataOffset + rowSize);
+    const height = 5;
+    const rgba = Buffer.from(Array.from({ length: width * height * 4 }, (_, i) => (i * 97 + 11) % 256));
+    rgba.set([0, 0, 0, 128], 0); // 左上角：半透明黑，合成后应为 127 灰
+    const decoded = decodePng(encodePng(width, height, rgba));
+    expect([decoded.width, decoded.height]).toEqual([width, height]);
+    expect([...decoded.data.subarray(0, 3)]).toEqual([127, 127, 127]);
+    for (let i = 4; i < rgba.length; i += 4) {
+      const alpha = rgba[i + 3];
+      const expected = [0, 1, 2].map((c) => Math.round((rgba[i + c] * alpha + 255 * (255 - alpha)) / 255));
+      const o = (i / 4) * 3;
+      expect([...decoded.data.subarray(o, o + 3)]).toEqual(expected);
+    }
+    expect(() => decodePng(Buffer.from("not a png"))).toThrow(/PNG/);
+  });
 
-    const normalized = normalizeBmpBottomUp(buf);
-    expect(normalized).not.toBeNull();
-    const parsed = parseBmp(normalized);
-    expect(parsed.height).toBe(height);
-    expect(parsed.imageSize).toBe(rowSize * height);
-    // bottom-up 后从顶部读：左上角应是原顶行的 A。
-    expect(readPixel(normalized, parsed, 0, 0)).toEqual({ r: 10, g: 20, b: 30 });
-    expect(readPixel(normalized, parsed, 1, 0)).toEqual({ r: 40, g: 50, b: 60 });
-    expect(readPixel(normalized, parsed, 0, 1)).toEqual({ r: 70, g: 80, b: 90 });
-    expect(readPixel(normalized, parsed, 1, 1)).toEqual({ r: 100, g: 110, b: 120 });
+  it("resizeAreaAverage 按覆盖面积加权，拒绝放大", () => {
+    // 2x2 → 1x1：四等分均值。
+    const quad = { width: 2, height: 2, data: Buffer.from([0, 0, 0, 100, 0, 0, 0, 200, 0, 0, 0, 40]) };
+    expect([...resizeAreaAverage(quad, 1, 1).data]).toEqual([25, 50, 10]);
+    // 3x2 → 2x1：左侧目标像素覆盖 1.5 个源像素宽，权重 1 : 0.5。
+    const strip = {
+      width: 3,
+      height: 2,
+      data: Buffer.from([60, 0, 0, 0, 0, 0, 0, 0, 0, 60, 0, 0, 0, 0, 0, 0, 0, 0]),
+    };
+    expect([...resizeAreaAverage(strip, 2, 1).data]).toEqual([40, 0, 0, 0, 0, 0]);
+    expect(() => resizeAreaAverage(quad, 4, 4)).toThrow(/小于目标/);
+  });
 
-    // 已是 bottom-up 的输入不再改动。
-    expect(normalizeBmpBottomUp(normalized)).toBeNull();
+  it("encodeBmp24 写出 bottom-up 24bpp 与行对齐填充", () => {
+    // 3x2：每行 9 字节，对齐到 12；左上角红、右下角蓝。
+    const bmp = encodeBmp24({
+      width: 3,
+      height: 2,
+      data: Buffer.from([255, 0, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 0, 0, 255]),
+    });
+    const parsed = parseBmp(bmp);
+    expect([parsed.width, parsed.height, parsed.rowSize, parsed.imageSize]).toEqual([3, 2, 12, 24]);
+    expect(bmp.length).toBe(54 + 24);
+    expect([bmp.readUInt16LE(26), bmp.readUInt16LE(28), bmp.readUInt32LE(30)]).toEqual([1, 24, 0]);
+    expect(readPixel(bmp, parsed, 0, 0)).toEqual({ r: 255, g: 0, b: 0 });
+    expect(readPixel(bmp, parsed, 2, 1)).toEqual({ r: 0, g: 0, b: 255 });
+    // 文件里最先存放的是图像最底行（BGR），行尾填充为 0。
+    expect([...bmp.subarray(54, 66)]).toEqual([9, 8, 7, 12, 11, 10, 255, 0, 0, 0, 0, 0]);
+  });
+
+  it("encodePart 把 2x 截图缩成目标尺寸的经典 BMP", () => {
+    // 6x4 RGBA 截图：四个 3x2 象限纯色，缩到 3x2 后应一一对应。
+    const quadrants = [
+      [200, 0, 0],
+      [0, 200, 0],
+      [0, 0, 200],
+      [240, 240, 0],
+    ];
+    const rgba = Buffer.alloc(6 * 4 * 4);
+    for (let y = 0; y < 4; y += 1) {
+      for (let x = 0; x < 6; x += 1) {
+        rgba.set([...quadrants[(y < 2 ? 0 : 2) + (x < 3 ? 0 : 1)], 255], (y * 6 + x) * 4);
+      }
+    }
+    const part = { part: "sample", width: 3, height: 2 };
+    const bmp = encodePart(part, encodePng(6, 4, rgba));
+    const parsed = parseBmp(bmp);
+    expect([parsed.width, parsed.height]).toEqual([3, 2]);
+    expect(readPixel(bmp, parsed, 0, 0)).toEqual({ r: 200, g: 0, b: 0 });
+    expect(readPixel(bmp, parsed, 2, 0)).toEqual({ r: 0, g: 200, b: 0 });
+    expect(readPixel(bmp, parsed, 0, 1)).toEqual({ r: 0, g: 0, b: 200 });
+    expect(readPixel(bmp, parsed, 2, 1)).toEqual({ r: 240, g: 240, b: 0 });
   });
 });

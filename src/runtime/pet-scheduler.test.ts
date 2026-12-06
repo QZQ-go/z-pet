@@ -77,6 +77,50 @@ describe('createPetScheduler free-activity cycle', () => {
 		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', actionGroupId: 'group-a' });
 	});
 
+	it('starts the updated idle countdown while a gesture is still active', () => {
+		const onIntent = vi.fn();
+		let pointerHeld = true;
+		const scheduler = createPetScheduler({
+			getMode: () => 'idle',
+			isEligibleForFreeActivity: () => !pointerHeld,
+			freeActivityCandidates: candidates,
+			onIntent,
+			random: () => 0.5,
+		});
+
+		scheduler.updateSchedulerConfig({ freeActivityDelayMs: 5_000, freeActivityDelayJitterMs: 2_000 });
+		vi.advanceTimersByTime(4_999);
+		expect(onIntent).not.toHaveBeenCalled();
+		pointerHeld = false;
+		vi.advanceTimersByTime(1);
+		expect(onIntent).toHaveBeenCalledTimes(1);
+	});
+
+	it('limits retries when jitter reaches zero delay and cancels them on interrupt', () => {
+		const onIntent = vi.fn();
+		let eligible = false;
+		const checkEligibility = vi.fn(() => eligible);
+		const scheduler = createPetScheduler({
+			getMode: () => 'idle',
+			isEligibleForFreeActivity: checkEligibility,
+			freeActivityCandidates: candidates,
+			schedulerConfig: { freeActivityDelayMs: 5_000, freeActivityDelayJitterMs: 5_000 },
+			random: () => 0,
+			onIntent,
+		});
+
+		scheduler.refresh();
+		vi.advanceTimersByTime(999);
+		expect(checkEligibility).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(1);
+		expect(checkEligibility).toHaveBeenCalledTimes(2);
+
+		scheduler.interrupt();
+		eligible = true;
+		vi.advanceTimersByTime(5_000);
+		expect(onIntent).not.toHaveBeenCalled();
+	});
+
 	it('uses the shared free-activity duration override and ignores stale returns', () => {
 		const onIntent = vi.fn();
 		let mode: 'idle' | 'free-activity' = 'free-activity';

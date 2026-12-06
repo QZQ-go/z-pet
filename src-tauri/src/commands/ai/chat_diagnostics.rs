@@ -31,7 +31,7 @@ pub(crate) struct DiagnosticContext {
 }
 
 #[derive(Clone)]
-pub(super) struct ChatTrace(Arc<Mutex<TraceState>>);
+pub(crate) struct ChatTrace(Arc<Mutex<TraceState>>);
 struct TraceState {
     metadata: Value,
     started: Instant,
@@ -87,8 +87,37 @@ fn fallback_reason<'a>(stage: &str, data: &'a Value) -> Option<&'a str> {
     .then_some(reason)
 }
 
+fn trace_metadata(
+    request_id: &str,
+    context: &DiagnosticContext,
+    suite: Option<&str>,
+    provider: Option<&str>,
+    model: Option<&str>,
+) -> Value {
+    json!({
+        "schemaVersion": 1, "runId": run_id(), "requestId": code(request_id),
+        "traceId": context.trace_id.as_deref().map(code),
+        "sessionId": context.conversation_id.as_deref().map(code),
+        "messageId": context.message_id.as_deref().map(code),
+        "suiteId": suite.map(code),
+        "providerId": provider.map(code), "modelId": model.map(code),
+        "appVersion": env!("CARGO_PKG_VERSION"), "pid": std::process::id(),
+    })
+}
+
+fn capture_root(app: Option<&tauri::AppHandle>) -> Option<PathBuf> {
+    app.and_then(|app| crate::profile::app_support::local_data_dir(app).ok())
+        .map(|root| root.join("diagnostics/chat"))
+        .filter(|_| {
+            capture_enabled(
+                cfg!(debug_assertions),
+                std::env::var("ZPET_CHAT_DIAGNOSTICS").ok().as_deref(),
+            )
+        })
+}
+
 impl ChatTrace {
-    pub(super) fn new(
+    pub(crate) fn new(
         app: &tauri::AppHandle,
         request_id: &str,
         context: DiagnosticContext,
@@ -96,15 +125,9 @@ impl ChatTrace {
         provider: &str,
         model: &str,
     ) -> Self {
-        let root = crate::profile::app_support::local_data_dir(app)
-            .ok()
-            .map(|p| p.join("diagnostics/chat"));
-        let enabled = capture_enabled(
-            cfg!(debug_assertions),
-            std::env::var("ZPET_CHAT_DIAGNOSTICS").ok().as_deref(),
-        );
+        let root = capture_root(Some(app));
         Self::at_root(
-            root.as_deref().filter(|_| enabled),
+            root.as_deref(),
             request_id,
             context,
             suite_id,
@@ -113,7 +136,7 @@ impl ChatTrace {
         )
     }
 
-    pub(super) fn at_root(
+    pub(crate) fn at_root(
         root: Option<&Path>,
         request_id: &str,
         context: DiagnosticContext,
@@ -121,14 +144,7 @@ impl ChatTrace {
         provider: &str,
         model: &str,
     ) -> Self {
-        let metadata = json!({
-            "schemaVersion": 1, "runId": run_id(), "requestId": code(request_id),
-            "traceId": context.trace_id.as_deref().map(code),
-            "sessionId": context.conversation_id.as_deref().map(code),
-            "messageId": context.message_id.as_deref().map(code),
-            "suiteId": suite.map(code), "providerId": code(provider), "modelId": code(model),
-            "appVersion": env!("CARGO_PKG_VERSION"), "pid": std::process::id(),
-        });
+        let metadata = trace_metadata(request_id, &context, suite, Some(provider), Some(model));
         let file = root.and_then(|root| prepare_file(root, request_id).ok());
         let trace = Self(Arc::new(Mutex::new(TraceState {
             metadata,
@@ -151,7 +167,7 @@ impl ChatTrace {
         trace
     }
 
-    pub(super) async fn scope<F: std::future::Future>(&self, future: F) -> F::Output {
+    pub(crate) async fn scope<F: std::future::Future>(&self, future: F) -> F::Output {
         CURRENT.scope(self.clone(), future).await
     }
 
@@ -165,20 +181,15 @@ impl ChatTrace {
                 "failureStage":error.failure_stage,"statusCode":error.status_code}),
         };
         self.write("request-end", data, true);
-        if let Ok(state) = self.0.lock() {
-            if let Some(path) = &state.file {
-                if let Ok(mut active) = ACTIVE_FILES.get_or_init(Default::default).lock() {
-                    active.remove(path);
-                }
-            }
-        }
+        self.retire_file();
     }
 
     fn detailed(&self) -> bool {
         self.0.lock().is_ok_and(|s| s.file.is_some())
     }
 
-    pub(super) fn finish(&self, result: &Result<(), super::types::AiChatCommandError>) {
+    /// Write the combined visible reply once, redacted, before the terminal event.
+    fn flush_reply(&self) {
         let reply = self.0.lock().ok().and_then(|mut s| {
             if s.terminal || s.file.is_none() || s.reply_bytes == 0 { return None; }
             // The retained prefix can end inside an arbitrary provider credential.
@@ -199,13 +210,9 @@ impl ChatTrace {
         if let Some(reply) = reply {
             self.write("response-text", reply, false);
         }
-        let failed = result.as_ref().err();
-        let outcome = self.0.lock().map(|s| s.outcome).unwrap_or("interrupted");
-        self.write("request-end", match failed {
-            Some(error) => json!({"outcome":"failed", "causeCode":error.kind, "failureStage":error.diagnostic_summary.failure_stage,
-                "errorSource":error.source, "statusCode":error.diagnostic_summary.status_code}),
-            None => json!({"outcome":outcome}),
-        }, true);
+    }
+
+    fn retire_file(&self) {
         if let Ok(state) = self.0.lock() {
             if let Some(path) = &state.file {
                 if let Ok(mut active) = ACTIVE_FILES.get_or_init(Default::default).lock() {
@@ -213,6 +220,31 @@ impl ChatTrace {
                 }
             }
         }
+    }
+
+    pub(super) fn finish(&self, result: &Result<(), super::types::AiChatCommandError>) {
+        self.flush_reply();
+        let failed = result.as_ref().err();
+        let outcome = self.0.lock().map(|s| s.outcome).unwrap_or("interrupted");
+        self.write("request-end", match failed {
+            Some(error) => json!({"outcome":"failed", "causeCode":error.kind, "failureStage":error.diagnostic_summary.failure_stage,
+                "errorSource":error.source, "statusCode":error.diagnostic_summary.status_code}),
+            None => json!({"outcome":outcome}),
+        }, true);
+        self.retire_file();
+    }
+
+    /// Hosted turns have no renderer stream terminal; the turn host closes the
+    /// same private journal with the attempt's settled outcome and a bounded
+    /// cause code. A stop reason names itself (user-stop, app-exit, ...).
+    pub(crate) fn finish_turn(&self, outcome: &str, cause: Option<&str>) {
+        self.flush_reply();
+        let mut data = json!({"outcome": code(outcome)});
+        if let Some(cause) = cause {
+            data["causeCode"] = json!(code(cause));
+        }
+        self.write("request-end", data, true);
+        self.retire_file();
     }
 
     fn write(&self, stage: &str, mut data: Value, terminal: bool) {
@@ -352,6 +384,12 @@ pub(super) fn reply_delta(delta: &str) {
 pub(super) fn record(stage: &str, data: Value) {
     let _ = CURRENT.try_with(|trace| trace.write(stage, data, false));
 }
+/// Marks that an admitted hosted attempt is being dispatched. The trace opened
+/// for the attempt already carries the admission identity; this stage separates
+/// attempts that reached a worker from ones settled before dispatch.
+pub(crate) fn record_hosted_dispatch(owner: &str) {
+    record("hosted-dispatch", json!({"owner": owner}));
+}
 pub(super) fn is_detailed() -> bool {
     CURRENT.try_with(ChatTrace::detailed).unwrap_or(false)
 }
@@ -410,6 +448,184 @@ pub(super) fn register_secret(secret: &str) {
             }
         }
     });
+}
+
+/// Identity an existing journal already carries for one attempt.
+#[derive(Default)]
+struct JournalIdentity {
+    run_id: Option<String>,
+    trace_id: Option<String>,
+    session_id: Option<String>,
+    message_id: Option<String>,
+    suite_id: Option<String>,
+    provider_id: Option<String>,
+    model_id: Option<String>,
+    started_at: Option<chrono::DateTime<chrono::Utc>>,
+}
+
+enum JournalSettlement {
+    /// No open journal: capture disabled, pruned, or the previous host never opened one.
+    Absent,
+    /// The journal already holds a terminal event, so its database row exists too.
+    Terminal,
+    Settled(JournalIdentity),
+}
+
+/// Appends the terminal event of an attempt the previous host left open to the
+/// journal it opened. The event reuses the journal's own run identity and next
+/// sequence so one attempt stays one addressable request; a crash-truncated
+/// final line is kept as its own line. Fixed outcomes and codes only.
+fn settle_journal(
+    root: &Path,
+    request_id: &str,
+    outcome: &str,
+    cause: Option<&str>,
+) -> JournalSettlement {
+    let hash = format!("{:x}", Sha256::digest(request_id.as_bytes()));
+    let name = format!("request-{}.jsonl", &hash[..24]);
+    let mut path = None;
+    for entry in match fs::read_dir(root) {
+        Ok(entries) => entries,
+        Err(_) => return JournalSettlement::Absent,
+    } {
+        let Ok(entry) = entry else { continue };
+        if entry.file_name().to_string_lossy().starts_with("run-")
+            && entry.file_type().is_ok_and(|kind| kind.is_dir())
+        {
+            let candidate = entry.path().join(&name);
+            if candidate.is_file() {
+                path = Some(candidate);
+                break;
+            }
+        }
+    }
+    let Some(path) = path else {
+        return JournalSettlement::Absent;
+    };
+    // The previous host is gone; the lock only excludes this process's own
+    // retention sweep, which never runs concurrently with an append.
+    let Ok(_guard) = FILE_LOCK.lock() else {
+        return JournalSettlement::Absent;
+    };
+    let Ok(text) = fs::read_to_string(&path) else {
+        return JournalSettlement::Absent;
+    };
+    let mut identity = JournalIdentity::default();
+    let mut sequence = 0u64;
+    let mut terminal = false;
+    for line in text.lines() {
+        let Ok(event) = serde_json::from_str::<Value>(line) else {
+            continue;
+        };
+        if identity.run_id.is_none() && event["schemaVersion"] == 1 {
+            identity.run_id = event["runId"].as_str().map(str::to_owned);
+            identity.trace_id = event["traceId"].as_str().map(str::to_owned);
+            identity.session_id = event["sessionId"].as_str().map(str::to_owned);
+            identity.message_id = event["messageId"].as_str().map(str::to_owned);
+            identity.suite_id = event["suiteId"].as_str().map(str::to_owned);
+            identity.provider_id = event["providerId"].as_str().map(str::to_owned);
+            identity.model_id = event["modelId"].as_str().map(str::to_owned);
+            identity.started_at = event["createdAt"]
+                .as_str()
+                .and_then(|value| chrono::DateTime::parse_from_rfc3339(value).ok())
+                .map(|value| value.with_timezone(&chrono::Utc));
+        }
+        sequence = sequence.max(event["sequence"].as_u64().unwrap_or(0));
+        terminal |= event["stage"] == "request-end";
+    }
+    if terminal {
+        return JournalSettlement::Terminal;
+    }
+    let Some(run_id) = identity.run_id.clone() else {
+        // The journal never received its first event; leave it to retention.
+        return JournalSettlement::Absent;
+    };
+    let elapsed_ms = identity
+        .started_at
+        .map(|started| (chrono::Utc::now() - started).num_milliseconds().max(0) as u64);
+    let mut event = json!({
+        "schemaVersion": 1, "runId": run_id, "requestId": code(request_id),
+        "traceId": identity.trace_id, "sessionId": identity.session_id,
+        "messageId": identity.message_id, "suiteId": identity.suite_id,
+        "providerId": identity.provider_id, "modelId": identity.model_id,
+        "createdAt": chrono::Utc::now().to_rfc3339(),
+        "sequence": sequence + 1, "stage": "request-end",
+    });
+    if let Some(elapsed_ms) = elapsed_ms {
+        event["elapsedMs"] = json!(elapsed_ms);
+    }
+    event["data"] = match cause {
+        Some(cause) => json!({"outcome": outcome, "causeCode": code(cause)}),
+        None => json!({"outcome": outcome}),
+    };
+    let Ok(mut line) = serde_json::to_vec(&event) else {
+        return JournalSettlement::Absent;
+    };
+    // A crash can leave an unterminated final line; keep one event per line.
+    if !text.is_empty() && !text.ends_with('\n') {
+        line.insert(0, b'\n');
+    }
+    line.push(b'\n');
+    let Ok(mut file) = private_open(&path, false) else {
+        return JournalSettlement::Absent;
+    };
+    if file.write_all(&line).is_err() {
+        return JournalSettlement::Absent;
+    }
+    JournalSettlement::Settled(identity)
+}
+
+/// Closes the evidence of a hosted attempt the previous host left open. The
+/// private journal, when present, receives the terminal event under its
+/// original run identity; the low-sensitivity database always records the
+/// settlement so stopped and crash-settled attempts stay addressable by the
+/// diagnostics CLI. Best-effort: a settlement never blocks the turn host.
+pub(crate) fn settle_recovered_turn(
+    app: Option<&tauri::AppHandle>,
+    request_id: &str,
+    context: DiagnosticContext,
+    suite: Option<&str>,
+    outcome: &str,
+    cause: Option<&str>,
+) {
+    let settled = capture_root(app)
+        .map(|root| settle_journal(&root, request_id, outcome, cause));
+    let identity = match settled {
+        Some(JournalSettlement::Terminal) => return,
+        Some(JournalSettlement::Settled(identity)) => Some(identity),
+        _ => None,
+    };
+    let mut summary = trace_metadata(
+        request_id,
+        &DiagnosticContext {
+            trace_id: identity
+                .as_ref()
+                .and_then(|identity| identity.trace_id.clone())
+                .or(context.trace_id),
+            ..context
+        },
+        identity
+            .as_ref()
+            .and_then(|identity| identity.suite_id.as_deref())
+            .or(suite),
+        identity.as_ref().and_then(|identity| identity.provider_id.as_deref()),
+        identity.as_ref().and_then(|identity| identity.model_id.as_deref()),
+    );
+    summary["createdAt"] = json!(chrono::Utc::now().to_rfc3339());
+    summary["sequence"] = json!(1);
+    summary["stage"] = json!("request-end");
+    summary["outcome"] = json!(outcome);
+    if let Some(cause) = cause {
+        summary["causeCode"] = json!(code(cause));
+    }
+    let severity = if outcome == "failed" { "error" } else { "info" };
+    crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+        "ai-chat-request",
+        severity,
+        "request-end",
+        None,
+        Some(summary),
+    );
 }
 
 // Call before serializing image-bearing input; large base64 buffers never enter the journal.

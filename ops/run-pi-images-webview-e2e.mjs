@@ -145,9 +145,12 @@ function prepareWorkspace(appData, externalPath) {
     try { chmodSync(directory, 0o700); } catch {}
   }
   const workspaceImage = join(workspace, '验收 样本.png');
+  const privateImage = join(profile, 'data', '验收 私有.png');
+  mkdirSync(dirname(privateImage), { recursive: true, mode: 0o700 });
+  writeFileSync(privateImage, png, { mode: 0o600 });
   writeFileSync(workspaceImage, png, { mode: 0o600 });
   writeFileSync(externalPath, png, { mode: 0o600 });
-  return { workspace, workspaceImage, imageSha256: createHash('sha256').update(png).digest('hex') };
+  return { workspace, workspaceImage, privateImage, imageSha256: createHash('sha256').update(png).digest('hex') };
 }
 
 // The host returns a relative authoring snapshot for each successful skill run.
@@ -227,7 +230,7 @@ function prepareRunContext(root, stamp, identifier) {
 }
 
 export function createPiImageHashChecks(observations, imageSha256, attachmentSha256 = ATTACHMENT_IMAGE_SHA256) {
-  return ['direct', 'delegate', 'allow', 'attachment', 'cancel'].map((scenario) => {
+  return ['direct', 'delegate', 'external', 'attachment', 'cancel'].map((scenario) => {
     const images = observations.filter((entry) => entry.scenario === scenario && entry.imageCount === 1);
     const expected = scenario === 'attachment' ? attachmentSha256 : imageSha256;
     return check(`fixture:${scenario}-pixels-match-source`, images.length === 1 && images[0].imageSha256 === expected, expected, images[0]?.imageSha256 ?? null);
@@ -300,7 +303,7 @@ export async function main({ authoring = false } = {}) {
     }
     fixture = authoring
       ? await startAuthoringWebviewFixture({ imagePath: join(REPO_ROOT, 'src/assets/pet-xiaoz-idle.webp'), externalPath: authoringExternalPath, generatedPackage })
-      : await startPiImageWebviewFixture({ externalPath, workspacePath: fixtureImage.workspace });
+      : await startPiImageWebviewFixture({ externalPath, privatePath: fixtureImage.privateImage, workspacePath: fixtureImage.workspace });
     for (const action of actions) {
       if (interrupted) throw new Error('runner-interrupted');
       const before = fixture.getObservations().length;
@@ -381,8 +384,8 @@ export async function main({ authoring = false } = {}) {
     report.checks.push(check('runner:no-exception', false));
   } finally {
     if (fixture) { report.fixtureObservations = fixture.getObservations(); await fixture.close(); }
-    report.checks.push(check('fixture:source-files-unchanged', existsSync(fixtureImage.workspaceImage) && existsSync(externalPath)
-      && sha256(fixtureImage.workspaceImage) === fixtureImage.imageSha256 && sha256(externalPath) === fixtureImage.imageSha256, true));
+    report.checks.push(check('fixture:source-files-unchanged', [fixtureImage.workspaceImage, fixtureImage.privateImage, externalPath]
+      .every((path) => existsSync(path) && sha256(path) === fixtureImage.imageSha256), true));
     report.checks.push(check('configuration:production-file-unchanged', sha256(join(REPO_ROOT, 'src-tauri', 'tauri.conf.json')) === originalConfigHash, true));
     report.checks.push(check('actions:both-completed', report.actions.length === actions.length, actions.length, report.actions.length));
     report.checks.push(check('secret:absent-from-report', !JSON.stringify(report).includes(PI_IMAGE_TOKEN), true));

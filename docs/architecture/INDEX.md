@@ -132,7 +132,7 @@
 | 聊天、表情与连接状态如何形成应用事件？ | [ai-chat-runtime-events.done.md](./ai/ai-chat-runtime-events.done.md) |
 | 桌面、浏览器与临时聊天存储如何划界？ | [chat-persistence-boundary.done.md](./ai/chat-persistence-boundary.done.md) |
 | 模型建议如何进入受控桌宠动作入口？ | [ai-pet-action-intents.done.md](./ai/ai-pet-action-intents.done.md) |
-| 助理工作空间、文件工具与审批如何归属？ | [companion-assistant-workspace.done.md](./ai/companion-assistant-workspace.done.md) |
+| 助理工作空间与文件工具如何归属？ | [companion-assistant-workspace.done.md](./ai/companion-assistant-workspace.done.md) |
 
 叙事线冻结边界见 [ADR 0007](../KB/decisions/0007-freeze-story-product-line.md)；历史实现查 [companion-story-prototype.done.md](./ai/companion-story-prototype.done.md) 与 [companion-adventure-v2.done.md](./ai/companion-adventure-v2.done.md)。
 

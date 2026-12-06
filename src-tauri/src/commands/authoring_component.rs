@@ -338,8 +338,14 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(COMPONENT_NAME, lock["name"].as_str().unwrap());
-        assert_eq!(COMPONENT_VERSION, lock["componentVersion"].as_str().unwrap());
-        assert_eq!(SOURCE_REPOSITORY, lock["sourceRepository"].as_str().unwrap());
+        assert_eq!(
+            COMPONENT_VERSION,
+            lock["componentVersion"].as_str().unwrap()
+        );
+        assert_eq!(
+            SOURCE_REPOSITORY,
+            lock["sourceRepository"].as_str().unwrap()
+        );
         assert_eq!(SOURCE_COMMIT, lock["sourceCommit"].as_str().unwrap());
         let locked_files = lock["files"].as_array().unwrap();
         assert_eq!(EXPECTED_FILES.len(), locked_files.len());

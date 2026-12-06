@@ -63,10 +63,7 @@ fn discover() -> Environment {
     } else {
         join(&directories)
     };
-    Environment {
-        path,
-        directories,
-    }
+    Environment { path, directories }
 }
 
 fn join(directories: &[PathBuf]) -> String {
@@ -162,7 +159,10 @@ mod tests {
             assert!(trusted_directory(directory), "{}", directory.display());
         }
         // 系统工具目录一定在候选表里；用户目录只有真实存在时才出现。
-        assert!(environment.directories.iter().any(|d| d == Path::new("/usr/bin")));
+        assert!(environment
+            .directories
+            .iter()
+            .any(|d| d == Path::new("/usr/bin")));
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)
             .filter(|home| home.is_absolute());
@@ -171,7 +171,10 @@ mod tests {
             assert_eq!(environment.directories.contains(&local), local.is_dir());
         }
         // 候选表之外的位置永不进入 PATH。
-        assert!(!environment.directories.iter().any(|d| d == Path::new("/tmp")));
+        assert!(!environment
+            .directories
+            .iter()
+            .any(|d| d == Path::new("/tmp")));
     }
 
     #[test]

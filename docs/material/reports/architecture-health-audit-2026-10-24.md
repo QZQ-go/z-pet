@@ -36,7 +36,7 @@
 | R3 | P2 | submit facade 丢 operationId，导入 journal 与成功回执无法对应 | [service-operations.ts](../../../src/state/pet-preferences-service-operations.ts#L202) | 存量恢复链路缺口 |
 | R5 | P2 | 备份导出包含 lore，恢复却无审阅/恢复路径并静默丢失 | [backup-service.ts](../../../src/backup/backup-service.ts#L191) | 备份与普通导入信任契约未衔接 |
 | A3 | P2 | quick-owned task 的停止授权与 owner 判断互斥，正常 UI 无法停止 | [assistant/mod.rs](../../../src-tauri/src/commands/assistant/mod.rs#L1565) | 存量入口生命周期漂移 |
-| A4 | P2 | 快捷回复保存失败仍显示完成，历史空白且下一轮被阻塞 | [turn-coordinator.ts](../../../src/chat/companion-turn-coordinator.ts#L373) | 主聊天持久化治理未覆盖快捷入口 |
+| A4 | P2 | 快捷回复保存失败仍显示完成，历史空白且下一轮被阻塞 | `companion-turn-coordinator.ts`（审计基线第 373 行） | 主聊天持久化治理未覆盖快捷入口 |
 | A5 | P2 | 快捷输入未装配 skillsSnapshot，显式 $name 不生效 | [quick-input-view.ts](../../../src/bootstrap/quick-input-view.ts#L220) | 存量能力漂移；不同于0149.1预算 |
 | N4 | P2 | Rust/TS 两套更新状态机与定时器，重开窗口丢 Ready、检查清缓存 | [app-update-service.ts](../../../src/update/app-update-service.ts#L145) | 0112 verifying 阻断 |
 | N5 | P2 | 安装排他与任务登记非原子，安装开始后仍可登记工作 | [update_quiesce.rs](../../../src-tauri/src/commands/update_quiesce.rs#L22) | 0112 verifying 阻断 |
@@ -187,7 +187,7 @@ replacePreferences/appendImportedSuite/submitPlan接收的operationId在重建se
 ## A2 [P1] 快捷输入先释放身份快照，保存等待后会在旧会话中用新套组执行
 
 主要位置：src/bootstrap/quick-input-view.ts#L495-503；消费位置 210-227。
-相关：src/chat/companion-turn-coordinator.ts#L356、503-505；src/chat/pet-chat-reply-controller.ts#L494-507。
+相关：审计基线的 `companion-turn-coordinator.ts` 第 356、503–505 行；src/chat/pet-chat-reply-controller.ts#L494-507。
 
 触发：提交套组 A 的快速输入，assistant 占位消息持久化/动态 import 尚在等待，此时偏好订阅收到套组 B。影响：session.suiteId 仍为 A，responder suite/persona/preferences 却为 B；发送到 native 的 suiteId 决定 TaskGuard workspace，于是 A 的提示可能在 B 的工作空间执行，回复仍写 A 的会话。
 
@@ -220,7 +220,7 @@ UI：src/chat/pet-chat-assistant-controller.ts#L453、826、886-899；客户端 
 
 ## A4 [P2] 快捷回合终态吞掉持久化失败，先显示成功，再永久阻塞后续提交
 
-主要位置：src/chat/companion-turn-coordinator.ts#L360-382，尤其 373。
+主要位置：审计基线的 `companion-turn-coordinator.ts` 第 360–382 行，尤其第 373 行。
 输出：src/bootstrap/quick-input-view.ts#L250-267。
 
 触发：用户/assistant 占位已写入，但回复正文/终态 updateMessageContent 因 SQLite/磁盘失败。影响：气泡声称 completed 并显示只有内存里的回答；历史仍是空白 streaming。后续快速输入因为 retained failed write 被 blocked:append-failed，界面没有 retryFailedWrites 入口，重建窗口会丢失未保存文本。

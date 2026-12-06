@@ -775,16 +775,36 @@ describe('createPetPreferencesOperations', () => {
     }));
   });
 
-  it('upgrades a target suite and swaps the single recovery slot on restore', async () => {
+  it('persists the complete active package and swaps the single recovery slot on restore', async () => {
     const { operations, service, repository } = await createMountedOperations();
+    const oldAvatar = createAvatarFixtures('before-package-upgrade');
+    await operations.setThemePreference('dark');
+    await operations.setActiveSuiteAvatar(oldAvatar.avatar, oldAvatar.galleryItems);
     const initial = service.getSnapshot()!;
     const target = initial.suiteLibrary.suites[0];
+    const [appearance] = createAvatarFixtures('replacement-package').galleryItems;
+    const actionGroupsV2 = {
+      ...target.actionGroupsV2!,
+      groups: target.actionGroupsV2!.groups.map((group) => ({
+        ...group,
+        display: { ...group.display, name: `Replacement ${group.id}` },
+      })),
+    };
+    const actionRoutes = { ...target.actionRoutes!, routes: [] };
     const upgraded: PetSuite = {
       ...target,
       name: 'Upgraded Pet',
+      provenance: { type: 'imported' },
       idleMotionStyle: 'vertical',
       packageMetadata: { id: 'new-package', name: 'Upgraded Pet', author: 'Author', version: '2.0', description: '' },
-      galleryItems: [],
+      schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG, freeActivityDelayMs: 31_000 },
+      appearanceRefs: { idle: appearance.assetRef },
+      appearanceSources: { idle: appearance.src },
+      actionGroupsV2,
+      actionRoutes,
+      avatar: undefined,
+      aiPersona: undefined,
+      galleryItems: [appearance],
     };
 
     const first = await operations.replaceSuitePackage(target.id, upgraded, {
@@ -795,15 +815,37 @@ describe('createPetPreferencesOperations', () => {
     expect(first.status).toBe('committed');
     if (first.status !== 'committed') return;
     expect(first.snapshot.suiteLibrary.activeSuiteId).toBe(initial.suiteLibrary.activeSuiteId);
-    expect(first.snapshot.localAppState).toEqual(initial.localAppState);
-    expect(first.snapshot.suiteLibrary.suites[0]).toMatchObject({ id: target.id, name: 'Upgraded Pet' });
-    expect(first.snapshot.suiteLibrary.suites[0].idleMotionStyle).toBe('vertical');
-    expect(first.snapshot.suiteRecoverySlots[target.id]?.suite).toMatchObject({ id: target.id, name: target.name });
+    expect(first.snapshot.themePreference).toBe('dark');
+    const storedUpgrade = repository.readDecodedEnvelope()!.preferences;
+    expect(storedUpgrade.suiteLibrary.suites[0]).toMatchObject({
+      id: target.id,
+      name: 'Upgraded Pet',
+      idleMotionStyle: 'vertical',
+      packageMetadata: { version: '2.0' },
+      schedulerConfig: upgraded.schedulerConfig,
+      appearanceSources: upgraded.appearanceSources,
+      appearanceRefs: upgraded.appearanceRefs,
+      actionGroupsV2: {
+        groups: actionGroupsV2.groups.map((group) => ({ id: group.id, display: { name: group.display.name } })),
+      },
+      actionRoutes,
+    });
+    expect(storedUpgrade.appearanceRefs).toEqual(upgraded.appearanceRefs);
+    expect(storedUpgrade.avatar).toBeUndefined();
+    expect(storedUpgrade.aiPersona).toBeUndefined();
+    expect(storedUpgrade.suiteLibrary.suites[0].avatar).toBeUndefined();
+    expect(storedUpgrade.localAppState.galleryItems).toEqual(storedUpgrade.suiteLibrary.suites[0].galleryItems);
+    expect(storedUpgrade.suiteLibrary.suites[0].galleryItems.map((item) => item.id)).toContain(appearance.id);
+    expect(storedUpgrade.suiteLibrary.suites[0].galleryItems.map((item) => item.id)).not.toContain(oldAvatar.avatarAssetId);
+    expect(storedUpgrade.suiteRecoverySlots[target.id]?.suite).toMatchObject({
+      id: target.id, name: target.name, avatar: oldAvatar.avatar,
+    });
 
     const secondReplacement: PetSuite = {
       ...upgraded,
       name: 'Upgraded Pet 3',
       packageMetadata: { id: 'new-package', name: 'Upgraded Pet 3', author: 'Author', version: '3.0', description: '' },
+      schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG, freeActivityDelayMs: 39_000 },
     };
     const second = await operations.replaceSuitePackage(target.id, secondReplacement, {
       operationId: 'upgrade-operation-2',
@@ -822,10 +864,14 @@ describe('createPetPreferencesOperations', () => {
     });
     expect(restored.status).toBe('committed');
     if (restored.status !== 'committed') return;
-    expect(restored.snapshot.suiteLibrary.suites[0]).toMatchObject({ id: target.id, name: 'Upgraded Pet' });
-    expect(restored.snapshot.suiteLibrary.suites[0].idleMotionStyle).toBe('vertical');
-    expect(restored.snapshot.suiteRecoverySlots[target.id]?.suite).toMatchObject({ id: target.id, name: 'Upgraded Pet 3' });
-    expect(repository.readDecodedEnvelope()?.preferences.suiteRecoverySlots[target.id]?.suite.name).toBe('Upgraded Pet 3');
+    const storedRestore = repository.readDecodedEnvelope()!.preferences;
+    expect(storedRestore.suiteLibrary.suites[0]).toMatchObject({
+      id: target.id, name: 'Upgraded Pet', idleMotionStyle: 'vertical', schedulerConfig: upgraded.schedulerConfig,
+    });
+    expect(storedRestore.schedulerConfig).toEqual(upgraded.schedulerConfig);
+    expect(storedRestore.suiteRecoverySlots[target.id]?.suite).toMatchObject({
+      id: target.id, name: 'Upgraded Pet 3', schedulerConfig: secondReplacement.schedulerConfig,
+    });
   });
 
   it('rejects suite package replacement on a stale revision without changing current or recovery state', async () => {

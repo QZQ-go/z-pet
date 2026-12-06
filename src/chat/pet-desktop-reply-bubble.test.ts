@@ -5,10 +5,10 @@ import {
 	createPetDesktopReplyBubbleController,
 	summarizeReplyBubbleText,
 	type PetDesktopReplyBubble,
+	type PetDesktopReplyBubblePayload,
 } from "./pet-desktop-reply-bubble";
-import type { PetQuickTurnSettledPayload } from "./pet-quick-turn-events";
 
-function settledPayload(overrides: Partial<PetQuickTurnSettledPayload> = {}): PetQuickTurnSettledPayload {
+function settledPayload(overrides: Partial<PetDesktopReplyBubblePayload> = {}): PetDesktopReplyBubblePayload {
 	return {
 		sessionId: "session-1",
 		userMessageId: "message-user",

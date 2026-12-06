@@ -5,11 +5,9 @@ import { createMemoryAiCredentialStore } from '../ai/ai-credential-store';
 import { AiTextStreamError, type AiChatStreamMessage, type AiTextStreamRunner } from '../ai/ai-gateway';
 import type { AiGatewayService, AiGatewayServiceTextChatInput } from '../ai/ai-gateway-service';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
-import { createDefaultPetChatAiResponder, createPetChatAiResponder } from './pet-chat-ai-responder';
+import { createDefaultPetChatAiResponder, createPetChatAiResponder, createPetChatAiTurnAssembler } from './pet-chat-ai-responder';
 import { getAiMessageSize, MAX_AI_CONTEXT_CHARS, MAX_AI_CONTEXT_MESSAGES, resolvePetChatContextChars } from './pet-chat-ai-message-projection';
-import { createCompanionMemoryPrompt } from '../assistant/companion-memory';
 import { PET_SKILL_LIMITS } from '../skills/pet-skill-contract';
-import { createPetAiPersonaSystemPrompt } from '../ai/pet-ai-persona';
 import { createAgentExecutionPrompt } from '../ai/agent-execution-prompt';
 import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
@@ -87,6 +85,51 @@ describe('pet chat AI responder', () => {
     expect(requests).toHaveLength(2);
     memoryClient.read.mockResolvedValue({ ...makeMemory('其他宠'), suiteId: 'pet-b' });
     await expect(createDefaultPetChatAiResponder(options)).rejects.toThrow('归属不匹配');
+  });
+
+  it('projects one user message with attachments for Pi and excludes the old summary', () => {
+    const persona = { schemaVersion: 1 as const, identity: { name: '晨星' }, soul: { personality: '' }, speechStyle: { tone: '' } };
+    const assemble = createPetChatAiTurnAssembler({ suiteId: 'pet-a', aiPersona: persona });
+    persona.identity.name = '晚星';
+    const currentMessage: AiChatStreamMessage = {
+      role: 'user', content: '请看看附件', parts: [
+        { type: 'text', text: '请看看附件' },
+        { type: 'image', attachmentId: 'image-1', mediaType: 'image/png', name: 'pet.png', sizeBytes: 4, dataUrl: 'data:image/png;base64,dGVzdA==' },
+      ],
+    };
+    const messages: AiChatStreamMessage[] = [
+      { role: 'system', content: '历史摘要哨兵' },
+      { role: 'user', content: '旧问题' },
+      { role: 'assistant', content: '旧回复' },
+      currentMessage,
+    ];
+    const context = assemble({ conversationId: 'session-1', messageId: 'user-2', messages }, 'pi');
+    expect(context.status).toBe('ready');
+    if (context.status !== 'ready') throw new Error('Expected a ready turn');
+    expect(context.currentMessage).toEqual(currentMessage);
+    expect(context.messages).toEqual([...context.systemBlocks, currentMessage]);
+    expect(systemPromptText(context.systemBlocks)).toContain('Name: 晨星');
+    expect(systemPromptText(context.systemBlocks)).not.toContain('历史摘要哨兵');
+    expect(systemPromptText(context.systemBlocks)).not.toContain('晚星');
+    expect(assemble({ conversationId: 'session-1', messageId: 'user-2',
+      messages: [{ role: 'user', content: '长'.repeat(24000) }],
+    }, 'pi')).toEqual({ status: 'over-limit' });
+  });
+
+  it('removes tool and suite dispatch from non-persona requests', async () => {
+    const runTextStream = vi.fn<AiTextStreamRunner>(() => textDeltas('ok'));
+    const respond = await createDefaultPetChatAiResponder({
+      aiSettingsStore: createMemoryAiSettingsStore({ providerId: 'openai-compatible', modelId: 'local-model' }),
+      credentialStore: createMemoryAiCredentialStore({ 'openai-compatible': 'key' }),
+      suiteId: 'pet-a', suppressPersona: true, runTextStream,
+      imageAnalysisRoute: { providerId: 'openai', modelId: 'vision' },
+    });
+    await collectEvents(respond({ messages: [{ role: 'user', content: 'internal' }] }));
+    expect(runTextStream).toHaveBeenCalledTimes(1);
+    const request = runTextStream.mock.calls[0][0];
+    expect(request).toMatchObject({ disablePetActionTools: true, messages: [{ role: 'user', content: 'internal' }] });
+    expect(request).not.toHaveProperty('suiteId');
+    expect(request).not.toHaveProperty('imageAnalysisRoute');
   });
 
   it('retains maximum memory as a separate required block and refuses an oversized current request', async () => {
@@ -874,7 +917,7 @@ describe('pet chat AI responder', () => {
     expect(runTextStream).not.toHaveBeenCalled();
   });
 
-  it('injects visible skill metadata and loads explicit $name bodies with traces', async () => {
+  it('injects visible skill metadata without preloading Skill bodies', async () => {
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const appendTrace = vi.fn();
     const responder = await createDefaultPetChatAiResponder({
@@ -890,16 +933,12 @@ describe('pet chat AI responder', () => {
             name: 'example-image-gen',
             description: 'Generate images locally.',
             fingerprint: 'a'.repeat(64),
-            body: 'Image generation workflow body.',
-            bodyTruncated: false,
           },
           {
             skillId: 'global:agents/notes',
             name: 'notes',
             description: 'Note helpers.',
             fingerprint: 'b'.repeat(64),
-            body: 'Notes body.',
-            bodyTruncated: false,
           },
         ],
       },
@@ -908,7 +947,7 @@ describe('pet chat AI responder', () => {
 
     await collectEvents(responder({
       conversationId: 'session-1', messageId: 'user-1', traceId: 'trace-1', appendTrace,
-      messages: [{ role: 'user', content: '用 $example-image-gen 帮我出图' }],
+      messages: [{ role: 'user', content: '帮我生成一张图片' }],
     }));
 
     const systemPrompt = systemPromptText(runnerRequests[0].messages);
@@ -916,26 +955,15 @@ describe('pet chat AI responder', () => {
     expect(systemPrompt).toContain('BEGIN Z-PET SKILL INDEX');
     expect(systemPrompt).toContain('- global:agents/notes: Note helpers.');
     expect(systemPrompt).toContain('- import/example-image-gen: Generate images locally.');
-    // Explicit invocation loads the body inside declared boundaries.
-    expect(systemPrompt).toContain('BEGIN Z-PET SKILL GUIDE');
-    expect(systemPrompt).toContain('Image generation workflow body.');
-    expect(systemPrompt).not.toContain('Notes body.');
+    // Natural-language routing starts from metadata, with bodies loaded on demand through app tools.
+    expect(systemPrompt).not.toContain('BEGIN Z-PET SKILL GUIDE');
+    expect(systemPrompt).not.toContain('Image generation workflow body.');
     expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
       step: 'skill-metadata',
       result: 'ok',
       payloadSummary: expect.objectContaining({ skillCount: 2 }),
     }));
-    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
-      step: 'skill-load',
-      result: 'ok',
-      payloadSummary: expect.objectContaining({
-        skillId: 'import/example-image-gen',
-        fingerprint: 'a'.repeat(64),
-        sourceKind: 'import',
-        loaded: true,
-        truncated: false,
-      }),
-    }));
+    expect(appendTrace).not.toHaveBeenCalledWith(expect.objectContaining({ step: 'skill-load' }));
   });
 
   it.each([
@@ -1010,7 +1038,7 @@ describe('pet chat AI responder', () => {
       version: 1 as const,
       skills: [{
         skillId: 'global:agents/notes', name: 'notes', description: 'Note helpers.',
-        fingerprint: 'b'.repeat(64), body: 'Notes body.', bodyTruncated: false,
+        fingerprint: 'b'.repeat(64),
       }],
     };
     const suppressed = await createDefaultPetChatAiResponder({
@@ -1020,7 +1048,7 @@ describe('pet chat AI responder', () => {
     });
     await collectEvents(suppressed({
       conversationId: 's', messageId: 'm', traceId: 't', appendTrace,
-      messages: [{ role: 'user', content: '用 $notes 记录' }],
+      messages: [{ role: 'user', content: '请记录这个便笺' }],
     }));
     expect(runnerRequests[0].messages[0].role).toBe('user');
     expect(appendTrace).not.toHaveBeenCalledWith(expect.objectContaining({ step: 'skill-load' }));
@@ -1029,12 +1057,12 @@ describe('pet chat AI responder', () => {
     const withoutSnapshot = await createDefaultPetChatAiResponder(options);
     await collectEvents(withoutSnapshot({
       conversationId: 's', messageId: 'm', traceId: 't', appendTrace,
-      messages: [{ role: 'user', content: '用 $notes 记录' }],
+      messages: [{ role: 'user', content: '请记录这个便笺' }],
     }));
     expect(runnerRequests[0].messages[0].content).not.toContain('Z-PET SKILL INDEX');
   });
 
-  it('keeps maximum Unicode memory, persona, lore, index and an explicit guide whole with a long request', async () => {
+  it('keeps maximum Unicode memory, persona, lore and Skill index with a long request', async () => {
     const requests: AiGatewayServiceTextChatInput[] = [];
     const appendTrace = vi.fn();
     const service: AiGatewayService = {
@@ -1055,15 +1083,12 @@ describe('pet chat AI responder', () => {
     };
     const memorySnapshot = { suiteId: 'suite-1', content: '🍵'.repeat(4_000), revision: 7,
       lastChangeId: 'memory-r7', used: 4_000, limit: 4_000, canUndo: true, initialized: true };
-    // Large routing metadata and a guide that fits its own limit: every block
-    // must still reach the model with closed boundaries.
+    // Large routing metadata competes with required persona, memory and lore blocks.
     const skills = Array.from({ length: 12 }, (_unused, index) => ({
       skillId: `global:agents/workflow-${index}`,
       name: `workflow-${index}`,
       description: `Workflow ${index} `.padEnd(PET_SKILL_LIMITS.metadataDescriptionMaxChars, 'w'),
       fingerprint: 'a'.repeat(64),
-      body: index === 7 ? 'B'.repeat(1_200) : 'Short body.',
-      bodyTruncated: false,
     }));
     const responder = createPetChatAiResponder({
       service,
@@ -1080,7 +1105,7 @@ describe('pet chat AI responder', () => {
       role: index % 2 === 0 ? 'user' as const : 'assistant' as const,
       content: `历史 ${index} ${'背景'.repeat(12)}`,
     }));
-    history.push({ role: 'user', content: `$workflow-7 流萤在星穹列车上做什么？${'保留当前请求'.repeat(500)}` });
+    history.push({ role: 'user', content: `流萤在星穹列车上做什么？${'保留当前请求'.repeat(500)}` });
 
     await collectEvents(responder({
       conversationId: 'c', messageId: 'm', traceId: 't', appendTrace, messages: history,
@@ -1099,120 +1124,26 @@ describe('pet chat AI responder', () => {
     expect(prompt).toContain('--- END SUITE CHARACTER KNOWLEDGE ---');
     expect(prompt).toContain('BEGIN Z-PET SKILL INDEX');
     expect(prompt).toContain('END Z-PET SKILL INDEX');
-    expect(prompt).toContain('BEGIN Z-PET SKILL GUIDE');
-    expect(prompt).toContain('END Z-PET SKILL GUIDE');
+    expect(prompt).not.toContain('BEGIN Z-PET SKILL GUIDE');
     expect(prompt).toContain('小火花');
     expect(prompt).toContain('短说明');
     expect(prompt).toContain('流萤在星穹列车上担任见习队员。');
-    expect(prompt).toContain('B'.repeat(1_200));
-    expect(prompt).not.toContain('continue with skills_load(');
     for (const skill of skills) expect(prompt).toContain(skill.name);
     // The current request survives byte-for-byte.
     expect(messages[messages.length - 1]).toEqual(history[history.length - 1]);
     expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
-      step: 'skill-load',
-      result: 'ok',
-      payloadSummary: expect.objectContaining({ loaded: true, truncated: false }),
-    }));
-    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
       step: 'knowledge-recall',
       payloadSummary: expect.objectContaining({ injected: true }),
     }));
-    const oversizedCurrent = `$workflow-7 流萤在星穹列车上做什么？${'长'.repeat(20_000)}`;
+    const oversizedCurrent = `流萤在星穹列车上做什么？${'长'.repeat(20_000)}`;
     // This current message fits by itself; required persona + full memory cannot
-    // coexist with it. Optional lore/index and an explicit guide cannot hide that.
+    // coexist with it. Optional lore and the Skill index cannot hide that.
     expect(oversizedCurrent.length).toBeLessThan(MAX_AI_CONTEXT_CHARS);
     const rejected = await collectEvents(responder({
       messages: [{ role: 'user', content: oversizedCurrent }],
     }));
     expect(rejected[0]).toMatchObject({ type: 'chat-failed', error: 'context-over-limit' });
     expect(requests).toHaveLength(1);
-  });
-
-  it('keeps maximum memory and a long request while shortening an explicit guide and dropping optional blocks first', async () => {
-    const requests: AiGatewayServiceTextChatInput[] = [];
-    const appendTrace = vi.fn();
-    const service: AiGatewayService = {
-      streamTextChat(input) {
-        requests.push(input);
-        return collectableStream([]);
-      },
-      testConnection() {
-        throw new Error('testConnection should not be used by chat responder tests');
-      },
-    };
-    const persona = {
-      schemaVersion: 1 as const,
-      identity: { name: '小火花' },
-      soul: { personality: "温柔" },
-      speechStyle: { tone: '轻快' },
-    };
-    const memorySnapshot = { suiteId: 'suite-1', content: '🍵'.repeat(4_000), revision: 8,
-      lastChangeId: 'memory-r8', used: 4_000, limit: 4_000, canUndo: true, initialized: true };
-    const skills = [
-      {
-        skillId: 'global:agents/workflow-7', name: 'workflow-7', description: 'Workflow seven.',
-        fingerprint: 'a'.repeat(64), body: 'B'.repeat(PET_SKILL_LIMITS.bodyContextMaxChars + 2_000), bodyTruncated: false,
-      },
-      {
-        skillId: 'global:agents/other', name: 'other', description: 'Other workflow.',
-        fingerprint: 'b'.repeat(64), body: 'Other body.', bodyTruncated: false,
-      },
-    ];
-    const responder = createPetChatAiResponder({
-      service,
-      providerId: 'openai',
-      modelId: 'gpt-4o-mini',
-      suiteId: 'suite-1',
-      aiPersona: persona,
-      memorySnapshot,
-      knowledgeSkill: { schemaVersion: 1, kind: 'lore', text: '# 星穹列车\n\n流萤在星穹列车上担任见习队员。' },
-      skillsSnapshot: { format: 'z-pet-skills-chat-snapshot', version: 1, skills },
-      createId: () => 'fixed-id',
-    });
-    const personaChars = createPetAiPersonaSystemPrompt(persona).length;
-    // Leave the guide less than its own limit so the request budget binds first.
-    const currentChars = MAX_AI_CONTEXT_CHARS - personaChars - createCompanionMemoryPrompt(memorySnapshot).length - 6_000;
-    expect(currentChars).toBeGreaterThan(2_000);
-    const query = '$workflow-7 流萤在星穹列车上做什么？';
-    const current = `${query}${'x'.repeat(currentChars - query.length)}`;
-    const history: AiChatStreamMessage[] = [
-      { role: 'user', content: '早前的问题' },
-      { role: 'assistant', content: '早前的回复' },
-      { role: 'user', content: current },
-    ];
-
-    await collectEvents(responder({
-      conversationId: 'c', messageId: 'm', traceId: 't', appendTrace, messages: history,
-    }));
-
-    const messages = requests[0].messages;
-    expect(messages.reduce((sum, message) => sum + getAiMessageSize(message), 0)).toBeLessThanOrEqual(MAX_AI_CONTEXT_CHARS);
-    const prompt = systemPromptText(messages);
-    expect(messages.find((message) => message.content?.includes('BEGIN PRIVATE MEMORY'))?.content)
-      .toContain(`--- BEGIN PRIVATE MEMORY (revision ${memorySnapshot.revision}) ---\n${memorySnapshot.content}\n--- END PRIVATE MEMORY ---`);
-    // The explicit guide is present, closed and visibly shortened for the request.
-    expect(prompt).toContain('END Z-PET SKILL GUIDE');
-    expect(prompt).toContain('continue with skills_load(');
-    expect(prompt).not.toContain('END Z-PET SKILL INDEX');
-    expect(prompt).not.toContain('SUITE CHARACTER KNOWLEDGE');
-    expect(messages[messages.length - 1]).toEqual(history[history.length - 1]);
-    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
-      step: 'skill-load',
-      payloadSummary: expect.objectContaining({ loaded: true, truncated: true, budgetLimited: true }),
-    }));
-    // The dropped optional blocks are reported as skipped, never as injected.
-    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
-      step: 'skill-metadata',
-      result: 'skipped',
-      reason: 'context-budget',
-      payloadSummary: expect.objectContaining({ injected: false }),
-    }));
-    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
-      step: 'knowledge-recall',
-      result: 'skipped',
-      reason: 'context-budget',
-    }));
   });
 
   it('refuses the turn with an explicit over-limit result instead of shortening the request', async () => {
@@ -1249,61 +1180,6 @@ describe('pet chat AI responder', () => {
       step: 'request-assembly',
       result: 'rejected',
       reason: 'context-budget',
-    }));
-  });
-
-  it('reports a missing guide as skipped when the persona leaves no room for it', async () => {
-    const requests: AiGatewayServiceTextChatInput[] = [];
-    const appendTrace = vi.fn();
-    const responder = createPetChatAiResponder({
-      service: {
-        streamTextChat(input) {
-          requests.push(input);
-          return collectableStream([]);
-        },
-        testConnection() {
-          throw new Error('testConnection should not be used by chat responder tests');
-        },
-      },
-      providerId: 'openai',
-      modelId: 'gpt-4o-mini',
-      suiteId: 'suite-1',
-      aiPersona: {
-        schemaVersion: 1,
-        identity: { name: '小火花' },
-        soul: { personality: "温柔" },
-        speechStyle: { tone: '轻快' },
-      },
-      skillsSnapshot: {
-        format: 'z-pet-skills-chat-snapshot', version: 1,
-        skills: [{
-          skillId: 'global:agents/workflow-7', name: 'workflow-7', description: 'Workflow seven.',
-          fingerprint: 'a'.repeat(64), body: 'Body.', bodyTruncated: false,
-        }],
-      },
-      createId: () => 'fixed-id',
-    });
-    const personaChars = createPetAiPersonaSystemPrompt({
-      schemaVersion: 1, identity: { name: '小火花' }, soul: { personality: "温柔" }, speechStyle: { tone: '轻快' },
-    }).length;
-
-    const events = await collectEvents(responder({
-      conversationId: 'c', messageId: 'm', traceId: 't', appendTrace,
-      messages: [{ role: 'user', content: `$workflow-7 ${'x'.repeat(MAX_AI_CONTEXT_CHARS - personaChars - 10)}` }],
-    }));
-
-    expect(requests).toHaveLength(0);
-    expect(events[0]).toEqual({ type: 'chat-failed', conversationId: 'c', messageId: 'm', error: 'context-over-limit', recoverable: true });
-    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
-      step: 'skill-load',
-      result: 'skipped',
-      reason: 'context-budget',
-      payloadSummary: expect.objectContaining({ loaded: false, budgetLimited: false }),
-    }));
-    expect(appendTrace).toHaveBeenCalledWith(expect.objectContaining({
-      step: 'request-assembly',
-      result: 'rejected',
-      reason: 'skill-guide-budget',
     }));
   });
 });

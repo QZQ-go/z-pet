@@ -745,8 +745,8 @@ pub(crate) fn remove_unpublished(
 
 /// (用户 profile 根, canonical preferences 所在的 data 根)。
 fn root_paths() -> Result<(PathBuf, PathBuf), String> {
-    let profile = crate::profile::Profile::detect()
-        .map_err(|_| "memory-data-dir-unavailable".to_owned())?;
+    let profile =
+        crate::profile::Profile::detect().map_err(|_| "memory-data-dir-unavailable".to_owned())?;
     Ok((profile.home().to_path_buf(), profile.data_root()))
 }
 #[tauri::command]

@@ -70,7 +70,7 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
     textTimer ??= setTimeout(() => flushText()?.catch(abort), TEXT_BATCH_DELAY_MS);
   }
 
-  // Native authorization can remain pending indefinitely; only active model/worker time consumes this budget.
+  // Time spent in the native tool RPC does not count toward the active model/worker budget.
   const deadline = createActiveDeadline(abort, deadlineMs);
   const input = createWorkerInput(process.stdin, controller, emit, (pending) => pending ? deadline.pause() : deadline.resume());
   try {

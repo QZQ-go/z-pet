@@ -4,7 +4,7 @@ import type {
 } from '../ai/ai-chat-events';
 import type {
 	AppendActionEventInput,
-	ConversationStore,
+	ConversationSessionStore,
 } from './conversation-store';
 import type { PetChatPersistenceController } from './pet-chat-persistence-controller';
 import {
@@ -14,7 +14,7 @@ import {
 } from './pet-chat-session-state';
 
 export interface PetChatActionEventPersistenceDependencies {
-	conversationStore?: ConversationStore;
+	conversationStore?: ConversationSessionStore;
 	persistence: PetChatPersistenceController;
 	getSessionById: (sessionId: string | undefined) => PetChatSession | undefined;
 }

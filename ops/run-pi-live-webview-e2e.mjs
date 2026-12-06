@@ -338,7 +338,13 @@ export async function main() {
 	let exe = options.exe;
 	let installDir;
 	let sandboxProfileDirectories = [];
+	// WKWebView keeps website data under the real home regardless of HOME; a localStorage entry
+	// left by an earlier acceptance would fail the view's no-replay check. Acceptance identities only.
+	const macWebViewStores = platform() === "darwin"
+		? ["WebKit", "Caches"].map((folder) => join(homedir(), "Library", folder, options.identifier))
+		: [];
 	try {
+		for (const directory of macWebViewStores) rmSync(directory, { recursive: true, force: true });
 		if (platform() === "win32") {
 			for (const directory of [join(home, "AppData", "Local"), join(home, "AppData", "Roaming"), join(home, "webview2")]) mkdirSync(directory, { recursive: true });
 		}
@@ -446,6 +452,9 @@ export async function main() {
 			for (const directory of sandboxProfileDirectories) {
 				try { rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch {}
 			}
+		}
+		for (const directory of macWebViewStores) {
+			try { rmSync(directory, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }); } catch {}
 		}
 		report.outcome = report.checks.every((entry) => entry.ok) && report.actions.length > 0
 			&& report.actions.every((action) => action.checks.every((entry) => entry.ok)) ? "pass" : "fail";

@@ -6,7 +6,7 @@
  * directories itself; it consumes snapshots sanitized here. Skills are
  * descriptive workflow documents: reading one never grants tools, file
  * access or permissions — execution keeps flowing through the existing
- * assistant tool, approval and task boundaries.
+ * assistant tool and task boundaries.
  */
 export type PetSkillSourceKind = 'builtin' | 'import' | 'global';
 export type PetSkillImportMode = 'copy' | 'symlink';
@@ -84,20 +84,12 @@ export interface PetChatSkillSnapshotSkill {
 	name: string;
 	description: string;
 	fingerprint: string;
-	/** Only the explicitly selected guide has a body at the send boundary. */
-	body?: string;
-	bodyTruncated?: boolean;
-	bodyError?: string;
-	entryBytes?: number;
-	maxEntryBytes?: number;
 }
 
 export interface PetChatSkillsSnapshot {
 	format: 'z-pet-skills-chat-snapshot';
 	version: 1;
 	snapshotId?: string;
-	selectedSkillId?: string;
-	selectedToken?: string;
 	skills: PetChatSkillSnapshotSkill[];
 }
 
@@ -112,9 +104,6 @@ export const PET_SKILL_LIMITS = {
 	unknownFieldMaxCount: 32,
 	/** Discovery caps per source directory. */
 	registryMaxSkillsPerSource: 256,
-	/** Bounds the selected UTF-8 prefix received from native IPC. */
-	chatSnapshotBodyMaxBytes: 131_072,
-	bodyContextMaxChars: 32_768,
 	metadataMaxSkills: 96,
 	metadataDescriptionMaxChars: 240,
 	metadataMaxChars: 12_000,
@@ -390,18 +379,7 @@ export function sanitizePetSkillRegistrySnapshot(value: unknown): PetSkillRegist
 	};
 }
 
-const petSkillTextEncoder = new TextEncoder();
-
-function truncateUtf8(value: string, maxBytes: number): { text: string; truncated: boolean } {
-	const bytes = petSkillTextEncoder.encode(value);
-	if (bytes.length <= maxBytes) return { text: value, truncated: false };
-	return {
-		text: new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes.subarray(0, maxBytes), { stream: true }),
-		truncated: true,
-	};
-}
-
-function sanitizeChatSnapshotSkill(value: unknown, selectedSkillId?: string): PetChatSkillSnapshotSkill | undefined {
+function sanitizeChatSnapshotSkill(value: unknown): PetChatSkillSnapshotSkill | undefined {
 	if (typeof value !== 'object' || value === null) {
 		return undefined;
 	}
@@ -412,31 +390,21 @@ function sanitizeChatSnapshotSkill(value: unknown, selectedSkillId?: string): Pe
 	const fingerprint = typeof candidate.fingerprint === 'string' && HEX64_PATTERN.test(candidate.fingerprint)
 		? candidate.fingerprint
 		: undefined;
-	const selected = skillId === selectedSkillId;
-	const body = selected && typeof candidate.body === 'string' ? candidate.body : undefined;
-	const bodyError = selected ? sanitizeBoundedString(candidate.bodyError, 200) : undefined;
-	const { entryBytes, maxEntryBytes } = candidate;
 	if (!skillId || !SKILL_ID_PATTERN.test(skillId) || !name || !SKILL_NAME_PATTERN.test(name) || !description || !fingerprint) {
 		return undefined;
 	}
-	const boundedBody = body === undefined ? undefined : truncateUtf8(body, PET_SKILL_LIMITS.chatSnapshotBodyMaxBytes);
 	return {
 		skillId,
 		name,
 		description,
 		fingerprint,
-		...(boundedBody ? { body: boundedBody.text, bodyTruncated: candidate.bodyTruncated === true || boundedBody.truncated } : {}),
-		...(bodyError ? { bodyError } : {}),
-		...(bodyError && typeof entryBytes === 'number' && Number.isSafeInteger(entryBytes) && entryBytes > 0 ? { entryBytes } : {}),
-		...(bodyError && typeof maxEntryBytes === 'number' && Number.isSafeInteger(maxEntryBytes) && maxEntryBytes > 0 ? { maxEntryBytes } : {}),
 	};
 }
 
 /**
  * Boundary sanitizer for the send-boundary `skills_chat_snapshot` result.
  * The native side already applies the external-source visibility policy.
- * Every sanitized row is therefore available to metadata routing and
- * one-shot `$skill-name` loading.
+ * Every sanitized row is therefore available to natural-language routing.
  */
 export function sanitizePetChatSkillsSnapshot(value: unknown): PetChatSkillsSnapshot | undefined {
 	if (typeof value !== 'object' || value === null) {
@@ -447,16 +415,12 @@ export function sanitizePetChatSkillsSnapshot(value: unknown): PetChatSkillsSnap
 		return undefined;
 	}
 	const snapshotId = sanitizeBoundedString(candidate.snapshotId, 96);
-	const selectedToken = isPetSkillNameCandidate(candidate.selectedToken) ? candidate.selectedToken : undefined;
-	const candidateSkillId = sanitizeBoundedString(candidate.selectedSkillId, 192);
-	const selectedSkillId = candidateSkillId && selectedToken && SKILL_ID_PATTERN.test(candidateSkillId) ? candidateSkillId : undefined;
 	const skills = Array.isArray(candidate.skills)
-		? candidate.skills.map((entry) => sanitizeChatSnapshotSkill(entry, selectedSkillId)).filter((entry): entry is PetChatSkillSnapshotSkill => entry !== undefined)
+		? candidate.skills.map((entry) => sanitizeChatSnapshotSkill(entry)).filter((entry): entry is PetChatSkillSnapshotSkill => entry !== undefined)
 		: [];
 	return {
 		format: 'z-pet-skills-chat-snapshot', version: 1, skills,
 		...(snapshotId ? { snapshotId } : {}),
-		...(selectedSkillId ? { selectedSkillId, selectedToken } : {}),
 	};
 }
 

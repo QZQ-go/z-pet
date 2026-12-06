@@ -9,7 +9,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::AppHandle;
 
-use super::{ai, chat_event_relay, hatch_tasks};
+use super::{ai, chat_event_relay, chat_turns, hatch_tasks};
 
 static INSTALL_ACTIVE: AtomicBool = AtomicBool::new(false);
 
@@ -27,6 +27,7 @@ pub(crate) fn begin_install(_app: &AppHandle) -> Result<InstallGuard, String> {
         return Err("update-busy: another install is already preparing".to_string());
     }
     if ai::has_active_streams()
+        || chat_turns::has_active_turns()
         || hatch_tasks::has_active_pipeline()
         || chat_event_relay::has_active_handoffs()
     {

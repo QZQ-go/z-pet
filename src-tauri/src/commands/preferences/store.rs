@@ -579,6 +579,15 @@ impl PreferencesStore {
             };
         }
 
+        let active_suite = &envelope.preferences["suiteLibrary"]["activeSuiteId"];
+        if active_suite != &request.next_preferences["suiteLibrary"]["activeSuiteId"] {
+            if let Some(suite_id) = active_suite.as_str() {
+                if crate::commands::chat_turns::check_suite_drained(suite_id).is_err() {
+                    return CommitOutcome::InvalidRequest("hosted-suite-turns-active");
+                }
+            }
+        }
+
         // ZP-2026-0155（0154-A 切片）：CAS 通过之后、canonical 替换之前保全
         // 被移除套组的助理空间身份。保全失败按可重试存储失败中止提交，
         // 不丢掉已有空间身份；无差异提交不做任何额外 I/O。

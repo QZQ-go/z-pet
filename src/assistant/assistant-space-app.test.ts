@@ -8,7 +8,7 @@ afterEach(() => { cleanups.splice(0).forEach(fn => fn()); vi.useRealTimers(); do
 
 function snapshot(suiteId = 'pet-a'): AssistantSnapshot {
   return {
-    suiteId, workspaceBinding: 'dedicated', workspacePath: `/space/${suiteId}`, permission: 'approval', tasks: [],
+    suiteId, workspaceBinding: 'dedicated', workspacePath: `/space/${suiteId}`, tasks: [],
     files: [
       { name: '较早.md', path: `/space/${suiteId}/较早.md`, bytes: 10, modifiedAt: 1 },
       { name: '较新.md', path: `/space/${suiteId}/较新.md`, bytes: 1024, modifiedAt: 2 },
@@ -17,7 +17,7 @@ function snapshot(suiteId = 'pet-a'): AssistantSnapshot {
 }
 
 function task(id: string, work: boolean): AssistantTask {
-  return { id, suiteId: 'pet-a', title: work ? '整理记录' : '你好', status: 'completed', startedAt: 1, finishedAt: 2, approval: null, operations: work ? [{ id: 'op-1', tool: 'create_text_file', path: '/space/pet-a/较新.md', code: 'created', ok: true, at: 2, bytes: 1024, backupPath: null }] : [] };
+  return { id, suiteId: 'pet-a', title: work ? '整理记录' : '你好', status: 'completed', startedAt: 1, finishedAt: 2, operations: work ? [{ id: 'op-1', tool: 'create_text_file', path: '/space/pet-a/较新.md', code: 'created', ok: true, at: 2, bytes: 1024, backupPath: null }] : [] };
 }
 
 function mount(initial = snapshot()) {
@@ -25,7 +25,7 @@ function mount(initial = snapshot()) {
   const client = {
     snapshot: vi.fn(async () => structuredClone(state)),
     openWorkspace: vi.fn(async () => {}), openResult: vi.fn(async () => {}), revealResult: vi.fn(async () => {}),
-    stopTask: vi.fn(), setPermission: vi.fn(), resolveApproval: vi.fn(),
+    stopTask: vi.fn(),
   };
   const root = document.createElement('div'); document.body.append(root);
   const close = vi.fn();
@@ -75,6 +75,21 @@ describe('independent assistant space', () => {
     expect(root.textContent).toContain('退出码：3');
     click(root, '[data-space-open="/space/pet-a/command.log"]');
     await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', '/space/pet-a/command.log'));
+  });
+
+  it('keeps the original backup visible and opens and locates the recorded result through the suite route', async () => {
+    const resultPath = '/notes/changed.md';
+    const backupPath = '/private/pet-a/backups/changed.md';
+    const work = task('work', true);
+    work.operations = [{ ...work.operations[0], tool: 'edit', code: 'updated', path: resultPath, backupPath }];
+    const { root, app, client } = mount({ ...snapshot(), files: [], tasks: [work] });
+    await app.refresh();
+
+    expect(root.querySelector('[data-space-operation="op-1"]')?.textContent).toContain(backupPath);
+    click(root, '[data-space-open]');
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledExactlyOnceWith('pet-a', resultPath));
+    click(root, '[data-space-reveal]');
+    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledExactlyOnceWith('pet-a', resultPath));
   });
 
   it('keeps polling from replacing focused file actions, scroll or expanded work records', async () => {
@@ -154,15 +169,15 @@ describe('independent assistant space', () => {
     expect(rows.every(row => !row.textContent!.includes('失败'))).toBe(true);
   });
 
-  it('keeps zero-operation approval work visible as a static row through completion', async () => {
-    const pending: AssistantTask = { ...task('pending', false), title: '读取资料', status: 'waiting-approval', approval: { id: 'approval', taskId: 'pending', path: '/notes', scope: '/notes', operation: 'read', directory: false, remoteContent: false } };
+  it('keeps zero-operation application work visible as a static work row through completion', async () => {
+    const pending: AssistantTask = { ...task('pending', false), title: '读取资料', status: 'waiting-host', hostRequest: { id: 'confirmation', taskId: 'pending', tool: 'skill_run', createdAt: 1 } };
     const f = mount({ ...snapshot(), files: [], tasks: [pending] }); await f.app.refresh();
     expect(f.root.querySelector('[data-space-disclosure=pending]')).toBeNull();
     const row = f.root.querySelector<HTMLElement>('[data-space-task=pending]')!;
-    expect(row.textContent).toBe('等待授权 · 读取资料');
+    expect(row.textContent).toBe('正在处理 · 读取资料');
     expect(row.querySelector('summary, button, [tabindex]')).toBeNull();
     expect(f.root.textContent).not.toContain('尚无执行记录');
-    f.set({ ...snapshot(), files: [], tasks: [{ ...pending, status: 'cancelled', approval: null }] });
+    f.set({ ...snapshot(), files: [], tasks: [{ ...pending, status: 'cancelled', hostRequest: null }] });
     await f.app.refresh();
     expect(f.root.querySelector('[data-space-task=pending]')!.textContent).toBe('已停止 · 读取资料');
   });
@@ -233,8 +248,6 @@ describe('independent assistant space', () => {
     await vi.waitFor(() => expect(close).toHaveBeenCalledOnce());
     app.dispose();
     expect(client.stopTask).not.toHaveBeenCalled();
-    expect(client.setPermission).not.toHaveBeenCalled();
-    expect(client.resolveApproval).not.toHaveBeenCalled();
   });
 
   it('stops polling on dispose and ignores outstanding results', async () => {
@@ -364,7 +377,7 @@ describe('workspace binding in the space window', () => {
     const client = {
       snapshot: vi.fn(async () => structuredClone(state)),
       openWorkspace: vi.fn(async () => {}), openResult: vi.fn(async () => {}), revealResult: vi.fn(async () => {}),
-      stopTask: vi.fn(), setPermission: vi.fn(), resolveApproval: vi.fn(),
+      stopTask: vi.fn(),
       ...(setWorkspaceBinding ? { setWorkspaceBinding } : {}),
     };
     const root = document.createElement('div'); document.body.append(root);

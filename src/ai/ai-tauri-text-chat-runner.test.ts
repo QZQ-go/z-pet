@@ -559,7 +559,7 @@ describe("Tauri AI text chat runner", () => {
     },
   )
 
-  test("stops locally while a native operation is waiting for approval", async () => {
+  test("stops locally while a native operation is waiting for confirmation", async () => {
     installNativeChannelHarness()
     const abort = new AbortController()
     let finishNative!: () => void

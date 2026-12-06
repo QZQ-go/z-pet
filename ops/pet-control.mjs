@@ -71,6 +71,10 @@ Options:
   --json                 stdout 输出单份 JSON 报告
   -h, --help             显示帮助
 
+套组查询在版本已知时返回 currentVersion。
+appearanceSlotCount 统计有图片 URL 的外观槽位，查询中的 assetCount 是同一计数的旧字段名。
+安装和升级回执中的 assetCount 统计包清单里的素材总数。
+
 Exit codes: 0 confirmed / preview ok; 1 failure; 2 invalid arguments; 3 pending / outcome-unknown.`;
 
 function newRequestId(prefix = "q") {
@@ -118,6 +122,7 @@ export function parseArgs(argv) {
     else positional.push(token);
   }
 
+  if (options.help) return options;
   if (positional.length === 0) throw new Error("invalid-arguments");
   const [command, second, third] = positional;
   options.command = command;

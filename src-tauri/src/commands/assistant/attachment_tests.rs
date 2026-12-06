@@ -110,7 +110,7 @@ async fn view(task: &mut TaskGuard, path: &str) -> (Value, Option<Value>) {
 }
 
 #[tokio::test]
-async fn attachment_reference_reads_suite_owned_image_without_approval() {
+async fn attachment_reference_reads_suite_owned_image() {
     let fixture = Fixture::new();
     fixture.attach("session-1", "attach-1", "image-pet", &fixture_png());
     let mut task = fixture.task("attachment-view");
@@ -121,9 +121,7 @@ async fn attachment_reference_reads_suite_owned_image_without_approval() {
     assert_eq!(result["path"], "zpet-attachment:session-1/attach-1");
     assert!(image.is_some());
     let state = task.state.lock().unwrap();
-    // A suite-owned attachment read needs no external-path approval or grant.
-    assert!(state.tasks[0].approval.is_none());
-    assert!(state.active[&task.id].grants.is_empty());
+    assert_eq!(state.tasks[0].status, "running");
     assert_eq!(
         state.tasks[0].operations[0].path,
         "zpet-attachment:session-1/attach-1"

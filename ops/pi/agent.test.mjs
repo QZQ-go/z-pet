@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { boundedResponse, MAX_MODEL_TURNS, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, PROTOCOL_VERSION, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
+import { validateAppToolArguments } from "./app-tools.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
 import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
 import { responsesTextStream } from "./responses-fixture.mjs";
+import { createAgentExecutionPrompt } from "../../src/ai/agent-execution-prompt.ts";
 
 const input = () => ({
-  version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space; permission: approval", fileTools: false, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
+  version: PROTOCOL_VERSION, assistantContext: "Workspace: /pet-space", fileTools: false, webSearch: false, petFeedback: false, appTools: false, model: "deepseek-flash", apiKey: "test-key", baseUrl: "https://opencode.ai/inference/go/openai/v1",
   messages: [{ role: "system", content: "Persona" }, { role: "user", content: "Earlier" },
     { role: "assistant", content: "History" }, { role: "user", content: "Hello" }],
 });
@@ -33,6 +35,20 @@ const toolResponse = (calls = [{ name: "create_text_file", arguments: JSON.strin
 };
 
 describe("Pi executor", () => {
+  it("passes the host session identity through the Pi Agent", async () => {
+    const request = {
+      ...input(), model: "gpt-4o", baseUrl: "https://api.openai.com/v1", apiKey: "sk-fixture-key",
+      providerId: "openai", apiFormat: "openai-responses", piSessionId: "pi-session-123",
+    };
+    const fetchImpl = vi.fn(async (_url, init) => {
+      expect(JSON.parse(init.body).prompt_cache_key).toBe(request.piSessionId);
+      return response(responsesTextStream("Finished."));
+    });
+    expect(await runTurn(request, () => {}, { fetchImpl })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(() => validateRequest({ ...request, piSessionId: "../../invalid" })).toThrow("invalid-request");
+  });
+
   it("captures the provider-facing body, tools and error evidence through a safe diagnostic sink", async () => {
     const lines = [];
     const diagnostic = createDiagnosticWriter({ mode: "detailed", write: (line) => lines.push(line) });
@@ -1002,9 +1018,9 @@ describe("file assistant v1", () => {
   it("completes a real five-step SDK tool loop at a configured compatible endpoint", async () => {
     const hash = "a".repeat(64);
     const plan = [
-      ["list_directory", { path: "/notes", scope: "/notes" }, { ok: true, code: "listed", path: "/notes", entries: [{ path: "/notes/log.md", name: "log.md", kind: "file", bytes: 6 }] }],
-      ["search_text", { path: "/notes", scope: "/notes", query: "issue" }, { ok: true, code: "searched", path: "/notes", matches: [{ path: "/notes/log.md", line: 1, text: "issue" }] }],
-      ["read_text_file", { path: "/notes/log.md", scope: "/notes" }, { ok: true, code: "read", path: "/notes/log.md", content: "issue", hash, bytes: 5 }],
+      ["list_directory", { path: "/notes" }, { ok: true, code: "listed", path: "/notes", entries: [{ path: "/notes/log.md", name: "log.md", kind: "file", bytes: 6 }] }],
+      ["search_text", { path: "/notes", query: "issue" }, { ok: true, code: "searched", path: "/notes", matches: [{ path: "/notes/log.md", line: 1, text: "issue" }] }],
+      ["read_text_file", { path: "/notes/log.md" }, { ok: true, code: "read", path: "/notes/log.md", content: "issue", hash, bytes: 5 }],
       ["create_text_file", { path: "summary.md", content: "Summary of issue" }, { ok: true, code: "created", path: "/pet-space/summary.md", bytes: 16 }],
       ["update_text_file", { path: "/notes/log.md", content: "issue\nResolved", expectedHash: hash }, { ok: true, code: "updated", path: "/notes/log.md", bytes: 14, backupPath: "/pet-space/recovery/original.md" }],
     ];
@@ -1094,7 +1110,8 @@ describe("daily tools capability", () => {
 
   it.each([
     ["full chat", { fileTools: true, webSearch: true, appTools: true, dailyTools: true }, true],
-    ["quick input", { fileTools: true, webSearch: true }, false],
+    ["quick input", { fileTools: true, webSearch: true, appTools: true, dailyTools: true }, true],
+    ["file-only request", { fileTools: true, webSearch: true }, false],
     ["title", {}, false],
   ])("only declares the runtime capability available to %s", async (_entry, flags, enabled) => {
     const executeTool = vi.fn();
@@ -1198,6 +1215,65 @@ describe("Pi app tool loop", () => {
     });
     expect(await runTurn(appInput(), () => {}, { fetchImpl, executeTool })).toEqual({ type: "completed" });
     expect(executeTool).toHaveBeenCalledWith("app_list_capabilities", {}, expect.any(AbortSignal));
+  });
+
+  it.each([24_000, 65_536])("keeps the paid scope in ordinary turns with a %i-token window", async modelContextWindow => {
+    const service = "Grsai at https://grsai.dakka.com.cn";
+    const question = `May I send the connection credential and star.png to ${service}, with at most two submissions and one retry?`;
+    const accepted = "Use that service and star.png, but make one submission with no retries.";
+    const changed = "Use moon.png instead.";
+    const declined = "No, stop.";
+    const prompt = "A small star lantern with a transparent background.";
+    const args = {
+      petName: "Star",
+      actionPlan: {
+        format: "z-pet-action-plan", version: 1,
+        groups: [{ id: "idle", behavior: { stateGroupId: "idle" }, visual: { slotRef: "idle", materials: [{ id: "main", prompt }] } }],
+      },
+      generationPlan: {
+        format: "z-pet-generation-plan", version: 1, packageVersion: "1.0.0",
+        provider: { id: "grsai", model: "gpt-image-2.5-sunburst", endpoint: "https://grsai.dakka.com.cn", credentialRef: "ai-connection:fixture" },
+        parameters: { quality: "high", dimensions: "1024x1024", background: "transparent", outputFormat: "png" },
+        references: [{ role: "identity", sourcePath: "/workspace/star.png" }],
+        outputs: [{ groupId: "idle", materialId: "main", prompt }],
+        budget: { maxRequests: 1, maxAttemptsPerOutput: 1 },
+      },
+    };
+    const receipt = { ok: true, code: "ok", taskId: "hatch-ab12", petName: "Star", status: "running", phase: "generate" };
+    const executeTool = vi.fn(async () => receipt);
+    const messages = [{ role: "system", content: createAgentExecutionPrompt() }];
+    async function turn(user, answer) {
+      messages.push({ role: "user", content: user });
+      const fetchImpl = vi.fn(async (_url, init) => {
+        const { messages: modelMessages } = JSON.parse(init.body);
+        const context = modelMessages[0].content;
+        expect(context).toContain("credential destination");
+        expect(context).toContain("end the turn before acting");
+        expect(context).toContain("Respect refusals and stop the declined action");
+        expect(context).toContain("Before running an external, imported or unverifiable Skill script");
+        expect(context).toContain("Never route a declined script through the shell");
+        expect(context.match(/end the turn before acting/g)).toHaveLength(1);
+        expect(modelMessages.filter(message => message.role === "user").at(-1).content).toBe(user);
+        if (user === accepted && fetchImpl.mock.calls.length === 1) {
+          expect(modelMessages).toContainEqual(expect.objectContaining({ role: "assistant", content: question }));
+          return appResponse("pet_hatch_start", args);
+        }
+        if (user === accepted) expect(modelMessages.at(-1)).toMatchObject({ role: "tool", content: JSON.stringify(receipt) });
+        return response(delta(answer) + done);
+      });
+      const events = [];
+      expect(await runTurn({ ...appInput(), messages, modelContextWindow }, event => events.push(event), { fetchImpl, executeTool }))
+        .toEqual({ type: "completed" });
+      expect(events.filter(event => event.type === "text-delta").map(event => event.delta).join("")).toBe(answer);
+      messages.push({ role: "assistant", content: answer });
+    }
+    await turn("Make a new pet.", question);
+    expect(executeTool).not.toHaveBeenCalled();
+    await turn(accepted, "Started Hatch task hatch-ab12.");
+    expect(executeTool).toHaveBeenCalledExactlyOnceWith("pet_hatch_start", validateAppToolArguments("pet_hatch_start", args), expect.any(AbortSignal));
+    await turn(changed, "May I use moon.png with the same service and one submission?");
+    await turn(declined, "I will leave the current work as it is.");
+    expect(executeTool).toHaveBeenCalledTimes(1);
   });
 
   it.each([

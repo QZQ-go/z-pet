@@ -3,10 +3,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import packageMetadata from "../../package.json";
 import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-credential-store";
+import { ZPET_OFFICIAL_PET_HUB_URL } from "../official-sites";
 import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
 import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
-import { createAppUpdateService } from "../update/app-update-service";
+import { createAppUpdateService, type AppUpdateInfo } from "../update/app-update-service";
 import { loadPetPreferences } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { resolveActivePetSuite } from "./panels";
@@ -182,7 +183,7 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-nav="suite"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='suite']")).not.toBeNull();
 		const suiteRepositoryLink = root.querySelector<HTMLAnchorElement>("[data-suite-repository-link]");
-		expect(suiteRepositoryLink?.getAttribute("href")).toBe("https://pet.qzq.zone/");
+		expect(suiteRepositoryLink?.getAttribute("href")).toBe(ZPET_OFFICIAL_PET_HUB_URL);
 		expect(suiteRepositoryLink?.getAttribute("target")).toBe("_blank");
 		expect(suiteRepositoryLink?.getAttribute("rel")).toBe("noopener noreferrer");
 		const suiteRepositoryCopy = root.querySelector("[data-suite-repository-copy]");
@@ -1720,26 +1721,33 @@ describe("console app", () => {
 				| undefined;
 			let finishDownload: (() => void) | undefined;
 			const install = vi.fn(async () => undefined);
+			const check = vi.fn(() => new Promise<{
+				status: "available";
+				available: { version: string };
+			} | null>((resolve) => {
+				resolveCheck = (available) => resolve(available && { status: "available", available });
+			}));
+			const download = vi.fn((_update: AppUpdateInfo, onProgress: NonNullable<typeof progressSink>) =>
+				new Promise<void>((resolve) => {
+					progressSink = onProgress;
+					finishDownload = resolve;
+				}),
+			);
 			const service = createAppUpdateService({
 				currentVersion: "0.2.1",
 				adapter: {
 					supported: true,
 					loadSnapshot: async () => ({ autoCheckEnabled: true }),
-					check: () =>
-						new Promise<{ version: string } | null>((resolve) => {
-							resolveCheck = resolve;
-						}),
-					download: (_update, onProgress) =>
-						new Promise<void>((resolve) => {
-							progressSink = onProgress;
-							finishDownload = resolve;
-						}),
+					check,
+					download,
 					install,
 				},
 			});
 			return {
 				service,
 				install,
+				check,
+				download,
 				resolveCheck: (value: { version: string } | null) => resolveCheck?.(value),
 				emitProgress: (progress: { downloaded: number; total?: number }) =>
 					progressSink?.(progress),
@@ -1811,6 +1819,45 @@ describe("console app", () => {
 			expect(autoCheckAction.getAttribute("aria-checked")).toBe("false");
 			expect(autoCheckAction.textContent).toBe("已关闭");
 
+			cleanup();
+		});
+
+		it("retries a deferred install without checking or downloading again", async () => {
+			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=advanced");
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			vi.stubGlobal("localStorage", storage);
+			const harness = createUpdateHarness();
+			harness.install.mockRejectedValueOnce(JSON.stringify({
+				code: "update-busy",
+				message: "Chat is still running",
+				retryable: true,
+			}));
+			const cleanup = await mountPetConsoleApp(root, {
+				appearance: createTestAppearance(),
+				storage,
+				appUpdateService: harness.service,
+			});
+
+			root.querySelector<HTMLButtonElement>("[data-app-update-check]")!.click();
+			harness.resolveCheck({ version: "0.2.2" });
+			await flushMicrotasks();
+			root.querySelector<HTMLButtonElement>("[data-app-update-download]")!.click();
+			harness.finishDownload();
+			await flushMicrotasks();
+			root.querySelector<HTMLButtonElement>("[data-app-update-install]")!.click();
+			await flushMicrotasks();
+
+			expect(root.querySelector("[data-app-update-status]")?.textContent).toBe("有任务正在运行，安装已暂缓");
+			const retry = root.querySelector<HTMLButtonElement>("[data-app-update-install]")!;
+			expect(retry.textContent).toBe("重试安装");
+			retry.click();
+			await flushMicrotasks();
+
+			expect(harness.service.getSnapshot()).toMatchObject({ status: "installing", error: undefined });
+			expect(harness.install).toHaveBeenCalledTimes(2);
+			expect(harness.check).toHaveBeenCalledOnce();
+			expect(harness.download).toHaveBeenCalledOnce();
 			cleanup();
 		});
 
@@ -2295,7 +2342,8 @@ describe("console app", () => {
 	it.each([
 		{ platform: "MacIntel", userAgent: "", keys: ["⌘", "⌥", "P"], label: "Command + Option + P", quickKeys: ["⌘", "⇧", "Space"], quickLabel: "Command + Shift + Space" },
 		{ platform: "", userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)", keys: ["⌘", "⌥", "P"], label: "Command + Option + P", quickKeys: ["⌘", "⇧", "Space"], quickLabel: "Command + Shift + Space" },
-		{ platform: "Win32", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P", quickKeys: ["Ctrl", "Shift", "Space"], quickLabel: "Ctrl + Shift + Space" },
+		{ platform: "Win32", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P", quickKeys: ["Ctrl", "Alt", "Space"], quickLabel: "Ctrl + Alt + Space" },
+		{ platform: "", userAgent: "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36 Edg/131.0.2903.86", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P", quickKeys: ["Ctrl", "Alt", "Space"], quickLabel: "Ctrl + Alt + Space" },
 		{ platform: "Linux x86_64", userAgent: "", keys: ["Ctrl", "Alt", "P"], label: "Ctrl + Alt + P", quickKeys: ["Ctrl", "Shift", "Space"], quickLabel: "Ctrl + Shift + Space" },
 	])("shows only the local shortcut for $platform / $userAgent", async ({ platform, userAgent, keys, label, quickKeys, quickLabel }) => {
 		vi.stubGlobal("navigator", { platform, userAgent });

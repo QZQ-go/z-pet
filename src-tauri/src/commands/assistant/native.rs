@@ -14,11 +14,6 @@ fn integer(args: &Value, key: &str, default: u64, max: u64) -> files::Result<usi
     }
 }
 pub(super) fn validate(name: &str, args: &Value) -> files::Result<()> {
-    if let Some(v) = args.get("reason") {
-        if !v.is_string() {
-            return Err("invalid-arguments");
-        }
-    }
     match name {
         "read" => {
             integer(args, "offset", 1, 100_000_000)?;
@@ -170,15 +165,13 @@ fn glob(pattern: &str) -> files::Result<Regex> {
     Regex::new(&regex).map_err(|_| "invalid-pattern")
 }
 fn allowed(path: &Path, context: &ExecutionContext) -> bool {
-    if context.private_roots.iter().any(|root| root.contains(path)) {
+    if context.private_roots.iter().any(|root| {
+        root.contains_outside_workspace(path, &context.workspace, &context.workspace_identity)
+    }) {
         return false;
     }
-    (!within(path, &context.home, &context.home_identity)
-        || within(path, &context.workspace, &context.workspace_identity))
-        && !context
-            .denials
-            .iter()
-            .any(|d| within(path, &d.path, &d.identity))
+    !within(path, &context.home, &context.home_identity)
+        || within(path, &context.workspace, &context.workspace_identity)
 }
 pub(super) fn execute(
     parsed: &Parsed,

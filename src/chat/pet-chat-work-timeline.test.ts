@@ -10,22 +10,21 @@ const cleanup: Array<() => void> = [];
 afterEach(() => { cleanup.splice(0).forEach((run) => run()); document.body.innerHTML = ''; });
 const message = (id: string, role: 'user' | 'pet', createdAt: number): PetChatMessage => ({ id, role, createdAt, text: id, includeInAiHistory: true });
 function work(id: string, messageId: string, startedAt: number, status: AssistantTask['status'] = 'completed'): AssistantTask {
-  return { id, suiteId: 'pet', conversationId: 'chat-a', messageId, title: '整理笔记', startedAt, finishedAt: startedAt + 10, status, approval: null,
+  return { id, suiteId: 'pet', conversationId: 'chat-a', messageId, title: '整理笔记', startedAt, finishedAt: startedAt + 10, status,
     operations: [{ id: `${id}-command`, tool: 'bash', path: '/work', command: 'ls -lh notes.md', code: status === 'running' ? 'started' : 'ok', ok: status !== 'running', at: startedAt, bytes: null, backupPath: null }] };
 }
 function setup(tasks: AssistantTask[]) {
-  const state: AssistantSnapshot = { suiteId: 'pet', workspaceBinding: 'shared', workspacePath: '/work', permission: 'approval', files: [], tasks };
-  const client: AssistantClient = { snapshot: async () => structuredClone(state), setPermission: async () => state,
-    resolveApproval: vi.fn(async () => {}), stopTask: vi.fn(async () => {}), openWorkspace: vi.fn(async () => {}),
+  const state: AssistantSnapshot = { suiteId: 'pet', workspaceBinding: 'shared', workspacePath: '/work', files: [], tasks };
+  const client: AssistantClient = { snapshot: async () => structuredClone(state),
+    stopTask: vi.fn(async () => {}), openWorkspace: vi.fn(async () => {}),
     openResult: vi.fn(async () => {}), revealResult: vi.fn(async () => {}), chooseResource: async () => null };
   const root = document.createElement('div'); document.body.append(root);
-  const controller = createPetChatAssistantController({ client, suiteId: 'pet', companionName: '小 Z', onOpenSpace: async () => {}, onResourceSelected: () => {} });
+  const controller = createPetChatAssistantController({ appTools: { observe: vi.fn() } as never, client, suiteId: 'pet', companionName: '小 Z', onOpenSpace: async () => {}, onResourceSelected: () => {} });
   cleanup.push(() => controller.dispose());
   function render(messages: PetChatMessage[], conversationId = 'chat-a') {
     controller.rememberDisclosures();
     controller.setConversation(conversationId, messages);
-    // ZP-2026-0183：统一授权入口与生产 composer 同位，独立于消息时间线。
-    root.innerHTML = `<section data-chat-messages>${messages.map(m => `<article data-chat-message-id="${m.id}">${m.text}</article>${m.role === 'user' ? controller.activityHtml(m.id) : ''}`).join('')}${controller.activityHtml()}</section>${controller.authorizationHtml()}<textarea></textarea>`;
+    root.innerHTML = `<section data-chat-messages>${messages.map(m => `<article data-chat-message-id="${m.id}">${m.text}</article>${m.role === 'user' ? controller.activityHtml(m.id) : ''}`).join('')}${controller.activityHtml()}</section><textarea></textarea>`;
     controller.bind(root);
   }
   return { root, controller, state, render, client };
@@ -48,14 +47,14 @@ describe('work in the conversation timeline', () => {
   });
 
   it('shows copied work as provenance without allowing control of the source task', async () => {
-    const task = work('original', 'user', 10, 'waiting-approval');
-    task.approval = { id: 'approval', taskId: task.id, operation: 'execute', command: 'ls', path: '/work', scope: 'current-task-shell', directory: false, remoteContent: true };
+    const task = work('original', 'user', 10, 'waiting-host');
+    task.hostRequest = { id: 'app-request', taskId: task.id, tool: 'skill_run', skillId: 'imported/pack', entrypoint: 'pack.sh', createdAt: 1 };
     const f = setup([task]);
     const user = { ...message('copy-user', 'user', 1), origin: { sessionId: 'chat-a', messageId: 'user' } };
     f.render([user, { ...message('copy-answer', 'pet', 30), metadata: { workRequestId: 'original' } }], 'branch');
     await f.controller.refresh();
     expect(f.root.textContent).toContain('来源对话的工作记录');
-    expect(f.root.querySelector('[data-assistant-approve]')).toBeNull();
+    expect(f.root.querySelector('[data-chat-assistant-confirmation]')).toBeNull();
     f.render([user], 'branch');
     expect(f.root.querySelector('[data-assistant-task]')).toBeNull();
   });
@@ -143,18 +142,18 @@ describe('work in the conversation timeline', () => {
     expect([...f.root.querySelectorAll('[data-assistant-operation]')].map(el => el.getAttribute('data-assistant-operation'))).toEqual(['work-command', 'next']);
   });
 
-  it('does not move a reader to the bottom when approval arrives and keeps their draft focused', async () => {
+  it('does not move a reader to the bottom when an application request arrives and keeps their draft focused', async () => {
     const task = work('work', 'user', 10, 'running'); const f = setup([task]);
     f.render([message('user', 'user', 1)]); await f.controller.refresh();
     const scroller = f.root.querySelector<HTMLElement>('[data-chat-messages]')!;
     Object.defineProperties(scroller, { scrollHeight: { value: 1600 }, clientHeight: { value: 400 } });
     scroller.scrollTop = 100;
     const input = f.root.querySelector('textarea')!; input.value = '草稿'; input.focus();
-    task.status = 'waiting-approval';
-    task.approval = { id: 'approval', taskId: task.id, operation: 'execute', command: 'ls', path: '/work', scope: 'current-task-shell', directory: false, remoteContent: true };
+    task.status = 'waiting-host';
+    task.hostRequest = { id: 'app-request', taskId: task.id, tool: 'skill_run', skillId: 'imported/pack', entrypoint: 'pack.sh', createdAt: 1 };
     await f.controller.refresh();
     expect(scroller.scrollTop).toBe(100); expect(document.activeElement).toBe(input); expect(input.value).toBe('草稿');
-    expect(f.root.querySelector('[data-assistant-approve]')!.closest('details')).toBeNull();
+    expect(f.root.querySelector('[data-assistant-task-status="running"]')).not.toBeNull();
   });
 
   it.each(['cancelled', 'interrupted', 'failed'] as const)('does not leave a %s command spinning', async status => {

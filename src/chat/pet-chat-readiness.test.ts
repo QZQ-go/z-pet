@@ -62,6 +62,8 @@ describe('chat readiness gates', () => {
 
   it('checks credentials again before sending and retains draft when credentials were removed', async () => {
     const { root, readCredentialStatus, createResponder } = setup();
+    // 历史水合完成前发送门禁会拦截提交，先等 ready 再验证凭据缺失的拦截。
+    await vi.waitFor(() => expect(root.querySelector('[data-chat-history-load-status="ready"]')).not.toBeNull());
     await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')).toBeNull());
     draft(root);
     readCredentialStatus.mockResolvedValue('missing');

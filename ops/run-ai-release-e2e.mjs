@@ -702,6 +702,12 @@ async function main() {
 		capabilitiesDirectory: join(REPO_ROOT, "src-tauri", "capabilities"), identifier: E2E_IDENTIFIER,
 	});
 	overlay.bundle = { createUpdaterArtifacts: false };
+	// The shell turns a chat window close request into a collapse and keeps the window
+	// (ZP-2026-0186). The connection-entry action reopens the chat window cold inside one
+	// process, so the driver in `main` destroys it explicitly; only this isolated artifact grants that.
+	overlay.app.security.capabilities.push({
+		identifier: "ai-release-e2e-destroy", local: true, windows: ["main"], permissions: ["core:window:allow-destroy"],
+	});
 	if (platform() === "darwin") {
 		// The harness orchestrates long probes in a window that can be covered
 		// by other apps. Keep only this isolated test WebView running offscreen.

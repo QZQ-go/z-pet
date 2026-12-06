@@ -585,7 +585,7 @@ describe("pet chat action bridge", () => {
     expect(dispatchRuntimeCommand).not.toHaveBeenCalled();
   });
 
-  it("scopes background work starts and releases to the suite and turn that own the lease", async () => {
+  it.each(["pet-chat", "pet-quick-input"])("keeps %s background work scoped to its suite and turn while chat is open", async (sourceWindow) => {
     eventListeners.listenToPetChatActionSuggestions.mockResolvedValue(() => {});
     eventListeners.listenToPetChatPresenceFeedback.mockImplementation(async (handler) => {
       eventListeners.presenceHandler = handler;
@@ -605,7 +605,7 @@ describe("pet chat action bridge", () => {
     });
     const first = { type: "presence-started", slot: "working", suiteId: "suite-a",
       conversationId: "chat", messageId: "message", turnId: "turn-a" };
-    const receipt = { status: "received", sourceWindow: "pet-chat" };
+    const receipt = { status: "received", sourceWindow };
     eventListeners.presenceHandler?.(first, receipt);
     await vi.waitFor(() => expect(dispatchRuntimeCommand).toHaveBeenCalledTimes(1));
 

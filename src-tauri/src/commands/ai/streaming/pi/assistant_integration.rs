@@ -64,7 +64,7 @@ async fn natural_language_project_question_lists_then_loads_bundled_guide() {
     let task = &snapshot["tasks"][0];
     assert_eq!(task["id"], "guide-question");
     assert_eq!(task["status"], "completed");
-    assert!(task["approval"].is_null());
+    assert!(task["hostRequest"].is_null());
     assert!(task["hostRequest"].is_null());
     let operations = task["operations"].as_array().unwrap();
     assert_eq!(operations.len(), 3);
@@ -122,11 +122,8 @@ struct Provider {
 }
 
 impl Provider {
-    fn start(notes: PathBuf, denied: bool) -> Self {
-        Self::start_mode(notes, denied, false, false)
-    }
-
-    fn start_mode(notes: PathBuf, denied: bool, general: bool, search: bool) -> Self {
+    fn start(notes: PathBuf, mode: &str) -> Self {
+        let mode = mode.to_owned();
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let base = format!("http://{}/v1", listener.local_addr().unwrap());
         listener.set_nonblocking(true).unwrap();
@@ -176,11 +173,29 @@ impl Provider {
                 }
                 let request: Value =
                     serde_json::from_slice(&bytes[body_start..body_start + length]).unwrap();
-                assert_eq!(request["tools"].as_array().unwrap().len(), 13);
+                let declared = request["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|tool| tool["function"]["name"].as_str().unwrap())
+                    .collect::<std::collections::BTreeSet<_>>();
+                assert_eq!(
+                    declared,
+                    TurnToolCapabilities::for_chat_turn("pet-chat", true, false, false, false)
+                        .names()
+                        .into_iter()
+                        .collect()
+                );
                 let mut requests = captured.lock().unwrap();
                 let turn = requests.len();
                 requests.push(request.clone());
                 drop(requests);
+                if mode == "cancelled" {
+                    while !stop.load(Ordering::SeqCst) {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    return;
+                }
                 let tools: Vec<Value> = request["messages"]
                     .as_array()
                     .unwrap()
@@ -188,16 +203,15 @@ impl Provider {
                     .filter(|message| message["role"] == "tool")
                     .map(|message| {
                         let text = message["content"].as_str().unwrap();
-                        // Pi serializes failed tool executions as an error text block.
-                        if denied && text == "permission-denied" {
-                            json!({"ok":false,"code":text})
-                        } else {
-                            serde_json::from_str(text)
-                                .unwrap_or_else(|error| panic!("tool message {message}: {error}"))
+                        // Pi presents a rejected file call as a plain error code.
+                        if mode == "denied" && text == "private-app-data" {
+                            return json!({"ok":false,"code":text});
                         }
+                        serde_json::from_str(text)
+                            .unwrap_or_else(|error| panic!("tool message {message}: {error}"))
                     })
                     .collect();
-                let call = if search {
+                let call = if mode == "search" {
                     match turn {
                         0 | 1 => Some((
                             "web_search",
@@ -211,22 +225,17 @@ impl Provider {
                             None
                         }
                     }
-                } else if general {
+                } else if mode == "general" {
                     general_tool_call(turn, &notes)
-                } else if denied && turn > 0 {
+                } else if mode == "denied" && turn > 0 {
                     assert_eq!(tools[0]["ok"], false);
+                    assert_eq!(tools[0]["code"], "private-app-data");
                     None
                 } else {
                     match turn {
-                        0 => Some(("list_directory", json!({"path":notes,"scope":notes}))),
-                        1 => Some((
-                            "read_text_file",
-                            json!({"path":notes.join("运维.md"),"scope":notes}),
-                        )),
-                        2 => Some((
-                            "search_text",
-                            json!({"path":notes,"scope":notes,"query":"Windows"}),
-                        )),
+                        0 => Some(("list_directory", json!({"path":notes}))),
+                        1 => Some(("read_text_file", json!({"path":notes.join("运维.md")}))),
+                        2 => Some(("search_text", json!({"path":notes,"query":"Windows"}))),
                         3 => Some((
                             "create_text_file",
                             json!({"path":"Windows 摘要.md","content":"# Windows 摘要\n已核对隔离运维记录。\n"}),
@@ -250,7 +259,7 @@ impl Provider {
                         "tool_calls",
                     ),
                     None => (
-                        json!({"content":if denied {"访问被拒绝，任务停止。"} else if search {"查到官方文档：[Tauri](https://v2.tauri.app/start/)。"} else if general {"重命名已验证，JSON 成果已保存；一条命令失败后已继续完成验证。"} else {"摘要已保存，原记录已更新并保留备份。"}}),
+                        json!({"content":if mode == "denied" {"访问被拒绝，任务停止。"} else if mode == "search" {"查到官方文档：[Tauri](https://v2.tauri.app/start/)。"} else if mode == "general" {"重命名已验证，JSON 成果已保存；一条命令失败后已继续完成验证。"} else {"摘要已保存，原记录已更新并保留备份。"}}),
                         "stop",
                     ),
                 };
@@ -260,7 +269,6 @@ impl Provider {
                     json!({"choices":[{"delta":{},"finish_reason":finish}]})
                 );
                 let response = format!("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
-                // Cancelling the approval may close the worker's provider connection.
                 let _ = socket.write_all(response.as_bytes());
             }
         });
@@ -285,25 +293,16 @@ impl Drop for Provider {
 
 fn general_tool_call(turn: usize, notes: &Path) -> Option<(&'static str, Value)> {
     match turn {
-        0 => Some(("ls", json!({"path":notes,"scope":notes}))),
-        1 => Some((
-            "read",
-            json!({"path":notes.join("未命名 笔记.md"),"scope":notes}),
-        )),
+        0 => Some(("ls", json!({"path":notes}))),
+        1 => Some(("read", json!({"path":notes.join("未命名 笔记.md")}))),
         2 => Some((
             "bash",
             json!({"cwd":notes,"command":if cfg!(windows) {
                 "if (Test-Path -LiteralPath 'OMEN 硬件配置.md') { throw 'destination exists' }; Move-Item -LiteralPath '未命名 笔记.md' -Destination 'OMEN 硬件配置.md'; if (Test-Path -LiteralPath '未命名 笔记.md') { throw 'source remains' }; Get-Content -LiteralPath 'OMEN 硬件配置.md' -Encoding UTF8"
             } else { "test ! -e 'OMEN 硬件配置.md' && mv '未命名 笔记.md' 'OMEN 硬件配置.md' && test ! -e '未命名 笔记.md' && cat 'OMEN 硬件配置.md'" }}),
         )),
-        3 => Some((
-            "find",
-            json!({"path":notes,"pattern":"**/*.md","scope":notes}),
-        )),
-        4 => Some((
-            "grep",
-            json!({"path":notes,"pattern":"i7-[0-9]+HX","scope":notes}),
-        )),
+        3 => Some(("find", json!({"path":notes,"pattern":"**/*.md"}))),
+        4 => Some(("grep", json!({"path":notes,"pattern":"i7-[0-9]+HX"}))),
         5 => Some((
             "write",
             json!({"path":"成果/硬件.json","content":"{\"status\":\"draft\"}\n"}),
@@ -345,7 +344,7 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
     let app = app.canonicalize().unwrap();
     let original = "# OMEN\ni7-14650HX / RTX4060 / 32GB\n";
     fs::write(notes.join("未命名 笔记.md"), original).unwrap();
-    let provider = Provider::start_mode(notes.clone(), false, true, false);
+    let provider = Provider::start(notes.clone(), "general");
     let mut guard = assistant::begin_task_at(
         &app,
         "operations-pet",
@@ -366,9 +365,9 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
             .unwrap();
         Ok(())
     });
-    let done = AtomicBool::new(false);
-    let run = async {
-        let result = stream_request_with_preset(
+    let result = tokio::time::timeout(
+        Duration::from_secs(45),
+        stream_request_with_preset(
             &mut cancel,
             &channel,
             "operations-task",
@@ -381,56 +380,19 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
             }],
             false,
             Some(&mut guard),
-            false,
-            false,
-            false,
-            false,
+            TurnToolCapabilities::for_chat_turn("pet-quick-input", true, false, false, false),
             Some(&provider.base),
             None,
             None,
             "openai-compatible",
             "openai-chat-completions",
             Default::default(),
-        )
-        .await;
-        done.store(true, Ordering::SeqCst);
-        result
-    };
-    let approvals = async {
-        let mut seen = Vec::new();
-        while !done.load(Ordering::SeqCst) {
-            let state =
-                serde_json::to_value(assistant::test_snapshot(&app, "operations-pet")).unwrap();
-            if state["tasks"][0]["approval"].is_object() {
-                seen.push(state["tasks"][0]["approval"].clone());
-                assert!(assistant::test_resolve_pending(
-                    &app,
-                    "operations-pet",
-                    true
-                ));
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        seen
-    };
-    let (result, approvals) = tokio::time::timeout(Duration::from_secs(45), async {
-        tokio::join!(run, approvals)
-    })
+        ),
+    )
     .await
-    .expect("seven tools acceptance timeout");
+    .expect("worker loopback timeout");
     assert!(result.is_ok(), "{result:?}");
     guard.finish("completed");
-    assert_eq!(
-        approvals.len(),
-        2,
-        "one read grant and one task-wide execution grant"
-    );
-    assert_eq!(approvals[0]["operation"], "read");
-    assert_eq!(approvals[1]["operation"], "execute");
-    assert!(approvals[1]["command"]
-        .as_str()
-        .unwrap()
-        .contains(if cfg!(windows) { "Move-Item" } else { "mv " }));
     assert!(!notes.join("未命名 笔记.md").exists());
     assert_eq!(
         fs::read_to_string(notes.join("OMEN 硬件配置.md")).unwrap(),
@@ -478,12 +440,16 @@ async fn bundled_worker_seven_tools_rename_and_command_failure() {
 
 async fn scenario(root: &Path, outcome: &str) {
     let app = root.join(outcome).join("app");
-    let notes = root.join(outcome).join("notes");
+    let notes = if outcome == "denied" {
+        app.join("notes")
+    } else {
+        root.join(outcome).join("notes")
+    };
     fs::create_dir_all(&notes).unwrap();
     fs::create_dir_all(&app).unwrap();
     let original = "# Windows\n原始记录。\n";
     fs::write(notes.join("运维.md"), original).unwrap();
-    let provider = Provider::start(notes.clone(), outcome == "denied");
+    let provider = Provider::start(notes.clone(), outcome);
     let mut guard = assistant::begin_task_at(
         &app,
         "suite-fixture",
@@ -504,61 +470,37 @@ async fn scenario(root: &Path, outcome: &str) {
             .unwrap();
         Ok(())
     });
-    let done = AtomicBool::new(false);
-    let execute = async {
-        let result = stream_request_with_preset(
-            &mut cancel,
-            &channel,
-            outcome,
-            "fixture-model",
-            "fixture-key".into(),
-            vec![AiTextOnlyChatMessage {
-                role: "user".into(),
-                content: "整理隔离笔记".into(),
-                parts: vec![],
-            }],
-            false,
-            Some(&mut guard),
-            false,
-            false,
-            false,
-            false,
-            Some(&provider.base),
-            None,
-            None,
-            "openai-compatible",
-            "openai-chat-completions",
-            Default::default(),
-        )
-        .await;
-        done.store(true, Ordering::SeqCst);
-        result
-    };
-    let approvals = async {
-        let mut seen = Vec::new();
-        while !done.load(Ordering::SeqCst) {
-            let snapshot =
-                serde_json::to_value(assistant::test_snapshot(&app, "suite-fixture")).unwrap();
-            let approval = &snapshot["tasks"][0]["approval"];
-            if approval.is_object() {
-                assert_eq!(snapshot["tasks"][0]["status"], "waiting-approval");
-                seen.push(approval.clone());
-                if outcome == "cancelled" {
-                    sender.send(true).unwrap();
-                    break;
-                }
-                assert!(assistant::test_resolve_pending(
-                    &app,
-                    "suite-fixture",
-                    outcome != "denied"
-                ));
+    let execute = stream_request_with_preset(
+        &mut cancel,
+        &channel,
+        outcome,
+        "fixture-model",
+        "fixture-key".into(),
+        vec![AiTextOnlyChatMessage {
+            role: "user".into(),
+            content: "整理隔离笔记".into(),
+            parts: vec![],
+        }],
+        false,
+        Some(&mut guard),
+        TurnToolCapabilities::for_chat_turn("pet-quick-input", true, false, false, false),
+        Some(&provider.base),
+        None,
+        None,
+        "openai-compatible",
+        "openai-chat-completions",
+        Default::default(),
+    );
+    let stop_when_dispatching = async {
+        if outcome == "cancelled" {
+            while provider.requests.lock().unwrap().is_empty() {
+                tokio::time::sleep(Duration::from_millis(5)).await;
             }
-            tokio::time::sleep(Duration::from_millis(5)).await;
+            sender.send(true).unwrap();
         }
-        seen
     };
-    let (result, approvals) = tokio::time::timeout(Duration::from_secs(30), async {
-        tokio::join!(execute, approvals)
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(30), async {
+        tokio::join!(execute, stop_when_dispatching)
     })
     .await
     .expect("real worker acceptance timeout");
@@ -575,14 +517,6 @@ async fn scenario(root: &Path, outcome: &str) {
         emitted.push(event);
     }
     if outcome == "completed" {
-        assert_eq!(
-            approvals.len(),
-            2,
-            "directory read reused; update asks separately"
-        );
-        assert_eq!(approvals[0]["operation"], "read");
-        assert_eq!(approvals[0]["directory"], true);
-        assert_eq!(approvals[1]["operation"], "update");
         assert_eq!(provider.requests.lock().unwrap().len(), 6);
         assert_eq!(
             fs::read_to_string(workspace.join("Windows 摘要.md")).unwrap(),
@@ -613,7 +547,6 @@ async fn scenario(root: &Path, outcome: &str) {
         );
         assert_eq!(snapshot["tasks"][0]["status"], "completed");
     } else {
-        assert_eq!(approvals.len(), 1);
         assert_eq!(fs::read_to_string(notes.join("运维.md")).unwrap(), original);
         assert!(!workspace.join("Windows 摘要.md").exists());
         assert!(!emitted
@@ -634,7 +567,7 @@ async fn scenario(root: &Path, outcome: &str) {
 
 #[tokio::test]
 #[ignore = "acceptance: prepare bundled Pi resources; loopback only"]
-async fn bundled_worker_native_files_approval_denial_and_cancel() {
+async fn bundled_worker_native_files_direct_private_denial_and_cancel() {
     pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
     let root = std::env::temp_dir().join(format!(
         "zpet-assistant-acceptance-{}-{}",
@@ -655,7 +588,7 @@ async fn bundled_worker_native_files_approval_denial_and_cancel() {
 #[cfg(any(target_os = "macos", windows))]
 #[tokio::test]
 #[ignore = "acceptance: build bundled Pi v5 runtime first; all model and search HTTP stays on loopback"]
-async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
+async fn bundled_worker_search_sources_and_work_lifecycle() {
     pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
     let app = std::env::temp_dir().join(format!(
         "zpet-pi-search-{}-{}",
@@ -666,7 +599,7 @@ async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
             .as_nanos()
     ));
     fs::create_dir_all(&app).unwrap();
-    let provider = Provider::start_mode(app.clone(), false, false, true);
+    let provider = Provider::start(app.clone(), "search");
     let search = assistant::web_search::tests::Server::success(Duration::ZERO);
     let mut guard = assistant::begin_task_at(
         &app,
@@ -686,9 +619,9 @@ async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
         sender.send(serde_json::from_str(&body).unwrap()).unwrap();
         Ok(())
     });
-    let done = AtomicBool::new(false);
-    let run = async {
-        let result = stream_request_with_preset(
+    let result = tokio::time::timeout(
+        Duration::from_secs(30),
+        stream_request_with_preset(
             &mut cancel,
             &channel,
             "search-task",
@@ -701,48 +634,19 @@ async fn bundled_worker_search_approval_sources_and_work_lifecycle() {
             }],
             false,
             Some(&mut guard),
-            false,
-            false,
-            false,
-            false,
+            TurnToolCapabilities::for_chat_turn("pet-quick-input", true, false, false, false),
             Some(&provider.base),
             None,
             None,
             "openai-compatible",
             "openai-chat-completions",
             Default::default(),
-        )
-        .await;
-        done.store(true, Ordering::SeqCst);
-        result
-    };
-    let approvals = async {
-        let mut seen = Vec::new();
-        while !done.load(Ordering::SeqCst) {
-            let snapshot =
-                serde_json::to_value(assistant::test_snapshot(&app, "search-pet")).unwrap();
-            if snapshot["tasks"][0]["approval"].is_object() {
-                seen.push(snapshot["tasks"][0]["approval"].clone());
-                assert!(assistant::test_resolve_pending(&app, "search-pet", true));
-            }
-            tokio::time::sleep(Duration::from_millis(5)).await;
-        }
-        seen
-    };
-    let (result, approvals) = tokio::time::timeout(Duration::from_secs(30), async {
-        tokio::join!(run, approvals)
-    })
+        ),
+    )
     .await
-    .unwrap();
+    .expect("worker loopback timeout");
     assert!(result.is_ok(), "{result:?}");
     guard.finish("completed");
-    assert_eq!(
-        approvals.len(),
-        1,
-        "multiple searches reuse the task search approval"
-    );
-    assert_eq!(approvals[0]["operation"], "search");
-    assert_eq!(approvals[0]["query"], "Tauri official docs 0");
     assert_eq!(search.requests.lock().unwrap().len(), 2);
     assert_eq!(provider.requests.lock().unwrap().len(), 3);
     let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "search-pet")).unwrap();
@@ -930,10 +834,7 @@ async fn view_image_transcode_reaches_the_model_with_source_metadata_preserved()
             )],
             false,
             Some(&mut guard),
-            false,
-            false,
-            true,
-            false,
+            TurnToolCapabilities::for_chat_turn("pet-quick-input", true, false, true, false),
             Some(&provider.url),
             None,
             Some("required"),
@@ -1063,10 +964,7 @@ async fn view_image_missing_file_returns_a_business_result_and_the_model_continu
             )],
             false,
             Some(&mut guard),
-            false,
-            false,
-            true,
-            false,
+            TurnToolCapabilities::for_chat_turn("pet-quick-input", true, false, true, false),
             Some(&provider.url),
             None,
             Some("required"),
@@ -1115,7 +1013,7 @@ async fn view_image_recoverable_failures_continue_through_the_model_loop() {
     use crate::commands::ai::loopback_tests::serve_requests;
 
     pi_runtime::use_test_resources(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources"));
-    for code in ["permission-denied", "not-found", "unsupported-image-format"] {
+    for code in ["private-app-data", "not-found", "unsupported-image-format"] {
         let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
         let app = root.path().join("app");
         fs::create_dir_all(&app).unwrap();
@@ -1129,8 +1027,8 @@ async fn view_image_recoverable_failures_continue_through_the_model_loop() {
         )
         .unwrap();
         let requested_path = match code {
-            "permission-denied" => {
-                let external = root.path().join("private.png");
+            "private-app-data" => {
+                let external = app.join("private.png");
                 fs::write(&external, b"private image bytes").unwrap();
                 external
                     .canonicalize()
@@ -1178,9 +1076,9 @@ async fn view_image_recoverable_failures_continue_through_the_model_loop() {
                 .unwrap();
             Ok(())
         });
-        let done = AtomicBool::new(false);
-        let run = async {
-            let result = stream_request_with_preset(
+        let result = tokio::time::timeout(
+            Duration::from_secs(45),
+            stream_request_with_preset(
                 &mut cancel,
                 &channel,
                 &format!("image-failure-{code}"),
@@ -1189,44 +1087,20 @@ async fn view_image_recoverable_failures_continue_through_the_model_loop() {
                 vec![crate::commands::ai::loopback_tests::message(&request_text)],
                 false,
                 Some(&mut guard),
-                false,
-                false,
-                true,
-                false,
+                TurnToolCapabilities::for_chat_turn("pet-quick-input", true, false, true, false),
                 Some(&provider.url),
                 None,
                 Some("required"),
                 "openai-compatible",
                 "openai-chat-completions",
                 Default::default(),
-            )
-            .await;
-            done.store(true, Ordering::SeqCst);
-            result
-        };
-        let approvals = async {
-            let mut denied = false;
-            while !done.load(Ordering::SeqCst) {
-                let snapshot =
-                    serde_json::to_value(assistant::test_snapshot(&app, "image-pet")).unwrap();
-                if snapshot["tasks"][0]["approval"].is_object() {
-                    assert_eq!(snapshot["tasks"][0]["status"], "waiting-approval");
-                    assert!(assistant::test_resolve_pending(&app, "image-pet", false));
-                    denied = true;
-                }
-                tokio::time::sleep(Duration::from_millis(5)).await;
-            }
-            denied
-        };
-        let (result, was_denied) = tokio::time::timeout(Duration::from_secs(45), async {
-            tokio::join!(run, approvals)
-        })
+            ),
+        )
         .await
-        .expect("image failure worker loopback timeout");
+        .expect("worker loopback timeout");
         assert!(result.is_ok(), "{code}: {result:?}");
         guard.finish("completed");
         let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "image-pet")).unwrap();
-        assert_eq!(was_denied, code == "permission-denied", "{snapshot}");
         let first = provider.request.recv().unwrap().1;
         let second = provider.request.recv().unwrap().1;
         assert!(first["tools"].to_string().contains("view_image"));
@@ -1862,11 +1736,8 @@ async fn view_image_against_a_real_vision_provider() {
                 false,
                 vec![message],
                 Some(&mut guard),
-                false,
-                false,
+                TurnToolCapabilities::for_chat_turn("pet-quick-input", true, false, true, false),
                 None,
-                Some(true),
-                false,
                 Default::default(),
             ),
         ))
@@ -2010,11 +1881,8 @@ async fn authoring_check_and_image_share_a_real_provider_task() {
                 false,
                 vec![message],
                 Some(&mut guard),
-                false,
-                true,
+                TurnToolCapabilities::for_chat_turn("pet-chat", true, false, true, false),
                 None,
-                Some(true),
-                false,
                 Default::default(),
             ),
         ))
@@ -2063,7 +1931,7 @@ async fn authoring_check_and_image_share_a_real_provider_task() {
     let task = &snapshot["tasks"][0];
     assert_eq!(task["id"], request_id);
     assert_eq!(task["status"], "completed");
-    assert!(task["approval"].is_null() && task["hostRequest"].is_null());
+    assert!(task["hostRequest"].is_null());
     let operations = task["operations"].as_array().unwrap();
     assert_eq!(operations.len(), 2);
     assert_eq!(operations[0]["tool"], "authoring_check");
@@ -2181,11 +2049,8 @@ async fn text_main_model_delegates_to_a_real_vision_provider() {
                 false,
                 vec![message],
                 Some(&mut guard),
-                false,
-                false,
+                TurnToolCapabilities::for_chat_turn("pet-quick-input", true, false, false, true),
                 None,
-                Some(false),
-                true,
                 Default::default(),
             ),
         ))

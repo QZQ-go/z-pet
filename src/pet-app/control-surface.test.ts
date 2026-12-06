@@ -366,7 +366,7 @@ describe('pet-control-surface', () => {
     expect(elements.contextMenu.style.top).toBe('120px');
   });
 
-  it.each([1, 2])('expands below the feet, waits for native geometry, and restores the pet at DPR %s', async (dpr) => {
+  it.each([1, 2])('restores the native menu frame before resuming free activity at DPR %s', async (dpr) => {
     const elements = createElements();
     const initial = resolvePetLayoutContract(1, false, 'idle');
     const origin = { x: -1800 * dpr, y: 80 * dpr };
@@ -395,11 +395,19 @@ describe('pet-control-surface', () => {
     } satisfies Partial<PetWindowController>;
     const layoutSync = createPetWindowLayoutSyncController({ windowController: controller as unknown as PetWindowController, suppressInitialWindowReveal: true });
     const commands: PetRuntimeCommand[] = [];
+    const restRefreshGestures: boolean[] = [];
+    const openSettingsWindow = vi.fn();
     const applyScale = (scale: number, options = {}) => applyPetScaleStyle({ root: document.body, stage: elements.card.parentElement!, scale, ...options });
     const surface = createPetControlSurface({ ...elements, configuredPetScale: 1,
       ...createPreferencesServiceStub(), windowController: controller,
       applyPetScale: applyScale, syncWindowLayout: layoutSync.syncWindowLayout,
-      dispatchRuntimeCommand(command) { commands.push(command); },
+      openSettingsWindow,
+      dispatchRuntimeCommand(command) {
+        commands.push(command);
+        if (command.type === 'refresh-rest-cycle') {
+          restRefreshGestures.push(surface.hasActivePointerGesture());
+        }
+      },
     });
     surface.attach();
     await vi.advanceTimersByTimeAsync(0);
@@ -419,21 +427,35 @@ describe('pet-control-surface', () => {
     expect(origin.y + Number.parseFloat(elements.contextMenu.style.top) * dpr).toBe(savedOrigin.y + 476 * dpr);
     expect(origin).toEqual(savedOrigin);
     expect(controller.getWorkAreaAt).toHaveBeenCalledWith({ x: savedOrigin.x + 220 * dpr, y: savedOrigin.y + 470 * dpr });
-    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    gate = true;
+    const openingFrame = finishFrame;
+    elements.settingsAction.click();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(finishFrame).not.toBe(openingFrame);
+    expect(surface.hasActivePointerGesture()).toBe(true);
+    expect(restRefreshGestures).toEqual([]);
+    expect(openSettingsWindow).not.toHaveBeenCalled();
+    gate = false;
+    finishFrame!();
     await vi.advanceTimersByTimeAsync(32);
+    expect(restRefreshGestures).toEqual([false]);
+    expect(openSettingsWindow).toHaveBeenCalledOnce();
     expect(elements.contextMenu.hidden).toBe(true);
     expect(physicalSize).toEqual(initial.windowSize);
     expect(origin).toEqual(savedOrigin);
     expect(document.body.hasAttribute('data-pet-menu-layout')).toBe(false);
     // A close during the native write must restore after that write finishes.
     commands.length = 0;
+    restRefreshGestures.length = 0;
     gate = true;
     surface.openContextMenuAt({ x: 220, y: 470 });
     await vi.advanceTimersByTimeAsync(0);
-    surface.closeContextMenu();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(restRefreshGestures).toEqual([]);
     gate = false;
     finishFrame!();
     await vi.advanceTimersByTimeAsync(32);
+    expect(restRefreshGestures).toEqual([false]);
     expect(elements.contextMenu.hidden).toBe(true);
     expect(physicalSize).toEqual(initial.windowSize);
     expect(origin).toEqual(savedOrigin);
@@ -706,6 +728,7 @@ describe('pet-control-surface', () => {
     document.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, clientX: 10, clientY: 10 }));
 
     expect(runtimeCommands).toContainEqual({ type: 'close-context-menu-pose', delayMs: 1000 });
+    expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
   });
 
   it('applies the current scale before revealing centered resize edit mode', () => {

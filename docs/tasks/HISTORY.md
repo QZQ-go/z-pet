@@ -8,6 +8,20 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0195](./done/ZP-2026-0195-pi-session-kernel-roadmap.md) | Pi 托管桌宠聊天会话的实施路线 | 2026-12-06 |
+| [ZP-2026-0195.7](./done/ZP-2026-0195.7-session-rollout.md) | 双平台验收并切换默认聊天路径 | 2026-12-06 |
+| [ZP-2026-0197](./done/ZP-2026-0197-window-execution-path-cleanup.md) | 清理桌面不再到达的窗口执行路径代码 | 2026-12-06 |
+| [ZP-2026-0198](./done/ZP-2026-0198-unify-quick-input-and-chat-capabilities.md) | 快捷输入与聊天窗口共用同一段对话和助理能力 | 2026-12-06 |
+| [ZP-2026-0199](./done/ZP-2026-0199-external-chat-file-link-policy.md) | 聊天中工作区外文件链接的打开与定位 | 2026-12-06 |
+| [ZP-2026-0195.4](./done/ZP-2026-0195.4-session-persistence-and-recovery.md) | 接通 Pi 历史、展示记录与中断恢复 | 2026-12-05 |
+| [ZP-2026-0195.5](./done/ZP-2026-0195.5-chat-and-pet-projections.md) | 让聊天窗与桌宠接入同一轮 | 2026-12-05 |
+| [ZP-2026-0195.6](./done/ZP-2026-0195.6-conversation-migration.md) | 演练在用历史的一次性升级与恢复 | 2026-12-05 |
+| [ZP-2026-0195.8](./done/ZP-2026-0195.8-hosted-session-fork.md) | 让宿主会话支持创建分支 | 2026-12-05 |
+| [ZP-2026-0196](./done/ZP-2026-0196-retire-routine-assistant-approvals.md) | 移除桌宠助理的全部工具审批，需询问时通过对话处理 | 2026-12-05 |
+| [ZP-2026-0183](./done/ZP-2026-0183-assistant-chat-tool-approvals.md) | 移除助理聊天中的工具卡片，统一宿主授权入口 | 2026-12-04 |
+| [ZP-2026-0195.1](./done/ZP-2026-0195.1-pi-session-spike.md) | 验证 Pi 托管新会话的可行性 | 2026-12-04 |
+| [ZP-2026-0195.2](./done/ZP-2026-0195.2-host-turn-control.md) | 让宿主按会话受理和控制轮次 | 2026-12-04 |
+| [ZP-2026-0195.3](./done/ZP-2026-0195.3-session-context-and-tools.md) | 逐轮装配桌宠上下文与工具权限 | 2026-12-04 |
 | [ZP-2026-0193](./done/ZP-2026-0193-conversation-execution-lifecycle.md) | 会话执行生命周期独立化 | 2026-12-03 |
 | [ZP-2026-0192](./done/ZP-2026-0192-global-skill-refresh-and-context.md) | 全局 Skill 在下一条消息生效，扩大索引并支持长正文续读 | 2026-12-02 |
 | [ZP-2026-0191](./done/ZP-2026-0191-ai-settings-native-persistence.md) | 修复桌面 AI 设置加载与跨窗口写入 | 2026-12-01 |

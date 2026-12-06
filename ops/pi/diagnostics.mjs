@@ -1,7 +1,9 @@
 // Developer-only stderr diagnostics. stdout remains the versioned worker protocol.
-export const MAX_DIAGNOSTIC_EVENT_BYTES = 48 * 1024;
+// String/event budgets stay above the bundled capability system prompt (~24.6K
+// chars), so a captured provider request body is auditable without truncation.
+export const MAX_DIAGNOSTIC_EVENT_BYTES = 64 * 1024;
 export const MAX_DIAGNOSTIC_BYTES = 512 * 1024;
-const MAX_STRING_CHARS = 24 * 1024;
+const MAX_STRING_CHARS = 32 * 1024;
 const REDACTED = "[redacted]";
 const TRUNCATED = "[truncated]";
 const SENSITIVE_KEY = /^(?:.*(?:api[_-]?key|password|passwd|secret|credential|authorization|cookie|access[_-]?token|refresh[_-]?token)|headers|token)$/i;
@@ -28,7 +30,7 @@ export function createDiagnosticWriter({ mode = process.env.ZPET_CHAT_DIAGNOSTIC
       ? `${result.slice(0, MAX_STRING_CHARS)}${TRUNCATED}` : result;
   }
 
-  function sanitize(value, seen = new WeakSet(), budget = { nodes: 1024, chars: 32 * 1024 }, depth = 0) {
+  function sanitize(value, seen = new WeakSet(), budget = { nodes: 1024, chars: 48 * 1024 }, depth = 0) {
     if (--budget.nodes < 0 || depth > 8 || budget.chars <= 0) return TRUNCATED;
     if (typeof value === "string") {
       const cleaned = cleanString(value);

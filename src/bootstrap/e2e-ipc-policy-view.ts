@@ -160,7 +160,14 @@ async function runProbe(root: HTMLElement): Promise<void> {
 				checks.push({ id: `${label}:${slot}-ack`, ok: ack?.status === 'received' && ack.targetWindow === label });
 			}
 		}
-		if (label === 'pet-chat') await installChatResponder(checks);
+		if (label === 'pet-chat') {
+			// ZP-2026-0195.7：窗口写历史的命令随窗口执行路径退役，宿主是唯一的消息写入者。
+			for (const command of ['assistant_set_permission', 'assistant_resolve_approval', 'chat_turn_resolve_approval',
+				'chat_append_message', 'chat_update_message_content', 'chat_replace_tail', 'chat_fork_session']) {
+				await commandDenied(checks, `${label}:${command}-retired`, 'command-not-allowed', command);
+			}
+			await installChatResponder(checks);
+		}
 		if (label === 'pet-resize-editor') await installResizeResponder(checks);
 	} catch (cause) { error = errorText(cause); }
 	root.dataset.e2eIpcPolicyStatus = error || checks.some((check) => !check.ok) ? 'failed' : 'ready';

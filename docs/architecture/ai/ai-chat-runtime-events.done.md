@@ -70,13 +70,13 @@ AI Gateway 对下游只输出应用级事件。
 
 presence reducer 位于 `src/chat/pet-chat-presence-feedback-router.ts`，以 `conversationId + messageId` 持有当前 round、active execution ID 集合、当前 thinking / working lease 和最多一个 queued expression。第一个 execution 先结束 thinking 再开始 working；工作表现覆盖这一轮后续工具调用、工具间推敲与流式回应，直到聊天终态。execution ended 只更新执行 ID 集合，不结束 working，也不补播工具间的 thinking / idle；active execution 集合为空仍可处于 working。完成、失败、取消和 supersede 都清理当前 lease；失败或取消丢弃排队表情。结构化动作覆盖 emoji，同一轮只在成功终态后派发一个最终 expression。
 
-`src/chat/pet-chat-feedback-presentation.ts` 在 reducer 与 surface dispatch 之间串行安排视觉效果。成功结束时，working 从 start dispatch 返回起至少保留标准翻面 680 ms + 稳定画面 700 ms（合计 1380 ms），只等待当前展示尚未满足的部分，再派发表情；这份预算不会随工具数量累计。翻面预算复用 Runtime 的 `PET_FLIP_TRANSITION_MS`。等待只影响表现队列，文本、工具事实和聊天终态继续实时处理。失败、取消、新轮次、套组切换与 dispose 会立即释放等待、跳过旧队列，并清理实际已派发的 presence；即使 reducer 已收到成功终态，也必须能清理仍在收尾展示的 working。等待审批暂停表现和续租，离开等待后按当前 round 的 presence 恢复。跨窗口 fallback 等待发送回执，再推进下一项效果。
+`src/chat/pet-chat-feedback-presentation.ts` 在 reducer 与 surface dispatch 之间串行安排视觉效果。成功结束时，working 从 start dispatch 返回起至少保留标准翻面 680 ms + 稳定画面 700 ms（合计 1380 ms），只等待当前展示尚未满足的部分，再派发表情；这份预算不会随工具数量累计。翻面预算复用 Runtime 的 `PET_FLIP_TRANSITION_MS`。等待只影响表现队列，文本、工具事实和聊天终态继续实时处理。失败、取消、新轮次、套组切换与 dispose 会立即释放等待、跳过旧队列，并清理实际已派发的 presence；即使 reducer 已收到成功终态，也必须能清理仍在收尾展示的 working。需要用户决定时，普通回复完成该轮并释放对应表现。跨窗口 fallback 等待发送回执，再推进下一项效果。
 
 聊天内 companion stage ready 时由 `src/chat/pet-chat-companion-stage-runtime-bridge.ts` 消费全部 feedback，包括受控 rejected，不再把同一信号重放给 main；stage 不可用时才通过 transport fallback 到 main runtime bridge。presence start 租赁当时的 action group / token，end 使用同一目标停止，避免套组或绑定切换后误停新动作。两条路径都必须经过 trigger binding、runtime command、duration 和 fallback 规则。
 
 聊天渲染必须保持舞台及其祖先连续挂载：仅保留 runtime 实例或 DOM 引用、再移除/插回节点仍会重启 CSS 动画。`src/chat/pet-chat-layout-dom.ts` 在同一挂载身份下更新祖先属性和周围节点，保留 stage 内部 DOM、fit 样式和诊断数据；布局结构或挂载身份改变时才重新挂载。保留节点上的触摸、右键和 shell 菜单监听器由每次 render 的 AbortController 清理后重绑，dispose 时一起解除。验证同时覆盖 DOM 断连和真实浏览器 animationstart，不能只检查 presence / projection 或节点引用不变。working 一次性入场的完成接管由 [Pet Runtime](../runtime/pet-runtime.done.md) 负责，聊天刷新不重播入场。
 
-presence 租赁生命周期与普通动作组 duration 分开：adapter 用 conversation / message / slot 构造 `presenceLeaseId`，start 不再被动作组默认 5 秒时长截断。表现层仅在实际已派发的 presence 活动时每 15 秒发送 `presence-renewed`；这不是 provider chunk，也不改变 reducer 的聊天事实或最短可见时长。两条 runtime bridge 都向原租赁目标派发 `renew-action-group-presence`，runtime 匹配身份后只刷新 120 秒 watchdog，避免重新翻面或选素材。end、失败、取消、supersede、等待审批与 dispose 停止续租；若窗口异常销毁或桥接失联导致 end 丢失，则由 watchdog 回 idle。迟到 stop / renew 不得误停新轮次、续租手动播放或复活过期动作。被 runtime 拒绝的 start 不建立租赁，也不进入最短可见等待。
+presence 租赁生命周期与普通动作组 duration 分开：adapter 用 conversation / message / slot 构造 `presenceLeaseId`，start 不再被动作组默认 5 秒时长截断。表现层仅在实际已派发的 presence 活动时每 15 秒发送 `presence-renewed`；这不是 provider chunk，也不改变 reducer 的聊天事实或最短可见时长。两条 runtime bridge 都向原租赁目标派发 `renew-action-group-presence`，runtime 匹配身份后只刷新 120 秒 watchdog，避免重新翻面或选素材。end、失败、取消、supersede 与 dispose 停止续租；若窗口异常销毁或桥接失联导致 end 丢失，则由 watchdog 回 idle。迟到 stop / renew 不得误停新轮次、续租手动播放或复活过期动作。被 runtime 拒绝的 start 不建立租赁，也不进入最短可见等待。
 
 ### Connection State Events
 
@@ -235,9 +235,9 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 2026-09-19 起，schema v7 使用 `linear_history`、`history_revision` 和消息 `sequence` 表达单会话顺序历史；`parent_id` / `current_message_id` 仅保留兼容及邻接引用，不承担新版本分叉。顺序会话仅允许在当前尾部追加，摘要、计数、搜索和模型上下文均来自同一有效消息列表。
 
-`ConversationStore.replaceTail()` 经 `chat_replace_tail` 在 SQLite IMMEDIATE transaction 内校验预期 revision 与完整消息 ID 列表，删除含目标消息的后缀并可选插入新身份的替换消息。编辑、重生成和重试共用此边界；正常追加和流式更新也携带预期 revision。前端等待已有写入和用户消息持久化成功才更新当前历史并发起请求，失败保留草稿。标题回调校验生成时的消息身份 / revision，数据库标题更新同时条件检查 revision、更新时间和标题来源，避免迟到更新覆盖新的路线。
+窗口路径曾用 `ConversationStore.replaceTail()` 经 `chat_replace_tail` 在 SQLite IMMEDIATE transaction 内校验预期 revision 与完整消息 ID 列表后替换消息后缀，编辑、重生成和重试共用这条边界。ZP-2026-0195.7 起该命令随 WebView 写历史的 IPC 一并删除：桌面编辑与重试经 `chat_turn_submit` 由宿主从原尝试边界分支，内存 store 的同名方法只服务浏览器演示与测试。顺序历史的 revision 校验仍用于追加与流式更新。前端等待已有写入和用户消息持久化成功才更新当前历史并发起请求，失败保留草稿。标题回调校验生成时的消息身份 / revision，数据库标题更新同时条件检查 revision、更新时间和标题来源，避免迟到更新覆盖新的路线。
 
-`forkSession()` / `chat_fork_session` 复制截至指定消息的前缀，产生新会话、消息和附件 ID，继承 suite / model selection，以 `forkedFrom` 与消息 `origin` 保存来源。native 先准备独立附件文件，数据库事务成功后提交；失败清理文件，pending 标记支持启动回收，清理失败保留重试标记。删除会话附件目录前核对活跃引用。同会话编辑可复用原附件文件；被移除尾部的孤立文件暂留至会话删除，不因一次编辑误删其他引用。
+窗口路径的 `forkSession()` / `chat_fork_session` 曾复制截至指定消息的前缀并准备独立附件文件，ZP-2026-0195.7 起连同其原生实现删除；桌面的分支由 `fork_hosted_chat_session` 在 Pi 会话上创建，见[宿主会话创建分支](chat-persistence-boundary.done.md#宿主会话创建分支)。旧版本留下的 `pending-history-files` 标记仍在数据库打开时回收，清理失败保留重试标记。删除会话附件目录前核对活跃引用。同会话编辑可复用原附件文件；被移除尾部的孤立文件暂留至会话删除，不因一次编辑误删其他引用。
 
 2026-09-19 维护者决定在开发期放弃旧会话兼容，schema v8 一次性删除此前全部 session、message、attachment metadata、chat action event 和 active marker。删除事务提交后写入 `chat_history_v8_cleanup_pending`；所有 native 数据库打开和附件写入口先在写锁内清理 `chat/attachments`、`chat/history-backups`、`chat/pending-history-files`，成功后才移除标记。文件清理失败阻止后续命令并保留标记以便重试，不会在新会话保存后再清理其附件。目录链接只解除链接，不跟随目标。独立 native 工作审计、工作区产物、桌宠素材、AI 设置及凭据不在删除范围内。v8 后的新会话再次启动正常保留。
 
@@ -245,7 +245,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 内存 store 与历史 adapter 服从同一线性契约；adapter 按底层 store 串行提交完整快照，保存失败不返回成功。浏览器历史使用 `z-pet.chat-history.v2` / schema 2，构建存储前明确删除旧 v1 key，读取只接受 schema 2，不保留 `legacyBackups` 或归档字段。内存 seed 是当前格式的测试注入，不是旧数据导入路径。
 
-新回复 metadata 的低敏 `workRequestId` 精确指向执行尝试；没有 dispatch 的重生成明确排除旧工作记录。分支复制的工作按 `origin` 只读呈现，不能审批、停止或重新执行来源任务；删除聊天尾部不会删除独立的 native 工作审计。
+新回复 metadata 的低敏 `workRequestId` 精确指向执行尝试；没有 dispatch 的重生成明确排除旧工作记录。分支复制的工作按 `origin` 只读呈现，不能停止或重新执行来源任务；删除聊天尾部不会删除独立的 native 工作审计。
 
 会话自动标题也属于聊天历史持久化，不属于 runtime event stream。`chat_sessions` 保存 `title_source`、`title_generated_at`、`title_generation_model_id` 和 `title_generation_error_code` 这类 session-level 低敏 metadata；UI、fallback 标题和后台 title task 都只能通过 `ConversationStore.updateSessionTitle()` 条件写回，避免覆盖 `user-renamed` 标题。title task 可以在用户显式配置标题优化模型后读取当前可见链路的少量用户可见文本和图片数量摘要，但不会新增聊天消息、不会派发 `pet-emotion-suggested` / `pet-action-suggested`、不会触发 thinking presence，也不会保存 provider raw payload、完整请求 / 响应、trace raw payload、Authorization、API key、附件 data URL、`storage_ref` 或本机绝对路径。
 

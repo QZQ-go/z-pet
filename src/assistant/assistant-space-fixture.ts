@@ -15,13 +15,13 @@ export function createAssistantSpaceFixtureClient(suiteId: string, scenario: str
   // 共享工作区是所有桌宠共用的位置：预览用另一组文件，便于核对切换前后的标题、路径与列表。
   const sharedFiles = () => files(sharedRoot, ['项目/鲸鱼娘-v1.5.0.zpet', '项目/README.md']);
   const snapshot: AssistantSnapshot = {
-    suiteId, workspaceBinding: 'dedicated', workspacePath: dedicatedRoot, permission: 'approval', tasks: [],
+    suiteId, workspaceBinding: 'dedicated', workspacePath: dedicatedRoot, tasks: [],
     files: dedicatedFiles(),
   };
   if (scenario === 'operation-details') {
     const base = { path: '', code: 'ok', ok: true, at: 1, bytes: null, backupPath: null };
     snapshot.tasks = [{
-      id: 'operation-preview', suiteId, title: '检查操作记录', status: 'completed', startedAt: 1, finishedAt: 10000, approval: null,
+      id: 'operation-preview', suiteId, title: '检查操作记录', status: 'completed', startedAt: 1, finishedAt: 10000,
       operations: [
         { ...base, id: 'legacy', tool: 'skills_list' },
         { ...base, id: 'list', tool: 'skills_list', summary: { itemCount: 2, externalDiscovery: false } },

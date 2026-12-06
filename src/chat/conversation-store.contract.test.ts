@@ -6,14 +6,12 @@ import {
 	CHAT_DATABASE_SCHEMA_VERSION,
 	getChatDatabaseMigrationStatements,
 } from './conversation-sqlite-schema';
-import type { ConversationStore } from './conversation-store';
+import type { ConversationSessionStore, ConversationStore } from './conversation-store';
 import { createMemoryPetChatHistoryStore } from './pet-chat-history-store';
 
-type ConversationStoreFactory = () => ConversationStore;
-
-export function runConversationStoreContractTests(
+export function runConversationSessionStoreContractTests(
 	name: string,
-	createStore: ConversationStoreFactory,
+	createStore: () => ConversationSessionStore,
 ): void {
 	describe(name, () => {
 		test('creates, lists, renames, and deletes sessions through async domain operations', async () => {
@@ -146,15 +144,6 @@ export function runConversationStoreContractTests(
 			}));
 		});
 
-		test('rejects an automatic title from an older history revision even when timestamps match', async () => {
-			const store = createStore();
-			await store.createSession({ id: 'title-history', titleSource: 'first-user-message', title: '原题' });
-			await store.appendMessage({ id: 'title-user', sessionId: 'title-history', role: 'user', content: '旧问题' });
-			const edited = await store.replaceTail({ sessionId: 'title-history', fromMessageId: 'title-user', expectedMessageIds: ['title-user'], expectedHistoryRevision: 0 });
-			expect(await store.updateSessionTitle({ sessionId: 'title-history', title: '旧路线标题', titleSource: 'ai-generated', expectedUpdatedAt: edited.updatedAt, expectedHistoryRevision: 0 })).toMatchObject({ applied: false });
-			expect((await store.getSession({ sessionId: 'title-history' }))?.title).toBe('原题');
-		});
-
 		test('stores low-sensitive title generation failure metadata without changing fallback title ownership', async () => {
 			const store = createStore();
 
@@ -189,6 +178,20 @@ export function runConversationStoreContractTests(
 				titleGenerationModelId: 'title-mini',
 				titleGenerationErrorCode: 'provider-unavailable',
 			}));
+		});
+	});
+}
+
+function runConversationStoreContractTests(name: string, createStore: () => ConversationStore): void {
+	runConversationSessionStoreContractTests(name, createStore);
+	describe(`${name} message writes`, () => {
+		test('rejects an automatic title from an older history revision even when timestamps match', async () => {
+			const store = createStore();
+			await store.createSession({ id: 'title-history', titleSource: 'first-user-message', title: '原题' });
+			await store.appendMessage({ id: 'title-user', sessionId: 'title-history', role: 'user', content: '旧问题' });
+			const edited = await store.replaceTail({ sessionId: 'title-history', fromMessageId: 'title-user', expectedMessageIds: ['title-user'], expectedHistoryRevision: 0 });
+			expect(await store.updateSessionTitle({ sessionId: 'title-history', title: '旧路线标题', titleSource: 'ai-generated', expectedUpdatedAt: edited.updatedAt, expectedHistoryRevision: 0 })).toMatchObject({ applied: false });
+			expect((await store.getSession({ sessionId: 'title-history' }))?.title).toBe('原题');
 		});
 
 		test('appends ordered messages and supports content updates', async () => {

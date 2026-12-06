@@ -6,8 +6,9 @@ import { pathToFileURL } from 'node:url';
 import {
   PLATFORMS,
   assertChannelVersion,
+  assetUrl,
   collectReleaseAssets,
-  normaliseHttpsUrl,
+  normaliseAssetSource,
 } from './release-plan.mjs';
 import { parseVersion } from './verify-updater-feed.mjs';
 
@@ -15,13 +16,12 @@ import { parseVersion } from './verify-updater-feed.mjs';
  * Builds one `latest.json` per explicitly enabled source from the same signed
  * updater packages.
  *
- * A first release only has a Gitea source, so a source that is not enabled here
- * needs no repository, URL, credential or network access. The legacy
- * `--github-base-url` / `--gitea-base-url` pair still works while the docs move
- * to `--source`; both forms go through the same validation.
+ * A source that is not listed here needs no repository, URL, credential or
+ * network access. Sources are validated by `release-plan.mjs`, and package
+ * URLs come from its one `assetUrl`, so a manifest can never disagree with what
+ * the publisher uploads to. The legacy `--github-base-url` / `--gitea-base-url`
+ * pair still works while the docs move to `--source`.
  */
-
-const SUPPORTED_PROVIDERS = ['gitea', 'github', 'static'];
 
 function usage() {
   return [
@@ -36,8 +36,11 @@ function usage() {
     '  --github-base-url <url>      legacy: same as --source github:github:<url>',
     '  --gitea-base-url <url>       legacy: same as --source gitea:gitea:<url>',
     '',
-    'Each source becomes <output-dir>/<id>/latest.json. URLs are built from the source',
-    'asset base URL, so the same signed bytes can be served from several sources.',
+    'Providers: gitea, github and static read <asset-base-url>/<file>; oss reads',
+    '<asset-base-url>/v<version>/<file>, matching what the oss publisher uploads.',
+    '',
+    'Each source becomes <output-dir>/<id>/latest.json, so the same signed bytes can',
+    'be served from several sources.',
   ].join('\n');
 }
 
@@ -45,14 +48,7 @@ function parseSourceSpec(spec) {
   const parts = spec.split(':');
   if (parts.length < 4) throw new Error('--source expects <id>:<provider>:<https-url>');
   const [id, provider] = parts;
-  const baseUrl = parts.slice(2).join(':');
-  if (!/^[a-z0-9][a-z0-9-]{0,31}$/.test(id)) {
-    throw new Error(`source id ${JSON.stringify(id)} must be lowercase letters, digits and dashes`);
-  }
-  if (!SUPPORTED_PROVIDERS.includes(provider)) {
-    throw new Error(`source ${id} uses unsupported provider ${JSON.stringify(provider)}`);
-  }
-  return { id, provider, assetBaseUrl: normaliseHttpsUrl(baseUrl, `source ${id} asset base URL`) };
+  return { id, provider, assetBaseUrl: parts.slice(2).join(':') };
 }
 
 function parseArgs(argv) {
@@ -126,16 +122,9 @@ export function buildManifests({
   if (!Array.isArray(sources) || !sources.length) throw new Error('at least one source is required');
   const seen = new Set();
   const normalised = sources.map((source) => {
-    if (!SUPPORTED_PROVIDERS.includes(source.provider)) {
-      throw new Error(`source ${source.id} uses unsupported provider ${JSON.stringify(source.provider)}`);
-    }
     if (seen.has(source.id)) throw new Error(`duplicate source id: ${source.id}`);
     seen.add(source.id);
-    return {
-      id: source.id,
-      provider: source.provider,
-      assetBaseUrl: normaliseHttpsUrl(source.assetBaseUrl, `source ${source.id} asset base URL`),
-    };
+    return normaliseAssetSource(source);
   });
   const inventory = collectReleaseAssets({
     plan: {
@@ -158,7 +147,7 @@ export function buildManifests({
     for (const platform of inventory.platforms) {
       platforms[platform.key] = {
         signature: platform.updater.signature,
-        url: `${source.assetBaseUrl}/${encodeURIComponent(platform.updater.name)}`,
+        url: assetUrl(source, { version, name: platform.updater.name }),
       };
     }
     manifests[source.id] = {

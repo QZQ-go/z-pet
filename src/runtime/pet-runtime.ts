@@ -1470,7 +1470,9 @@ export function createPetRuntime({
       }
 
       if (command.type === "refresh-rest-cycle") {
-        const shouldReturn = isTemporaryMode(state.mode) || activePresenceLeaseId !== undefined;
+        // Refreshes from closing a menu or restoring its frame do not end a chat turn.
+        if (activePresenceLeaseId !== undefined) return createAcceptedCommandResult();
+        const shouldReturn = isTemporaryMode(state.mode);
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         clearActiveRuntimeActionGroup();
@@ -1505,6 +1507,9 @@ export function createPetRuntime({
       }
 
       if (command.type === "open-context-menu-pose") {
+        if (activePresenceLeaseId !== undefined) {
+          return createIgnoredCommandResult({ reason: "action-not-active" });
+        }
         const target = resolveRuntimeTrigger("context-menu.feedback");
 
         if (!target) {
@@ -1527,6 +1532,7 @@ export function createPetRuntime({
 
       if (command.type === "close-context-menu-pose") {
         clearContextMenuPoseReturnTimeout();
+        if (activePresenceLeaseId !== undefined) return createAcceptedCommandResult();
         contextMenuPoseReturnTimeoutId = window.setTimeout(() => {
           contextMenuPoseReturnTimeoutId = null;
           clearActiveRuntimeActionGroup();

@@ -57,6 +57,10 @@ pub(crate) fn revoke_external_snapshots() {
 }
 
 impl ChatSkillSnapshot {
+    pub(crate) fn has_history_guide(&self) -> bool {
+        ready_descriptor(&self.registry, "builtin/zpet-guide").is_ok()
+    }
+
     pub(super) fn discover(env: &SkillsEnv, state: &SkillsState) -> Self {
         Self {
             root: env.root.clone(),
@@ -92,73 +96,27 @@ impl ChatSkillSnapshot {
         Ok(())
     }
 
-    pub(super) fn explicit_snapshot(
-        &self,
-        env: &SkillsEnv,
-        state: &SkillsState,
-        query: Option<&str>,
-    ) -> Value {
+    pub(super) fn chat_snapshot(&self) -> Value {
         let rows = self.registry["skills"]
             .as_array()
             .map(Vec::as_slice)
             .unwrap_or_default();
-        let selected = query.and_then(|query| select_invocation(query, rows));
         let mut visible = Vec::new();
         for skill in rows.iter().filter(|skill| chat_visible(skill)) {
-            let original = &skill["descriptor"];
-            let skill_id = original["skillId"].as_str().unwrap_or_default();
-            let mut body_result = None;
-            let mut descriptor = original;
-            if selected.is_some_and(|(_, row)| std::ptr::eq(row, skill)) {
-                body_result = Some(self.read_entry(env, state, skill_id, None));
-                if let Some(Ok((recovered, _))) = &body_result {
-                    descriptor = recovered;
-                }
-            }
-            let mut row = json!({
-                "skillId": skill_id,
+            let descriptor = &skill["descriptor"];
+            visible.push(json!({
+                "skillId": descriptor["skillId"],
                 "name": descriptor["name"],
                 "description": descriptor["description"],
                 "sourceKind": descriptor["sourceKind"],
                 "fingerprint": descriptor["fingerprint"],
-            });
-            match body_result {
-                Some(Ok((_, body))) => {
-                    // Match the frontend's UTF-16 character accounting. Keep
-                    // a whole scalar at the cap and preserve the original prefix.
-                    let mut utf16_length = 0;
-                    let end = body
-                        .char_indices()
-                        .find_map(|(index, character)| {
-                            utf16_length += character.len_utf16();
-                            (utf16_length > CHAT_BODY_MAX_CHARS).then_some(index)
-                        })
-                        .unwrap_or(body.len());
-                    row["body"] = json!(&body[..end]);
-                    row["bodyTruncated"] = json!(end < body.len());
-                }
-                Some(Err(failure)) => {
-                    row["bodyError"] = json!(failure.code);
-                    row["bodyTruncated"] = json!(true);
-                    if let Some(bytes) = failure.entry_bytes {
-                        row["entryBytes"] = json!(bytes);
-                        row["maxEntryBytes"] = json!(ENTRY_READ_CAP_BYTES);
-                    }
-                }
-                None => {}
-            }
-            visible.push(row);
+            }));
         }
-        let mut result = json!({
+        json!({
             "format": "z-pet-skills-chat-snapshot",
             "version": 1,
             "skills": visible,
-        });
-        if let Some((token, row)) = selected {
-            result["selectedToken"] = json!(token);
-            result["selectedSkillId"] = row["descriptor"]["skillId"].clone();
-        }
-        result
+        })
     }
 
     fn read_entry(
@@ -245,13 +203,12 @@ pub(super) fn capture_chat_snapshot(
     env: &SkillsEnv,
     window_label: String,
     suite_id: Option<String>,
-    query: Option<&str>,
 ) -> Result<Value, String> {
     let captured_at = Instant::now();
     let guard = registry_lock().lock().map_err(|_| "skills-locked")?;
     let state = SkillsState::load_read_only(&env.root);
     let snapshot = Arc::new(ChatSkillSnapshot::discover(env, &state));
-    let mut result = snapshot.explicit_snapshot(env, &state, query);
+    let mut result = snapshot.chat_snapshot();
     drop(guard);
 
     let mut nonce = [0u8; 24];
@@ -305,41 +262,6 @@ fn chat_visible(skill: &Value) -> bool {
         && skill["descriptor"]["skillId"]
             .as_str()
             .is_some_and(valid_skill_id)
-}
-
-fn select_invocation<'a>(query: &'a str, rows: &'a [Value]) -> Option<(&'a str, &'a Value)> {
-    for tail in query.split('$').skip(1) {
-        let token_end = tail
-            .bytes()
-            .take(96)
-            .enumerate()
-            .take_while(|(index, byte)| {
-                byte.is_ascii_alphanumeric() || (*index > 0 && matches!(*byte, b'-' | b'_'))
-            })
-            .count();
-        if token_end == 0 {
-            continue;
-        }
-        let token = &tail[..token_end];
-        if let Some(row) = rows
-            .iter()
-            .find(|row| chat_visible(row) && row["descriptor"]["name"] == token)
-        {
-            return Some((token, row));
-        }
-        let alias = match token {
-            "chat-history" => "builtin/zpet-guide",
-            "character-context" => "builtin/zpet-character-production",
-            _ => continue,
-        };
-        if let Some(row) = rows
-            .iter()
-            .find(|row| chat_visible(row) && row["descriptor"]["skillId"] == alias)
-        {
-            return Some((token, row));
-        }
-    }
-    None
 }
 
 fn find_skill<'a>(registry: &'a Value, skill_id: &str) -> Option<&'a Value> {

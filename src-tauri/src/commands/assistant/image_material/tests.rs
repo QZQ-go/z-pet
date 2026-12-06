@@ -1,6 +1,6 @@
 use super::*;
 use crate::commands::assistant::{
-    begin_task_at, resolve, set_permission,
+    begin_task_at,
     web_fetch::tests::{response, Server},
 };
 
@@ -26,23 +26,8 @@ async fn material(
     }
 }
 
-async fn answer(task: super::super::Shared, operation: &str, allowed: bool) {
-    let approval = tokio::time::timeout(std::time::Duration::from_secs(2), async {
-        loop {
-            if let Some(approval) = task.lock().unwrap().tasks.last().unwrap().approval.clone() {
-                return approval;
-            }
-            tokio::task::yield_now().await;
-        }
-    })
-    .await
-    .unwrap();
-    assert_eq!(approval.operation, operation);
-    resolve(&task, &approval.task_id, &approval.id, allowed, "pet-chat").unwrap();
-}
-
 #[tokio::test]
-async fn discovered_image_approval_creates_reviewable_crop_with_preserved_provenance() {
+async fn discovered_image_import_and_crop_preserve_provenance() {
     let temp = tempfile::tempdir().unwrap();
     let (image, original) = fixture();
     let server = Server::start(vec![
@@ -68,20 +53,14 @@ async fn discovered_image_approval_creates_reviewable_crop_with_preserved_proven
     let fake_source = material(&mut task, IMPORT, import_args.clone(), &mut cancel).await;
     assert_eq!(fake_source["code"], "image-source-unverified");
 
-    let state = task.state.clone();
-    let fetch_args = json!({"url":source_url});
-    let (prepared, ()) = tokio::join!(
-        task.authorize_web_fetch(&fetch_args, &mut cancel),
-        answer(state, "fetch", true)
-    );
-    let webpage = prepared.unwrap().execute(&mut cancel).await;
+    let webpage = task
+        .authorize_web_fetch(&json!({"url":source_url}), &mut cancel)
+        .await
+        .unwrap()
+        .execute(&mut cancel)
+        .await;
     assert_eq!(webpage["images"][0]["url"], image_url, "{webpage}");
-    let state = task.state.clone();
-    let (prepared, ()) = tokio::join!(
-        task.authorize_image_material(IMPORT, &import_args, &mut cancel),
-        answer(state, "import-image", true)
-    );
-    let imported = prepared.unwrap().execute(&mut cancel).await;
+    let imported = material(&mut task, IMPORT, import_args, &mut cancel).await;
     assert!(valid_result(IMPORT, &imported), "{imported}");
     assert_eq!(imported["code"], "imported", "{imported}");
     assert_eq!(imported["provenance"]["sourceUrl"], source_url);
@@ -140,7 +119,7 @@ async fn discovered_image_approval_creates_reviewable_crop_with_preserved_proven
 }
 
 #[tokio::test]
-async fn crop_requires_real_read_grant_preserves_source_and_honors_stop() {
+async fn crop_reads_external_file_directly_and_honors_stop() {
     let temp = tempfile::tempdir().unwrap();
     let (_, original) = fixture();
     let external = temp.path().canonicalize().unwrap().join("external.png");
@@ -156,31 +135,24 @@ async fn crop_requires_real_read_grant_preserves_source_and_honors_stop() {
     .unwrap();
     let args = json!({"path":external, "x":0, "y":0, "width":2, "height":2, "format":"webp"});
     let (stop, mut cancel) = watch::channel(false);
-    let state = task.state.clone();
-    let (result, ()) = tokio::join!(
-        task.authorize_image_material(CROP, &args, &mut cancel),
-        answer(state, "read", false)
-    );
-    assert_eq!(result.err().unwrap()["code"], "permission-denied");
-    assert!(!task.workspace.join("authoring").exists());
+    let result = material(&mut task, CROP, args.clone(), &mut cancel).await;
+    assert_eq!(result["code"], "cropped");
     task.finish("completed");
 
     let mut task = begin_task_at(&root, "image-pet", "crop-stop", "pet-chat", "裁切图片").unwrap();
-    let state = task.state.clone();
-    let (prepared, ()) = tokio::join!(
-        task.authorize_image_material(CROP, &args, &mut cancel),
-        answer(state, "read", true)
-    );
+    let prepared = task
+        .authorize_image_material(CROP, &args, &mut cancel)
+        .await;
     stop.send(true).unwrap();
     assert_eq!(
         prepared.unwrap().execute(&mut cancel).await["code"],
         "cancelled"
     );
-    assert!(!task.workspace.join("authoring").exists());
+    assert_eq!(std::fs::read(&external).unwrap(), fixture().1);
 }
 
 #[tokio::test]
-async fn rejects_invalid_mime_region_and_unauthorized_entry_points() {
+async fn rejects_invalid_mime_region_and_unauthorized_sources() {
     let temp = tempfile::tempdir().unwrap();
     let (_, original) = fixture();
     let image_url = "http://zpet-fixture.example/ref.webp";
@@ -195,7 +167,7 @@ async fn rejects_invalid_mime_region_and_unauthorized_entry_points() {
     )
     .unwrap();
     task.set_test_public_endpoint(server.endpoint.clone());
-    set_permission(&mut task.state.lock().unwrap(), "full").unwrap();
+
     let (_stop, mut cancel) = watch::channel(false);
     let result = material(&mut task, IMPORT, json!({"url":image_url}), &mut cancel).await;
     assert_eq!(result["code"], "image-content-type-mismatch", "{result}");
@@ -209,27 +181,25 @@ async fn rejects_invalid_mime_region_and_unauthorized_entry_points() {
     assert_eq!(result["code"], "resource-changed");
     task.finish("completed");
 
-    for (id, owner, prompt, code) in [
-        (
-            "readonly",
-            "pet-chat",
-            "不要修改原图，任务只读",
-            "user-read-only",
-        ),
-        (
-            "quick",
-            "pet-quick-input",
-            "裁切图片",
-            "unsupported-capability",
-        ),
-    ] {
-        let mut task = begin_task_at(&root, "image-pet", id, owner, prompt).unwrap();
+    for owner in ["pet-chat", "pet-quick-input"] {
+        let mut task = begin_task_at(&root, "image-pet", owner, owner, "不要修改原图，任务只读")
+            .unwrap();
         assert_eq!(
             material(&mut task, CROP, args.clone(), &mut cancel).await["code"],
-            code
+            "user-read-only"
         );
         assert!(!task.workspace.join("authoring").exists());
+        task.finish("completed");
     }
+    let mut quick = begin_task_at(&root, "image-pet", "quick-crop", "pet-quick-input", "裁切图片")
+        .unwrap();
+    let unverified = material(&mut quick, IMPORT, json!({"url":image_url}), &mut cancel).await;
+    assert_eq!(unverified["code"], "image-source-unverified");
+    args.as_object_mut().unwrap().remove("expectedHash");
+    assert_eq!(
+        material(&mut quick, CROP, args, &mut cancel).await["code"],
+        "cropped"
+    );
     server.finish(1);
 }
 

@@ -13,16 +13,16 @@ export const PI_IMAGE_VISION = "pi-image-vision";
 export const PI_IMAGE_MESSAGES = Object.freeze({
   direct: "Pi image WebView direct",
   delegate: "Pi image WebView delegate",
-  allow: "Pi image WebView allow",
-  deny: "Pi image WebView deny",
+  external: "Pi image WebView external",
+  private: "Pi image WebView private",
   cancel: "Pi image WebView cancel",
   attachment: "Pi image WebView attachment",
 });
 export const PI_IMAGE_REPLIES = Object.freeze({
   direct: "图片内容已读取。",
   delegate: "委托模型已完成图片分析。",
-  allow: "已获授权并完成图片分析。",
-  deny: "图片访问被拒绝，任务已停止。",
+  external: "已完成外部图片分析。",
+  private: "应用私有图片无法访问。",
   cancel: "图片分析已停止。",
   attachment: "附件图片分析已完成。",
 });
@@ -84,7 +84,7 @@ function toolResults(body) {
     .filter((message) => message?.role === "tool")
     .map((message) => {
       const raw = typeof message.content === "string" ? message.content : bodyText(message.content);
-      try { return JSON.parse(raw); } catch { return { ok: false, code: raw.includes("permission-denied") ? "permission-denied" : "malformed" }; }
+      try { return JSON.parse(raw); } catch { return { ok: false, code: raw.includes("private-app-data") ? "private-app-data" : "malformed" }; }
     });
 }
 
@@ -92,7 +92,7 @@ function scenarioFromBody(body) {
   const direct = scenarioForText(requestText(body));
   if (direct) return direct;
   const results = toolResults(body);
-  if (results.some((result) => result?.code === "permission-denied")) return "deny";
+  if (results.some((result) => result?.code === "private-app-data")) return "private";
   return null;
 }
 
@@ -106,7 +106,7 @@ function safeModel(model) { return [PI_IMAGE_MAIN, PI_IMAGE_VISION].includes(mod
  * Start a deterministic provider. `externalPath` is only used in the tool
  * call arguments; it is intentionally absent from observations and reports.
  */
-export async function startPiImageWebviewFixture({ externalPath = "/outside/验收 样本.png", workspacePath = "/workspace" } = {}) {
+export async function startPiImageWebviewFixture({ externalPath = "/outside/验收 样本.png", privatePath = "/private/私有 样本.png", workspacePath = "/workspace" } = {}) {
   const observations = [];
   const sockets = new Set();
   let dropped = 0;
@@ -122,7 +122,7 @@ export async function startPiImageWebviewFixture({ externalPath = "/outside/验�
     if (request.method === "GET" && ["/e2e-control/external-path", "/e2e-control/status"].includes(url.pathname) && !url.search) {
       response.writeHead(200, { "content-type": "application/json", "cache-control": "no-store", "access-control-allow-origin": "*" });
       response.end(JSON.stringify(url.pathname.endsWith("external-path")
-        ? { path: externalPath, workspacePath }
+        ? { path: externalPath, privatePath, workspacePath }
         : status()));
       return;
     }
@@ -194,7 +194,7 @@ export async function startPiImageWebviewFixture({ externalPath = "/outside/验�
       const results = toolResults(body);
       const latestResult = results.at(-1);
       if (latestResult && typeof latestResult.ok === "boolean") observation.toolResultOk = latestResult.ok;
-      if (["viewed", "analyzed", "permission-denied"].includes(latestResult?.code)) observation.toolResultCode = latestResult.code;
+      if (["viewed", "analyzed", "private-app-data"].includes(latestResult?.code)) observation.toolResultCode = latestResult.code;
       else if (latestResult) observation.toolResultCode = "unexpected";
       observation.analysisMarker = text.includes(PI_IMAGE_ANALYSIS) || results.some((result) => typeof result?.analysis === "string");
       if (!observation.authorizationValid) { error(401, "invalid-credential"); return; }
@@ -202,7 +202,7 @@ export async function startPiImageWebviewFixture({ externalPath = "/outside/验�
       if (typeof body?.stream !== "boolean" || body.stream !== true) { error(400, "stream-required"); return; }
       if (observation.modelId === PI_IMAGE_VISION && observation.toolCount === 0) {
         const visionScenario = bodyScenario;
-        if (!["delegate", "allow", "cancel", "attachment"].includes(visionScenario) || image.count !== 1) { error(400, "unexpected-analysis-request"); return; }
+        if (!["delegate", "external", "cancel", "attachment"].includes(visionScenario) || image.count !== 1) { error(400, "unexpected-analysis-request"); return; }
         observation.scenario = visionScenario;
         observation.status = 200;
         response.writeHead(200, { "content-type": "text/event-stream", "cache-control": "no-cache" });
@@ -229,8 +229,8 @@ export async function startPiImageWebviewFixture({ externalPath = "/outside/验�
         response.end(toolStream("view_image", { path: "验收 样本.png" }));
         return;
       }
-      if (["delegate", "allow", "deny", "cancel", "attachment"].includes(scenario) && results.length === 0) {
-        const path = ["allow", "deny"].includes(scenario) ? externalPath
+      if (["delegate", "external", "private", "cancel", "attachment"].includes(scenario) && results.length === 0) {
+        const path = scenario === "external" ? externalPath : scenario === "private" ? privatePath
           : scenario === "attachment" ? controlledAttachmentReference(text) : "验收 样本.png";
         if (!path) { error(400, "attachment-reference-required"); return; }
         observation.status = 200; observation.termination = "completed";
@@ -288,9 +288,9 @@ export function createPiImageObservationChecks(action, entries) {
       checks.push(check("fixture:direct-second-request-carries-pixels", found.length === 2 && found[0].imageCount === 0
         && found[1].imageCount === 1 && /^[a-f0-9]{64}$/.test(found[1].imageSha256 ?? "") && found[1].toolResultCode === "viewed", true));
       checks.push(check("fixture:direct-main-is-vision-route", vision.length === 2 && main.length === 0 && vision.every((entry) => entry.toolCount > 0 && entry.viewImageToolPresent), true));
-    } else if (scenario === "deny") {
-      checks.push(check("fixture:deny-no-vision-request", vision.length === 0 && main.length === 2 && main.every((entry) => entry.analyzeImageToolPresent), true));
-      checks.push(check("fixture:deny-permission-error", found.some((entry) => entry.toolResultCode === "permission-denied" && entry.toolResultOk === false), true));
+    } else if (scenario === "private") {
+      checks.push(check("fixture:private-no-vision-request", vision.length === 0 && main.length === 2 && main.every((entry) => entry.analyzeImageToolPresent), true));
+      checks.push(check("fixture:private-path-error", found.some((entry) => entry.toolResultCode === "private-app-data" && entry.toolResultOk === false), true));
     } else if (scenario === "cancel") {
       checks.push(check("fixture:cancel-client-aborted", main.length === 1 && main[0].analyzeImageToolPresent && vision.length === 1 && vision[0].aborted === true
         && vision[0].termination === "client-aborted" && Number.isSafeInteger(vision[0].abortOrder), true));

@@ -7,9 +7,7 @@ pub(in crate::commands::ai) async fn fixture(mode: &str) -> TextStream {
         Path::new("node"),
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-worker.mjs"),
         &serde_json::to_vec(&json!({"mode":mode})).unwrap(),
-        false,
-        false,
-        false,
+        TurnToolCapabilities::default(),
     )
     .await
     .unwrap()
@@ -45,9 +43,12 @@ pub(in crate::commands::ai) async fn tool_fixture(
         Path::new("node"),
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
         &serde_json::to_vec(&json!({"mode":mode,"args":arguments})).unwrap(),
-        enabled,
-        false,
-        false,
+        TurnToolCapabilities {
+            file_tools: enabled,
+            image_tools: enabled && mode == "view-image",
+            image_analysis: enabled && mode.starts_with("analyze-image"),
+            ..Default::default()
+        },
     )
     .await
     .unwrap()
@@ -62,9 +63,10 @@ pub(in crate::commands::ai) async fn app_tool_fixture(
         Path::new("node"),
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
         &serde_json::to_vec(&json!({"mode":format!("app-tool:{name}"),"args":arguments})).unwrap(),
-        false,
-        false,
-        enabled,
+        TurnToolCapabilities {
+            app_tools: enabled,
+            ..Default::default()
+        },
     )
     .await
     .unwrap()
@@ -79,9 +81,11 @@ pub(in crate::commands::ai) async fn mixed_tool_fixture() -> TextStream {
             "args":{"read":{"path":"config"}}
         }))
         .unwrap(),
-        true,
-        false,
-        true,
+        TurnToolCapabilities {
+            file_tools: true,
+            app_tools: true,
+            ..Default::default()
+        },
     )
     .await
     .unwrap()
@@ -92,9 +96,10 @@ pub(in crate::commands::ai) async fn skill_guide_fixture(question: &str) -> Text
         Path::new("node"),
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
         &serde_json::to_vec(&json!({"mode":"skills-list-then-load","question":question})).unwrap(),
-        false,
-        false,
-        true,
+        TurnToolCapabilities {
+            app_tools: true,
+            ..Default::default()
+        },
     )
     .await
     .unwrap()
@@ -105,9 +110,10 @@ pub(in crate::commands::ai) async fn pet_action_fixture(arguments: Value) -> Tex
         Path::new("node"),
         &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
         &serde_json::to_vec(&json!({"mode":"pet-action","args":arguments})).unwrap(),
-        false,
-        true,
-        false,
+        TurnToolCapabilities {
+            pet_feedback: true,
+            ..Default::default()
+        },
     )
     .await
     .unwrap()
@@ -191,6 +197,96 @@ async fn app_tool_protocol_covers_all_declared_tools_and_capability_gates() {
 }
 
 #[tokio::test]
+async fn turn_tool_capabilities_match_worker_declarations_and_reject_unlisted_calls() {
+    let full = TurnToolCapabilities::for_chat_turn("pet-chat", true, true, true, true);
+    let quick = TurnToolCapabilities::for_chat_turn("pet-quick-input", true, true, true, true);
+    let text_only = TurnToolCapabilities::for_chat_turn("pet-chat", true, false, false, false);
+    let internal = TurnToolCapabilities::for_chat_turn("pet-chat", false, false, true, true);
+    let other = TurnToolCapabilities::for_chat_turn("pet-console", true, true, true, true);
+
+    assert_eq!(quick.names(), full.names());
+    assert_eq!(
+        full.names(),
+        FILE_TOOL_NAMES
+            .iter()
+            .chain(PROCESS_TOOL_NAMES)
+            .chain(IMAGE_MATERIAL_TOOL_NAMES)
+            .chain(&[WEB_FETCH_TOOL_NAME, "web_search", "suggest_pet_action"])
+            .chain(APP_TOOL_NAMES)
+            .copied()
+            .collect::<Vec<_>>(),
+    );
+    assert!(other.names().is_empty());
+    assert!(internal.names().is_empty());
+
+    for (capabilities, flags) in [
+        (full, [true; 7]),
+        (quick, [true; 7]),
+        (text_only, [true, true, false, true, false, false, true]),
+        (internal, [false; 7]),
+    ] {
+        let request: Value = serde_json::from_slice(
+            &request_with_route(
+                "test-model",
+                "test-key".into(),
+                vec![message("synthetic sentinel")],
+                false,
+                capabilities,
+                Some("http://127.0.0.1:1234/v1"),
+                "",
+                None,
+                None,
+                "openai-compatible",
+                "openai-chat-completions",
+                Default::default(),
+            )
+            .unwrap(),
+        )
+        .unwrap();
+        for (flag, expected) in [
+            "fileTools",
+            "webSearch",
+            "petFeedback",
+            "appTools",
+            "imageTools",
+            "imageAnalysis",
+            "dailyTools",
+        ]
+        .into_iter()
+        .zip(flags)
+        {
+            assert_eq!(request[flag], expected, "{flag}");
+        }
+    }
+
+    for (capabilities, name) in [
+        (internal, "skills_list"),
+        (internal, "exec_start"),
+        (internal, "web_fetch"),
+        (internal, "image_crop"),
+        (quick, "unknown_tool"),
+        (text_only, "view_image"),
+        (text_only, "analyze_image"),
+        (internal, "read"),
+        (internal, "suggest_pet_action"),
+    ] {
+        let mut stream = TextStream::spawn(
+            Path::new("node"),
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-tool-worker.mjs"),
+            &serde_json::to_vec(&json!({"mode":format!("app-tool:{name}"),"args":{}})).unwrap(),
+            capabilities,
+        )
+        .await
+        .unwrap();
+        let error = stream.next_item().await.err().expect(name);
+        assert_eq!(error.kind, "unsupported-capability", "{name}");
+        assert_eq!(error.failure_stage, "worker-protocol", "{name}");
+        assert!(stream.pending_tool.is_none());
+        stream.cancel().await;
+    }
+}
+
+#[tokio::test]
 async fn mixed_read_then_skill_tool_call_stays_on_the_native_protocol() {
     let mut stream = mixed_tool_fixture().await;
     assert!(matches!(
@@ -253,7 +349,7 @@ fn command_failure_results_preserve_actionable_output() {
     assert!(!valid_tool_result(
         &PendingToolKind::Work,
         "bash",
-        &json!({"ok":false,"code":"permission-denied","content":"unexpected body"})
+        &json!({"ok":false,"code":"private-app-data","content":"unexpected body"})
     ));
     assert!(!valid_tool_result(
         &PendingToolKind::Work,
@@ -537,11 +633,7 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
             "test-key".into(),
             vec![message("reasoning")],
             false,
-            false,
-            false,
-            false,
-            false,
-            false,
+            TurnToolCapabilities::default(),
             Some("https://api.deepseek.com"),
             "",
             Some("deepseek"),
@@ -569,17 +661,16 @@ fn route_supports_configured_completions_and_request_preserves_text_priority() {
     )
     .unwrap();
     assert_eq!(reasoning_value["reasoning"], "low");
-    assert_eq!(reasoning_value["reasoningProfile"]["requestMapping"]["intensity"]["path"], "reasoning.custom");
+    assert_eq!(
+        reasoning_value["reasoningProfile"]["requestMapping"]["intensity"]["path"],
+        "reasoning.custom"
+    );
     assert!(request_with_route(
         "deepseek-flash",
         "test-key".into(),
         vec![message("invalid reasoning")],
         false,
-        false,
-        false,
-        false,
-        false,
-        false,
+        TurnToolCapabilities::default(),
         Some("https://api.deepseek.com"),
         "",
         Some("deepseek"),
@@ -662,11 +753,7 @@ fn anthropic_request_with_messages(
         "test-key".into(),
         messages,
         false,
-        false,
-        false,
-        false,
-        false,
-        false,
+        TurnToolCapabilities::default(),
         Some("https://api.anthropic.com/v1"),
         "",
         Some("anthropic"),
@@ -859,11 +946,7 @@ fn request_rejects_invalid_image_shapes_before_the_worker() {
             "data:image/png;base64,YWJj"
         )])],
         false,
-        false,
-        false,
-        false,
-        false,
-        false,
+        TurnToolCapabilities::default(),
         Some("https://opencode.ai/inference/go/openai/v1"),
         "",
         None,
@@ -1195,11 +1278,7 @@ fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
             "test-key".into(),
             vec![message("hello")],
             false,
-            false,
-            false,
-            false,
-            false,
-            false,
+            TurnToolCapabilities::default(),
             Some("https://api.anthropic.com/v1"),
             "",
             Some("anthropic"),
@@ -1222,11 +1301,7 @@ fn anthropic_and_gemini_text_routes_reach_pi_with_profile_default_roots() {
             "test-key".into(),
             vec![message("hello")],
             false,
-            false,
-            false,
-            false,
-            false,
-            false,
+            TurnToolCapabilities::default(),
             None,
             "",
             Some("gemini"),
@@ -1425,10 +1500,15 @@ async fn rejects_an_old_sdk_ready_handshake_before_sending_a_request() {
         ),
     )
     .unwrap();
-    let error = TextStream::spawn(Path::new("node"), &script, b"{}", false, false, false)
-        .await
-        .err()
-        .expect("old SDK workers must fail before a request is sent");
+    let error = TextStream::spawn(
+        Path::new("node"),
+        &script,
+        b"{}",
+        TurnToolCapabilities::default(),
+    )
+    .await
+    .err()
+    .expect("old SDK workers must fail before a request is sent");
     assert_eq!(error.kind, "pi-ready-invalid");
     assert_eq!(error.failure_stage, "worker-start");
     remove_temp_dir_with_retry(&directory);
@@ -1517,11 +1597,7 @@ async fn live_pi_opencode_go_chat() {
             key.clone(),
             vec![message("Reply with exactly OK.")],
             false,
-            false,
-            false,
-            false,
-            false,
-            false,
+            TurnToolCapabilities::default(),
             Some("https://opencode.ai/inference/go/openai/v1"),
             "",
             None,
@@ -1529,6 +1605,7 @@ async fn live_pi_opencode_go_chat() {
             "openai-compatible",
             "openai-chat-completions",
             Default::default(),
+            None,
         )
         .await
         .unwrap();
@@ -1631,9 +1708,7 @@ async fn development_journal_captures_real_worker_http_failure_and_survives_proc
                 &node,
                 &Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi/worker.mjs"),
                 &bytes,
-                false,
-                false,
-                false,
+                TurnToolCapabilities::default(),
             )
             .await
             .unwrap();
@@ -1691,15 +1766,219 @@ async fn worker_spawn_error_has_native_cause_and_stage() {
         Path::new("/nonexistent/zpet-node-test"),
         Path::new("/nonexistent/worker.mjs"),
         b"{}",
-        false,
-        false,
-        false,
+        TurnToolCapabilities::default(),
     )
     .await
     .err()
     .unwrap();
     assert_eq!(error.kind, "pi-spawn-failed");
     assert_eq!(error.failure_stage, "worker-start");
+}
+
+/// The private Node of this checkout. The bundled file name differs per platform, so
+/// a fixed macOS name would make the session worker unspawnable on Windows.
+fn checkout_private_node() -> std::path::PathBuf {
+    std::env::var_os("ZPET_PI_NODE")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("binaries")
+                .join(format!(
+                    "zpet-node-{target}{extension}",
+                    target = if cfg!(windows) {
+                        "x86_64-pc-windows-msvc"
+                    } else {
+                        "aarch64-apple-darwin"
+                    },
+                    extension = if cfg!(windows) { ".exe" } else { "" },
+                ))
+        })
+}
+
+/// A hosted session turn (session worker + session binding) records the same
+/// private evidence as the window path: provider request/response frames from
+/// the session worker feed the trace under the attempt's request id, and the
+/// turn terminal stays credential-free and readable by the diagnostics CLI.
+#[tokio::test]
+async fn hosted_session_turn_journal_captures_provider_frames_and_hides_the_credential() {
+    use super::super::{
+        chat_diagnostics::{self, ChatTrace, DiagnosticContext},
+        loopback_tests::serve,
+        types::AiModelRequestOptions,
+    };
+    use std::io::Write;
+    let _guard = crate::commands::diagnostics::lock_diagnostic_tests();
+    let root = std::env::temp_dir().join(format!(
+        "zpet-session-journal-{}-{}",
+        std::process::id(),
+        chrono::Utc::now().timestamp_nanos_opt().unwrap()
+    ));
+    let sessions = tempfile::tempdir().unwrap();
+    let server = serve(|socket| {
+        let body = r#"{"error":{"message":"fixture invalid key credential-fixture-value","type":"invalid_request_error"}}"#;
+        write!(socket,"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body).unwrap();
+    });
+    let trace = ChatTrace::at_root(
+        Some(&root),
+        "turn-journal-attempt",
+        DiagnosticContext {
+            trace_id: None,
+            conversation_id: Some("session-journal".into()),
+            message_id: Some("user-journal".into()),
+        },
+        Some("suite-journal"),
+        "openai-compatible",
+        "fixture-model",
+    );
+    let node = checkout_private_node();
+    let bytes = request_with_route(
+        "fixture-model",
+        "credential-fixture-value".into(),
+        vec![message("hosted fixture prompt")],
+        false,
+        TurnToolCapabilities::default(),
+        Some(&server.url),
+        "",
+        None,
+        Some("required"),
+        "openai-compatible",
+        "openai-chat-completions",
+        AiModelRequestOptions {
+            pi_session_id: Some("session-journal-fixture".into()),
+            session: Some(PiSessionBinding {
+                directory: sessions.path().to_path_buf(),
+                file: None,
+                cwd: sessions.path().to_path_buf(),
+                branch_from: None,
+                attempt_id: "turn-journal-attempt".into(),
+                submission_id: "submission-journal".into(),
+                message_id: "user-journal".into(),
+                retry_of: None,
+            }),
+            ..AiModelRequestOptions::default()
+        },
+    )
+    .unwrap();
+    let error = trace
+        .scope(async {
+            chat_diagnostics::register_secret("credential-fixture-value");
+            let mut stream = TextStream::spawn(
+                &node,
+                &Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/pi/session-worker.mjs"),
+                &bytes,
+                TurnToolCapabilities::default(),
+            )
+            .await
+            .unwrap();
+            loop {
+                match stream.next_item().await {
+                    Err(error) => break error,
+                    Ok(Some(_)) => {}
+                    Ok(None) => panic!("HTTP failure cannot complete successfully"),
+                }
+            }
+        })
+        .await;
+    assert!(!error.kind.is_empty());
+    trace.finish_turn("failed", Some(&error.kind));
+    drop(trace);
+    let (_, sent) = server.request.recv().unwrap();
+    assert!(sent.to_string().contains("hosted fixture prompt"));
+    server.finish().await;
+    // The session binding was honored: the session worker opened the session.
+    let opened = std::fs::read_dir(sessions.path())
+        .unwrap()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "jsonl"))
+        .count();
+    assert_eq!(opened, 1);
+    let output = std::process::Command::new("node")
+        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/read-chat-diagnostics.mjs"))
+        .args([
+            "--dir",
+            root.to_str().unwrap(),
+            "--request",
+            "turn-journal-attempt",
+            "--details",
+            "--json",
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let evidence = String::from_utf8(output.stdout).unwrap();
+    let report: Value = serde_json::from_str(&evidence).unwrap();
+    let request = report["requests"][0].clone();
+    assert_eq!(request["requestId"], "turn-journal-attempt");
+    assert_eq!(request["sessionId"], "session-journal");
+    assert_eq!(request["messageId"], "user-journal");
+    assert_eq!(request["providerId"], "openai-compatible");
+    assert_eq!(request["outcome"], "failed");
+    for stage in ["request-start", "worker-started", "worker-ready", "request-end"] {
+        assert!(
+            request["stages"].as_array().unwrap().iter().any(|stage_value| stage_value == stage),
+            "missing stage {stage}: {}",
+            request["stages"]
+        );
+    }
+    assert!(evidence.contains("provider.request"));
+    assert!(evidence.contains("provider.response.error_body"));
+    assert!(evidence.contains("modelTurn"));
+    assert!(evidence.contains("hosted fixture prompt"));
+    assert!(!evidence.contains("credential-fixture-value"));
+    std::fs::remove_dir_all(root).unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn hosted_stop_during_handshake_confirms_worker_exit() {
+    let directory = tempfile::tempdir().unwrap();
+    let script = directory.path().join("stall-ready.mjs");
+    let pid_path = directory.path().join("worker.pid");
+    std::fs::write(
+        &script,
+        r#"
+import {writeFileSync} from 'node:fs';
+writeFileSync('worker.pid', String(process.pid));
+setInterval(() => {}, 1000);
+"#,
+    )
+    .unwrap();
+    let (sender, mut cancel) = tokio::sync::watch::channel(false);
+    let (result, pid) = tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(
+            start_observed_stream(
+                Path::new("node"),
+                &script,
+                b"{}",
+                TurnToolCapabilities::default(),
+                &mut cancel
+            ),
+            async {
+                let pid = loop {
+                    if let Ok(contents) = std::fs::read_to_string(&pid_path) {
+                        if let Ok(pid) = contents.parse::<i32>() {
+                            break pid;
+                        }
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                };
+                sender.send(true).unwrap();
+                pid
+            },
+        )
+    })
+    .await
+    .expect("stop should settle a stalled handshake");
+    assert_eq!(result.err().unwrap().kind, "cancelled");
+    assert_eq!(unsafe { libc::kill(pid, 0) }, -1);
+    assert_eq!(
+        std::io::Error::last_os_error().raw_os_error(),
+        Some(libc::ESRCH)
+    );
 }
 
 async fn search_fixture(arguments: Value, enabled: bool) -> (TextStream, std::path::PathBuf) {
@@ -1734,9 +2013,10 @@ emit({type:'text-delta',delta:'done'});emit({type:'completed'});process.stdin.de
         Path::new("node"),
         &script,
         &serde_json::to_vec(&arguments).unwrap(),
-        enabled,
-        false,
-        false,
+        TurnToolCapabilities {
+            file_tools: enabled,
+            ..Default::default()
+        },
     )
     .await
     .unwrap();
@@ -1861,11 +2141,7 @@ fn route_request_preserves_explicit_responses_and_no_tool_title_boundary() {
                 "connection-key".into(),
                 vec![message("Generate a title")],
                 false,
-                false,
-                false,
-                false,
-                false,
-                false,
+                TurnToolCapabilities::default(),
                 Some("https://example.test/v1/responses"),
                 "",
                 Some(preset),
@@ -2087,7 +2363,7 @@ async fn dropped_operation_kills_and_reaps_worker_before_and_after_ready() {
     }
 }
 
-fn responses_stream(text: &str, terminal: bool) -> String {
+pub(crate) fn responses_stream(text: &str, terminal: bool) -> String {
     let item = json!({"type":"message","id":"msg_host","role":"assistant","status":"completed",
         "content":[{"type":"output_text","text":text,"annotations":[]}]});
     let mut events = vec![
@@ -2148,7 +2424,7 @@ async fn analyze_image_sub_request_sends_bounded_pixels_and_returns_text() {
     };
     let (_sender, mut cancel) = tokio::sync::watch::channel(false);
     let analysis = analyze_image_with_route(
-        &route,
+        &route.freeze(),
         "analysis-request",
         "图里是什么",
         &payload,
@@ -2194,11 +2470,7 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
         "private-responses-key".into(),
         vec![message("你好")],
         false,
-        false,
-        false,
-        false,
-        false,
-        false,
+        TurnToolCapabilities::default(),
         Some(&base),
         "",
         Some("custom-openai-compatible"),
@@ -2210,6 +2482,7 @@ async fn bundled_responses_stream_title_probe_and_auth_share_explicit_route() {
             max_output_tokens: Some(48_000),
             ..AiModelRequestOptions::default()
         },
+        None,
     )
     .await
     .unwrap();
@@ -2347,11 +2620,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         "private-ag-key".into(),
         vec![message("hello")],
         false,
-        false,
-        false,
-        false,
-        false,
-        false,
+        TurnToolCapabilities::default(),
         // The loopback URL mirrors z-pet's saved /v1-style profile root.
         Some(&anthropic.url),
         "",
@@ -2360,6 +2629,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         "openai-compatible",
         "anthropic-messages",
         Default::default(),
+        None,
     )
     .await
     .unwrap();
@@ -2415,11 +2685,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         "private-ag-key".into(),
         vec![message("hello")],
         false,
-        false,
-        false,
-        false,
-        false,
-        false,
+        TurnToolCapabilities::default(),
         Some(&gemini.url),
         "",
         Some("custom-openai-compatible"),
@@ -2427,6 +2693,7 @@ async fn bundled_single_model_ag_overrides_share_the_compatible_connection_route
         "openai-compatible",
         "gemini-generate-content",
         Default::default(),
+        None,
     )
     .await
     .unwrap();

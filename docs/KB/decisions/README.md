@@ -11,7 +11,7 @@
 - [0001 — z-pet 自有桌宠聊天框架](./0001-own-companion-chat-framework.md)（accepted，2026-09-12）
 - [0002 — z-pet 代码与角色素材许可证](./0002-project-and-asset-licenses.md)（accepted，2026-09-14）
 - [0003 — Pi Provider 与凭据职责边界](./0003-pi-provider-and-credential-ownership.md)（accepted，2026-09-14）
-- [0004 — 桌宠助理、自有空间与两档工作权限](./0004-companion-assistant-workspace-and-permissions.md)（accepted，2026-09-15）
+- [0004 — 桌宠助理、自有空间与极简权限体验](./0004-companion-assistant-workspace-and-permissions.md)（accepted，2026-09-15）
 - [0005 — macOS 仅支持 Apple Silicon](./0005-macos-apple-silicon-only.md)（accepted，2026-09-17）
 - [0006 — Agent 型开源产品对标基线](./0006-agent-product-benchmark-baseline.md)（accepted，2026-09-20）
 - [0007 — 冻结风铃镇（异闻簿）附加产品线](./0007-freeze-story-product-line.md)（accepted，2026-10-02）
@@ -22,6 +22,7 @@
 - [0012 — 桌宠套组包显式升级与单槽恢复](./0012-suite-package-upgrade-recovery.md)（accepted，2026-11-21）
 - [0013 — 共享工作区、单宠专属绑定与用户 profile 分区](./0013-shared-workspace-and-profile-partitions.md)（accepted，2026-11-28）
 - [0014 — 会话执行生命周期独立化](./0014-conversation-execution-lifecycle.md)（accepted，2026-12-02）
+- [0015 — Pi 托管独立版聊天会话，Tauri 管理宿主生命周期](./0015-pi-session-kernel-and-host-control.md)（accepted，2026-12-04）
 
 ```text
 NNNN-slug.md

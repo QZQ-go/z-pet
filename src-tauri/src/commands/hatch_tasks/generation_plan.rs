@@ -63,11 +63,8 @@ pub(crate) fn validate_grsai_credential_binding(
     let name = settings_path
         .file_name()
         .ok_or_else(|| "hatch-image-provider-settings-unavailable".to_owned())?;
-    let pinned = crate::commands::assistant::PinnedTextResource::prepare(
-        parent,
-        Path::new(name),
-    )
-    .map_err(|_| "hatch-image-provider-settings-unavailable".to_owned())?;
+    let pinned = crate::commands::assistant::PinnedTextResource::prepare(parent, Path::new(name))
+        .map_err(|_| "hatch-image-provider-settings-unavailable".to_owned())?;
     let bytes = pinned
         .read(MAX_AI_SETTINGS_BYTES)
         .map_err(|_| "hatch-image-provider-settings-unavailable".to_owned())?;
@@ -463,11 +460,9 @@ mod tests {
     fn grsai_credential_requires_a_unique_connection_pinned_to_a_supported_endpoint() {
         let root = tempfile::tempdir().unwrap();
         let settings = write_settings(root.path(), json!([grsai_connection()]));
-        assert!(validate_grsai_credential_binding(
-            &settings,
-            "ai-connection:image-connection"
-        )
-        .is_ok());
+        assert!(
+            validate_grsai_credential_binding(&settings, "ai-connection:image-connection").is_ok()
+        );
 
         for configuration in [
             {
@@ -493,30 +488,24 @@ mod tests {
         ] {
             let settings = write_settings(root.path(), json!([configuration]));
             assert_eq!(
-                validate_grsai_credential_binding(
-                    &settings,
-                    "ai-connection:image-connection"
-                )
-                .unwrap_err(),
+                validate_grsai_credential_binding(&settings, "ai-connection:image-connection")
+                    .unwrap_err(),
                 "hatch-image-credential-provider-mismatch"
             );
         }
 
-        let settings = write_settings(
-            root.path(),
-            json!([grsai_connection(), grsai_connection()]),
-        );
+        let settings = write_settings(root.path(), json!([grsai_connection(), grsai_connection()]));
         assert_eq!(
-            validate_grsai_credential_binding(
-                &settings,
-                "ai-connection:image-connection"
-            )
-            .unwrap_err(),
+            validate_grsai_credential_binding(&settings, "ai-connection:image-connection")
+                .unwrap_err(),
             "hatch-image-credential-provider-mismatch"
         );
         assert_eq!(
-            validate_grsai_credential_binding(&root.path().join("missing.json"), "ai-connection:image-connection")
-                .unwrap_err(),
+            validate_grsai_credential_binding(
+                &root.path().join("missing.json"),
+                "ai-connection:image-connection"
+            )
+            .unwrap_err(),
             "hatch-image-provider-settings-unavailable"
         );
         fs::write(root.path().join("ai-settings.json"), b"broken").unwrap();

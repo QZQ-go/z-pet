@@ -37,7 +37,7 @@ async fn execute(task: &mut TaskGuard, name: &str, args: Value) -> Value {
         task.authorize(name, &args, &mut cancel),
     )
     .await
-    .expect("unexpected permission prompt")
+    .expect("direct file preparation timed out")
     {
         Ok(operation) => operation.execute(|| false).result,
         Err(result) => result,
@@ -109,7 +109,7 @@ async fn windows_six_file_tools_handle_unicode_nested_paths_and_durable_backups(
 }
 
 #[tokio::test]
-async fn windows_workspace_case_and_drive_prefix_aliases_do_not_request_external_approval() {
+async fn windows_workspace_case_and_drive_prefix_aliases_are_supported() {
     let fixture = Fixture::new();
     let mut task = fixture.task("workspace-alias");
     let workspace = task.workspace_path().to_owned();
@@ -176,7 +176,6 @@ async fn windows_private_roots_and_hardlinks_are_denied_in_full_mode() {
     fs::write(&secret, "test-only-secret").unwrap();
     {
         let mut state = task.state.lock().unwrap();
-        state.permission = "full".into();
         state.private_roots = PrivateRoot::paths(private.clone());
     }
     let alias = secret
@@ -217,7 +216,6 @@ async fn windows_future_private_root_remains_protected_across_drive_prefix_and_c
         .to_owned();
     {
         let mut state = task.state.lock().unwrap();
-        state.permission = "full".into();
         state.private_roots = PrivateRoot::paths(PathBuf::from(&ordinary));
     }
     let result = execute(

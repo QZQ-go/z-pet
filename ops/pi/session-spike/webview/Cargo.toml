@@ -1,0 +1,12 @@
+[package]
+name = "zpet-pi-session-spike"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[build-dependencies]
+tauri-build = "=2.7.1"
+
+[dependencies]
+serde_json = "=1.0.149"
+tauri = "=2.12.2"

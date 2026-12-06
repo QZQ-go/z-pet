@@ -19,7 +19,7 @@ import {
 } from '../runtime/pet-runtime-contract';
 import { normalizePetIdleMotionStyle, type PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
-import { sanitizePetPreferences } from './pet-preferences-migration';
+import { sanitizePetPreferences, sanitizeSuitePackageReplacementPreferences } from './pet-preferences-migration';
 import { createPetPreferencesSaveCandidate, createStoredPetPreferencesValue } from './pet-preferences-storage';
 import { createNextImportedSuiteId } from './pet-preferences-suite-library';
 import {
@@ -327,6 +327,12 @@ export function createPetPreferencesOperations(
 
         if (next === current) {
           return current;
+        }
+
+        if (rawPlan.kind === 'suite-package-upgrade' || rawPlan.kind === 'suite-package-restore') {
+          return createStoredPetPreferencesValue(
+            sanitizeSuitePackageReplacementPreferences(next, installedAssetRegistry),
+          );
         }
 
         const candidate = createPetPreferencesSaveCandidate(next, current);

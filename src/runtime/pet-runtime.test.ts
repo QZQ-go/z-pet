@@ -2345,13 +2345,30 @@ describe("pet-runtime", () => {
       runtime.detach();
     });
 
-    it.each(["interrupt-rest-cycle", "refresh-rest-cycle"] as const)("%s also releases leased working instead of leaving it ownerless", async (type) => {
+    it("releases leased working when explicitly interrupting the rest cycle", async () => {
       const { runtime } = setup();
       await runtime.dispatch({ type: "play-action-group", actionToken: "working", actionGroupId: "working", presenceLeaseId: "chat" });
-      await runtime.dispatch({ type });
+      await runtime.dispatch({ type: "interrupt-rest-cycle" });
       expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
       runtime.detach();
       expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it("keeps work running when the context menu opens chat and the desktop is hidden and restored", async () => {
+      const { runtime } = setup();
+      const target = { actionToken: "working", actionGroupId: "working", presenceLeaseId: "chat" } as const;
+      await runtime.dispatch({ type: "play-action-group", ...target });
+      await runtime.dispatch({ type: "open-context-menu-pose" });
+      await runtime.dispatch({ type: "close-context-menu-pose", delayMs: 100 });
+      await runtime.dispatch({ type: "refresh-rest-cycle" });
+      runtime.setRenderingActive(false);
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_HEARTBEAT_INTERVAL_MS);
+      runtime.setRenderingActive(true);
+      expect(await runtime.dispatch({ type: "renew-action-group-presence", ...target }))
+        .toMatchObject({ status: "accepted", mode: "working" });
+      expect(await runtime.dispatch({ type: "stop-action-group", ...target }))
+        .toMatchObject({ status: "accepted", mode: "idle" });
+      runtime.detach();
     });
 
     it("preserves ordinary action duration and ignores late presence cleanup after a manual replay", async () => {
@@ -3050,7 +3067,7 @@ describe("pet-runtime", () => {
     expect(random).toHaveBeenCalledTimes(4);
   });
 
-  it("does not enter rest if a pointer gesture starts after scheduling but before the idle timer fires", async () => {
+  it("resumes free activity after a pointer gesture blocks the idle deadline", async () => {
     const harness = createRuntimeHarness();
     const random = vi.fn(() => 0);
     const runtime = createPetRuntime({
@@ -3073,13 +3090,17 @@ describe("pet-runtime", () => {
     runtime.attach();
     harness.controlSurface.hasActivePointerGesture.mockReturnValue(true);
 
-    await vi.advanceTimersByTimeAsync(
-      PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS,
-    );
+    const idleDelayMs = PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS;
+    await vi.advanceTimersByTimeAsync(idleDelayMs);
 
     expect(harness.stage.className).toBe("pet-stage pet--idle");
     expect(harness.image.getAttribute("src")).toBe("/idle.png");
-    expect(random).toHaveBeenCalledTimes(1);
+
+    harness.controlSurface.hasActivePointerGesture.mockReturnValue(false);
+    await vi.advanceTimersByTimeAsync(idleDelayMs - 1);
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
   });
 
   it("does not schedule idle rest while working", async () => {

@@ -174,8 +174,6 @@ describe('sanitizePetChatSkillsSnapshot', () => {
 			name: 'example-image-gen',
 			description: 'Generate images.',
 			fingerprint: 'b'.repeat(64),
-			body: '---\nname: example-image-gen\n---\nWorkflow body',
-			bodyTruncated: false,
 			...overrides,
 		};
 	}
@@ -201,18 +199,17 @@ describe('sanitizePetChatSkillsSnapshot', () => {
 		expect(snapshot?.skills).toHaveLength(2);
 	});
 
-	it('accepts metadata-only rows and drops an invalid fingerprint', () => {
+	it('accepts metadata rows and drops an invalid fingerprint', () => {
 		const snapshot = sanitizePetChatSkillsSnapshot({
 			format: 'z-pet-skills-chat-snapshot',
 			version: 1,
 			skills: [
 				chatSkill({ fingerprint: 'nope' }),
-				chatSkill({ body: undefined }),
-				chatSkill({ bodyTruncated: 'yes' }),
+				chatSkill(),
+				chatSkill({ skillId: 'import/another', name: 'another' }),
 			],
 		});
 		expect(snapshot?.skills).toHaveLength(2);
-		expect(snapshot?.skills.every((entry) => entry.body === undefined)).toBe(true);
 	});
 
 	it('keeps entries beyond the automatic index cap for explicit selection', () => {
@@ -226,34 +223,4 @@ describe('sanitizePetChatSkillsSnapshot', () => {
 		expect(snapshot?.skills).toHaveLength(rows.length);
 	});
 
-	it('caps chat bodies by UTF-8 bytes and reports sanitizer truncation', () => {
-		const body = '界'.repeat(PET_SKILL_LIMITS.chatSnapshotBodyMaxBytes);
-		const snapshot = sanitizePetChatSkillsSnapshot({
-			format: 'z-pet-skills-chat-snapshot',
-			version: 1,
-			selectedSkillId: 'import/example-image-gen', selectedToken: 'example-image-gen',
-			skills: [chatSkill({ body, bodyTruncated: false })],
-		});
-		const bounded = snapshot?.skills[0];
-		expect(bounded?.bodyTruncated).toBe(true);
-		expect(new TextEncoder().encode(bounded?.body ?? '').length).toBeLessThanOrEqual(PET_SKILL_LIMITS.chatSnapshotBodyMaxBytes);
-	});
-
-	it('accepts the body and size diagnostic only for the selected row', () => {
-		const snapshot = sanitizePetChatSkillsSnapshot({
-			format: 'z-pet-skills-chat-snapshot',
-			version: 1,
-			snapshotId: 'snapshot-13',
-			selectedSkillId: 'import/selected',
-			selectedToken: 'old-name',
-			skills: [
-				chatSkill(),
-				chatSkill({ skillId: 'import/selected', name: 'new-name', body: undefined,
-					bodyError: 'skill-entry-too-large', entryBytes: 300_000, maxEntryBytes: 262_144 }),
-			],
-		});
-		expect(snapshot).toMatchObject({ snapshotId: 'snapshot-13', selectedSkillId: 'import/selected', selectedToken: 'old-name' });
-		expect(snapshot?.skills[0]?.body).toBeUndefined();
-		expect(snapshot?.skills[1]).toMatchObject({ bodyError: 'skill-entry-too-large', entryBytes: 300_000, maxEntryBytes: 262_144 });
-	});
 });

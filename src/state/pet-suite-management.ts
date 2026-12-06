@@ -128,7 +128,7 @@ export interface PetSuiteManagementFacade {
   restoreSuite(input: { suiteId: string; operationId: string; expectedRevision: number }): Promise<PetSuiteManagementWriteOutcome>;
 }
 
-/** 套组摘要投影：与原生 `suite_entry` 同语义（importedAt → imported；appearanceSources 非空计数）。 */
+/** 套组摘要投影。旧 assetCount 沿用原生 suite_entry 的外观 URL 计数。 */
 export function projectPetManagementSuiteSummary(
   suite: PetSuite,
   activeSuiteId: string,
@@ -136,16 +136,19 @@ export function projectPetManagementSuiteSummary(
   recoveryCorrupt = false,
 ): PetManagementSuiteSummary {
   const appearanceSources = suite.appearanceSources ?? {};
-  const assetCount = Object.values(appearanceSources).filter(
+  const appearanceSlotCount = Object.values(appearanceSources).filter(
     (source) => typeof source === 'string' && source.length > 0,
   ).length;
+  const currentVersion = suite.packageMetadata?.version;
 
   return {
     suiteId: suite.id,
     name: suite.name,
     active: suite.id === activeSuiteId,
     source: typeof suite.importedAt === 'string' ? 'imported' : 'builtin',
-    assetCount,
+    ...(currentVersion ? { currentVersion } : {}),
+    appearanceSlotCount,
+    assetCount: appearanceSlotCount,
     ...(recoverySuite ? {
       recoveryVersion: {
         name: recoverySuite.name,

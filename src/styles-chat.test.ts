@@ -727,14 +727,6 @@ describe('chat styles contract', () => {
 
   it('keeps production chat extensions and window chrome on canonical theme tokens (ZP-2026-0097 review)', () => {
     expect(chatAssistantStyles).not.toMatch(/#[0-9a-fA-F]{3,8}\b|rgba?\(/);
-    expectRuleContainsFrom(chatAssistantStyles, '.pet-chat-assistant__permission[data-permission="full"]', [
-      /color:\s*var\(--pet-ui-status-warning\);/,
-    ]);
-		expectNoRuleIn(chatAssistantStyles, '.pet-chat-assistant__permission .pet-ui-select-menu__trigger');
-		expectRuleContainsFrom(chatAssistantStyles, '.pet-chat-assistant__permission .pet-ui-select-menu__list', [
-			/bottom:\s*calc\(100%\s+\+\s+4px\);/,
-			/width:\s*max-content;/,
-		]);
     expectRuleContainsFrom(chatAssistantStyles, '.pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-history', [
       /box-shadow:\s*var\(--pet-ui-shadow-floating\);/,
     ]);

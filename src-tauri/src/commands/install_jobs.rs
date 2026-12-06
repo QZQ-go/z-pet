@@ -439,7 +439,11 @@ pub(crate) fn publish_instance_descriptor(
         drop_directory: drop_directory(root).to_string_lossy().into_owned(),
         jobs_directory: jobs_directory(root).to_string_lossy().into_owned(),
         updated_at: now_ms(),
-        package_operations: Some(vec!["install".to_owned(), "upgrade".to_owned(), "restore".to_owned()]),
+        package_operations: Some(vec![
+            "install".to_owned(),
+            "upgrade".to_owned(),
+            "restore".to_owned(),
+        ]),
         management: descriptor_management_extension(),
     };
     write_json_atomic(&root.join("instance.json"), &descriptor)
@@ -478,7 +482,8 @@ pub(crate) fn submit(root: &Path, request: SubmitRequest<'_>) -> Result<Submitte
     if !matches!(request.operation_kind, "install" | "upgrade")
         || (request.operation_kind == "upgrade" && request.expected_revision.is_none())
         || (request.operation_kind == "upgrade" && request.expected_payload_sha256.is_none())
-        || (request.operation_kind == "install" && (request.expected_revision.is_some() || request.expected_payload_sha256.is_some()))
+        || (request.operation_kind == "install"
+            && (request.expected_revision.is_some() || request.expected_payload_sha256.is_some()))
     {
         return Err("invalid-arguments".to_owned());
     }
@@ -487,7 +492,9 @@ pub(crate) fn submit(root: &Path, request: SubmitRequest<'_>) -> Result<Submitte
         // Same operation identity: reuse it only when the input really matches.
         let (source_kind, payload_sha256, payload_bytes) = hash_source(request.source)?;
         if existing.payload_sha256 != payload_sha256
-            || request.expected_payload_sha256.is_some_and(|hash| hash != payload_sha256)
+            || request
+                .expected_payload_sha256
+                .is_some_and(|hash| hash != payload_sha256)
             || existing.payload_bytes != payload_bytes
             || existing.source_kind != source_kind
             || existing.content_policy_version != CONTENT_POLICY_VERSION
@@ -516,7 +523,10 @@ pub(crate) fn submit(root: &Path, request: SubmitRequest<'_>) -> Result<Submitte
     }
 
     let (source_kind, expected_hash, expected_bytes) = hash_source(request.source)?;
-    if request.expected_payload_sha256.is_some_and(|hash| hash != expected_hash) {
+    if request
+        .expected_payload_sha256
+        .is_some_and(|hash| hash != expected_hash)
+    {
         return Err("payload-hash-mismatch".to_owned());
     }
     let directory = payload_directory(root, request.operation_id);
@@ -591,7 +601,10 @@ fn submit_restore(
     origin: &str,
     expected_revision: Option<u64>,
 ) -> Result<SubmittedJob, String> {
-    if !is_valid_id(operation_id) || !valid_suite_id(suite_id) || !valid_package_instance_id(package_instance_id) {
+    if !is_valid_id(operation_id)
+        || !valid_suite_id(suite_id)
+        || !valid_package_instance_id(package_instance_id)
+    {
         return Err("invalid-arguments".to_owned());
     }
     let expected_revision = expected_revision.ok_or_else(|| "invalid-arguments".to_owned())?;
@@ -610,7 +623,10 @@ fn submit_restore(
                 write_job(root, &job)?;
             }
         }
-        return Ok(SubmittedJob { job, created: false });
+        return Ok(SubmittedJob {
+            job,
+            created: false,
+        });
     }
     if pending_count(root) >= MAX_PENDING_JOBS {
         return Err("install-queue-full".to_owned());
@@ -763,7 +779,11 @@ pub(crate) fn claim(root: &Path, executor_id: &str) -> Result<Option<InstallJobS
         write_job(root, &job)?;
         return Ok(Some(InstallJobSnapshot {
             summary: summary_of(&job),
-            payload_path: if job.operation_kind == "restore" { String::new() } else { payload.to_string_lossy().into_owned() },
+            payload_path: if job.operation_kind == "restore" {
+                String::new()
+            } else {
+                payload.to_string_lossy().into_owned()
+            },
             execution_epoch: registration.epoch,
         }));
     }
@@ -965,9 +985,7 @@ fn authorize_install_source(window: &WebviewWindow, source: &Path) -> Result<(),
     if policy::require_selected_path(window, source).is_ok() {
         return Ok(());
     }
-    if window.label() == "pet-chat"
-        && super::assistant::verify_inbox_package_path(source).is_ok()
-    {
+    if window.label() == "pet-chat" && super::assistant::verify_inbox_package_path(source).is_ok() {
         return Ok(());
     }
     let app = window.app_handle();
@@ -1003,28 +1021,30 @@ pub(crate) fn install_job_submit(
         None
     } else {
         Some(match (&input.path, &input.hatch_task_id) {
-        (Some(path), _) => {
-            let path = super::suite_package::normalize_package_path_separators(path.clone());
-            let path = PathBuf::from(path);
-            authorize_install_source(&window, &path)?;
-            path
-        }
-        (None, Some(task_id)) => {
-            let local_data = crate::profile::app_support::local_data_dir(&app)
-                .map_err(|_| "install-root-unavailable".to_owned())?;
-            let root = super::hatch_tasks::hatch_task_root_for_app_data(&local_data);
-            super::hatch_tasks::app_tool_hatch_package_path(&root, task_id).map_err(|error| {
-                let lowered = error.to_lowercase();
-                if lowered.contains("package is not ready") {
-                    "hatch-package-not-ready".to_owned()
-                } else if lowered.contains("not found") {
-                    "hatch-task-not-found".to_owned()
-                } else {
-                    "hatch-command-failed".to_owned()
-                }
-            })?
-        }
-        (None, None) => return Err("invalid-arguments".to_owned()),
+            (Some(path), _) => {
+                let path = super::suite_package::normalize_package_path_separators(path.clone());
+                let path = PathBuf::from(path);
+                authorize_install_source(&window, &path)?;
+                path
+            }
+            (None, Some(task_id)) => {
+                let local_data = crate::profile::app_support::local_data_dir(&app)
+                    .map_err(|_| "install-root-unavailable".to_owned())?;
+                let root = super::hatch_tasks::hatch_task_root_for_app_data(&local_data);
+                super::hatch_tasks::app_tool_hatch_package_path(&root, task_id).map_err(
+                    |error| {
+                        let lowered = error.to_lowercase();
+                        if lowered.contains("package is not ready") {
+                            "hatch-package-not-ready".to_owned()
+                        } else if lowered.contains("not found") {
+                            "hatch-task-not-found".to_owned()
+                        } else {
+                            "hatch-command-failed".to_owned()
+                        }
+                    },
+                )?
+            }
+            (None, None) => return Err("invalid-arguments".to_owned()),
         })
     };
     let origin = input.origin.unwrap_or_else(|| "console".to_owned());
@@ -1059,7 +1079,9 @@ pub(crate) fn install_job_submit(
             expected_revision: input.expected_revision,
             expected_payload_sha256: input.expected_payload_sha256.as_deref(),
             origin: &origin,
-            source: source.as_deref().ok_or_else(|| "invalid-arguments".to_owned())?,
+            source: source
+                .as_deref()
+                .ok_or_else(|| "invalid-arguments".to_owned())?,
         },
     )?;
     if submitted.created {
@@ -1303,9 +1325,14 @@ fn accept_drop(root: &Path, directory: &Path) -> Result<(), String> {
         || !is_valid_id(&request.operation_id)
         || !valid_suite_id(&request.planned_suite_id)
         || !valid_package_instance_id(&request.package_instance_id)
-        || !matches!(request.operation_kind.as_deref().unwrap_or("install"), "install" | "upgrade")
-        || (request.operation_kind.as_deref() == Some("upgrade") && request.expected_revision.is_none())
-        || (request.operation_kind.as_deref().unwrap_or("install") == "install" && request.expected_revision.is_some())
+        || !matches!(
+            request.operation_kind.as_deref().unwrap_or("install"),
+            "install" | "upgrade"
+        )
+        || (request.operation_kind.as_deref() == Some("upgrade")
+            && request.expected_revision.is_none())
+        || (request.operation_kind.as_deref().unwrap_or("install") == "install"
+            && request.expected_revision.is_some())
         || request.payload.contains("..")
         || request.payload.contains('/')
         || request.payload.contains('\\')
@@ -1459,38 +1486,86 @@ mod tests {
         assert_eq!(created.operation_kind, "upgrade");
         assert_eq!(created.expected_revision, Some(17));
         assert_eq!(
-            submit(&root, request).expect("same retry").job.payload_sha256,
+            submit(&root, request)
+                .expect("same retry")
+                .job
+                .payload_sha256,
             created.payload_sha256
         );
 
-        let other_target = SubmitRequest { planned_suite_id: "suite-other", ..request };
-        assert_eq!(submit(&root, other_target).err().as_deref(), Some("operation-identity-mismatch"));
-        let other_revision = SubmitRequest { expected_revision: Some(18), ..request };
-        assert_eq!(submit(&root, other_revision).err().as_deref(), Some("operation-identity-mismatch"));
+        let other_target = SubmitRequest {
+            planned_suite_id: "suite-other",
+            ..request
+        };
+        assert_eq!(
+            submit(&root, other_target).err().as_deref(),
+            Some("operation-identity-mismatch")
+        );
+        let other_revision = SubmitRequest {
+            expected_revision: Some(18),
+            ..request
+        };
+        assert_eq!(
+            submit(&root, other_revision).err().as_deref(),
+            Some("operation-identity-mismatch")
+        );
         let mismatched_hash = "b".repeat(64);
-        let other_hash = SubmitRequest { expected_payload_sha256: Some(&mismatched_hash), ..request };
-        assert_eq!(submit(&root, other_hash).err().as_deref(), Some("operation-identity-mismatch"));
+        let other_hash = SubmitRequest {
+            expected_payload_sha256: Some(&mismatched_hash),
+            ..request
+        };
+        assert_eq!(
+            submit(&root, other_hash).err().as_deref(),
+            Some("operation-identity-mismatch")
+        );
     }
 
     #[test]
     fn restore_job_is_persisted_without_payload_and_reuses_its_identity() {
         let root = test_root("restore-job");
-        let created = submit_restore(&root, "op-restore-1", "suite-target", "restore-abc", "console", Some(9))
-            .expect("submit restore");
+        let created = submit_restore(
+            &root,
+            "op-restore-1",
+            "suite-target",
+            "restore-abc",
+            "console",
+            Some(9),
+        )
+        .expect("submit restore");
         assert_eq!(created.job.operation_kind, "restore");
         assert_eq!(created.job.source_kind, "recovery");
         assert!(created.job.payload.is_empty());
         assert_eq!(created.job.expected_revision, Some(9));
         assert!(created.job.payload_sha256.is_empty());
-        assert!(!submit_restore(&root, "op-restore-1", "suite-target", "restore-abc", "console", Some(9))
-            .expect("same retry").created);
+        assert!(
+            !submit_restore(
+                &root,
+                "op-restore-1",
+                "suite-target",
+                "restore-abc",
+                "console",
+                Some(9)
+            )
+            .expect("same retry")
+            .created
+        );
         assert_eq!(
-            submit_restore(&root, "op-restore-1", "suite-target", "restore-abc", "console", Some(10))
-                .err().as_deref(),
+            submit_restore(
+                &root,
+                "op-restore-1",
+                "suite-target",
+                "restore-abc",
+                "console",
+                Some(10)
+            )
+            .err()
+            .as_deref(),
             Some("operation-identity-mismatch")
         );
         register_executor(&root, "executor-restore").expect("register executor");
-        let claimed = claim(&root, "executor-restore").expect("claim restore").expect("restore job");
+        let claimed = claim(&root, "executor-restore")
+            .expect("claim restore")
+            .expect("restore job");
         assert!(claimed.payload_path.is_empty());
     }
 

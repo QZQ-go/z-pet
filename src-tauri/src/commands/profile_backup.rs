@@ -341,8 +341,7 @@ fn copy_hashed(source: &Path, destination: &Path) -> Result<(u64, String), Strin
         fs::create_dir_all(parent).map_err(|_| "backup-unavailable".to_owned())?;
     }
     let input = fs::File::open(source).map_err(|_| "backup-unavailable".to_owned())?;
-    let mut output =
-        fs::File::create(destination).map_err(|_| "backup-unavailable".to_owned())?;
+    let mut output = fs::File::create(destination).map_err(|_| "backup-unavailable".to_owned())?;
     let hashed = pump(input, Some(&mut output))?;
     output
         .sync_all()
@@ -361,23 +360,27 @@ fn hash_file(path: &Path) -> Result<(u64, String), String> {
 
 /// 用 `VACUUM INTO` 取 SQLite 一致快照：结果包含已提交的 WAL 内容，本身是干净的单文件库。
 fn sqlite_snapshot(source: &Path, destination: &Path) -> Result<(), String> {
-    let connection = Connection::open_with_flags(source, OpenFlags::SQLITE_OPEN_READ_ONLY)
+    let flags = if source.file_name().and_then(|name| name.to_str())
+        == Some(super::chat_turns::DATABASE_FILE)
+    {
+        // A stopped experimental host can leave a hot rollback journal.
+        OpenFlags::SQLITE_OPEN_READ_WRITE
+    } else {
+        OpenFlags::SQLITE_OPEN_READ_ONLY
+    };
+    let connection = Connection::open_with_flags(source, flags)
         .map_err(|_| "sqlite-snapshot-failed".to_owned())?;
     connection
         .busy_timeout(std::time::Duration::from_secs(5))
         .map_err(|_| "sqlite-snapshot-failed".to_owned())?;
     connection
-        .execute(
-            "VACUUM INTO ?1",
-            [destination.to_string_lossy().as_ref()],
-        )
+        .execute("VACUUM INTO ?1", [destination.to_string_lossy().as_ref()])
         .map_err(|_| "sqlite-snapshot-failed".to_owned())?;
     Ok(())
 }
 
 fn sqlite_ok(path: &Path) -> bool {
-    let Ok(connection) = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)
-    else {
+    let Ok(connection) = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY) else {
         return false;
     };
     let Ok(mut statement) = connection.prepare("PRAGMA quick_check") else {
@@ -395,7 +398,12 @@ fn online_sqlite_sidecar(name: &str) -> bool {
 }
 
 /// 递归收集目录里的普通文件（相对目录的 `/` 路径）；符号链接只记录，不跟随。
-fn collect(directory: &Path, prefix: &str, skipped: &mut Vec<String>, files: &mut Vec<String>) -> Result<(), String> {
+fn collect(
+    directory: &Path,
+    prefix: &str,
+    skipped: &mut Vec<String>,
+    files: &mut Vec<String>,
+) -> Result<(), String> {
     for entry in sorted_entries(directory)? {
         let Some(name) = entry.file_name().and_then(|value| value.to_str()) else {
             return Err("export-invalid-path".to_owned());
@@ -436,7 +444,10 @@ fn unit_names(profile: &Profile, part: Part) -> Result<Vec<String>, String> {
         Part::Assets => vec![relative(home, &profile.assets_root())?],
         Part::Skills => vec![relative(home, &profile.skills_root())?],
         Part::AssistantPrivate => {
-            vec![relative(home, &profile::assistant_private_directory(&data))?]
+            vec![relative(
+                home,
+                &profile::assistant_private_directory(&data),
+            )?]
         }
         Part::Workspace => {
             let mut names = Vec::new();
@@ -494,11 +505,9 @@ fn unit_matches_part(profile: &Profile, unit: &str, part: Part) -> bool {
             // 目标 profile 里可以还没有这个工作区：共享工作区按名字，专属工作区按目录名形式。
             (Part::Workspace, WORKSPACE_DIRECTORY) => true,
             (Part::Workspace, name) => profile::is_dedicated_workspace_name(name),
-            (Part::DataOther, name) => {
-                name.strip_prefix("data/").is_some_and(|rest| {
-                    !rest.is_empty() && !rest.contains('/') && rest != BACKUPS_DIRECTORY
-                })
-            }
+            (Part::DataOther, name) => name.strip_prefix("data/").is_some_and(|rest| {
+                !rest.is_empty() && !rest.contains('/') && rest != BACKUPS_DIRECTORY
+            }),
             _ => false,
         }
 }
@@ -568,7 +577,11 @@ fn export_into(
             } else {
                 return Err("export-invalid-path".to_owned());
             }
-            let database = profile.conversations_root().join(CHAT_DATABASE_FILE);
+            let conversations = profile.conversations_root();
+            let databases = [
+                conversations.join(CHAT_DATABASE_FILE),
+                conversations.join(super::chat_turns::DATABASE_FILE),
+            ];
             for found_path in found {
                 let credentials = *part == Part::Credentials;
                 // 凭据文件可能被 ZPET_CREDENTIALS_FILE 放在 profile 之外，按解析结果读取。
@@ -588,7 +601,11 @@ fn export_into(
                         false,
                     )
                 } else {
-                    (found_path.clone(), data.join(&found_path), source == database)
+                    (
+                        found_path.clone(),
+                        data.join(&found_path),
+                        databases.contains(&source),
+                    )
                 };
                 let (bytes, sha256) = if sqlite {
                     if let Some(parent) = destination.parent() {
@@ -674,8 +691,8 @@ fn verify(directory: &Path) -> Result<Verified, String> {
         return Err("export-invalid".to_owned());
     }
     let manifest_bytes = fs::read(&manifest_path).map_err(|_| "export-invalid".to_owned())?;
-    let manifest: Manifest = serde_json::from_slice(&manifest_bytes)
-        .map_err(|_| "export-invalid".to_owned())?;
+    let manifest: Manifest =
+        serde_json::from_slice(&manifest_bytes).map_err(|_| "export-invalid".to_owned())?;
     if manifest.format != EXPORT_FORMAT
         || manifest.version != EXPORT_VERSION
         || manifest.files.len() > MAX_FILES
@@ -702,7 +719,12 @@ fn verify(directory: &Path) -> Result<Verified, String> {
         || receipt.manifest_sha256 != manifest_sha256
         || receipt.file_count != manifest.files.len()
         || receipt.total_bytes != manifest.total_bytes
-        || receipt.parts != manifest.parts.iter().map(|part| part.as_str()).collect::<Vec<_>>()
+        || receipt.parts
+            != manifest
+                .parts
+                .iter()
+                .map(|part| part.as_str())
+                .collect::<Vec<_>>()
     {
         return Err("integrity-mismatch".to_owned());
     }
@@ -713,7 +735,12 @@ fn verify(directory: &Path) -> Result<Verified, String> {
     collect(&data, "", &mut links, &mut present).map_err(|_| "integrity-mismatch".to_owned())?;
     present.sort();
     if !links.is_empty()
-        || present != manifest.files.iter().map(|file| file.path.clone()).collect::<Vec<_>>()
+        || present
+            != manifest
+                .files
+                .iter()
+                .map(|file| file.path.clone())
+                .collect::<Vec<_>>()
     {
         return Err("integrity-mismatch".to_owned());
     }
@@ -901,18 +928,12 @@ fn restore_entries(
             home.join(&entry.path)
         };
         let (bytes, sha256) = hash_file(&path)?;
-        if bytes != entry.bytes
-            || sha256 != entry.sha256
-            || (entry.sqlite && !sqlite_ok(&path))
-        {
+        if bytes != entry.bytes || sha256 != entry.sha256 || (entry.sqlite && !sqlite_ok(&path)) {
             rollback(profile, home, pre_restore, &swapped);
             return Err("integrity-mismatch".to_owned());
         }
     }
-    Ok((
-        entries.len(),
-        entries.iter().map(|entry| entry.bytes).sum(),
-    ))
+    Ok((entries.len(), entries.iter().map(|entry| entry.bytes).sum()))
 }
 
 /// 按相反顺序撤销已做的替换：移走刚放进去的单元，把 pre-restore 里的原件改回去。
@@ -1005,7 +1026,9 @@ pub fn run_cli(args: &[String]) -> i32 {
                 include_credentials,
             },
         )
-        .and_then(|receipt| serde_json::to_value(receipt).map_err(|_| "backup-unavailable".to_owned())),
+        .and_then(|receipt| {
+            serde_json::to_value(receipt).map_err(|_| "backup-unavailable".to_owned())
+        }),
         _ => restore(
             source.as_deref().expect("checked above"),
             &profile,
@@ -1014,7 +1037,9 @@ pub fn run_cli(args: &[String]) -> i32 {
                 include_credentials,
             },
         )
-        .and_then(|receipt| serde_json::to_value(receipt).map_err(|_| "backup-unavailable".to_owned())),
+        .and_then(|receipt| {
+            serde_json::to_value(receipt).map_err(|_| "backup-unavailable".to_owned())
+        }),
     };
     match receipt {
         Ok(mut value) => {

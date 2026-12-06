@@ -103,7 +103,7 @@ describe('Pi image WebView runner fixtures', () => {
   it('requires each transmitted image hash to match its seeded source', () => {
     const sourceHash = 'a'.repeat(64);
     const attachmentHash = 'b'.repeat(64);
-    const observations = ['direct', 'delegate', 'allow', 'attachment', 'cancel'].map((scenario) => ({
+    const observations = ['direct', 'delegate', 'external', 'attachment', 'cancel'].map((scenario) => ({
       scenario, imageCount: 1, imageSha256: scenario === 'attachment' ? attachmentHash : sourceHash,
     }));
     expect(createPiImageHashChecks(observations, sourceHash, attachmentHash).every((entry) => entry.ok)).toBe(true);

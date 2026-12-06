@@ -71,7 +71,8 @@ async fn bundled_worker_app_capabilities_round_trip() {
     let app = root.path().canonicalize().unwrap();
     let question = "查询应用能力";
     let mut guard =
-        assistant::begin_task_at(&app, "test-pet", "capability-task", "pet-chat", question).unwrap();
+        assistant::begin_task_at(&app, "test-pet", "capability-task", "pet-chat", question)
+            .unwrap();
     let (_sender, mut cancel) = watch::channel(false);
     let (event_tx, mut events) = tokio::sync::mpsc::unbounded_channel::<Value>();
     let channel = Channel::new(move |body| {
@@ -92,10 +93,7 @@ async fn bundled_worker_app_capabilities_round_trip() {
             vec![message(question)],
             false,
             Some(&mut guard),
-            false,
-            true,
-            false,
-            false,
+            TurnToolCapabilities::for_chat_turn("pet-chat", true, false, false, false),
             Some(&provider.url),
             None,
             Some("required"),
@@ -109,7 +107,9 @@ async fn bundled_worker_app_capabilities_round_trip() {
     .unwrap();
     guard.finish("completed");
     let events: Vec<_> = std::iter::from_fn(|| events.try_recv().ok()).collect();
-    assert!(events.iter().any(|event| event["delta"] == "受控验收完成。"));
+    assert!(events
+        .iter()
+        .any(|event| event["delta"] == "受控验收完成。"));
     assert_eq!(events.last().unwrap()["type"], "completed");
     provider.finish().await;
 }
@@ -126,7 +126,11 @@ async fn bundled_worker_receives_complete_skill_and_escaped_continuations() {
     let escaped = format!("{}{tail}", "\\\"界".repeat(9_500));
     assert!((45 * 1024..48 * 1024).contains(&ordinary.len()));
     let oversized = "界".repeat(90_000);
-    for (name, body) in [("ordinary", &ordinary), ("escaped", &escaped), ("oversized", &oversized)] {
+    for (name, body) in [
+        ("ordinary", &ordinary),
+        ("escaped", &escaped),
+        ("oversized", &oversized),
+    ] {
         let directory = builtin.join(name);
         fs::create_dir_all(&directory).unwrap();
         fs::write(
@@ -135,8 +139,8 @@ async fn bundled_worker_receives_complete_skill_and_escaped_continuations() {
         )
         .unwrap();
     }
-    let mut guard = assistant::begin_task_at(&app, "test-pet", "long-skill", "pet-chat", question)
-        .unwrap();
+    let mut guard =
+        assistant::begin_task_at(&app, "test-pet", "long-skill", "pet-chat", question).unwrap();
     guard.set_test_skills_env(SkillsEnv {
         root: app.join("skills"),
         builtin_root: Some(builtin),
@@ -160,19 +164,25 @@ async fn bundled_worker_receives_complete_skill_and_escaped_continuations() {
                     first["nextOffset"].as_u64().unwrap() as usize,
                     first["body"].as_str().unwrap().len()
                 );
-                Some(("skills_load", json!({
-                    "skillId":"builtin/escaped",
-                    "offset":first["nextOffset"],
-                    "expectedFingerprint":first["fingerprint"],
-                })))
+                Some((
+                    "skills_load",
+                    json!({
+                        "skillId":"builtin/escaped",
+                        "offset":first["nextOffset"],
+                        "expectedFingerprint":first["fingerprint"],
+                    }),
+                ))
             }
             3 => {
                 let second = &results[2];
                 assert!(second["nextOffset"].is_null());
                 assert_eq!(results[1]["fingerprint"], second["fingerprint"]);
                 assert_eq!(
-                    format!("{}{}", results[1]["body"].as_str().unwrap(),
-                        second["body"].as_str().unwrap()),
+                    format!(
+                        "{}{}",
+                        results[1]["body"].as_str().unwrap(),
+                        second["body"].as_str().unwrap()
+                    ),
                     escaped
                 );
                 Some(("skills_load", json!({"skillId":"builtin/oversized"})))
@@ -201,10 +211,7 @@ async fn bundled_worker_receives_complete_skill_and_escaped_continuations() {
             vec![message(question)],
             false,
             Some(&mut guard),
-            false,
-            true,
-            false,
-            false,
+            TurnToolCapabilities::for_chat_turn("pet-chat", true, false, false, false),
             Some(&provider.url),
             None,
             Some("required"),
@@ -227,7 +234,7 @@ async fn drive(
     model_base: &str,
     question: &str,
     vision: bool,
-) -> (std::path::PathBuf, Value, Vec<String>) {
+) -> (std::path::PathBuf, Value) {
     let resources = Path::new(env!("CARGO_MANIFEST_DIR")).join("resources");
     pi_runtime::use_test_resources(resources.clone());
     let env = SkillsEnv {
@@ -263,10 +270,7 @@ async fn drive(
             vec![message(question)],
             false,
             Some(&mut guard),
-            false,
-            true,
-            vision,
-            false,
+            TurnToolCapabilities::for_chat_turn("pet-chat", true, false, vision, false),
             Some(model_base),
             None,
             Some("required"),
@@ -279,25 +283,12 @@ async fn drive(
         result
     };
     let host = async {
-        let mut approvals = Vec::new();
         let mut ran_skill = false;
         while !done.load(Ordering::SeqCst) {
             let snapshot =
                 serde_json::to_value(assistant::test_snapshot(app, "daily-pet")).unwrap();
             let task = &snapshot["tasks"][0];
-            if let Some(operation) = task["approval"]["operation"].as_str() {
-                approvals.push(operation.to_owned());
-                assert!(assistant::test_resolve_pending(app, "daily-pet", true));
-                // Approval state clears when the woken native operation resumes.
-                while !done.load(Ordering::SeqCst) {
-                    let next =
-                        serde_json::to_value(assistant::test_snapshot(app, "daily-pet")).unwrap();
-                    if next["tasks"][0]["approval"]["id"] != task["approval"]["id"] {
-                        break;
-                    }
-                    tokio::time::sleep(Duration::from_millis(5)).await;
-                }
-            } else if let Some(id) = task["hostRequest"]["id"].as_str() {
+            if let Some(id) = task["hostRequest"]["id"].as_str() {
                 if !ran_skill {
                     assert_eq!(task["hostRequest"]["tool"], "skill_run");
                     let result = assistant::test_execute_pending_skill(
@@ -315,9 +306,8 @@ async fn drive(
             }
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        approvals
     };
-    let (result, approvals) =
+    let (result, ()) =
         tokio::time::timeout(Duration::from_secs(90), async { tokio::join!(run, host) })
             .await
             .unwrap();
@@ -342,7 +332,7 @@ async fn drive(
             .count(),
         operations.len()
     );
-    (workspace, task, approvals)
+    (workspace, task)
 }
 
 fn search_fixture(url: &str) -> assistant::web_search::tests::Server {
@@ -398,7 +388,7 @@ async fn bundled_worker_daily_public_research() {
         };
         send_model_response(socket, turn, call);
     });
-    let (workspace, task, approvals) = drive(
+    let (workspace, task) = drive(
         &app,
         &public,
         Some(&search),
@@ -409,7 +399,6 @@ async fn bundled_worker_daily_public_research() {
     .await;
     let summary = fs::read_to_string(workspace.join("summary.md")).unwrap();
     assert!(summary.contains("warm gold lantern") && summary.contains(FINAL_PAGE));
-    assert_eq!(approvals, ["search", "fetch"]);
     assert_eq!(task["operations"][1]["tool"], "web_fetch");
     assert!(!task.to_string().contains("warm gold lantern"));
     provider.finish().await;
@@ -511,7 +500,7 @@ async fn bundled_worker_daily_image_to_validated_pet() {
         };
         send_model_response(socket, turn, call);
     });
-    let (workspace, _, approvals) = drive(
+    let (workspace, _) = drive(
         &app,
         &public,
         Some(&search),
@@ -520,7 +509,6 @@ async fn bundled_worker_daily_image_to_validated_pet() {
         true,
     )
     .await;
-    assert_eq!(approvals, ["search", "fetch", "import-image"]);
     let requests: Vec<_> = provider.request.try_iter().collect();
     let receipts = tool_results(&requests.last().unwrap().1);
     let original = workspace.join(receipts[2]["artifactPath"].as_str().unwrap());
