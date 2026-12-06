@@ -8,7 +8,7 @@ import { openPetChatWindow } from '/src/shell/pet-chat-window';
 import { getHostedChatClient } from '/src/chat/hosted-chat';
 import { defaultAiChatTraceStore } from '/src/chat/pet-chat-observability';
 import { bootstrapPetPreferences } from '/src/state/pet-preferences-bootstrap';
-import { forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
+import { externalFileLinks, forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
 import { capabilityFixture } from './capabilities-fixture.mjs';
 
 const label = getCurrentWebviewWindow().label;
@@ -91,7 +91,7 @@ function traceRejectedCommands() {
   }
 }
 
-async function run(fixtureOrigin, phase = 1, shortcutToken = '') {
+async function run(fixtureOrigin, phase = 1, shortcutToken = '', externalFiles = false) {
   if (!('__TAURI_INTERNALS__' in window)) return;
   traceRejectedCommands();
   origin = fixtureOrigin;
@@ -348,6 +348,34 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '') {
         await until(() => assistantReply()?.includes('begin cross-stop continued cross-stop'), 'new stream fragment in rebuilt window');
         await report('cross-stream-continued');
         await click('[data-chat-stop]');
+      } else if (data.action === 'external-file-links') {
+        const reply = Array.from(target.querySelectorAll('[data-chat-message="pet"]'))
+          .find(message => message.textContent.includes(externalFileLinks.allowed));
+        const links = Array.from(reply?.querySelectorAll('a[data-chat-file-link]') ?? []);
+        const allowed = links.find(link => link.textContent === externalFileLinks.allowed);
+        const denied = links.find(link => link.textContent === externalFileLinks.denied);
+        if (!allowed || !denied) throw new Error('Both file links must appear in one chat reply');
+        const reveal = async (link) => {
+          const { left, top } = link.getBoundingClientRect();
+          link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: left, clientY: top }));
+          await click('.pet-chat-file-link-menu [role="menuitem"]:nth-child(2)', item => item.textContent === '在资源管理器中打开');
+        };
+        const notice = () => button('.pet-chat-assistant__error span')?.textContent;
+        const protectedNotice = '此文件路径受保护，无法打开或定位。';
+        denied.click();
+        await until(() => notice() === protectedNotice, 'private file open refusal');
+        await reveal(denied);
+        await until(() => notice() === protectedNotice, 'private file reveal refusal');
+        await report('private-file-refused', { actions: 2 });
+        allowed.click();
+        const opened = await fetch('/hosted-qa/observe-file-open', { method: 'POST' });
+        const openNotice = notice();
+        await reveal(allowed);
+        const revealed = await fetch('/hosted-qa/observe-file-reveal', { method: 'POST' });
+        if (!opened.ok || !revealed.ok) {
+          throw new Error(JSON.stringify({ opened: opened.ok, revealed: revealed.ok, openNotice, revealNotice: notice() }));
+        }
+        await report('complete');
       } else if (data.action === 'chat-reply') {
         if (data.text.sessionId) {
           await until(() => chatSessionId() === data.text.sessionId, 'expected chat session: ' + data.text.sessionId);
@@ -488,6 +516,25 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '') {
     }
     const p = await getDefaultAiPersistenceBootstrap().whenSettled();
     if (p.status !== 'ready') throw new Error('settings unavailable');
+    const modelId = 'hosted-fixture';
+    const configureModel = async () => {
+      const c = p.aiSettingsStore.saveConfiguration({
+        providerId: 'openai-compatible', servicePresetId: 'custom-openai-compatible', serviceName: 'Hosted QA',
+        modelId, apiFormat: 'openai-chat-completions', baseURL: origin + '/v1', authPolicy: 'required',
+        modelIds: [modelId], models: [{ id: modelId, added: true, enabled: true, source: 'manual', supportsToolCalls: true, supportsVision: false }],
+      });
+      await p.aiCredentialStore.setCredential(c.credentialRef, 'zpet-local-only-fixture-key');
+      p.aiSettingsStore.setDefaultChatModel({ configurationId: c.id, modelId });
+      p.aiSettingsStore.setTitleTaskModel(null);
+      await p.aiSettingsStore.flush();
+    };
+    if (externalFiles) {
+      await configureModel();
+      await openChat();
+      await chatReply(externalFileLinks.allowed, externalFileLinks.request);
+      await tell('pet-chat', 'external-file-links');
+      return;
+    }
     const quick = await openQuick();
     await until(() => quickMounted, 'quick input listening');
     await tell('pet-quick-input', 'try-before-setup', 'cross-stop');
@@ -499,16 +546,7 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '') {
     const demoDraft = '启用首个模型后保留这段草稿';
     await tell('pet-chat', 'exercise-demo', { request: '离线演示你好', draft: demoDraft });
     const demo = await until(() => demoSession, 'offline demo reply and companion feedback');
-    const modelId = 'hosted-fixture';
-    const c = p.aiSettingsStore.saveConfiguration({
-      providerId: 'openai-compatible', servicePresetId: 'custom-openai-compatible', serviceName: 'Hosted QA',
-      modelId, apiFormat: 'openai-chat-completions', baseURL: origin + '/v1', authPolicy: 'required',
-      modelIds: [modelId], models: [{ id: modelId, added: true, enabled: true, source: 'manual', supportsToolCalls: true, supportsVision: false }],
-    });
-    await p.aiCredentialStore.setCredential(c.credentialRef, 'zpet-local-only-fixture-key');
-    p.aiSettingsStore.setDefaultChatModel({ configurationId: c.id, modelId });
-    p.aiSettingsStore.setTitleTaskModel(null);
-    await p.aiSettingsStore.flush();
+    await configureModel();
     await tell('pet-chat', 'check-demo-exit', { modelId, draft: demoDraft, sessionId: demo.sessionId });
     await until(() => demoExited, 'demo returned to real chat with the draft');
     if ((await client.list(suite)).turns.length !== 0) throw new Error('The demo created a hosted turn');
@@ -752,4 +790,4 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '') {
 }
 
 const params = new URL(import.meta.url).searchParams;
-void run(params.get('origin'), Number(params.get('phase') ?? 1), params.get('shortcutToken') ?? '');
+void run(params.get('origin'), Number(params.get('phase') ?? 1), params.get('shortcutToken') ?? '', params.get('externalFiles') === 'true');

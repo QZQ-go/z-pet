@@ -9,8 +9,9 @@ import { homedir, tmpdir } from 'node:os';
 import { createServer as createVite } from 'vite';
 import { createE2eCapabilityOverlay } from '../e2e-capability-overlay.mjs';
 import { prepareDevResources } from '../prepare-dev-resources.mjs';
-import { forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
+import { externalFileLinks, forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
 import { capabilityFixture, createCapabilityScenario } from './capabilities-fixture.mjs';
+import { createExternalFileLinksFixture } from './external-file-links-fixture.mjs';
 
 const windows = process.platform === 'win32';
 const nativeShortcut = process.argv.includes('--native-shortcut');
@@ -28,6 +29,7 @@ prepareDevResources();
 const directory = realpathSync(mkdtempSync(join(tmpdir(), 'zpet-hosted-e2e-')));
 const profile = join(directory, 'profile');
 mkdirSync(profile);
+const externalLinks = process.argv.includes('--external-file-links') && createExternalFileLinksFixture(directory, profile);
 const external = join(directory, 'external.txt');
 const renamed = join(directory, 'renamed.txt');
 const fixtureText = 'isolated external read fixture';
@@ -90,6 +92,7 @@ expectedRequests.set('app-tool', 2);
 expectedRequests.set('background-a', 1);
 expectedRequests.set('work-b', 2);
 const capabilityScenario = createCapabilityScenario(expectedRequests);
+if (externalLinks) expectedRequests.set(externalFileLinks.request, 1);
 let skillReceipts = 0;
 let directExitCode;
 const held = new Map();
@@ -103,6 +106,15 @@ const required = ['direct-file-tools', 'direct-quick-tools', 'script-question-re
   'pet-switch', 'active-delete', 'force-quit-reopened'];
 let forcedExit;
 function failedChecks() {
+  if (externalLinks) {
+    const checks = {
+      'one plain model reply': requests.size === 1 && requests.get(externalFileLinks.request) === 1,
+      'external file opened in the default app': Boolean(receipts.get('external-file-open')?.app),
+      'external file selected in the system file manager': Boolean(receipts.get('external-file-reveal')?.app),
+      'both private file actions were refused in chat': receipts.get('private-file-refused')?.actions === 2,
+    };
+    return Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
+  }
   const overlap = receipts.get('overlapping-poses-and-bubble');
   const viewports = receipts.get('viewport') ?? [];
   const expectedWidths = [1100, 820, 560];
@@ -159,6 +171,21 @@ function failedChecks() {
 }
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
+  if (externalLinks && req.method === 'POST' && ['/observe-file-open', '/observe-file-reveal'].includes(url.pathname)) {
+    const action = url.pathname.endsWith('open') ? 'open' : 'reveal';
+    const id = 'external-file-' + action;
+    try {
+      const app = await externalLinks.observe(action);
+      const receipt = { id, app };
+      receipts.set(id, receipt);
+      console.log('[receipt]', JSON.stringify(receipt));
+      res.end();
+    } catch (error) {
+      console.error('[observation failed]', JSON.stringify({ id, code: error.code, killed: error.killed }));
+      res.writeHead(422).end();
+    }
+    return;
+  }
   if (url.pathname === '/open-quick-shortcut' && nativeShortcut && req.method === 'POST') {
     if (!shortcutToken || req.headers['x-zpet-e2e-shortcut'] !== shortcutToken) {
       res.writeHead(403).end();
@@ -271,6 +298,7 @@ async function handle(req, res) {
     end('tool_calls');
   };
   const result = index => JSON.parse(toolResults[index].content);
+  if (externalLinks && turn === externalFileLinks.request && toolResults.length === 0) return reply(externalLinks.reply);
   if (capabilityScenario.handle({ turn, body, toolResults, tools, result, tool, reply })) return;
   if (turn === 'direct-file-tools') {
     switch (toolResults.length) {
@@ -463,7 +491,7 @@ try {
     plugins: [{
       name: 'hosted-e2e',
       transformIndexHtml() {
-        const params = new URLSearchParams({ origin, phase: String(phase), shortcutToken });
+        const params = new URLSearchParams({ origin, phase: String(phase), shortcutToken, externalFiles: String(Boolean(externalLinks)) });
         return [{ tag: 'script', attrs: { type: 'module', src: '/ops/hosted-chat-webview-e2e/webview.ts?' + params } }];
       },
     }],

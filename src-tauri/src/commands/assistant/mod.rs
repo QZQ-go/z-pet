@@ -2700,11 +2700,13 @@ pub(crate) fn assistant_open_result(
     window: WebviewWindow,
     suite_id: String,
     path: String,
+    chat_link: Option<bool>,
 ) -> Result<(), String> {
-    reader(&window)?;
+    let chat_link = chat_link.unwrap_or(false);
+    check_assistant_window(window.label(), !chat_link)?;
     let state = app_suite(&app, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
-    let path = checked_result_path(&state, &path)?;
+    let path = checked_result_path(&state, &path, chat_link)?;
     app.opener()
         .open_path(path.to_string_lossy(), None::<&str>)
         .map_err(|_| "open-failed".into())
@@ -2715,17 +2717,19 @@ pub(crate) fn assistant_reveal_result(
     window: WebviewWindow,
     suite_id: String,
     path: String,
+    chat_link: Option<bool>,
 ) -> Result<(), String> {
-    reader(&window)?;
+    let chat_link = chat_link.unwrap_or(false);
+    check_assistant_window(window.label(), !chat_link)?;
     let state = app_suite(&app, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
-    let path = checked_result_path(&state, &path)?;
+    let path = checked_result_path(&state, &path, chat_link)?;
     app.opener()
         .reveal_item_in_dir(path)
         .map_err(|_| "open-failed".into())
 }
-fn checked_result_path(state: &Suite, path: &str) -> Result<PathBuf, String> {
-    let path = files::absolute(&path, &state.workspace).map_err(str::to_owned)?;
+fn checked_result_path(state: &Suite, path: &str, chat_link: bool) -> Result<PathBuf, String> {
+    let path = files::absolute(path, &state.workspace).map_err(str::to_owned)?;
     let backup_recorded = state
         .tasks
         .iter()
@@ -2734,15 +2738,27 @@ fn checked_result_path(state: &Suite, path: &str) -> Result<PathBuf, String> {
     if !backup_recorded {
         state.permitted_path(&path).map_err(str::to_owned)?;
     }
-    let recorded = state.tasks.iter().flat_map(|t| &t.operations).any(|op| {
-        op.ok && matches!(op.code.as_str(), "created" | "updated") && Path::new(&op.path) == path
-    });
-    if !files::safe_to_open(&path)
-        || (!path.starts_with(&state.workspace) && !recorded && !backup_recorded)
-    {
-        return Err("result-not-found".into());
+    if !files::safe_to_open(&path) {
+        return Err("unsupported-file-type".into());
     }
-    files::inspect(&path).map_err(str::to_owned)?;
+    if !chat_link
+        && !backup_recorded
+        && !path.starts_with(&state.workspace)
+        && !state.tasks.iter().flat_map(|t| &t.operations).any(|op| {
+            op.ok
+                && matches!(op.code.as_str(), "created" | "updated")
+                && Path::new(&op.path) == path
+        })
+    {
+        return Err("result-out-of-scope".into());
+    }
+    let target = files::inspect(&path).map_err(|error| match error {
+        "not-found" => "file-not-found",
+        _ => error,
+    })?;
+    if target.directory {
+        return Err("unsupported-file-type".into());
+    }
     Ok(path)
 }
 

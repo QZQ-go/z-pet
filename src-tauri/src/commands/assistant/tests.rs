@@ -1788,6 +1788,17 @@ async fn shell_can_rename_external_file_and_caps_large_output() {
     assert_eq!(result["code"], "executed", "{result}");
     assert_eq!(fs::read_to_string(&target).unwrap(), "hardware notes");
     assert!(!source.exists());
+    {
+        let state = task.state.lock().unwrap();
+        assert_eq!(
+            checked_result_path(&state, target.to_str().unwrap(), true).unwrap(),
+            target
+        );
+        assert_eq!(
+            checked_result_path(&state, target.to_str().unwrap(), false).unwrap_err(),
+            "result-out-of-scope"
+        );
+    }
     let result = bash(
         &mut task,
         json!({"command":"yes 'output line' | head -n 8000"}),
@@ -1798,7 +1809,10 @@ async fn shell_can_rename_external_file_and_caps_large_output() {
     assert!(serde_json::to_vec(&result).unwrap().len() <= 64 * 1024);
     let output = result["outputPath"].as_str().unwrap();
     assert!(fs::read_to_string(output).unwrap().len() > 48 * 1024);
-    assert!(checked_result_path(&task.state.lock().unwrap(), output).is_ok());
+    let state = task.state.lock().unwrap();
+    for chat_link in [false, true] {
+        assert!(checked_result_path(&state, output, chat_link).is_ok());
+    }
 }
 
 #[tokio::test]
@@ -1810,11 +1824,119 @@ async fn old_state_records_deserialize_and_result_opener_refuses_executable_file
     let task = f.task("results");
     let file = task.workspace_path().join("launch.command");
     fs::write(&file, "echo do-not-launch").unwrap();
-    assert!(checked_result_path(&task.state.lock().unwrap(), file.to_str().unwrap()).is_err());
+    for chat_link in [false, true] {
+        assert_eq!(
+            checked_result_path(
+                &task.state.lock().unwrap(),
+                file.to_str().unwrap(),
+                chat_link
+            )
+            .unwrap_err(),
+            "unsupported-file-type"
+        );
+    }
     assert!(snapshot_of(&task.state.lock().unwrap())
         .files
         .iter()
         .any(|item| item.name == "launch.command"));
+}
+
+#[tokio::test]
+async fn chat_links_allow_ordinary_external_files_without_widening_space_results() {
+    let fixture = Fixture::new();
+    let mut task = fixture.task("external-links");
+    let original = fixture.notes().join("外部 原稿.txt");
+    let unrelated = fixture.notes().join("unrecorded.pdf");
+    let renamed = fixture.notes().join("renamed.pdf");
+    let source = fixture.notes().join("source.pdf");
+    fs::write(&original, "notes").unwrap();
+    fs::write(&unrelated, b"%PDF-1.0").unwrap();
+    fs::write(&source, b"%PDF-1.0").unwrap();
+    fs::rename(&source, &renamed).unwrap();
+    let read = execute(&mut task, "read", json!({"path":original})).await;
+    assert_eq!(read["ok"], true, "{read}");
+
+    let written = fixture.notes().join("written.pdf");
+    // The structured text writer only supports text formats. Exercise its real
+    // create/update records, then use an equivalent recorded path for a PDF.
+    let text = fixture.notes().join("written.txt");
+    for (content, code) in [("before", "created"), ("after", "updated")] {
+        let result = execute(&mut task, "write", json!({"path":text,"content":content})).await;
+        assert_eq!(result["code"], code, "{result}");
+    }
+    fs::write(&written, b"%PDF-1.0").unwrap();
+    let mut state = task.state.lock().unwrap();
+    let update = state
+        .tasks
+        .last()
+        .unwrap()
+        .operations
+        .last()
+        .unwrap()
+        .clone();
+    let backup = PathBuf::from(update.backup_path.as_ref().unwrap());
+    state.tasks.last_mut().unwrap().operations.push(Operation {
+        path: written.to_string_lossy().into_owned(),
+        backup_path: None,
+        ..update
+    });
+    let workspace_file = state.workspace.join("workspace.txt");
+    fs::write(&workspace_file, "inside").unwrap();
+
+    for path in [&text, &written, &workspace_file, &backup] {
+        for chat_link in [false, true] {
+            assert_eq!(
+                checked_result_path(&state, path.to_str().unwrap(), chat_link).unwrap(),
+                *path
+            );
+        }
+    }
+    for path in [original, unrelated, renamed] {
+        assert_eq!(
+            checked_result_path(&state, path.to_str().unwrap(), true).unwrap(),
+            path
+        );
+        assert_eq!(
+            checked_result_path(&state, path.to_str().unwrap(), false).unwrap_err(),
+            "result-out-of-scope"
+        );
+    }
+
+    fs::remove_file(workspace_file).unwrap();
+    let unregistered_backup = backup.with_file_name("unregistered.txt");
+    fs::write(&unregistered_backup, "private").unwrap();
+    let private = state.home.join("credentials.json");
+    fs::write(&private, "fixture").unwrap();
+    let dedicated = state.home.join("workspace-other-pet");
+    fs::create_dir(&dedicated).unwrap();
+    let other_pet = dedicated.join("private.txt");
+    fs::write(&other_pet, "private").unwrap();
+    let directory = state.workspace.join("looks-like.txt");
+    fs::create_dir(&directory).unwrap();
+    for chat_link in [false, true] {
+        for path in [&unregistered_backup, &private, &other_pet] {
+            assert_eq!(
+                checked_result_path(&state, path.to_str().unwrap(), chat_link).unwrap_err(),
+                "private-app-data"
+            );
+        }
+        assert_eq!(
+            checked_result_path(&state, "workspace.txt", chat_link).unwrap_err(),
+            "file-not-found"
+        );
+        assert_eq!(
+            checked_result_path(&state, directory.to_str().unwrap(), chat_link).unwrap_err(),
+            "unsupported-file-type"
+        );
+    }
+    drop(state);
+
+    let other_suite = suite(&fixture.0.join("app"), "pet-2").unwrap();
+    assert_eq!(
+        checked_result_path(&other_suite.lock().unwrap(), backup.to_str().unwrap(), true)
+            .unwrap_err(),
+        "private-app-data"
+    );
 }
 
 #[tokio::test]

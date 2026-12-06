@@ -77,6 +77,21 @@ describe('independent assistant space', () => {
     await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledWith('pet-a', '/space/pet-a/command.log'));
   });
 
+  it('keeps the original backup visible and opens and locates the recorded result through the suite route', async () => {
+    const resultPath = '/notes/changed.md';
+    const backupPath = '/private/pet-a/backups/changed.md';
+    const work = task('work', true);
+    work.operations = [{ ...work.operations[0], tool: 'edit', code: 'updated', path: resultPath, backupPath }];
+    const { root, app, client } = mount({ ...snapshot(), files: [], tasks: [work] });
+    await app.refresh();
+
+    expect(root.querySelector('[data-space-operation="op-1"]')?.textContent).toContain(backupPath);
+    click(root, '[data-space-open]');
+    await vi.waitFor(() => expect(client.openResult).toHaveBeenCalledExactlyOnceWith('pet-a', resultPath));
+    click(root, '[data-space-reveal]');
+    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledExactlyOnceWith('pet-a', resultPath));
+  });
+
   it('keeps polling from replacing focused file actions, scroll or expanded work records', async () => {
     const state = { ...snapshot(), tasks: [task('work', true), task('chat', false)] };
     const f = mount(state); await f.app.refresh();

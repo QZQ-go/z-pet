@@ -318,6 +318,8 @@ export interface AssistantAppToolClient extends AssistantClient {
   }): Promise<void>;
 }
 
+type AssistantFileResultOptions = { chatLink: true };
+
 export interface AssistantClient {
   capability?(route: AssistantRoute): Promise<AssistantCapability>;
   snapshot(suiteId: string): Promise<AssistantSnapshot>;
@@ -325,8 +327,8 @@ export interface AssistantClient {
   setWorkspaceBinding?(suiteId: string, binding: AssistantWorkspaceBinding): Promise<AssistantSnapshot>;
   stopTask(suiteId: string, taskId: string): Promise<void>;
   openWorkspace(suiteId: string): Promise<void>;
-  openResult(suiteId: string, path: string): Promise<void>;
-  revealResult(suiteId: string, path: string): Promise<void>;
+  openResult(suiteId: string, path: string, options?: AssistantFileResultOptions): Promise<void>;
+  revealResult(suiteId: string, path: string, options?: AssistantFileResultOptions): Promise<void>;
   chooseResource(kind: 'file' | 'directory'): Promise<string | null>;
 }
 
@@ -342,8 +344,8 @@ export function createTauriAssistantClient(
     setWorkspaceBinding: (suiteId, binding) => call('assistant_set_workspace_binding', { suiteId, binding }) as Promise<AssistantSnapshot>,
     stopTask: async (suiteId, taskId) => { await call('assistant_stop_task', { suiteId, taskId }); },
     openWorkspace: async (suiteId) => { await call('assistant_open_workspace', { suiteId }); },
-    openResult: async (suiteId, path) => { await call('assistant_open_result', { suiteId, path }); },
-    revealResult: async (suiteId, path) => { await call('assistant_reveal_result', { suiteId, path }); },
+    openResult: async (suiteId, path, options) => { await call('assistant_open_result', { ...options, suiteId, path }); },
+    revealResult: async (suiteId, path, options) => { await call('assistant_reveal_result', { ...options, suiteId, path }); },
     chooseResource: (kind) => call('assistant_choose_resource', { kind }) as Promise<string | null>,
     resolveAppTool: async (suiteId, taskId, requestId, result, target) => {
       await call('assistant_resolve_app_tool', { suiteId, taskId, requestId, result, ...(target ? { target } : {}) });
