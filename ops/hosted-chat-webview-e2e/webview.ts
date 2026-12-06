@@ -8,6 +8,7 @@ import { openPetChatWindow } from '/src/shell/pet-chat-window';
 import { getHostedChatClient } from '/src/chat/hosted-chat';
 import { bootstrapPetPreferences } from '/src/state/pet-preferences-bootstrap';
 import { forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
+import { capabilityFixture } from './capabilities-fixture.mjs';
 
 const label = getCurrentWebviewWindow().label;
 const target = document.querySelector('#app')!;
@@ -45,7 +46,10 @@ async function type(selector, value) {
 }
 function tell(target, action, text) { return emitTo(target, 'hosted-e2e', { action, text }); }
 async function openQuick() {
-  const w = new WebviewWindow('pet-quick-input', { url: '/?view=quick-input', width: 540, height: 190 });
+  const w = new WebviewWindow('pet-quick-input', {
+    url: '/?view=quick-input', width: 480, height: 200, resizable: false,
+    decorations: false, transparent: true, shadow: false, alwaysOnTop: true, skipTaskbar: true,
+  });
   await new Promise((resolve, reject) => {
     void w.once('tauri://created', resolve);
     void w.once('tauri://error', reject);
@@ -84,7 +88,7 @@ function traceRejectedCommands() {
   }
 }
 
-async function run(fixtureOrigin, phase = 1) {
+async function run(fixtureOrigin, phase = 1, shortcutToken = '') {
   if (!('__TAURI_INTERNALS__' in window)) return;
   traceRejectedCommands();
   origin = fixtureOrigin;
@@ -102,6 +106,8 @@ async function run(fixtureOrigin, phase = 1) {
   let directCompleted = false;
   let quickFilesCompleted = false;
   let measuredQuestion = false;
+  let skillPolicy;
+  let handoffVerified;
   await listen('hosted-e2e', async ({ payload: data }) => {
     try {
       if (data.action === 'quick-mounted') {
@@ -118,6 +124,43 @@ async function run(fixtureOrigin, phase = 1) {
         quickFilesCompleted = true;
       } else if (data.action === 'viewport-done') {
         measuredQuestion = true;
+      } else if (data.action === 'skill-policy-updated') {
+        skillPolicy = data.text;
+      } else if (data.action === 'set-skill-policy') {
+        const ack = await invoke('skills_set_external_discovery', { enabled: data.text });
+        if (!ack?.ok || ack.externalDiscovery !== data.text) throw new Error('External Skill policy was not saved');
+        await tell('main', 'skill-policy-updated', ack.externalDiscovery);
+      } else if (data.action === 'quick-submit') {
+        await type('[data-quick-input-text]', data.text.request);
+        await click(data.text.newSession ? '[data-quick-input-new]' : '[data-quick-input-submit]');
+      } else if (data.action === 'quick-open-handoff') {
+        const status = await until(() => {
+          const element = button('[data-quick-input-status]');
+          return element?.textContent.includes('请在聊天窗口继续') && element;
+        }, 'quick input exposes the waiting application request');
+        const action = Array.from(status.querySelectorAll('[data-quick-input-action]'))
+          .find(element => element.textContent === '查看详情');
+        if (!action) throw new Error('Quick input has no action to open the pending conversation');
+        action.focus();
+        const bounds = action.getBoundingClientRect();
+        await report('quick-handoff-viewport', {
+          width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollWidth: document.documentElement.scrollWidth,
+          focused: document.activeElement === action,
+          contained: bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight,
+        });
+        action.click();
+      } else if (data.action === 'handoff-verified') {
+        handoffVerified = data.text;
+      } else if (data.action === 'verify-handoff-task') {
+        const { taskId, attemptId, conversationId } = data.text;
+        const task = await until(async () => (await invoke('assistant_snapshot', { suiteId: suite })).tasks
+          .find(task => task.id === taskId && task.status === 'completed'), 'completed quick-origin task visible from chat');
+        const operations = task.operations.filter(operation => operation.tool === 'ai_connection_list');
+        if (task.attemptId !== attemptId || task.conversationId !== conversationId || task.hostRequest
+          || operations.length !== 1 || !operations[0].ok) {
+          throw new Error('Quick handoff receipt was not unique to the original attempt');
+        }
+        await tell('main', 'handoff-verified', { operations: operations.length });
       } else if (data.action === 'probe-result') {
         probe = data.text;
       } else if (data.action === 'probe') {
@@ -169,7 +212,10 @@ async function run(fixtureOrigin, phase = 1) {
         const matches = turn => data.text.attemptId ? turn.target.attemptId === data.text.attemptId : turn.message === data.text.message;
         const found = await until(async () => (await client.list(suite, data.text.conversationId)).turns.find(matches),
           'turn visible in the chat window: ' + JSON.stringify(data.text));
-        await tell('main', 'turn-reported', { ...data.text, state: found.state, conversationId: found.target.conversationId, attemptId: found.target.attemptId });
+        await tell('main', 'turn-reported', {
+          ...data.text, state: found.state, conversationId: found.target.conversationId, attemptId: found.target.attemptId,
+          taskId: found.taskId, worked: found.worked, hostRequestId: found.hostRequestId,
+        });
       } else if (data.action === 'delete-active') {
         const row = await until(() => button(`[data-chat-session-row][data-chat-session-id="${data.text}"]`), 'row of the active conversation');
         row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 60, clientY: 140 }));
@@ -339,6 +385,45 @@ async function run(fixtureOrigin, phase = 1) {
       await tell('pet-chat', 'turn-state', text);
       return until(() => lastTurnState, 'turn state reported by the chat window: ' + JSON.stringify(text));
     };
+    const destroyWindow = async (label) => {
+      await (await appWin(label))?.destroy();
+      await until(async () => !(await appWin(label)), label + ' destroyed');
+    };
+    const setSkillPolicy = async (enabled) => {
+      skillPolicy = undefined;
+      await tell('pet-chat', 'set-skill-policy', enabled);
+      await until(() => skillPolicy === enabled, 'external Skill policy updated');
+    };
+    const openQuickWindow = async (useShortcut = false) => {
+      quickMounted = false;
+      if (useShortcut) {
+        const request = await fetch('/hosted-qa/open-quick-shortcut', {
+          method: 'POST', headers: { 'X-Zpet-E2e-Shortcut': shortcutToken },
+        });
+        if (!request.ok) throw new Error('Native quick input shortcut failed');
+      } else {
+        await openQuick();
+      }
+      const window = await until(async () => quickMounted && await appWin('pet-quick-input'), 'quick input listening');
+      if (useShortcut) await report('native-shortcut-opened');
+      return window;
+    };
+    const startQuickTurn = async (request, newSession = false, useShortcut = false) => {
+      const window = await openQuickWindow(useShortcut);
+      await tell('pet-quick-input', 'quick-submit', { request, newSession });
+      await until(async () => !(await window.isVisible()), 'quick input hid after sending');
+    };
+    const readQuickReply = async (request, reply, sessionId) => {
+      const settled = await turn(client, t => t.origin === 'pet-quick-input' && t.reply?.includes(reply)
+        && t.state === 'succeeded' && !t.projectionPending, 'quick turn saved: ' + request);
+      if (sessionId && settled.target.conversationId !== sessionId) throw new Error('Quick input switched conversations');
+      await destroyWindow('pet-quick-input');
+      const mounts = chatMounts;
+      await click('[data-pet-reply-bubble-open]', element => element.textContent.includes(reply));
+      await until(() => chatMounts > mounts, 'reply bubble opened chat');
+      const observed = await chatReply(reply, undefined, { sessionId: settled.target.conversationId });
+      return observed.sessionId;
+    };
     if (phase === 2) {
       // 强退后重开：宿主在启动时把留下的尝试结算为中断，半稿保留，原会话可以继续。
       const state = await (await fetch('/hosted-qa/force-quit-state')).json();
@@ -434,6 +519,72 @@ async function run(fixtureOrigin, phase = 1) {
     await report('script-specific-direct', { after: await skillExecutions() });
     const appSession = await newSession({ requireSwitch: true });
     await chatReply('Application tool returned the fixture connection.', 'app-tool', { sessionId: appSession });
+    const fixture = capabilityFixture;
+    await setSkillPolicy(true);
+    const saved = await newSession({ requireSwitch: true });
+    await chatReply(fixture.stored, fixture.historyFact, { sessionId: saved });
+    await destroyWindow('pet-chat');
+    const [quickFirst, chatFirst] = fixture.directions;
+    await startQuickTurn(quickFirst.first, true, Boolean(shortcutToken));
+    const quickSession = await readQuickReply(quickFirst.first, fixture.installed);
+    if (quickSession === saved) throw new Error('Quick new conversation overwrote the saved history fixture');
+    await chatReply(fixture.location, quickFirst.next, { sessionId: quickSession });
+
+    const chatSession = await newSession({ requireSwitch: true });
+    await chatReply(fixture.installed, chatFirst.first, { sessionId: chatSession });
+    await destroyWindow('pet-chat');
+    await startQuickTurn(chatFirst.next);
+    await readQuickReply(chatFirst.next, fixture.location, chatSession);
+    for (let i = 0; i < fixture.discovery.length; i += 2) {
+      const [chat, quick] = fixture.discovery.slice(i, i + 2);
+      await setSkillPolicy(chat.enabled);
+      await chatReply(chat.reply, chat.request, { sessionId: chatSession });
+      await destroyWindow('pet-chat');
+      await startQuickTurn(quick.request);
+      await readQuickReply(quick.request, quick.reply, chatSession);
+    }
+    const [quickHistory, chatHistory] = fixture.history;
+    await destroyWindow('pet-chat');
+    await startQuickTurn(quickHistory.request);
+    await readQuickReply(quickHistory.request, quickHistory.reply, chatSession);
+    await chatReply(chatHistory.reply, chatHistory.request, { sessionId: chatSession });
+    await report('shared-chat-capabilities');
+
+    await destroyWindow('pet-chat');
+    await startQuickTurn(fixture.handoff, true);
+    const pending = await turn(client, t => t.origin === 'pet-quick-input' && t.state === 'running',
+      'quick turn waiting for the chat renderer');
+    await destroyWindow('pet-quick-input');
+    await openQuickWindow();
+    const quickMounts = chatMounts;
+    await tell('pet-quick-input', 'quick-open-handoff');
+    await until(() => chatMounts > quickMounts, 'quick input opened the original chat');
+    const originalTarget = pending.target;
+    const receipt = await chatReply(fixture.handoffReply, undefined, { sessionId: originalTarget.conversationId });
+    const completed = await chatTurnState({
+      conversationId: originalTarget.conversationId, attemptId: originalTarget.attemptId,
+    });
+    if (completed.state !== 'succeeded' || !completed.worked || completed.hostRequestId || !completed.taskId) {
+      throw new Error('The original quick attempt did not settle with its tool result');
+    }
+    const verifyHandoff = async () => {
+      handoffVerified = undefined;
+      await tell('pet-chat', 'verify-handoff-task', {
+        taskId: completed.taskId, attemptId: originalTarget.attemptId, conversationId: originalTarget.conversationId,
+      });
+      return until(() => handoffVerified, 'checked the original window tool receipt');
+    };
+    const counted = await verifyHandoff();
+    await destroyWindow('pet-chat');
+    await destroyWindow('pet-quick-input');
+    await openChat({ focusTarget: { sessionId: originalTarget.conversationId } });
+    await chatReply(fixture.handoffReply, undefined, { sessionId: originalTarget.conversationId });
+    await verifyHandoff();
+    await report('quick-app-tool-handoff', {
+      ...counted,
+      sameAttempt: completed.attemptId === originalTarget.attemptId && receipt.sessionId === originalTarget.conversationId,
+      reopened: true,
+    });
     const aSession = await newSession({ requireSwitch: true });
     await tell('pet-chat', 'submit', 'background-a');
     const a = await turn(client, t => t.target.conversationId === aSession && t.origin === 'pet-chat' && t.state === 'running',
@@ -548,4 +699,4 @@ async function run(fixtureOrigin, phase = 1) {
 }
 
 const params = new URL(import.meta.url).searchParams;
-void run(params.get('origin'), Number(params.get('phase') ?? 1));
+void run(params.get('origin'), Number(params.get('phase') ?? 1), params.get('shortcutToken') ?? '');

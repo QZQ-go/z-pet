@@ -356,7 +356,11 @@ export function createPetChatExecutionOwner(
 			viewHooks?.onAssistantResourceSelected(path);
 		},
 		appTools: appToolsExecutor,
-		hostedRequestId: (taskId) => hostedTurns.get(taskId)?.hostRequest?.id,
+		hostedRequestId: (taskId) => {
+			const turn = hostedTurns.get(taskId);
+			if (turn?.origin === 'pet-quick-input' && !isSessionBeingViewed(turn.target.conversationId)) return undefined;
+			return turn?.hostRequest?.id;
+		},
 		onWorkspacePath: (path) => {
 			assistantWorkspacePath = path;
 		},
@@ -639,7 +643,10 @@ export function createPetChatExecutionOwner(
 		getIsWindowHidden: () => isWindowHidden,
 		setWindowHidden: (hidden) => {
 			isWindowHidden = hidden;
-			if (!hidden) markActiveSessionRead();
+			if (!hidden) {
+				markActiveSessionRead();
+				void assistant.refresh();
+			}
 			syncFeedbackPresentationSurfaces();
 		},
 		isSessionThinking,

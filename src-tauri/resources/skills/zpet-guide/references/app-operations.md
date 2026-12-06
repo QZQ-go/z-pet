@@ -8,7 +8,7 @@ Full chat and quick input directly use the tools available for the current reque
 
 ## Everyday use
 
-Right-click the desktop pet to open its shared menu. Use the chat entry for conversation and assistant work, or open the control console for settings and AI connections. The full pet chat window on a supported Pi route exposes app tools, including turns that carry image attachments or use the view_image/analyze_image tools; quick input, browser previews and offline demos may not.
+Right-click the desktop pet to open its shared menu. Use either chat entry for conversation and assistant work, or open the control console for settings and AI connections. On a supported desktop Pi route, both entries expose the same app tools. When an operation needs the chat window, open the original conversation from quick input to continue its pending request.
 
 ## Getting more desktop pets
 

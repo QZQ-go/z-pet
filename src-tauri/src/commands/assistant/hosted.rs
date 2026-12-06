@@ -1,7 +1,7 @@
 //! Native tool ownership for application-hosted chat turns.
 
 use super::{
-    app_suite, app_tools::HostRequest, begin_task_with_scope, owner, valid_id, Suite, Task,
+    app_suite, app_tools::HostRequest, begin_task_with_scope, owner, valid_id, Active, Suite, Task,
     TaskGuard,
 };
 use ring::rand::{SecureRandom, SystemRandom};
@@ -107,6 +107,17 @@ pub(super) fn validate_app_tool_scope(
     }
 }
 
+/// A scoped hosted request from either composer goes to the chat renderer.
+/// Callers validate the turn target before using it as a routing credential.
+pub(super) fn can_handle_app_request(active: &Active, label: &str, scoped: bool) -> bool {
+    let owns_request = if scoped {
+        label == "pet-chat" && matches!(active.owner.as_str(), "pet-chat" | "pet-quick-input")
+    } else {
+        active.owner == label
+    };
+    active.live() && owns_request
+}
+
 #[tauri::command]
 pub(crate) fn assistant_claim_hosted_app_tool(
     app: AppHandle,
@@ -136,7 +147,7 @@ fn claim_renderer_request(
     let active = state
         .active
         .get_mut(task_id)
-        .filter(|active| active.owner == "pet-chat" && active.live())
+        .filter(|active| can_handle_app_request(active, "pet-chat", true))
         .ok_or("task-not-active")?;
     if active.pending_host.as_ref().map(|(id, _)| id.as_str()) != Some(request_id) {
         return Err("host-request-not-pending".into());
@@ -168,7 +179,7 @@ fn release_renderer_requests(state: &mut Suite) {
     for active in state
         .active
         .values_mut()
-        .filter(|active| active.owner == "pet-chat" && active.renderer_claimed_host_request)
+        .filter(|active| active.renderer_claimed_host_request)
     {
         if let Some((_, sender)) = active.pending_host.take() {
             let _ = sender.send(json!({"ok": false, "code": "result-unconfirmed"}));
@@ -461,6 +472,69 @@ mod tests {
                 .is_none()
         );
         guard.finish_hosted("completed").await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn quick_input_host_request_waits_for_chat_and_returns_one_scoped_receipt() {
+        let directory = tempfile::tempdir().unwrap();
+        let (_stop, mut cancel) = watch::channel(false);
+        let mut guard = begin_task_for_test(
+            directory.path(),
+            "pet",
+            "conversation",
+            "message",
+            "attempt",
+            "pet-quick-input",
+            "List the available connections",
+            cancel.clone(),
+        )
+        .unwrap();
+        let state = guard.state.clone();
+        let prepared = guard
+            .authorize_app_tool("ai_connection_list", &json!({}), &mut cancel)
+            .await
+            .unwrap();
+        let target = serde_json::from_value(json!({
+            "suiteId": "pet", "conversationId": "conversation", "attemptId": "attempt"
+        }))
+        .unwrap();
+        detach_renderer("pet-quick-input");
+        let host_request_id = {
+            let mut locked = state.lock().unwrap();
+            release_renderer_requests(&mut locked);
+            let request = task_status(&locked, "conversation", "attempt", "attempt")
+                .unwrap()
+                .host_request
+                .unwrap();
+            claim_renderer_request(&mut locked, "attempt", &request.id, &target).unwrap();
+            assert_eq!(
+                claim_renderer_request(&mut locked, "attempt", &request.id, &target).unwrap_err(),
+                "host-request-already-claimed"
+            );
+            request.id
+        };
+        let result = json!({"ok": true, "code": "ok", "connections": []});
+        let resolve = |label| {
+            super::super::resolve_app_tool(
+                &state,
+                "attempt",
+                &host_request_id,
+                result.clone(),
+                label,
+                Some(&target),
+                false,
+            )
+        };
+        assert_eq!(resolve("pet-quick-input").unwrap_err(), "task-not-active");
+        resolve("pet-chat").unwrap();
+        assert_eq!(resolve("pet-chat").unwrap_err(), "host-request-not-pending");
+        assert_eq!(prepared.execute_async(&mut cancel).await, result);
+        guard.finish_hosted("completed").await.unwrap();
+        let locked = state.lock().unwrap();
+        let task = scoped_task(&locked, "conversation", "attempt", "attempt").unwrap();
+        assert_eq!(task.operations.len(), 1);
+        assert_eq!(task.operations[0].tool, "ai_connection_list");
+        assert!(task.operations[0].ok);
     }
 
     #[tokio::test]

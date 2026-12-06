@@ -820,7 +820,7 @@ impl TurnToolCapabilities {
         Self {
             file_tools,
             pet_feedback: companion && pet_feedback,
-            app_tools: has_task && owner == "pet-chat",
+            app_tools: file_tools,
             image_tools: file_tools && supports_vision,
             image_analysis: file_tools && has_analysis_route,
         }
@@ -851,7 +851,7 @@ impl TurnToolCapabilities {
         }
     }
 
-    fn names(self) -> Vec<&'static str> {
+    pub(super) fn names(self) -> Vec<&'static str> {
         FILE_TOOL_NAMES
             .iter()
             .chain(PROCESS_TOOL_NAMES)

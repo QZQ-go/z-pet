@@ -144,6 +144,7 @@ pub(crate) struct TurnView {
     origin: Option<String>,
     host_request_id: Option<String>,
     host_request: Option<HostRequest>,
+    requires_chat_window: bool,
     live_reply: Option<String>,
     worked: bool,
     reaction: Option<OpenAiPetActionSuggestion>,
@@ -216,11 +217,12 @@ impl HostState {
                 let ephemeral = live
                     .map(|live| &live.view)
                     .or_else(|| recent.map(|entry| &entry.view));
-                let host_request = if label == "pet-chat" && turn.state == TurnState::Running {
+                let pending = if turn.state == TurnState::Running {
                     pending_host_request(live.and_then(|live| live.view.task.as_ref()))
                 } else {
                     None
                 };
+                let host_request = pending.filter(|_| label == "pet-chat");
                 if label != "pet-chat" {
                     turn.task_id = None;
                 }
@@ -237,6 +239,7 @@ impl HostState {
                 TurnView {
                     host_request: host_request.cloned(),
                     host_request_id: host_request.map(|request| request.id.clone()),
+                    requires_chat_window: label == "pet-quick-input" && pending.is_some(),
                     origin: ephemeral.and_then(|view| view.origin.clone()),
                     live_reply: if label == "pet-chat"
                         || (label == "pet-quick-input" && conversation_id.is_some())

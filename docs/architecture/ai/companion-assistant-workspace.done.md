@@ -2,13 +2,13 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-12-05（ZP-2026-0196 移除工具审批）
+> 最后更新：2026-12-06（ZP-2026-0198 统一聊天入口能力）
 
 ## 所有权与入口
 
 [产品说明](../../product/桌宠助理产品说明.md) 与 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md) 定义自动自有空间和日常工具执行边界。聊天仍是唯一日常任务入口；前端投影当前 suite 身份，native 拥有权限、文件 IO、持久任务与备份，Pi 只执行模型工具循环。
 
-在 macOS Apple Silicon / Windows x64 的完整聊天窗口中，受支持 Pi 路线且 Node / 资源可用时自动启用。`ai_assistant_capability` 查询与请求选择共享路由和运行环境条件；缺项时原因与「重新检查」只落在 composer `+` 菜单内（菜单关闭即不可见），同一路由手动重检保留原因与菜单位置，切换路由时静默撤下旧结果，自动检查不显示文案；普通聊天、图片入口和空间入口仍可用。Node 与分发契约见 [Pi 执行层](./pi-execution-layer.done.md)。图片 parts 可与同轮助理工具共存；图片工具另按显式视觉能力与图像理解用途门控。本节新增图片能力仅描述完整聊天窗口，不扩大快捷输入、browser-only 或离线演示的支持范围。
+在 macOS Apple Silicon / Windows x64 上，完整聊天和快捷输入均在受支持的 Pi 路线且 Node / 资源可用时自动启用助理能力。`ai_assistant_capability` 查询与请求选择共享路由和运行环境条件；缺项时原因与「重新检查」只落在 composer `+` 菜单内（菜单关闭即不可见），同一路由手动重检保留原因与菜单位置，切换路由时静默撤下旧结果，自动检查不显示文案；普通聊天、图片入口和空间入口仍可用。Node 与分发契约见 [Pi 执行层](./pi-execution-layer.done.md)。图片 parts 可与同轮助理工具共存；图片工具另按显式视觉能力与图像理解用途门控。聊天窗提供附件选择界面。两个入口按相同的模型路线声明对本机图片的读取与分析工具。
 
 ## 本机空间与身份
 
@@ -43,13 +43,12 @@
 
 | 发起入口 | 可声明的工具 | 操作授权 |
 | --- | --- | --- |
-| 完整聊天 | 通用文件工具与 `bash`、`web_search`、日常工具和下文的应用工具。视觉主路线和有效的委托图像路线分别开启 `view_image` 和 `analyze_image`。 | 工具直接执行。范围不清楚时由 Agent 通过普通对话询问。 |
-| 快捷输入 | 通用文件工具与 `bash`、`web_search`，图片工具按各自路线开启。 | 日常工具直接执行，遵循只读约束和私有目录保护。应用工具、日常工具及 `zpet-history:/` 查询仅由完整聊天授予。 |
+| 完整聊天与快捷输入 | 通用文件工具与 `bash`、`web_search`、日常工具、应用工具及符合条件的 `zpet-history:/` 查询。视觉主路线和有效的委托图像路线分别开启 `view_image` 和 `analyze_image`。 | 按相同的用户请求范围、只读约束与私有目录规则执行。范围不清楚时由 Agent 通过普通对话询问。 |
 | 标题、连接检查与内部无 persona 请求 | 使用各自的模型上下文和无工具路线。 | 无助理任务。 |
 
-窗口接入与工具授权使用不同身份。打开完整聊天窗口本身不会改变已受理快捷轮次的清单。调试用 `suggest_pet_action` 仍由完整聊天的显式调试开关控制，并要求套组身份。 [逐轮上下文与工具验收](../../tasks/done/ZP-2026-0195.3-session-context-and-tools.md)
+宿主按当前桌宠、模型路线和已建立的任务选择当轮工具。窗口标签标记投影、诊断和需窗口执行的交接。调试用 `suggest_pet_action` 由显式调试开关控制，并要求套组身份。 [逐轮上下文与工具验收](../../tasks/done/ZP-2026-0195.3-session-context-and-tools.md)
 
-宿主轮次是受支持桌面平台的默认聊天路径，按上表冻结工具清单。完整聊天窗从宿主快照接入待处理的应用工具请求。原生 broker 按套组、会话、宿主尝试、任务及 `hostRequestId` 校验。需要窗口执行的应用工具由完整聊天窗一次领取，回执写回同一次请求。未领取的请求可由重开的窗口接手。窗口销毁时，已领取但尚无回执的调用以 `result-unconfirmed` 结束，恢复时保留该结果。快捷输入可将用户引向原会话处理。[宿主轮次](./conversation-execution-lifecycle.done.md#隔离开发实例的宿主轮次) · [原生工具领取和回执](../../../src-tauri/src/commands/assistant/hosted.rs) · [.5 窗口接入](../../tasks/done/ZP-2026-0195.5-chat-and-pet-projections.md)
+宿主轮次是受支持桌面平台的默认聊天路径，按上表冻结工具清单。完整聊天窗从宿主快照接入待处理的应用工具请求。原生 broker 按套组、会话、宿主尝试、任务及 `hostRequestId` 校验。需要窗口执行的应用工具由完整聊天窗一次领取，回执写回同一次请求。未领取的请求可由重开的窗口接手。窗口销毁或重载时，已领取但尚无回执的调用以 `result-unconfirmed` 结束，恢复时保留该结果。快捷输入提示「请在聊天窗口继续」，「查看详情」定位到原会话和轮次。快捷来源的请求在完整聊天显示原会话后由该窗口领取。[宿主轮次](./conversation-execution-lifecycle.done.md#宿主轮次默认聊天路径) · [原生工具领取和回执](../../../src-tauri/src/commands/assistant/hosted.rs) · [.5 窗口接入](../../tasks/done/ZP-2026-0195.5-chat-and-pet-projections.md)
 
 日常工具直接处理当前工作区或用户指定的外部资源。助理任务只持久化任务信息和操作记录。应用请求在进行中的任务里等待，由原请求标识领取并提交结果。
 
@@ -101,7 +100,7 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 免费入口受服务商额度和网络约束；首版不静默转投其他服务。研究与实现验收见 [ZP-2026-0052](../../tasks/done/ZP-2026-0052-companion-web-search.md)。
 
-## 完整聊天的日常工具
+## 日常工具
 
 - `web_fetch` 由原生 broker 发起公开 HTTP(S) GET，支持 UTF-8 HTML、纯文本与 Markdown。DNS 查询拒绝任何非公网结果并将解析地址固定到本次连接，逐跳核对重定向，关闭系统代理和浏览器状态传递。整次请求上限 25 秒、5 次重定向、512 KiB 网页响应、24 KiB 正文、10 个候选和 64 KiB 工具结果。正文与候选均为不可信资料。回执带请求和最终 URL、HTTP 状态、媒体类型、抓取时间及截断状态。普通任务记录只保留净化的来源与结果元数据。
 - 显式停止、任务结束和切宠由原生任务规则复核。图片导入只接受当前任务的网页候选与来源配对，或用户当前消息提供的图片 URL。图片字节读取上限 8 MiB，导入向当前宠的创作空间发布。
@@ -114,7 +113,7 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 `app_list_capabilities` 返回宿主的完整能力清单，当前有 33 项。宿主和 Pi worker 都接受最多 64 项，应用工具结果仍受 64 KiB 字节上限约束。原生集成测试使用实际清单和打包 worker，确认模型收到工具结果后能继续完成回复。
 
-聊天协议 v12 独立声明 `fileTools`、`webSearch`、`assistantContext`、`petFeedback`、`appTools`、`imageTools`、`imageAnalysis` 与 `dailyTools`；仅 `pet-chat` 活动任务可开启 dailyTools，标题与 quick-input 不注册这些日常工具。`ops/pi/app-tools.mjs` 拥有二十六个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install`、`authoring_check`、`suite_package_status` 为只读或宿主内执行，`authoring_attach_image` 把授权聊天附件原子交接为作者 workspace artifact；`suite_package_install`、`suite_package_upgrade`、`suite_package_restore`、`suite_package_select`、`pet_hatch_start`、`pet_hatch_retry`、`skills_set_external_discovery`、`skill_run` 由宿主执行并产生副作用；`suite_package_inspect`、`suite_package_preview_install` 是只读摘要；`suite_activate` 在用户请求且目标唯一时直接执行。`memory` 按操作分类：read 只读，add/patch/remove 由宿主直接维护当前宠的私人记忆。应用工具契约 `toolVersion` 为 v19，移除 `userChoice`。聊天 worker 传输协议为 v12。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
+聊天协议 v12 独立声明 `fileTools`、`webSearch`、`assistantContext`、`petFeedback`、`appTools`、`imageTools`、`imageAnalysis` 与 `dailyTools`；两个入口在受支持的宿主助理任务中开启 `dailyTools`。标题请求走无工具路线。`ops/pi/app-tools.mjs` 拥有二十六个工具的模型契约：`app_list_capabilities`、`app_explain_workflow`、`suite_list`、`ai_connection_list`、`inbox_status`、`skills_list`、`skills_load`、`skills_read_reference`、`pet_hatch_status`、`pet_hatch_cancel`、`pet_hatch_prepare_install`、`authoring_check`、`suite_package_status` 为只读或宿主内执行，`authoring_attach_image` 把授权聊天附件原子交接为作者 workspace artifact；`suite_package_install`、`suite_package_upgrade`、`suite_package_restore`、`suite_package_select`、`pet_hatch_start`、`pet_hatch_retry`、`skills_set_external_discovery`、`skill_run` 由宿主执行并产生副作用；`suite_package_inspect`、`suite_package_preview_install` 是只读摘要；`suite_activate` 在用户请求且目标唯一时直接执行。`memory` 按操作分类：read 只读，add/patch/remove 由宿主直接维护当前宠的私人记忆。应用工具契约 `toolVersion` 为 v19，移除 `userChoice`。聊天 worker 传输协议为 v12。工具名只用小写字母与下划线，不带点号：点号名不符合 function-calling 的 `^[a-zA-Z0-9_-]{1,64}$` 约定，DeepSeek 与 Kimi 容忍但 GLM 一类严格上游会直接回 `invalid tool` 400。
 
 `authoring_check`（ZP-2026-0158 A/B/C/D）是只读就绪检查：六阶段（skill / runtime-managed-python / runtime-node / authoring-component / image-input / image-provider）由 `contracts/authoring-readiness.v4.json` 冻结（v1-v3 保留为历史），worker 与 Rust 结果校验、renderer 类型投影共享同一 fixture。事实只读获得——受管 Python 版本来自 `resources/authoring/python/python-runtime.json`，随包 Node 版本来自 runtime manifest，作者组件按 `authoring-components.json` 与固定四文件哈希验证；这些检查不 spawn。`authoring-component` 可报告 `ready`、`missing`、`unknown`、`invalid` 或 `version-mismatch`。生图 provider 只报配置存在性（`ai_credential_ref_present` 只读路径，不创建凭据目录，不返回明文）。v4（0158 C）增加固定来源 `zpet-v2-assembler` 组件事实；v3（0158 B）起 `runtime-managed-python` 的 `ready` 由已交付运行时与版本事实支持，系统解释器永不满足该阶段；v2（0158 D）起 `image-input` 路由感知，状态跟随 Pi transport 开关（ready/unsupported）。B/C/D 的工具与身份拼写（`skill_run`、`suite_package_status`、fingerprint/requestId/payloadSha256/operationId 交接）在任务文档“冻结交接”一节定稿。
 
@@ -144,7 +143,7 @@ Skill 是描述性工作流文档，不是权限。原生 registry（`src-tauri/
 
 注册表 Skill ID 使用 `builtin/<name>`、`import/<slug>`、`global:<ecosystem>/<slug>`；外部源的冒号前缀在发现缓存、前端 IPC 校验与 Pi 应用工具参数中保持一致。来源扫描成功仍须验证该快照经过前端校验后可显示并加载，不能仅以原生发现数量作为页面验收。
 
-聊天发送时由 `pet-chat-bootstrap` 调用 `skills_chat_snapshot`，为本轮取得完整可见元数据。聊天上下文仅传入本轮预算允许的自动目录，模型依据用户自然语言意图调用只读 Skill 工具读取相关入口与 reference。宿主只读工具复用本轮请求关联的快照，并在读取全局 Skill 时重验当前开关。首次读取发现入口变化时可刷新并重读一次，返回同版的描述、正文和指纹。删除、失去可见性或持续变化有独立结果。无角色的内部请求跳过发现。`skill-metadata` / `skill-load` 低敏 trace 记录实际索引数量和加载状态。原生应用工具审计记录 Skill ID、相对路径、结果、字节数及成功读取的入口指纹和资源哈希。`PetKnowledgeSkill` lore 与 Skill registry 分开维护。控制台「助理 Skill」提供外部来源总开关和刷新、导入、移除操作。桌宠经 `skills_list` / `skills_set_external_discovery` 协助查看状态与修改总开关，收到明确开启或关闭指令后应用并回报。
+两个入口在每轮发送时通过 `pet-chat-hosted-turn-context.ts` 检查助理路线并调用 `skills_chat_snapshot`，按当前设置取得可见元数据。宿主按发起窗口、套组和一次性标识核验快照。聊天上下文仅传入本轮预算允许的自动目录，模型依据用户自然语言意图调用只读 Skill 工具读取相关入口与 reference。宿主只读工具复用本轮请求关联的快照，并在读取全局 Skill 时重验当前开关。首次读取发现入口变化时可刷新并重读一次，返回同版的描述、正文和指纹。删除、失去可见性或持续变化有独立结果。无角色的内部请求跳过发现。`skill-metadata` / `skill-load` 低敏 trace 记录实际索引数量和加载状态。原生应用工具审计记录 Skill ID、相对路径、结果、字节数及成功读取的入口指纹和资源哈希。`PetKnowledgeSkill` lore 与 Skill registry 分开维护。控制台「助理 Skill」提供外部来源总开关和刷新、导入、移除操作。桌宠经 `skills_list` / `skills_set_external_discovery` 协助查看状态与修改总开关，收到明确开启或关闭指令后应用并回报。
 
 Skill 的 `name`、`description` 仍是运行时契约；Skill 可在未知 frontmatter 中增加 `x-zpet-display-name-<locale>` 与 `x-zpet-display-description-<locale>`，仅用于控制台展示和搜索，缺失时分别回退到英文原文，不改变发送给模型的 canonical metadata。
 
@@ -164,7 +163,7 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 
 跨会话历史问题通过 `zpet-guide` 的 `references/chat-history.md` 路由：先用 `skills_list` / `skills_load` 读取 `builtin/zpet-guide`，再用 `skills_read_reference` 读取该 reference。Reference 只描述导航与边界，不附 SQLite 脚本。实际查询由项目 native 代码执行：`chat_database/history_view` 拥有有界 SELECT、effective history 与 revision；`assistant/history` 在真实文件路径规范化和身份检查前识别有限逻辑语法，转入只读 PreparedOperation。真实文件继续使用原有权限检查，历史入口不增加模型工具名或结果顶层字段。
 
-入口只在 `pet-chat` 的受支持 Pi 助理任务开放，图片附件与看图工具可在同轮共存。suite 身份、AppLocalData 根目录和本地日期 / 时区由宿主任务捕获，模型不能指定 suite 或数据库路径；AppData 和 AppLocalData 在 Windows 的区别由宿主解析，不能从 assistant workspace 推测聊天库位置。切宠或取消后拒绝后续结果。当前桌宠的应用内只读查询按本轮工具清单直接执行。通用文件工具对原始 SQLite、私有目录和诊断正文的保护继续有效。quick-input、普通聊天路线、browser-only 和演示没有这项能力。
+完整聊天和快捷输入的受支持 Pi 助理任务都可使用该入口。宿主在历史数据库已关联且当轮快照含内置指南时加入检索提示。图片附件与看图工具可在同轮共存。suite 身份、AppLocalData 根目录和本地日期 / 时区由宿主任务捕获，模型不能指定 suite 或数据库路径；AppData 和 AppLocalData 在 Windows 的区别由宿主解析，不能从 assistant workspace 推测聊天库位置。切宠或取消后拒绝后续结果。当前桌宠的应用内只读查询按本轮工具清单直接执行。通用文件工具对原始 SQLite、私有目录和诊断正文的保护继续有效。普通无工具路线、browser-only 和演示没有这项能力。
 
 | 逻辑路径 / 工具 | 契约 |
 | --- | --- |
@@ -189,7 +188,7 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 
 原生每轮建立内部任务用于工具执行和取消，不等于需要展示工作卡。聊天仅把存在实际操作或已观察到待处理应用请求的任务投影到工作卡和空间最近任务；普通文本轮次只展示消息。前端在应用请求处理期间保留工作身份，切宠清空观察记录，轮询按最新快照裁剪；原生持久记录和取消逻辑不受此展示过滤影响。已完成的新任务可在聊天重开后按 conversationId / messageId 恢复；同一用户消息的重生成按可见回复创建时间选择对应尝试。无关联字段的旧完成任务不猜测插入历史，当前窗口还可从 runner-dispatch 的 requestId / conversationId / messageId 建立精确临时关联，兼容尚未重启的旧原生进程；不从日志存储反查，不按标题或当前会话猜测。
 
-询问范围时，Agent 以普通文本结束该轮，用户可在原会话下一条消息继续。执行中的任务使用实际工具结果、取消和失败更新进度。取消或切宠时清理该轮请求并保留已发生的操作。正式窗口路径在实际销毁或重载时停止，隔离宿主路径可重开后接续未领取的自动应用请求。已领取但缺少回执的调用按 `result-unconfirmed` 结算。应用重启按已持久化的事实恢复。[聊天轮次与表现交接](./companion-chat-framework.done.md)
+询问范围时，Agent 以普通文本结束该轮，用户可在原会话下一条消息继续。执行中的任务使用实际工具结果、取消和失败更新进度。取消或切宠时清理该轮请求并保留已发生的操作。宿主轮次在窗口销毁或重载时继续，重新打开对应会话后可接续未领取的自动应用请求。已领取但缺少回执的调用按 `result-unconfirmed` 结算。应用重启按已持久化的事实恢复。[聊天轮次与表现交接](./companion-chat-framework.done.md)
 
 ## 代码与验收
 

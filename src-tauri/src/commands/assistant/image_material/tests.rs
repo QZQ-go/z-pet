@@ -152,7 +152,7 @@ async fn crop_reads_external_file_directly_and_honors_stop() {
 }
 
 #[tokio::test]
-async fn rejects_invalid_mime_region_and_unauthorized_entry_points() {
+async fn rejects_invalid_mime_region_and_unauthorized_sources() {
     let temp = tempfile::tempdir().unwrap();
     let (_, original) = fixture();
     let image_url = "http://zpet-fixture.example/ref.webp";
@@ -181,27 +181,25 @@ async fn rejects_invalid_mime_region_and_unauthorized_entry_points() {
     assert_eq!(result["code"], "resource-changed");
     task.finish("completed");
 
-    for (id, owner, prompt, code) in [
-        (
-            "readonly",
-            "pet-chat",
-            "不要修改原图，任务只读",
-            "user-read-only",
-        ),
-        (
-            "quick",
-            "pet-quick-input",
-            "裁切图片",
-            "unsupported-capability",
-        ),
-    ] {
-        let mut task = begin_task_at(&root, "image-pet", id, owner, prompt).unwrap();
+    for owner in ["pet-chat", "pet-quick-input"] {
+        let mut task = begin_task_at(&root, "image-pet", owner, owner, "不要修改原图，任务只读")
+            .unwrap();
         assert_eq!(
             material(&mut task, CROP, args.clone(), &mut cancel).await["code"],
-            code
+            "user-read-only"
         );
         assert!(!task.workspace.join("authoring").exists());
+        task.finish("completed");
     }
+    let mut quick = begin_task_at(&root, "image-pet", "quick-crop", "pet-quick-input", "裁切图片")
+        .unwrap();
+    let unverified = material(&mut quick, IMPORT, json!({"url":image_url}), &mut cancel).await;
+    assert_eq!(unverified["code"], "image-source-unverified");
+    args.as_object_mut().unwrap().remove("expectedHash");
+    assert_eq!(
+        material(&mut quick, CROP, args, &mut cancel).await["code"],
+        "cropped"
+    );
     server.finish(1);
 }
 

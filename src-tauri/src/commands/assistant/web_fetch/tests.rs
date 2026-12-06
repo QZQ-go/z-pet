@@ -256,24 +256,25 @@ async fn cancellation_during_network_wait_sets_a_terminal_operation() {
 }
 
 #[tokio::test]
-async fn quick_input_and_read_only_writes_do_not_start_network() {
+async fn quick_input_can_fetch_but_read_only_turns_cannot_import() {
     let temp = tempfile::tempdir().unwrap();
     let mut quick = task(&temp, "pet-quick-input");
     let (_sender, mut cancel) = watch::channel(false);
     let url = "https://docs.example/reference.png";
-    assert_eq!(
-        quick
-            .authorize_web_fetch(&json!({"url":url}), &mut cancel)
-            .await
-            .err()
-            .unwrap()["code"],
-        "public-web-unavailable"
-    );
+    assert!(quick
+        .authorize_web_fetch(&json!({"url":url}), &mut cancel)
+        .await
+        .is_ok());
 
     let temp = tempfile::tempdir().unwrap();
-    let mut read =
-        super::super::begin_task_at(temp.path(), "pet-web", "read-only", "pet-chat", "只读")
-            .unwrap();
+    let mut read = super::super::begin_task_at(
+        temp.path(),
+        "pet-web",
+        "read-only",
+        "pet-quick-input",
+        "只读",
+    )
+    .unwrap();
     let result = read
         .authorize_public_request(PublicTool::Import, public_url(url).unwrap(), &mut cancel)
         .await;

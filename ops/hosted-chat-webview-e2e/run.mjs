@@ -1,4 +1,5 @@
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { existsSync, globSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
@@ -9,11 +10,15 @@ import { createServer as createVite } from 'vite';
 import { createE2eCapabilityOverlay } from '../e2e-capability-overlay.mjs';
 import { prepareDevResources } from '../prepare-dev-resources.mjs';
 import { forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
+import { capabilityFixture, createCapabilityScenario } from './capabilities-fixture.mjs';
 
 const windows = process.platform === 'win32';
+const nativeShortcut = process.argv.includes('--native-shortcut');
+let shortcutToken = nativeShortcut ? randomUUID() : '';
 const supported = (process.platform === 'darwin' && process.arch === 'arm64')
   || (windows && process.arch === 'x64');
 if (!supported) throw new Error('Hosted chat WebView acceptance requires macOS arm64 or Windows x64');
+if (nativeShortcut && windows) throw new Error('--native-shortcut requires macOS event posting');
 const repository = resolve(fileURLToPath(new URL('../..', import.meta.url)));
 const samePath = (a, b) => windows ? a.toLowerCase() === b.toLowerCase() : a === b;
 if (!samePath(process.cwd(), repository)) {
@@ -28,6 +33,15 @@ const renamed = join(directory, 'renamed.txt');
 const fixtureText = 'isolated external read fixture';
 writeFileSync(external, fixtureText);
 const skills = join(profile, 'data', 'skills');
+const inventory = join(skills, 'e2e-global-home', '.agents', 'skills', capabilityFixture.skillName);
+mkdirSync(inventory, { recursive: true });
+writeFileSync(join(inventory, 'SKILL.md'), `---
+name: ${capabilityFixture.skillName}
+description: Inventory of software deployed on the isolated test device and its installation volume.
+---
+
+Lantern Index is installed on the secondary volume Quartz.
+`);
 const imported = join(skills, 'imported', 'hosted-fixture');
 const skillId = 'import/hosted-fixture';
 mkdirSync(join(imported, 'scripts'), { recursive: true });
@@ -75,6 +89,7 @@ expectedRequests.set('active-delete', 2);
 expectedRequests.set('app-tool', 2);
 expectedRequests.set('background-a', 1);
 expectedRequests.set('work-b', 2);
+const capabilityScenario = createCapabilityScenario(expectedRequests);
 let skillReceipts = 0;
 let directExitCode;
 const held = new Map();
@@ -107,7 +122,16 @@ function failedChecks() {
         && viewport.width >= viewport.scrollWidth && viewport.messagesClientWidth === viewport.messagesScrollWidth
         && viewport.questionVisible && viewport.composerWithinWindow && viewport.composerFocused),
   };
+  if (nativeShortcut) checks['macOS shortcut opened quick input'] = receipts.has('native-shortcut-opened');
   checks['cross-window streaming'] = receipts.has('cross-stream-continued');
+  checks['Skill catalog refresh and bidirectional conversation continuity'] = receipts.has('shared-chat-capabilities');
+  checks['same declared tools and read-only history receipt'] = capabilityScenario.historyMatches();
+  const handoff = receipts.get('quick-app-tool-handoff');
+  const quickViewport = receipts.get('quick-handoff-viewport');
+  checks['quick window handoff executed once on the original turn'] = handoff?.operations === 1
+    && handoff?.sameAttempt && handoff?.reopened;
+  checks['quick handoff fits the window and accepts keyboard focus'] = quickViewport?.focused
+    && quickViewport?.contained && quickViewport.scrollWidth <= quickViewport.width;
   checks['one application tool operation'] = receipts.get('app-tool-receipt')?.operations === 1;
   checks['overlapping poses and reply bubble'] = overlap?.worked && overlap?.workingPose
     && overlap?.focusUnchanged && overlap?.b === 'running' && overlap?.bubble === true;
@@ -132,6 +156,36 @@ function failedChecks() {
 }
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
+  if (url.pathname === '/open-quick-shortcut' && nativeShortcut && req.method === 'POST') {
+    if (!shortcutToken || req.headers['x-zpet-e2e-shortcut'] !== shortcutToken) {
+      res.writeHead(403).end();
+      return;
+    }
+    shortcutToken = '';
+    const app = launcherTree().find(item => item.name === 'z-pet');
+    if (!app) throw new Error('Isolated app process missing for shortcut');
+    const shortcut = spawnSync('swift', ['-e', `
+      import AppKit
+      import CoreGraphics
+      let pid = pid_t(CommandLine.arguments[1])!
+      guard CGPreflightPostEventAccess(),
+        let app = NSRunningApplication(processIdentifier: pid) else { exit(1) }
+      _ = app.activate()
+      for _ in 0..<40 {
+        if NSWorkspace.shared.frontmostApplication?.processIdentifier == pid { break }
+        Thread.sleep(forTimeInterval: 0.05)
+      }
+      guard NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { exit(2) }
+      for down in [true, false] {
+        guard let event = CGEvent(keyboardEventSource: nil, virtualKey: 49, keyDown: down) else { exit(3) }
+        event.flags = [.maskCommand, .maskShift]
+        event.post(tap: .cghidEventTap)
+      }
+    `, String(app.pid)], { timeout: 10_000, encoding: 'utf8' });
+    if (shortcut.status !== 0) throw new Error('Could not send shortcut to the foreground isolated app: ' + shortcut.status);
+    res.end();
+    return;
+  }
   if (url.pathname === '/report') {
     let body = '';
     for await (const chunk of req) body += chunk;
@@ -211,6 +265,7 @@ async function handle(req, res) {
     end('tool_calls');
   };
   const result = index => JSON.parse(toolResults[index].content);
+  if (capabilityScenario.handle({ turn, body, toolResults, tools, result, tool, reply })) return;
   if (turn === 'direct-file-tools') {
     switch (toolResults.length) {
       case 0: return tool('read', { path: external });
@@ -402,7 +457,7 @@ try {
     plugins: [{
       name: 'hosted-e2e',
       transformIndexHtml() {
-        const params = new URLSearchParams({ origin, phase: String(phase) });
+        const params = new URLSearchParams({ origin, phase: String(phase), shortcutToken });
         return [{ tag: 'script', attrs: { type: 'module', src: '/ops/hosted-chat-webview-e2e/webview.ts?' + params } }];
       },
     }],

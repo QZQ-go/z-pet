@@ -70,6 +70,18 @@ impl SkillsEnv {
             .path()
             .home_dir()
             .map_err(|_| "skills-home-dir-unavailable".to_string())?;
+        // The isolated WebView fixture exercises global discovery without
+        // scanning the desktop user's actual Skill folders.
+        #[cfg(debug_assertions)]
+        let home = if app_handle
+            .config()
+            .identifier
+            .starts_with("com.qzq.zpet.hosted-e2e-")
+        {
+            root.join("e2e-global-home")
+        } else {
+            home
+        };
         let global_roots = GLOBAL_SOURCE_ECOSYSTEMS
             .iter()
             .map(|eco| (eco.to_string(), home.join(format!(".{}/skills", eco))))

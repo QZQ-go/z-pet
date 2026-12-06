@@ -1579,17 +1579,16 @@ fn send_boundary_refreshes_old_profiles_and_isolates_concurrent_turns() {
     state.save(&root).unwrap();
     let before = std::fs::read(root.join(STATE_FILE)).unwrap();
     let start_scans = global_scan_calls();
-    let captured = || {
-        let result =
-            capture_chat_snapshot(&env, "pet-chat".into(), Some("suite-1".into())).unwrap();
+    let captured = |owner: &str, other: &str| {
+        let result = capture_chat_snapshot(&env, owner.into(), Some("suite-1".into())).unwrap();
         let id = result["snapshotId"].as_str().unwrap();
-        assert!(super::take_chat_skill_snapshot(id, "pet-quick-input", Some("suite-1")).is_none());
-        assert!(super::take_chat_skill_snapshot(id, "pet-chat", Some("suite-2")).is_none());
-        let turn = super::take_chat_skill_snapshot(id, "pet-chat", Some("suite-1")).unwrap();
-        assert!(super::take_chat_skill_snapshot(id, "pet-chat", Some("suite-1")).is_none());
+        assert!(super::take_chat_skill_snapshot(id, other, Some("suite-1")).is_none());
+        assert!(super::take_chat_skill_snapshot(id, owner, Some("suite-2")).is_none());
+        let turn = super::take_chat_skill_snapshot(id, owner, Some("suite-1")).unwrap();
+        assert!(super::take_chat_skill_snapshot(id, owner, Some("suite-1")).is_none());
         (result, turn)
     };
-    let (first, turn_one) = captured();
+    let (first, turn_one) = captured("pet-chat", "pet-quick-input");
     assert!(first["skills"][0].get("body").is_none());
 
     write_skill(&guide, &global_markdown("guide", "New guide.", "New body"));
@@ -1597,7 +1596,7 @@ fn send_boundary_refreshes_old_profiles_and_isolates_concurrent_turns() {
         &global.join("extra"),
         &global_markdown("extra", "Extra guide.", "Extra body"),
     );
-    let (second, turn_two) = captured();
+    let (second, turn_two) = captured("pet-quick-input", "pet-chat");
     assert_eq!(second["skills"].as_array().unwrap().len(), 2);
     assert_eq!(second["skills"][1]["description"], "New guide.");
     assert!(second["skills"][1].get("body").is_none());
@@ -1628,21 +1627,21 @@ fn send_boundary_refreshes_old_profiles_and_isolates_concurrent_turns() {
         &guide,
         &global_markdown("renamed", "Renamed guide.", "Renamed body"),
     );
-    let (renamed, _) = captured();
+    let (renamed, _) = captured("pet-chat", "pet-quick-input");
     assert!(renamed["skills"]
         .as_array()
         .unwrap()
         .iter()
         .all(|row| row.get("body").is_none()));
     std::fs::rename(&guide, global.join("renamed")).unwrap();
-    let (directory_renamed, _) = captured();
+    let (directory_renamed, _) = captured("pet-chat", "pet-quick-input");
     assert!(directory_renamed["skills"]
         .as_array()
         .unwrap()
         .iter()
         .any(|row| row["skillId"] == "global:agents/renamed"));
     std::fs::remove_dir_all(global.join("renamed")).unwrap();
-    let (removed, _) = captured();
+    let (removed, _) = captured("pet-chat", "pet-quick-input");
     assert_eq!(removed["skills"].as_array().unwrap().len(), 1);
     assert_eq!(global_scan_calls() - start_scans, 6);
     assert_eq!(std::fs::read(root.join(STATE_FILE)).unwrap(), before);

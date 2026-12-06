@@ -1109,7 +1109,8 @@ describe("daily tools capability", () => {
 
   it.each([
     ["full chat", { fileTools: true, webSearch: true, appTools: true, dailyTools: true }, true],
-    ["quick input", { fileTools: true, webSearch: true }, false],
+    ["quick input", { fileTools: true, webSearch: true, appTools: true, dailyTools: true }, true],
+    ["file-only request", { fileTools: true, webSearch: true }, false],
     ["title", {}, false],
   ])("only declares the runtime capability available to %s", async (_entry, flags, enabled) => {
     const executeTool = vi.fn();

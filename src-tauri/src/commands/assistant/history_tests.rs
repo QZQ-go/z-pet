@@ -38,7 +38,7 @@ async fn query(task: &mut TaskGuard, name: &str, args: Value) -> Value {
 }
 
 #[tokio::test]
-async fn history_reads_require_chat_owner() {
+async fn history_namespace_is_shared_by_the_two_chat_origins() {
     let fixture = Fixture::new();
     let mut task = fixture.task("history-read", "pet-chat");
     let result = query(&mut task, "ls", json!({"path":"zpet-history:/"})).await;
@@ -50,12 +50,27 @@ async fn history_reads_require_chat_owner() {
     task.finish("completed");
     let mut quick = fixture.task("history-quick", "pet-quick-input");
     assert_eq!(
-        query(&mut quick, "ls", json!({"path":"zpet-history:/"})).await["code"],
-        "history-route-unavailable"
+        query(&mut quick, "ls", json!({"path":"zpet-history:/"})).await,
+        result
     );
-    assert!(!quick
-        .capability_context(false, true)
-        .contains("load zpet-guide and its chat-history reference"));
+    for compact in [false, true] {
+        assert!(!quick
+            .capability_context(compact, true)
+            .contains("zpet-history:/"));
+        quick.set_test_skills_env(crate::commands::skills::SkillsEnv {
+            root: fixture.root.path().join("skills"),
+            builtin_root: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills")),
+            global_roots: Vec::new(),
+        });
+        quick.capture_test_skills_snapshot();
+        assert!(quick
+            .capability_context(compact, true)
+            .contains("zpet-history:/"));
+        assert!(!quick
+            .capability_context(compact, false)
+            .contains("zpet-history:/"));
+        quick.skills_env = None;
+    }
 }
 
 #[tokio::test]

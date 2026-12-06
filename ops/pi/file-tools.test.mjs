@@ -123,19 +123,10 @@ describe("assistant file contract", () => {
       expect(() => validateFileResult({ ...list, [field]: "forbidden-top-level-field" })).toThrow("invalid-tool-result");
     }
   });
-  it("advertises history only through the three read operations and its Skill", () => {
+  it("leaves history availability and guidance to the host's per-turn context", () => {
     const tools = fileTools(vi.fn());
-    expect(FILE_CAPABILITY).toContain("supported full pet-chat requests");
-    expect(FILE_CAPABILITY).toContain("load zpet-guide and its chat-history reference");
-    expect(FILE_CAPABILITY).toContain("Never open the raw chat database");
-    for (const name of ["ls", "grep", "read"]) {
-      const tool = tools.find((item) => item.name === name);
-      expect(tool.description).toContain("zpet-history:/");
-      expect(tool.parameters.properties.path.description).toContain("zpet-guide");
-    }
-    for (const name of ["write", "edit", "bash", "find", "read_text_file"]) {
-      expect(tools.find((item) => item.name === name).description).not.toContain("zpet-history:/");
-    }
+    expect(FILE_CAPABILITY).not.toContain("zpet-history:/");
+    expect(JSON.stringify(tools)).not.toContain("zpet-history:/");
   });
   it("declares each image tool behind its own host confirmation (ZP-2026-0159 C)", () => {
     const names = (tools) => tools.map((tool) => tool.name);

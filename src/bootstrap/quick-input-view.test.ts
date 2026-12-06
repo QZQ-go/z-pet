@@ -174,11 +174,14 @@ describe("hosted quick input", () => {
 		receive({ suiteId: "suite-a", revision: 1, turns: [turn], forkCreationEnabled: true });
 		const actions = () => [...h.root.querySelectorAll<HTMLButtonElement>("[data-quick-input-action]")];
 		expect(actions().map((button) => button.textContent)).toEqual(["查看详情", "停止"]);
+		receive({ suiteId: "suite-a", revision: 2, turns: [{ ...turn, requiresChatWindow: true }], forkCreationEnabled: true });
+		expect(h.controller.getStatusText()).toContain("请在聊天窗口继续");
 		actions()[0]!.click();
+		expect(h.hidden).toHaveLength(1);
 		expect(h.openChat).toHaveBeenCalledWith({ sessionId: "session-a", messageId: "attempt-a" });
 		actions()[1]!.click();
 		expect(stop).toHaveBeenCalledWith(turn.target);
-		receive({ suiteId: "suite-a", revision: 2, turns: [{ ...turn, state: "cancelled" }], forkCreationEnabled: true });
+		receive({ suiteId: "suite-a", revision: 3, turns: [{ ...turn, state: "cancelled" }], forkCreationEnabled: true });
 		expect(h.controller.getInput()!.value).toBe("另一个草稿");
 		expect(h.controller.getStatusText()).toBe("");
 		h.controller.dispose();
@@ -305,7 +308,6 @@ function createActiveSessionGateStore(): {
 interface CapturedTurnContext {
 	suiteId?: string;
 	aiPersona?: { identity?: { name?: string } };
-	petPreferencesSnapshot?: PetPreferences;
 }
 
 /**
@@ -717,7 +719,6 @@ describe("mountQuickInputView", () => {
 				suiteId: "suite-b",
 				aiPersona: { identity: { name: "第二套组" } },
 			});
-			expect(h.turnContexts[1]!.petPreferencesSnapshot?.suiteLibrary.activeSuiteId).toBe("suite-b");
 			expect(h.submitted[0]!.suiteId).toBe("suite-b");
 			expect(input.value).toBe("");
 			h.controller.dispose();

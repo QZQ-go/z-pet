@@ -327,7 +327,7 @@ select or deliver package
 
 完整聊天可把公开资料和图片接进现有作者工具。先从 `web_search` 找角色资料页，再用 `web_fetch` 提取带实际来源的候选。用 `image_import` 提交同一任务观察到的图片和最终页面 URL，或用户明确给出的图片 URL。返回 `artifactPath`、`provenancePath`、SHA-256、尺寸与格式。没有合适候选时，回报可验证的查找结果。
 
-`view_image` 可在视觉路线查看导入品或裁切品，用户对内容有特定问题时也可交给已配置的 `analyze_image`。`image_crop` 把授权图片裁为新文件，回执保留来源图片、区域，以及输入和输出的 SHA-256。生成计划可使用审阅过的助手工作区参考图。已有可用的透明 PNG/WebP 可直接用 `skill_run.inputs` 交给内置作者脚本，受管组包返回文件和 canonical 验证回执。需要安装时继续沿 Inbox 与应用安装任务交付，只有真实 commit 状态表示安装完成。公开图片的网络、只读和文件约束见 [助理工作空间架构](../ai/companion-assistant-workspace.done.md#完整聊天的日常工具)。
+`view_image` 可在视觉路线查看导入品或裁切品，用户对内容有特定问题时也可交给已配置的 `analyze_image`。`image_crop` 把授权图片裁为新文件，回执保留来源图片、区域，以及输入和输出的 SHA-256。生成计划可使用审阅过的助手工作区参考图。已有可用的透明 PNG/WebP 可直接用 `skill_run.inputs` 交给内置作者脚本，受管组包返回文件和 canonical 验证回执。需要安装时继续沿 Inbox 与应用安装任务交付，只有真实 commit 状态表示安装完成。公开图片的网络、只读和文件约束见 [助理工作空间架构](../ai/companion-assistant-workspace.done.md#日常工具)。
 
 ## 制作知识与分发
 

@@ -772,21 +772,22 @@ async fn hosted_pi_projects_each_turn_and_reads_external_files_directly() {
             .iter()
             .any(|tool| tool["name"] == "suggest_pet_action"));
     }
-    let image_tool = |request: &serde_json::Value, name: &str| {
+    let tool_names = |request: &serde_json::Value| {
         request["tools"]
             .as_array()
             .unwrap()
             .iter()
-            .any(|tool| tool["name"] == name)
+            .map(|tool| tool["name"].as_str().unwrap().to_owned())
+            .collect::<std::collections::BTreeSet<_>>()
     };
-    for full_only in ["skills_load", "exec_start", "web_fetch"] {
-        assert!(image_tool(&full_request, full_only));
-        assert!(!image_tool(&quick_request, full_only));
+    let mut full_tools = tool_names(&full_request);
+    let mut quick_tools = tool_names(&quick_request);
+    assert!(full_tools.remove("analyze_image"));
+    assert!(quick_tools.remove("view_image"));
+    assert_eq!(full_tools, quick_tools);
+    for expected in ["skills_load", "exec_start", "web_fetch"] {
+        assert!(full_tools.contains(expected));
     }
-    assert!(image_tool(&full_request, "analyze_image"));
-    assert!(!image_tool(&full_request, "view_image"));
-    assert!(image_tool(&quick_request, "view_image"));
-    assert!(!image_tool(&quick_request, "analyze_image"));
     assert!(server.request.try_recv().is_err());
     server.finish().await;
 }

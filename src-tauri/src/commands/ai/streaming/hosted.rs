@@ -258,7 +258,7 @@ pub(crate) async fn run_hosted_pi(
     let capabilities = TurnToolCapabilities::for_chat_turn(
         owner,
         task.is_some(),
-        owner == "pet-chat" && enable_pet_action_tools && super::pi::pet_feedback_enabled(owner),
+        enable_pet_action_tools && super::pi::pet_feedback_enabled(owner),
         model_supports_images,
         has_analysis_route,
     );

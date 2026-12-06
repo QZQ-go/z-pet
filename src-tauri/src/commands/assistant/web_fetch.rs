@@ -387,9 +387,6 @@ impl TaskGuard {
             .get_mut(&self.id)
             .filter(|active| active.live())
             .ok_or("cancelled")?;
-        if active.owner != "pet-chat" {
-            return Err("public-web-unavailable");
-        }
         active.attempts += 1;
         if active.attempts > MAX_OPERATIONS {
             return Err("tool-budget-exceeded");

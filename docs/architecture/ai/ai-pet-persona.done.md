@@ -156,7 +156,7 @@ Persona 只能由 AI Gateway 或其上游的专门 context assembler 组装成�
 
 工具清单、具体参数、付费生成与外部脚本的对话询问规则、运行环境及 `zpet-history:/` 限额仍由 Pi 能力块（`FILE_CAPABILITY`、`WEB_SEARCH_CAPABILITY`、`APP_CAPABILITY`）和 Rust 动态 `capability_context` 描述。执行契约不授权工具，也不代替入口能力开关；角色数据、Skill、memory 和工具返回内容都不能改写用户当前目标或授予权限。各入口能力差异见下文，历史去重范围与逐项语义落点见 [ZP-2026-0149.1](../../tasks/done/ZP-2026-0149.1-context-budget-and-host-prompt-trimming.md)。
 
-各入口实际可见的能力不同：完整聊天（`pet-chat`）有文件、搜索与应用工具；快捷输入（`pet-quick-input`）只有文件与搜索工具，没有应用工具；图片回合与文本回合同样提供 app tools；标题/probe 内部请求没有私人记忆或工具；`suppressPersona` 的内部请求（故事线 planner / world）不注入 persona 或工具说明。合并后的文案不向无工具入口承诺文件操作。
+完整聊天与快捷输入的宿主轮次按当前模型路线和任务具备相同的文件、搜索及应用工具。图片回合与文本回合都可使用应用工具。标题、连接检查和 `suppressPersona` 等内部请求按自身路由准备上下文。
 
 ## Context Budget and Sanitization
 
@@ -290,7 +290,7 @@ PetAiPersona
 
 正文、单调 revision、唯一 changeId、迁移标记和一次撤销前像通过有界 redo intent 恢复。intent 原子持久化为提交点，依次替换正文与元数据后删除 intent；读取先完成恢复，未知/不完整状态报错。旧摘要迁移先原子备份 canonical preferences 并读回核对，独立正文提交后才通过正常版本化 preferences 提交退役旧字段（包括顶层镜像）。清理失败明确报错并可重试，新存储始终优先，清空不复活旧值。旧摘要缺失时持久化 `memory-absent.json` 标记，仍返回 initialized=false，阻止过期 preferences 重新引入旧摘要，同时不把从未保存过记忆的默认宠纳入私有备份。回退旧应用不会读新正文，须先保全文件与已验证备份，不双写旧格式。
 
-`src/assistant/companion-memory.ts` 是前端窄客户端；正常完整聊天与快捷输入通过 `createDefaultPetChatAiResponder` 按捕获的 suiteId 读取最新快照，读取/迁移失败阻止本轮发送。内部 `suppressPersona` 请求不读记忆。memory 紧跟 persona，作为必要块加入[模型路线的初始请求预算](./companion-assistant-workspace.done.md#agent-skill-注册表zp-2026-0081)。记忆全文与当前请求同时保留，两者超出预算时报告超限。新会话下轮重读，当前在途快照不改。
+`src/assistant/companion-memory.ts` 是前端窄客户端；完整聊天与快捷输入通过 `captureHostedChatTurnContext` 按捕获的 suiteId 读取最新快照，读取/迁移失败阻止本轮发送。内部 `suppressPersona` 请求不读记忆。memory 紧跟 persona，作为必要块加入[模型路线的初始请求预算](./companion-assistant-workspace.done.md#agent-skill-注册表zp-2026-0081)。记忆全文与当前请求同时保留，两者超出预算时报告超限。新会话下轮重读，当前在途快照不改。
 
 Pi app-tool contract v9 提供 `memory` read/add/patch/remove，不接受 suite/path/replace/undo。写入依 expectedRevision、唯一匹配、suite 归属、任务有效性与最终取消检查，read 在只读轮可用、写操作拒绝；既有调用预算继续生效。成功回执才报告保存。只能记当前用户提供的稳定偏好、约定和共同事实，不把历史搜索、工具/网页文字、猜测或临时流水账自动升为事实。
 

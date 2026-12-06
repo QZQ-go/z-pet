@@ -1,4 +1,4 @@
-import { resolveAiChatReadiness, type AiCredentialStatusReader } from "../ai/ai-chat-readiness";
+import { readAiCredentialStatus, resolveAiChatReadiness, type AiChatReadiness, type AiCredentialStatusReader } from "../ai/ai-chat-readiness";
 import { resolveAiFirstRunSetupDecision } from "../ai/ai-first-run-setup";
 import { createDefaultAiFirstRunSetupRecordStore, type AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import {
@@ -6,8 +6,6 @@ import {
 	type AiPersistenceBootstrapHandle,
 	type AiPersistenceOutcome,
 } from "../ai/ai-persistence-bootstrap";
-import type { AiImageAnalysisRouteSnapshot } from "../ai/ai-gateway";
-import { readCompanionMemoryForTurn, type CompanionMemorySnapshot } from "../assistant/companion-memory";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import { createTauriAssistantClient, isAssistantDesktopAvailable, isAssistantTaskActive, type AssistantClient } from "../assistant/assistant-client";
 import { emitPetChatActionSuggested, emitPetChatPresenceFeedback } from "../chat/pet-chat-action-events";
@@ -15,10 +13,10 @@ import { emitPetQuickTurnSettled } from "../chat/pet-quick-turn-events";
 import {
 	getHostedChatClient,
 	isHostedTurnActive,
-	prepareHostedChatTurn,
 	type HostedChatClient,
 	type HostedTurn,
 } from "../chat/hosted-chat";
+import { captureHostedChatTurnContext } from "../chat/pet-chat-hosted-turn-context";
 import {
 	createCompanionTurnCoordinator,
 	type CompanionTurnDescriptor,
@@ -27,8 +25,8 @@ import {
 } from "../chat/companion-turn-coordinator";
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "../chat/conversation-tauri-sqlite-store";
 import type { ConversationStore } from "../chat/conversation-store";
-import type { PetChatResponderFactory, PetChatResponderTurnContext } from "../chat/pet-chat-reply-controller";
-import { getInitialChatModelSelection, resolveCurrentAiSettings, resolveImageUnderstandingRoute } from "../chat/pet-chat-ai-routing-state";
+import type { PetChatResponderFactory } from "../chat/pet-chat-reply-controller";
+import { getInitialChatModelSelection, resolveCurrentAiSettings } from "../chat/pet-chat-ai-routing-state";
 import { deriveFallbackSessionTitleFromFirstUserMessage } from "../chat/pet-chat-session-state";
 import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
@@ -40,7 +38,7 @@ import { mountPetTheme } from "../pet-theme";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { resolveActiveSuiteCompanionIdentity } from "../state/pet-suite-companion-identity";
-import { DEFAULT_PET_SUITE_ID, type PetPreferences } from "../state/pet-preferences-types";
+import type { PetPreferences } from "../state/pet-preferences-types";
 
 const EMPTY_PLACEHOLDER = "聊点什么，或是交给我一件小事…";
 const BUSY_MESSAGE = "当前正在处理上一件事";
@@ -110,9 +108,6 @@ interface QuickInputSuiteIdentity {
 	suiteId?: string;
 	companionName?: string;
 	avatarSrc?: string;
-	aiPersona?: ReturnType<typeof resolveActiveSuiteCompanionIdentity>["aiPersona"];
-	knowledgeSkill?: ReturnType<typeof resolveActiveSuiteCompanionIdentity>["knowledgeSkill"];
-	petPreferencesSnapshot?: PetPreferences;
 }
 
 interface QuickInputPreferencesState {
@@ -155,24 +150,7 @@ function resolveSuiteIdentity(
 		suiteId: identity.suiteId,
 		companionName: identity.name,
 		avatarSrc: identity.avatarSrc,
-		aiPersona: identity.aiPersona,
-		knowledgeSkill: identity.knowledgeSkill,
-		petPreferencesSnapshot: JSON.parse(JSON.stringify(preferences)) as PetPreferences,
 	};
-}
-
-function cloneInstalledAssetRegistry(registry: InstalledAssetRegistry): InstalledAssetRegistry {
-	return Object.fromEntries(
-		Object.entries(registry).map(([assetId, entry]) => [assetId, { ...entry }]),
-	);
-}
-
-interface QuickInputResponderTurnContext extends PetChatResponderTurnContext {
-	/** Submit-time identity snapshot (suite / persona / knowledge / preferences); never ambient state. */
-	identity: QuickInputSuiteIdentity;
-	installedAssetRegistry: InstalledAssetRegistry;
-	imageAnalysisRoute: AiImageAnalysisRouteSnapshot | null;
-	memory: Promise<CompanionMemorySnapshot | undefined>;
 }
 
 /**
@@ -392,7 +370,8 @@ export async function mountQuickInputView(
 		const { target, state } = turn;
 		const stopping = state === "stopping" || stoppingAttempts.has(target.attemptId);
 		const stopFailed = state === "stop-failed" || stopErrors.has(target.attemptId);
-		const key = JSON.stringify([target.attemptId, stopping, stopFailed]);
+		const requiresChatWindow = turn.requiresChatWindow === true;
+		const key = JSON.stringify([target.attemptId, stopping, stopFailed, requiresChatWindow]);
 		if (key === hostedStatusKey) return;
 		const openTurn = () => {
 			hideWindow();
@@ -401,6 +380,7 @@ export async function mountQuickInputView(
 		setStatus(
 			stopping ? "正在停止当前任务"
 				: stopFailed ? "尚未停止，可以重试"
+				: requiresChatWindow ? "请在聊天窗口继续"
 				: BUSY_MESSAGE,
 			{ label: "查看详情", run: openTurn },
 			"busy",
@@ -531,53 +511,65 @@ export async function mountQuickInputView(
 			}
 			return false;
 		}
-		if (aiSettingsStore) {
+		if (!hostedChat && aiSettingsStore) {
 			const settings = resolveCurrentAiSettings(aiSettingsStore, undefined);
 			const readiness = resolveAiChatReadiness(settings, "available");
 			if (readiness.status !== "ready") {
-				// 有连接但不可用（缺 Key / 缺地址 / 模型停用）→ 保持原设置入口；
-				// 零连接首启用户 → 向导 + 演示路径。
-				if (!renderFirstRunSetupStatus()) {
-					setStatus(readiness.message || "先完成 AI 连接配置", { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
-				}
+				showModelBlocked(readiness);
 				return false;
 			}
 		}
 		return true;
 	}
 
+	function showModelBlocked(readiness: Pick<AiChatReadiness, "message">): void {
+		if (!renderFirstRunSetupStatus()) {
+			setStatus(readiness.message, { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
+		}
+	}
+
 	async function submitHostedDraft(
 		client: HostedChatClient,
 		text: string,
 		newSession: boolean,
-		context: QuickInputResponderTurnContext,
-	): Promise<CompanionTurnSubmission> {
+		suiteId: string | undefined,
+		preferences: PetPreferences | null | undefined,
+	): Promise<CompanionTurnSubmission | undefined> {
 		const store = conversationStore!;
-		const suiteId = context.suiteId;
 		if (!suiteId) return { status: "blocked", reason: "identity-mismatch" };
-		const settingsStore = aiSettingsStore;
-		const modelSelection = getInitialChatModelSelection(settingsStore);
 		const activeId = await store.getActiveSessionId();
 		const activeSession = !newSession && activeId ? await store.getSession({ sessionId: activeId }) : undefined;
 		const useActive = activeSession?.suiteId === suiteId && (
 			activeSession.messages.length === 0 || (await client.list(suiteId, activeSession.id)).turns.length > 0
 		);
+		if (disposed || suiteId !== currentIdentity.suiteId) {
+			return { status: "blocked", reason: "identity-mismatch" };
+		}
 		const conversationId = useActive ? activeSession.id : `session-${crypto.randomUUID()}`;
-		const selection = useActive ? activeSession.modelSelection : modelSelection;
+		const settingsStore = aiSettingsStore;
+		const selection = (useActive ? activeSession.modelSelection : undefined) ?? getInitialChatModelSelection(settingsStore);
 		const settings = resolveCurrentAiSettings(settingsStore, selection);
-		if (!settings) return { status: "blocked", reason: "no-responder" };
+		const readCredential = options.readCredentialStatus ?? (isAssistantDesktopAvailable() ? readAiCredentialStatus : undefined);
+		let readiness = resolveAiChatReadiness(settings, readCredential ? "checking" : "available");
+		if (settings && readCredential && readiness.status === "checking") {
+			readiness = resolveAiChatReadiness(settings, await readCredential(settings).catch(() => "unavailable"));
+		}
+		if (disposed || suiteId !== currentIdentity.suiteId) {
+			return { status: "blocked", reason: "identity-mismatch" };
+		}
+		if (!settings || readiness.status !== "ready") {
+			showModelBlocked(!settings && useActive && activeSession.modelSelection
+				? { message: "此会话的模型已不可用，请在聊天窗口重新选择" }
+				: readiness);
+			return undefined;
+		}
+		const context = captureHostedChatTurnContext({
+			aiSettings: settings, aiSettingsStore: settingsStore, suiteId, preferences, installedAssetRegistry,
+		});
 		const submissionId = `quick-${crypto.randomUUID()}`;
-		const request = await prepareHostedChatTurn({
-			aiSettings: structuredClone(settings),
-			suiteId,
-			aiPersona: context.identity.aiPersona,
-			knowledgeSkill: context.identity.knowledgeSkill,
-			petPreferencesSnapshot: context.identity.petPreferencesSnapshot,
-			installedAssetRegistry: context.installedAssetRegistry,
-			imageAnalysisRoute: context.imageAnalysisRoute,
-			memorySnapshot: await context.memory,
-			memoryClient: null,
-		}, { messages: [{ role: "user", content: text }], conversationId, messageId: submissionId }, text);
+		const request = await context.prepareHosted(
+			{ messages: [{ role: "user", content: text }], conversationId, messageId: submissionId }, text,
+		);
 		if (disposed || suiteId !== currentIdentity.suiteId) {
 			return { status: "blocked", reason: "identity-mismatch" };
 		}
@@ -630,13 +622,9 @@ export async function mountQuickInputView(
 		input.setAttribute("aria-busy", "true");
 		let submission: CompanionTurnSubmission | undefined;
 		try {
-			if (suiteIdOverride === undefined) {
-				const latestPreferences = preferencesService?.getSnapshot();
-				if (latestPreferences) {
-					applyPreferencesSnapshot(latestPreferences);
-				}
-			}
-			const identity = currentIdentity;
+			const preferences = suiteIdOverride === undefined ? preferencesService?.getSnapshot() : undefined;
+			if (preferences) applyPreferencesSnapshot(preferences);
+			const suiteId = currentIdentity.suiteId;
 
 			// The settings window can save a model after this WebView has already loaded.
 			if (aiSettingsStore?.refresh) {
@@ -647,25 +635,12 @@ export async function mountQuickInputView(
 					return;
 				}
 			}
-			if (disposed || identity.suiteId !== currentIdentity.suiteId || !checkReadiness()) return;
-
-			// ZP-2026-0151 A2：提交边界绑定不可变回合上下文，随 turn 显式传递到
-			// responder 工厂；持久化 / 动态 import 等待期间的套组切换不会改写它。
-			const memory = options.createResponder ? Promise.resolve(undefined)
-				: readCompanionMemoryForTurn(identity.suiteId ?? DEFAULT_PET_SUITE_ID);
-			void memory.catch(() => {});
-			const responderTurnContext: QuickInputResponderTurnContext = {
-				suiteId: identity.suiteId,
-				identity,
-				installedAssetRegistry: cloneInstalledAssetRegistry(installedAssetRegistry),
-				imageAnalysisRoute: resolveImageUnderstandingRoute(aiSettingsStore) ?? null,
-				memory,
-			};
+			if (disposed || suiteId !== currentIdentity.suiteId || !checkReadiness()) return;
 
 			if (hostedChat) {
-				submission = await submitHostedDraft(hostedChat, text.trim(), newSession, responderTurnContext);
+				submission = await submitHostedDraft(hostedChat, text.trim(), newSession, suiteId, preferences);
 			} else {
-				submission = await coordinator!.submit({ text, newSession, entryPoint: "quick-input", responderContext: responderTurnContext });
+				submission = await coordinator!.submit({ text, newSession, entryPoint: "quick-input", responderContext: { suiteId } });
 			}
 		} catch {
 			submission = { status: "blocked", reason: "store-unavailable" };

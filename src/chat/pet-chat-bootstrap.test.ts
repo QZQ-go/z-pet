@@ -12,6 +12,7 @@ import { createFakePreferencesRepository } from '../state/pet-preferences-reposi
 import { createPetPreferencesRepositoryService } from '../state/pet-preferences-repository-service';
 import { DEFAULT_PET_SUITE_ID } from '../state/pet-preferences-types';
 import { createMemoryConversationStore } from './conversation-memory-store';
+import { mountQuickInputView } from '../bootstrap/quick-input-view';
 import { defaultLocalDiagnosticStore } from '../diagnostics/local-diagnostics';
 import type {
   ActiveSessionInput,
@@ -122,14 +123,17 @@ function installMemoryTauriChatDatabase(options: { failOn?: string } = {}) {
 
 // The desktop chat path is the host's: these are the commands the window uses
 // to hand a turn over, layered on the chat database mock.
-function enableHostedChat(defaults: (command: string, args?: unknown) => Promise<unknown>) {
+function enableHostedChat(
+  defaults: (command: string, args?: unknown) => Promise<unknown>,
+  readMemory = () => ({ content: '', revision: 0 }),
+) {
   const database = invokeMock.getMockImplementation()!;
   const submissions: unknown[] = [];
   invokeMock.mockImplementation(async (command, args) => {
     if (command === 'chat_turn_enabled') return true;
     if (command === 'chat_turn_list') return { version: 1, turns: [], forkCreationEnabled: true };
     if (command === 'assistant_memory_read') {
-      return { suiteId: (args as { suiteId: string }).suiteId, content: '', revision: 0, lastChangeId: null, used: 0, limit: 4000, canUndo: false, initialized: false };
+      return { suiteId: (args as { suiteId: string }).suiteId, ...readMemory(), lastChangeId: null, used: 0, limit: 4000, canUndo: false, initialized: false };
     }
     if (command === 'chat_turn_submit') {
       submissions.push(args);
@@ -578,6 +582,109 @@ describe('pet chat bootstrap', () => {
     } finally {
       controller?.dispose();
       createDefaultResponder.mockRestore();
+    }
+  });
+
+  it('uses the same live memory, Skill discovery and route for chat and quick input in an existing conversation', async () => {
+    let externalDiscovery = true;
+    let capability = true;
+    let memoryRevision = 0;
+    let skillReads = 0;
+    function skill(skillId: string, name: string) {
+      return { skillId, name, description: `Workflow for ${name}`, fingerprint: 'a'.repeat(64) };
+    }
+
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
+    installMemoryTauriChatDatabase();
+    const submissions = enableHostedChat(async (command, args) => {
+      if (command === 'ai_has_chat_credential') return true;
+      if (command === 'ai_assistant_capability') return { available: capability, reason: null };
+      if (command === 'skills_chat_snapshot') {
+        expect(args).toEqual({ suiteId: DEFAULT_PET_SUITE_ID });
+        return {
+          format: 'z-pet-skills-chat-snapshot',
+          version: 1,
+          snapshotId: `snapshot-${++skillReads}`,
+          skills: [
+            skill('builtin/zpet-conversation-history', 'zpet-conversation-history'),
+            ...(externalDiscovery ? [skill('global:agents/test-device', 'test-device')] : []),
+          ],
+        };
+      }
+      return undefined;
+    }, () => ({ content: `test memory ${memoryRevision}`, revision: memoryRevision }));
+    const settings = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' });
+    const conversationModel = settings.getConfigurations()[0];
+    const defaultModel = settings.saveConfiguration({ providerId: 'openai', modelId: 'gpt-4.1-mini', serviceName: 'Another connection' });
+    settings.setDefaultChatModel({ configurationId: defaultModel.id, modelId: defaultModel.modelId });
+    const store = createMemoryConversationStore();
+    const existing = await store.createSession({
+      id: 'existing',
+      suiteId: DEFAULT_PET_SUITE_ID,
+      modelSelection: { configurationId: conversationModel.id, modelId: conversationModel.modelId },
+    });
+    await store.setActiveSession({ sessionId: existing.id });
+    const preferences = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
+    await preferences.mount();
+    const chatRoot = document.createElement('div');
+    const quickRoot = document.createElement('div');
+    const { controller: chat } = await mountDefaultPetChatApp(chatRoot, {
+      aiSettingsStore: settings, conversationStore: store, petPreferencesRepositoryService: preferences,
+    });
+    const quick = await mountQuickInputView(quickRoot, {
+      aiSettingsStore: settings, conversationStore: store, preferencesService: preferences, hideWindow: vi.fn(),
+    });
+
+    async function sendChat(expectedCount: number) {
+      const input = chatRoot.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+      input.value = '这台设备上部署了什么';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      chatRoot.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
+      await vi.waitFor(() => {
+        expect(submissions).toHaveLength(expectedCount);
+        expect(chatRoot.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('');
+      });
+    }
+
+    async function sendQuick() {
+      quick.getInput()!.value = '这台设备上部署了什么';
+      await quick.submitCurrentDraft();
+      expect(quick.getInput()?.value).toBe('');
+    }
+
+    try {
+      await vi.waitFor(() => expect(chatRoot.textContent).not.toContain('正在加载历史…'));
+      for (const [index, visible] of [true, false, true].entries()) {
+        externalDiscovery = visible;
+        memoryRevision = index + 1;
+        await sendQuick();
+        await sendChat((index + 1) * 2);
+      }
+      capability = false;
+      await sendChat(7);
+      await sendQuick();
+
+      const turns = submissions as Array<{ input: { conversationId: string }; route: unknown; context: {
+        skillsSnapshotId?: string; systemBlocks: string[];
+      } }>;
+      expect(turns.every((turn) => turn.input.conversationId === existing.id)).toBe(true);
+      expect(turns.map((turn) => turn.context.skillsSnapshotId)).toEqual([
+        'snapshot-1', 'snapshot-2', 'snapshot-3', 'snapshot-4', 'snapshot-5', 'snapshot-6', undefined, undefined,
+      ]);
+      for (let index = 0; index < turns.length; index += 2) {
+        const [first, second] = turns.slice(index, index + 2);
+        expect(first.route).toMatchObject({ modelId: conversationModel.modelId, credentialRef: conversationModel.credentialRef });
+        expect(first.route).toEqual(second.route);
+        expect(first.context.systemBlocks).toEqual(second.context.systemBlocks);
+        expect(first.context.systemBlocks.join('\n')).toContain(`test memory ${Math.min(index / 2 + 1, 3)}`);
+      }
+      const prompts = turns.map((turn) => turn.context.systemBlocks.join('\n'));
+      expect(prompts.map((prompt) => prompt.includes('global:agents/test-device'))).toEqual([true, true, false, false, true, true, false, false]);
+      expect(prompts.map((prompt) => prompt.includes('skills_load'))).toEqual([true, true, true, true, true, true, false, false]);
+    } finally {
+      quick.dispose();
+      chat?.dispose();
+      preferences.unmount();
     }
   });
 

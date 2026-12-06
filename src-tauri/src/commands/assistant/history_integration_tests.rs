@@ -57,20 +57,54 @@ async fn actual_pi_worker_uses_native_skill_and_history_brokers_without_database
     let context = history_view::Context::at(
         chrono::DateTime::parse_from_rfc3339("2026-10-10T12:00:00+08:00").unwrap(),
     );
+    let chat = run_history_lookup(&root, &database, &context, "pet-chat").await;
+    let quick = run_history_lookup(&root, &database, &context, "pet-quick-input").await;
+    assert_eq!(chat, quick);
+    assert_eq!(
+        before,
+        fs::read(&database).unwrap(),
+        "history queries must leave the canonical SQLite file byte-identical"
+    );
+    let connection = Connection::open(&database).unwrap();
+    let active: String = connection
+        .query_row(
+            "SELECT value FROM chat_meta WHERE key='active_session_id'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(active, "history-session-5");
+    let sessions: i64 = connection
+        .query_row(
+            "SELECT COUNT(*) FROM chat_sessions WHERE suite_id='history-pet'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(sessions, 5);
+}
+
+async fn run_history_lookup(
+    root: &Path,
+    database: &Path,
+    context: &history_view::Context,
+    owner: &str,
+) -> (Vec<Value>, String) {
     let mut task = begin_task_at(
         &root.join("app"),
         "history-pet",
-        "history-loopback",
-        "pet-chat",
+        &format!("history-loopback-{owner}"),
+        owner,
         QUESTION,
     )
     .unwrap();
-    task.set_test_history(database.clone(), context.clone());
+    task.set_test_history(database.to_owned(), context.clone());
     task.set_test_skills_env(SkillsEnv {
         root: root.join("skills-state"),
         builtin_root: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills")),
         global_roots: Vec::new(),
     });
+    task.capture_test_skills_snapshot();
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-history-worker.mjs");
     let mut child = tokio::process::Command::new("node")
         .arg(script)
@@ -93,7 +127,7 @@ async fn actual_pi_worker_uses_native_skill_and_history_brokers_without_database
     assert_eq!(ready["event"]["type"], "ready");
     let request = json!({
         "version": WORKER_PROTOCOL_VERSION, "model": "history-loopback", "baseUrl": "http://127.0.0.1/v1", "apiKey": "synthetic-history-token",
-        "assistantContext": "Full pet-chat; suite history-pet; local date 2026-10-10; timezone Asia/Shanghai.",
+        "assistantContext": task.capability_context(false, true),
         "fileTools": true, "webSearch": false, "petFeedback": false, "appTools": true,
         "messages": [{"role":"system","content":"Discover applicable skills for the current user's intent."},{"role":"user","content":QUESTION}],
     });
@@ -135,7 +169,17 @@ async fn actual_pi_worker_uses_native_skill_and_history_brokers_without_database
                             .result
                     };
                     assert_eq!(result["ok"], true, "{name}: {result}");
-                    assert_eq!(task.state.lock().unwrap().tasks[0].status, "running");
+                    assert_eq!(
+                        task.state
+                            .lock()
+                            .unwrap()
+                            .tasks
+                            .iter()
+                            .find(|record| record.id == task.id)
+                            .unwrap()
+                            .status,
+                        "running"
+                    );
                     results.push(result.clone());
                     let response =
                         json!({"version":WORKER_PROTOCOL_VERSION,"type":"tool-result","id":event["id"],"result":result});
@@ -180,44 +224,8 @@ async fn actual_pi_worker_uses_native_skill_and_history_brokers_without_database
     assert!(!serde_json::to_string(&results)
         .unwrap()
         .contains("OTHER_SUITE_PRIVATE_BODY"));
-    assert_eq!(
-        before,
-        fs::read(&database).unwrap(),
-        "history queries must leave the canonical SQLite file byte-identical"
-    );
-    let connection = Connection::open(&database).unwrap();
-    let active: String = connection
-        .query_row(
-            "SELECT value FROM chat_meta WHERE key='active_session_id'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(active, "history-session-5");
-    let sessions: i64 = connection
-        .query_row(
-            "SELECT COUNT(*) FROM chat_sessions WHERE suite_id='history-pet'",
-            [],
-            |row| row.get(0),
-        )
-        .unwrap();
-    assert_eq!(sessions, 5);
     task.finish("completed");
     let audit = serde_json::to_string(&snapshot_of(&task.state.lock().unwrap())).unwrap();
     assert!(!audit.contains("青禾 4821"));
-    let mut quick = begin_task_at(
-        &root.join("app"),
-        "history-pet",
-        "history-quick",
-        "pet-quick-input",
-        QUESTION,
-    )
-    .unwrap();
-    quick.set_test_history(database, context);
-    let rejected = quick
-        .authorize("ls", &json!({"path":"zpet-history:/"}), &mut cancel)
-        .await
-        .err()
-        .unwrap();
-    assert_eq!(rejected["code"], "history-route-unavailable");
+    (results, text)
 }

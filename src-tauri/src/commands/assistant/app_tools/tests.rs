@@ -4146,35 +4146,25 @@ async fn read_only_tasks_reject_semantic_app_side_effects() {
 }
 
 #[tokio::test]
-async fn quick_input_owner_cannot_use_application_tools() {
-    let root = std::env::temp_dir().canonicalize().unwrap().join(format!(
-        "zpet-app-tool-quick-{pid}-{nanos:x}",
-        pid = std::process::id(),
-        nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    std::fs::create_dir_all(&root).unwrap();
-    let mut guard = begin_task_at(
-        &root,
-        "pet-1",
-        "quick-app",
-        "pet-quick-input",
-        "quick request",
-    )
-    .unwrap();
+async fn both_chat_origins_can_use_read_only_application_tools() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
     let (_send, mut cancel) = tokio::sync::watch::channel(false);
-    let outcome = guard
-        .authorize_app_tool("inbox_status", &json!({}), &mut cancel)
-        .await;
-    let result = match outcome {
-        Ok(_) => panic!("quick input must not use application tools"),
-        Err(result) => result,
-    };
-    assert_eq!(result["code"], "unsupported-capability");
-    guard.finish("completed");
-    let _ = std::fs::remove_dir_all(&root);
+    for owner in ["pet-chat", "pet-quick-input"] {
+        let mut guard = begin_task_at(&root, "pet-1", owner, owner, "只读查看收件箱").unwrap();
+        let prepared = guard
+            .authorize_app_tool("inbox_status", &json!({}), &mut cancel)
+            .await
+            .unwrap();
+        assert_eq!(prepared.execute_async(&mut cancel).await["ok"], true);
+        let rejected = guard
+            .authorize_app_tool("suite_activate", &json!({"suiteId":"firefly"}), &mut cancel)
+            .await
+            .err()
+            .expect("read-only request must reject switching pets");
+        assert_eq!(rejected["code"], "user-read-only");
+        guard.finish("completed");
+    }
 }
 
 #[tokio::test]

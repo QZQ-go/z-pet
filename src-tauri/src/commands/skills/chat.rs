@@ -57,6 +57,10 @@ pub(crate) fn revoke_external_snapshots() {
 }
 
 impl ChatSkillSnapshot {
+    pub(crate) fn has_history_guide(&self) -> bool {
+        ready_descriptor(&self.registry, "builtin/zpet-guide").is_ok()
+    }
+
     pub(super) fn discover(env: &SkillsEnv, state: &SkillsState) -> Self {
         Self {
             root: env.root.clone(),

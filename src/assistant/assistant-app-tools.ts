@@ -644,6 +644,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			});
 			handled.add(request.id);
 		} catch (error) {
+			if (request.target && error === 'host-request-already-claimed') return;
 			const code = typeof error === 'string' ? error : 'skill-run-failed';
 			await failTool(request, code);
 		}
@@ -677,6 +678,7 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 				});
 				handled.add(request.id);
 			} catch (error) {
+				if (request.target && error === 'host-request-already-claimed') return;
 				await failTool(request, typeof error === 'string' ? error : 'hatch-command-failed');
 			}
 			return;

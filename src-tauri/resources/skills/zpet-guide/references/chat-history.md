@@ -5,7 +5,7 @@ Use this workflow when the current conversation does not contain the earlier fac
 
 ## Availability and scope
 
-This view is available only in the full pet chat window (`pet-chat`) on a supported Pi assistant route, including turns that carry image attachments or use the view_image/analyze_image tools. Quick input, ordinary chat routes, browser previews and offline demos do not provide this capability. If the view or required tools are unavailable, state that this route cannot retrieve saved conversations; do not improvise database, shell or diagnostic access.
+Full chat and quick input share this view on a supported desktop Pi assistant route, including turns that carry image attachments or use the image tools. Check the current tool list and the host's route instructions before retrieval. If the view or required tools are unavailable, explain the limit and keep saved conversations within the host's read-only interface.
 
 The host determines the current pet and captures the local date and time zone for this task. Only its saved canonical effective history with `includeInAiHistory=true` is visible. Other pets, unassigned legacy sessions, deleted or replaced tails, archives, error-only notices, attachments and diagnostics are excluded. Branch copies carry their source identity; a copied message is not evidence of a new conversation on the branch's creation date.
 

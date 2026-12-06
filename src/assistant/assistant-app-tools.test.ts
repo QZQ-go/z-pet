@@ -655,6 +655,18 @@ describe('assistant app tool executor', () => {
 		expect(harness.resolved).toEqual([]);
 	});
 
+	it('leaves a claimed native tool receipt to the original execution after chat reopens', async () => {
+		invokeMock.mockRejectedValue('host-request-already-claimed');
+		const harness = createHarness();
+		const target = { suiteId: 'pet-1', conversationId: 'chat-1', attemptId: 'attempt-1' };
+		await harness.executor.observe(hostRequest({ tool: 'skill_run', skillId: 'imported/pack', target }));
+		await harness.executor.observe(hostRequest({ id: 'host-2', tool: 'pet_hatch_start', generationPlan: {} as never, target }));
+		expect(invokeMock.mock.calls.map(([command]) => command)).toEqual([
+			'assistant_skill_run_execute', 'assistant_hatch_start_execute',
+		]);
+		expect(harness.resolved).toEqual([]);
+	});
+
 	it('reports changed generation references without starting a replacement task', async () => {
 		invokeMock.mockRejectedValue('resource-changed');
 		const harness = createHarness();

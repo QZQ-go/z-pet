@@ -44,6 +44,7 @@ export interface HostedTurn {
 	desktopVisibleAtCompletion?: boolean;
 	hostRequestId?: string | null;
 	hostRequest?: AssistantHostRequest | null;
+	requiresChatWindow?: boolean;
 	worked?: boolean;
 	reaction?: AiTextStreamPetActionSuggestion | null;
 	reactionVersion?: number | null;

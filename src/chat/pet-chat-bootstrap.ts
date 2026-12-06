@@ -2,8 +2,6 @@ import { readAiCredentialStatus, type AiCredentialStatusReader } from '../ai/ai-
 import { hasEnabledAiChatModel } from '../ai/ai-first-run-setup';
 import type { AiPetActionSuggestedEvent, AiPetEmotionSuggestedEvent } from "../ai/ai-chat-events";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
-import { readCompanionMemoryForTurn } from '../assistant/companion-memory';
-import { resolveImageUnderstandingRoute } from './pet-chat-ai-routing-state';
 import {
 	getDefaultAiPersistenceBootstrap,
 	type AiPersistenceBootstrapHandle,
@@ -23,7 +21,6 @@ import {
 	type PetChatResponder,
 	type PetChatRouteCapability,
 } from "./pet-chat-app";
-import type { PetChatResponderTurnContext } from './pet-chat-reply-controller';
 import type { PetChatCompanionStageSnapshot } from "./pet-chat-companion-stage";
 import { resolveConversationPersistence, type ConversationPersistenceResolution, type ConversationPersistenceState } from './conversation-persistence-bootstrap';
 import type { ConversationStore } from "./conversation-store";
@@ -39,14 +36,13 @@ import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferen
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferences } from "../state/pet-preferences";
-import { DEFAULT_PET_SUITE_ID } from "../state/pet-preferences-types";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { AiChatPresenceFeedbackSignal } from "./pet-chat-presence-feedback-router";
-import type { PetChatSkillsSnapshot } from "../skills/pet-skill-contract";
 import { createPetChatDemoResponder } from "./pet-chat-demo-responder";
 import type { PetChatConnectionIntent, PetChatConnectionIntentResult } from "./pet-chat-connection-intent";
 import type { PetChatTurnSettledPayload } from "./pet-quick-turn-events";
-import { getHostedChatClient, prepareHostedChatTurn } from './hosted-chat';
+import { getHostedChatClient } from './hosted-chat';
+import { captureHostedChatTurnContext } from './pet-chat-hosted-turn-context';
 
 export type PetChatBootstrapMode = "ai";
 
@@ -96,64 +92,6 @@ export interface MountDefaultPetChatAppResult {
 	demoModeActive: boolean;
 	/** Demo history is window memory; normal desktop history always uses SQLite. */
 	conversationPersistence?: ConversationPersistenceState;
-}
-
-function captureDefaultResponderContext(
-	aiSettings: AiSettingsSnapshot,
-	aiSettingsStore: AiSettingsStore | undefined,
-	preferences: PetPreferences | null | undefined,
-	installedAssetRegistry: InstalledAssetRegistry | undefined,
-	credentialStore: AiCredentialStore | undefined,
-	turnSuiteId: string | undefined,
-): PetChatResponderTurnContext {
-	const suiteId = turnSuiteId ?? preferences?.suiteLibrary.activeSuiteId ?? DEFAULT_PET_SUITE_ID;
-	const settings = structuredClone(aiSettings);
-	const identity = preferences?.suiteLibrary.activeSuiteId === suiteId
-		? resolveActiveSuiteCompanionIdentity(preferences, installedAssetRegistry)
-		: undefined;
-	const imageAnalysisRoute = resolveImageUnderstandingRoute(aiSettingsStore);
-	const model = settings.models?.find((candidate) => candidate.id === settings.modelId);
-	const turnInput = (async () => {
-		if (preferences && !identity) throw new Error('桌宠已切换，请重新发送。');
-		const [memorySnapshot, skillsSnapshot] = await Promise.all([
-			readCompanionMemoryForTurn(suiteId),
-			resolveDefaultSkillsSnapshot(suiteId),
-		]);
-		return {
-			aiSettings: settings,
-			aiSettingsStore,
-			credentialStore,
-			suiteId,
-			aiPersona: identity?.aiPersona,
-			knowledgeSkill: identity?.knowledgeSkill,
-			memorySnapshot,
-			memoryClient: null,
-			imageAnalysisRoute: imageAnalysisRoute ?? null,
-			skillsSnapshot,
-		};
-	})();
-	// The desktop chat path belongs to the host. This context assembles the
-	// request for it; no model turn is streamed from this window.
-	return {
-		suiteId,
-		aiSettings: settings,
-		attachmentProjection: !model?.supportsVision && imageAnalysisRoute ? 'reference' : 'pixels',
-		prepareHosted: async (input, text) => prepareHostedChatTurn(await turnInput, input, text),
-	};
-}
-
-async function resolveDefaultSkillsSnapshot(
-	suiteId: string,
-): Promise<PetChatSkillsSnapshot | undefined> {
-	if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window || '__TAURI__' in window)) {
-		return undefined;
-	}
-	try {
-		const { createTauriSkillRegistryClient } = await import('../skills/pet-skill-registry-client');
-		return await createTauriSkillRegistryClient().chatSnapshot(suiteId);
-	} catch {
-		return undefined;
-	}
 }
 
 async function createLazyDefaultConversationTitleGenerator(
@@ -379,9 +317,13 @@ export async function mountDefaultPetChatApp(
 			executionOwner,
 			hostedChat: hostedChat ?? undefined,
 			createResponder: windowCreateResponder,
-			captureResponderContext: options.createResponder ? undefined : (suiteId, settings) =>
-				captureDefaultResponderContext(settings, aiSettingsStore, preferencesService?.getSnapshot(),
-					options.installedAssetRegistry, aiCredentialStore, suiteId),
+			captureResponderContext: hostedChat ? (suiteId, aiSettings) => captureHostedChatTurnContext({
+				suiteId,
+				aiSettings,
+				aiSettingsStore,
+				preferences: preferencesService?.getSnapshot(),
+				installedAssetRegistry: options.installedAssetRegistry,
+			}) : undefined,
 			aiSettingsStore,
 			requireAiConfiguration: true,
 			...(initialDraftState ? { initialDraftState } : {}),

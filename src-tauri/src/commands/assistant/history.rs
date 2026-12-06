@@ -40,9 +40,6 @@ pub(super) fn authorize(
         .get_mut(&task.id)
         .filter(|active| active.live())
         .ok_or_else(|| fail("cancelled"))?;
-    if active.owner != "pet-chat" {
-        return Err(fail("history-route-unavailable"));
-    }
     active.history_queries += 1;
     if active.history_queries > history_view::MAX_TASK_QUERIES
         || active.history_chars >= history_view::MAX_TASK_CHARS
@@ -84,12 +81,7 @@ impl PreparedHistoryOperation {
         let stopped = || {
             cancelled()
                 || self.state.lock().map_or(true, |state| {
-                    state.id != self.suite_id
-                        || !state.live(&self.task_id)
-                        || state
-                            .active
-                            .get(&self.task_id)
-                            .is_none_or(|active| active.owner != "pet-chat")
+                    state.id != self.suite_id || !state.live(&self.task_id)
                 })
         };
         if stopped() {

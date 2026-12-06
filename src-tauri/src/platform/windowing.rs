@@ -47,9 +47,9 @@ pub(crate) fn handle_page_load<R: Runtime>(
     payload: &tauri::webview::PageLoadPayload<'_>,
 ) {
     if matches!(payload.event(), tauri::webview::PageLoadEvent::Started) {
-        // 驱动本轮回复的前端运行随旧页面一起消失，重载后的页面无法再接管它。与窗口销毁一致：
-        // 拥有者换了页面就取消它遗留的请求，不留下没有界面可以停止的任务。
+        // 页面重载关闭旧页面的流和它已领取的请求。宿主轮次与未领取的请求可由新页面接续。
         crate::commands::ai::cancel_streams_for_window(webview.label());
+        crate::commands::assistant::hosted::detach_renderer(webview.label());
         #[cfg(target_os = "windows")]
         super::windows_webview::sync_pet_canvas_scale(webview);
     }
@@ -342,11 +342,14 @@ fn update_chat_window_visibility<R: Runtime>(manager: &impl Manager<R>, hidden: 
         .lock()
         .expect("chat visibility lock should not be poisoned")
         .transition(hidden);
+    // A window can dock the pet without ever receiving a focus event.
+    if hidden {
+        clear_native_chat_handoff(manager, None);
+        restore_desktop_from_chat(manager);
+    }
     let Some(revision) = revision else { return };
 
     let event = if hidden {
-        clear_native_chat_handoff(manager, None);
-        restore_desktop_from_chat(manager);
         PET_CHAT_WINDOW_HIDDEN_EVENT
     } else {
         PET_CHAT_WINDOW_SHOWN_EVENT

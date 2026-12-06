@@ -204,38 +204,14 @@ async fn turn_tool_capabilities_match_worker_declarations_and_reject_unlisted_ca
     let internal = TurnToolCapabilities::for_chat_turn("pet-chat", false, false, true, true);
     let other = TurnToolCapabilities::for_chat_turn("pet-console", true, true, true, true);
 
+    assert_eq!(quick.names(), full.names());
     assert_eq!(
-        quick.names(),
-        [
-            "read",
-            "write",
-            "edit",
-            "bash",
-            "grep",
-            "find",
-            "ls",
-            "list_directory",
-            "search_text",
-            "read_text_file",
-            "create_text_file",
-            "update_text_file",
-            "view_image",
-            "analyze_image",
-            "web_search",
-            "suggest_pet_action",
-        ],
-    );
-    let full_only: Vec<_> = full
-        .names()
-        .into_iter()
-        .filter(|name| !quick.allows_tool(name))
-        .collect();
-    assert_eq!(
-        full_only,
-        PROCESS_TOOL_NAMES
+        full.names(),
+        FILE_TOOL_NAMES
             .iter()
+            .chain(PROCESS_TOOL_NAMES)
             .chain(IMAGE_MATERIAL_TOOL_NAMES)
-            .chain(&[WEB_FETCH_TOOL_NAME])
+            .chain(&[WEB_FETCH_TOOL_NAME, "web_search", "suggest_pet_action"])
             .chain(APP_TOOL_NAMES)
             .copied()
             .collect::<Vec<_>>(),
@@ -245,7 +221,8 @@ async fn turn_tool_capabilities_match_worker_declarations_and_reject_unlisted_ca
 
     for (capabilities, flags) in [
         (full, [true; 7]),
-        (quick, [true, true, true, false, true, true, false]),
+        (quick, [true; 7]),
+        (text_only, [true, true, false, true, false, false, true]),
         (internal, [false; 7]),
     ] {
         let request: Value = serde_json::from_slice(
@@ -283,10 +260,11 @@ async fn turn_tool_capabilities_match_worker_declarations_and_reject_unlisted_ca
     }
 
     for (capabilities, name) in [
-        (quick, "skills_list"),
-        (quick, "exec_start"),
-        (quick, "web_fetch"),
-        (quick, "image_crop"),
+        (internal, "skills_list"),
+        (internal, "exec_start"),
+        (internal, "web_fetch"),
+        (internal, "image_crop"),
+        (quick, "unknown_tool"),
         (text_only, "view_image"),
         (text_only, "analyze_image"),
         (internal, "read"),

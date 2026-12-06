@@ -173,7 +173,19 @@ impl Provider {
                 }
                 let request: Value =
                     serde_json::from_slice(&bytes[body_start..body_start + length]).unwrap();
-                assert_eq!(request["tools"].as_array().unwrap().len(), 13);
+                let declared = request["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|tool| tool["function"]["name"].as_str().unwrap())
+                    .collect::<std::collections::BTreeSet<_>>();
+                assert_eq!(
+                    declared,
+                    TurnToolCapabilities::for_chat_turn("pet-chat", true, false, false, false)
+                        .names()
+                        .into_iter()
+                        .collect()
+                );
                 let mut requests = captured.lock().unwrap();
                 let turn = requests.len();
                 requests.push(request.clone());
