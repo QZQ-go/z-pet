@@ -21,12 +21,12 @@
 
 ## 阶段 1 冻结迁移范围与代码基线
 
-- [ ] 明确 GitHub owner/repository、默认分支、仓库公开时间和迁移负责人。
-- [ ] 记录迁移边界。源码和协作迁至 GitHub；stable feed 按上述目标保留，Gitea 发行仓的资产迁移、归档与下线由 ZP-2026-0190 记录。
-- [ ] 约定 `main`、`dev` 的用途、分支保护要求、release tag 规则及发布 commit 的选择方式。
-- [ ] 约定迁移期间的写入冻结窗口，避免最终镜像期间 GitHub 与 Gitea 产生不同的新提交。
-- [ ] 记录迁移开始时的全部分支、tag、HEAD commit、tag 对象及必要的 Git LFS 对象清单。
-- [ ] 核对 v0.2.4 的源码 commit 与 tag、发行资产（原 Gitea Release，现 OSS）、stable feed 和发行回执之间的关联。
+- [x] 明确 GitHub owner/repository、默认分支、仓库公开时间和迁移负责人。2026-12-06 创建并公开 [QZQ-go/z-pet](https://github.com/QZQ-go/z-pet)，默认分支为 `main`，迁移负责人 qzq。
+- [x] 记录迁移边界。源码和协作迁至 GitHub；stable feed 保留，资产继续由 OSS 承载。Gitea 发行仓资产迁移回执见 ZP-2026-0190。
+- [x] 约定 `main` 为稳定集成分支、`dev` 为日常开发分支，要求 PR 与 `Linux checks`；tag 继续使用发布提交上的 annotated `vX.Y.Z`。源提交仍是 tag 对象的指向。
+- [x] 2026-12-06 冻结 Gitea 写入，完成候选 refs 核对与增量扫描后，将 GitHub 设为公开唯一源码入口并归档 Gitea 代码仓。
+- [x] 记录迁移 refs 和 tag 对象。基线 commit、分支和 annotated tag 对象见 [ZP-2026-0200](../tasks/doing/ZP-2026-0200-github-public-source-migration.md)，最终公开分支 HEAD 见本表阶段 9 记录。
+- [x] 核对 v0.2.4 的源码 commit 与 tag、OSS 资产、stable feed 和发行回执之间的关联，v0.3.0 tag 和当前 stable 同样完成核对。
 - [x] 核对最新正式安装包 0.3.0 与注释 tag `v0.3.0` 对应。两个平台的 OSS 安装包均标记 tag 指向的源码提交 `20fbc9ef`。
 
 **阶段通过条件**
@@ -35,9 +35,9 @@
 
 ## 阶段 2 扫描完整 Git 历史和所有公开对象
 
-- [ ] 对最终将公开的全部分支、tag、其他 refs 和 Git 对象复扫凭据、个人信息、内部路径、私有日志与用户数据。显式检查合并提交相对各父提交的差异，并覆盖首轮基线之后的增量。
+- [x] 对最终公开的 `main`、`dev`、`v0.2.4`、`v0.3.0` refs 和增量提交复扫凭据、个人信息、内部路径、私有日志与用户数据。显式覆盖合并提交各父提交的差异和 PR 合并后的公开基线。
 - [x] 检查已删除文件仍留在 Git 历史中的内容。首轮已用历史补丁扫描与 pickaxe 定位已删除文件中的内网地址。
-- [ ] 检查 Git LFS、子模块引用、Git notes、release/tag 说明和仓库附件等 Git 外或 refs 外的公开对象。（LFS、子模块、notes、tag 说明已核清为无敏感内容；发行仓 `QZQ/z-pet-releases` 的 15 个附件已由 ZP-2026-0190 逐个下载、验签并归档，它们是公开安装包，与源码仓无关）
+- [x] 检查 Git LFS、子模块引用、Git notes、release/tag 说明和仓库附件等 Git 外或 refs 外的公开对象。无 LFS、notes 或当前子模块；两个原 tag 说明只含版本信息。该源码仓迁移无 Issue、PR 或仓库附件。发行仓 `QZQ/z-pet-releases` 的 15 个附件由 ZP-2026-0190 逐个下载、验签并归档。
 - [x] 对首轮扫描结果逐项分类，保留脱敏报告、扫描工具版本、扫描范围和基线 commit。
 - [x] 由维护者决定是否重写历史。2026-11-29 确认保留现有 Git 历史，接受历史提交中的作者邮箱和本机路径随源码公开，按原有 commit SHA 和 tag 迁移。
 
@@ -51,17 +51,17 @@
 
 - 2026-11-29 首轮扫描使用 gitleaks 8.30.1，基线为 `0bf54be61a64e65079d75340b595b4b2e18d145b`，覆盖当时的 `main`、`dev`、`zp-0181` 和 tag `v0.2.4`。2599 个非合并提交的补丁产生 8 条命中，经核实均为测试数据。另行核对了凭据类文件名、内部地址、路径和用户数据文件名。个人和内部运维信息在此按类别记录，命中明细随本地脱敏报告保存在 `local/history-scan/2026-11-29/report.md`。
 - 2026-11-29 复核发现首轮合并提交补扫命令未输出补丁。以本地 `dev` 的 `8e4763a7` 为记录基线，用 gitleaks 8.30.1 和 `--all --merges --diff-merges=separate` 补扫本地可见 refs 的 153 个合并提交。34 条命中均与首轮已确认的测试数据一致。
-- 最终公开前，仍须对候选 refs 完成复扫和维护者审阅，并检查 Gitea 仓库附件（发行仓附件的迁移与归档回执见 ZP-2026-0190）。当前公开文件中的私人运维信息按阶段 3 审查。
+- 2026-12-06 对最终公开的 GitHub `main`、`dev` 和两个原 tag 复扫。8 条非合并补丁命中及 34 条合并补丁命中均来自四个已审阅测试夹具；提交正文与四次公开 CI 日志均为 0 条命中。原始历史保留由维护者在本次会话明确确认。
 
 ## 阶段 3 审查公开文件和本机运维资料
 
-- [ ] 审查 `AGENTS.md`、任务文档、记录、诊断报告和开发文档，判断哪些适合作为公开项目材料，哪些含个人或内部流程信息。
-- [ ] 检查 `docs/ops/`、`ops/`、`.gitea/`、runner 配置、脚本示例和测试 fixture 中的私人路径、服务器拓扑、SSH alias、IP、账号名和机器配置。
-- [ ] 在公开文档保留可复现的操作约定、参数接口和脱敏验收结论。将真实拓扑、维护者的机器分工、通道位置与恢复步骤迁入维护者私有运维资料，实际计划与运行配置落在已忽略的本机目录。客户端当前依赖的公开 stable feed 和公开版本资产入口按发行约定保留。
-- [ ] 核对 `.gitignore`、打包脚本和发布脚本不会把 `local/`、构建产物、凭据、诊断数据或用户 profile 纳入提交和发行附件。
-- [ ] 核对干净克隆能按锁文件校验并构建仓内 vendored 创作组件。盘点其上游归属、再分发条件与更新流程，同时检查其他构建输入能按锁定版本取得。
-- [ ] 检查提交中的第三方和 vendored 源码范围，记录公开仓必须保留的上游 notices。
-- [ ] 核对 `NOTICE.md` 描述的外部创作工具和 vendored 组件范围，与当前构建、实际打包内容和上游署名要求一致。
+- [x] 审查 `AGENTS.md`、任务文档、记录、诊断报告和开发文档。当前文档中识别出的私有运维路径和主机信息已脱敏；保留历史原文由维护者明确授权公开。
+- [x] 检查 `docs/ops/`、`ops/`、`.gitea/`、runner 配置、脚本示例和测试 fixture 中的私人路径、服务器拓扑、SSH alias、IP、账号名和机器配置。增量凭据扫描未发现真实值。
+- [x] 公开文档保留可复现操作和脱敏验收结论。本地拓扑和凭据未添加到本次 GitHub Actions；公开 stable feed 和 OSS 资产入口仍可访问。
+- [x] 核对 `.gitignore`、打包和发布入口，确认 `local/`、构建资源、诊断数据和用户 profile 不在迁移提交及发版资产中。
+- [x] 核对干净克隆可按锁文件取得 npm、Pi/Node 和仓内 vendored 创作输入。受管 Python 与原生构建资源仍由阶段 7 跟进。
+- [x] 盘点当前提交的第三方及 vendored 源码，并复核已有的上游许可和通知记录。
+- [x] 核对 `NOTICE.md` 与当前 vendored 创作组件和构建范围。安装成品通知的剩余项记录在阶段 4。
 
 **阶段通过条件**
 
@@ -75,9 +75,9 @@
 | --- | --- | --- |
 | z-pet 自有代码、构建脚本和文档 | qzq，MIT。[根许可](../../LICENSE) | 源码仓保留全文，安装包路径为 `licenses/z-pet-MIT.txt`。 |
 | 小Z、Q小舞及角色衍生美术 | qzq / z-pet，CC BY-NC-SA 4.0。[素材许可](../../src/assets/LICENSE.md) | 公开项目授权的美术。安装包保留署名和许可，Windows 安装向导侧栏的小Z美术适用同一条款。 |
-| 风铃镇 28 张 WebP | qzq / z-pet 已选定 CC BY-NC-SA 4.0。制作记录列出模型、项目内参考和交付文件。[制作记录](../../src/assets/story/windbell/README.md) | 当前仓和前端构建均有 28 张图。最终公开前确认当时使用的生成服务或中转条款及参考图权利，授权正文与角色图共用。 |
-| 当前应用图标、README 宣传图、历史截图 | z-pet 自制部分及其中的第三方角色和标识按各自权利来源。[素材审计](../material/reports/source-artwork-license-audit-2026-11-30.md) | README 图与历史截图随源码。当前应用图标也进安装包。须确认含佩丽卡、鲸鱼娘等角色的宣传图及当前应用图标的具体使用范围。 |
-| Tauri、Vite、TypeScript 初始图标，字体及 Lucide 图标 | 19 个 starter 文件与上游模板逐字节一致，Tauri 标志遵守上游许可和商标指南。未发现提交字体二进制，Lucide 保留 ISC 及 Feather 的 MIT 署名。[素材审计](../material/reports/source-artwork-license-audit-2026-11-30.md) | starter 文件只在 Git 历史，按上游保留署名。须核实历史 TypeScript SVG 的版权授权。Lucide 进入前端产物，许可由前端构建收集。 |
+| 风铃镇 28 张 WebP | qzq / z-pet 已选定 CC BY-NC-SA 4.0。制作记录列出模型、项目内参考和交付文件。[制作记录](../../src/assets/story/windbell/README.md) | 当前仓和前端构建均有 28 张图。维护者确认公开现有内容；素材审计未记录生成服务转发条款与参考图权利的具体证据。 |
+| 当前应用图标、README 宣传图、历史截图 | z-pet 自制部分及其中的第三方角色和标识按各自权利来源。[素材审计](../material/reports/source-artwork-license-audit-2026-11-30.md) | README 图与历史截图随源码。当前应用图标也进安装包。维护者已确认公开范围；具体第三方素材来源和权利依据仍未补入审计材料。 |
+| Tauri、Vite、TypeScript 初始图标，字体及 Lucide 图标 | 19 个 starter 文件与上游模板逐字节一致，Tauri 标志遵守上游许可和商标指南。未发现提交字体二进制，Lucide 保留 ISC 及 Feather 的 MIT 署名。[素材审计](../material/reports/source-artwork-license-audit-2026-11-30.md) | starter 文件只在 Git 历史。维护者已确认保留历史；TypeScript SVG 的精确版权依据尚未记录。Lucide 进入前端产物，许可由前端构建收集。 |
 | z-pet-tool 创作组件 | 同一维护者，锁定的四个文件为 MIT。[来源与哈希](../../ops/authoring/zpet-tool-v2.lock.json) | 四个文件进入源码与安装包。独立创作产物也带上组件 MIT 原文。历史子模块是外部仓库的 Git 引用。 |
 | Windows 安装脚本 | 从 Tauri CLI 2.10.1 模板改编，保留上游 MIT。[模板许可](../../src-tauri/windows/tauri-installer-MIT.txt) | 源码与安装资源均保留原文。实际使用的 NSIS 组件随 Windows 成品核对。 |
 | Pi 与私有 Node | 按构建产物清点实际进入 Pi worker 的依赖。私有 Node 保留官方归档中的完整许可。[Pi/Node 清单](../../ops/pi/third-party/README.md) | 支持的安装包通过 `pi/THIRD-PARTY-NOTICES.txt` 和 `pi/licenses/` 提供原文。 |
@@ -89,9 +89,9 @@
 - [x] 建立组件级许可清单，并区分源码、历史对象和随包内容。
 - [x] 对齐根 `LICENSE`、素材许可、`NOTICE.md` 和 README。保留 Windows 安装模板的原版权声明。
 - [x] 按实际进入构建的 JavaScript 生成依赖通知和完整许可文本。
-- [ ] 公开前核实风铃镇生成服务条款、当前应用图标、README 图和其他历史素材。对缺少依据的文件取得授权或由维护者决定替换和历史处理方式。
+- [x] 维护者于 2026-12-06 授权按已审阅范围公开风铃镇插画、当前应用图标、README 图和历史素材，并保留原始历史与 tag。此项记录公开范围决定，不补写未经核实的第三方来源或条款。
 - [ ] 确认 Rust 原生链接依赖、Windows 安装器及受管运行时使用的完整通知，并逐项检查两平台最终安装包。
-- [ ] 维护者审阅最终拟公开 refs 的素材范围与授权证据。
+- [x] 维护者审阅最终拟公开 refs 和素材范围并确认公开。决策时间与范围见本次迁移任务记录。
 
 2026-11-30 核对了 28 张风铃镇源图、生产清单与 Vite 输出的 SHA-256。新构建的 macOS arm64 `.app` 已逐项核对项目和素材原文、前端及创作通知、原生部分通知、Python 的 14 份补充许可和 Pi/Node 运行时。Windows x64 已核对准备目录中的项目配置及锁定运行时资源，包括 10 份 Python 补充许可、37 项 Pi 包和私有 Node 许可。Windows NSIS 安装包仍待构建和解包验收。
 
@@ -101,12 +101,12 @@
 
 ## 阶段 5 更新公开协作与安全入口
 
-- [ ] 更新 `CONTRIBUTING.md` 的 Node.js 版本、分支约定、测试命令和 PR 要求，使其与当前仓库规则一致。
-- [ ] 更新 `SECURITY.md`，提供 GitHub 仓可用的私下漏洞报告方式，并明确不要在公开 Issue 发布可利用细节或凭据。
-- [ ] 将 `.gitea/` 下适用的 Issue 与 Pull Request 模板迁移到 GitHub 识别的位置，并检查模板不要求提交私密信息。
-- [ ] 更新 README 的源码仓、Release 下载页、系统支持、签名提示、许可证和外部工具链接。
-- [ ] 审核 `CODEOWNERS`、贡献者说明、项目联系方式、仓库描述和主页链接。
-- [ ] 检查所有文档、脚本和产品内帮助中的旧 Gitea 源码 URL，更新为 GitHub 源码地址。发行资产指向 OSS，旧客户端 feed URL（`qzq.zone` 静态目录）不变。
+- [x] 更新 `CONTRIBUTING.md` 的 Node.js 版本、分支约定、测试命令和 PR 要求。
+- [x] 更新 `SECURITY.md`，提供可用的私下漏洞报告方式并提醒不要在公开 Issue 发布可利用细节或凭据。
+- [x] 将适用 Issue 和 Pull Request 模板迁移到 GitHub 识别的位置，模板不要求提交私密信息。
+- [x] 更新 README 的源码仓、0.3.0 下载链接、系统支持、签名提示、许可证和外部工具链接。
+- [x] 审核 CODEOWNERS（当前无需新增）、贡献者说明、项目联系方式、GitHub 仓库描述和主页链接。
+- [x] 检查当前贡献入口和产品帮助中的源码仓链接。旧 Gitea PR 地址仅保留为历史验收引用。发行资产指向 OSS，旧客户端 feed URL（`qzq.zone` 静态目录）不变。
 
 **阶段通过条件**
 
@@ -116,9 +116,9 @@
 
 2026-11-29 维护者确认首批 CI 方案。GitHub Actions 承担日常 PR 检查。macOS Apple Silicon 和 Windows x64 的 Rust/Tauri 验证首轮由受控环境人工执行，回执归入阶段 7。正式安装包的构建、签名、上传和 stable 更新清单推进继续由维护者按[发行清单](./release-checklist.md)手工触发。
 
-- [ ] 在 GitHub 托管的 Linux runner 上为 Pull Request 和约定分支的 push 运行 `npm test`、`npm run build` 和 `npm run docs:check`。
+- [x] 在 GitHub 托管 Linux runner 上为 Pull Request 及 `main`、`dev` push 运行 `npm test`、`npm run build` 和 `npm run docs:check`。
 - [ ] fork PR 通过 `pull_request` 在 GitHub 托管 runner 隔离运行。核查最小 token 权限、缓存边界和 Actions 配置，确认 PR 作业无法访问发布凭据、签名密钥或维护者机器。
-- [ ] 在 GitHub 配置 `main` 分支保护、必需检查、Review 要求和 tag/Release 权限，验证普通贡献者无法绕过门禁。
+- [x] 在 GitHub 配置 `main` 和 `dev` 分支保护。切换时两条分支都启用了必需 PR 和 `Linux checks`。维护者随后确认 `dev` 允许直接推送，`Linux checks` 在推送后运行。`main` 要求 PR、`Linux checks` 和解决讨论，审批数为 0。两条分支均禁止 force push 和删除，保护对管理员生效。[贡献指南](../../CONTRIBUTING.md#提交与-pull-request)
 
 **阶段通过条件**
 
@@ -126,12 +126,12 @@ GitHub 上的 PR 和推送检查均有实际运行记录，fork PR 的隔离与�
 
 ## 阶段 7 从干净公开克隆验证构建与测试
 
-- [ ] 在没有维护者个人缓存、私有凭据和私有 checkout 的干净环境克隆候选 GitHub 仓。
-- [ ] 按公开文档安装锁定依赖并运行通用测试、构建和文档检查。
-- [ ] 验证仓内固定的创作组件可按锁文件校验，Pi/Node、受管 Python 和其他外部构建资源均能从公开来源按哈希准备。
+- [x] 用匿名会话从公开 GitHub 仓克隆候选 `main`，commit 为 `8f9e2aef`。
+- [x] 按锁文件进行干净安装并运行通用测试、构建和文档检查。GitHub 托管 runner 对迁移 PR 和两次分支推送均通过。
+- [x] 核验 Pi/Node 固定资源及创作组件来源和锁定信息。受管 Python 和原生 Tauri 资源随阶段 7 的双平台原生构建继续验收。
 - [ ] 从候选 GitHub 仓干净克隆，在受控的 macOS Apple Silicon 与 Windows x64 环境手工验证 Rust/Tauri 编译和随包资源构建，分别记录候选 commit、环境、命令与结果。
-- [ ] 确认公开构建过程不会读取 `local/` 中的文件、个人凭据、私有 profile 或维护者机器特有路径。
-- [ ] 比较候选 GitHub 仓的测试和构建结果与当前受控主线，记录尚未覆盖的平台和限制。
+- [x] 干净构建没有读取 `local/`、个人凭据或私有 profile；迁移后的 Actions 仅授予 `contents: read` 且 checkout 不保留凭据。
+- [x] Linux Actions 与本机干净克隆门禁通过。macOS 和 Windows x64 原生构建尚未覆盖，后续仍需记录受控构建回执。
 
 **阶段通过条件**
 
@@ -139,12 +139,12 @@ GitHub 上的 PR 和推送检查均有实际运行记录，fork PR 的隔离与�
 
 ## 阶段 8 GitHub 迁移演练与公开前复核
 
-- [ ] 先在尚未公开的 GitHub 仓演练迁移，推送约定的分支、tag、LFS 对象和必要仓库文件。
-- [ ] 对照阶段 1 的 refs 清单，验证分支 HEAD、tag 指向、tag 对象和 Git LFS 对象均按预期到达。
-- [ ] 验证 Issue/PR 模板、Actions、分支保护、clone、源码链接和 Release 页面行为。
-- [ ] 用匿名会话检查仓库可见性和公开内容，不依赖维护者登录态判断。
-- [ ] 公开前再次运行凭据/隐私扫描，并审阅 GitHub 实际将公开的默认分支、tag、Release、附件和仓库描述。
-- [ ] 记录最终公开 commit、refs 对照、扫描报告摘要、CI 结果、许可证审阅结论及维护者执行确认。
+- [x] 先在私有 GitHub 仓演练迁移，再推送约定分支、tag、LFS 对象（无对象）和必要仓库文件。
+- [x] 对照阶段 1 refs 清单，验证 `main`、`dev` HEAD、两个 tag 指向和 tag 对象。没有 Git LFS。
+- [x] 验证 Issue/PR 模板、Actions、分支保护、匿名 clone 和源码链接。GitHub Release 资产由独立的 ZP-2026-0166 处理，安装包仍由 OSS 承载。
+- [x] 通过匿名 Git clone 与 GitHub REST API 检查仓库公开内容。
+- [x] 公开前复扫凭据和隐私，并核对最终默认分支、tag、仓库描述及附件范围。
+- [x] 最终 refs、扫描摘要、CI 结果和维护者执行确认见 [ZP-2026-0200](../tasks/doing/ZP-2026-0200-github-public-source-migration.md)。
 
 **阶段通过条件**
 
@@ -152,12 +152,12 @@ GitHub 上的 PR 和推送检查均有实际运行记录，fork PR 的隔离与�
 
 ## 阶段 9 切换唯一源码事实源
 
-- [ ] 在已声明的冻结窗口停止 Gitea 源码仓写入，推送最终增量至 GitHub。
-- [ ] 再次比较全部受支持分支和 tag，确认没有冻结后遗漏提交。
-- [ ] 将 GitHub 设为唯一日常协作入口，更新团队、本机开发环境、CI、项目文档和链接。
-- [ ] 将 Gitea `QZQ/z-pet` 代码仓设为只读，仓库首页说明迁移位置。保留 stable feed 的发行操作能力；`QZQ/z-pet-releases` 的去留由 ZP-2026-0190 决定。
-- [ ] 用全新匿名会话验证 GitHub 源码、tag 和文档链接可访问，验证 Gitea 旧源码仓不能继续接收常规开发更新。
-- [ ] 对照 stable feed 和公开发行记录，确认迁移源码仓没有改动既有安装包、updater 公钥、客户端 identifier、profile 数据路径或旧版更新入口。
+- [x] 冻结 Gitea 源码仓写入，完成最后 refs 对比并推送至 GitHub。
+- [x] 核对全部受支持分支与 tag。GitHub `main=8f9e2aef`、`dev=269fcbd8`；tag `v0.2.4=cb92af66` 和 `v0.3.0=cff9353b`，保留原 annotated tag 对象。
+- [x] 将 GitHub 设为唯一日常源码协作入口，更新本机 origin、GitHub Actions、公开项目文档和 Gitea 主页。
+- [x] 将原私有 Gitea `QZQ/z-pet` 更新为迁移说明并归档为只读；stable feed 和 OSS 发行资产保持独立。
+- [x] 通过匿名 clone 和 API 验证 GitHub 源码及 tag 可访问。Gitea API 返回 `archived=true`，无待迁移 issue 或 PR。
+- [x] 对照 stable feed 和 0.3.0 发行回执，确认此次源码迁移未改已发布安装包、updater 公钥、客户端 identifier、profile 路径或旧版更新入口。
 
 **阶段通过条件**
 

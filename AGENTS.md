@@ -74,11 +74,12 @@
 - 跨会话推进或有独立验收的工作以任务形式记录在 `docs/tasks/`（`ZP-YYYY-NNNN` ID，状态目录是唯一权威）；小任务用提交或 `docs/records/` 一条简短记录即可，不强行建任务文档
 - 本仓库的可复用 Agent 流程位于 `.agents/skills/`；按任务需要使用这些 repo skills，例如文档路由和 UI 工作流
 - 如果拥有调度子代理（subagent或子agent）的能力,那么如果工作需要调用子代理,就使用子代理进行协助，提升效率。
-- 如果无特殊说明，用户的“提交推送”都指的是在当前分支提交推送，不开新分支
+- 日常维护默认在 `dev` 上开发、提交和推送。用户明确指定任务分支时，在指定分支工作。
 
 ## 协作与仓库治理
 
-- `main` 是受保护的稳定集成分支。默认在任务分支上工作，通过 Pull Request 合并；不要直接推送 `main`，不要强制推送或重写共享历史。
-- Agent 可以创建分支、修改代码和文档、运行检查、提交并推送任务分支、创建 Pull Request 和处理 Review 意见，但不能自行修改成员权限、分支保护、CI Secret 或正式发布设置。
-- 涉及凭据、Tauri 权限、数据迁移、安全策略、大范围删除或正式发布的改动，必须在 Pull Request 中明确风险并等待仓库维护者人工确认。
+- `dev` 是日常开发分支，维护者可以直接推送，推送后由 GitHub Actions 运行 `Linux checks`。外部贡献通过 fork Pull Request 提交。[贡献指南](CONTRIBUTING.md#开始工作前)
+- `main` 是受保护的稳定集成分支。合入 `main` 必须走 Pull Request，基于最新目标分支通过 `Linux checks` 并解决 Review 讨论，规则对管理员生效。两个共享分支都禁止强制推送和重写历史。
+- Agent 可按协作约定修改代码和文档、运行检查、提交并推送、创建 Pull Request 和处理 Review 意见。成员权限、分支保护、CI Secret 和正式发布设置由维护者决定。
+- 涉及凭据、Tauri 权限、数据迁移、安全策略、大范围删除或正式发布的改动，须明确风险并由维护者人工确认。合入 `main` 时在 Pull Request 中记录风险与确认结果。
 - 提交前至少运行 `npm test`、`npm run build` 和 `npm run docs:check`；UI 改动还要遵守对应的 UI 工作流和视觉验证要求。
