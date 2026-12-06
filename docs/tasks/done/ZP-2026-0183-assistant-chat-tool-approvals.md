@@ -67,7 +67,7 @@ Related: ZP-2026-0153, ZP-2026-0158
 - `npm run build` 与 `npm run docs:check` 通过。
 - 原生生成计划范围契约 `approved_generation_plan_covers_identical_starts_in_the_same_conversation` 通过。编译输出有仓库既存 warning（unused mut、private interface、dead code），测试结果成功。
 - 已复核实现与文档中的权限 / 凭据边界：批准由宿主 UI 发起并回到原生端校验，授权按具体请求与会话绑定；凭据正文不进入授权展示和范围身份。该项为代码与定向契约测试复核，不能替代真实 WebView 交互验收。
-- 用户提供的 `/Users/qzq/Desktop/z-pet_0.2.4_aarch64.dmg` 校验并只读挂载成功；包内 app 显示版本 0.2.4、arm64、bundle id `com.qzq.zpet`。使用 `/tmp/zp-qa-0194-0183/profile` 隔离 profile 启动并看到桌宠主窗，但本轮未能进入真实聊天窗口及宿主授权入口。版本号不能单独证明包构建来源与当前提交一致。
+- 用户提供的 `z-pet_0.2.4_aarch64.dmg` 校验并只读挂载成功，包内 app 显示版本 0.2.4、arm64、bundle id `com.qzq.zpet`。用临时隔离 profile 启动后看到桌宠主窗，真实聊天窗口和宿主授权入口仍待验证。包构建来源与当前提交的对应关系也待确认。
 - 仓库内没有发现覆盖助理宿主授权刷新的隔离 Tauri WebView E2E runner。当前桌面自动化未能打开桌宠上下文菜单，系统菜单栏入口也未暴露为可操作控件。因此刷新、重复事件、取消和切换会话下的真实 WebView 授权归属及无悬挂请求仍未复核。
 
 - 维护者确认（2026-12-04）：「权限与凭据接收边界（供 PR 复核）」一节人工复核无异议；并在真实界面确认授权入口 Tab 焦点切换正常。剩余未在实机复做的 Enter 允许 / 拒绝与刷新、重复事件、取消、切换会话四场景，由维护者裁定以既有证据验收收口——自动化回归含撤销 / 替换 / 会话切换与统一入口测试 80 项，浏览器 fixture 覆盖重载后 Enter 允许、Tab / Enter 键盘路径及三档窗口实测（见上文 2026-11-28 浏览器隔离 fixture 复测）。

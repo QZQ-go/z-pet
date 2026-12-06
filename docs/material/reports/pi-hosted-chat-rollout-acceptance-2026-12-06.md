@@ -1,6 +1,6 @@
 # ZP-2026-0195.7 双平台验收与默认聊天路径切换回执
 
-2026-12-05 至 2026-12-06 在 m6（macOS 27.2.1 / 26B131，Apple M6，24 GiB 内存，WKWebView）和 yoga（Windows 11，10.0.26300，x64，WebView2，Intel Core Ultra 9 285H，32 GiB 内存）上执行。验收代码是 `dev` 的 `34b6e370`。其后只有两段不改变产品代码的提交：`1ff0d21a` 修正性能对照驱动的一处时序（见「性能对照」），`eeadeb9a` 让一条单元测试按平台取私有 Node。候选安装包由 `76bfc5ba` 加上 `39a99410` 与 `34b6e370` 的内容构建，产品源码与 `34b6e370` 相同。运行时是 Pi SDK 1.5.2 与私有 Node 24.22.3。模型来自脚本控制的回环 Chat Completions 夹具，以及真实 provider DeepSeek 的 `deepseek-flash`。隔离标识、临时 profile 与合成凭据由夹具创建，日常 profile 与日常安装没有被写入。本机原始日志与回执位于不随仓库保留的 `local/` 目录，本文记录结论、计数与哈希。 [任务](../../tasks/done/ZP-2026-0195.7-session-rollout.md) · [实施路线](../../tasks/done/ZP-2026-0195-pi-session-kernel-roadmap.md) · [架构决策 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md)
+2026-12-05 至 2026-12-06 在 macOS（27.2.1 / 26B131，Apple M6，24 GiB 内存，WKWebView）和 Windows（Windows 11，10.0.26300，x64，WebView2，Intel Core Ultra 9 285H，32 GiB 内存）上执行。验收代码是 `dev` 的 `34b6e370`。其后只有两段不改变产品代码的提交：`1ff0d21a` 修正性能对照驱动的一处时序（见「性能对照」），`eeadeb9a` 让一条单元测试按平台取私有 Node。候选安装包由 `76bfc5ba` 加上 `39a99410` 与 `34b6e370` 的内容构建，产品源码与 `34b6e370` 相同。运行时是 Pi SDK 1.5.2 与私有 Node 24.22.3。模型来自脚本控制的回环 Chat Completions 夹具，以及真实 provider DeepSeek 的 `deepseek-flash`。隔离标识、临时 profile 与合成凭据由夹具创建，日常 profile 与日常安装没有被写入。本机原始日志与回执位于不随仓库保留的 `local/` 目录，本文记录结论、计数与哈希。 [任务](../../tasks/done/ZP-2026-0195.7-session-rollout.md) · [实施路线](../../tasks/done/ZP-2026-0195-pi-session-kernel-roadmap.md) · [架构决策 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md)
 
 ## 结论
 
@@ -33,7 +33,7 @@ macOS Apple Silicon 与 Windows x64 的桌面聊天现在只走宿主轮次，�
 | macOS `zpet-node` | 同上 | — | — | `d332c3cf9be699ae82d9b48342a69ce44014774a1d8cac4c55f26534c57ec16b` |
 | macOS `z-pet-ci.app` | 同上 | `com.qzq.zpet.ci` | — | `z-pet-ci` 为 `0ec864bdc28154adfd8c6d8a246878ad5382b28fa4e2b8aea592544525227728` |
 
-`298f1153` 是为把未提交改动同步到 Windows 建的临时提交，内容等于 `76bfc5ba` 加 `39a99410` 与 `34b6e370`，和 `34b6e370` 相比只有文档与一个测试常量不同。macOS 的两个 `.app` 构建自当时的工作树，其后只改过文档、ops 脚本和测试代码，没有再动过参与应用构建的源码。所有候选包都以 `--config no-updater.json` 关闭 updater 产物，因为 yoga 上没有 updater 私钥。正式标识的 Windows 安装包与 yoga 的日常安装同标识、同版本号，只记录哈希，没有安装。
+`298f1153` 是为把未提交改动同步到 Windows 建的临时提交，内容等于 `76bfc5ba` 加 `39a99410` 与 `34b6e370`，和 `34b6e370` 相比只有文档与一个测试常量不同。macOS 的两个 `.app` 构建自当时的工作树，其后只改过文档、ops 脚本和测试代码，没有再动过参与应用构建的源码。所有候选包都以 `--config no-updater.json` 关闭 updater 产物。正式标识的 Windows 安装包与验收环境中的日常安装同标识、同版本号，只记录哈希，没有安装。
 
 ## 宿主 WebView 验收
 
