@@ -48,7 +48,7 @@ Z-Pet 的核心体验是与桌宠相处。助理需要用户拿主意时，由�
 - **macOS 完整聊天与快捷输入**：`node ops/hosted-chat-webview-e2e/run.mjs --standard` 与不带参数的宿主路线均通过。两个入口读取外部临时文件、搜索并验证命令退出码 0。完整聊天创建摘要并核对重命名后内容。任务快照和窗口都未产生工具审批。随包 Pi 的 `bundled_worker_daily_public_research`、`bundled_worker_daily_image_to_validated_pet` 与 `bundled_worker_foreground_process_round_trip` 在回环环境验证网页与候选素材、裁切和交互终端。
 - **普通对话和外部脚本**：同一 WebView 夹具验证含糊请求只产生完成的普通回复，脚本写入次数为 0。切会话并重开窗口后恢复同一问题。Enter 回复明确范围后只处理甲文件一次。扩大范围后重新询问，拒绝后执行次数保持 1。另一轮直接指定丙文件，执行次数增至 2。覆盖正式窗口收起重开及宿主窗口实际销毁重建。
 - **付费计划**：`ops/pi/agent.test.mjs` 的 `keeps the paid scope in ordinary turns` 用 24,000 和 65,536 token 窗口的脚本化模型验证询问、范围收窄后只发一次工具调用、换参考图时再问、拒绝后不发新调用。原生 Grsai 回环测试独立核对一次 POST、已提交 ID 在额度耗尽后只发 GET，以及提交不明且无 ID 时不连接服务。两个层次分别验证，无真实扣费。模型是否询问由其遵循上下文规则决定。
-- **原生执行保护**：macOS Rust 863 项通过，随包 Pi 回环 6 项通过。Windows x64 Yoga 30 项针对性测试通过，覆盖 PowerShell Unicode 重命名、只读拒绝、超时/停止及 Job Object 回收，结构化备份、私有路径与 junction、跨任务终端拒绝、外部工程及参考图和脚本快照。Yoga 测试使用附加 Common Controls v6 manifest 的临时测试程序副本，原测试程序启动报 `TaskDialogIndirect` 入口点缺失。两平台都验证操作结果和终末状态。
+- **原生执行保护**。macOS Rust 863 项通过，随包 Pi 回环 6 项通过。Windows x64 的 30 项针对性测试通过，覆盖 PowerShell Unicode 重命名、只读拒绝、超时/停止及 Job Object 回收，结构化备份、私有路径与 junction、跨任务终端拒绝、外部工程及参考图和脚本快照。Windows 测试使用附加 Common Controls v6 manifest 的临时测试程序副本，原测试程序启动报 `TaskDialogIndirect` 入口点缺失。两平台都验证操作结果和终末状态。
 - **UI 和 IPC**：浏览器 `http://127.0.0.1:1431/?view=chat&assistantFixture=dialogue-question` 在 1100×760、820×620、560×420，DPR 1，横向溢出均为 0，输入框底边分别为 692、552、369 CSS px，三档均可用 Enter 发送普通答复。两条 macOS WebView 路径在相同尺寸、DPR 2 通过。原生 IPC 在 9 个窗口通过 144 项检查，含已退役命令拒绝。浏览器截图与本机运行日志为临时证据，夹具及测试随提交保留。
 - **工程门禁**：`npm test` 通过 6,413 项，1 项跳过。`npm run build`、`npm run docs:check`、`npm run skills:check` 和 `git diff --check` 通过。
 

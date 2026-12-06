@@ -15,27 +15,27 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 
 2026-12-01 维护者决定：正式安装包与 updater 包改由京东云 OSS 承载，国内的人工下载入口改为 qzq-web 中的下载页（由维护者另行实现，不在本仓库），Gitea 只保留代码托管，`QZQ/z-pet-releases` 下线。updater feed 仍留在 `qzq.zone` 静态目录，客户端不发版、不改 endpoint。
 
-起因是带宽：`qzq.zone` 所在的京东云主机只有 5 Mbps，而 0.2.4 的 macOS `.app.tar.gz` 为 111.3 MB、`.dmg` 为 108.9 MB，单人下满约 3 分钟。`app_update.rs` 的低速切源阈值是 128 KiB/s，约 5 人并发下载就会低于阈值；[ZP-2026-0166](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 接入 GitHub 备用源后，国内用户会被切到时常不通的 GitHub。Gitee 已评估并排除：单附件 100M 上限、开源须人工审核、发行页有防盗链验证码。
+原资产托管的可用带宽有限。0.2.4 的 macOS `.app.tar.gz` 为 111.3 MB，`.dmg` 为 108.9 MB。多人并发下载时，单个连接的速度可能低于 `app_update.rs` 的 128 KiB/s 切源阈值。接入 GitHub 备用源后，这可能影响访问 GitHub 不稳定的用户。Gitee 已评估并排除，原因包括单附件 100M 上限、开源须人工审核及发行页防盗链验证码。[ZP-2026-0166](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)
 
 2026-12-04 开工，2026-12-05 完成线上切换。A、B 两步完成并通过定向测试（见「B 步实测回执」）。C 段的存量资产迁移、下载索引与 live feed 改写已在真实环境执行并逐项复核（见「C 步实测回执」）：v0.2.2–v0.2.4 的 15 个文件在 OSS 上，live stable feed 的两个包 URL 指向 OSS。尚未完成、等待维护者的事项见下文「待维护者」。D 段的仓库内文档已回填，README 的下载地址等待 qzq-web 下载页 URL。
 
 - **方案修正**（控制台与官方文档核实，维护者确认）：京东云 OSS 没有 bucket 版本控制，「对象锁定」只能建空间时开启且会禁止覆盖 `index.json`，所以没开。自定义域名的 HTTPS 只能提工单（自助绑定仅 http，证书有效期需 ≥ 3 个月，生效 1–2 周），因此采用默认 Bucket 域名 `https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com`；以后换自定义域名走 C 段的同版本改写路径。
-- **已就绪**：bucket `z-pet-releases`（华北-北京 `cn-north-1`，公有读私有写）；IAM 子用户 `zpet-release-pub` 与自定义策略 `z-pet-releases-publisher`（本空间可读、可写、可列举、可中止分片，删除仅限 `_probe/` 与 `_verify/` 临时前缀，所以发布凭据删不掉任何已公开版本）；AK/SK 只在维护者本机钥匙串；余额提醒阈值从 50,000 元改为 50 元。
+- `z-pet-releases` 桶已就绪（华北-北京 `cn-north-1`，公有读私有写）。发布身份可在此空间读、写、列举和中止分片，删除权限仅限 `_probe/` 与 `_verify/` 临时前缀。凭据由维护者在本机安全存储，余额告警已配置。
 - **实测决定实现**：`ops/release/oss-probe.mjs` 24 项全过（见「A 步实测回执」）。条件写入由服务端原子裁决，因此资产用单次 `PutObject` 加 `If-None-Match: *`，索引用 `If-Match` CAS，不需要锁对象；单次 PUT 上限 5 GB，发行资产远小于此，不使用 multipart，中断不留半成品。
 - **草稿区与正式区互斥**：下划线开头的对象前缀与 feed 目录是草稿区，发布凭据可以在那里删除。计划校验要求真实发行不得使用草稿区，演练计划（`"rehearsal": true`）只能使用草稿区，回执带 `rehearsal` 字段。
 - **迁移清单**：`QZQ/z-pet-releases` 的 v0.2.2、v0.2.3、v0.2.4 共 15 个附件、700.1 MiB；live stable feed 公告 0.2.4；改写前两个包 URL 指向 Gitea，清单 SHA-256 为 `ff0e21f16e44cd2856faedbf8b667719a0cebabd8962f0b8b020107f7a3f6851`，改写后为 `421dff734f88f9f565d476e54973a93658191e46440bd284d63e17766eaf46f9`。匿名检索没有其他 z-pet 发行仓；0161 的一次性测试仓当时已删除。
 - **待维护者**：
   - 提供 qzq-web 下载页的正式 URL，用于回填 README；现有 README 链接在发行仓删除后会失效。
   - 提供 NAS 归档目录。本机工作副本已完成并通过自检，NAS 副本未做。
-  - 隔离仓的归档重建验证需要一个具备发行写权限的 Gitea token（本机钥匙串与运维 skill 都没有）。放进钥匙串后由 Agent 执行，或由维护者自行执行 `npm run release:rebuild`。
-  - 双平台应用内更新的界面和重启验收。12-06 已验证双平台正式资产下载和验签，macOS 另通过原生更新插件的原位替换。macOS 正式标识的运行实例占用单实例入口。Yoga 已安装日常 0.2.4，正式 0.2.3 安装器会复用其安装目录和注册信息。详见「12-06 更新复验」。
+  - 隔离仓的归档重建验证需要该仓的发行写权限。取得凭据后执行 `npm run release:rebuild`。
+  - 双平台应用内更新的界面和重启验收。12-06 已验证双平台正式资产下载和验签，macOS 另通过原生更新插件的原位替换。macOS 正式标识的运行实例占用单实例入口。Windows 验收环境已安装日常 0.2.4，正式 0.2.3 安装器会复用其安装目录和注册信息。详见「12-06 更新复验」。
   - 确认 0.2.2 的源码 commit。0.2.3 与 0.2.4 有记录，0.2.2 没有；迁移按 `69c57252e27408d501b0ce9e8b13bb8492fb4217`（`chore: prepare 0.2.2 release`，构建窗口内唯一的提交）记为推断值，索引与归档都带 `inferred` 标记。
   - 确认后删除 `QZQ/z-pet-releases`。删除不可逆，脚本不执行。
 - **下一步**：NAS 归档副本与隔离仓重建验证 → 真实应用内更新验收 → 维护者删除 Gitea 发行仓 → 删除后的匿名验证 → 回填 README 与 qzq-web 下载页验收，之后移入 `done/`。
 
 ## 目标
 
-- 国内用户从下载页拿到的安装包，以及已安装客户端通过 updater 下载的包，都由京东云 OSS 直接提供，不经过 5 Mbps 主机，也不经过 qzq-web 的应用进程或其自建对象存储。
+- 国内用户从下载页取得的安装包和已安装客户端通过 updater 获取的更新包，均由京东云 OSS 直接提供。
 - 同一版本在 OSS 上的资产与现有发布字节、签名完全一致；feed 仍是公告的唯一入口，且始终最后发布。
 - 下线 Gitea 发行仓后，live feed 中每个 URL 都可匿名获取，旧客户端的更新路径不中断。
 - 发布工具以同一份 release plan 驱动 OSS 上传、匿名回读、清单替换与下载页索引生成，回执可追溯。
@@ -45,8 +45,8 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 | 准备项 | 约束与完成时点 |
 | --- | --- |
 | Bucket 与域名 | 已完成（2026-12-04）：`z-pet-releases`，华北-北京，公有读私有写。没有绑定自定义子域名：京东云的自定义域名 HTTPS 只能工单托管证书，改用默认 Bucket 域名 `https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com`。qzq.zone 已过 ICP 备案（维护者 2026-12-01 确认） |
-| 上传凭据 | 已完成：IAM 子用户 `zpet-release-pub` 仅编程访问，策略只覆盖本空间；计划只记录环境变量名 `ZPET_OSS_ACCESS_KEY_ID` / `ZPET_OSS_SECRET_ACCESS_KEY`，密钥在维护者本机钥匙串，不落盘、不入回执 |
-| Bucket 防护 | 版本控制平台不提供（文档与控制台均确认），不可变性由条件写入、发布凭据无删除权和离线归档承担。余额提醒阈值已改为 50 元（2026-12-04）。欠费停服会让国内下载与更新同时中断，这是新的单点 |
+| 上传凭据 | 已配置仅供编程访问且限于发行空间的 IAM 身份。计划只记录环境变量名 `ZPET_OSS_ACCESS_KEY_ID` / `ZPET_OSS_SECRET_ACCESS_KEY`，密钥由维护者安全存储 |
+| Bucket 防护 | 条件写入、受限删除权限和离线归档共同保证不可变性。2026-12-04 已配置余额告警。OSS 停服会同时影响国内下载与更新 |
 | 离线归档位置 | 本机工作副本已完成（2026-12-05）：`local/release/archive/` 下 15 个资产、3 份 Release 元数据、改写前的 feed 原件、`manifest.json` 与 `SHA256SUMS`，`--verify-archive` 通过。放在主检出而不是 worktree，因为 worktree 删除时其 `local/` 会一起消失。NAS 副本待维护者提供目录 |
 | 下载页入口 | qzq-web 下载页的正式 URL 由维护者提供，用于回填 README；页面由维护者在外部仓库实现，任务完成前需完成匿名读取索引与下载验收 |
 
@@ -79,7 +79,7 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 
 | 能力 | 观察到的结果 |
 | --- | --- |
-| SigV4 与策略边界 | HeadBucket、ListObjects 均 200；访问 `qzq-zpet-private` 返回 403；删除 `_probe/` 之外的对象返回 403 |
+| SigV4 与策略边界 | HeadBucket、ListObjects 均 200，访问另一受限桶返回 403，删除探针范围外的对象返回 403 |
 | `Cache-Control` 长度 | 最长 30 字节，31 字节即 `400 InvalidArgument: Cache-Control too long`。版本资产用 `max-age=31536000, immutable`（28 字节），索引用 `no-cache` |
 | 匿名读取 | 默认 Bucket 域名上匿名 GET / HEAD 返回 200，`Content-Type`、`Content-Disposition`、`Cache-Control`、ETag 原样返回；`Range` 的 `bytes=100-199`、`bytes=0-0`、`bytes=-10` 都返回 206 且切片一致；不存在的对象返回 404 |
 | 索引重验证 | `no-cache` 保留，JSON 不被强制为附件；带 `If-None-Match` 的请求返回 304 |
@@ -97,7 +97,7 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 
 ### B 步实测回执（2026-12-04）
 
-在真实 bucket 的草稿前缀 `_verify/` 与主机的隔离 feed 目录 `/var/www/z-pet-updates/_verify/` 上执行，计划为 `rehearsal: true`、版本 0.2.4。回执与日志在被忽略的 `local/release/`。
+在真实 bucket 的草稿前缀 `_verify/` 和独立的草稿 feed 目录中执行，计划为 `rehearsal: true`、版本 0.2.4。回执与日志在被忽略的 `local/release/`。
 
 | 场景 | 观察到的结果 |
 | --- | --- |
@@ -108,7 +108,7 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 | 公网独立核对（curl，无 cookie） | `_verify/index.json` 200、`application/json`、`cache-control: no-cache`；`.app.tar.gz` 的 HEAD 200、`application/gzip`、116,718,975 字节、`content-disposition: attachment; filename=…`、`cache-control: max-age=31536000, immutable`、`accept-ranges: bytes`；`Range: bytes=1000-1999` 返回 206 且 `content-range` 一致 |
 | live feed | 全程保持 `ff0e21f1…f6851` |
 
-演练结束后 `_verify/` 前缀与隔离 feed 目录均已删除，桶内 0 个对象，主机目录恢复为 `robots.txt`、`stable`、`test`。
+演练结束后删除了 `_verify/` 前缀与隔离 feed 目录，桶内对象数恢复为 0，已有 feed 目录保持原状。
 
 ## 分步交付
 
@@ -155,7 +155,7 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 | 存量迁移 dry-run | feed 覆盖检查通过：live feed 手头的两个包都在迁移清单里。三个版本各 5 个文件按正式发布的同一套检查校验通过：包内身份、updater 验签（key id `c8e60a3a127e4ada`）、DMG 载荷与签名包的可执行文件一致。每个版本只有两条已知告警（`.sig` 未记录版本）。桶内写入了 0 字节 |
 | 存量迁移 `--apply` | 2 分 19 秒完成。每个版本依次 `oss-assets: uploaded`、`anonymous-assets: verified`、`download-index: created / added / added`，`complete: true`。桶内正好 16 个对象（15 个资产加 `index.json`），共 734,082,472 字节 |
 | 独立核对（curl，不经发布工具） | 15 个对象的 HEAD：长度与归档一致，`Content-Type`、`Cache-Control: max-age=31536000, immutable`、`attachment` 文件名正确。整包下载 0.2.4 的 `.exe` 以及 0.2.3、0.2.2 的 `.app.tar.gz`：SHA-256 与归档一致，签名用随包公钥验证有效。本机实测 OSS 下载 6–53 MiB/s；同一时段从 Gitea 主机取回只有约 0.45 MB/s |
-| 第三份比对 | 归档里 12 个 updater 包与签名文件，和主机 `/var/www/z-pet-updates/stable/` 里历次随清单上传的静态副本 SHA-256 全部相同 |
+| 第三份比对 | 归档中 12 个 updater 包与签名文件的 SHA-256 均与 stable 历次发布的静态副本相同 |
 | 归档自检 | `--verify-archive`：19 个文件（15 个资产、3 份 Release 元数据、改写前的 feed 原件）complete and intact |
 | feed 改写 dry-run | live 清单哈希等于归档里的改写前原件；暂存清单与现网只差两行 `url`；Gitea 与 OSS 上的两个 0.2.4 包逐字节一致并验签通过 |
 | feed 改写 `--apply` | `live-baseline: verified`、`package-equality: verified`、`feed-rewritten: rewritten`、`anonymous-feed: verified`。清单 SHA-256 由 `ff0e21f1…6851` 变为 `421dff73…46f9`，除两个 `url` 外逐字段相同；主机目录没有残留的暂存文件 |
@@ -188,7 +188,7 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 
 - 正式清单仍公告 0.2.4，发行源码为 `f260d50e`，两个包均指向 OSS。以 0.2.3 检查可发现更新，以 0.2.4 检查返回已是最新版。复验基线 `dev`（`8ee98598`）仍使用 0.2.4，后续提交尚无对应的正式更新包。该基线的更新相关 Vitest 148 项及 Rust 28 项全部通过。
 - macOS arm64 用 Tauri 2.12.2 和 updater 插件 2.13.2，在临时测试程序中加载正式配置，以 0.2.3 检查清单。插件从 OSS 读完并验签 116,718,975 字节，把正式 0.2.3 的隔离应用副本原位替换成 0.2.4。更新后可执行文件哈希与签名包一致，`codesign --verify --deep --strict` 和 `--check-pi-runtime` 通过。
-- Windows x64 在 Yoga 上从清单指定地址完整下载 69,290,862 字节。内嵌产品版本为 0.2.4，SHA-256 与上表一致。用正式 0.2.3 可执行文件内置的公钥验证了清单签名和签名注释。
+- Windows x64 验收从清单指定地址完整下载 69,290,862 字节。内嵌产品版本为 0.2.4，SHA-256 与上表一致。用正式 0.2.3 可执行文件内置的公钥验证了清单签名和签名注释。
 - 本轮仍待验证正式客户端内的界面操作、自动重启和用户数据连续性，以及 Windows 执行 NSIS 安装。
 - 同日修复安装暂缓后的重试。用隔离更新状态在 `http://127.0.0.1:1420/?view=console&section=advanced` 验证一次检查、一次下载、两次安装调用，以及重新打开后恢复「重试安装」。DPR 2 下检查 `1100×760`、`820×620`、`560×420`，主滚动区 `clientWidth/scrollWidth` 分别为 `880/880`、`600/600`、`343/343`，按钮完整可见且可用 Enter 操作。
 
@@ -254,7 +254,7 @@ git diff --check
 - 不改 updater endpoint、公钥、identifier 或 Tauri 权限；不为迁移发新版客户端。feed 位置不动：它已写入已分发客户端，且只有几 KB，留在主机上没有带宽问题。
 - 首期不做 CDN，用 OSS 直连；流量增长后再评估。不接入 Gitee，不改 Gitea 配置，不动 qzq-web 及其自建对象存储，不瘦身安装包；这些如需推进另行立项。
 - live feed 现在指向 OSS。删除 Gitea 发行仓之前，任何失败都可以把 feed 的两个 `url` 改回 Gitea 地址，资产仍在原处；改写前的清单原件在归档的 `feed-before/latest.json`。删除之后的回滚手段是用离线归档重建发行仓并改回 feed，或在 OSS 恢复前引导用户从 GitHub 手动下载。
-- 国内发行从此以 OSS 为唯一的完整资产源。缓解手段是条件写入带来的不可变性、离线归档、余额告警，以及 0166 的 GitHub 备用源。updater 包另有一份现成的应急副本：主机 `/var/www/z-pet-updates/stable/` 里 0.2.2–0.2.4 的 updater 包与签名和迁移字节逐个相同，`https://qzq.zone/z-pet-updates/stable/<文件名>` 可匿名访问；OSS 不可用时可以把 feed 改回这些地址，速度受主机 5 Mbps 限制。DMG 没有第二份。
+- 国内发行以 OSS 为唯一的完整资产源。风险缓解措施包括条件写入、离线归档、余额告警和计划中的 GitHub 备用源。0.2.2–0.2.4 的 updater 包与签名另有一份逐字节相同的静态应急副本，`https://qzq.zone/z-pet-updates/stable/<文件名>` 可匿名访问。OSS 不可用时可以将 feed 改回这些地址，下载容量有限。DMG 的备份依赖离线归档。[ZP-2026-0166](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)
 - 清单与下载页索引跨系统，无法原子提交：索引先于清单发布，清单始终最后替换。索引已发布而 feed 未推进属于可恢复的部分完成状态，重跑时复用已校验索引与版本资产。索引更新依赖 OSS 条件写入 CAS，或有租约和过期恢复能力的锁对象，避免进程中断留下永久锁。
 - 京东云的自定义域名与匿名访问规则、S3 兼容范围以实施时的官方文档与 A 步实测为准，不按其他云厂商的经验假设。
 - 删除发行仓、创建 bucket、写入生产配置属人工执行的高风险动作，按仓库规则由维护者确认后进行；本任务文档不替代这些具体执行决定。
