@@ -9,6 +9,8 @@
 
 本表检查的是源码公开与代码托管迁移。安装包的构建、签名、双源 Release 与客户端更新仍须单独通过[发行清单](./release-checklist.md)，GitHub 镜像和 updater 改造按 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 验收。
 
+迁移进度和 2026-12-06 候选 refs 的复扫证据见 [ZP-2026-0200](../tasks/doing/ZP-2026-0200-github-public-source-migration.md)。
+
 ## 迁移目标和当前基线
 
 - GitHub 承载唯一持续开发的源码仓、分支、tag、Issue、Pull Request 和 CI。
@@ -25,6 +27,7 @@
 - [ ] 约定迁移期间的写入冻结窗口，避免最终镜像期间 GitHub 与 Gitea 产生不同的新提交。
 - [ ] 记录迁移开始时的全部分支、tag、HEAD commit、tag 对象及必要的 Git LFS 对象清单。
 - [ ] 核对 v0.2.4 的源码 commit 与 tag、发行资产（原 Gitea Release，现 OSS）、stable feed 和发行回执之间的关联。
+- [x] 核对最新正式安装包 0.3.0 与注释 tag `v0.3.0` 对应。两个平台的 OSS 安装包均标记 tag 指向的源码提交 `20fbc9ef`。
 
 **阶段通过条件**
 
