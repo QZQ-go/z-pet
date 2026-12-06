@@ -1791,11 +1791,13 @@ async fn shell_can_rename_external_file_and_caps_large_output() {
     {
         let state = task.state.lock().unwrap();
         assert_eq!(
-            checked_result_path(&state, target.to_str().unwrap(), true).unwrap(),
+            checked_result_path(&state, target.to_str().unwrap(), true, ResultAction::Open)
+                .unwrap(),
             target
         );
         assert_eq!(
-            checked_result_path(&state, target.to_str().unwrap(), false).unwrap_err(),
+            checked_result_path(&state, target.to_str().unwrap(), false, ResultAction::Open)
+                .unwrap_err(),
             "result-out-of-scope"
         );
     }
@@ -1811,7 +1813,7 @@ async fn shell_can_rename_external_file_and_caps_large_output() {
     assert!(fs::read_to_string(output).unwrap().len() > 48 * 1024);
     let state = task.state.lock().unwrap();
     for chat_link in [false, true] {
-        assert!(checked_result_path(&state, output, chat_link).is_ok());
+        assert!(checked_result_path(&state, output, chat_link, ResultAction::Open).is_ok());
     }
 }
 
@@ -1829,7 +1831,8 @@ async fn old_state_records_deserialize_and_result_opener_refuses_executable_file
             checked_result_path(
                 &task.state.lock().unwrap(),
                 file.to_str().unwrap(),
-                chat_link
+                chat_link,
+                ResultAction::Open,
             )
             .unwrap_err(),
             "unsupported-file-type"
@@ -1839,6 +1842,53 @@ async fn old_state_records_deserialize_and_result_opener_refuses_executable_file
         .files
         .iter()
         .any(|item| item.name == "launch.command"));
+}
+
+#[tokio::test]
+async fn chat_file_reveal_accepts_any_extension_with_regular_file_and_privacy_checks() {
+    let fixture = Fixture::new();
+    let task = fixture.task("reveal-files");
+    let state = task.state.lock().unwrap();
+    let package = state.workspace.join("pet.zpet");
+    let extensionless = fixture.notes().join("README");
+    for path in [&package, &extensionless] {
+        fs::write(path, "fixture").unwrap();
+        let input = path.to_str().unwrap();
+        assert_eq!(
+            checked_result_path(&state, input, true, ResultAction::Reveal).unwrap(),
+            *path
+        );
+        assert_eq!(
+            checked_result_path(&state, input, true, ResultAction::Open).unwrap_err(),
+            "unsupported-file-type"
+        );
+    }
+    assert_eq!(
+        checked_result_path(&state, "pet.zpet", false, ResultAction::Reveal).unwrap_err(),
+        "unsupported-file-type"
+    );
+    assert_eq!(
+        checked_result_path(&state, "missing.zpet", true, ResultAction::Reveal).unwrap_err(),
+        "file-not-found"
+    );
+    fs::create_dir(state.workspace.join("directory.zpet")).unwrap();
+    assert_eq!(
+        checked_result_path(&state, "directory.zpet", true, ResultAction::Reveal).unwrap_err(),
+        "unsupported-file-type"
+    );
+
+    let private = state.directory.join("private.zpet");
+    fs::write(&private, "fixture").unwrap();
+    assert_eq!(
+        checked_result_path(
+            &state,
+            private.to_str().unwrap(),
+            true,
+            ResultAction::Reveal
+        )
+        .unwrap_err(),
+        "private-app-data"
+    );
 }
 
 #[tokio::test]
@@ -1886,18 +1936,25 @@ async fn chat_links_allow_ordinary_external_files_without_widening_space_results
     for path in [&text, &written, &workspace_file, &backup] {
         for chat_link in [false, true] {
             assert_eq!(
-                checked_result_path(&state, path.to_str().unwrap(), chat_link).unwrap(),
+                checked_result_path(
+                    &state,
+                    path.to_str().unwrap(),
+                    chat_link,
+                    ResultAction::Open
+                )
+                .unwrap(),
                 *path
             );
         }
     }
     for path in [original, unrelated, renamed] {
         assert_eq!(
-            checked_result_path(&state, path.to_str().unwrap(), true).unwrap(),
+            checked_result_path(&state, path.to_str().unwrap(), true, ResultAction::Open).unwrap(),
             path
         );
         assert_eq!(
-            checked_result_path(&state, path.to_str().unwrap(), false).unwrap_err(),
+            checked_result_path(&state, path.to_str().unwrap(), false, ResultAction::Open)
+                .unwrap_err(),
             "result-out-of-scope"
         );
     }
@@ -1916,16 +1973,29 @@ async fn chat_links_allow_ordinary_external_files_without_widening_space_results
     for chat_link in [false, true] {
         for path in [&unregistered_backup, &private, &other_pet] {
             assert_eq!(
-                checked_result_path(&state, path.to_str().unwrap(), chat_link).unwrap_err(),
+                checked_result_path(
+                    &state,
+                    path.to_str().unwrap(),
+                    chat_link,
+                    ResultAction::Open
+                )
+                .unwrap_err(),
                 "private-app-data"
             );
         }
         assert_eq!(
-            checked_result_path(&state, "workspace.txt", chat_link).unwrap_err(),
+            checked_result_path(&state, "workspace.txt", chat_link, ResultAction::Open)
+                .unwrap_err(),
             "file-not-found"
         );
         assert_eq!(
-            checked_result_path(&state, directory.to_str().unwrap(), chat_link).unwrap_err(),
+            checked_result_path(
+                &state,
+                directory.to_str().unwrap(),
+                chat_link,
+                ResultAction::Open,
+            )
+            .unwrap_err(),
             "unsupported-file-type"
         );
     }
@@ -1933,8 +2003,13 @@ async fn chat_links_allow_ordinary_external_files_without_widening_space_results
 
     let other_suite = suite(&fixture.0.join("app"), "pet-2").unwrap();
     assert_eq!(
-        checked_result_path(&other_suite.lock().unwrap(), backup.to_str().unwrap(), true)
-            .unwrap_err(),
+        checked_result_path(
+            &other_suite.lock().unwrap(),
+            backup.to_str().unwrap(),
+            true,
+            ResultAction::Open,
+        )
+        .unwrap_err(),
         "private-app-data"
     );
 }

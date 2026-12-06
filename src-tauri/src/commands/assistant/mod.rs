@@ -2706,7 +2706,7 @@ pub(crate) fn assistant_open_result(
     check_assistant_window(window.label(), !chat_link)?;
     let state = app_suite(&app, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
-    let path = checked_result_path(&state, &path, chat_link)?;
+    let path = checked_result_path(&state, &path, chat_link, ResultAction::Open)?;
     app.opener()
         .open_path(path.to_string_lossy(), None::<&str>)
         .map_err(|_| "open-failed".into())
@@ -2723,12 +2723,22 @@ pub(crate) fn assistant_reveal_result(
     check_assistant_window(window.label(), !chat_link)?;
     let state = app_suite(&app, &suite_id)?;
     let state = state.lock().map_err(|_| "state-unavailable")?;
-    let path = checked_result_path(&state, &path, chat_link)?;
+    let path = checked_result_path(&state, &path, chat_link, ResultAction::Reveal)?;
     app.opener()
         .reveal_item_in_dir(path)
         .map_err(|_| "open-failed".into())
 }
-fn checked_result_path(state: &Suite, path: &str, chat_link: bool) -> Result<PathBuf, String> {
+enum ResultAction {
+    Open,
+    Reveal,
+}
+
+fn checked_result_path(
+    state: &Suite,
+    path: &str,
+    chat_link: bool,
+    action: ResultAction,
+) -> Result<PathBuf, String> {
     let path = files::absolute(path, &state.workspace).map_err(str::to_owned)?;
     let backup_recorded = state
         .tasks
@@ -2738,7 +2748,8 @@ fn checked_result_path(state: &Suite, path: &str, chat_link: bool) -> Result<Pat
     if !backup_recorded {
         state.permitted_path(&path).map_err(str::to_owned)?;
     }
-    if !files::safe_to_open(&path) {
+    let chat_reveal = chat_link && matches!(action, ResultAction::Reveal);
+    if !chat_reveal && !files::safe_to_open(&path) {
         return Err("unsupported-file-type".into());
     }
     if !chat_link

@@ -1,3 +1,4 @@
+import { resolvePlatformOs } from '../shell/runtime-environment';
 import { writeClipboardText } from './pet-chat-message-actions';
 
 export interface PetChatFileLinkMenuHandle {
@@ -18,6 +19,13 @@ export interface OpenPetChatFileLinkMenuOptions {
 
 const VIEWPORT_MARGIN = 8;
 const POINTER_OFFSET = 2;
+
+export function chatFileRevealLabel(): string {
+  const os = resolvePlatformOs();
+  if (os === 'mac') return '在 Finder 中定位';
+  if (os === 'windows') return '在文件资源管理器中定位';
+  return '在文件管理器中定位';
+}
 
 export function openPetChatFileLinkMenu(options: OpenPetChatFileLinkMenuOptions): PetChatFileLinkMenuHandle {
   const ownerDocument = options.ownerDocument;
@@ -55,7 +63,8 @@ export function openPetChatFileLinkMenu(options: OpenPetChatFileLinkMenuOptions)
   };
 
   addItem('打开文件', () => options.onOpen(options.path));
-  addItem('在资源管理器中打开', () => options.onReveal(options.path));
+  const revealButton = addItem(chatFileRevealLabel(), () => options.onReveal(options.path));
+  revealButton.dataset.chatFileReveal = '';
   const copyButton = addItem('复制文件路径', async () => {
     copyButton.disabled = true;
     try {

@@ -12,9 +12,11 @@ Related: docs/KB/decisions/0004-companion-assistant-workspace-and-permissions.md
 
 ## 当前交接摘要
 
-2026-12-06，qzq 确认「我要最简单的方式，就是点击就能开就好」。完整聊天中，由用户发起的文件打开与定位使用同一范围。普通外部文件按当前路径与文件类型检查后可直接打开，无需该桌宠的工具记录。长期决定见 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md#2026-12-06-更新)，用户操作见 [桌宠助理产品说明](../../product/桌宠助理产品说明.md)，宿主校验见 [助理工作区架构](../../architecture/ai/companion-assistant-workspace.done.md#聊天本机文件链接)。
+2026-12-06，qzq 确认「我要最简单的方式，就是点击就能开就好」。本任务交付时，完整聊天中由用户发起的文件打开与定位使用同一范围。普通外部文件按当前路径与文件类型检查后可直接打开，无需该桌宠的工具记录。长期决定见 [ADR 0004](../../KB/decisions/0004-companion-assistant-workspace-and-permissions.md#2026-12-06-更新)，用户操作见 [桌宠助理产品说明](../../product/桌宠助理产品说明.md)，宿主校验见 [助理工作区架构](../../architecture/ai/companion-assistant-workspace.done.md#聊天本机文件链接)。
 
 macOS Apple Silicon 和 Windows x64 实机均已验证打开、定位和拒绝场景。
+
+后续扩展名规则以当前 ADR 为准，下文保留本任务的验收口径。
 
 ## 历史基线（2026-12-06，实施前）
 

@@ -91,7 +91,7 @@ function traceRejectedCommands() {
   }
 }
 
-async function run(fixtureOrigin, phase = 1, shortcutToken = '', externalFiles = false) {
+async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '') {
   if (!('__TAURI_INTERNALS__' in window)) return;
   traceRejectedCommands();
   origin = fixtureOrigin;
@@ -354,12 +354,42 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', externalFiles =
         const links = Array.from(reply?.querySelectorAll('a[data-chat-file-link]') ?? []);
         const allowed = links.find(link => link.textContent === externalFileLinks.allowed);
         const denied = links.find(link => link.textContent === externalFileLinks.denied);
-        if (!allowed || !denied) throw new Error('Both file links must appear in one chat reply');
-        const reveal = async (link) => {
+        const petPackage = links.find(link => link.textContent === externalFileLinks.petPackage);
+        if (!allowed || !denied || !petPackage) throw new Error('All fixture file links must appear in one chat reply');
+        const openRevealMenu = async (link) => {
           const { left, top } = link.getBoundingClientRect();
           link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: left, clientY: top }));
-          await click('.pet-chat-file-link-menu [role="menuitem"]:nth-child(2)', item => item.textContent === '在资源管理器中打开');
+          const menu = await until(() => button('.pet-chat-file-link-menu'), 'file link context menu');
+          const { left: menuLeft, top: menuTop, right, bottom } = menu.getBoundingClientRect();
+          const item = menu.querySelector('[data-chat-file-reveal]');
+          if (item?.textContent !== revealLabel) throw new Error('Unexpected file reveal label: ' + item?.textContent);
+          const revealWidth = item.clientWidth;
+          const revealScrollWidth = item.scrollWidth;
+          if (menuLeft < 0 || menuTop < 0 || right > innerWidth || bottom > innerHeight
+            || !revealWidth || revealScrollWidth > revealWidth) {
+            throw new Error('File link menu is clipped in the chat window');
+          }
+          return { item, menuRight: right, menuBottom: bottom, revealWidth, revealScrollWidth };
         };
+        const reveal = async (link) => {
+          const { item } = await openRevealMenu(link);
+          item.click();
+        };
+        const win = getCurrentWindow();
+        await win.setMinSize(new LogicalSize(500, 400));
+        await win.setMaxSize(new LogicalSize(1200, 900));
+        const viewports = [];
+        for (const [width, height] of [[1100, 760], [820, 620], [560, 420]]) {
+          await win.setSize(new LogicalSize(width, height));
+          await until(() => innerWidth === width && innerHeight === height, `chat window at ${width} × ${height}`);
+          const { item, ...menuBounds } = await openRevealMenu(petPackage);
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+          if (document.activeElement !== item) throw new Error('Keyboard did not focus the file reveal menu item');
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          if (document.activeElement !== petPackage) throw new Error('Closing the menu did not restore link focus');
+          viewports.push({ width, height, dpr: devicePixelRatio, ...menuBounds });
+        }
+        await report('file-link-menu-viewports', { url: location.pathname + location.search, viewports });
         const notice = () => button('.pet-chat-assistant__error span')?.textContent;
         const protectedNotice = '此文件路径受保护，无法打开或定位。';
         denied.click();
@@ -375,6 +405,12 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', externalFiles =
         if (!opened.ok || !revealed.ok) {
           throw new Error(JSON.stringify({ opened: opened.ok, revealed: revealed.ok, openNotice, revealNotice: notice() }));
         }
+        petPackage.click();
+        await until(() => notice()?.includes('右键') && notice()?.includes(revealLabel), 'pet package direct-open fallback');
+        await report('pet-package-open-fallback', { revealLabel });
+        await reveal(petPackage);
+        const petPackageRevealed = await fetch('/hosted-qa/observe-pet-package-reveal', { method: 'POST' });
+        if (!petPackageRevealed.ok) throw new Error('Pet package was not selected in the file manager: ' + notice());
         await report('complete');
       } else if (data.action === 'chat-reply') {
         if (data.text.sessionId) {
@@ -528,7 +564,7 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', externalFiles =
       p.aiSettingsStore.setTitleTaskModel(null);
       await p.aiSettingsStore.flush();
     };
-    if (externalFiles) {
+    if (revealLabel) {
       await configureModel();
       await openChat();
       await chatReply(externalFileLinks.allowed, externalFileLinks.request);
@@ -790,4 +826,4 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', externalFiles =
 }
 
 const params = new URL(import.meta.url).searchParams;
-void run(params.get('origin'), Number(params.get('phase') ?? 1), params.get('shortcutToken') ?? '', params.get('externalFiles') === 'true');
+void run(params.get('origin'), Number(params.get('phase') ?? 1), params.get('shortcutToken') ?? '', params.get('revealLabel') ?? '');

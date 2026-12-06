@@ -2,6 +2,7 @@ import { type AssistantCapability, type AssistantClient, type AssistantHostReque
 import { presentAssistantOperation } from '../assistant/assistant-operation-presentation';
 import type { AssistantAppToolExecutor } from '../assistant/assistant-app-tools';
 import { escapeHtml } from './chat-html';
+import { chatFileRevealLabel } from './pet-chat-file-link-menu';
 import type { PetChatMessage } from './pet-chat-session-state';
 
 const STATUS_LABELS: Record<AssistantTaskStatus, string> = {
@@ -23,7 +24,7 @@ const CAPABILITY_MESSAGES: Record<string, string> = {
   'check-failed': '暂时无法检查文件助理；普通聊天仍可用。',
 };
 
-function fileActionErrorMessage(error: unknown, operation: 'open' | 'reveal'): string {
+function fileActionErrorMessage(error: unknown, operation: 'open' | 'reveal', chatLink = false): string {
   const code = error instanceof Error ? error.message : error;
   switch (code) {
     case 'result-out-of-scope':
@@ -40,11 +41,17 @@ function fileActionErrorMessage(error: unknown, operation: 'open' | 'reveal'): s
     case 'os-permission-denied':
       return '当前系统用户没有访问此文件的权限。';
     case 'unsupported-file-type':
+      if (chatLink && operation === 'open') {
+        return `此文件类型不支持直接打开。右键可选择「${chatFileRevealLabel()}」。`;
+      }
       return '此文件类型不支持打开或定位。';
     case 'file-not-found':
     case 'not-found':
       return '文件已不存在，可能已移动或删除。';
     case 'open-failed':
+      if (chatLink && operation === 'open') {
+        return `系统未能打开文件。右键可选择「${chatFileRevealLabel()}」。`;
+      }
       return operation === 'open' ? '系统未能打开文件，请重试。' : '系统未能定位文件，请重试。';
     default:
       return operation === 'open' ? '文件未能打开，请重试。' : '文件未能定位，请重试。';
@@ -809,7 +816,7 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     rememberDisclosures,
     hasWork(messageId: string) { return Boolean(taskForMessage(messageId)); },
     openChatFileLink(path: string) {
-      return action((id) => client!.openResult(id, path, { chatLink: true }), (cause) => fileActionErrorMessage(cause, 'open'));
+      return action((id) => client!.openResult(id, path, { chatLink: true }), (cause) => fileActionErrorMessage(cause, 'open', true));
     },
     revealChatFileLink(path: string) {
       return action((id) => client!.revealResult(id, path, { chatLink: true }), (cause) => fileActionErrorMessage(cause, 'reveal'));

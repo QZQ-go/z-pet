@@ -112,6 +112,8 @@ function failedChecks() {
       'external file opened in the default app': Boolean(receipts.get('external-file-open')?.app),
       'external file selected in the system file manager': Boolean(receipts.get('external-file-reveal')?.app),
       'both private file actions were refused in chat': receipts.get('private-file-refused')?.actions === 2,
+      'pet package direct-open feedback explains how to reveal it': receipts.has('pet-package-open-fallback'),
+      'pet package selected in the system file manager': Boolean(receipts.get('pet-package-reveal')?.app),
     };
     return Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
   }
@@ -171,11 +173,11 @@ function failedChecks() {
 }
 async function handle(req, res) {
   const url = new URL(req.url, 'http://localhost');
-  if (externalLinks && req.method === 'POST' && ['/observe-file-open', '/observe-file-reveal'].includes(url.pathname)) {
-    const action = url.pathname.endsWith('open') ? 'open' : 'reveal';
-    const id = 'external-file-' + action;
+  const observation = externalLinks && req.method === 'POST' && externalLinks.observations.get(url.pathname);
+  if (observation) {
+    const { id, check } = observation;
     try {
-      const app = await externalLinks.observe(action);
+      const app = await check();
       const receipt = { id, app };
       receipts.set(id, receipt);
       console.log('[receipt]', JSON.stringify(receipt));
@@ -491,7 +493,7 @@ try {
     plugins: [{
       name: 'hosted-e2e',
       transformIndexHtml() {
-        const params = new URLSearchParams({ origin, phase: String(phase), shortcutToken, externalFiles: String(Boolean(externalLinks)) });
+        const params = new URLSearchParams({ origin, phase: String(phase), shortcutToken, revealLabel: externalLinks ? externalLinks.revealLabel : '' });
         return [{ tag: 'script', attrs: { type: 'module', src: '/ops/hosted-chat-webview-e2e/webview.ts?' + params } }];
       },
     }],

@@ -26,4 +26,5 @@ export const externalFileLinks = {
   request: 'external-file-links',
   allowed: '验收外部文件',
   denied: '验收私有文件',
+  petPackage: 'deliverables/验收桌宠.zpet',
 };

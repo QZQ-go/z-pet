@@ -325,7 +325,7 @@ describe('assistant integration in the chat app', () => {
     expect(contextMenuEvent.defaultPrevented).toBe(true);
     const menu = document.querySelector<HTMLElement>('.pet-chat-file-link-menu')!;
     expect([...menu.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).toEqual([
-      '打开文件', '在资源管理器中打开', '复制文件路径',
+      '打开文件', '在文件管理器中定位', '复制文件路径',
     ]);
     menu.querySelector<HTMLButtonElement>('[role="menuitem"]:nth-child(2)')!.click();
     await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledExactlyOnceWith('pet-a', path, { chatLink: true }));
@@ -343,9 +343,9 @@ describe('assistant integration in the chat app', () => {
   it.each([
     ['result-out-of-scope', '文件超出允许打开和定位的范围。', '文件超出允许打开和定位的范围。'],
     ['private-app-data', '此文件路径受保护，无法打开或定位。', '此文件路径受保护，无法打开或定位。'],
-    ['unsupported-file-type', '此文件类型不支持打开或定位。', '此文件类型不支持打开或定位。'],
+    ['unsupported-file-type', '此文件类型不支持直接打开。右键可选择「在文件管理器中定位」。', '此文件类型不支持打开或定位。'],
     ['file-not-found', '文件已不存在，可能已移动或删除。', '文件已不存在，可能已移动或删除。'],
-    ['open-failed', '系统未能打开文件，请重试。', '系统未能定位文件，请重试。'],
+    ['open-failed', '系统未能打开文件。右键可选择「在文件管理器中定位」。', '系统未能定位文件，请重试。'],
     ['state-unavailable', '文件未能打开，请重试。', '文件未能定位，请重试。'],
   ])('shows the reason for %s on left-click and menu reveal', async (code, openMessage, revealMessage) => {
     const { snapshot } = clientFixture();
@@ -379,5 +379,35 @@ describe('assistant integration in the chat app', () => {
     document.querySelector<HTMLButtonElement>('.pet-chat-file-link-menu [role="menuitem"]:nth-child(2)')!.click();
     await vi.waitFor(() => expect(notice()).toBe(revealMessage));
     expect(call).toHaveBeenCalledWith('assistant_reveal_result', params);
+  });
+
+  it('offers Finder after a package link cannot be opened and clears the error after reveal', async () => {
+    const { client } = clientFixture();
+    const path = '/local/pet-a/deliverables/ganyu-0.1.2.zpet';
+    const root = document.createElement('div'); document.body.append(root);
+    const respond: PetChatResponder = async function* (input) {
+      const ids = { conversationId: input.conversationId!, messageId: input.messageId! };
+      yield { type: 'chat-text-delta', ...ids, delta: `[甘雨](file://${path})` };
+      yield { type: 'chat-completed', ...ids };
+    };
+    vi.mocked(client.openResult).mockRejectedValue(new Error('unsupported-file-type'));
+    controllers.push(mountPetChatApp(root, { assistantClient: client, respond, companionIdentity: { suiteId: 'pet-a', name: '小 Z' } }));
+    submit(root);
+
+    const link = await vi.waitFor(() => {
+      const rendered = root.querySelector<HTMLAnchorElement>('a[data-chat-file-link]');
+      expect(rendered).not.toBeNull();
+      return rendered!;
+    });
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.stubGlobal('navigator', { platform: 'MacIntel' });
+    link.click();
+    await vi.waitFor(() => expect(root.querySelector('.pet-chat-assistant__error span')?.textContent)
+      .toBe('此文件类型不支持直接打开。右键可选择「在 Finder 中定位」。'));
+
+    link.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    document.querySelector<HTMLButtonElement>('[data-chat-file-reveal]')!.click();
+    await vi.waitFor(() => expect(client.revealResult).toHaveBeenCalledExactlyOnceWith('pet-a', path, { chatLink: true }));
+    expect(root.querySelector('.pet-chat-assistant__error')).toBeNull();
   });
 });

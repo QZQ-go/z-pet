@@ -11,14 +11,27 @@ export function createExternalFileLinksFixture(directory, profile) {
   const windows = process.platform === 'win32';
   const allowed = join(directory, `0199 外部文件 ${basename(directory)}.${windows ? 'png' : 'txt'}`);
   const denied = join(profile, 'data', 'settings', '0199 私有文件.txt');
+  const petPackage = join(profile, 'workspace', externalFileLinks.petPackage);
   mkdirSync(dirname(denied), { recursive: true });
+  mkdirSync(dirname(petPackage), { recursive: true });
   const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGO4o6z8HwAFIwIiBNSSngAAAABJRU5ErkJggg==', 'base64');
   writeFileSync(allowed, windows ? png : 'External file opener fixture\n');
   writeFileSync(denied, 'Private file opener fixture\n');
+  writeFileSync(petPackage, 'Pet package filename fixture\n');
   const link = (label, path) => `[${label}](${pathToFileURL(path).href})`;
+  const observe = windows ? observeWindows : observeMac;
   return {
-    reply: `${link(externalFileLinks.allowed, allowed)}\n\n${link(externalFileLinks.denied, denied)}`,
-    observe: (action) => windows ? observeWindows(action, allowed) : observeMac(action, allowed),
+    reply: [
+      link(externalFileLinks.allowed, allowed),
+      link(externalFileLinks.denied, denied),
+      link(externalFileLinks.petPackage, petPackage),
+    ].join('\n\n'),
+    revealLabel: windows ? '在文件资源管理器中定位' : '在 Finder 中定位',
+    observations: new Map([
+      ['/observe-file-open', { id: 'external-file-open', check: () => observe('open', allowed) }],
+      ['/observe-file-reveal', { id: 'external-file-reveal', check: () => observe('reveal', allowed) }],
+      ['/observe-pet-package-reveal', { id: 'pet-package-reveal', check: () => observe('reveal', petPackage) }],
+    ]),
   };
 }
 
