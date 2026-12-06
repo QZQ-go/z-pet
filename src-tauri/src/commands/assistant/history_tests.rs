@@ -63,9 +63,10 @@ async fn history_namespace_is_shared_by_the_two_chat_origins() {
             global_roots: Vec::new(),
         });
         quick.capture_test_skills_snapshot();
-        assert!(quick
-            .capability_context(compact, true)
-            .contains("zpet-history:/"));
+        let context = quick.capability_context(compact, true);
+        assert!(context.contains("zpet-history:/"));
+        assert!(context.contains("current visible chat"));
+        assert!(context.contains("do not query saved history merely to recover that context"));
         assert!(!quick
             .capability_context(compact, false)
             .contains("zpet-history:/"));

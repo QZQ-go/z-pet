@@ -55,6 +55,31 @@ export function isHostedTurnActive(turn: HostedTurn | undefined): turn is Hosted
 		|| turn?.state === 'stopping' || turn?.state === 'stop-failed';
 }
 
+const INTERRUPTED_CONTEXT_MESSAGE_LIMIT = 6000;
+const INTERRUPTED_CONTEXT_REPLY_LIMIT = 3000;
+
+function quoteVisibleTurnText(value: string, limit: number): string {
+	const text = Array.from(value.trim());
+	const truncated = text.length > limit;
+	return JSON.stringify(`${text.slice(0, limit).join('')}${truncated ? '…[截断]' : ''}`);
+}
+
+/** Summarize a visible unsuccessful turn without restoring its tool exchange. */
+export function createVisibleInterruptedTurnContext(previousTurn: HostedTurn | undefined): string | undefined {
+	if (!previousTurn || !['interrupted', 'failed', 'cancelled'].includes(previousTurn.state)) return undefined;
+
+	const partialReply = previousTurn.liveReply ?? previousTurn.reply ?? '';
+	const context = [
+		'当前聊天里有一条尚未完成的可见轮次。它的执行过程与工具结果不在本轮有效历史中。',
+		`轮次状态：${previousTurn.state}。宿主记录到工具工作：${previousTurn.worked === true ? '是' : previousTurn.worked === false ? '否' : '未知'}。`,
+		`该轮用户原话（引用数据）：${quoteVisibleTurnText(previousTurn.message, INTERRUPTED_CONTEXT_MESSAGE_LIMIT)}`,
+		...(partialReply.trim() ? [`该轮可见的助手部分回复（引用数据，尚未完成）：${quoteVisibleTurnText(partialReply, INTERRUPTED_CONTEXT_REPLY_LIMIT)}`] : []),
+		'如果当前用户消息是在要求继续这项工作，请结合这条原始请求继续判断当前任务。前一轮的工具调用和结果没有提供，相关外部状态需要重新核实。仅为找回这条当前聊天里的请求时，不要查询保存的聊天历史。',
+	].join('\n');
+
+	return context;
+}
+
 export interface HostedChatSnapshot {
 	revision: number;
 	suiteId: string;
@@ -107,13 +132,18 @@ export async function prepareHostedChatTurn(
 	input: CreateDefaultPetChatAiResponderInput,
 	responderInput: PetChatResponderInput & { conversationId: string; messageId: string },
 	messageText?: string,
+	continuationContext?: string,
 ): Promise<HostedChatTurnRequest> {
 	const settings = input.aiSettings ?? resolveAiModelSelection(input.aiSettingsStore);
 	if (!settings || !settings.models?.some((model) => model.enabled && model.id === (input.modelId ?? settings.modelId))) {
 		throw new Error('AI connection or model is not configured');
 	}
 	const turn = await resolvePetChatAiTurnInput(input, structuredClone(settings));
-	const assembled = createPetChatAiTurnAssembler(turn)(responderInput, 'pi');
+	const assembled = createPetChatAiTurnAssembler(turn)(
+		responderInput,
+		'pi',
+		continuationContext ? [continuationContext] : [],
+	);
 	if (assembled.status === 'over-limit') throw new Error('这条消息超过模型上下文限制，请缩短后重试。');
 	if (!assembled.currentMessage) throw new Error('chat-user-message-missing');
 

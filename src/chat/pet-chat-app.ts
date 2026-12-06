@@ -128,7 +128,13 @@ import {
 	type PetChatConnectionSelection,
 } from './pet-chat-connection-intent';
 import { bindComposingTextInput, captureTextInputSelection, restoreTextInputSelection } from '../text-input';
-import { isHostedTurnActive, type HostedChatClient, type HostedChatSnapshot, type HostedTurn } from './hosted-chat';
+import {
+	isHostedTurnActive,
+	createVisibleInterruptedTurnContext,
+	type HostedChatClient,
+	type HostedChatSnapshot,
+	type HostedTurn,
+} from './hosted-chat';
 import { createAiMessage } from './pet-chat-ai-message-projection';
 import { hostedStageTurnId, isHostedStageTurn, projectHostedChatSession } from './pet-chat-hosted-turns';
 
@@ -3586,11 +3592,15 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       ({ id, kind, mediaType, displayName, sizeBytes, width, height, storageRef }));
     const operation = captureChatOperationIdentity(session.id);
     const submissionId = mutation.retryAttemptId ? createMessageId() : message.id;
+    const previousTurn = mutation.retryAttemptId || mutation.editsMessageId
+      ? undefined
+      : latestHostedTurn(session.id);
+    const continuationContext = createVisibleInterruptedTurnContext(previousTurn);
     const request = await context.prepareHosted({
       conversationId: session.id,
       messageId: submissionId,
       messages: [createAiMessage(message, true, context.attachmentProjection)],
-    }, message.text);
+    }, message.text, continuationContext);
     await persistence.ensureSessionPersisted(session);
     await persistence.flush(session.id);
     if (!isCurrentChatOperation(operation)) throw new Error('hosted-chat-submission-superseded');

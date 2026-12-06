@@ -65,7 +65,7 @@ export interface PetChatResponderTurnContext {
 	readonly aiSettings?: AiSettingsSnapshot;
 	readonly attachmentProjection?: 'pixels' | 'reference';
 	readonly responder?: Promise<PetChatResponder>;
-	readonly prepareHosted?: (input: PetChatResponderInput & { conversationId: string; messageId: string }, text: string) => Promise<HostedChatTurnRequest>;
+	readonly prepareHosted?: (input: PetChatResponderInput & { conversationId: string; messageId: string }, text: string, continuationContext?: string) => Promise<HostedChatTurnRequest>;
 }
 
 export type PetChatResponderFactory = (

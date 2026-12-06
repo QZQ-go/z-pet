@@ -3,6 +3,8 @@
 
 Use this workflow when the current conversation does not contain the earlier fact the user asks about. The host provides `zpet-history:/`, a logical read-only view of this pet's saved conversations. It is not a disk directory, a workspace export or permission to open SQLite.
 
+For a task the user continues within the current chat, use the supplied current-chat context. Do not query saved history only to rediscover that task. The visible request and any partial assistant reply from an interrupted turn may be supplied as context, while the interrupted tool exchange and results remain excluded until verified.
+
 ## Availability and scope
 
 Full chat and quick input share this view on a supported desktop Pi assistant route, including turns that carry image attachments or use the image tools. Check the current tool list and the host's route instructions before retrieval. If the view or required tools are unavailable, explain the limit and keep saved conversations within the host's read-only interface.

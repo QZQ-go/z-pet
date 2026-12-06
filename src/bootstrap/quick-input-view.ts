@@ -13,6 +13,7 @@ import { emitPetQuickTurnSettled } from "../chat/pet-quick-turn-events";
 import {
 	getHostedChatClient,
 	isHostedTurnActive,
+	createVisibleInterruptedTurnContext,
 	type HostedChatClient,
 	type HostedTurn,
 } from "../chat/hosted-chat";
@@ -539,8 +540,11 @@ export async function mountQuickInputView(
 		if (!suiteId) return { status: "blocked", reason: "identity-mismatch" };
 		const activeId = await store.getActiveSessionId();
 		const activeSession = !newSession && activeId ? await store.getSession({ sessionId: activeId }) : undefined;
+		const activeSnapshot = activeSession?.suiteId === suiteId
+			? await client.list(suiteId, activeSession.id)
+			: undefined;
 		const useActive = activeSession?.suiteId === suiteId && (
-			activeSession.messages.length === 0 || (await client.list(suiteId, activeSession.id)).turns.length > 0
+			activeSession.messages.length === 0 || (activeSnapshot?.turns.length ?? 0) > 0
 		);
 		if (disposed || suiteId !== currentIdentity.suiteId) {
 			return { status: "blocked", reason: "identity-mismatch" };
@@ -567,8 +571,12 @@ export async function mountQuickInputView(
 			aiSettings: settings, aiSettingsStore: settingsStore, suiteId, preferences, installedAssetRegistry,
 		});
 		const submissionId = `quick-${crypto.randomUUID()}`;
+		const turns = activeSnapshot?.turns;
+		const previousTurn = useActive && turns?.length ? turns[turns.length - 1] : undefined;
+		const continuationContext = createVisibleInterruptedTurnContext(previousTurn);
 		const request = await context.prepareHosted(
 			{ messages: [{ role: "user", content: text }], conversationId, messageId: submissionId }, text,
+			continuationContext,
 		);
 		if (disposed || suiteId !== currentIdentity.suiteId) {
 			return { status: "blocked", reason: "identity-mismatch" };

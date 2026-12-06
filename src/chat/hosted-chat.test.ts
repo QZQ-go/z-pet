@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createHostedChatClient, HOSTED_TURNS_CHANGED_EVENT } from './hosted-chat';
+import {
+	createHostedChatClient,
+	HOSTED_TURNS_CHANGED_EVENT,
+	createVisibleInterruptedTurnContext,
+	type HostedTurn,
+} from './hosted-chat';
 
 afterEach(() => vi.useRealTimers());
 
@@ -54,5 +59,34 @@ describe('hosted chat snapshots', () => {
 		resolve?.({ version: 1, turns: [], forkCreationEnabled: true });
 		await pending;
 		expect(receive).not.toHaveBeenCalled();
+	});
+});
+
+describe('visible interrupted turn context', () => {
+	const interruptedTurn: HostedTurn = {
+		target: { suiteId: 'pet', conversationId: 'chat', attemptId: 'attempt' },
+		submissionId: 'submission', messageId: 'user-message', message: '检查 yoga 的 D 盘',
+		createdAt: '2026-12-06T02:49:39.956Z', state: 'interrupted', projectionPending: false,
+		worked: true, liveReply: '已连接，正在读取 Skill。',
+	};
+
+	it('adds the visible request and partial reply while marking old tool results unavailable', () => {
+		const context = createVisibleInterruptedTurnContext(interruptedTurn)!;
+
+		expect(context).toContain(JSON.stringify(interruptedTurn.message));
+		expect(context).toContain(JSON.stringify(interruptedTurn.liveReply));
+		expect(context).toContain('工具调用和结果没有提供');
+	});
+
+	it('does not add completed turns or retry branches as continuation context', () => {
+		expect(createVisibleInterruptedTurnContext({ ...interruptedTurn, state: 'succeeded' })).toBeUndefined();
+		expect(createVisibleInterruptedTurnContext(undefined)).toBeUndefined();
+	});
+
+	it('bounds long visible turn content', () => {
+		const context = createVisibleInterruptedTurnContext({ ...interruptedTurn, message: '原'.repeat(7000) })!;
+
+		expect(context).toContain('…[截断]');
+		expect(context.length).toBeLessThan(10000);
 	});
 });

@@ -37,7 +37,7 @@ export function captureHostedChatTurnContext(input: {
 		suiteId,
 		aiSettings,
 		attachmentProjection: !route.vision && imageAnalysisRoute ? 'reference' : 'pixels',
-		async prepareHosted(responderInput, text) {
+		async prepareHosted(responderInput, text, continuationContext) {
 			if (identity && identity.suiteId !== suiteId) throw new Error('桌宠已切换，请重新发送。');
 			const [memorySnapshot, skillsSnapshot] = await Promise.all([
 				readCompanionMemoryForTurn(suiteId),
@@ -57,7 +57,7 @@ export function captureHostedChatTurnContext(input: {
 				memorySnapshot,
 				memoryClient: null,
 				skillsSnapshot,
-			}, responderInput, text);
+			}, responderInput, text, continuationContext);
 		},
 	};
 }

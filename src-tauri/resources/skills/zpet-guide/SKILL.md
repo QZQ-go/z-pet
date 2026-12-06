@@ -17,6 +17,8 @@ This is the read-only routing guide for the installed z-pet application. Skill t
 - Read `references/skills-and-storage.md` for Skill visibility, external discovery, imported copies or links, local data ownership and workspace boundaries.
 - Read `references/chat-history.md` when the user asks what this pet discussed earlier, this morning, in a first conversation or in another saved session. It describes the bounded `zpet-history:/` view and its limits.
 
+When the user continues a task visible in the current chat, use that current-chat context. Do not load the chat-history reference just to recover the same conversation.
+
 Load only the reference needed for the current request with `skills_read_reference({skillId:"builtin/zpet-guide",path:"references/<chosen-file>.md"})`. `skills_load` loads this entry only; it does not recursively load references. If a reference result is truncated, use its `nextOffset` and `hash` as `expectedHash` for continuation. If the reader or app route is unavailable, report that limit; a relative link is not a generic file path. If the user asks about creating a pet, route to `zpet-character-production` instead of repeating its research or generation workflow.
 
 ## Shared routing rules

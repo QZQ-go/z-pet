@@ -126,12 +126,13 @@ function installMemoryTauriChatDatabase(options: { failOn?: string } = {}) {
 function enableHostedChat(
   defaults: (command: string, args?: unknown) => Promise<unknown>,
   readMemory = () => ({ content: '', revision: 0 }),
+  initialTurns: unknown[] = [],
 ) {
   const database = invokeMock.getMockImplementation()!;
   const submissions: unknown[] = [];
   invokeMock.mockImplementation(async (command, args) => {
     if (command === 'chat_turn_enabled') return true;
-    if (command === 'chat_turn_list') return { version: 1, turns: [], forkCreationEnabled: true };
+    if (command === 'chat_turn_list') return { version: 1, turns: initialTurns, forkCreationEnabled: true };
     if (command === 'assistant_memory_read') {
       return { suiteId: (args as { suiteId: string }).suiteId, ...readMemory(), lastChangeId: null, used: 0, limit: 4000, canUndo: false, initialized: false };
     }
@@ -582,6 +583,52 @@ describe('pet chat bootstrap', () => {
     } finally {
       controller?.dispose();
       createDefaultResponder.mockRestore();
+    }
+  });
+
+  it('supplies a visible interrupted request to the next hosted turn without restoring tool history', async () => {
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
+    const defaults = invokeMock.getMockImplementation()!;
+    installMemoryTauriChatDatabase();
+    const interrupted = {
+      target: { suiteId: DEFAULT_PET_SUITE_ID, conversationId: 'interrupted-chat', attemptId: 'interrupted-attempt' },
+      submissionId: 'first-submission', messageId: 'first-user', message: '帮我检查 yoga 的 D 盘部署目录',
+      createdAt: '2026-12-06T02:49:39.956Z', state: 'interrupted', detail: 'host-exited',
+      projectionPending: false, worked: true, liveReply: '已经连上 yoga，读取 Skill 时中断。',
+    };
+    const submissions = enableHostedChat(defaults, undefined, [interrupted]);
+    const settings = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' });
+    const conversationStore = createMemoryConversationStore();
+    const existing = await conversationStore.createSession({
+      id: 'interrupted-chat', suiteId: DEFAULT_PET_SUITE_ID,
+      modelSelection: { configurationId: settings.getConfigurations()[0].id, modelId: 'gpt-4o-mini' },
+    });
+    await conversationStore.setActiveSession({ sessionId: existing.id });
+    const preferences = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
+    await preferences.mount();
+    const root = document.createElement('div');
+    const mounted = await mountDefaultPetChatApp(root, {
+      aiSettingsStore: settings,
+      conversationStore,
+      petPreferencesRepositoryService: preferences,
+    });
+
+    try {
+      await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
+      const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+      input.value = '继续吧';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
+      await vi.waitFor(() => expect(submissions).toHaveLength(1));
+
+      const prompt = (submissions[0] as { context: { systemBlocks: string[] } }).context.systemBlocks.join('\n');
+      expect(prompt).toContain(JSON.stringify(interrupted.message));
+      expect(prompt).toContain(JSON.stringify(interrupted.liveReply));
+      expect(prompt).toContain('工具调用和结果没有提供');
+      expect(prompt).not.toContain('zpet-history:/');
+    } finally {
+      mounted.controller?.dispose();
+      preferences.unmount();
     }
   });
 

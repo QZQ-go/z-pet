@@ -165,6 +165,7 @@ export function createPetChatAiTurnAssembler(input: PetChatAiTurnContextInput) {
   return (
     responderInput: PetChatResponderInput & { conversationId: string; messageId: string },
     historyOwner: 'host' | 'pi' = 'host',
+    supplementalSystemBlocks: readonly string[] = [],
   ) => {
     const { conversationId, messageId } = responderInput;
     const traceId = responderInput.traceId ?? `chat:${conversationId}:${messageId}`;
@@ -190,6 +191,7 @@ export function createPetChatAiTurnAssembler(input: PetChatAiTurnContextInput) {
     if (!input.suppressPersona && memorySnapshot) {
       systemBlocks.push(createSystemAiChatMessage(createCompanionMemoryPrompt(memorySnapshot)));
     }
+    systemBlocks.push(...supplementalSystemBlocks.map((block) => createSystemAiChatMessage(block)));
     const fixedSystemBlockChars = systemBlocks.reduce((sum, block) => sum + getAiMessageSize(block), 0);
     const optionalBlockIndices: number[] = [];
     const latestUserQuery = input.suppressPersona ? undefined : getUserMessageQuery(currentMessage);

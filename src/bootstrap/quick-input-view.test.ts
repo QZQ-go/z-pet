@@ -135,7 +135,7 @@ function pressKey(target: HTMLElement, key: string, init: KeyboardEventInit = {}
 	}));
 }
 
-function createAcceptingHostedChat() {
+function createAcceptingHostedChat(initialTurns: readonly HostedTurn[] = []) {
 	const submit = vi.fn<HostedChatClient["submit"]>(async (input) => ({
 		status: "accepted",
 		turn: {
@@ -144,12 +144,39 @@ function createAcceptingHostedChat() {
 			createdAt: new Date().toISOString(), projectionPending: false, state: "accepted",
 		},
 	}));
-	const list = vi.fn<HostedChatClient["list"]>(async (suiteId) => ({ suiteId, revision: 1, turns: [], forkCreationEnabled: true }));
+	const list = vi.fn<HostedChatClient["list"]>(async (suiteId) => ({ suiteId, revision: 1, turns: [...initialTurns], forkCreationEnabled: true }));
 	const client = { submit, list, subscribe: () => () => {} } as unknown as HostedChatClient;
 	return { client, list, submit };
 }
 
 describe("hosted quick input", () => {
+	it("supplies the visible interrupted request when continuing from quick input", async () => {
+		const priorTurn: HostedTurn = {
+			target: { suiteId: "suite-a", conversationId: "chat", attemptId: "interrupted" },
+			submissionId: "first-submission", messageId: "first-user", message: "检查 yoga 的 D 盘部署目录",
+			createdAt: new Date().toISOString(), state: "interrupted", projectionPending: false,
+			worked: true, liveReply: "已经连接，读取 Skill 时中断。",
+		};
+		const session = await createMemoryConversationStore().createSession({ id: "chat", suiteId: "suite-a" });
+		const store = createMemoryConversationStore({ activeSessionId: session.id, sessions: [session] });
+		const { client, submit } = createAcceptingHostedChat([priorTurn]);
+		const h = await mountView({ hostedChat: client, conversationStore: store });
+
+		try {
+			h.controller.getInput()!.value = "继续吧";
+			await h.controller.submitCurrentDraft();
+			const request = submit.mock.calls[0]![1];
+			const prompt = request.context.systemBlocks.join("\n");
+			expect(prompt).toContain(JSON.stringify(priorTurn.message));
+			expect(prompt).toContain(JSON.stringify(priorTurn.liveReply));
+			expect(prompt).toContain("工具调用和结果没有提供");
+			expect(prompt).not.toContain("zpet-history:/");
+		} finally {
+			h.controller.dispose();
+			h.root.remove();
+		}
+	});
+
 	it("opens turn details and stops an attempt from another window without clearing the draft", async () => {
 		const turn: HostedTurn = {
 			target: { suiteId: "suite-a", conversationId: "session-a", attemptId: "attempt-a" },
