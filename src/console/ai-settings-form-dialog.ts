@@ -7,9 +7,11 @@ import { listAiProviders } from "../ai/ai-provider-registry";
 import { getAiZhipuRouteRepairAdvice } from "../ai/ai-zhipu-route";
 import {
 	AI_RECOMMENDED_MODEL_CATALOG_REVISION,
+	getAiServicePreset,
 	listAiServicePresets,
 	resolveAiServicePresetCredentialPolicy,
 	type AiCredentialPolicy,
+	type AiServicePresetId,
 } from "../ai/ai-service-preset-catalog";
 import type {
 	AiConnectionDiscoveryRecord,
@@ -517,6 +519,7 @@ function renderAiSettingsModelEditor({
 		aiModelOptions: mode === "add" ? aiModelOptions.filter((id) => !existingModelIds.includes(id)) : aiModelOptions,
 		modelIds,
 		currentModelId: aiSettings.modelId,
+		servicePresetId: getServicePresetForSettings(aiSettings).id,
 	}) : "";
 	const discoveredRows = mode !== "edit" ? renderAiDiscoveredModelOptions({
 		aiModelDiscoveryResult,
@@ -766,22 +769,44 @@ function renderAiRecommendedModelOptions({
 	aiModelOptions,
 	modelIds,
 	currentModelId,
+	servicePresetId,
 }: {
 	aiModelOptions: readonly string[];
 	modelIds: readonly string[];
 	currentModelId: string;
+	servicePresetId: AiServicePresetId;
 }): string {
-	return aiModelOptions
+	const glmPresetIds: readonly AiServicePresetId[] = [
+		"zhipu-glm",
+		"zhipu-glm-coding",
+		"zai-glm",
+		"zai-glm-coding",
+	];
+	const isGlmPreset = glmPresetIds.includes(servicePresetId);
+	const candidates = isGlmPreset
+		? Array.from(new Set(glmPresetIds.flatMap((presetId) => getAiServicePreset(presetId).recommendedModelIds)))
+		: aiModelOptions;
+
+	return candidates
 		.map((modelId) => {
 			const escapedModelId = escapeHtml(modelId);
 			const checked = modelIds.includes(modelId) ? "checked" : "";
 			const isDefault = modelId === currentModelId;
+			const matchingPresets = isGlmPreset
+				? glmPresetIds.filter((presetId) => getAiServicePreset(presetId).recommendedModelIds.includes(modelId))
+				: [];
+			const isAvailableForCurrentPreset = !isGlmPreset || matchingPresets.includes(servicePresetId);
+			const routeKinds = new Set(matchingPresets.map((presetId) => presetId.endsWith("-coding") ? "Coding Plan" : "通用 API"));
+			const regions = new Set(matchingPresets.map((presetId) => presetId.startsWith("zai-") ? "Z.ai" : "BigModel"));
+			const availability = isGlmPreset
+				? `${Array.from(routeKinds).join(" / ")} · ${Array.from(regions).join(" / ")}${isAvailableForCurrentPreset ? "" : " · 切换服务后添加"}`
+				: "推荐";
 
 			return `
-				<label class="pet-ai-config-recommended-model">
-					<input type="checkbox" data-ai-recommended-model="${escapedModelId}" value="${escapedModelId}" ${checked} />
+				<label class="pet-ai-config-recommended-model${isAvailableForCurrentPreset ? "" : " pet-ai-config-recommended-model--other-route"}"${isAvailableForCurrentPreset ? "" : ' aria-disabled="true"'}>
+					<input type="checkbox" data-ai-recommended-model="${escapedModelId}" value="${escapedModelId}" ${checked}${isAvailableForCurrentPreset ? "" : " disabled"} />
 					<span class="pet-ai-config-candidate__name">${escapedModelId}</span>
-					<span class="pet-ai-config-candidate__meta">推荐${isDefault ? " · 默认" : ""}</span>
+					<span class="pet-ai-config-candidate__meta">${escapeHtml(availability)}${isDefault ? " · 默认" : ""}</span>
 				</label>
 			`;
 		})

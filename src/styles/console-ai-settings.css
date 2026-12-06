@@ -1320,6 +1320,17 @@ details.pet-ai-config-form-section > summary::-webkit-details-marker {
   background: var(--pet-ui-surface-strong);
 }
 
+.pet-ai-config-recommended-model--other-route {
+  grid-template-columns: auto minmax(0, 1fr);
+  color: var(--pet-ui-content-secondary);
+  cursor: default;
+}
+
+.pet-ai-config-recommended-model--other-route .pet-ai-config-candidate__meta {
+  grid-column: 2;
+  white-space: normal;
+}
+
 .pet-ai-config-recommended-model:has(input:checked),
 .pet-ai-config-discovered-model:has(input:checked) {
   background: var(--pet-ui-action-selected-bg);

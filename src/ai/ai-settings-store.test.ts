@@ -83,7 +83,7 @@ describe("AI settings store", () => {
   test("creates the default OpenAI settings snapshot", () => {
     expect(createDefaultAiSettingsSnapshot()).toEqual({
       providerId: "openai",
-      modelId: "gpt-4o-mini",
+      modelId: "gpt-6.2-sol",
     })
   })
 
@@ -99,7 +99,7 @@ describe("AI settings store", () => {
     })
     expect(sanitizeAiSettingsSnapshot({ providerId: "unknown", modelId: "" })).toEqual({
       providerId: "openai",
-      modelId: "gpt-4o-mini",
+      modelId: "gpt-6.2-sol",
     })
   })
 

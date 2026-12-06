@@ -266,7 +266,7 @@ export function renderAiDefaultModelSelector({
 					<summary>手动输入模型 ID</summary>
 					<small class="pet-ai-config-model-catalog-note">手动模型保存后为“未验证”状态，可用连接测试确认。</small>
 					<div class="pet-ai-config-model-entry">
-						<input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-default-model-manual-input type="text" placeholder="例如：gpt-4o-mini" />
+						<input class="${PET_CONSOLE_UI_CLASSES.textInput}" data-ai-default-model-manual-input type="text" placeholder="例如：gpt-6.2-sol" />
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-ai-default-model-manual-add>使用</button>
 					</div>
 				</details>

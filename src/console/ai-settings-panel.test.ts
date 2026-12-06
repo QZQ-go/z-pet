@@ -222,7 +222,7 @@ describe("ai-settings-panel", () => {
 		cleanup();
 	});
 
-	it("recommends DeepSeek first and lists domestic services before overseas services", async () => {
+	it("recommends DeepSeek first and groups the four GLM services together", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
@@ -253,12 +253,16 @@ describe("ai-settings-panel", () => {
 			.map((button) => button.dataset.aiServicePresetChoose);
 		expect(visibleProviderIds()).toEqual([
 			"deepseek",
-			"zhipu-glm",
 			"qwen-dashscope",
 			"moonshot-kimi",
 			"volcengine-doubao",
 			"minimax",
+			"zhipu-glm",
+			"zhipu-glm-coding",
+			"zai-glm",
+			"zai-glm-coding",
 		]);
+		expect(chooser?.querySelector('[data-ai-service-preset-family-group] h4')?.textContent).toContain("通用 API 与 Coding Plan");
 		const badges = chooser?.querySelectorAll(".pet-ai-service-preset-card__recommendation");
 		expect(badges).toHaveLength(1);
 		expect(badges?.[0]?.textContent).toBe("荐");
@@ -290,14 +294,15 @@ describe("ai-settings-panel", () => {
 		for (const presetId of [
 			"openai",
 			"openrouter",
-			"zhipu-glm-coding",
-			"zai-glm-coding",
 			"volcengine-doubao",
 			"vllm",
 			"custom-openai-compatible",
 			"opencode-go",
 		]) {
 			expect(expandedProviderIds).toContain(presetId);
+		}
+		for (const presetId of ["zhipu-glm", "zhipu-glm-coding", "zai-glm", "zai-glm-coding"]) {
+			expect(collapsedProviderIds).toContain(presetId);
 		}
 		// 每个服务在 DOM 中只出现一次：推荐与其余目录不重复渲染。
 		expect(new Set(expandedProviderIds).size).toBe(expandedProviderIds.length);
@@ -323,7 +328,7 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')
 				?.value,
-		).toBe("gpt-4o-mini");
+		).toBe("gpt-6.2-sol");
 		expect(root.querySelector("[data-ai-base-url-field]")).not.toBeNull();
 
 		root.querySelector<HTMLButtonElement>("[data-ai-service-preset-back]")?.click();
@@ -437,11 +442,11 @@ describe("ai-settings-panel", () => {
 			"zai-glm",
 			"zai-glm-coding",
 		]);
-		expect(searchProviderIds("kimi-k2.6")).toContain("moonshot-kimi");
-		expect(searchProviderIds("sonar-pro")).toContain("perplexity");
+		expect(searchProviderIds("kimi-k3.1-pro")).toContain("moonshot-kimi");
+		expect(searchProviderIds("sonar")).toContain("perplexity");
 		// 搜索同时覆盖推荐服务和展开目录中的服务。
 		expect(searchProviderIds("gemini-3.8-flash")).toEqual(["gemini"]);
-		expect(searchProviderIds("claude-haiku-4-5")).toEqual(["anthropic"]);
+		expect(searchProviderIds("claude-haiku-5-5")).toEqual(["anthropic"]);
 		expect(searchProviderIds("ollama")).toEqual(["ollama"]);
 		expect(searchProviderIds("deepseek-v4-pro")).toEqual(["deepseek", "opencode-go"]);
 		// 认证方式。
@@ -482,7 +487,7 @@ describe("ai-settings-panel", () => {
 		{
 			presetId: "openai",
 			providerId: "openai",
-			modelId: "gpt-4o-mini",
+			modelId: "gpt-6.2-sol",
 			apiFormat: "openai-responses",
 			showsBaseURL: false,
 		},
@@ -496,28 +501,28 @@ describe("ai-settings-panel", () => {
 		{
 			presetId: "qwen-dashscope",
 			providerId: "openai-compatible",
-			modelId: "qwen-plus",
+			modelId: "qwen4-max",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: false,
 		},
 		{
 			presetId: "moonshot-kimi",
 			providerId: "openai-compatible",
-			modelId: "kimi-k2.6",
+			modelId: "kimi-k3.1-pro",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: false,
 		},
 		{
 			presetId: "siliconflow",
 			providerId: "openai-compatible",
-			modelId: "Qwen/Qwen3-235B-A22B",
+			modelId: "deepseek-ai/DeepSeek-V4.1-Flash",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: false,
 		},
 		{
 			presetId: "groq",
 			providerId: "openai-compatible",
-			modelId: "llama-3.3-70b-versatile",
+			modelId: "openai/gpt-oss-120b",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: false,
 		},
@@ -538,14 +543,14 @@ describe("ai-settings-panel", () => {
 		{
 			presetId: "minimax",
 			providerId: "openai-compatible",
-			modelId: "MiniMax-M3",
+			modelId: "MiniMax-M4",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: false,
 		},
 		{
 			presetId: "xai",
 			providerId: "openai-compatible",
-			modelId: "grok-4.3",
+			modelId: "grok-4.7",
 			apiFormat: "openai-responses",
 			showsBaseURL: false,
 		},
@@ -594,14 +599,14 @@ describe("ai-settings-panel", () => {
 		{
 			presetId: "tencent-hunyuan",
 			providerId: "openai-compatible",
-			modelId: "hunyuan-turbos-latest",
+			modelId: "hy4-flash",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: false,
 		},
 		{
 			presetId: "ollama",
 			providerId: "openai-compatible",
-			modelId: "llama3.2",
+			modelId: "qwen3.8",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: true,
 		},
@@ -629,14 +634,14 @@ describe("ai-settings-panel", () => {
 		{
 			presetId: "custom-openai-compatible",
 			providerId: "openai-compatible",
-			modelId: "gpt-4o-mini",
+			modelId: "gpt-6.2-sol",
 			apiFormat: "openai-responses",
 			showsBaseURL: true,
 		},
 		{
 			presetId: "opencode-go",
 			providerId: "openai-compatible",
-			modelId: "kimi-k3",
+			modelId: "kimi-k3.1-pro",
 			apiFormat: "openai-chat-completions",
 			showsBaseURL: true,
 		},
@@ -677,6 +682,28 @@ describe("ai-settings-panel", () => {
 				?.value,
 		).toBe(apiFormat);
 		expect(root.querySelector("[data-ai-base-url-field]") !== null).toBe(showsBaseURL);
+	});
+
+	it.each([
+		{ presetId: "zhipu-glm", flashEnabled: false, glm54Enabled: false },
+		{ presetId: "zhipu-glm-coding", flashEnabled: true, glm54Enabled: false },
+		{ presetId: "zai-glm", flashEnabled: true, glm54Enabled: false },
+		{ presetId: "zai-glm-coding", flashEnabled: true, glm54Enabled: true },
+	])("shows the shared GLM model list with $presetId route availability", async ({ presetId, flashEnabled, glm54Enabled }) => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await mountApp(root, { appearance: createTestAppearance(), storage });
+		openAiPanel(root);
+		openAiSettingsFormForPreset(root, presetId);
+
+		const candidate = (modelId: string) => root.querySelector<HTMLInputElement>(`[data-ai-recommended-model="${modelId}"]`);
+		expect(candidate("glm-5.3")).not.toBeNull();
+		expect(candidate("glm-5.3-flash")?.disabled).toBe(!flashEnabled);
+		expect(candidate("glm-5.4")?.disabled).toBe(!glm54Enabled);
+		expect(root.querySelector('[data-ai-recommended-model="glm-5.2"]')).toBeNull();
+		expect(root.querySelector('[data-ai-recommended-model="glm-5.1"]')).toBeNull();
+		expect(root.querySelector("[data-ai-recommended-models]")?.textContent).toContain("Coding Plan");
 	});
 
 	it("closes the new AI connection chooser with Escape", async () => {
@@ -779,10 +806,10 @@ describe("ai-settings-panel", () => {
 
 		expect(providerSelect.value).toBe("openai-compatible");
 		expect(servicePresetSelect.value).toBe("custom-openai-compatible");
-		expect(modelInput.value).toBe("gpt-4o-mini");
+		expect(modelInput.value).toBe("gpt-6.2-sol");
 		expect(baseUrlInput.value).toBe("");
 		expect(root.querySelector("[data-ai-model-management-section]")).not.toBeNull();
-		expect(root.querySelector('[data-ai-recommended-model="gpt-4o-mini"]')).not.toBeNull();
+		expect(root.querySelector('[data-ai-recommended-model="gpt-6.2-sol"]')).not.toBeNull();
 		expect(root.querySelector('[data-ai-credential-action="save"]')).toBeNull();
 		expect(
 			root.querySelector('[data-ai-credential-action="delete"]'),
@@ -795,8 +822,8 @@ describe("ai-settings-panel", () => {
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("使用 Anthropic 默认 API 地址：https://api.anthropic.com/v1");
-		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')?.value).toBe("claude-sonnet-4-6");
-		expect(root.querySelector("[data-ai-settings-advanced-section]")?.textContent).toContain("停用 claude-sonnet-4-5");
+		expect(root.querySelector<HTMLInputElement>('[data-ai-setting="modelId"]')?.value).toBe("claude-sonnet-5-5");
+		expect(root.querySelector("[data-ai-settings-advanced-section]")?.textContent).not.toContain("停用 claude-sonnet-4-5");
 
 		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai-compatible",
@@ -816,7 +843,7 @@ describe("ai-settings-panel", () => {
 			providerId: "anthropic",
 			servicePresetId: "anthropic",
 			apiFormat: "anthropic-messages",
-			modelId: "claude-sonnet-4-6",
+			modelId: "claude-sonnet-5-5",
 			baseURL: "https://api.anthropic.com/v1",
 		});
 		expect(aiSettingsStore.getSnapshot().providerId).toBe("openai-compatible");
@@ -830,7 +857,7 @@ describe("ai-settings-panel", () => {
 		expect(configurationCards[1]?.querySelector("[data-ai-configuration-key-hint]")).toBeNull();
 		expect(configurationCards[0]?.dataset.aiConfigurationActive).toBeUndefined();
 
-		expect(root.textContent).toContain("claude-sonnet-4-6");
+		expect(root.textContent).toContain("claude-sonnet-5-5");
 	});
 
 	// ZP-2026-0182：服务商行不再承载「管理模型」链接；追加模型走标题栏「添加模型」并复用已保存服务。
@@ -1745,7 +1772,7 @@ describe("ai-settings-panel", () => {
 			expect(aiSettingsStore.getConfigurations()[0]).toMatchObject({
 				providerId: "openai-compatible",
 				servicePresetId: "custom-openai-compatible",
-				modelId: "gpt-4o-mini",
+				modelId: "gpt-6.2-sol",
 				apiFormat: "openai-responses",
 				baseURL: "https://rehdasu.cn/v1",
 			}),
@@ -1754,9 +1781,9 @@ describe("ai-settings-panel", () => {
 		expect(aiSettingsStore.getConfigurations()).toMatchObject([
 			{
 				serviceName: "ICU",
-				modelId: "gpt-4o-mini",
+				modelId: "gpt-6.2-sol",
 				modelIds: [
-					"gpt-4o-mini",
+					"gpt-6.2-sol",
 					"gpt-5.5",
 				],
 			},
@@ -1869,7 +1896,7 @@ describe("ai-settings-panel", () => {
 		expect(servicePresetSelect.value).toBe("openai");
 		expect(Array.from(servicePresetSelect.options).map((option) => option.value)).toContain("opencode-go");
 		expect(Array.from(servicePresetSelect.options).map((option) => option.textContent)).toContain("OpenCode Go");
-		expect(modelInput.value).toBe("gpt-4o-mini");
+		expect(modelInput.value).toBe("gpt-6.2-sol");
 		expect(root.querySelector("[data-ai-base-url-field]")).toBeNull();
 		expect(apiFormatSelect.value).toBe("openai-responses");
 		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
@@ -1885,7 +1912,7 @@ describe("ai-settings-panel", () => {
 		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
 		expect(root.textContent).not.toContain("结构化动作建议");
 		expect(root.textContent).not.toContain("产品运行时暂未启用");
-		expect(getAiModelOptionValues(root)).toEqual(["gpt-4o-mini", "gpt-4.1-mini"]);
+		expect(getAiModelOptionValues(root)).toEqual(["gpt-6.2-sol", "gpt-6-luna", "gpt-6.2-astra"]);
 		expect(root.querySelector("[data-ai-model-overview]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-settings-status]")).toBeNull();
 		expect(root.querySelector("[data-ai-settings-basic-section]")?.textContent).not.toContain("OPENAI_API_KEY");
@@ -1925,7 +1952,7 @@ describe("ai-settings-panel", () => {
 		}
 
 		expect(providerSelect.value).toBe("openai-compatible");
-		expect(modelInput.value).toBe("gpt-4o-mini");
+		expect(modelInput.value).toBe("gpt-6.2-sol");
 		expect(apiFormatSelect.value).toBe("openai-responses");
 		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
 			"openai-responses",
@@ -1933,8 +1960,8 @@ describe("ai-settings-panel", () => {
 		]);
 		expect(apiFormatSelect.disabled).toBe(false);
 		expect(root.querySelector("[data-ai-base-url-field]")).not.toBeNull();
-		expect(getAiModelOptionValues(root)).toContain("gpt-4o-mini");
-		expect(getAiModelOptionValues(root)).toContain("gpt-4.1-mini");
+		expect(getAiModelOptionValues(root)).toContain("gpt-6.2-sol");
+		expect(getAiModelOptionValues(root)).toContain("gpt-6-luna");
 		expect(
 			root.querySelector("[data-ai-settings-advanced-section]")?.textContent,
 		).toContain("切换后会按该兼容模式更新模型推荐和连接诊断。");
@@ -2044,7 +2071,7 @@ describe("ai-settings-panel", () => {
 		expect(modelInput.value).toBe("gemini-3.5-flash-lite");
 		expect(getAiModelOptionValues(root)).toEqual(["gemini-3.5-flash-lite", "gemini-3.8-flash"]);
 		expect(aiSettingsStore.getSnapshot().modelId).toBe("gemini-2.5-flash");
-		expect(root.querySelector("[data-ai-settings-advanced-section]")?.textContent).toContain("按新模型计费");
+		expect(root.querySelector("[data-ai-settings-advanced-section]")?.textContent).not.toContain("按新模型计费");
 		expect(apiFormatSelect.value).toBe("gemini-generate-content");
 		expect(Array.from(apiFormatSelect.options).map((option) => option.value)).toEqual([
 			"gemini-generate-content",
@@ -2111,7 +2138,7 @@ describe("ai-settings-panel", () => {
 		const candidate = root.querySelector<HTMLInputElement>('[data-ai-discovered-model="remote-alpha"]')!;
 		candidate.checked = true;
 		candidate.dispatchEvent(new Event("change", { bubbles: true }));
-		root.querySelector<HTMLButtonElement>('[data-ai-model-list-remove="gpt-4o-mini"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-ai-model-list-remove="gpt-6.2-sol"]')?.click();
 		root.querySelector<HTMLButtonElement>("[data-ai-configuration-save]")?.click();
 
 		await waitForUi(() =>
@@ -2126,7 +2153,7 @@ describe("ai-settings-panel", () => {
 			expect.objectContaining({
 				providerId: "openai-compatible",
 				servicePresetId: "custom-openai-compatible",
-				modelId: "gpt-4o-mini",
+				modelId: "gpt-6.2-sol",
 				apiFormat: "openai-responses",
 				modelDiscovery: { type: "openai-models" },
 			}),
@@ -2213,7 +2240,7 @@ describe("ai-settings-panel", () => {
 		await waitForUi(() => expect(calls).toHaveLength(1));
 		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog] [data-ai-model-list]")?.textContent).toContain(
-				"gpt-4o-mini",
+				"gpt-6.2-sol",
 			);
 			expect(root.querySelector("[data-ai-model-discovery-refresh]")?.textContent).toContain(
 				"刷新模型",
@@ -2261,10 +2288,7 @@ describe("ai-settings-panel", () => {
 		openAiSettingsFormForPreset(root, "anthropic");
 
 		expect(calls).toEqual([]);
-		expect(getAiModelOptionValues(root)).toEqual([
-			"claude-sonnet-4-6",
-			"claude-haiku-4-5",
-		]);
+		expect(getAiModelOptionValues(root)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"]);
 		expect(root.querySelector("[data-ai-model-discovery-refresh]")).toBeNull();
 		const manualInput = root.querySelector<HTMLTextAreaElement>("[data-ai-model-list-input]");
 		const useModelAction = root.querySelector<HTMLButtonElement>("[data-ai-model-list-add]");
@@ -2459,7 +2483,7 @@ describe("ai-settings-panel", () => {
 		expect(Array.from(nextApiFormatSelect.options).map((option) => option.value)).toEqual([
 			"anthropic-messages",
 		]);
-		expect(getAiModelOptionValues(root)).toEqual(["claude-sonnet-4-6", "claude-haiku-4-5"]);
+		expect(getAiModelOptionValues(root)).toEqual(["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"]);
 	});
 
 	it("updates OpenAI-compatible model recommendations when request format changes", async () => {
@@ -2487,7 +2511,7 @@ describe("ai-settings-panel", () => {
 		servicePresetSelect.value = "custom-openai-compatible";
 		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expect(getAiModelOptionValues(root)).toEqual(["gpt-4o-mini", "gpt-4.1-mini", "local-model"]);
+		expect(getAiModelOptionValues(root)).toEqual(["gpt-6.2-sol", "gpt-6-luna", "local-model"]);
 
 		const rerenderedApiFormatSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="apiFormat"]',
@@ -2499,8 +2523,8 @@ describe("ai-settings-panel", () => {
 		rerenderedApiFormatSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
 		expect(getAiModelOptionValues(root)).toEqual([
-			"gpt-4o-mini",
-			"gpt-4.1-mini",
+			"gpt-6.2-sol",
+			"gpt-6-luna",
 			"local-model",
 		]);
 	});
@@ -2522,7 +2546,7 @@ describe("ai-settings-panel", () => {
 		});
 		openAiPanel(root);
 		openAiSettingsForm(root);
-		root.querySelector<HTMLButtonElement>('[data-ai-model-list-remove="gpt-4o-mini"]')?.click();
+		root.querySelector<HTMLButtonElement>('[data-ai-model-list-remove="gpt-6.2-sol"]')?.click();
 
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
@@ -2537,7 +2561,7 @@ describe("ai-settings-panel", () => {
 			throw new Error("Expected OpenAI save controls to mount");
 		}
 
-		modelInput.value = "gpt-4.1-mini";
+		modelInput.value = "gpt-6-luna";
 		modelInput.dispatchEvent(new Event("input", { bubbles: true }));
 		apiKeyInput.value = "openai-test-key";
 		saveConfigAction.click();
@@ -2551,7 +2575,7 @@ describe("ai-settings-panel", () => {
 			providerId: "openai",
 			servicePresetId: "openai",
 			apiFormat: "openai-responses",
-			modelId: "gpt-4.1-mini",
+			modelId: "gpt-6-luna",
 		});
 		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
@@ -2563,7 +2587,7 @@ describe("ai-settings-panel", () => {
 		expect(root.querySelectorAll("[data-ai-configuration-card]")).toHaveLength(
 			1,
 		);
-		expect(root.textContent).toContain("gpt-4.1-mini");
+		expect(root.textContent).toContain("gpt-6-luna");
 		expect(toastControllerShowMock).toHaveBeenCalledWith({
 			title: "AI 配置已保存",
 			message: "模型已保存；本次未发送验证请求。",
@@ -2782,7 +2806,7 @@ describe("ai-settings-panel", () => {
 		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai-compatible",
 			servicePresetId: "ollama",
-			modelId: "llama3.2",
+			modelId: "qwen3.8",
 			apiFormat: "openai-chat-completions",
 			baseURL: "http://localhost:11434/v1",
 		});
@@ -2790,7 +2814,7 @@ describe("ai-settings-panel", () => {
 			expect.objectContaining({
 				providerId: "openai-compatible",
 				servicePresetId: "ollama",
-				modelId: "llama3.2",
+				modelId: "qwen3.8",
 				apiFormat: "openai-chat-completions",
 				baseURL: "http://localhost:11434/v1",
 				credentialPolicy: "none",
@@ -3226,7 +3250,7 @@ describe("ai-settings-panel", () => {
 		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai-compatible",
 			servicePresetId: "custom-openai-compatible",
-			modelId: "gpt-4o-mini",
+			modelId: "gpt-6.2-sol",
 			apiFormat: "openai-responses",
 			baseURL: "https://api.example.com/v1",
 		});
@@ -3240,7 +3264,7 @@ describe("ai-settings-panel", () => {
 			expect.objectContaining({
 				providerId: "openai-compatible",
 				servicePresetId: "custom-openai-compatible",
-				modelId: "gpt-4o-mini",
+				modelId: "gpt-6.2-sol",
 				apiFormat: "openai-responses",
 				baseURL: "https://api.example.com/v1",
 				models: expect.any(Array),
@@ -3345,7 +3369,7 @@ describe("ai-settings-panel", () => {
 		await waitForUi(() => {
 			expect(root.querySelector("[data-ai-settings-dialog]")).toBeNull();
 			expect(aiSettingsStore.getConfigurations()[0]?.modelTests).toEqual([
-				expect.objectContaining({ modelId: "gpt-4o-mini", ok: false, errorKind: "invalid-credential" }),
+				expect.objectContaining({ modelId: "gpt-6.2-sol", ok: false, errorKind: "invalid-credential" }),
 			]);
 		});
 		root.querySelector<HTMLButtonElement>("[data-ai-services-close]")?.click();
@@ -3360,7 +3384,7 @@ describe("ai-settings-panel", () => {
 		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 			providerId: "openai-compatible",
 			servicePresetId: "custom-openai-compatible",
-			modelId: "gpt-4o-mini",
+			modelId: "gpt-6.2-sol",
 			apiFormat: "openai-responses",
 			baseURL: "https://api.example.com/v1",
 		});
@@ -3528,17 +3552,8 @@ describe("ai-settings-panel", () => {
 			aiSettingsStore,
 		});
 		openAiPanel(root);
-		openAiSettingsForm(root);
-
-		const servicePresetSelect = root.querySelector<HTMLSelectElement>(
-			'[data-ai-setting="servicePresetId"]',
-		);
-		if (!servicePresetSelect) {
-			throw new Error("Expected AI service preset select to mount");
-		}
-		servicePresetSelect.value = "custom-openai-compatible";
-		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
-		root.querySelector<HTMLButtonElement>('[data-ai-model-list-remove="gpt-4o-mini"]')?.click();
+		openAiSettingsFormForPreset(root, "custom-openai-compatible");
+		root.querySelector<HTMLButtonElement>('[data-ai-model-list-remove="gpt-6.2-sol"]')?.click();
 
 		const modelInput = root.querySelector<HTMLInputElement>(
 			'[data-ai-setting="modelId"]',
@@ -3629,7 +3644,7 @@ describe("ai-settings-panel", () => {
 			expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual({
 				providerId: "openai-compatible",
 				servicePresetId: "opencode-go",
-				modelId: "kimi-k3",
+				modelId: "kimi-k3.1-pro",
 				apiFormat: "openai-chat-completions",
 				baseURL: "https://opencode.ai/inference/go/openai/v1",
 			}),
@@ -3842,8 +3857,9 @@ describe("ai-settings-panel", () => {
 		);
 		expect(root.textContent).not.toContain("正在获取 OpenCode Go 模型列表");
 		expect(getAiModelOptionValues(root)).toEqual([
-			"gpt-4o-mini",
-			"gpt-4.1-mini",
+			"gpt-6.2-sol",
+			"gpt-6-luna",
+			"gpt-6.2-astra",
 		]);
 	});
 
@@ -3869,7 +3885,7 @@ describe("ai-settings-panel", () => {
 		servicePresetSelect.value = "custom-openai-compatible";
 		servicePresetSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
-		expect(getAiModelOptionValues(root)).toContain("gpt-4.1-mini");
+		expect(getAiModelOptionValues(root)).toContain("gpt-6-luna");
 
 		const anthropicServicePresetSelect = root.querySelector<HTMLSelectElement>(
 			'[data-ai-setting="servicePresetId"]',
@@ -3895,11 +3911,7 @@ describe("ai-settings-panel", () => {
 		);
 
 		expect(root.querySelector("[data-ai-model-list-refresh-status]")).toBeNull();
-		expect(getAiModelOptionValues(root)).toEqual([
-			"gpt-4o-mini",
-			"gpt-4.1-mini",
-			"local-model",
-		]);
+		expect(getAiModelOptionValues(root)).toEqual(["gpt-6.2-sol", "gpt-6-luna", "local-model"]);
 	});
 
 	it("does not persist provider settings or credentials when showing static model recommendations", async () => {
@@ -3925,7 +3937,7 @@ describe("ai-settings-panel", () => {
 		openAiPanel(root);
 		openAiSettingsForm(root);
 
-		expect(getAiModelOptionValues(root)).toContain("gpt-4.1-mini");
+		expect(getAiModelOptionValues(root)).toContain("gpt-6-luna");
 		expect(withoutSnapshotModelMetadata(aiSettingsStore.getSnapshot())).toEqual(withoutCredentialRefs(initialSnapshot));
 		expect(withoutCredentialRefs(aiSettingsStore.getConfigurations())).toEqual(
 			withoutCredentialRefs(initialConfigurations),

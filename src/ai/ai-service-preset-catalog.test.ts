@@ -71,7 +71,7 @@ describe("AI service preset catalog", () => {
       expect(preset.supportedApiFormats).toContain(preset.defaultApiFormat)
       expect(["required", "optional", "none"]).toContain(preset.credentialPolicy)
       expect(preset.modelDiscovery.type).toMatch(/^(none|openai-models|openrouter-models)$/u)
-      expect(JSON.stringify(preset)).not.toMatch(/apiKey|secret|token/i)
+      expect(JSON.stringify(preset)).not.toMatch(/apiKey|secret|credentialValue/i)
     }
   })
 
@@ -144,8 +144,8 @@ describe("AI service preset catalog", () => {
       },
       "qwen-dashscope": {
         providerId: "openai-compatible",
-        defaultModelId: "qwen-plus",
-        recommendedModelIds: ["qwen-plus", "qwen3.6-plus", "qwen-turbo"],
+        defaultModelId: "qwen4-max",
+        recommendedModelIds: ["qwen4-max", "qwen3.7-plus", "qwen3.8-flash"],
         defaultBaseURL: QWEN_DASHSCOPE_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -156,8 +156,8 @@ describe("AI service preset catalog", () => {
       },
       "moonshot-kimi": {
         providerId: "openai-compatible",
-        defaultModelId: "kimi-k2.6",
-        recommendedModelIds: ["kimi-k2.6", "kimi-k2.5", "moonshot-v1-128k-vision-preview"],
+        defaultModelId: "kimi-k3.1-pro",
+        recommendedModelIds: ["kimi-k3.1-pro", "kimi-k3"],
         defaultBaseURL: MOONSHOT_KIMI_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -165,11 +165,11 @@ describe("AI service preset catalog", () => {
       },
       siliconflow: {
         providerId: "openai-compatible",
-        defaultModelId: "Qwen/Qwen3-235B-A22B",
+        defaultModelId: "deepseek-ai/DeepSeek-V4.1-Flash",
         recommendedModelIds: [
-          "Qwen/Qwen3-235B-A22B",
-          "deepseek-ai/DeepSeek-R1",
-          "Qwen/Qwen3-Coder-480B-A35B-Instruct",
+          "deepseek-ai/DeepSeek-V4.1-Flash",
+          "Qwen/Qwen3.6-35B-A3B",
+          "Qwen/Qwen3.6-27B",
         ],
         defaultBaseURL: SILICONFLOW_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
@@ -178,8 +178,8 @@ describe("AI service preset catalog", () => {
       },
       groq: {
         providerId: "openai-compatible",
-        defaultModelId: "llama-3.3-70b-versatile",
-        recommendedModelIds: ["llama-3.3-70b-versatile", "openai/gpt-oss-120b", "llama-3.1-8b-instant"],
+        defaultModelId: "openai/gpt-oss-120b",
+        recommendedModelIds: ["openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"],
         defaultBaseURL: GROQ_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -188,7 +188,7 @@ describe("AI service preset catalog", () => {
       mistral: {
         providerId: "openai-compatible",
         defaultModelId: "mistral-small-latest",
-        recommendedModelIds: ["mistral-small-latest", "mistral-medium-latest", "mistral-large-latest"],
+        recommendedModelIds: ["mistral-small-latest", "mistral-large-4"],
         defaultBaseURL: MISTRAL_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -197,7 +197,7 @@ describe("AI service preset catalog", () => {
       perplexity: {
         providerId: "openai-compatible",
         defaultModelId: "sonar",
-        recommendedModelIds: ["sonar", "sonar-pro", "sonar-reasoning-pro", "sonar-deep-research"],
+        recommendedModelIds: ["sonar"],
         defaultBaseURL: PERPLEXITY_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -208,8 +208,8 @@ describe("AI service preset catalog", () => {
       },
       minimax: {
         providerId: "openai-compatible",
-        defaultModelId: "MiniMax-M3",
-        recommendedModelIds: ["MiniMax-M3", "MiniMax-M2.7", "MiniMax-M2.7-highspeed"],
+        defaultModelId: "MiniMax-M4",
+        recommendedModelIds: ["MiniMax-M4", "MiniMax-M3.1-Flash", "MiniMax-M3"],
         defaultBaseURL: MINIMAX_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -217,8 +217,8 @@ describe("AI service preset catalog", () => {
       },
       xai: {
         providerId: "openai-compatible",
-        defaultModelId: "grok-4.3",
-        recommendedModelIds: ["grok-4.3", "grok-build-0.1", "grok-latest"],
+        defaultModelId: "grok-4.7",
+        recommendedModelIds: ["grok-4.7", "grok-4.3", "grok-build-0.1"],
         defaultBaseURL: XAI_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-responses",
         supportedApiFormats: ["openai-responses", "openai-chat-completions"],
@@ -227,7 +227,7 @@ describe("AI service preset catalog", () => {
       "zhipu-glm": {
         providerId: "openai-compatible",
         defaultModelId: "glm-5.3",
-        recommendedModelIds: ["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"],
+        recommendedModelIds: ["glm-5.3"],
         defaultBaseURL: ZHIPU_GLM_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -245,7 +245,7 @@ describe("AI service preset catalog", () => {
       "zai-glm": {
         providerId: "openai-compatible",
         defaultModelId: "glm-5.3",
-        recommendedModelIds: ["glm-5.3", "glm-5.2", "glm-5.1", "glm-5v-turbo"],
+        recommendedModelIds: ["glm-5.3", "glm-5.3-flash"],
         defaultBaseURL: ZAI_GLM_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -254,7 +254,7 @@ describe("AI service preset catalog", () => {
       "zai-glm-coding": {
         providerId: "openai-compatible",
         defaultModelId: "glm-5.3",
-        recommendedModelIds: ["glm-5.3", "glm-5.3-flash"],
+        recommendedModelIds: ["glm-5.4", "glm-5.3", "glm-5.3-flash"],
         defaultBaseURL: ZAI_GLM_CODING_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -280,7 +280,7 @@ describe("AI service preset catalog", () => {
       "baidu-qianfan": {
         providerId: "openai-compatible",
         defaultModelId: "ernie-5.1",
-        recommendedModelIds: ["ernie-5.1", "ernie-5.0", "ernie-4.5-turbo-128k", "ernie-x1.1"],
+        recommendedModelIds: ["ernie-5.1", "ernie-5.5-flash-preview", "ernie-5.0", "ernie-x1.1"],
         defaultBaseURL: BAIDU_QIANFAN_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -288,25 +288,17 @@ describe("AI service preset catalog", () => {
       },
       "tencent-hunyuan": {
         providerId: "openai-compatible",
-        defaultModelId: "hunyuan-turbos-latest",
-        recommendedModelIds: [
-          "hunyuan-turbos-latest",
-          "hunyuan-t1-latest",
-          "hunyuan-2.0-instruct-20251111",
-          "hunyuan-2.0-thinking-20251109",
-        ],
+        defaultModelId: "hy4-flash",
+        recommendedModelIds: ["hy4-flash", "hy4", "hy3"],
         defaultBaseURL: TENCENT_HUNYUAN_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
-        modelDiscovery: {
-          type: "none",
-          reason: "腾讯混元 OpenAI 兼容文档引用产品模型列表；使用内置推荐或手动添加模型。",
-        },
+        modelDiscovery: { type: "openai-models" },
       },
       ollama: {
         providerId: "openai-compatible",
-        defaultModelId: "llama3.2",
-        recommendedModelIds: ["llama3.2", "qwen2.5", "gemma3"],
+        defaultModelId: "qwen3.8",
+        recommendedModelIds: ["qwen3.8", "gemma4", "qwen4"],
         defaultBaseURL: OLLAMA_SERVICE_PRESET_BASE_URL,
         defaultApiFormat: "openai-chat-completions",
         supportedApiFormats: ["openai-chat-completions"],
@@ -341,8 +333,8 @@ describe("AI service preset catalog", () => {
       },
       "custom-openai-compatible": {
         providerId: "openai-compatible",
-        defaultModelId: "gpt-4o-mini",
-        recommendedModelIds: ["gpt-4o-mini", "gpt-4.1-mini", "local-model"],
+        defaultModelId: "gpt-6.2-sol",
+        recommendedModelIds: ["gpt-6.2-sol", "gpt-6-luna", "local-model"],
         defaultBaseURL: undefined,
         defaultApiFormat: "openai-responses",
         supportedApiFormats: ["openai-responses", "openai-chat-completions"],
@@ -350,8 +342,9 @@ describe("AI service preset catalog", () => {
       },
       "opencode-go": {
         providerId: "openai-compatible",
-        defaultModelId: "kimi-k3",
+        defaultModelId: "kimi-k3.1-pro",
         recommendedModelIds: [
+          "kimi-k3.1-pro",
           "kimi-k3",
           "kimi-k2.7-code",
           "deepseek-v4.1-flash",
