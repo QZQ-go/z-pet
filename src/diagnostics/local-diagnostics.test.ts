@@ -263,7 +263,7 @@ describe("local diagnostics", () => {
 		const persistEvent = vi.spyOn(storage, "setItem");
 		const store = createLocalDiagnosticStore({
 			createId: (() => { let id = 0; return () => `event-window-${++id}`; })(),
-		now: () => new Date("2026-06-02T00:00:00.000Z"),
+			now: () => new Date("2026-06-02T00:00:00.000Z"),
 			storage,
 	});
 		const appendNative = vi.fn<() => Promise<void>>(() => Promise.resolve());
@@ -283,9 +283,10 @@ describe("local diagnostics", () => {
 
 		let currentTime = 1_000;
 		vi.spyOn(Date, "now").mockImplementation(() => currentTime);
+		const repeatedError = new Error("ResizeObserver loop completed with undelivered notifications");
 		const reportWindowError = () => listeners.get("error")?.({
-			message: "ResizeObserver loop completed with undelivered notifications",
-			error: new Error("ResizeObserver loop completed with undelivered notifications"),
+			message: repeatedError.message,
+			error: repeatedError,
 			filename: "C:\\Users\\example\\app.js",
 			lineno: 42,
 			colno: 7,
