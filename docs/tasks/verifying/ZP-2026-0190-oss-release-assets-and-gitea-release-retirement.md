@@ -4,14 +4,14 @@ Priority: P1
 Title: 发行资产迁到京东云 OSS 并下线 Gitea Release
 Owner: qzq
 Created: 2026-12-01
-Updated: 2026-12-05
+Updated: 2026-12-06
 Scope: release-distribution, updater, release-tooling
 Depends-On: -
 Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-channel.md, docs/ops/public-source-migration-checklist.md
 
 # 发行资产迁到京东云 OSS 并下线 Gitea Release
 
-## 当前交接摘要（2026-12-05）
+## 当前交接摘要（2026-12-06）
 
 2026-12-01 维护者决定：正式安装包与 updater 包改由京东云 OSS 承载，国内的人工下载入口改为 qzq-web 中的下载页（由维护者另行实现，不在本仓库），Gitea 只保留代码托管，`QZQ/z-pet-releases` 下线。updater feed 仍留在 `qzq.zone` 静态目录，客户端不发版、不改 endpoint。
 
@@ -28,7 +28,7 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
   - 提供 qzq-web 下载页的正式 URL，用于回填 README；现有 README 链接在发行仓删除后会失效。
   - 提供 NAS 归档目录。本机工作副本已完成并通过自检，NAS 副本未做。
   - 隔离仓的归档重建验证需要一个具备发行写权限的 Gitea token（本机钥匙串与运维 skill 都没有）。放进钥匙串后由 Agent 执行，或由维护者自行执行 `npm run release:rebuild`。
-  - 真实应用内更新的验收方式。已分发的包有单实例保护，验收机上的日常 z-pet 0.2.4 正在运行，不能与它并行启动 0.2.3；需要维护者决定是否临时退出日常实例在本机验收，或在 m6 / yoga 上执行。Windows 目前没有覆盖。
+  - 双平台应用内更新的界面和重启验收。12-06 已验证双平台正式资产下载和验签，macOS 另通过原生更新插件的原位替换。macOS 正式标识的运行实例占用单实例入口。Yoga 已安装日常 0.2.4，正式 0.2.3 安装器会复用其安装目录和注册信息。详见「12-06 更新复验」。
   - 确认 0.2.2 的源码 commit。0.2.3 与 0.2.4 有记录，0.2.2 没有；迁移按 `69c57252e27408d501b0ce9e8b13bb8492fb4217`（`chore: prepare 0.2.2 release`，构建窗口内唯一的提交）记为推断值，索引与归档都带 `inferred` 标记。
   - 确认后删除 `QZQ/z-pet-releases`。删除不可逆，脚本不执行。
 - **下一步**：NAS 归档副本与隔离仓重建验证 → 真实应用内更新验收 → 维护者删除 Gitea 发行仓 → 删除后的匿名验证 → 回填 README 与 qzq-web 下载页验收，之后移入 `done/`。
@@ -183,6 +183,14 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 | v0.2.2 | z-pet_0.2.2_aarch64.app.tar.gz.sig | 420 | `d8c987b510a92d1037b1377045b0734b9528e70a4362519a30c5cee5dc4c81f6` |
 | v0.2.2 | z-pet_0.2.2_x64-setup.exe | 69286705 | `57ebf413a45d440c725930bdf8c4f75e03dfbab8e038c87fdcdf3445cb0d0b48` |
 | v0.2.2 | z-pet_0.2.2_x64-setup.exe.sig | 416 | `0aa4d2f762a46267c2ab8fc20112fdb1a7299cd19ef3c6ca957b8b774b3d698a` |
+
+#### 12-06 更新复验
+
+- 正式清单仍公告 0.2.4，发行源码为 `f260d50e`，两个包均指向 OSS。以 0.2.3 检查可发现更新，以 0.2.4 检查返回已是最新版。复验基线 `dev`（`8ee98598`）仍使用 0.2.4，后续提交尚无对应的正式更新包。该基线的更新相关 Vitest 148 项及 Rust 28 项全部通过。
+- macOS arm64 用 Tauri 2.12.2 和 updater 插件 2.13.2，在临时测试程序中加载正式配置，以 0.2.3 检查清单。插件从 OSS 读完并验签 116,718,975 字节，把正式 0.2.3 的隔离应用副本原位替换成 0.2.4。更新后可执行文件哈希与签名包一致，`codesign --verify --deep --strict` 和 `--check-pi-runtime` 通过。
+- Windows x64 在 Yoga 上从清单指定地址完整下载 69,290,862 字节。内嵌产品版本为 0.2.4，SHA-256 与上表一致。用正式 0.2.3 可执行文件内置的公钥验证了清单签名和签名注释。
+- 本轮仍待验证正式客户端内的界面操作、自动重启和用户数据连续性，以及 Windows 执行 NSIS 安装。
+- 同日修复安装暂缓后的重试。用隔离更新状态在 `http://127.0.0.1:1420/?view=console&section=advanced` 验证一次检查、一次下载、两次安装调用，以及重新打开后恢复「重试安装」。DPR 2 下检查 `1100×760`、`820×620`、`560×420`，主滚动区 `clientWidth/scrollWidth` 分别为 `880/880`、`600/600`、`343/343`，按钮完整可见且可用 Enter 操作。
 
 #### C 段改写路径演练回执（2026-12-04）
 

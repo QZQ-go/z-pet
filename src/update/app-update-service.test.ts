@@ -8,7 +8,10 @@ import {
 function adapter(overrides: Partial<AppUpdateAdapter> = {}): AppUpdateAdapter {
 	return {
 		supported: true,
-		check: vi.fn(async () => ({ version: "0.2.0", date: "2026-10-09", notes: "修复问题" })),
+		check: vi.fn(async () => ({
+			status: "available" as const,
+			available: { version: "0.2.0", date: "2026-10-09", notes: "修复问题" },
+		})),
 		download: vi.fn(async (_update, onProgress) => onProgress({ downloaded: 100, total: 100 })),
 		install: vi.fn(async () => undefined),
 		...overrides,
@@ -29,8 +32,8 @@ describe("AppUpdateService", () => {
 	});
 
 	it("deduplicates checks and transitions through available, ready, and installing", async () => {
-		let resolveCheck: ((value: { version: string }) => void) | undefined;
-		const check = vi.fn(() => new Promise<{ version: string }>((resolve) => { resolveCheck = resolve; }));
+		let resolveCheck: ((value: Awaited<ReturnType<AppUpdateAdapter["check"]>>) => void) | undefined;
+		const check = vi.fn(() => new Promise<Awaited<ReturnType<AppUpdateAdapter["check"]>>>((resolve) => { resolveCheck = resolve; }));
 		const install = vi.fn(async () => undefined);
 		const service = createAppUpdateService({ currentVersion: "0.1.0", adapter: adapter({ check, install }) });
 		const first = service.checkForUpdates({ force: true });
@@ -38,7 +41,7 @@ describe("AppUpdateService", () => {
 
 		expect(first).toBe(second);
 		expect(check).toHaveBeenCalledTimes(1);
-		resolveCheck?.({ version: "0.2.0" });
+		resolveCheck?.({ status: "available", available: { version: "0.2.0" } });
 		await first;
 		expect(service.getSnapshot().status).toBe("available");
 
@@ -106,7 +109,7 @@ describe("AppUpdateService", () => {
 
 	it("does not repeat a recent successful check unless forced", async () => {
 		let now = 10_000;
-		const check = vi.fn(async () => ({ version: "0.2.0" }));
+		const check = vi.fn(async () => ({ status: "available" as const, available: { version: "0.2.0" } }));
 		const service = createAppUpdateService({
 			currentVersion: "0.1.0",
 			adapter: adapter({ check }),
@@ -138,5 +141,29 @@ describe("AppUpdateService", () => {
 		expect(install).not.toHaveBeenCalled();
 		await service.installUpdate();
 		expect(install).toHaveBeenCalledTimes(1);
+	});
+
+	it.each(["snapshot", "check"] as const)("recovers a pending install through the native %s", async (source) => {
+		const ready = {
+			status: "ready" as const,
+			available: { version: "0.2.0" },
+			error: { code: "update-busy", message: "Chat is still running", retryable: true },
+		};
+		const native = adapter({
+			loadSnapshot: async () => source === "snapshot" ? { autoCheckEnabled: false, ...ready } : { autoCheckEnabled: false },
+			check: vi.fn(async () => ready),
+		});
+		const service = createAppUpdateService({ currentVersion: "0.1.0", adapter: native });
+		service.start();
+		await Promise.resolve();
+		if (source === "check") await service.checkForUpdates({ force: true });
+
+		expect(service.getSnapshot()).toMatchObject(ready);
+		await service.checkForUpdates();
+		expect(native.check).toHaveBeenCalledTimes(source === "check" ? 1 : 0);
+		await service.installUpdate();
+		expect(native.install).toHaveBeenCalledWith(ready.available);
+		expect(native.download).not.toHaveBeenCalled();
+		service.dispose();
 	});
 });

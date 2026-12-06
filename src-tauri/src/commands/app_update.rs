@@ -279,6 +279,33 @@ impl Default for AppUpdateManager {
     }
 }
 
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+impl AppUpdateManager {
+    /// Returns whether a manifest request should start.
+    fn begin_check(&mut self) -> Result<bool, UpdateFailure> {
+        match self.snapshot.status {
+            // Both the scheduler and IPC must preserve the verified package,
+            // including while a retryable install error is displayed.
+            AppUpdateStatus::Ready => Ok(false),
+            AppUpdateStatus::Checking
+            | AppUpdateStatus::Downloading
+            | AppUpdateStatus::Installing => Err(UpdateFailure::new(
+                "busy",
+                "check",
+                true,
+                "An update operation is already running",
+            )),
+            _ => {
+                self.snapshot.status = AppUpdateStatus::Checking;
+                self.snapshot.error = None;
+                self.snapshot.progress = None;
+                self.pending_update = None;
+                Ok(true)
+            }
+        }
+    }
+}
+
 fn is_supported_platform() -> bool {
     cfg!(any(target_os = "macos", target_os = "windows")) && !cfg!(debug_assertions)
 }
@@ -615,24 +642,8 @@ async fn check_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> {
             emit_snapshot(app, &snapshot);
             return Ok(snapshot);
         }
-        if matches!(
-            state.snapshot.status,
-            AppUpdateStatus::Checking | AppUpdateStatus::Downloading | AppUpdateStatus::Installing
-        ) {
-            return Err(UpdateFailure::new(
-                "busy",
-                "check",
-                true,
-                "An update operation is already running",
-            )
-            .command_error());
-        }
-        state.snapshot.status = AppUpdateStatus::Checking;
-        state.snapshot.error = None;
-        state.snapshot.progress = None;
-        #[cfg(any(target_os = "macos", target_os = "windows"))]
-        {
-            state.pending_update = None;
+        if !state.begin_check().map_err(|error| error.command_error())? {
+            return Ok(state_snapshot(&state));
         }
         let snapshot = state_snapshot(&state);
         emit_snapshot(app, &snapshot);
@@ -2123,6 +2134,21 @@ mod tests {
                 mirror_endpoint: mirror.map(str::to_owned),
             });
             manager
+        }
+
+        #[test]
+        fn a_check_preserves_the_downloaded_update_and_install_error() {
+            let mut manager = manager_with_pending(&primary_manifest(), None);
+            manager.pending_update.as_mut().unwrap().bytes = PACKAGE.to_vec();
+            manager.snapshot.status = AppUpdateStatus::Ready;
+            manager.snapshot.error = Some(
+                UpdateFailure::new("update-busy", "quiesce", true, "Chat is still running").error(),
+            );
+            let ready = state_snapshot(&manager);
+
+            assert!(!manager.begin_check().unwrap());
+            assert_eq!(state_snapshot(&manager), ready);
+            assert_eq!(manager.pending_update.unwrap().bytes, PACKAGE);
         }
 
         async fn snapshot_with_deadline(
