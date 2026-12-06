@@ -205,7 +205,8 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
       } else if (data.action === 'submit-streaming') {
         await type(composer, data.text);
         await click('[data-chat-send]');
-        await until(() => button(messages)?.textContent.includes('begin ' + data.text), 'streaming fragment rendered: ' + data.text);
+        await until(() => button(composer)?.value === ''
+          && button(messages)?.textContent.includes('begin ' + data.text), 'submission accepted and streaming fragment rendered: ' + data.text);
         await tell('main', 'streaming-visible', data.text);
       } else if (data.action === 'await-streaming') {
         await until(() => button(messages)?.textContent.includes('begin ' + data.text), 'streaming fragment rendered: ' + data.text);
@@ -713,9 +714,11 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
       reopened: true,
     });
     const aSession = await newSession({ requireSwitch: true });
-    await tell('pet-chat', 'submit', 'background-a');
+    streamingVisible = undefined;
+    await tell('pet-chat', 'submit-streaming', 'background-a');
     const a = await turn(client, t => t.target.conversationId === aSession && t.origin === 'pet-chat' && t.state === 'running',
       'A active');
+    await until(() => streamingVisible === 'background-a', 'A submission completed in the chat window');
     const bSession = await newSession({ requireSwitch: true });
     await tell('pet-chat', 'submit', 'work-b');
     const b = await turn(client, t => t.target.conversationId === bSession && t.origin === 'pet-chat' && t.worked && t.state === 'running',
