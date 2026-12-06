@@ -12,6 +12,7 @@
 | [ZP-2026-0195.7](./done/ZP-2026-0195.7-session-rollout.md) | 双平台验收并切换默认聊天路径 | 2026-12-06 |
 | [ZP-2026-0197](./done/ZP-2026-0197-window-execution-path-cleanup.md) | 清理桌面不再到达的窗口执行路径代码 | 2026-12-06 |
 | [ZP-2026-0198](./done/ZP-2026-0198-unify-quick-input-and-chat-capabilities.md) | 快捷输入与聊天窗口共用同一段对话和助理能力 | 2026-12-06 |
+| [ZP-2026-0199](./done/ZP-2026-0199-external-chat-file-link-policy.md) | 聊天中工作区外文件链接的打开与定位 | 2026-12-06 |
 | [ZP-2026-0195.4](./done/ZP-2026-0195.4-session-persistence-and-recovery.md) | 接通 Pi 历史、展示记录与中断恢复 | 2026-12-05 |
 | [ZP-2026-0195.5](./done/ZP-2026-0195.5-chat-and-pet-projections.md) | 让聊天窗与桌宠接入同一轮 | 2026-12-05 |
 | [ZP-2026-0195.6](./done/ZP-2026-0195.6-conversation-migration.md) | 演练在用历史的一次性升级与恢复 | 2026-12-05 |
