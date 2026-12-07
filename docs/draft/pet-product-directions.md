@@ -12,6 +12,8 @@ CrossPet 已支持从一张待机图起步，同一角色也可以响应多个 A
 
 整图配动作模板减少了素材制作工序。运行时能省下多少资源，还取决于桌宠静息时的刷新频率和透明窗口的合成开销。现有 macOS 开发版采样验证过降低待机帧率的收益，当前发行版与直接竞品之间的差距仍待同机测量。「超低占用」是待验证的工程目标。[运行时策略](../architecture/runtime/pet-runtime.done.md) · [macOS 历史采样](../navigation/2026-07-05-macos-idle-power-measurement-investigation.md)
 
+单宠常驻的代码调查发现，主窗口在无人操作时也会查询聊天轮次、扫描管理队列和探测鼠标。首轮建议优先减少这些跨进程调用，再单独比较呼吸动画驱动。[基础演出架构调查](../material/reports/pet-lightweight-runtime-architecture-2026-12-07.md)
+
 后续可在 macOS 和 Windows 各取同一台机器，比较只开宿主、挂上 Z-Pet、挂上竞品三种情况。使用发行版和相近的单宠显示尺寸，分别测可见静息、响应任务和隐藏时的内存、CPU 与能耗，计入 WebView 子进程。这样用户可以知道，在自己的工作环境多挂一只宠物要付出多少代价。
 
 ## 轻量 harness 插件，让作品进入已有工作流
