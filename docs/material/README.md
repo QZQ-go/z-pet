@@ -48,7 +48,7 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
-- [AI 桌宠品类竞品全景调查](./reports/ai-desktop-pet-competitor-landscape-research-2026-12-07.md)：Coopanion 深度解剖（Live2D-like rig 渲染路线、CUA、AGPL 演变）与 2026-12-07 品类地图（airi / cc-haha / Open-LLM-VTuber 等分层清单）；按 z-pet 三条主线给出缝隙分析，定位建议待维护者裁决。
+- [AI 桌宠品类竞品全景调查](./reports/ai-desktop-pet-competitor-landscape-research-2026-12-07.md)：Coopanion 深度解剖（Live2D-like rig 渲染路线、CUA、AGPL 演变）与 CrossPet 深度解剖（一张图起步的角色格式、16 编程工具钩子接入、场景演练控制台与 z-pet 装配方式对比）及 2026-12-07 品类地图（airi / cc-haha / Open-LLM-VTuber 等分层清单）；按 z-pet 三条主线给出缝隙分析，定位建议待维护者裁决。
 
 - [AI 设置层级精简调查](./reports/ai-settings-hierarchy-simplification-research-2026-11-27.md)：固定 OpenBitFun v1.0.12 发布提交与 ZCode v4.0.0、OpenCode、DeepSeek Harness、Cherry Studio、Codex 的当日快照，对照 z-pet「管理服务商」服务商卡的动作、状态与验证语义；区分层级深度与行内密度。当前实施范围与维护者裁决见 [ZP-2026-0182](../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md)。
 
