@@ -2,6 +2,8 @@
 
 ## 一款**所有人**，都可以**自由定制**的助理**桌宠**！
 
+[z-pet 官网](https://pet.qzq.zone/)
+
 ![一款所有人都可以自由定制的助理桌宠](docs/assets/readme-slogan.webp)
 
 ## 超简易桌宠结构！
