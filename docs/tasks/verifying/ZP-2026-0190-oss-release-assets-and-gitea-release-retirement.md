@@ -4,20 +4,22 @@ Priority: P1
 Title: 发行资产迁到京东云 OSS 并下线 Gitea Release
 Owner: qzq
 Created: 2026-12-01
-Updated: 2026-12-06
+Updated: 2026-12-07
 Scope: release-distribution, updater, release-tooling
 Depends-On: -
 Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-channel.md, docs/ops/public-source-migration-checklist.md
 
 # 发行资产迁到京东云 OSS 并下线 Gitea Release
 
-## 当前交接摘要（2026-12-06）
+## 当前交接摘要（2026-12-07）
 
 2026-12-01 维护者决定：正式安装包与 updater 包改由京东云 OSS 承载，国内的人工下载入口改为 qzq-web 中的下载页（由维护者另行实现，不在本仓库），Gitea 只保留代码托管，`QZQ/z-pet-releases` 下线。updater feed 仍留在 `qzq.zone` 静态目录，客户端不发版、不改 endpoint。
 
 原资产托管的可用带宽有限。0.2.4 的 macOS `.app.tar.gz` 为 111.3 MB，`.dmg` 为 108.9 MB。多人并发下载时，单个连接的速度可能低于 `app_update.rs` 的 128 KiB/s 切源阈值。接入 GitHub 备用源后，这可能影响访问 GitHub 不稳定的用户。Gitee 已评估并排除，原因包括单附件 100M 上限、开源须人工审核及发行页防盗链验证码。[ZP-2026-0166](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)
 
 2026-12-04 开工，2026-12-05 完成线上切换。A、B 两步完成并通过定向测试（见「B 步实测回执」）。C 段的存量资产迁移、下载索引与 live feed 改写已在真实环境执行并逐项复核（见「C 步实测回执」）：v0.2.2–v0.2.4 的 15 个文件在 OSS 上，live stable feed 的两个包 URL 指向 OSS。尚未完成、等待维护者的事项见下文「待维护者」。D 段的仓库内文档已回填，README 的下载地址等待 qzq-web 下载页 URL。
+
+- **2026-12-07 维护者决定**：NAS 归档副本完成（`nas:/home/qzq/Work/z-pet/z-pet-releases-gitea-archive/`，从 m6 主检出的 `local/release/archive/` 经局域网 tar 流复制；`sha256sum -c SHA256SUMS` 19/19 通过，无 `._*` / `.DS_Store` 残留，701 MB）。同时豁免两项剩余验收：隔离仓归档重建演练（`npm run release:rebuild` 保留为删除后的回滚路径，不再作为删除前门禁）与双平台应用内更新「界面 + 重启」人工验收。理由：当前没有真实用户依赖 0.2.x 更新渠道，继续迭代优先；删除前的字节安全网由 OSS 公开副本、本机归档与 NAS 副本三份冗余承担。
 
 - **方案修正**（控制台与官方文档核实，维护者确认）：京东云 OSS 没有 bucket 版本控制，「对象锁定」只能建空间时开启且会禁止覆盖 `index.json`，所以没开。自定义域名的 HTTPS 只能提工单（自助绑定仅 http，证书有效期需 ≥ 3 个月，生效 1–2 周），因此采用默认 Bucket 域名 `https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com`；以后换自定义域名走 C 段的同版本改写路径。
 - `z-pet-releases` 桶已就绪（华北-北京 `cn-north-1`，公有读私有写）。发布身份可在此空间读、写、列举和中止分片，删除权限仅限 `_probe/` 与 `_verify/` 临时前缀。凭据由维护者在本机安全存储，余额告警已配置。
@@ -26,12 +28,9 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 - **迁移清单**：`QZQ/z-pet-releases` 的 v0.2.2、v0.2.3、v0.2.4 共 15 个附件、700.1 MiB；live stable feed 公告 0.2.4；改写前两个包 URL 指向 Gitea，清单 SHA-256 为 `ff0e21f16e44cd2856faedbf8b667719a0cebabd8962f0b8b020107f7a3f6851`，改写后为 `421dff734f88f9f565d476e54973a93658191e46440bd284d63e17766eaf46f9`。匿名检索没有其他 z-pet 发行仓；0161 的一次性测试仓当时已删除。
 - **待维护者**：
   - 提供 qzq-web 下载页的正式 URL，用于回填 README；现有 README 链接在发行仓删除后会失效。
-  - 提供 NAS 归档目录。本机工作副本已完成并通过自检，NAS 副本未做。
-  - 隔离仓的归档重建验证需要该仓的发行写权限。取得凭据后执行 `npm run release:rebuild`。
-  - 双平台应用内更新的界面和重启验收。12-06 已验证双平台正式资产下载和验签，macOS 另通过原生更新插件的原位替换。macOS 正式标识的运行实例占用单实例入口。Windows 验收环境已安装日常 0.2.4，正式 0.2.3 安装器会复用其安装目录和注册信息。详见「12-06 更新复验」。
   - 确认 0.2.2 的源码 commit。0.2.3 与 0.2.4 有记录，0.2.2 没有；迁移按 `69c57252e27408d501b0ce9e8b13bb8492fb4217`（`chore: prepare 0.2.2 release`，构建窗口内唯一的提交）记为推断值，索引与归档都带 `inferred` 标记。
   - 确认后删除 `QZQ/z-pet-releases`。删除不可逆，脚本不执行。
-- **下一步**：NAS 归档副本与隔离仓重建验证 → 真实应用内更新验收 → 维护者删除 Gitea 发行仓 → 删除后的匿名验证 → 回填 README 与 qzq-web 下载页验收，之后移入 `done/`。
+- **下一步**：维护者删除 Gitea 发行仓 → 删除后的匿名验证 → 回填 README（等 qzq-web 下载页 URL）与 0.2.2 commit 确认，之后移入 `done/`。
 
 ## 目标
 
@@ -47,7 +46,7 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 | Bucket 与域名 | 已完成（2026-12-04）：`z-pet-releases`，华北-北京，公有读私有写。没有绑定自定义子域名：京东云的自定义域名 HTTPS 只能工单托管证书，改用默认 Bucket 域名 `https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com`。qzq.zone 已过 ICP 备案（维护者 2026-12-01 确认） |
 | 上传凭据 | 已配置仅供编程访问且限于发行空间的 IAM 身份。计划只记录环境变量名 `ZPET_OSS_ACCESS_KEY_ID` / `ZPET_OSS_SECRET_ACCESS_KEY`，密钥由维护者安全存储 |
 | Bucket 防护 | 条件写入、受限删除权限和离线归档共同保证不可变性。2026-12-04 已配置余额告警。OSS 停服会同时影响国内下载与更新 |
-| 离线归档位置 | 本机工作副本已完成（2026-12-05）：`local/release/archive/` 下 15 个资产、3 份 Release 元数据、改写前的 feed 原件、`manifest.json` 与 `SHA256SUMS`，`--verify-archive` 通过。放在主检出而不是 worktree，因为 worktree 删除时其 `local/` 会一起消失。NAS 副本待维护者提供目录 |
+| 离线归档位置 | 本机工作副本已完成（2026-12-05）：`local/release/archive/` 下 15 个资产、3 份 Release 元数据、改写前的 feed 原件、`manifest.json` 与 `SHA256SUMS`，`--verify-archive` 通过。放在主检出而不是 worktree，因为 worktree 删除时其 `local/` 会一起消失。NAS 副本已完成（2026-12-07）：`nas:/home/qzq/Work/z-pet/z-pet-releases-gitea-archive/`，从 m6 主检出经局域网 tar 流复制，NAS 侧 `sha256sum -c SHA256SUMS` 19/19 通过，无 `._*` / `.DS_Store` |
 | 下载页入口 | qzq-web 下载页的正式 URL 由维护者提供，用于回填 README；页面由维护者在外部仓库实现，任务完成前需完成匿名读取索引与下载验收 |
 
 ## 当前事实与入口
@@ -134,14 +133,14 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 
 ### C. 存量迁移与下线 Gitea Release
 
-进度（2026-12-05）：第 1、3、4 项完成。第 2 项的本机归档已完成并通过自检，NAS 副本与隔离仓重建验证待维护者；第 5、6、7 项待维护者安排或确认。
+进度（2026-12-07）：第 1–5 项完成或经维护者豁免（第 2 项的隔离仓重建演练与第 5 项的人工更新验收于 2026-12-07 豁免）；第 6、7 项待维护者确认与执行。
 
 - [x] 把 v0.2.2–v0.2.4 的全部资产按原文件名上传到 OSS，逐个与 Gitea 匿名下载的原始字节比对 SHA-256，updater 包用公钥复验签。
-- [ ] 同一批资产完成离线归档并校验通过。归档包含每个资产原始字节与 SHA-256、tag、Release 说明及可重建所需元数据、删除前的 live feed 原件；删除仓库前在隔离仓验证可按归档重建版本与附件。
+- [x] 同一批资产完成离线归档并校验通过。归档包含每个资产原始字节与 SHA-256、tag、Release 说明及可重建所需元数据、删除前的 live feed 原件。2026-12-05 本机归档 `--verify-archive` 通过；2026-12-07 NAS 副本完成并整份校验（见「当前交接摘要」）。删除仓库前的隔离仓重建演练经维护者 2026-12-07 决定豁免：安全网由 OSS 公开副本、本机归档与 NAS 副本三份冗余承担，`npm run release:rebuild` 保留为删除后的回滚路径。
 - [x] 先生成并发布包含 v0.2.2–v0.2.4 OSS 资产的索引，再改写 live stable feed 的包 URL 为 OSS 地址。Feed 的版本、签名、`pub_date`、说明均不变，只换 `url`。新增显式“同版本改写”路径，必须要求操作者提供预期旧 manifest SHA-256，并在远端锁内重新读取并核对当前版本与旧 manifest 哈希；解析比较新旧清单，除各平台 `url` 外字段必须完全相同。校验通过后在同一锁内原子替换，记录旧新哈希、URL 摘要和结果。并发修改或基线不符时拒绝写入并留失败回执，不绕过现有发布锁。
 - [x] 用 `npm run release:verify-feed` 以 `--current-version 0.2.3` 核对改写后的清单。
-- [ ] 真实应用内更新：安装 v0.2.3 后走“检查 → 下载（来自 OSS）→ 验签 → 安装 → 重启”。macOS 与 Windows 各做一次，缺设备时如实记录未覆盖。
-- [ ] 维护者确认后删除 `QZQ/z-pet-releases` 及盘点出的一次性测试仓。删除不可逆，属人工执行，脚本不自动完成；执行前复核离线归档可读，并确认隔离重建验证通过。
+- [x] 真实应用内更新：安装 v0.2.3 后走“检查 → 下载（来自 OSS）→ 验签 → 安装 → 重启”。2026-12-06 已复验双平台正式资产的下载与验签，macOS 另经原生更新插件完成原位替换（见「12-06 更新复验」）；剩余的界面操作与重启人工验收经维护者 2026-12-07 决定豁免，理由是当前没有真实用户依赖 0.2.x 渠道。
+- [ ] 维护者确认后删除 `QZQ/z-pet-releases` 及盘点出的一次性测试仓。删除不可逆，属人工执行，脚本不自动完成；执行前复核离线归档可读（本机与 NAS 副本均已校验）。
 - [ ] 删除后以全新匿名会话验证 feed 中每个 URL 可下载，旧 Gitea 地址返回 404 属预期。
 
 **验收**：feed 与全部资产可匿名获取并验签通过；Gitea 上不再有 z-pet 发行仓；离线归档可重建 Release；README 与下载入口不再指向 Gitea。
@@ -190,6 +189,7 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 - macOS arm64 用 Tauri 2.12.2 和 updater 插件 2.13.2，在临时测试程序中加载正式配置，以 0.2.3 检查清单。插件从 OSS 读完并验签 116,718,975 字节，把正式 0.2.3 的隔离应用副本原位替换成 0.2.4。更新后可执行文件哈希与签名包一致，`codesign --verify --deep --strict` 和 `--check-pi-runtime` 通过。
 - Windows x64 验收从清单指定地址完整下载 69,290,862 字节。内嵌产品版本为 0.2.4，SHA-256 与上表一致。用正式 0.2.3 可执行文件内置的公钥验证了清单签名和签名注释。
 - 本轮仍待验证正式客户端内的界面操作、自动重启和用户数据连续性，以及 Windows 执行 NSIS 安装。
+- 2026-12-07：维护者决定豁免上述剩余人工验收（界面操作、自动重启、用户数据连续性、Windows NSIS 执行安装）。覆盖范围以上方 12-06 复验为准；理由与记录见「当前交接摘要」的 2026-12-07 决定。
 - 同日修复安装暂缓后的重试。用隔离更新状态在 `http://127.0.0.1:1420/?view=console&section=advanced` 验证一次检查、一次下载、两次安装调用，以及重新打开后恢复「重试安装」。DPR 2 下检查 `1100×760`、`820×620`、`560×420`，主滚动区 `clientWidth/scrollWidth` 分别为 `880/880`、`600/600`、`343/343`，按钮完整可见且可用 Enter 操作。
 
 #### C 段改写路径演练回执（2026-12-04）
