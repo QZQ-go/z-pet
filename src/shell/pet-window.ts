@@ -56,16 +56,16 @@ export interface PetWindowController {
   syncWindowSizeKeepingPoint?(size: LogicalSizeValue, anchor: { current: LogicalPointValue; next?: LogicalPointValue }): Promise<void>;
   syncWindowSizeKeepingAnchor?(size: LogicalSizeValue, anchor: PetWindowResizeAnchor): Promise<void>;
   getWindowOuterSize?(): Promise<LogicalSizeValue | null>;
-  getCursorPosition(): Promise<PhysicalPoint | null>;
+  getCursorPosition(): Promise<(PhysicalPoint & { space?: 'logical' }) | null>;
   getWindowOuterPosition(): Promise<PhysicalPoint | null>;
-  getScaleFactor(): Promise<number>;
+  getScaleFactor(options?: { requireNative?: boolean }): Promise<number>;
   /** Monitor work area in physical screen pixels, including negative origins. */
   getWorkAreaAt?(position: PhysicalPoint): Promise<{ position: PhysicalPoint; size: PhysicalSizeValue } | null>;
   onFocusChanged(handler: (focused: boolean) => void | Promise<void>): Promise<() => void>;
   onVisibilityChanged?(handler: (visible: boolean, payload?: PetVisibilityChangedPayload) => void | Promise<void>): Promise<() => void>;
-  onMoved?(handler: (position: PhysicalPoint) => void | Promise<void>): Promise<() => void>;
-  onResized?(handler: (size: LogicalSizeValue) => void | Promise<void>): Promise<() => void>;
-  onScaleChanged?(handler: (scaleFactor: number) => void | Promise<void>): Promise<() => void>;
+  onMoved?(handler: (position: PhysicalPoint) => void | Promise<void>): Promise<(() => void) | null>;
+  onResized?(handler: (size: LogicalSizeValue) => void | Promise<void>): Promise<(() => void) | null>;
+  onScaleChanged?(handler: (scaleFactor: number) => void | Promise<void>): Promise<(() => void) | null>;
 }
 
 const PET_VISIBILITY_CHANGED_EVENT = 'z-pet://presence/visibility-changed';
@@ -546,9 +546,11 @@ export function createPetWindowController(): PetWindowController {
         return null;
       }
     },
-    async getCursorPosition(): Promise<PhysicalPoint | null> {
+    async getCursorPosition() {
       try {
-        return await invoke<PhysicalPoint>('cursor_position');
+        return isMacOSTauriRuntime()
+          ? await invoke<PhysicalPoint & { space?: 'logical' }>('cursor_position', { logical: true })
+          : await invoke<PhysicalPoint>('cursor_position');
       } catch (error) {
         logWindowControllerError('get cursor position', error);
         return null;
@@ -566,7 +568,7 @@ export function createPetWindowController(): PetWindowController {
         return null;
       }
     },
-    async getScaleFactor(): Promise<number> {
+    async getScaleFactor({ requireNative = false } = {}): Promise<number> {
       if (!currentWindow) {
         return window.devicePixelRatio || 1;
       }
@@ -575,6 +577,7 @@ export function createPetWindowController(): PetWindowController {
         return await currentWindow.scaleFactor();
       } catch (error) {
         logWindowControllerError('get scale factor', error);
+        if (requireNative) throw error;
         return window.devicePixelRatio || 1;
       }
     },
@@ -655,9 +658,9 @@ export function createPetWindowController(): PetWindowController {
         }
       };
     },
-    async onMoved(handler: (position: PhysicalPoint) => void | Promise<void>): Promise<() => void> {
+    async onMoved(handler: (position: PhysicalPoint) => void | Promise<void>) {
       if (!currentWindow) {
-        return () => {};
+        return null;
       }
 
       try {
@@ -667,12 +670,12 @@ export function createPetWindowController(): PetWindowController {
         }));
       } catch (error) {
         logWindowControllerError('listen for move changes', error);
-        return () => {};
+        return null;
       }
     },
-    async onResized(handler: (size: LogicalSizeValue) => void | Promise<void>): Promise<() => void> {
+    async onResized(handler: (size: LogicalSizeValue) => void | Promise<void>) {
       if (!currentWindow) {
-        return () => {};
+        return null;
       }
 
       try {
@@ -687,19 +690,19 @@ export function createPetWindowController(): PetWindowController {
         });
       } catch (error) {
         logWindowControllerError('listen for resize changes', error);
-        return () => {};
+        return null;
       }
     },
-    async onScaleChanged(handler: (scaleFactor: number) => void | Promise<void>): Promise<() => void> {
+    async onScaleChanged(handler: (scaleFactor: number) => void | Promise<void>) {
       if (!currentWindow) {
-        return () => {};
+        return null;
       }
 
       try {
         return await currentWindow.onScaleChanged(({ payload }) => handler(payload.scaleFactor));
       } catch (error) {
         logWindowControllerError('listen for scale factor changes', error);
-        return () => {};
+        return null;
       }
     },
   };

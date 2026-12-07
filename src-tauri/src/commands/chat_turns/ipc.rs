@@ -359,8 +359,18 @@ pub(crate) fn chat_turn_list(
 ) -> Result<updates::TurnList, String> {
     let host = open_host(&window, updates::WINDOWS, "chat_turn_list")?;
     let conversation_id = conversation_id.as_deref();
-    if window.label() == "main" && conversation_id.is_some() {
-        return Err("window-not-allowed".into());
+    if window.label() == "main" {
+        if conversation_id.is_some() {
+            return Err("window-not-allowed".into());
+        }
+        let profile = Profile::detect()?;
+        let mut state = host.lock()?;
+        // Serialize the active-suite check with the receipt so a superseded
+        // main-window read cannot replace a newer suite's subscription.
+        require_active_suite(&profile, &suite_id)?;
+        let snapshot = state.snapshot(&suite_id, None, window.label())?;
+        state.views.desktop_snapshot_observed(&suite_id);
+        return Ok(snapshot);
     }
     require_active_suite(&Profile::detect()?, &suite_id)?;
     // A conversation whose last write failed is brought level before it is shown.

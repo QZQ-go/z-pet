@@ -185,7 +185,12 @@ export async function prepareHostedChatTurn(
 
 export interface HostedChatClient {
 	list(suiteId: string, conversationId?: string): Promise<HostedChatSnapshot>;
-	subscribe(suiteId: string, receive: (snapshot: HostedChatSnapshot) => void, onError?: (error: unknown) => void): () => void;
+	subscribe(
+		suiteId: string,
+		receive: (snapshot: HostedChatSnapshot) => void,
+		onError?: (error: unknown) => void,
+		options?: { eventDriven?: boolean },
+	): () => void;
 	submit(input: HostedChatSubmission, request: HostedChatTurnRequest): Promise<{
 		status: 'accepted' | 'replay' | 'busy';
 		turn: HostedTurn;
@@ -208,50 +213,94 @@ export function createHostedChatClient(
 	};
 	return {
 		list,
-		subscribe(suiteId, receive, onError) {
+		subscribe(suiteId, receive, onError, { eventDriven = false } = {}) {
 			let disposed = false;
-			let reading = false;
+			let reconciling = false;
 			let revision = -1;
-			let signalledRevision = -1;
+			let observedRevision = -1;
+			let requiredRevision = -1;
+			let resumed = false;
 			let unlisten: (() => void) | undefined;
-			let timer: ReturnType<typeof setInterval> | undefined;
-			async function refresh(): Promise<void> {
-				if (reading || disposed) return;
-				reading = true;
-				const requestedRevision = signalledRevision;
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const view = eventDriven && typeof window !== 'undefined' ? window : undefined;
+
+			function onHint({ payload }: { payload: unknown }): void {
+				const hint = payload as { suiteId?: string; version?: number } | null;
+				const version = hint?.version;
+				if (disposed || typeof hint?.suiteId !== 'string' || typeof version !== 'number'
+					|| !Number.isSafeInteger(version) || version <= observedRevision) return;
+				if (hint.suiteId !== suiteId && !eventDriven) return;
+				// Versions are global. A gap before another suite's notification
+				// can include an unseen change to the suite we are displaying.
+				const needsSnapshot = hint.suiteId === suiteId || version > observedRevision + 1;
+				observedRevision = version;
+				if (!needsSnapshot) return;
+				requiredRevision = version;
+				void reconcile();
+			}
+
+			async function reconcile(): Promise<void> {
+				if (disposed || reconciling) return;
+				clearTimeout(timer);
+				reconciling = true;
+				resumed = false;
+				if (!unlisten) {
+					try {
+						const stopListening = await listen(HOSTED_TURNS_CHANGED_EVENT, onHint);
+						if (disposed) {
+							stopListening();
+							return;
+						}
+						unlisten = stopListening;
+					} catch (error) {
+						if (!disposed) onError?.(error);
+					}
+				}
+				if (disposed) return;
+
+				const requestedRevision = requiredRevision;
+				let snapshotRead = false;
 				try {
 					const snapshot = await list(suiteId);
-					if (disposed || snapshot.revision <= revision) return;
+					if (disposed) return;
+					snapshotRead = true;
+					observedRevision = Math.max(observedRevision, snapshot.revision);
+					if (snapshot.revision <= revision) return;
 					revision = snapshot.revision;
 					receive(snapshot);
 				} catch (error) {
 					if (!disposed) onError?.(error);
 				} finally {
-					reading = false;
-					if (signalledRevision > Math.max(revision, requestedRevision)) void refresh();
+					reconciling = false;
+					if (!disposed) {
+						if (resumed || (snapshotRead && requiredRevision > Math.max(revision, requestedRevision))) {
+							void reconcile();
+						} else if (!eventDriven || !unlisten || !snapshotRead || requiredRevision > revision) {
+							timer = setTimeout(() => { void reconcile(); }, reconcileIntervalMs);
+						}
+					}
 				}
 			}
-			void (async () => {
-				try {
-					const stopListening = await listen(HOSTED_TURNS_CHANGED_EVENT, ({ payload }) => {
-						const hint = payload as { suiteId?: string; version?: number } | null;
-						if (hint?.suiteId !== suiteId || typeof hint.version !== 'number'
-							|| hint.version <= Math.max(revision, signalledRevision)) return;
-						signalledRevision = hint.version;
-						void refresh();
-					});
-					if (disposed) { stopListening(); return; }
-					unlisten = stopListening;
-				} catch (error) {
-					if (!disposed) onError?.(error);
-				}
-				if (disposed) return;
-				timer = setInterval(() => { void refresh(); }, reconcileIntervalMs);
-				await refresh();
-			})();
+
+			function onResume(): void {
+				resumed = true;
+				void reconcile();
+			}
+
+			function onVisibilityChange(): void {
+				if (view?.document.visibilityState === 'visible') onResume();
+			}
+
+			view?.addEventListener('online', onResume);
+			view?.addEventListener('pageshow', onResume);
+			view?.document.addEventListener('visibilitychange', onVisibilityChange);
+			void reconcile();
 			return () => {
 				disposed = true;
-				clearInterval(timer);
+				clearTimeout(timer);
+				view?.removeEventListener('online', onResume);
+				view?.removeEventListener('pageshow', onResume);
+				view?.document.removeEventListener('visibilitychange', onVisibilityChange);
 				unlisten?.();
 			};
 		},

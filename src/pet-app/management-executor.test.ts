@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { managementNativeOperationId, startMainPetManagementExecutor } from './management-executor';
 import type { PetManagementClaimedRequest, PetManagementClient } from '../suite/pet-management-client';
 import type { PetSuiteManagementFacade } from '../state/pet-suite-management';
@@ -12,13 +12,18 @@ const INSTANCE_ID = 'instance-test';
 
 function createFakeClient(options: {
 	claims?: PetManagementClaimedRequest[];
+	inbox?: PetManagementClaimedRequest[];
+	subscriptionFails?: boolean;
 	protocolVersion?: number;
 	evidence?: { status: 'confirmed' | 'absent' | 'unknown'; committedRevision?: number };
 	spaceProbe?: { status: 'exists' | 'absent' | 'unknown' };
 } = {}) {
 	const claims = [...(options.claims ?? [])];
+	const inbox = [...(options.inbox ?? [])];
+	let pendingListener: (() => void) | undefined;
 	const calls = {
 		scan: 0,
+		claim: 0,
 		register: [] as string[],
 		responses: [] as { requestId: string; executorId: string; response: unknown }[],
 		completions: [] as { operationId: string; executorId: string; receipt: unknown }[],
@@ -37,13 +42,19 @@ function createFakeClient(options: {
 		},
 		async scan() {
 			calls.scan += 1;
-			return { accepted: 0 };
+			if (claims.length > 0) {
+				return { accepted: 0, hasPending: true, inboxScanDeferred: true };
+			}
+			const accepted = inbox.length;
+			claims.push(...inbox.splice(0));
+			return { accepted, hasPending: accepted > 0, inboxScanDeferred: false };
 		},
 		async registerExecutor(executorId) {
 			calls.register.push(executorId);
 			return { executorId, epoch: 1 };
 		},
 		async claim() {
+			calls.claim += 1;
 			return claims.shift() ?? null;
 		},
 		async writeResponse(requestId, executorId, response) {
@@ -52,8 +63,10 @@ function createFakeClient(options: {
 		async complete(operationId, executorId, receipt) {
 			calls.completions.push({ operationId, executorId, receipt });
 		},
-		async onPending() {
-			return () => {};
+		async onPending(listener) {
+			if (options.subscriptionFails) throw new Error('listen unavailable');
+			pendingListener = listener;
+			return () => { pendingListener = undefined; };
 		},
 		async operationEvidence(operationId) {
 			calls.evidenceQueries.push(operationId);
@@ -64,7 +77,7 @@ function createFakeClient(options: {
 			return options.spaceProbe ?? { status: 'unknown' };
 		},
 	};
-	return { client, calls };
+	return { client, calls, inbox, notify: () => pendingListener?.() };
 }
 
 function createFakeFacade() {
@@ -114,6 +127,78 @@ async function drainOnce(handle: { executorId: string }): Promise<void> {
 	void handle;
 	await new Promise((resolve) => setTimeout(resolve, 20));
 }
+
+describe('management inbox wakeups', () => {
+	const query = (requestId: string): PetManagementClaimedRequest => ({
+		requestId, kind: 'query', command: 'suite-list', executionEpoch: 1,
+	});
+
+	beforeEach(() => vi.useFakeTimers());
+	afterEach(() => vi.useRealTimers());
+
+	it('drains a full recovered queue before scanning the inbox, then stays idle between fallback scans', async () => {
+		const recovered = Array.from({ length: 16 }, (_, index) => query(`accepted-${index}`));
+		const { client, calls } = createFakeClient({ claims: recovered, inbox: [query('arrived')] });
+		const handle = await startMainPetManagementExecutor({ client, facade: createFakeFacade() });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(calls.responses.map(({ requestId }) => requestId)).toEqual([...recovered.map(({ requestId }) => requestId), 'arrived']);
+		expect(calls.scan).toBe(2);
+		expect(calls.claim).toBe(19);
+
+		await vi.advanceTimersByTimeAsync(19_999);
+		expect(calls.scan).toBe(2);
+		await vi.advanceTimersByTimeAsync(40_001);
+		expect(calls.scan).toBe(5);
+		expect(calls.claim).toBe(19);
+		handle?.stop();
+	});
+
+	it('drains notified arrivals immediately and follows up on notifications received during execution', async () => {
+		const { client, calls, inbox, notify } = createFakeClient();
+		const writeResponse = client.writeResponse;
+		let finishFirst!: () => void;
+		const firstResponse = new Promise<void>((resolve) => { finishFirst = resolve; });
+		client.writeResponse = async (...args) => {
+			if (args[0] === 'first') await firstResponse;
+			await writeResponse(...args);
+		};
+		const handle = await startMainPetManagementExecutor({ client, facade: createFakeFacade() });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(calls.claim).toBe(0);
+
+		inbox.push(query('first'));
+		notify();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(calls.claim).toBe(1);
+		inbox.push(query('second'));
+		notify();
+		notify();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(calls.scan).toBe(2);
+		finishFirst();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(calls.scan).toBe(3);
+		expect(calls.responses.map(({ requestId }) => requestId)).toEqual(['first', 'second']);
+		handle?.stop();
+		notify();
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(calls.scan).toBe(3);
+	});
+
+	it.each([false, true])('recovers a missed notification on the next fallback scan (listener failed: %s)', async (subscriptionFails) => {
+		const { client, calls, inbox } = createFakeClient({ subscriptionFails });
+		const onDiagnostic = vi.fn();
+		const handle = await startMainPetManagementExecutor({ client, facade: createFakeFacade(), onDiagnostic });
+		await vi.advanceTimersByTimeAsync(0);
+		inbox.push(query('missed'));
+		await vi.advanceTimersByTimeAsync(19_999);
+		expect(calls.responses).toEqual([]);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(calls.responses.map(({ requestId }) => requestId)).toEqual(['missed']);
+		expect(onDiagnostic).toHaveBeenCalledTimes(subscriptionFails ? 1 : 0);
+		handle?.stop();
+	});
+});
 
 describe('startMainPetManagementExecutor', () => {
 	it('answers queries through the facade and writes bounded responses', async () => {

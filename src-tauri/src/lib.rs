@@ -405,8 +405,7 @@ pub fn run() {
                 );
                 eprintln!("Failed to reconcile install jobs: {error}");
             }
-            // ZP-2026-0155：管理通道启动对账：复位遗留 running 受理记录，
-            // 有待处理请求时唤醒 main 管理执行器。
+            // 管理通道启动对账：复位遗留 running 记录，监听新投递并唤醒 main。
             if let Err(error) = commands::pet_management::startup_scan(app.handle()) {
                 diagnostics::append_native_diagnostic_event(
                     "startup-pet-management",
@@ -698,6 +697,7 @@ pub fn run() {
                 chat_turns::shutdown();
             }
             if matches!(event, tauri::RunEvent::Exit) {
+                pet_management::stop_inbox_watcher(app);
                 ai::wait_for_stream_shutdown();
                 chat_turns::wait_for_shutdown();
                 // ZP-2026-0162：clean 标记只写在真实终止点。ExitRequested

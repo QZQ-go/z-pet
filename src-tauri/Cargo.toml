@@ -40,6 +40,7 @@ tokio = { version = "1", features = ["sync", "time", "macros", "net", "process",
 rusqlite = { version = "0.39.0", features = ["bundled", "hooks"] }
 chrono = { version = "0.4.44", default-features = false, features = ["clock"] }
 libc = "0.2"
+notify = "8.2"
 # Bounded host-side image decode for view_image/analyze_image (ZP-2026-0159).
 # Only the three wire formats the chat surface accepts; no default encoders.
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }

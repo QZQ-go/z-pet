@@ -57,7 +57,7 @@ export interface PetManagementSpaceProbeResult {
 
 export interface PetManagementClient {
 	info(): Promise<PetManagementInfo>;
-	scan(): Promise<{ accepted: number }>;
+	scan(): Promise<{ accepted: number; hasPending: boolean; inboxScanDeferred: boolean }>;
 	registerExecutor(executorId: string): Promise<PetManagementExecutorRegistration>;
 	claim(executorId: string): Promise<PetManagementClaimedRequest | null>;
 	writeResponse(requestId: string, executorId: string, response: unknown): Promise<void>;
@@ -82,7 +82,7 @@ export function createTauriPetManagementClient(
 			return await call('management_info') as PetManagementInfo;
 		},
 		async scan() {
-			return await call('management_scan') as { accepted: number };
+			return await call('management_scan') as Awaited<ReturnType<PetManagementClient['scan']>>;
 		},
 		async registerExecutor(executorId) {
 			return await call('management_register_executor', { executorId }) as PetManagementExecutorRegistration;

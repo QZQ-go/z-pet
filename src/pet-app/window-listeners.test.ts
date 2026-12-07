@@ -4,7 +4,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { attachPetWindowListeners } from "./window-listeners";
 import { createWindowControllerSpy, flushMicrotasks } from "./test-helpers";
 import type { PetControlSurface } from "./control-surface";
-import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetMode } from "../runtime/pet-state";
 
 const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
@@ -14,6 +13,15 @@ const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
 vi.mock("../diagnostics/local-diagnostic-producer", () => ({
 	recordRendererDiagnostic: recordRendererDiagnosticMock,
 }));
+
+function createRuntimeSpy() {
+	return {
+		setRenderingActive: vi.fn(),
+		syncInteractivityFromCursor: vi.fn(async () => {}),
+		enableCursorWindowGeometryCache: vi.fn(),
+		invalidateCursorWindowGeometry: vi.fn(),
+	};
+}
 
 describe("pet window listeners", () => {
 	beforeEach(() => {
@@ -26,12 +34,33 @@ describe("pet window listeners", () => {
 		vi.restoreAllMocks();
 	});
 
+	it.each([true, false])("invalidates cursor geometry on native events and caches only with complete subscriptions (%s)", async (subscribed) => {
+		const windowController = createWindowControllerSpy();
+		if (!subscribed) vi.spyOn(windowController, "onScaleChanged").mockResolvedValue(null);
+		const runtime = createRuntimeSpy();
+		attachPetWindowListeners({
+			windowController,
+			runtime,
+			controlSurface: { isResizeEditing: () => false, getWindowLayoutMode: () => "idle" } as PetControlSurface,
+			maxPetScale: 1, shouldDeferNativeResizeCorrection: false,
+			getCurrentEffectivePetScale: () => 1, getCurrentMode: () => "idle",
+			setLastAppliedWindowLayout: vi.fn(), applyPetScale: vi.fn(), refreshVisualBounds: vi.fn(),
+		});
+		await flushMicrotasks(4);
+		expect(runtime.enableCursorWindowGeometryCache).toHaveBeenCalledTimes(subscribed ? 1 : 0);
+
+		await windowController.triggerMove({ x: 200, y: 400 });
+		await windowController.triggerResize({ width: 500, height: 700 });
+		await windowController.triggerScaleChange();
+		expect(runtime.invalidateCursorWindowGeometry).toHaveBeenCalledTimes(subscribed ? 3 : 2);
+	});
+
 	it("does not persist temporary menu frame positions as the next launch position", async () => {
 		const windowController = createWindowControllerSpy();
 		let menuActive = true;
 		attachPetWindowListeners({
 			windowController,
-			runtime: {} as PetRuntime,
+			runtime: createRuntimeSpy(),
 			controlSurface: { isContextMenuLayoutActive: () => menuActive } as PetControlSurface,
 			maxPetScale: 1, shouldDeferNativeResizeCorrection: false,
 			getCurrentEffectivePetScale: () => 1, getCurrentMode: () => 'idle',
@@ -52,7 +81,7 @@ describe("pet window listeners", () => {
 		const current = vi.spyOn(windowController, "getWindowOuterPosition");
 		attachPetWindowListeners({
 			windowController,
-			runtime: {} as PetRuntime,
+			runtime: createRuntimeSpy(),
 			controlSurface: {
 				hasReplyBubbleLayout: () => expanded,
 				getReplyBubbleLayoutVersion: () => version,
@@ -97,13 +126,11 @@ describe("pet window listeners", () => {
 			| "getActiveResizeCorner"
 			| "syncResizePreviewScale"
 		>;
-		const runtime = {
-			syncInteractivityFromCursor: vi.fn(async () => {}),
-		} satisfies Pick<PetRuntime, "syncInteractivityFromCursor">;
+		const runtime = createRuntimeSpy();
 
 		attachPetWindowListeners({
 			windowController,
-			runtime: runtime as unknown as PetRuntime,
+			runtime,
 			controlSurface: controlSurface as unknown as PetControlSurface,
 			maxPetScale: 2,
 			shouldDeferNativeResizeCorrection: false,
@@ -155,13 +182,11 @@ describe("pet window listeners", () => {
 			| "getActiveResizeCorner"
 			| "syncResizePreviewScale"
 		>;
-		const runtime = {
-			syncInteractivityFromCursor: vi.fn(async () => {}),
-		} satisfies Pick<PetRuntime, "syncInteractivityFromCursor">;
+		const runtime = createRuntimeSpy();
 
 		attachPetWindowListeners({
 			windowController,
-			runtime: runtime as unknown as PetRuntime,
+			runtime,
 			controlSurface: controlSurface as unknown as PetControlSurface,
 			maxPetScale: 2,
 			shouldDeferNativeResizeCorrection: false,
@@ -196,14 +221,11 @@ describe("pet window listeners", () => {
 			| "getWindowLayoutMode"
 			| "syncResizePreviewScale"
 		>;
-		const runtime = {
-			setRenderingActive: vi.fn(),
-			syncInteractivityFromCursor: vi.fn(async () => {}),
-		} satisfies Pick<PetRuntime, "setRenderingActive" | "syncInteractivityFromCursor">;
+		const runtime = createRuntimeSpy();
 
 		attachPetWindowListeners({
 			windowController,
-			runtime: runtime as unknown as PetRuntime,
+			runtime,
 			controlSurface: controlSurface as unknown as PetControlSurface,
 			maxPetScale: 2,
 			shouldDeferNativeResizeCorrection: false,

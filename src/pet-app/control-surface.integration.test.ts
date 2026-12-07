@@ -627,7 +627,7 @@ describe("pet-app control surface", () => {
 		expect(menu.hidden).toBe(true);
 	});
 
-	it("keeps the window interactive while the custom menu is open", async () => {
+	it("keeps the window interactive until the custom menu closes after the pointer leaves", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
 		const hitTester = createHitTesterSpy();
@@ -661,7 +661,8 @@ describe("pet-app control surface", () => {
 			?.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
 		await vi.advanceTimersByTimeAsync(2000);
 
-		expect(windowController.setInteractiveCalls).toEqual([false, true]);
+		expect(root.querySelector<HTMLElement>(".pet-context-menu")?.hidden).toBe(true);
+		expect(windowController.setInteractiveCalls).toEqual([false, true, false]);
 	});
 
 	it("lets transparent resize editing whitespace click through", async () => {

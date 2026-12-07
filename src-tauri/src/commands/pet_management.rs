@@ -5,17 +5,19 @@
 //! 由 main WebView 的管理执行器认领执行；查询结果写 responses（有界保留），
 //! 写操作终态写 receipts（首版不淘汰）。客户端不写 canonical、回执或成功证据。
 //!
-//! 唤醒语义：管理通道不做 spawn 唤醒——执行器以固定间隔扫描，避免实例退出后
-//! 意外冷启动。投递绑定运行代次（runEpoch）：重启后旧代次投递一律拒绝受理。
+//! 目录事件唤醒运行中的 main 执行器，启动对账和低频补扫覆盖漏通知。
+//! 投递绑定运行代次（runEpoch）：重启后旧代次投递一律拒绝受理。
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs;
 use std::path::{Path, PathBuf};
-use tauri::{AppHandle, Emitter, WebviewWindow};
+use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 
 use super::install_jobs::{is_valid_id, job_root, read_instance_id};
-use super::policy;
+use super::{diagnostics, policy};
+
+mod inbox_watcher;
 
 const MANAGEMENT_SCHEMA_VERSION: u8 = 1;
 const MANAGEMENT_PROTOCOL_VERSION: u64 = 1;
@@ -581,15 +583,10 @@ fn accept_inbox_entry(
     Ok(true)
 }
 
-/// 扫描 inbox 并受理投递；返回本次新增 pending 数。由 main 执行器周期调用。
-fn scan_inbox(app: &AppHandle, root: &Path) -> Result<usize, String> {
-    let instance_id = read_instance_id(&job_root(
-        &crate::profile::app_support::local_data_dir(app)
-            .map_err(|_| "management-root-unavailable".to_owned())?,
-    ));
-    let current_epoch = read_run_epoch(root);
+/// 扫描 inbox 并受理投递；返回本次新增 pending 数。
+fn scan_inbox(root: &Path, instance_id: &str, current_epoch: u64) -> usize {
     let Ok(entries) = fs::read_dir(inbox_directory(root)) else {
-        return Ok(0);
+        return 0;
     };
     let mut directories: Vec<PathBuf> = entries
         .flatten()
@@ -605,12 +602,20 @@ fn scan_inbox(app: &AppHandle, root: &Path) -> Result<usize, String> {
     directories.sort();
 
     let mut accepted = 0;
+    let mut first_error = None;
     for directory in directories {
-        if accept_inbox_entry(root, &directory, &instance_id, current_epoch)? {
-            accepted += 1;
+        match accept_inbox_entry(root, &directory, instance_id, current_epoch) {
+            Ok(true) => accepted += 1,
+            Ok(false) => {}
+            Err(error) => {
+                first_error.get_or_insert(error);
+            }
         }
     }
-    Ok(accepted)
+    if let Some(error) = first_error {
+        diagnostics::append_native_diagnostic_event("management-inbox-scan", "warn", &error);
+    }
+    accepted
 }
 
 /// 启动准备：建立目录、递增运行代次，并把管理能力并入实例描述。
@@ -652,8 +657,8 @@ pub(crate) fn startup_prepare(app: &AppHandle) -> Result<(), String> {
     Ok(())
 }
 
-/// 启动对账：把上一进程遗留的 running 受理记录复位为 received，并在有待处理
-/// 请求时唤醒 main 执行器。已受理请求的身份不受运行代次影响。
+/// 启动对账：把上一进程遗留的 running 受理记录复位为 received，并监听 inbox。
+/// main 执行器订阅事件后扫描，领取恢复的记录与已经到达的投递。
 pub(crate) fn startup_scan(app: &AppHandle) -> Result<(), String> {
     let root = management_root(app)?;
     let mut pending_records = all_pending(&root);
@@ -666,29 +671,52 @@ pub(crate) fn startup_scan(app: &AppHandle) -> Result<(), String> {
             write_pending(&root, record)?;
         }
     }
-    if !pending_records.is_empty() {
-        let _ = app.emit_to(
-            "main",
-            MANAGEMENT_PENDING_EVENT,
-            json!({ "reason": "startup" }),
-        );
+    let event_app = app.clone();
+    match inbox_watcher::watch(&inbox_directory(&root), move || {
+        let _ = event_app.emit_to("main", MANAGEMENT_PENDING_EVENT, ());
+    }) {
+        Ok(watcher) => {
+            app.manage(std::sync::Mutex::new(Some(watcher)));
+        }
+        Err(error) => diagnostics::append_native_diagnostic_event(
+            "management-inbox-watch",
+            "warn",
+            &error.to_string(),
+        ),
     }
     Ok(())
+}
+
+pub(crate) fn stop_inbox_watcher(app: &AppHandle) {
+    if let Some(watcher) = app.try_state::<std::sync::Mutex<Option<notify::RecommendedWatcher>>>() {
+        let _ = watcher
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+            .take();
+    }
+}
+
+fn reconcile_queue(root: &Path, instance_id: &str, current_epoch: u64) -> Value {
+    // Recovered requests may already occupy every queue slot. Finish them before
+    // applying the normal inbox capacity limits to newly delivered work.
+    if all_pending(root)
+        .iter()
+        .any(|record| record.status == "received")
+    {
+        return json!({ "accepted": 0, "hasPending": true, "inboxScanDeferred": true });
+    }
+    let accepted = scan_inbox(root, instance_id, current_epoch);
+    json!({ "accepted": accepted, "hasPending": accepted > 0, "inboxScanDeferred": false })
 }
 
 #[tauri::command]
 pub(crate) fn management_scan(app: AppHandle, window: WebviewWindow) -> Result<Value, String> {
     policy::require_window_label(&window, &["main"], "management_scan")?;
     let root = management_root(&app)?;
-    let accepted = scan_inbox(&app, &root)?;
-    if accepted > 0 {
-        let _ = app.emit_to(
-            "main",
-            MANAGEMENT_PENDING_EVENT,
-            json!({ "reason": "scan", "accepted": accepted }),
-        );
-    }
-    Ok(json!({ "accepted": accepted }))
+    let local_data = crate::profile::app_support::local_data_dir(&app)
+        .map_err(|_| "management-root-unavailable".to_owned())?;
+    let instance_id = read_instance_id(&job_root(&local_data));
+    Ok(reconcile_queue(&root, &instance_id, read_run_epoch(&root)))
 }
 
 #[tauri::command]
@@ -948,6 +976,48 @@ mod tests {
     fn read_response(root: &Path, request_id: &str) -> Value {
         let bytes = fs::read(responses_directory(root).join(format!("{request_id}.json"))).unwrap();
         serde_json::from_slice(&bytes).unwrap()
+    }
+
+    #[test]
+    fn reconciliation_defers_the_inbox_while_recovered_requests_fill_the_queue() {
+        let temp = TempRoot::new("reconcile-full-queue");
+        let root = temp.root();
+        for index in 0..MAX_PENDING_QUERIES {
+            let request_id = format!("recovered-{index}");
+            write_inbox_request(root, &request_id, &suite_list_request());
+        }
+        assert_eq!(scan_inbox(root, "instance-test", 3), MAX_PENDING_QUERIES);
+        write_inbox_request(root, "arrived", &suite_list_request());
+
+        assert_eq!(
+            reconcile_queue(root, "instance-test", 3),
+            json!({"accepted": 0, "hasPending": true, "inboxScanDeferred": true})
+        );
+        assert!(inbox_directory(root).join("arrived/request.json").is_file());
+        assert!(!responses_directory(root).join("arrived.json").exists());
+
+        for record in all_pending(root) {
+            remove_pending(root, &record.request_id);
+        }
+        assert_eq!(
+            reconcile_queue(root, "instance-test", 3),
+            json!({"accepted": 1, "hasPending": true, "inboxScanDeferred": false})
+        );
+    }
+
+    #[test]
+    fn scan_keeps_accepting_requests_after_an_unreadable_marker() {
+        let root = TempRoot::new("scan-unreadable-marker");
+        let invalid = inbox_directory(root.root()).join("a-invalid");
+        fs::create_dir_all(&invalid).unwrap();
+        fs::write(invalid.join("request.json"), b"{").unwrap();
+        write_inbox_request(root.root(), "b-ready", &suite_list_request());
+
+        assert_eq!(scan_inbox(root.root(), "instance-test", 3), 1);
+        assert_eq!(scan_inbox(root.root(), "instance-test", 3), 0);
+        let pending = all_pending(root.root());
+        assert_eq!(pending.len(), 1);
+        assert_eq!(pending[0].request_id, "b-ready");
     }
 
     #[test]

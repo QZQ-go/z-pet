@@ -68,9 +68,9 @@ import type { PetActionTemplateDefinitionV1 } from "./pet-action-template-regist
 
 interface PetRuntimeWindowController {
   setInteractive(interactive: boolean): Promise<void>;
-  getCursorPosition(): Promise<{ x: number; y: number } | null>;
+  getCursorPosition(): Promise<{ x: number; y: number; space?: "logical" } | null>;
   getWindowOuterPosition(): Promise<{ x: number; y: number } | null>;
-  getScaleFactor(): Promise<number>;
+  getScaleFactor(options?: { requireNative?: boolean }): Promise<number>;
 }
 
 interface PetRuntimeControlSurface {
@@ -154,6 +154,8 @@ export interface PetRuntime {
   setPerformanceProfile(profile: PetPerformanceProfile): void;
   setIdleMotionStyle(style: PetIdleMotionStyle | undefined): void;
   setRenderingActive(active: boolean): void;
+  enableCursorWindowGeometryCache(): void;
+  invalidateCursorWindowGeometry(): void;
   syncInteractivityFromCursor(): Promise<void>;
 }
 
@@ -201,6 +203,8 @@ export function createPetRuntime({
   let committedSchedulerConfig = { ...initialSchedulerConfig };
   let isInteractive: boolean | null = null;
   let interactivityRequest = 0;
+  let cacheCursorWindowGeometry = false;
+  let cursorWindowGeometry: { x: number; y: number; scaleFactor: number } | null = null;
   let attached = false;
   let renderingActive = true;
   let interactiveStateOperation: Promise<void> = Promise.resolve();
@@ -885,6 +889,22 @@ export function createPetRuntime({
     };
   }
 
+  function invalidateCursorWindowGeometry(): void {
+    cursorWindowGeometry = null;
+    interactivityRequest += 1;
+  }
+
+  async function readCursorWindowGeometry(request: number) {
+    const [position, scaleFactor] = await Promise.all([
+      windowController.getWindowOuterPosition(),
+      windowController.getScaleFactor({ requireNative: cacheCursorWindowGeometry }),
+    ]);
+    if (!position || !Number.isFinite(scaleFactor) || scaleFactor <= 0) return null;
+    const geometry = { ...position, scaleFactor };
+    if (cacheCursorWindowGeometry && request === interactivityRequest) cursorWindowGeometry = geometry;
+    return geometry;
+  }
+
   async function syncInteractivityFromCursor(point?: { x: number; y: number }): Promise<void> {
     const request = ++interactivityRequest;
     try {
@@ -895,17 +915,22 @@ export function createPetRuntime({
       }
       let viewportPoint = point;
       if (!viewportPoint) {
-        const [cursorPosition, windowOuterPosition, scaleFactor] = await Promise.all([
+        const [cursorPosition, geometry] = await Promise.all([
           windowController.getCursorPosition(),
-          windowController.getWindowOuterPosition(),
-          windowController.getScaleFactor(),
+          cursorWindowGeometry ?? readCursorWindowGeometry(request),
         ]);
         if (request !== interactivityRequest) return;
-        if (!cursorPosition || !windowOuterPosition || !Number.isFinite(scaleFactor) || scaleFactor <= 0) return;
+        if (!cursorPosition || !geometry) return;
+        const cursorScale = cursorPosition.space === "logical" ? 1 : geometry.scaleFactor;
         viewportPoint = {
-          x: (cursorPosition.x - windowOuterPosition.x) / scaleFactor,
-          y: (cursorPosition.y - windowOuterPosition.y) / scaleFactor,
+          x: cursorPosition.x / cursorScale - geometry.x / geometry.scaleFactor,
+          y: cursorPosition.y / cursorScale - geometry.y / geometry.scaleFactor,
         };
+        const { x, y } = viewportPoint;
+        if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) {
+          await applyCursorInteractivity(viewportPoint, false, request, false);
+          return;
+        }
       }
 
       const visualRevision = renderer.getHitTestVisual().revision;
@@ -932,20 +957,25 @@ export function createPetRuntime({
     }
   }
 
-  async function applyCursorInteractivity(viewportPoint: { x: number; y: number }, cursorInsidePet: boolean, request: number): Promise<void> {
+  async function applyCursorInteractivity(
+    viewportPoint: { x: number; y: number },
+    cursorInsidePet: boolean,
+    request: number,
+    insideWindow = true,
+  ): Promise<void> {
     if (request !== interactivityRequest) return;
     // A gesture can start while cursor retrieval or image decode is pending.
     if (controlSurface.hasActivePointerGesture()) {
       await setInteractiveState(true, request);
       return;
     }
-    const cursorInsideOverlay = controlSurface.isInteractiveOverlayAt?.(viewportPoint) ?? false;
+    const cursorInsideOverlay = insideWindow && (controlSurface.isInteractiveOverlayAt?.(viewportPoint) ?? false);
     if (controlSurface.isContextMenuOpen()) {
       controlSurface.syncPointerProtection({ ...viewportPoint, cursorInsidePet: cursorInsidePet || cursorInsideOverlay });
       await setInteractiveState(true, request);
       return;
     }
-    if (controlSurface.isResizeEditing()) {
+    if (insideWindow && controlSurface.isResizeEditing()) {
       await setInteractiveState(
         controlSurface.isResizeInteractiveAt?.({ ...viewportPoint, cursorInsidePet: cursorInsidePet || cursorInsideOverlay })
           ?? (cursorInsidePet || cursorInsideOverlay), request,
@@ -965,7 +995,7 @@ export function createPetRuntime({
   }
 
   function handleVisibilityChange(): void {
-    interactivityRequest += 1;
+    invalidateCursorWindowGeometry();
     if (document.visibilityState !== 'hidden') handleImageLoad();
   }
 
@@ -1367,7 +1397,7 @@ export function createPetRuntime({
     detach(): void {
       attached = false;
       renderingActive = false;
-      interactivityRequest += 1;
+      invalidateCursorWindowGeometry();
       window.removeEventListener("pointermove", handlePointerMove);
       card.removeEventListener("load", handleImageLoad, true);
       card.removeEventListener("mousedown", guardCardPointerEvent, true);
@@ -1492,6 +1522,7 @@ export function createPetRuntime({
       }
 
       if (command.type === "refresh-interactivity") {
+        invalidateCursorWindowGeometry();
         await runtime.syncInteractivityFromCursor();
         return createAcceptedCommandResult();
       }
@@ -1836,13 +1867,17 @@ export function createPetRuntime({
     },
     setRenderingActive(active: boolean): void {
       renderingActive = active;
-      interactivityRequest += 1;
+      invalidateCursorWindowGeometry();
       idleAnimationDriver.setRenderingActive(active);
       if (active) {
         hitTester.invalidate?.("window-visible");
         if (attached) void syncInteractivityFromCursor();
       }
     },
+    enableCursorWindowGeometryCache(): void {
+      cacheCursorWindowGeometry = true;
+    },
+    invalidateCursorWindowGeometry,
     syncInteractivityFromCursor,
   };
 

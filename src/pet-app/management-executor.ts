@@ -19,13 +19,12 @@ import { isTauriRuntime } from './runtime-environment';
 /**
  * main WebView 的外部管理执行器（ZP-2026-0155）。
  *
- * 与安装执行器同构的生命周期：注册（epoch 抢注）→ 周期扫描 inbox → 认领
+ * 生命周期：注册（epoch 抢注）→ 订阅目录事件并扫描 inbox → 认领
  * pending → 查询经套组管理 façade 计算 → 响应 / 回执由原生侧落盘。聊天与
  * 控制台窗口的存活不影响执行；webview 重载后重新注册并复位 running 记录。
  *
- * 扫描节奏：固定间隔（默认 2s）+ `management-pending` 事件触发；inbox 为空时
- * 单次 readdir 即返回，不做忙轮询。管理通道不做 spawn 唤醒，避免实例退出后
- * 意外冷启动。
+ * 启动、`management-pending` 与低频补扫共用同一个串行循环。扫描时若有可领
+ * 请求才进入认领；忙时收到的通知在当前批次结束后触发补扫。
  */
 
 export interface PetManagementExecutorOptions {
@@ -33,7 +32,7 @@ export interface PetManagementExecutorOptions {
 	facade: PetSuiteManagementFacade;
 	/** 测试注入；缺省 `mgmt-main-<random hex>`。 */
 	createExecutorId?: () => string;
-	/** 扫描间隔；默认 2000ms。 */
+	/** 漏通知补扫间隔；默认 20 秒。 */
 	scanIntervalMs?: number;
 	onDiagnostic?: (message: string, detail?: Record<string, string | number | boolean | null>) => void;
 }
@@ -43,7 +42,7 @@ export interface PetManagementExecutorHandle {
 	stop(): void;
 }
 
-const DEFAULT_SCAN_INTERVAL_MS = 2000;
+const DEFAULT_SCAN_INTERVAL_MS = 20_000;
 
 /**
  * 管理 operationId 到 native canonical 的确定性命名空间映射（阶段 A 契约）：
@@ -96,32 +95,45 @@ export async function startMainPetManagementExecutor(
 
 	let stopped = false;
 	let drainInFlight = false;
-	const timer = setInterval(() => {
-		void drain();
-	}, scanIntervalMs);
-	const unlisten = await client.onPending(() => {
-		void drain();
-	});
+	let scanRequested = false;
+	let unlisten: (() => void) | undefined;
+	try {
+		unlisten = await client.onPending(requestDrain);
+	} catch (error) {
+		notifyDiagnostic('management executor subscription failed', {
+			message: error instanceof Error ? error.message : String(error),
+		});
+	}
+	const timer = setInterval(requestDrain, scanIntervalMs);
+
+	function requestDrain(): void {
+		if (stopped) return;
+		scanRequested = true;
+		if (!drainInFlight) {
+			void drain();
+		}
+	}
 
 	async function drain(): Promise<void> {
-		if (stopped || drainInFlight) {
-			return;
-		}
 		drainInFlight = true;
 		try {
-			// 认领直至清空 pending；再扫描一次 inbox，让本轮到达的投递立即入队。
-			for (let index = 0; index < 64; index += 1) {
-				const claimed = await client.claim(executorId);
-				if (!claimed) {
-					break;
+			while (!stopped && scanRequested) {
+				scanRequested = false;
+				try {
+					const { hasPending, inboxScanDeferred } = await client.scan();
+					if (!hasPending) continue;
+					while (!stopped) {
+						const claimed = await client.claim(executorId);
+						if (!claimed) break;
+						await handleClaimed(claimed);
+					}
+					scanRequested ||= inboxScanDeferred;
+				} catch (error) {
+					notifyDiagnostic('management executor drain failed', {
+						message: error instanceof Error ? error.message : String(error),
+					});
 				}
-				await handleClaimed(claimed);
 			}
-			await client.scan();
-		} catch (error) {
-			notifyDiagnostic('management executor drain failed', {
-				message: error instanceof Error ? error.message : String(error),
-			});
 		} finally {
 			drainInFlight = false;
 		}
@@ -442,14 +454,15 @@ export async function startMainPetManagementExecutor(
 	}
 
 	// 启动即扫描一次：处理应用离线期间可能积压的投递。
-	void drain();
+	requestDrain();
 
 	return {
 		executorId,
 		stop() {
 			stopped = true;
 			clearInterval(timer);
-			void unlisten();
+			unlisten?.();
+			unlisten = undefined;
 		},
 	};
 }
@@ -464,6 +477,7 @@ export function startDefaultPetManagementExecutor(
 	}
 
 	let handle: PetManagementExecutorHandle | undefined;
+	let stopped = false;
 	void startMainPetManagementExecutor({
 		client,
 		facade,
@@ -477,7 +491,8 @@ export function startDefaultPetManagementExecutor(
 			});
 		},
 	}).then((started) => {
-		handle = started;
+		if (stopped) started?.stop();
+		else handle = started;
 	}).catch((error: unknown) => {
 		recordRendererDiagnostic({
 			surface: 'main',
@@ -492,6 +507,7 @@ export function startDefaultPetManagementExecutor(
 	return {
 		executorId: 'pending',
 		stop() {
+			stopped = true;
 			handle?.stop();
 		},
 	};
