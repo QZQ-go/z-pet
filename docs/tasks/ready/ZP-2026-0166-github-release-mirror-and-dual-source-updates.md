@@ -4,7 +4,7 @@ Priority: P2
 Title: GitHub 发行镜像与双源更新接入
 Owner: qzq
 Created: 2026-11-03
-Updated: 2026-12-05
+Updated: 2026-12-07
 Scope: release-distribution, updater, release-tooling
 Source: 用户确认将 GitHub 第二发行渠道的咨询结论整理为工作计划并提交
 Depends-On: ZP-2026-0161（正式启用前完成自有源基线验收；本地开发与隔离验证可并行）, ZP-2026-0190（自有源改为 OSS 资产；阶段 B 的 GitHub 适配与阶段 C 的双源验收在其之后）
@@ -49,7 +49,7 @@ Related: ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-chann
 | [release-plan.mjs](../../../ops/release/release-plan.mjs)、[publish-release.mjs](../../../ops/release/publish-release.mjs) | 发布计划的 provider 已有 `gitea` 与 `oss`；发布编排与 provider 无关，逐 source 发布并推进 feed，完成判定仍用 `some`，不能直接作为严格双源编排 |
 | [asset-source.mjs](../../../ops/release/asset-source.mjs) | 资产源接口：`authenticated`、`preflight`、`planVersion`、`ensureVersion`、`ensureAssets`、`publishDownloadIndex`。Gitea 实现在 `gitea-asset-source.mjs`，OSS 实现在 `oss-release.mjs`；GitHub 适配在此新增一个实现 |
 | [gitea-release.mjs](../../../ops/release/gitea-release.mjs)、[publish-update-channel.mjs](../../../ops/release/publish-update-channel.mjs) | 可复用 draft / 资产哈希 / 匿名回读模式，以及自有静态清单的锁、版本保护、原子替换与同版本改写；GitHub API、清单承载和 latest 推进需独立适配 |
-| [.gitea/workflows/ci.yml](../../../.gitea/workflows/ci.yml) | 现有 CI 用于检查，`--no-sign` 工件不能代替正式签名包；当前没有 GitHub 工作流，镜像上传无需先引入它 |
+| `.gitea/workflows/ci.yml`（已于 2026-12-07 随 Gitea 自托管 runner 退役移除） | 2026-11-03 时现有 CI 用于检查，`--no-sign` 工件不能代替正式签名包；当时没有 GitHub 工作流。现由 [.github/workflows/ci.yml](../../../.github/workflows/ci.yml) 在 GitHub 托管 Linux runner 上只做测试、构建与文档检查，不产出安装包；镜像上传无需先引入构建工作流 |
 
 ## 分步交付
 

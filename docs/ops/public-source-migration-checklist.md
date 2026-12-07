@@ -119,6 +119,7 @@
 - [x] 在 GitHub 托管 Linux runner 上为 Pull Request 及 `main`、`dev` push 运行 `npm test`、`npm run build` 和 `npm run docs:check`。
 - [ ] fork PR 通过 `pull_request` 在 GitHub 托管 runner 隔离运行。核查最小 token 权限、缓存边界和 Actions 配置，确认 PR 作业无法访问发布凭据、签名密钥或维护者机器。
 - [x] 在 GitHub 配置 `main` 和 `dev` 分支保护。切换时两条分支都启用了必需 PR 和 `Linux checks`。维护者随后确认 `dev` 允许直接推送，`Linux checks` 在推送后运行。`main` 要求 PR、`Linux checks` 和解决讨论，审批数为 0。两条分支均禁止 force push 和删除，保护对管理员生效。[贡献指南](../../CONTRIBUTING.md#提交与-pull-request)
+- [x] 2026-12-07 退役 Gitea 自托管 runner 并删除仓内旧工作流。维护者确认后，`QZQ/z-pet` 的两个仓库级 runner（Linux 容器与 macOS）已停用并注销，主机上的服务、登记文件与任务镜像已删除；`.gitea/` 下的工作流与模板、`ops/gitea-runner/README.md` 一并移除。GitHub Actions 不运行 Rust 测试，Rust 测试与 macOS / Windows 原生构建仍由维护者在受控环境手工执行。
 
 **阶段通过条件**
 

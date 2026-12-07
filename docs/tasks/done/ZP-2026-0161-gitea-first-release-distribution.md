@@ -48,7 +48,7 @@ Related: ZP-2026-0166, docs/tasks/done/ZP-2026-0112-desktop-release-and-update-s
 | Gitea 发布 | [gitea-release.mjs](../../../ops/release/gitea-release.mjs) + [publish-release.mjs](../../../ops/release/publish-release.mjs)：draft 复用、同名资产哈希比对、公开后匿名验收、脱敏回执 | 隔离测试仓与 `v0.2.3` 正式发行均已匿名验收 |
 | 清单校验 | [verify-updater-feed.mjs](../../../ops/release/verify-updater-feed.mjs) 支持单源、URL 直读与 stable 拒绝 prerelease；旧的目录对模式保留 | 无 |
 | 通道发布 | [publish-update-channel.mjs](../../../ops/release/publish-update-channel.mjs) 支持外部资产基址、锁内版本核对、stable 拒绝 partial/prerelease | 无 |
-| CI | [.gitea/workflows/ci.yml](../../../.gitea/workflows/ci.yml) 是检查工作流，macOS 验证包用 `--no-sign`；当前无 `.github/` 工作流 | 检查工件不能当正式签名包；首发不依赖恢复 Windows runner |
+| CI | 当时的 `.gitea/workflows/ci.yml`（已于 2026-12-07 移除）是检查工作流，macOS 验证包用 `--no-sign`；当时无 `.github/` 工作流 | 检查工件不能当正式签名包；首发不依赖恢复 Windows runner |
 
 ### Gitea 限制的准确含义
 

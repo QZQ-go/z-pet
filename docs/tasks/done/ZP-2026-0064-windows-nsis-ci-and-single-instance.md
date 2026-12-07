@@ -50,7 +50,7 @@ Related: -
 
 ## 验收标准
 
-- 本地 Windows：`cargo check --locked`、针对性 Rust tests、`npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过；按 [runner 说明](../../../ops/gitea-runner/README.md) 实跑 NSIS 构建与完整安装验收。
+- 本地 Windows：`cargo check --locked`、针对性 Rust tests、`npm test`、`npm run build`、`npm run docs:check`、`npm run check:submodules` 通过；按当时的 runner 说明（`ops/gitea-runner/README.md`，已于 2026-12-07 随 Gitea 工作流移除）实跑 NSIS 构建与完整安装验收。
 - CI：windows-compile job 产出 NSIS 安装器且安装验证步骤通过。
 - 行为：安装版双开时第二实例立即退出且第一实例桌宠被唤起。
 

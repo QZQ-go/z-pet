@@ -51,7 +51,7 @@
 | 右键菜单、缩放编辑入口 | [design/context-menu-ui-design.md](./design/context-menu-ui-design.md)、[design/resize-bottom-toolbar-design.md](./design/resize-bottom-toolbar-design.md)、[architecture/state/control-surface.done.md](./architecture/state/control-surface.done.md) | [src/pet-app/control-surface.ts](../src/pet-app/control-surface.ts)、[src/styles/pet-stage.css](../src/styles/pet-stage.css) |
 | Tauri 窗口、权限、原生命令、asset protocol | [architecture/host-shell-windowing.done.md](./architecture/host-shell-windowing.done.md) | [src/shell/](../src/shell/)、[src-tauri/tauri.conf.json](../src-tauri/tauri.conf.json)、[src-tauri/src/commands/](../src-tauri/src/commands/) |
 | 桌面发行、Gitea 首发、OSS 发行资产、GitHub 后续接入、应用内更新 | [ZP-2026-0161 首发验收](./tasks/done/ZP-2026-0161-gitea-first-release-distribution.md)、[ZP-2026-0190 OSS 资产迁移](./tasks/verifying/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)、[发行门禁](./ops/release-checklist.md)、[受控更新通道](./ops/update-test-channel.md) | `ops/release/`、`src-tauri/tauri.conf.json`、`src-tauri/src/commands/app_update.rs` |
-| GitHub 源码公开、Gitea 代码仓迁移与公开前检查 | [源码公开与托管迁移检查表](./ops/public-source-migration-checklist.md)、[发行门禁](./ops/release-checklist.md) | `.github/`、`.gitea/`、`CONTRIBUTING.md`、`SECURITY.md`、`LICENSE`、`NOTICE.md`、`ops/release/` |
+| GitHub 源码公开、Gitea 代码仓迁移与公开前检查 | [源码公开与托管迁移检查表](./ops/public-source-migration-checklist.md)、[发行门禁](./ops/release-checklist.md) | `.github/`、`CONTRIBUTING.md`、`SECURITY.md`、`LICENSE`、`NOTICE.md`、`ops/release/` |
 
 ## 避免误读
 
