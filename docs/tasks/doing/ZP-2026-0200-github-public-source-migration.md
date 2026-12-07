@@ -11,7 +11,7 @@ Source: 维护者提出在 0.3.0 正式安装包发布后准备迁移
 
 ## 当前交接摘要
 
-维护者确认保留原始提交和发布 tag 并公开源码。GitHub 仓库现已公开，`main` 和 `dev` 都通过 PR 接入迁移配置并通过 GitHub Actions 的 Linux 检查。两条分支均要求 Pull Request、`Linux checks` 和会话讨论解决，规则对管理员生效，审批数为 0。原私有 Gitea 源码仓已带 GitHub 项目链接归档。尚余干净环境的双平台原生构建和部分安装通知核对。
+维护者确认保留原始提交和发布 tag 并公开源码。GitHub 仓库现已公开，`main` 和 `dev` 的迁移检查通过。日常维护直接推送 `dev` 并触发 `Linux checks`，合入 `main` 继续通过 PR。原私有 Gitea 源码仓已带 GitHub 项目链接归档。尚余真实 fork PR 验证、干净环境的双平台原生构建和部分安装通知核对。
 
 ## 2026-12-06 基线与证据
 
@@ -27,6 +27,6 @@ Source: 维护者提出在 0.3.0 正式安装包发布后准备迁移
 
 - 维护者于 2026-12-06 确认已审阅公开内容并授权按原提交与 tag 公开源码。GitHub `main` 和 `dev` 两个迁移 PR 均通过 Linux CI 后合入，主分支和开发分支的推送检查通过。
 - GitHub 仓匿名可读，公开克隆到 `main` 成功，两个原始 annotated tag 对象和 peeled commit 与 Gitea 相同。stable 清单的 0.3.0 回执见本机 `local/release/0.3.0-verification/stable-promotion-receipt.json`。
-- GitHub 的 `main` 和 `dev` 均配置管理员强制遵守的保护规则，要求 PR、最近基线上的 `Linux checks` 通过和讨论解决。因仓库当前仅一位管理者，审批数设置为 0。
+- 切换时，GitHub 的 `main` 和 `dev` 都要求 PR、在最新基线通过 `Linux checks` 和解决讨论。维护者随后确认日常开发直接推送 `dev`，由 GitHub Actions 在推送后运行检查。`main` 的合入规则对管理员生效，审批数为 0。[贡献指南](../../../CONTRIBUTING.md#提交与-pull-request)
 - 迁移期间未观察到 Gitea 源码写入。旧 Gitea 源码仓已更新描述、主页和链接并归档，仍保持私有只读。stable feed 与 OSS 发行资产独立保留。
 - 下一步从匿名公开克隆完成受控 macOS Apple Silicon 和 Windows x64 原生构建回执，并继续核对 Rust、NSIS 与 VC++ 的安装通知。上述验证不会撤销本次公开或改写历史；GitHub Release 双源和客户端更新迁移由 [ZP-2026-0166](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟进。

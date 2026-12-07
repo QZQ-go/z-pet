@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0174](./done/ZP-2026-0174-quick-reply-expression-lifetime.md) | 让桌面快捷回复的表情随气泡收起 | 2026-12-06 |
 | [ZP-2026-0195](./done/ZP-2026-0195-pi-session-kernel-roadmap.md) | Pi 托管桌宠聊天会话的实施路线 | 2026-12-06 |
 | [ZP-2026-0195.7](./done/ZP-2026-0195.7-session-rollout.md) | 双平台验收并切换默认聊天路径 | 2026-12-06 |
 | [ZP-2026-0197](./done/ZP-2026-0197-window-execution-path-cleanup.md) | 清理桌面不再到达的窗口执行路径代码 | 2026-12-06 |

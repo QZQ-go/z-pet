@@ -227,7 +227,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 
 会话模型选择使用 `modelSelection: { configurationId, modelId }`，与 app-scoped 的 `defaultChatModel`、`lastUsedModel` 和连接测试模型分别保存。SQLite schema v6 通过增量迁移给 `chat_sessions` 增加可空的 `selected_configuration_id` 与 `selected_model_id` 两列，保留已有会话、消息和分支；TS 迁移声明与 Rust native schema 必须一致。`ConversationStore.setSessionModel()` 经 `chat_set_session_model` 写入选择，内存 store、历史兼容 adapter、SQLite driver 和会话读取共同遵守该契约。会话只保存非敏感引用，请求时再从 AI settings 解析连接地址、凭据引用和模型 metadata，不把 API key 或完整连接快照复制进历史。
 
-新会话或尚无选择的旧会话优先使用显式新会话默认模型，其次最近使用模型；没有历史显式选择且只有一个候选时可初始化该候选。初始化后将选择持久化，后续 app 默认或最近使用变化不覆盖已有会话；分叉会话继承原会话的选择。用户在聊天内选择模型时，同时持久化该会话选择并更新 app 最近使用记录。已有显式引用失效时保留引用，提示重选并阻止请求，不从其他连接静默补齐。保存、编辑和测试 AI 连接不改写已有会话选择。
+新会话或尚无选择的旧会话依次尝试有效的新会话默认模型、有效的最近使用模型和唯一启用的候选。初始化后将选择持久化。用户在聊天内选择模型时，同时持久化该会话选择并更新 app 最近使用记录。分支会话继承原会话选择。已有会话的引用失效时保留引用，提示重选并暂停发送。
 
 显式连接入口（[ZP-2026-0114](../../tasks/done/ZP-2026-0114-connection-scoped-chat-entry.md)）使用 `{ intentId, configurationId, modelId? }`，不传凭据或配置快照。模型总览行通过 `openPetChatWindow({ configurationId, modelId })` 指定目标模型；冷启动 URL 的 `connectionIntentId` / `configurationId` / 可选 `modelId` 与已有窗口事件使用同一身份，并沿用非空、有界标识符校验。view 在异步 bootstrap 前注册 listener 并缓存最新完整意图，读取 URL 后清除一次性参数，收到事件后确认 delivery；bootstrap 的稳定 controller 在 demo 转真实、存储恢复重挂载时保留意图及终态，重复身份不重复建会话，忙碌 / 不可用终态不自动重放。
 

@@ -184,27 +184,31 @@ export function getActiveAiSettings(store: AiSettingsStore | undefined): AiSetti
   return configuration && selection ? { ...configuration, modelId: selection.modelId } : undefined
 }
 
-/** Undefined starts a conversation; null or an invalid explicit reference fails closed. */
+/** An unbound conversation uses the default, recent, or sole enabled model in that order. */
 export function resolveAiModelSelection(
   store: AiSettingsStore | undefined,
   selection?: AiModelSelection | null,
 ): AiSettingsConfiguration | undefined {
   if (!store || selection === null) return undefined
   const configurations = store.getConfigurations()
-  if (selection === undefined) {
-    selection = store.getDefaultChatModel() ?? store.getLastUsedModel() ?? undefined
-    if (!selection && !store.hasExplicitModelSelection()) {
-      const candidates = configurations.flatMap((configuration) => configuration.models
-        .filter((model) => model.enabled)
-        .map((model) => ({ configurationId: configuration.id, modelId: model.id })))
-      if (candidates.length === 1) selection = candidates[0]
-    }
+  const resolveReference = (reference: AiModelSelection | null): AiSettingsConfiguration | undefined => {
+    if (!reference) return undefined
+    const configuration = configurations.find((item) => item.id === reference.configurationId)
+    return configuration?.models.some((model) => model.id === reference.modelId && model.enabled)
+      ? { ...configuration, modelId: reference.modelId }
+      : undefined
   }
-  if (!selection) return undefined
-  const configuration = configurations.find((item) => item.id === selection.configurationId)
-  return configuration?.models.some((model) => model.id === selection.modelId && model.enabled)
-    ? { ...configuration, modelId: selection.modelId }
-    : undefined
+  if (selection !== undefined) return resolveReference(selection)
+
+  const configured = resolveReference(store.getDefaultChatModel()) ?? resolveReference(store.getLastUsedModel())
+  if (configured) return configured
+
+  const candidates = configurations.flatMap((configuration) => configuration.models
+    .filter((model) => model.enabled)
+    .map((model) => ({ configuration, modelId: model.id })))
+  if (candidates.length !== 1) return undefined
+  const [{ configuration, modelId }] = candidates
+  return { ...configuration, modelId }
 }
 
 export type AiSettingsStorage = Pick<Storage, "getItem" | "setItem">

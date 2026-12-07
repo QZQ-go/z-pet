@@ -1437,6 +1437,7 @@ type ConnectionEntryCommand = {
 	configurationId?: string;
 	modelId?: string;
 	waitForMenu?: boolean;
+	startNewSession?: boolean;
 	inspectSessionId?: string;
 };
 
@@ -1531,7 +1532,18 @@ export async function mountConnectionEntryE2eObserver(
 					if (!option || option.closest<HTMLElement>('.pet-chat-composer__route-menu')?.hidden !== false) throw new Error('target model option is unavailable');
 					option.click();
 				}
+				let previousSessionId: string | undefined;
+				if (command.startNewSession) {
+					const active = await waitForConnectionEntry(() => snapshot(), (state) => Boolean(state.sessionId)
+						&& state.domSessionId === state.sessionId
+						&& root.querySelector('.pet-chat-shell')?.getAttribute('data-chat-history-load-status') === 'ready', deadline, 'existing-chat-ready');
+					previousSessionId = active.sessionId;
+					const newChat = root.querySelector<HTMLButtonElement>('[data-chat-new-session]');
+					if (!newChat || newChat.disabled) throw new Error('new chat button is unavailable');
+					newChat.click();
+				}
 				const matchesTarget = (state: ConnectionEntrySnapshot): boolean => Boolean(state.sessionId)
+					&& state.sessionId !== previousSessionId
 					&& state.domSessionId === state.sessionId && !state.menuOpen
 					&& (!command.configurationId || (state.configurationId === command.configurationId && state.modelId === command.modelId));
 				// READY acknowledges the observer listener, not the asynchronous initial

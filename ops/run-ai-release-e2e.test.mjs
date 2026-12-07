@@ -303,9 +303,20 @@ describe("故障注入跨动作断言", () => {
 });
 
 describe("真实模型池提交与 provider 请求证据", () => {
-	test.each(["model-pool-only-save", "model-pool-restart-delete", "model-pool-empty-readd"])("%s 不得产生 provider 请求", (action) => {
+	test.each(["model-pool-only-save", "model-pool-restart-delete"])("%s 不得产生 provider 请求", (action) => {
 		expect(createModelPoolObservationChecks(action, []).every((check) => check.ok)).toBe(true);
 		expect(createModelPoolObservationChecks(action, [{ method: "POST", path: "/v1/chat/completions" }]).every((check) => check.ok)).toBe(false);
+	});
+
+	test("重新添加后只由新会话发送一次，保存不发测试请求", () => {
+		const chat = { scenario: "guarded", method: "POST", path: "/guarded/v1/chat/completions", status: 200,
+			authorization: "present", modelId: "loopback-primary", stream: true };
+		const probe = { ...chat, maxTokens: 16, minimalProbeInput: true };
+		const accepted = (entries) => createModelPoolObservationChecks("model-pool-empty-readd", entries).every((check) => check.ok);
+		expect(accepted([chat])).toBe(true);
+		expect(accepted([chat, probe])).toBe(false);
+		expect(accepted([probe])).toBe(false);
+		expect(accepted([])).toBe(false);
 	});
 
 	test("保存只验证新增主模型，真实 composer 使用显式次模型", () => {

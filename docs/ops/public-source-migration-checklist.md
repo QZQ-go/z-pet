@@ -118,7 +118,7 @@
 
 - [x] 在 GitHub 托管 Linux runner 上为 Pull Request 及 `main`、`dev` push 运行 `npm test`、`npm run build` 和 `npm run docs:check`。
 - [ ] fork PR 通过 `pull_request` 在 GitHub 托管 runner 隔离运行。核查最小 token 权限、缓存边界和 Actions 配置，确认 PR 作业无法访问发布凭据、签名密钥或维护者机器。
-- [x] 在 GitHub 配置 `main` 和 `dev` 分支保护及 `Linux checks` 必需检查。保护对管理员生效，禁止 force push 和删除。当前仓库只有一名管理员，审批数为 0。
+- [x] 在 GitHub 配置 `main` 和 `dev` 分支保护。切换时两条分支都启用了必需 PR 和 `Linux checks`。维护者随后确认 `dev` 允许直接推送，`Linux checks` 在推送后运行。`main` 要求 PR、`Linux checks` 和解决讨论，审批数为 0。两条分支均禁止 force push 和删除，保护对管理员生效。[贡献指南](../../CONTRIBUTING.md#提交与-pull-request)
 
 **阶段通过条件**
 

@@ -1660,6 +1660,9 @@ describe("ai-settings-panel", () => {
 		const defaultChat = readMenu("defaultChatModel");
 		expect(defaultChat.trigger.textContent).toContain("最近使用的模型");
 		expect(defaultChat.trigger.getAttribute("aria-describedby")).toBe("ai-default-chat-model-help");
+		const readDefaultChatHelp = () => root.querySelector("#ai-default-chat-model-help")?.textContent;
+		expect(readDefaultChatHelp()).toContain("自动选中唯一启用的模型");
+		expect(readDefaultChatHelp()).toContain("有多个时，请在聊天中选择");
 		// 同一 controller 的默认模型菜单互斥。
 		nextTitle.trigger.click();
 		expect(nextTitle.list.hidden).toBe(false);
@@ -1673,11 +1676,13 @@ describe("ai-settings-panel", () => {
 		expect(aiSettingsStore.getDefaultChatModel()?.modelId).toBe("gpt-5.5");
 		const nextDefaultChat = readMenu("defaultChatModel");
 		expect(document.activeElement).toBe(nextDefaultChat.trigger);
+		expect(readDefaultChatHelp()).toContain("已有会话保留自己的选择");
 		// 空值首项仍可还原“最近使用的模型”。
 		nextDefaultChat.trigger.click();
 		nextDefaultChat.options[0]!.click();
 		expect(aiSettingsStore.getDefaultChatModel()).toBeNull();
 		expect(readMenu("defaultChatModel").trigger.textContent).toContain("最近使用的模型");
+		expect(readDefaultChatHelp()).toContain("自动选中唯一启用的模型");
 		root.remove();
 	});
 

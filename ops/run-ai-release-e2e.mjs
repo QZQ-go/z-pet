@@ -6,7 +6,7 @@
 // 启动含私有 Node / Pi worker 的隔离 debug 应用工件，覆盖发行矩阵：
 //   1. fresh      全新安装 / 无配置 / 首启向导 offer / 聊天 readiness blocked。
 //      model-pool-* 真实添加 / 仅保存 / 保存验证 / 精确模型聊天；冷启动删除
-//                   最后模型，再次冷启动确认空池并复用服务重新添加。
+//                   最后模型，再次冷启动确认空池，复用服务重新添加并发起新对话。
 //   2. configure  API Key 推荐路径（错 Key→修复→验证）、无 Key 本地服务、
 //                 智谱四预设（Coding Plan 发现 / 套餐外模型 / 余额）、失败矩阵、
 //                 原生 Responses 生成终态 / 输出预算 / 验证状态、
@@ -472,8 +472,16 @@ export function createConnectionEntryObservationChecks(accountAObservations, acc
 }
 
 export function createModelPoolObservationChecks(action, observations) {
-	if (["model-pool-only-save", "model-pool-restart-delete", "model-pool-empty-readd"].includes(action)) {
+	if (["model-pool-only-save", "model-pool-restart-delete"].includes(action)) {
 		return [{ id: `fixture:${action}-no-provider-requests`, ok: observations.length === 0, expected: 0, actual: observations.length }];
+	}
+	if (action === "model-pool-empty-readd") {
+		const chats = observations.filter((entry) => entry.scenario === "guarded" && entry.method === "POST"
+			&& entry.path.endsWith("/chat/completions") && entry.modelId === "loopback-primary"
+			&& entry.stream === true && entry.status === 200 && entry.authorization === "present"
+			&& entry.minimalProbeInput !== true);
+		return [{ id: "fixture:model-pool-empty-readd-one-real-chat", ok: chats.length === 1 && observations.length === 1,
+			expected: "one authenticated streaming chat", actual: `${chats.length}/${observations.length}` }];
 	}
 	if (action !== "model-pool-verify-chat") return [];
 	const generated = observations.filter((entry) => entry.method === "POST" && entry.path.endsWith("/chat/completions"));
@@ -983,7 +991,7 @@ async function main() {
 				covered: [
 					"全新安装 / 无配置 / 首启向导 offer / 聊天 readiness blocked（fresh）",
 					"真实模型池首次添加 / 仅保存零请求 / 已有服务复用追加 / 保存后验证 / 精确非默认模型 composer 回复（model-pool-only-save / model-pool-verify-chat）",
-					"真实 renderer 删除全部模型含最后一项 / 服务与凭据保留 / 冷启动仍为空 / 复用服务重新添加（model-pool-restart-delete / model-pool-empty-readd）",
+					"真实 renderer 删除全部模型含最后一项 / 服务与凭据保留 / 冷启动仍为空 / 复用服务重新添加后新对话使用唯一模型发送（model-pool-restart-delete / model-pool-empty-readd）",
 					"API Key 推荐路径保存→错 Key 失败→轮换修复→连接测试验证（configure）",
 					"无 Key 本地 OpenAI-compatible 服务保存、测试与首条消息（configure）",
 					"智谱 BigModel / Z.ai 通用与 Coding Plan endpoint、/models 发现与套餐外模型（configure）",

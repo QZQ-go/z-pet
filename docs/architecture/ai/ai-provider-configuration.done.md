@@ -125,7 +125,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 设置页应根据当前解析出的 route 展示结构化动作能力状态，并叠加当前 product runtime policy。基础表情反馈来自文本聊天通用的本地生命周期与 assistant emoji 情绪路由，不属于 provider / model 的 route capability，也不在设置主层作为能力标签展示。native tool-call 路线和 route-capable SDK fallback 路线可以在高级 / 诊断层说明 route 支持结构化动作建议，但如果 `AI_PET_ACTION_TOOL_CALLS_ENABLED` 仍为 `false`，主层不应把它表达成已启用能力；route-level `toolCalls: false` 应表达为当前连接不支持结构化动作建议。普通用户层面应优先理解：只要文本聊天可用，仍可通过聊天生命周期和 emoji 情绪标记产生基础表情反馈，避免把 tool-call route 状态误读成桌宠生命感是否存在。
 
-多条已保存连接可以同时提供聊天候选，不存在全局互斥的连接激活状态。聊天窗口按连接分组展示已添加且启用的模型，同一模型 ID 在不同账号中是不同选项。选择将 `{ configurationId, modelId }` 固定到当前会话并更新最近使用模型。新会话优先采用 `defaultChatModel`，为空时采用 `lastUsedModel`；已有会话不随其变化。第一批只添加一个可用模型时可初始化最近使用，多模型同时添加不按返回顺序暗设默认；后续保存不改写用户选择，也不能从推荐目录补齐运行时配置。
+多条已保存连接可以同时提供聊天候选。聊天窗口按连接分组展示已添加且启用的模型，同一模型 ID 在不同账号中是不同选项。用户选模将 `{ configurationId, modelId }` 固定到当前会话并更新最近使用模型。尚未选模的会话依次解析有效的 `defaultChatModel`、有效的 `lastUsedModel` 和模型池里唯一启用的模型。解析唯一候选时只给当前会话初始选择，历史配置标记不参与候选判定。首次保存唯一启用模型时仍可初始化最近使用记录。
 
 AI 设置内不再有聊天启动入口：[ZP-2026-0114](../../tasks/done/ZP-2026-0114-connection-scoped-chat-entry.md) 引入的服务商卡“开始聊天”主动作与更多菜单项、[ZP-2026-0091](../../tasks/done/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) 的状态驱动修复主动作，已由 [ZP-2026-0182](../../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md) 移除；聊天由桌宠 / 托盘 / 控制台入口打开，不回改这两个任务的验收结论。`openPetChatWindow({ configurationId })` 的连接意图协议（稳定 `intentId` 的 URL / 定向事件、唯一模型直接选择 / 多模型限定候选、安全空会话复用、`lastUsedModel` 更新、忙碌即时拒绝、目标失效或持久化失败阻断、未测试 / 最近失败不增加门禁）保持不变，当前由 E2E 场景视图与单测覆盖，没有设置页调用方。普通无意图打开仍恢复当前会话，保存 / 编辑 / 测试连接不抢占会话选择的规则继续有效。
 
@@ -139,7 +139,7 @@ UI 新建服务生成独立 id 与连接级 `credentialRef`；追加模型必须
 
 刷新目录会为模型池成员补齐未知的名称、能力和 token 上限，保留已有值及图像理解用途。未添加候选按本次返回的字段更新，目录省略的字段沿用上次值。
 
-模型池附近提供「新会话默认模型」，空值表达为“最近使用的模型”；它只决定尚未选模的会话如何初始化，不改变当前会话。连接测试目标、会话当前模型与标题优化模型各有独立用途。
+模型池附近提供「新会话默认模型」，空值表达为「最近使用的模型」，帮助文本说明没有最近使用记录时的自动选模规则。此设置用于尚未选模的会话。连接测试目标、会话当前模型与标题优化模型各有独立用途。
 
 标题优化模型在 AI 设置的「默认模型 / 自动命名」中呈现，是轻量 task-model 配置。它引用已保存连接下的某个模型，默认值为空，UI 表达为“关闭 · 使用首条消息”。为空时聊天只使用首条用户消息或图片上下文生成确定性兜底标题，不发起额外 LLM 调用；如果用户希望复用主聊天模型，也必须显式把该模型选为标题优化模型。title task 路由解析必须从被引用连接继承 `credentialRef`、规整后的 `baseURL`、连接级 `apiFormat` 和模型级 `apiFormat` / `upstreamModelId` 覆盖；`titleTaskModel` 自身不能另存 API key、provider raw payload、独立 base URL、完整请求 payload 或 title prompt。被引用连接或模型失效时，聊天静默保留兜底标题。
 
@@ -153,7 +153,7 @@ Native `ai_has_chat_credential` 复用当前聊天的本机连接级凭据 / 旧
 
 `ai_get_auth_status` 另通过独立 protocol 7 worker 返回连接级 `configured` / `missing` / `unavailable`、认证类型和非敏感 binding 摘要。选中 Pi 的 Chat / Responses 路线可将当前连接 Key 经一次性 stdin 放入临时 provider-scoped store，调用 Pi `checkAuth()`；`none` 不转发 Key，不读取环境或其他账号凭据。未选中 Pi 时保留宿主已解析的凭据状态，不因 worker 未拿到 Key 错报 missing。这不是联网认证或生成成功证据，也不替代最小 probe。
 
-App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊天在返回窗口和提交前刷新。旧异步凭据检查用 revision 隔离；配置失效时保留草稿与历史。已有 app store 的空配置是用户事实，不再从遗留 localStorage 复活连接；旧 `activeConfigurationId` 迁移为最近使用选择，旧显式未选择状态也须保留。删除连接或模型时清理失效的 app 默认 / 最近使用 / 标题模型引用，已有会话仍保留原引用并提示重选，不能自动复活或替换该选择。
+App-scoped store 支持订阅跨 WebView 的 state 变化与显式 refresh；聊天在返回窗口和提交前刷新。旧异步凭据检查用 revision 隔离；配置失效时保留草稿与历史。已有 app store 的空配置是用户事实，不再从遗留 localStorage 复活连接。迁移旧 `activeConfigurationId` 时，有效引用记为最近使用选择，显式未选择状态的最近使用引用保持为空。删除连接或模型时清理失效的 app 默认 / 最近使用 / 标题模型引用，已有会话仍保留原引用并提示重选，不能自动复活或替换该选择。
 
 控制台订阅同一设置存储的变化，排队刷新模型总览与连接列表；有效的搜索 / 筛选、滚动、焦点和打开的编辑草稿保留。外部变化使筛选目标失效时回落到有效范围，不能用旧列表覆盖新的连接事实。
 

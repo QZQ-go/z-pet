@@ -586,6 +586,54 @@ describe('pet chat bootstrap', () => {
     }
   });
 
+  it('makes an open unselected chat ready when a sole model is added back to a retained service', async () => {
+    const aiSettingsStore = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' });
+    const original = aiSettingsStore.getConfigurations()[0];
+    const service = aiSettingsStore.saveConfiguration({ ...original, models: [] });
+    const defaults = invokeMock.getMockImplementation()!;
+    installMemoryTauriChatDatabase();
+    const submissions = enableHostedChat(defaults);
+    Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
+    const conversationStore = createMemoryConversationStore();
+    const preferences = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
+    await preferences.mount();
+    const root = document.createElement('div');
+    const mounted = await mountDefaultPetChatApp(root, {
+      aiSettingsStore, conversationStore, petPreferencesRepositoryService: preferences,
+    });
+
+    try {
+      await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
+      const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+      input.value = '保留的草稿可以直接发送';
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
+
+      const replacement = aiSettingsStore.saveConfiguration({ ...service, modelId: 'gpt-4.1-mini', models: [
+        { id: 'gpt-4.1-mini', added: true, enabled: true, source: 'manual' },
+      ] });
+      await vi.waitFor(() => {
+        expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain(replacement.modelId);
+        expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(false);
+      });
+      expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('保留的草稿可以直接发送');
+      root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
+      await vi.waitFor(() => expect(submissions).toHaveLength(1));
+      const sessionId = await conversationStore.getActiveSessionId();
+      expect(submissions[0]).toMatchObject({
+        input: { conversationId: sessionId, message: '保留的草稿可以直接发送' },
+        route: { modelId: replacement.modelId, credentialRef: original.credentialRef },
+      });
+      expect((await conversationStore.getSession({ sessionId: sessionId! }))?.modelSelection).toEqual({
+        configurationId: original.id, modelId: replacement.modelId,
+      });
+      expect(aiSettingsStore.getLastUsedModel()).toBeNull();
+    } finally {
+      mounted.controller?.dispose();
+      preferences.unmount();
+    }
+  });
+
   it('supplies a visible interrupted request to the next hosted turn without restoring tool history', async () => {
     Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
     const defaults = invokeMock.getMockImplementation()!;
