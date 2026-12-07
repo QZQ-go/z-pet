@@ -10,7 +10,7 @@
 
 ## 清单与资产分开放
 
-Gitea 1.27.3 可公开提供固定 tag 的资产，但缺少 GitHub 的 `releases/latest/download/<asset>` 路由；京东云 OSS 同样只有对象，没有“最新版”路由。所以清单与资产始终分开：客户端从静态站点的清单发现新版，包从版本资产源下载。2026-12-05（[ZP-2026-0190](../tasks/verifying/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)）起版本资产在京东云 OSS，Gitea 发行仓不再承担发行。
+Gitea 1.27.3 可公开提供固定 tag 的资产，但缺少 GitHub 的 `releases/latest/download/<asset>` 路由；京东云 OSS 同样只有对象，没有“最新版”路由。所以清单与资产始终分开：客户端从静态站点的清单发现新版，包从版本资产源下载。2026-12-05（[ZP-2026-0190](../tasks/done/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)）起版本资产在京东云 OSS，Gitea 发行仓不再承担发行。
 
 | 用途 | 地址 |
 | --- | --- |

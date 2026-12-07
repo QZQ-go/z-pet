@@ -3,7 +3,7 @@
 > 维护人：qzq
 > 建立：2026-11-28
 > 适用范围：首次将 z-pet 源码仓公开并把源码协作迁至 GitHub 前
-> 目标结构为 GitHub 作为唯一源码与协作事实源。Gitea 代码仓停止维护并转为只读。发行资产在京东云 OSS，stable feed 留在 `qzq.zone` 静态目录并继续作为旧客户端入口（[ZP-2026-0190](../tasks/verifying/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)）；Gitea 发行仓随该任务下线。
+> 目标结构为 GitHub 作为唯一源码与协作事实源。Gitea 代码仓停止维护并转为只读。发行资产在京东云 OSS，stable feed 留在 `qzq.zone` 静态目录并继续作为旧客户端入口（[ZP-2026-0190](../tasks/done/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)）；Gitea 发行仓随该任务下线。
 
 本表按阶段顺序执行。当前阶段所有项目通过并留下证据后，才进入下一阶段。任一阻断项未解决时，不公开 GitHub 源码仓，不宣布迁移完成，也不发布依赖迁移的新版客户端。
 

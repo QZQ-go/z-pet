@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0190](./done/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md) | 发行资产迁到京东云 OSS 并下线 Gitea Release | 2026-12-07 |
 | [ZP-2026-0174](./done/ZP-2026-0174-quick-reply-expression-lifetime.md) | 让桌面快捷回复的表情随气泡收起 | 2026-12-06 |
 | [ZP-2026-0195](./done/ZP-2026-0195-pi-session-kernel-roadmap.md) | Pi 托管桌宠聊天会话的实施路线 | 2026-12-06 |
 | [ZP-2026-0195.7](./done/ZP-2026-0195.7-session-rollout.md) | 双平台验收并切换默认聊天路径 | 2026-12-06 |

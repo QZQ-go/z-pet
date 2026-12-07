@@ -10,7 +10,7 @@
 > 上次更新：2026-10-26（ZP-2026-0093 已验收：Pi 随包运行时 + 16 动作完整门禁，macOS arm64 / Windows x64 双平台通过；Linux 与安装器链路为不覆盖项）
 > 适用范围：任何面向公开渠道的 z-pet 发行（tag、安装包、Release 发布）
 
-> Gitea 单源首发已通过真实发布与桌面验收。双平台正式包升级、Windows 正式包错误与重试验收、公开回读和发行回执见 [ZP-2026-0161](../tasks/done/ZP-2026-0161-gitea-first-release-distribution.md)。GitHub 镜像与双源接入由 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟踪。发行资产自 2026-12-05 起在京东云 OSS，Gitea 发行仓不再承担发行、仓库待维护者确认后删除；迁移、归档与同版本 feed 改写的回执见 [ZP-2026-0190](../tasks/verifying/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)。
+> Gitea 单源首发已通过真实发布与桌面验收。双平台正式包升级、Windows 正式包错误与重试验收、公开回读和发行回执见 [ZP-2026-0161](../tasks/done/ZP-2026-0161-gitea-first-release-distribution.md)。GitHub 镜像与双源接入由 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟踪。发行资产自 2026-12-05 起在京东云 OSS，Gitea 发行仓不再承担发行、仓库待维护者确认后删除；迁移、归档与同版本 feed 改写的回执见 [ZP-2026-0190](../tasks/done/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)。
 
 源码首次公开及 GitHub 代码托管迁移按[源码公开与托管迁移检查表](./public-source-migration-checklist.md)依次验收。通过源码公开门禁不代表安装包双源发行或客户端更新迁移已完成。
 

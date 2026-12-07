@@ -38,7 +38,7 @@
 
 ## 下载地址
 
-下载 z-pet 0.3.0 安装包。安装后可以直接使用，无需安装 Node.js、npm 或 Homebrew。
+从官方下载页获取 z-pet 0.3.0 安装包（含全部历史版本）：[pet.qzq.zone/download](https://pet.qzq.zone/download)。安装后可以直接使用，无需安装 Node.js、npm 或 Homebrew。
 
 - **macOS 13.5 及以上（仅 Apple Silicon）** · [下载 0.3.0 .dmg](https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com/v0.3.0/z-pet_0.3.0_aarch64.dmg)
 - **Windows x64** · [下载 0.3.0 setup.exe](https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com/v0.3.0/z-pet_0.3.0_x64-setup.exe)

@@ -16,7 +16,7 @@ Related: ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-chann
 
 本任务承接 [ZP-2026-0161](../done/ZP-2026-0161-gitea-first-release-distribution.md) 的后续 GitHub 接入范围。用户希望保留 Gitea 发行渠道，同时利用 GitHub Releases 分发安装包；本轮只建立并提交计划，不实施发布适配、创建外部仓库、配置凭据或执行正式发布。目标与验收已明确，进入 `ready/`，尚无上线日期；实际开工时移动原文件到 `doing/`。
 
-2026-12-01 更新：维护者决定下线 Gitea 发行仓，发行资产改由京东云 OSS 承载，见 [ZP-2026-0190](../verifying/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)。自该决定起，本任务中的“自有源”指 OSS 资产加 `qzq.zone` 静态清单，不再指 Gitea Release；下文沿用 2026-11-03 的 Gitea 表述，由 0190 的 D 段回填。阶段 B 的 provider 范围与阶段 C 的双源验收在 0190 完成后执行。
+2026-12-01 更新：维护者决定下线 Gitea 发行仓，发行资产改由京东云 OSS 承载，见 [ZP-2026-0190](../done/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)（该任务已于 2026-12-07 办结，Gitea 发行仓已删除）。自该决定起，本任务中的“自有源”指 OSS 资产加 `qzq.zone` 静态清单，不再指 Gitea Release；下文沿用 2026-11-03 的 Gitea 表述，由 0190 的 D 段回填。阶段 B 的 provider 范围与阶段 C 的双源验收在 0190 完成后执行。
 
 2026-12-05 更新：0190 把发布编排改成与 provider 无关（资产源接口在 `asset-source.mjs`，现有 `gitea` 与 `oss` 两个实现），清单里的包地址由 `release-plan.mjs` 的 `assetUrl` 统一推导。本任务的 GitHub 适配因此是在该接口上新增一个实现，而不是改动编排；下表的代码事实按此更新。
 
