@@ -24,7 +24,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0166](./ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-12-07 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 
 ## proposed
@@ -37,6 +36,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0166](./deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-12-07 |
 | [ZP-2026-0185.5](./deferred/ZP-2026-0185.5-runtime-preview-projection-contract.md) | 收敛动作试演的 runtime projection 契约 | 2026-11-29 |
 | [ZP-2026-0175](./deferred/ZP-2026-0175-online-pet-updates.md) | 从官方桌宠仓库检查并在线升级已安装桌宠 | 2026-11-22 |
 | [ZP-2026-0001](./deferred/ZP-2026-0001-hatch-authoring-pipeline-roadmap.md) | Hatch Authoring Pipeline Roadmap | 2026-10-25 |

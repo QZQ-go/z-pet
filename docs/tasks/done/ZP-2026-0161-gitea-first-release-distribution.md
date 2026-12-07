@@ -20,7 +20,7 @@ Related: ZP-2026-0166, docs/tasks/done/ZP-2026-0112-desktop-release-and-update-s
 - Windows 从公开 `0.2.2` NSIS 包安装后，通过 stable 源应用内更新到 `0.2.3`，显式安装与重启回执均为 `0.2.3`。隔离 profile 的 1,782 个文件、聊天库、偏好、技能注册表和 2 个 pet image 文件更新前后逐字节一致；原用户 profile 的 1,782 个文件也保持一致。每进程网络代理将非本地流量限制到本地拦截器并让 `qzq.zone` 直连，成功更新期间没有 GitHub 请求。随后断开源并确认 `manifest-request` 可重试，手动重试会再次发起单次请求，应用在 30 秒观察期内保持运行且未自动循环。
 - `npm test`、`npm run build`、`npm run docs:check`、`cargo test --lib --manifest-path src-tauri/Cargo.toml app_update`、feed fixture 和正式 Release 匿名校验均通过。macOS 验收主机上的 `ops:ai-release-e2e`、`ops:ai-persistence-e2e` 与 `ops:preferences-e2e` 均通过。
 - macOS 实际更新已完成：从公开 `0.2.2` DMG 挂载的 `0.2.2` 基线出发，stable 源下载并安装 `0.2.3`，隔离 HOME 中的 `app-update-installed.json` 记录 `0.2.3`，预置数据哨兵保持不变，更新后的 bundle 继续通过严格签名校验。macOS 验收主机证据摘要见 `local/e2e/ai-release-e2e/macos-0.2.3/desktop-summary.md`。
-- 2026-11-22 至 11-23，在 Windows 正式安装的 `0.2.3` 上补验了失效 JSON、包下载 HTTP 404、持续低速三个场景。三类错误都显示「重试」，手动操作各只发一次请求，原应用进程持续可用，恢复正式源后显示「已是最新版本」。GitHub 镜像与双源更新继续归属 [ZP-2026-0166](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)。
+- 2026-11-22 至 11-23，在 Windows 正式安装的 `0.2.3` 上补验了失效 JSON、包下载 HTTP 404、持续低速三个场景。三类错误都显示「重试」，手动操作各只发一次请求，原应用进程持续可用，恢复正式源后显示「已是最新版本」。GitHub 镜像与双源更新继续归属 [ZP-2026-0166](../deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)。
 
 ## 目标与范围
 
@@ -130,7 +130,7 @@ Related: ZP-2026-0166, docs/tasks/done/ZP-2026-0112-desktop-release-and-update-s
 
 ## 后续 GitHub 接入约定（本次不实施）
 
-2026-11-03 已建立独立任务 [ZP-2026-0166：GitHub 发行镜像与双源更新接入](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)，详细准备项、分步交付、验收与回滚在该任务维护。原有约定全部延续：同一签名产物镜像、全部启用源资产验证后才公告、跨站公告中断可恢复、自有 feed 过渡旧客户端、最多一次切源及严格镜像身份校验、保留旧入口。默认自有源优先；改变分流策略需另行决定。
+2026-11-03 已建立独立任务 [ZP-2026-0166：GitHub 发行镜像与双源更新接入](../deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)，详细准备项、分步交付、验收与回滚在该任务维护。原有约定全部延续：同一签名产物镜像、全部启用源资产验证后才公告、跨站公告中断可恢复、自有 feed 过渡旧客户端、最多一次切源及严格镜像身份校验、保留旧入口。默认自有源优先；改变分流策略需另行决定。
 
 ## 验收矩阵与验证入口
 

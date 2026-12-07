@@ -15,7 +15,7 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 
 2026-12-01 维护者决定：正式安装包与 updater 包改由京东云 OSS 承载，国内的人工下载入口改为 qzq-web 中的下载页（由维护者另行实现，不在本仓库），Gitea 只保留代码托管，`QZQ/z-pet-releases` 下线。updater feed 仍留在 `qzq.zone` 静态目录，客户端不发版、不改 endpoint。
 
-原资产托管的可用带宽有限。0.2.4 的 macOS `.app.tar.gz` 为 111.3 MB，`.dmg` 为 108.9 MB。多人并发下载时，单个连接的速度可能低于 `app_update.rs` 的 128 KiB/s 切源阈值。接入 GitHub 备用源后，这可能影响访问 GitHub 不稳定的用户。Gitee 已评估并排除，原因包括单附件 100M 上限、开源须人工审核及发行页防盗链验证码。[ZP-2026-0166](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)
+原资产托管的可用带宽有限。0.2.4 的 macOS `.app.tar.gz` 为 111.3 MB，`.dmg` 为 108.9 MB。多人并发下载时，单个连接的速度可能低于 `app_update.rs` 的 128 KiB/s 切源阈值。接入 GitHub 备用源后，这可能影响访问 GitHub 不稳定的用户。Gitee 已评估并排除，原因包括单附件 100M 上限、开源须人工审核及发行页防盗链验证码。[ZP-2026-0166](../deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)
 
 2026-12-04 开工，2026-12-05 完成线上切换。A、B 两步完成并通过定向测试（见「B 步实测回执」）。C 段的存量资产迁移、下载索引与 live feed 改写已在真实环境执行并逐项复核（见「C 步实测回执」）：v0.2.2–v0.2.4 的 15 个文件在 OSS 上，live stable feed 的包 URL 指向 OSS。D 段的仓库内文档已回填。
 
@@ -224,7 +224,7 @@ Related: ZP-2026-0166, ZP-2026-0161, ZP-2026-0112, docs/ops/release-checklist.md
 - [x] 回填 [release checklist](../../ops/release-checklist.md)：发行流程、“清单里的包 URL 指向 Gitea”等表述、首期 endpoint 说明与旧客户端迁移边界。
 - [x] 回填 [update-test-channel](../../ops/update-test-channel.md)：Gitea 承载版本资产的表述与 `--asset-base-url` 说明。
 - [x] 回填 [迁移检查表](../../ops/public-source-migration-checklist.md)：目标结构中保留 `z-pet-releases` 的条款，以及阶段 9 的发行目标与“Gitea 优先”验收。
-- [x] 更新 [ZP-2026-0166](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)：自有源的定义、阶段 B 的 provider 范围、阶段 C 的验收表述。
+- [x] 更新 [ZP-2026-0166](../deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)：自有源的定义、阶段 B 的 provider 范围、阶段 C 的验收表述。
 - [x] 更新 `docs/AGENT_NAV.md`、`app_update.rs` 顶部注释、`ops/release/plans` 示例与 fixtures 命名、`package.json` 脚本名（如有变化）。
 
 **验收**：`npm run docs:check` 通过；qzq-web 下载页匿名读取索引并能下载校验通过的 OSS 安装包；现行文档中没有把 Gitea 当作发行资产源的表述，历史任务除外。
@@ -264,7 +264,7 @@ git diff --check
 - 不改 updater endpoint、公钥、identifier 或 Tauri 权限；不为迁移发新版客户端。feed 位置不动：它已写入已分发客户端，且只有几 KB，留在主机上没有带宽问题。
 - 首期不做 CDN，用 OSS 直连；流量增长后再评估。不接入 Gitee，不改 Gitea 配置，不动 qzq-web 及其自建对象存储，不瘦身安装包；这些如需推进另行立项。
 - live feed 现在指向 OSS。删除 Gitea 发行仓之前，任何失败都可以把 feed 的两个 `url` 改回 Gitea 地址，资产仍在原处；改写前的清单原件在归档的 `feed-before/latest.json`。删除之后的回滚手段是用离线归档重建发行仓并改回 feed，或在 OSS 恢复前引导用户从 GitHub 手动下载。
-- 国内发行以 OSS 为唯一的完整资产源。风险缓解措施包括条件写入、离线归档、余额告警和计划中的 GitHub 备用源。0.2.2–0.2.4 的 updater 包与签名另有一份逐字节相同的静态应急副本，`https://qzq.zone/z-pet-updates/stable/<文件名>` 可匿名访问。OSS 不可用时可以将 feed 改回这些地址，下载容量有限。DMG 的备份依赖离线归档。[ZP-2026-0166](../ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)
+- 国内发行以 OSS 为唯一的完整资产源。风险缓解措施包括条件写入、离线归档、余额告警和计划中的 GitHub 备用源。0.2.2–0.2.4 的 updater 包与签名另有一份逐字节相同的静态应急副本，`https://qzq.zone/z-pet-updates/stable/<文件名>` 可匿名访问。OSS 不可用时可以将 feed 改回这些地址，下载容量有限。DMG 的备份依赖离线归档。[ZP-2026-0166](../deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md)
 - 清单与下载页索引跨系统，无法原子提交：索引先于清单发布，清单始终最后替换。索引已发布而 feed 未推进属于可恢复的部分完成状态，重跑时复用已校验索引与版本资产。索引更新依赖 OSS 条件写入 CAS，或有租约和过期恢复能力的锁对象，避免进程中断留下永久锁。
 - 京东云的自定义域名与匿名访问规则、S3 兼容范围以实施时的官方文档与 A 步实测为准，不按其他云厂商的经验假设。
 - 删除发行仓、创建 bucket、写入生产配置属人工执行的高风险动作，按仓库规则由维护者确认后进行；本任务文档不替代这些具体执行决定。

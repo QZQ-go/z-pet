@@ -12,7 +12,18 @@ Related: ZP-2026-0112, docs/ops/release-checklist.md, docs/ops/update-test-chann
 
 # GitHub 发行镜像与双源更新接入
 
-## 当前交接摘要（2026-11-03）
+## 当前交接摘要（2026-12-07 搁置）
+
+**2026-12-07 维护者决定搁置本任务（ready → deferred），不再排期。** 立项时（2026-11-03）发行资产在 qzq.zone 主机（约 5 Mbps），GitHub Releases 作为第二源承担兜底与分流。前提现已不成立：
+
+- 资产已迁京东云 OSS 按量计费（[ZP-2026-0190](../done/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)，2026-12-07 办结），匿名实测单连接 6–53 MiB/s，「自有带宽不够」的分流动机消失。
+- 故障兜底另有承载：qzq.zone 主机的 updater 应急静态副本、三份离线归档（OSS / m6 / NAS）加 `npm run release:rebuild` 重建路径、OSS 余额告警。
+- GitHub 附件对国内用户不可靠，镜像只对海外用户有收益，而当前没有真实用户；Phase A–C 是发行线最大的一块工程，迭代优先。
+- 退役不拆代码：`app_update.rs` 的多 endpoint 顺序检查与低速切源逻辑保留（当前只配自有 endpoint）；`asset-source.mjs` 接口 provider 无关，未来加 `github` 实现仍按本任务 B 段的设计走。
+
+**重启触发条件（满足其一即可从 deferred 捡回，计划正文无需重写）**：出现海外或 GitHub 渠道的用户诉求；OSS 出现停服、涨价或限速；国内用户实测 OSS 单连接速度长期低于 updater 128 KiB/s 切源阈值。
+
+以下为搁置前的计划原文（2026-11-03 立项，2026-12-05 按 provider 无关编排更新）：
 
 本任务承接 [ZP-2026-0161](../done/ZP-2026-0161-gitea-first-release-distribution.md) 的后续 GitHub 接入范围。用户希望保留 Gitea 发行渠道，同时利用 GitHub Releases 分发安装包；本轮只建立并提交计划，不实施发布适配、创建外部仓库、配置凭据或执行正式发布。目标与验收已明确，进入 `ready/`，尚无上线日期；实际开工时移动原文件到 `doing/`。
 

@@ -7,7 +7,7 @@
 
 本表按阶段顺序执行。当前阶段所有项目通过并留下证据后，才进入下一阶段。任一阻断项未解决时，不公开 GitHub 源码仓，不宣布迁移完成，也不发布依赖迁移的新版客户端。
 
-本表检查的是源码公开与代码托管迁移。安装包的构建、签名、双源 Release 与客户端更新仍须单独通过[发行清单](./release-checklist.md)，GitHub 镜像和 updater 改造按 [ZP-2026-0166](../tasks/ready/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 验收。
+本表检查的是源码公开与代码托管迁移。安装包的构建、签名、双源 Release 与客户端更新仍须单独通过[发行清单](./release-checklist.md)，GitHub 镜像和 updater 改造已于 2026-12-07 随 [ZP-2026-0166](../tasks/deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 搁置，安装包单源 OSS 即为当前最终形态。
 
 迁移进度和 2026-12-06 候选 refs 的复扫证据见 [ZP-2026-0200](../tasks/doing/ZP-2026-0200-github-public-source-migration.md)。
 
@@ -142,7 +142,7 @@ GitHub 上的 PR 和推送检查均有实际运行记录，fork PR 的隔离与�
 
 - [x] 先在私有 GitHub 仓演练迁移，再推送约定分支、tag、LFS 对象（无对象）和必要仓库文件。
 - [x] 对照阶段 1 refs 清单，验证 `main`、`dev` HEAD、两个 tag 指向和 tag 对象。没有 Git LFS。
-- [x] 验证 Issue/PR 模板、Actions、分支保护、匿名 clone 和源码链接。GitHub Release 资产由独立的 ZP-2026-0166 处理，安装包仍由 OSS 承载。
+- [x] 验证 Issue/PR 模板、Actions、分支保护、匿名 clone 和源码链接。GitHub Release 资产原由独立的 ZP-2026-0166 处理（2026-12-07 已搁置于 deferred/），安装包仍由 OSS 承载。
 - [x] 通过匿名 Git clone 与 GitHub REST API 检查仓库公开内容。
 - [x] 公开前复扫凭据和隐私，并核对最终默认分支、tag、仓库描述及附件范围。
 - [x] 最终 refs、扫描摘要、CI 结果和维护者执行确认见 [ZP-2026-0200](../tasks/doing/ZP-2026-0200-github-public-source-migration.md)。
