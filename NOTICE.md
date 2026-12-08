@@ -40,12 +40,17 @@ exact file hashes. The original unpushed 0.3.2 upstream commit
 upstream master was reconstructed byte-identical from these vendored copies,
 so the pinned commit changed while every vendored file hash stayed the same.
 
-## Windows installer template
+## Windows installer
 
 The repository's `src-tauri/windows/installer.nsi` adapts the Tauri CLI 2.10.1
 installer template. Its upstream MIT text is kept beside the template and
 distributed as `licenses/tauri-installer-MIT.txt`.
 [Tauri upstream source](https://github.com/tauri-apps/tauri/blob/tauri-cli-v2.10.1/crates/tauri-bundler/src/bundle/windows/nsis/installer.nsi)
+
+The Windows installer also includes NSIS 3.11 components and the
+`nsis-tauri-utils` 0.5.3 plugin. Their license texts and corresponding source
+locations are bundled under `licenses/windows-installer/`, with an index in
+`licenses/windows-installer/THIRD-PARTY-NOTICES.txt`.
 
 ## Managed Python runtime
 
@@ -80,10 +85,13 @@ October 2026 for its platform icons. The original files remain in Git history.
 The production frontend's dependency texts are collected in
 `licenses/dependencies/THIRD-PARTY-NOTICES.txt`. The canonical authoring
 validator's dependency texts are collected in
-`authoring/components/THIRD-PARTY-NOTICES.txt`. The MPL dependency source
-archive links, CDLA terms for certificate data and the Microsoft WebView2
-Loader notices are in `licenses/dependencies/NATIVE-NOTICES.txt` and its
-accompanying files. Rust dependencies retain their upstream terms.
+`authoring/components/THIRD-PARTY-NOTICES.txt`. The Rust dependency licenses
+and copyright notices are collected in
+`licenses/dependencies/RUST-THIRD-PARTY-NOTICES.txt`. The MPL dependency source
+archive links, CDLA terms for certificate data and Microsoft WebView2 Loader
+notices are documented in `licenses/dependencies/NATIVE-NOTICES.txt`. The
+Rust toolchain and statically bundled native components are documented in
+`licenses/dependencies/NATIVE-BINARY-NOTICES.txt`.
 [Dependency audit](docs/material/reports/application-dependency-license-audit-2026-11-30.md)
 
 ## Documentation and application graphics

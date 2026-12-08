@@ -1,0 +1,73 @@
+z-pet native binary notices
+
+The Cargo dependency notices in RUST-THIRD-PARTY-NOTICES.txt cover the Rust
+package graph. The notices below cover toolchain libraries and selected native
+code linked into the application. NATIVE-NOTICES.txt contains the MPL source
+index, root certificate data terms, and Microsoft WebView2 Loader notices.
+
+Rust toolchain libraries
+------------------------
+
+The Rust Project Developers retain the copyrights in the Rust Standard
+Library. The library is available under Apache-2.0 or MIT unless an upstream
+exception applies. The toolchain's standard library copyright report details
+the attributions, license exceptions and dependencies across Rust's targets.
+The accompanying license texts are in rust-toolchain/.
+
+macOS Apple Silicon was verified with Rust 1.94.1.
+  Source: https://github.com/rust-lang/rust/tree/e408947bfd200af42db322daf0fadfe7e26d3bd1/library
+  Report: rust-toolchain/COPYRIGHT-library-1.94.1.html
+  Upstream report SHA-256: af70aaabed1b73e872f14f9130db37e09f3f4d73a5f7c598b9173697a5d2729f
+
+Windows x64 was verified with Rust 1.100.1.
+  Source: https://github.com/rust-lang/rust/tree/20ddd01716a87c0fcf06ae4752d85a4abc15bcdf/library
+  Report: rust-toolchain/COPYRIGHT-library-1.100.1.html
+  Upstream report SHA-256: 626556344c12679d7cab2c1aa2ce80de01937b62c2c88c62f0650a469be18799
+
+The reports come from share/doc/rust/COPYRIGHT-library.html in the rustup
+toolchains identified above. The shared license texts come from
+share/doc/rust/licenses/. The local copies use LF and omit trailing line
+whitespace.
+
+The compiler-builtins runtime contains code derived from LLVM compiler-rt and
+may include math routines from libm. Both Rust source revisions above carry
+identical compiler-builtins and libm license texts. The local copies are
+rust-toolchain/compiler-builtins-LICENSE.txt and rust-toolchain/libm-LICENSE.txt.
+  Source paths: library/compiler-builtins/LICENSE.txt and library/compiler-builtins/libm/LICENSE.txt
+  compiler-builtins SHA-256: ab6eec6caf0fa5775e411c7a8bc6a45c4ef2956b0980b157ab74fc5cd62a928b
+  libm SHA-256: 3823dda7cf046602f4b4e77ec8e227863dc4736037cc85bb33d9f19febe16bb7
+
+SQLite 3.51.3
+-------------
+
+The application builds the SQLite C amalgamation from libsqlite3-sys 0.37.0
+with the bundled feature. The SQLite authors dedicate the SQLite library
+to the public domain. The libsqlite3-sys wrapper's license is included in
+RUST-THIRD-PARTY-NOTICES.txt.
+  SQLite copyright: https://www.sqlite.org/copyright.html
+  Source archive: https://static.crates.io/crates/libsqlite3-sys/libsqlite3-sys-0.37.0.crate
+  Archive SHA-256: b1f111c8c41e7c61a49cd34e44c7619462967221a6443b0ec299e0ac30cfb9b1
+  Source member: sqlite3/sqlite3.c
+  Member SHA-256: 9512509b1bccb7461f79bea8aad6280ae4699e925fa4804381b71f59e7efb0c5
+  SQLite check-in: 737ae4a34738ffa0c3ff7f9bb18df914dd1c
+
+ring 0.17.14
+------------
+
+The application links ring's cryptography code, including C and assembly
+derived from BoringSSL and other upstream works. See the ring entries for
+LICENSE, LICENSE-BoringSSL and LICENSE-other-bits in
+RUST-THIRD-PARTY-NOTICES.txt.
+  Source archive: https://static.crates.io/crates/ring/ring-0.17.14.crate
+  Archive SHA-256: a4689e6c2294d81e88dc6261c768b63bc4fcdb852be6d1352498b114f61383b7
+
+objc2-exception-helper 0.1.1 (macOS)
+-----------------------------------
+
+The Objective-C exception helper compiles src/try_catch.m from the crate
+into a static library. The terms for the helper are included in
+RUST-THIRD-PARTY-NOTICES.txt.
+  Source archive: https://static.crates.io/crates/objc2-exception-helper/objc2-exception-helper-0.1.1.crate
+  Archive SHA-256: c7a1c5fbb72d7735b076bb47b578523aedc40f3c439bea6dfd595c089d79d98a
+  Source revision: https://github.com/madsmtm/objc2/tree/8d214f5477365ffcbcbb7de058c86ed9a518efb7/crates/objc2-exception-helper
+  Member SHA-256: c5a6bd80b3229422849c4036d9d0d4ca4a8bae62b58e05c0c4941e07ad679db1

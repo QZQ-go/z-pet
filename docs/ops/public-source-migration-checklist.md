@@ -5,7 +5,7 @@
 > 适用范围：首次将 z-pet 源码仓公开并把源码协作迁至 GitHub 前
 > 目标结构为 GitHub 作为唯一源码与协作事实源。Gitea 代码仓停止维护并转为只读。发行资产在京东云 OSS，stable feed 留在 `qzq.zone` 静态目录并继续作为旧客户端入口（[ZP-2026-0190](../tasks/done/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)）；Gitea 发行仓随该任务下线。
 
-本表按阶段顺序执行。当前阶段所有项目通过并留下证据后，才进入下一阶段。任一阻断项未解决时，不公开 GitHub 源码仓，不宣布迁移完成，也不发布依赖迁移的新版客户端。
+本表保留迁移阶段与验收证据。维护者于 2026-12-06 确认公开范围并完成源码切换，阶段 4 和 6 中的未勾选项仍待验收。
 
 本表检查的是源码公开与代码托管迁移。安装包的构建、签名、双源 Release 与客户端更新仍须单独通过[发行清单](./release-checklist.md)，GitHub 镜像和 updater 改造已于 2026-12-07 随 [ZP-2026-0166](../tasks/deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 搁置，安装包单源 OSS 即为当前最终形态。
 
@@ -16,7 +16,7 @@
 - GitHub 承载唯一持续开发的源码仓、分支、tag、Issue、Pull Request 和 CI。
 - Gitea 的 `QZQ/z-pet` 代码仓在迁移后设为只读并指向 GitHub，不再接受日常开发提交。
 - `qzq.zone` stable feed 保留用于已安装客户端更新；版本资产自 ZP-2026-0190 起在京东云 OSS，Gitea 的 `QZQ/z-pet-releases` 不再保留。
-- 同一版本的 OSS 资产与 GitHub Release 使用同一批构建和签名产物。不得在两个平台分别构建出内容不一致的包。
+- 若重启双源发行，同一版本的 OSS 资产与 GitHub Release 使用同一批构建和签名产物。
 - 2026-12-06，stable feed 已公告 `0.3.0`。当前已发布客户端仅配置自有 stable feed（`qzq.zone` 静态清单，资产在 OSS），新增 GitHub 源必须通过后续客户端版本带入，旧客户端迁移由该 feed 承接。客户端当前配置见 [`tauri.conf.json`](../../src-tauri/tauri.conf.json)，stable feed 为 [`latest.json`](https://qzq.zone/z-pet-updates/stable/latest.json)。
 
 ## 阶段 1 冻结迁移范围与代码基线
@@ -90,7 +90,8 @@
 - [x] 对齐根 `LICENSE`、素材许可、`NOTICE.md` 和 README。保留 Windows 安装模板的原版权声明。
 - [x] 按实际进入构建的 JavaScript 生成依赖通知和完整许可文本。
 - [x] 维护者于 2026-12-06 授权按已审阅范围公开风铃镇插画、当前应用图标、README 图和历史素材，并保留原始历史与 tag。此项记录公开范围决定，不补写未经核实的第三方来源或条款。
-- [ ] 确认 Rust 原生链接依赖、Windows 安装器及受管运行时使用的完整通知，并逐项检查两平台最终安装包。
+- [x] 生成应用 Rust 依赖通知，收录工具链与原生组件的许可及来源，复验两平台安装包。Windows 安装器随包说明记录了 `nsis-tauri-utils` 0.5.3 上游发布的溯源范围。[Rust 验收回执](../tasks/doing/ZP-2026-0200-github-public-source-migration.md#rust-随包通知验收)
+- [ ] 确认 Windows 受管 Python 所附 VC++ 运行库的适用再分发依据。
 - [x] 维护者审阅最终拟公开 refs 和素材范围并确认公开。决策时间与范围见本次迁移任务记录。
 
 2026-11-30 核对了 28 张风铃镇源图、生产清单与 Vite 输出的 SHA-256。新构建的 macOS arm64 `.app` 已逐项核对项目和素材原文、前端及创作通知、原生部分通知、Python 的 14 份补充许可和 Pi/Node 运行时。Windows x64 已核对准备目录中的项目配置及锁定运行时资源，包括 10 份 Python 补充许可、37 项 Pi 包和私有 Node 许可。Windows NSIS 安装包仍待构建和解包验收。
@@ -130,9 +131,9 @@ GitHub 上的 PR 和推送检查均有实际运行记录，fork PR 的隔离与�
 - [x] 用匿名会话从公开 GitHub 仓克隆候选 `main`，commit 为 `8f9e2aef`。
 - [x] 按锁文件进行干净安装并运行通用测试、构建和文档检查。GitHub 托管 runner 对迁移 PR 和两次分支推送均通过。
 - [x] 核验 Pi/Node 固定资源及创作组件来源和锁定信息。受管 Python 和原生 Tauri 资源随阶段 7 的双平台原生构建继续验收。
-- [ ] 从候选 GitHub 仓干净克隆，在受控的 macOS Apple Silicon 与 Windows x64 环境手工验证 Rust/Tauri 编译和随包资源构建，分别记录候选 commit、环境、命令与结果。
+- [x] 从 GitHub 公开仓的同一提交干净克隆，在受控的 macOS Apple Silicon 与 Windows x64 环境手工验证 Rust/Tauri 编译和随包资源构建。2026-12-08 生成 macOS `.app`、`.dmg` 和 Windows NSIS `.exe`，环境、命令及产物摘要见[任务回执](../tasks/doing/ZP-2026-0200-github-public-source-migration.md#2026-12-08-收尾复核)。
 - [x] 干净构建没有读取 `local/`、个人凭据或私有 profile；迁移后的 Actions 仅授予 `contents: read` 且 checkout 不保留凭据。
-- [x] Linux Actions 与本机干净克隆门禁通过。macOS 和 Windows x64 原生构建尚未覆盖，后续仍需记录受控构建回执。
+- [x] Linux Actions 与本机干净克隆门禁通过。
 
 **阶段通过条件**
 
@@ -164,7 +165,9 @@ GitHub 上的 PR 和推送检查均有实际运行记录，fork PR 的隔离与�
 
 日常开发只发生在 GitHub，Gitea 代码仓只读，发行用的 stable feed 与 OSS 资产继续可用。
 
-## 阶段 10 单独验收双源发行和旧客户端过渡
+## 阶段 10 双源发行和旧客户端过渡的历史方案
+
+以下门禁随 [ZP-2026-0166](../tasks/deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 搁置。重新立项时按该任务验证。
 
 - [ ] 在新的发布计划中将 GitHub 作为源码 commit/tag 的事实来源，并显式列出 GitHub Release 与 OSS 的发行目标。
 - [ ] 对候选版本只构建和签名一批双平台产物，再将相同文件发布到两边。
@@ -182,14 +185,13 @@ GitHub 上的 PR 和推送检查均有实际运行记录，fork PR 的隔离与�
 
 ## 最终公开与发布签核
 
-只有以下各项全部通过，才能宣布源码仓迁移完成并按发行清单发布候选版本：
+源码托管迁移收尾按阶段 1 至 9 签核。任何后续版本按[发行清单](./release-checklist.md)验收。
 
 - [ ] 阶段 1 至 9 均有通过证据，GitHub 是唯一源码事实源。
 - [ ] 完整历史扫描通过，许可矩阵及源码和安装包 notices 审阅通过。
 - [ ] README、CONTRIBUTING、SECURITY、Issue/PR 模板、CI 和 GitHub 仓库保护均已验证。
-- [ ] 干净公开克隆的构建与测试通过，未覆盖的支持平台检查有明确处理方式。
-- [ ] GitHub 源码仓匿名可读且仓库链接无误，旧 Gitea 源码仓为只读。
-- [ ] 若本次同时发布新版本，阶段 10 通过并另行满足[发行清单](./release-checklist.md)所有门禁。
+- [x] 干净公开克隆的通用门禁与双平台原生构建通过。
+- [x] GitHub 源码仓匿名可读且仓库链接无误，旧 Gitea 源码仓为只读。
 - [ ] 维护者确认公开仓库、版本、源码 commit、Release 资产和公告目标。
 
 **签核记录**

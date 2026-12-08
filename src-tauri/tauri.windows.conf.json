@@ -1,6 +1,9 @@
 {
   "bundle": {
     "externalBin": ["binaries/zpet-node"],
+    "resources": {
+      "windows/dependency-notices/": "licenses/windows-installer/"
+    },
     "windows": {
       "nsis": {
         "installerIcon": "icons/icon.ico",

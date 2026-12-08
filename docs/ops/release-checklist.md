@@ -97,6 +97,7 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
 - 维护者人工选择待发布的版本、commit 和 stable 渠道；提交、合并和 tag 不得自动创建正式 Release、上传正式资产或推进更新清单。
 - 每次发行都在发行说明中用几句话写清旧版用户升级后能获得什么、哪些用户值得升级，以及升级入口和适用条件。涉及数据变化时，说明哪些旧数据在升级后可以继续使用，以及需要提前备份或手动迁移的内容。
 - 在受控环境按固定 commit 完成 macOS Apple Silicon 与 Windows x64 构建，并保留构建日志、版本、架构和产物文件名。Windows 构建不依赖已下线的 CI runner。
+- 打包前运行 `npm run release:rust-notices -- --check`，复核 Cargo 依赖清单生成结果。Cargo 锁文件或发行功能变化后用 `npm run release:rust-notices -- --write` 再生成并审阅差异。构建工具链或原生链接输入变化时，按 [原生组件通知](../../src-tauri/resources/dependency-notices/NATIVE-BINARY-NOTICES.txt) 刷新对应上游正文。解包核对 `licenses/dependencies/` 和 Windows 的 `licenses/windows-installer/` 中文本、署名及源码入口。
 - 首版官方渠道为 macOS `.app` / `.dmg` 与 Windows NSIS `.exe`；不上传 MSI，不承诺 Linux 官方更新。macOS 使用 ad-hoc 签名，Windows 不做 Authenticode 签名；这些平台签名边界不能替代 updater `.sig` 硬门禁。
 - 每个平台都必须有安装包、updater artifact 与非空 `.sig`。确认 updater 公钥与当前应用配置一致。私钥、口令和上传凭据由维护者在受控发布环境提供。发行验签记录包括校验结果、公开的 key id 与脱敏验收证据。
 - 资产目录必须能被发布计划直接消费：`z-pet_<version>_aarch64.app.tar.gz` 与 `.sig`、`z-pet_<version>_aarch64.dmg`、`z-pet_<version>_x64-setup.exe` 与 `.sig`。缺一个平台、缺签名、混入其它版本文件名或 MSI 时 `publish-release.mjs` 在联网前就失败。

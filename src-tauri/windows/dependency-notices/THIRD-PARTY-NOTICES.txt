@@ -1,0 +1,47 @@
+z-pet Windows installer dependency notices
+
+NSIS 3.11
+---------
+
+The installer includes the NSIS Unicode installer stub, LZMA decompressor,
+Modern UI 2, and the NSIS System, nsDialogs, StartMenu, and NSISdl plugins.
+The upstream COPYING file includes the zlib/libpng license and the Common
+Public License 1.0 with the NSIS LZMA linking exception. The corresponding
+upstream source for these unmodified NSIS components is available at no
+charge from the release archive below.
+
+Source archive
+https://downloads.sourceforge.net/project/nsis/NSIS%203/3.11/nsis-3.11-src.tar.bz2
+Source archive SHA-256
+19e72062676ebdc67c11dc032ba80b979cdbffd3886c60b04bb442cdd401ff4b
+
+Included upstream license texts
+
+NSIS-3.11-COPYING.txt from COPYING
+NSIS-3.11-Modern-UI-2-LICENSE.txt from Contrib/Modern UI 2/License.txt
+NSIS-3.11-NSISdl-LICENSE.txt from Contrib/NSISdl/License.txt
+
+nsis-tauri-utils 0.5.3
+---------------------
+
+The installer includes the Tauri nsis-tauri-utils plugin under the project's
+MIT or Apache License 2.0 terms. The release binary and corresponding
+upstream source are available at the links below.
+
+Source archive
+https://github.com/tauri-apps/nsis-tauri-utils/archive/13d9edd27b69310e108d6fbd49f90992f8a05390.tar.gz
+Binary release
+https://github.com/tauri-apps/nsis-tauri-utils/releases/tag/nsis_tauri_utils-v0.5.3
+nsis_tauri_utils.dll SHA-1
+75197fee3c6a814fe035788d1c34ead39349b860
+nsis_tauri_utils.dll SHA-256
+5ba143b5db4a87d32d6e7802e033330aae56cbceabe0d1e3ba41948385ad4709
+
+Included upstream license texts
+
+nsis-tauri-utils-0.5.3-LICENSE-MIT.txt from LICENSE_MIT
+nsis-tauri-utils-0.5.3-LICENSE-APACHE-2.0.txt from LICENSE_APACHE-2.0
+
+The Rust dependency license texts and build provenance are provided in
+nsis-tauri-utils-0.5.3-RUST-LICENSES.txt and
+nsis-tauri-utils-0.5.3-RUST-PROVENANCE.txt.

@@ -56,6 +56,7 @@
     "ops:chat-history-e2e": "node ops/run-chat-history-e2e.mjs",
     "ops:pi-upstream-check": "node ops/pi/upstream-check.mjs",
     "release:manifests": "node ops/release/generate-updater-manifests.mjs",
+    "release:rust-notices": "node ops/release/generate-rust-notices.mjs",
     "release:publish-release": "node ops/release/publish-release.mjs",
     "release:verify-feed": "node ops/release/verify-updater-feed.mjs",
     "release:publish-channel": "node ops/release/publish-update-channel.mjs",

@@ -187,7 +187,7 @@ describe('Pi runtime resource config', () => {
     expect(existsSync(resolve('src-tauri/resources/authoring/README.md'))).toBe(true);
   });
 
-  it('ships the project and artwork license sources referenced by the bundle', () => {
+  it('ships the project, artwork and Windows installer license sources referenced by the bundle', () => {
     const notice = readFileSync(resolve('NOTICE.md'), 'utf8');
     const projectLicense = readFileSync(resolve('LICENSE'), 'utf8');
     const assetLicense = readFileSync(resolve('src/assets/LICENSE.md'), 'utf8');
@@ -198,11 +198,37 @@ describe('Pi runtime resource config', () => {
     expect(notice).toContain('licenses/zpet-tool-v2-MIT.txt');
     expect(notice).toContain('Windbell story artwork');
     expect(notice).toContain('pi/THIRD-PARTY-NOTICES.txt');
+    expect(notice).toContain('licenses/windows-installer/THIRD-PARTY-NOTICES.txt');
+    expect(tauriWindowsConfig.bundle.resources).toMatchObject({
+      'windows/dependency-notices/': 'licenses/windows-installer/',
+    });
+    const installerNoticeDir = resolve('src-tauri/windows/dependency-notices');
+    const installerNotice = readFileSync(resolve(installerNoticeDir, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
+    for (const filename of [
+      'NSIS-3.11-COPYING.txt',
+      'NSIS-3.11-Modern-UI-2-LICENSE.txt',
+      'NSIS-3.11-NSISdl-LICENSE.txt',
+      'nsis-tauri-utils-0.5.3-LICENSE-MIT.txt',
+      'nsis-tauri-utils-0.5.3-LICENSE-APACHE-2.0.txt',
+      'nsis-tauri-utils-0.5.3-RUST-PROVENANCE.txt',
+      'nsis-tauri-utils-0.5.3-RUST-LICENSES.txt',
+    ]) {
+      expect(installerNotice).toContain(filename);
+      expect(existsSync(resolve(installerNoticeDir, filename)), filename).toBe(true);
+    }
     expect(projectLicense).toContain('MIT License');
     expect(projectLicense).toContain('Copyright (c) 2026 qzq');
     expect(assetLicense).toContain('CC BY-NC-SA 4.0');
     expect(assetLicense).toContain('qzq / z-pet');
     expect(authoringLicense).toContain('MIT License');
+  });
+
+  it('ships the Rust and native notices named in the project notice', () => {
+    const notice = readFileSync(resolve('NOTICE.md'), 'utf8');
+    for (const filename of ['RUST-THIRD-PARTY-NOTICES.txt', 'NATIVE-NOTICES.txt', 'NATIVE-BINARY-NOTICES.txt']) {
+      expect(notice).toContain(`licenses/dependencies/${filename}`);
+      expect(existsSync(resolve('src-tauri/resources/dependency-notices', filename)), filename).toBe(true);
+    }
   });
 
 });

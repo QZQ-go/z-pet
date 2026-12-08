@@ -1,1 +1,6 @@
 * text=auto eol=lf
+
+# Preserve upstream license whitespace in the source excerpts and generated notice.
+ops/release/rust-notices/MPL-2.0.txt whitespace=-blank-at-eol
+ops/release/rust-notices/selectors-lib-license-header.txt whitespace=-blank-at-eof
+src-tauri/resources/dependency-notices/RUST-THIRD-PARTY-NOTICES.txt whitespace=-blank-at-eol,-blank-at-eof
