@@ -19,12 +19,6 @@
 | --- | --- | --- |
 | [ZP-2026-0200](./doing/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-06 |
 
-## ready
-
-| ID | 任务 | 更新 |
-| --- | --- | --- |
-| [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
-
 ## proposed
 
 | ID | 任务 | 更新 |
@@ -42,7 +36,6 @@
 | [ZP-2026-0006](./deferred/ZP-2026-0006-dcomp-revival-roadmap.md) | DComp Revival Roadmap | 2026-10-25 |
 | [ZP-2026-0008](./deferred/ZP-2026-0008-dcomp-and-rig-animation-work-plan.md) | DComp 与高自由度动画双会话总工作计划 | 2026-10-25 |
 | [ZP-2026-0121](./deferred/ZP-2026-0121-blueprint-controlled-trigger-port-binding.md) | 交互蓝图受控端口连线与关系编辑 | 2026-10-12 |
-| [ZP-2026-0023.2](./deferred/ZP-2026-0023.2-macos-native-unicode-input-negative-matrix.md) | macOS 原生聊天 Unicode 输入负例矩阵与异常恢复 | 2026-10-11 |
 | [ZP-2026-0051](./deferred/ZP-2026-0051-windbell-narrative-revision.md) | 风铃镇灯路因果与人物收束改版 | 2026-10-02 |
 | [ZP-2026-0078](./deferred/ZP-2026-0078-story-first-replaceable-participant.md) | 异闻篇章解绑定与可替换同行角色 | 2026-10-02 |
 | [ZP-2026-0003](./deferred/ZP-2026-0003-pet-resize-interaction-strategy-unification.md) | Pet Resize Interaction Strategy Unification | 2026-09-04 |

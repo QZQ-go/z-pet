@@ -4,17 +4,23 @@ Priority: P1
 Title: Agent 驱动的桌面 E2E Harness
 Owner: qzq
 Created: 2026-09-14
-Updated: 2026-10-10
+Updated: 2026-12-08
 Scope: testing, tauri, desktop-ui, ai-chat, agent-workflow
 Source: user-request（将真实桌宠窗口自动化和 Agent 视觉验收沉淀为可重复 E2E）
 Children: ZP-2026-0023.1, ZP-2026-0023.2
-Related: ZP-2026-0020, ZP-2026-0021, ZP-2026-0022
+Related: ZP-2026-0020, ZP-2026-0021, ZP-2026-0022, ZP-2026-0093, ZP-2026-0129, ZP-2026-0195.7
 
 # Agent 驱动的桌面 E2E Harness
 
 ## 当前交接摘要
 
-2026-10-10 中文原生自动化输入调查已完成。[ZP-2026-0023.1 macOS Unicode 输入最小闭环](../done/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) 已交付仓库内 macOS AX / paste / readback / send driver、隔离 loopback 编排和 SQLite / fixture 三方核对，真实桌面连续 5 次门禁已通过；[ZP-2026-0023.2 负例矩阵与异常恢复](../deferred/ZP-2026-0023.2-macos-native-unicode-input-negative-matrix.md) 延期承接异常路径，不作为当前发布阻塞项。父任务继续承接完整生命周期、工具、live smoke 与视觉验收。
+2026-12-08 维护者确认关闭本任务并移除旧的原生桌面输入 E2E 基建，原因如下：
+
+- 原方案中隔离真实窗口聊天主链路、文件工具、取消、恢复、多会话并行与双平台覆盖已由 `npm run ops:hosted-chat-webview-e2e`（[ZP-2026-0195.7](../done/ZP-2026-0195.7-session-rollout.md)）、`npm run ops:ai-release-e2e`（[ZP-2026-0093](../done/ZP-2026-0093-ai-model-configuration-release-e2e-gate.md)）等跨平台 WebView 门禁替代；显式真实 provider 冒烟已由 `npm run ops:pi-live-webview-e2e`（[ZP-2026-0129](../done/ZP-2026-0129-ai-upstream-runtime-convergence.md)）替代。
+- GitHub CI 已收敛为纯 Linux checks，不再规划 macOS 无障碍 GUI 进入默认 PR 门禁。
+- 早期切片 [ZP-2026-0023.1](../done/ZP-2026-0023.1-macos-native-unicode-input-e2e.md) 的 macOS 原生输入脚本与测试夹具（`ops:desktop-input-e2e` 及配套 helper / driver / fixture 钩子）已同步退役清理；子任务 [ZP-2026-0023.2](./ZP-2026-0023.2-macos-native-unicode-input-negative-matrix.md) 一并移入 `invalid/`。
+
+历史记录（2026-10-10）：中文原生自动化输入调查已完成。ZP-2026-0023.1 当时交付了仓库内 macOS AX / paste / readback / send driver、隔离 loopback 编排和 SQLite / fixture 三方核对并通过 5 轮门禁；ZP-2026-0023.2 当时延期承接异常路径。下方原始设计与验收清单保留作历史参考，不再推进。
 
 ## 目标
 

@@ -211,7 +211,7 @@ describe("故障注入手段", () => {
 
 	test("故障动作与 seam 注入参数在 release 构建中被拒绝", () => {
 		const libSource = readFileSync(join(import.meta.dirname, "..", "src-tauri", "src", "lib.rs"), "utf8");
-		// 故障动作与 desktop-input 等外部驱动入口同属 debug-only 验收面。
+		// 故障动作等外部驱动入口同属 debug-only 验收面。
 		expect(libSource).toContain('action.starts_with("fault-")');
 		// seam 注入参数只在 debug 分支里透传给验收视图。
 		expect(libSource).toMatch(/if cfg!\(debug_assertions\) \{[\s\S]*ZPET_AI_PERSISTENCE_E2E_FAULT/);

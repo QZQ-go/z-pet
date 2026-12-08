@@ -115,11 +115,9 @@ fn should_run_ai_persistence_e2e(identifier: &str) -> bool {
         return false;
     }
     let action = std::env::var("ZPET_AI_PERSISTENCE_E2E_ACTION").unwrap_or_default();
-    // The native desktop-input preparation route is a debug-only test surface;
-    // production bundles must never open an externally driven chat fixture.
-    // ZP-2026-0084 / ZP-2026-0093 的故障注入动作同样只属于 debug 验收面。
-    if (action == "desktop-input"
-        || action.starts_with("chat-recovery-")
+    // ZP-2026-0084 / ZP-2026-0093 的故障注入等外部驱动动作只属于 debug 验收面，
+    // release 构建必须拒绝。
+    if (action.starts_with("chat-recovery-")
         || action.starts_with("memory-storage-")
         || action.starts_with("pi-responses-")
         || action.starts_with("fault-"))

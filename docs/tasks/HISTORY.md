@@ -233,6 +233,8 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0023](./invalid/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-12-08 |
+| [ZP-2026-0023.2](./invalid/ZP-2026-0023.2-macos-native-unicode-input-negative-matrix.md) | macOS 原生聊天 Unicode 输入负例矩阵与异常恢复 | 2026-12-08 |
 | [ZP-2026-0168](./invalid/ZP-2026-0168-promo-video.md) | Z-Pet 宣传片旧企划与未达标成片 | 2026-11-10 |
 | [ZP-2026-0012](./invalid/ZP-2026-0012-deepseek-harness-integration-decision.md) | DeepSeek Harness 作为 z-pet 高级智能体后端的产品决策 | 2026-11-04 |
 | [ZP-2026-0036](./invalid/ZP-2026-0036-pi-provider-credential-productization.md) | Pi provider 与凭据产品化 | 2026-11-03 |

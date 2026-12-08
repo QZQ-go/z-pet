@@ -5,7 +5,6 @@ import { PROTOCOL_VERSION, runTurn } from "./pi/agent.mjs";
 import {
 	AI_LOOPBACK_FIXTURE_STALE_TOKEN,
 	AI_LOOPBACK_FIXTURE_TOKEN,
-	hashSyntheticUserText,
 	startAiLoopbackProviderFixture,
 } from "./ai-loopback-provider-fixture.mjs";
 
@@ -282,37 +281,13 @@ describe("loopback fixture: 凭据行为", () => {
 		fixture.clearObservations();
 		const withAuth = await postJson(url("noauth", "/v1/chat/completions"), chatBody(), { authorization });
 		expect(withAuth.status).toBe(401);
-		expect(fixture.observations()[0]).toMatchObject({ authorization: "present", note: "unexpected-authorization" });
-		const withoutAuth = await postJson(url("noauth", "/v1/chat/completions"), chatBody());
-		expect(withoutAuth.status).toBe(200);
+			expect(fixture.observations()[0]).toMatchObject({ authorization: "present", note: "unexpected-authorization" });
+			const withoutAuth = await postJson(url("noauth", "/v1/chat/completions"), chatBody());
+			expect(withoutAuth.status).toBe(200);
+		});
 	});
-});
 
-describe("loopback fixture: desktop input opt-in observation", () => {
-	test("records only a hash and Unicode scalar count for synthetic user text", async () => {
-		const observedFixture = startAiLoopbackProviderFixture({ captureSyntheticUser: true });
-		try {
-			const text = "中文 mixed，emoji 🐱‍👤";
-			const address = await observedFixture.address();
-			const response = await fetch(`http://${address.host}:${address.port}/ok/v1/chat/completions`, {
-				method: "POST",
-				headers: { "content-type": "application/json" },
-				body: JSON.stringify({ model: "loopback-primary", messages: [{ role: "user", content: text }] }),
-			});
-			expect(response.status).toBe(200);
-			expect(observedFixture.observations()).toEqual([expect.objectContaining({
-				userMessageCount: 1,
-				userTextSha256: hashSyntheticUserText(text),
-				userTextScalarCount: [...text].length,
-			})]);
-			expect(JSON.stringify(observedFixture.observations())).not.toContain(text);
-		} finally {
-			await observedFixture.close();
-		}
-	});
-});
-
-describe("loopback fixture: HTTP 状态与模型目录变化", () => {
+	describe("loopback fixture: HTTP 状态与模型目录变化", () => {
 	test.each([
 		{ scenario: "status-402", apiFormat: "openai-chat-completions", path: "/v1", status: 402, kind: "invalid-credential", providerMessage: "Insufficient credit balance" },
 		{ scenario: "zhipu", apiFormat: "openai-chat-completions", path: "/api/coding/paas/v4", servicePresetId: "zhipu-glm-coding", model: "glm-5.5-air", status: 400, kind: "model-unavailable", providerMessage: "模型不存在或暂未开放" },
