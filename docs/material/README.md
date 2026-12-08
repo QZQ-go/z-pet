@@ -48,6 +48,8 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [Windows NSIS 原位安装与 updater 验收](./reports/windows-nsis-in-place-install-acceptance-2026-12-07.md)：ZP-2026-0176 的双语手动安装、同版本重装、升级、降级和签名 updater 原位重启 / 数据哈希实测；记录两项验收中发现并修复的问题，以及仍待确认的 HKLM MSI 迁移 UAC 验收。
+
 - [轻量图片桌宠运行时竞品横向技术综合](./reports/lightweight-pet-runtime-competitor-synthesis-2026-12-07.md)：综合 CrossPet、NekoAI、Shijima-Qt、VPet 的调度时钟、帧提交、资源装配/缓存和平台成本，列出对照 z-pet 的可验证问题；不以源码结构推断实测功耗。
 - [VPet 原生序列帧运行时研究](./reports/vpet-native-sprite-runtime-research-2026-12-07.md)：固定源码核对 WPF/Win32 窗口、PNG 序列生成 spritesheet、按需裁帧与闲置缓存回收、MOD 装配和活动动画逐帧调度，记录其平台与内容契约成本。
 - [NekoAI 图片桌宠运行时与素材装配调查](./reports/nekoai-sprite-pet-runtime-research-2026-12-07.md)：核对 Tauri Canvas 绘制、单帧停表、状态/指针轮询、pet.json 与逐帧 PNG 装配、Linux 窗口 shape IPC，并指出项目架构文档的帧调度描述与源码不一致。

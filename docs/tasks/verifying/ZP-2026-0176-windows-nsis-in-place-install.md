@@ -4,7 +4,7 @@ Priority: P2
 Title: Windows NSIS 原位安装与升级体验
 Owner: qzq
 Created: 2026-11-23
-Updated: 2026-11-24
+Updated: 2026-12-07
 Scope: windows-installer
 Source: user-request
 Parent: -
@@ -12,17 +12,17 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: -
-Related: docs/ops/release-checklist.md
+Related: docs/ops/release-checklist.md, docs/material/reports/windows-nsis-in-place-install-acceptance-2026-12-07.md
 
 # Windows NSIS 原位安装与升级体验
 
 ## 当前交接摘要
 
-自定义模板已接入并通过 Tauri 2.10.1 Windows NSIS 构建。同版本重装和升级的交互测试都从欢迎页直接进入原安装目录页，降级仍展示警告页。隔离 CI 包的首次安装、运行时自检、单实例恢复和卸载验收通过。
+手动 NSIS 首次安装、同版本重装、升级与降级已在当前模板的隔离 Windows 安装包上验证通过，覆盖英文和简体中文界面、安装目录复用、数据保留及 `allowDowngrades` 开关。应用内 updater 已通过签名下载、原位安装、自动重启和数据哈希复验；验收中发现并修正被动安装仍弹出语言选择，以及签名复核读取默认配置而非最终打包配置的问题。旧 MSI 到 NSIS 的 HKLM 迁移仍待一次隔离 MSI 提权验收。
 
-`npm test`、`npm run build`、`npm run docs:check` 均通过。NSIS `.exe` 已生成，构建命令最后因本机没有 updater 私钥而在签名步骤退出。应用内更新的已签名发行包路径、旧 MSI 迁移和升级前后 app local data 哈希仍需按发行清单复验。
+`npm run build`、`npm run docs:check`、定向 `src/tauri-config.test.ts` / `src/update` 和 Windows Rust `app_update` 30 项均通过。Windows 本机全量 `npm test` 为 6390 通过、16 失败；失败来自该环境未启用的符号链接权限、POSIX 路径语义和进程信号语义，未归因于本任务改动。验收过程与当前阻塞见 2026-12-07 收尾记录。
 
-2026-11-24 起 `windows/installer.nsi` 另叠加了欢迎 / 目录 / 完成页的小Z口吻文案（见 [当日记录](../../records/2026/2026-11/2026-11-24.md)），不触及本任务的跳页逻辑。上述 NSIS 构建结论早于该改动，Windows 复验以当前模板为准，并顺带确认英文 / 简中两种安装语言下页面文案完整显示。
+2026-11-24 起 `windows/installer.nsi` 另叠加了欢迎 / 目录 / 完成页的小Z口吻文案（见 [当日记录](../../records/2026/2026-11/2026-11-24.md)）。本轮复验覆盖了当前模板的英文和简体中文页面。
 
 ## 目标
 
@@ -50,6 +50,15 @@ Related: docs/ops/release-checklist.md
 - 将自定义模板接入 Tauri bundle 配置，并覆盖配置路径测试。
 - 更新发行清单的 Windows 安装验收范围。
 - 执行检查与隔离的 Windows 安装验证，记录结果后收尾。
+
+## 验收记录（2026-12-07）
+
+- 当前 Windows x64 模板构建了隔离的 `z-pet-qa0176` NSIS 包；独立 Win32 桌面验收使用临时安装目录和专用应用 identifier，未触及日常安装。首次英文安装显示欢迎、目录和完成页，完成页启动与桌面快捷方式默认勾选，验收器取消两项后完成。相同版本的简体中文重装直接进入安装目录页并复用路径，0.3.1 升级也直接进入目录页并复用路径。两次都保留 Local / Roaming AppData 哈希且未调用注册的卸载器探针。
+- 从 0.3.1 安装较低的 0.3.0 显示英文降级提示；`allowDowngrades=true` 时“保留现有安装”可用，false 时禁用。取消降级后注册版本仍为 0.3.1。
+- 隔离应用内更新用临时 minisign 密钥、本地 HTTPS feed 和唯一 identifier 执行 0.3.0 → 0.3.1。manifest 发现、签名包下载、NSIS 原位替换、自动重启、原安装目录和 AppLocalData canary 均通过，启动回执版本与新进程启动时间一致，设置和 canary SHA-256 前后相同，pending intent 在新版本启动后清除。验收回执和构建证据在被忽略的 `local/verify/nsis-0176-cda54532/` 下。
+- 第一次 updater 运行暴露两项问题：测试配置公钥能用于 Tauri updater 插件，但 Rust 补充验签器读取源码默认 `tauri.conf.json`，拒绝了按打包覆盖公钥签名的包；此外 /P updater 参数仍显示语言对话框。验签器现读取 Tauri 最终生效的应用配置，签名覆盖回归测试加入 `app_update`；NSIS 现只在非 passive 启动时显示语言选择。修正后的隔离 updater 再跑通过，安装器进程无语言对话框或其它页面。
+- 当前唯一未完成的验收是旧 WiX MSI 的真实 HKLM 卸载迁移。已准备匹配产品名和发布者、独立 ProductCode 的最小 MSI 夹具，per-user smoke 安装 / 卸载通过。用户已授权这次限定到 `local/verify/nsis-0176-cda54532/` 的 UAC 验收，但系统返回“操作已被用户取消”，提升后的 runner 未启动，未发生安装或注册表变更。需要用户在 Windows UAC 对话框中批准后再重试。之后 runner 会安装该 MSI、由当前 NSIS 检测并调用原 MSI 卸载命令、验证新 NSIS 安装和保留数据，并清理唯一夹具 ProductCode 和隔离路径。
+- 工程验证：`cargo test --lib --no-run` 通过，添加 Common-Controls v6 manifest 后 Windows `app_update` 30 项通过。Rust 全量测试为 844 通过、22 失败、20 忽略，失败依赖该 runner 不提供的 symlink 创建与 POSIX 路径语义；日志保留在忽略目录。`npm run build`、`npm run docs:check`、`npx vitest run src/tauri-config.test.ts src/update`（19 项）通过。Windows 全量 Vitest 6390 项通过、16 项因该 shell 的 symlink / POSIX 路径 / SIGKILL 语义差异失败；日志保留在忽略目录。
 
 ## 风险与回滚
 

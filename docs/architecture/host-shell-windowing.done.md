@@ -88,6 +88,8 @@ Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画�
 
 `--check-pi-runtime` 在 `main.rs` 中先于 Tauri 启动处理，可在主应用运行时独立执行。`--export-profile` / `--restore-profile`（ZP-2026-0181）同样先于 Tauri 启动处理、不走单实例握手：导出可在运行时读取，恢复必须在应用退出后进行。Windows CI 用 `ops/pi/tauri.windows-ci.conf.json` 只覆盖产品名、主程序名与 identifier，继承生产资源、sidecar 和 NSIS 设置；安装检查使用独立的 `com.qzq.zpet.ci` Known Folders、注册表与进程范围，不能用 APPDATA 环境变量冒充 Windows 数据隔离。自动 Windows CI 已于 2026-09-22 随自托管 runner 下线停用，Gitea 工作流于 2026-12-07 移除；受控环境的手工构建与验收按[发行清单](../ops/release-checklist.md)执行。
 
+Windows x64 安装包使用 `src-tauri/windows/installer.nsi`。手动重装同版本或升级时，安装器跳过维护页并复用已登记的安装目录。降级仍由维护页和 `allowDowngrades` 控制，旧 WiX MSI 则继续走 Windows Installer 卸载路径。应用内更新使用 Tauri updater 的 `passive` 模式执行 NSIS 并重新启动应用。[发行验收清单](../ops/release-checklist.md#客户端和真实包验收)
+
 ### 2. Capability 权限
 
 `src-tauri/capabilities/` 按正式窗口分配 local-only 权限，不使用 `core:default`、`opener:default`、窗口 wildcard 或 remote origins。`default.json` 只匹配 `main`；其他表面各有一个单窗口 profile，Windows caption 权限作为按平台附加的公共层。
