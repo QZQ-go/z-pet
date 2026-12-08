@@ -27,6 +27,10 @@ import {
 	openAiSettingsFormForPreset,
 } from "./test-helpers";
 
+function press(element: Element, key: string): void {
+	element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+}
+
 const { createPetConsoleToastControllerMock, toastControllerShowMock, openPetChatWindowMock, openExternalUrlMock } =
 	vi.hoisted(() => {
 		const toastControllerShowMock = vi.fn(() => "pet-console-toast-0");
@@ -157,6 +161,20 @@ describe("ai-settings-panel", () => {
 		openPetChatWindowMock.mockClear();
 		openExternalUrlMock.mockClear();
 		window.history.replaceState({}, "", "http://localhost:3000/");
+	});
+
+	it("opens the targeted service editor for a chat readiness repair", async () => {
+		const root = document.createElement("div");
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		aiSettingsStore.saveConfiguration({ providerId: "openai", modelId: "first", serviceName: "First account" });
+		const target = aiSettingsStore.saveConfiguration({ providerId: "openai", modelId: "target", serviceName: "Target account" });
+		const query = new URLSearchParams({ view: "console", section: "ai", aiSetup: "edit-service", aiConfigurationId: target.id });
+		window.history.replaceState({}, "", `http://localhost:3000/?${query}`);
+		await mountApp(root, { appearance: createTestAppearance(), storage: createStorageStub(), aiSettingsStore });
+
+		const dialog = root.querySelector<HTMLElement>("[data-ai-settings-dialog]");
+		expect(dialog?.dataset.aiEditingConfiguration).toBe(target.id);
+		expect(dialog?.querySelector<HTMLInputElement>('[data-ai-setting="serviceName"]')?.value).toBe("Target account");
 	});
 
 	it("routes first-run setup directly to adding a model and remembers cancellation", async () => {
@@ -1580,25 +1598,16 @@ describe("ai-settings-panel", () => {
 		expect(aiSettingsStore.getSnapshot().modelId).toBe("gpt-5.4-mini");
 
 		const lastUsedModel = aiSettingsStore.getLastUsedModel();
-		const defaultChatModelSelect = root.querySelector<HTMLSelectElement>("[data-ai-default-chat-model-select]")!;
-		expect(defaultChatModelSelect.value).toBe("");
-		defaultChatModelSelect.value = JSON.stringify({ configurationId: configuration.id, modelId: "gpt-5.4-mini" });
-		defaultChatModelSelect.dispatchEvent(new Event("change", { bubbles: true }));
-		expect(aiSettingsStore.getDefaultChatModel()).toEqual({ configurationId: configuration.id, modelId: "gpt-5.4-mini" });
+		expect(root.querySelector("[data-ai-default-chat-model-select]")).toBeNull();
+		expect(aiSettingsStore.getModelPoolOrder()).toContainEqual({ configurationId: configuration.id, modelId: "gpt-5.4-mini" });
 		expect(aiSettingsStore.getLastUsedModel()).toEqual(lastUsedModel);
 		expect(aiSettingsStore.getTitleTaskModel()).toBeNull();
-		const defaultAfterRender = root.querySelector<HTMLSelectElement>("[data-ai-default-chat-model-select]")!;
-		expect(JSON.parse(defaultAfterRender.value).modelId).toBe("gpt-5.4-mini");
-		defaultAfterRender.value = "";
-		defaultAfterRender.dispatchEvent(new Event("change", { bubbles: true }));
-		expect(aiSettingsStore.getDefaultChatModel()).toBeNull();
-		expect(aiSettingsStore.getLastUsedModel()).toEqual(lastUsedModel);
 
 		expect(root.querySelector("[data-ai-model-overview]")).not.toBeNull();
 		expect(root.querySelector("[data-ai-settings-page-back]")).toBeNull();
 	});
 
-	it("drives new-session default and title model settings through the grouped select menus", async () => {
+	it("orders the model pool with the reorder handle and keeps the moved model focused", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
 		const storage = createStorageStub();
@@ -1611,6 +1620,8 @@ describe("ai-settings-panel", () => {
 			apiFormat: "openai-responses",
 			baseURL: "https://rehdasu.cn/v1",
 		});
+		const poolOrder = aiSettingsStore.getModelPoolOrder();
+		aiSettingsStore.setModelPoolOrder([...poolOrder].reverse());
 		aiSettingsStore.saveConfiguration({
 			providerId: "openai-compatible",
 			serviceName: "ICU",
@@ -1657,36 +1668,25 @@ describe("ai-settings-panel", () => {
 		expect(document.activeElement).toBe(nextTitle.trigger);
 		expect(nextTitle.trigger.textContent).toContain("gpt-5.4-mini");
 
-		const defaultChat = readMenu("defaultChatModel");
-		expect(defaultChat.trigger.textContent).toContain("最近使用的模型");
-		expect(defaultChat.trigger.getAttribute("aria-describedby")).toBe("ai-default-chat-model-help");
-		const readDefaultChatHelp = () => root.querySelector("#ai-default-chat-model-help")?.textContent;
-		expect(readDefaultChatHelp()).toContain("自动选中唯一启用的模型");
-		expect(readDefaultChatHelp()).toContain("有多个时，请在聊天中选择");
-		// 同一 controller 的默认模型菜单互斥。
-		nextTitle.trigger.click();
-		expect(nextTitle.list.hidden).toBe(false);
-		defaultChat.trigger.click();
-		expect(nextTitle.list.hidden).toBe(true);
-		expect(defaultChat.list.hidden).toBe(false);
-		const defaultTarget = defaultChat.options.find((option) => option.textContent?.includes("gpt-5.5"));
-		if (!defaultTarget) throw new Error("Expected grouped default model option to mount");
-		defaultTarget.click();
-
-		expect(aiSettingsStore.getDefaultChatModel()?.modelId).toBe("gpt-5.5");
-		const nextDefaultChat = readMenu("defaultChatModel");
-		expect(document.activeElement).toBe(nextDefaultChat.trigger);
-		expect(readDefaultChatHelp()).toContain("已有会话保留自己的选择");
-		// 空值首项仍可还原“最近使用的模型”。
-		nextDefaultChat.trigger.click();
-		nextDefaultChat.options[0]!.click();
-		expect(aiSettingsStore.getDefaultChatModel()).toBeNull();
-		expect(readMenu("defaultChatModel").trigger.textContent).toContain("最近使用的模型");
-		expect(readDefaultChatHelp()).toContain("自动选中唯一启用的模型");
+		expect(root.querySelector("[data-ai-default-chat-model-select]")).toBeNull();
+		expect(root.querySelector("[data-ai-model-overview]")?.textContent).toContain("新对话使用排在最前的可用模型");
+		const rowOrder = () => Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-row]"), (row) => row.dataset.modelId);
+		expect(rowOrder()).toEqual([...aiSettingsStore.getModelPoolOrder()].map((selection) => selection.modelId));
+		const handles = root.querySelectorAll<HTMLButtonElement>("[data-ai-model-reorder-handle]");
+		expect(handles).toHaveLength(2);
+		const moved = handles[1]!;
+		const movedIdentity = { configurationId: moved.dataset.configurationId!, modelId: moved.dataset.modelId! };
+		press(moved, "ArrowUp");
+		await vi.waitFor(() => expect(aiSettingsStore.getModelPoolOrder()[0]).toEqual(movedIdentity));
+		await vi.waitFor(() => expect(rowOrder()[0]).toBe(movedIdentity.modelId));
+		const restoredHandle = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-model-reorder-handle]")).find((handle) =>
+			handle.dataset.configurationId === movedIdentity.configurationId && handle.dataset.modelId === movedIdentity.modelId);
+		expect(document.activeElement).toBe(restoredHandle);
+		expect(root.querySelector("[data-ai-model-reorder-announcement]")?.textContent).toContain("已移动到第 1 项，共 2 项");
 		root.remove();
 	});
 
-	it("keeps the default model menus disabled and option-empty when no service provides a model", async () => {
+	it("keeps the model pool present and empty when no service provides a model", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
@@ -1700,9 +1700,11 @@ describe("ai-settings-panel", () => {
 
 		openAiPanel(root);
 
-		for (const field of ["defaultChatModel", "titleTaskModel"] as const) {
+		expect(root.querySelector("[data-ai-model-overview]")).not.toBeNull();
+		expect(root.querySelector("[data-ai-model-reorder-handle]")).toBeNull();
+		for (const field of ["titleTaskModel"] as const) {
 			const menu = root.querySelector<HTMLElement>(`[data-ai-defaults-select-menu="${field}"]`);
-			const select = root.querySelector<HTMLSelectElement>(field === "defaultChatModel" ? "[data-ai-default-chat-model-select]" : "[data-ai-title-task-model-select]");
+			const select = root.querySelector<HTMLSelectElement>("[data-ai-title-task-model-select]");
 			const trigger = menu?.querySelector<HTMLButtonElement>("[data-select-menu-trigger]");
 			if (!menu || !select || !trigger) throw new Error(`Expected disabled defaults menu ${field} to mount`);
 			expect(select.disabled).toBe(true);

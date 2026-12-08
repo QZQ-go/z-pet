@@ -169,6 +169,66 @@ describe("AI model overview console interactions", () => {
 		controller.abort();
 	});
 
+	it("moves only through the reorder handle, preserves disabled members, and suspends sorting while filtered", async () => {
+		const store = createMemoryAiSettingsStore();
+		const first = store.saveConfiguration({
+			providerId: "openai-compatible", serviceName: "First", modelId: "one",
+			models: [
+				{ id: "one", enabled: true, source: "manual" },
+				{ id: "paused", added: true, enabled: false, source: "manual" },
+			],
+		});
+		const second = store.saveConfiguration({
+			providerId: "openai-compatible", serviceName: "Second", modelId: "two",
+			models: [{ id: "two", enabled: true, source: "manual" }],
+		});
+		store.setModelPoolOrder([
+			{ configurationId: first.id, modelId: "one" },
+			{ configurationId: first.id, modelId: "paused" },
+			{ configurationId: second.id, modelId: "two" },
+		]);
+		const syncMarkup = vi.fn();
+		const root = document.createElement("div");
+		const makeList = (filtered = false) => `<section data-console-workspace="ai"><div data-ai-model-list data-sorting-enabled="${!filtered}">
+			${["one", "paused", "two"].map((modelId, index) => `<div data-ai-model-row data-configuration-id="${modelId === "two" ? second.id : first.id}" data-model-id="${modelId}">
+				<button data-ai-model-reorder-handle data-configuration-id="${modelId === "two" ? second.id : first.id}" data-model-id="${modelId}" ${filtered ? "disabled" : ""}>handle</button>
+				<button data-ai-model-action="edit" data-configuration-id="${modelId === "two" ? second.id : first.id}" data-model-id="${modelId}">edit</button>
+				<strong>${modelId}</strong><span data-pool-index="${index}"></span>
+			</div>`).join("")}
+		</div><span data-ai-model-reorder-announcement aria-live="polite"></span></section>`;
+		root.innerHTML = makeList(); document.body.append(root);
+		const controller = new AbortController();
+		mountAiModelOverviewInteractions({
+			root, signal: controller.signal, aiSettingsStore: store, syncMarkup,
+			toastController: { show: vi.fn() } as never,
+			setAiSettingsPage: vi.fn(), setAiModelSearchQuery: vi.fn(), setAiModelServiceFilter: vi.fn(), setAiModelConfigurationFilter: vi.fn(),
+		});
+		const rowsBefore = Array.from(root.querySelectorAll<HTMLElement>("[data-ai-model-row]"));
+		rowsBefore[2].querySelector("[data-ai-model-action='edit']")!.dispatchEvent(new Event("dragstart", { bubbles: true, cancelable: true }));
+		expect(store.getModelPoolOrder().map((selection) => selection.modelId)).toEqual(["one", "paused", "two"]);
+		const handles = root.querySelectorAll<HTMLButtonElement>("[data-ai-model-reorder-handle]");
+		const dataTransfer = { effectAllowed: "", dropEffect: "", setData: vi.fn() };
+		const dragStart = new Event("dragstart", { bubbles: true, cancelable: true });
+		Object.defineProperty(dragStart, "dataTransfer", { value: dataTransfer });
+		handles[2].dispatchEvent(dragStart);
+		const drop = new Event("drop", { bubbles: true, cancelable: true });
+		Object.defineProperty(drop, "dataTransfer", { value: dataTransfer });
+		rowsBefore[0].dispatchEvent(drop);
+		await vi.waitFor(() => expect(store.getModelPoolOrder().map((selection) => selection.modelId)).toEqual(["two", "one", "paused"]));
+		controller.abort();
+
+		root.innerHTML = makeList(true);
+		const filteredController = new AbortController();
+		mountAiModelOverviewInteractions({
+			root, signal: filteredController.signal, aiSettingsStore: store, syncMarkup,
+			toastController: { show: vi.fn() } as never,
+			setAiSettingsPage: vi.fn(), setAiModelSearchQuery: vi.fn(), setAiModelServiceFilter: vi.fn(), setAiModelConfigurationFilter: vi.fn(),
+		});
+		press(root.querySelector("[data-ai-model-reorder-handle]")!, "ArrowDown");
+		expect(store.getModelPoolOrder().map((selection) => selection.modelId)).toEqual(["two", "one", "paused"]);
+		filteredController.abort();
+	});
+
 	it("explains a safe native write failure when a reasoning choice cannot be saved", async () => {
 		const baseStore = createMemoryAiSettingsStore();
 		const configuration = baseStore.saveConfiguration({

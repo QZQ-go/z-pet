@@ -53,6 +53,7 @@ export function projectHostedChatSession(session: PetChatSession, turns: readonl
 	const last = visible[visible.length - 1];
 	return {
 		...session,
+		modelSelection: session.modelSelection ?? turns.find((turn) => turn.firstModelSelection)?.firstModelSelection,
 		messages: visible,
 		isHydrated: true,
 		currentMessageId: last?.id,

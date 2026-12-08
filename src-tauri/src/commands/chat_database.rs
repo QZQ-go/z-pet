@@ -87,8 +87,8 @@ pub(crate) struct ChatCreateSessionInput {
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatModelSelection {
-    configuration_id: String,
-    model_id: String,
+    pub(crate) configuration_id: String,
+    pub(crate) model_id: String,
 }
 
 #[derive(Deserialize)]
@@ -478,12 +478,48 @@ pub(crate) fn chat_update_session_title(
 pub(crate) fn validate_hosted_conversation(
     conversation_id: &str,
     suite_id: &str,
-) -> Result<(), String> {
+    first_model_selection: Option<&ChatModelSelection>,
+) -> Result<Option<rusqlite::Connection>, String> {
+    use rusqlite::OptionalExtension;
     let connection = open_chat_database_connection()?;
-    match hosted_conversation_suite(&connection, conversation_id)? {
-        Some(Some(owner)) if owner == suite_id => Ok(()),
-        _ => Err("hosted-conversation-not-found".into()),
+    if first_model_selection.is_some() {
+        // The host holds this reservation through admission. A concurrent
+        // manual selection waits until the host accepts or rejects the turn.
+        connection
+            .execute_batch("BEGIN IMMEDIATE")
+            .map_err(|error| error.to_string())?;
     }
+    let selection = connection
+        .query_row(
+            "SELECT selected_configuration_id, selected_model_id FROM chat_sessions
+             WHERE id = ?1 AND suite_id = ?2",
+            [conversation_id, suite_id],
+            |row| rows::read_chat_model_selection(row, 0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())?
+        .ok_or("hosted-conversation-not-found")?;
+    if let (Some(requested), Some(saved)) = (first_model_selection, selection.as_ref()) {
+        if requested != saved {
+            return Err("hosted-model-selection-changed".into());
+        }
+    }
+    Ok(first_model_selection.map(|_| connection))
+}
+
+pub(crate) fn set_hosted_session_model_if_unset(
+    connection: &rusqlite::Connection,
+    conversation_id: &str,
+    suite_id: &str,
+    selection: &ChatModelSelection,
+) -> Result<(), String> {
+    connection.execute(
+        "UPDATE chat_sessions
+         SET selected_configuration_id = ?3, selected_model_id = ?4
+         WHERE id = ?1 AND suite_id = ?2
+           AND selected_configuration_id IS NULL AND selected_model_id IS NULL",
+        rusqlite::params![conversation_id, suite_id, selection.configuration_id, selection.model_id],
+    ).map(|_| ()).map_err(|error| error.to_string())
 }
 
 fn hosted_conversation_suite(

@@ -199,6 +199,9 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           ? { configurationId: idMap.get(selection.configurationId)!, modelId: selection.modelId } : null;
         const connections = sourceAi.connections.map((connection) => ({ ...connection, id: idMap.get(connection.id)!,
           credentialRef: `ai-connection:${idMap.get(connection.id)!}`, testRevision: 0 }));
+        const importedModelPoolOrder = sourceAi.modelPoolOrder?.map((selection) => remap(selection)!)
+          ?? createMemoryAiSettingsStore({ configurations: connections,
+            defaultChatModel: remap(sourceAi.defaultChatModel), lastUsedModel: remap(sourceAi.lastUsedModel) }).getModelPoolOrder();
         let credentialTransaction: string | undefined;
         let previousAi: ReturnType<typeof createStoredAiSettingsState> | undefined;
         let writtenAi: ReturnType<typeof createStoredAiSettingsState> | undefined;
@@ -270,6 +273,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           const emptyAi = previousAi.configurations.length === 0 && !previousAi.modelSelectionInitialized;
           const pristine = emptyAi && isPristinePreferences(latest);
           const nextAi = createMemoryAiSettingsStore({ ...previousAi, configurations: [...previousAi.configurations, ...connections],
+            modelPoolOrder: [...previousAi.modelPoolOrder, ...importedModelPoolOrder],
             ...(pristine ? { defaultChatModel: remap(sourceAi.defaultChatModel), lastUsedModel: remap(sourceAi.lastUsedModel),
               titleTaskModel: remap(sourceAi.titleTaskModel), modelSelectionInitialized: sourceAi.modelSelectionInitialized } : {}) });
           writtenAi = createStoredAiSettingsState(nextAi);
@@ -494,6 +498,8 @@ function createUnavailableAiSettingsStore(): AiSettingsStore {
     setLastUsedModel: unavailable,
     getDefaultChatModel: unavailable,
     setDefaultChatModel: unavailable,
+    getModelPoolOrder: unavailable,
+    setModelPoolOrder: unavailable,
     hasExplicitModelSelection: unavailable,
     recordConnectionTest: unavailable,
     getActiveConfigurationId: unavailable,

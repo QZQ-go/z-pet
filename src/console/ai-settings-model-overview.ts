@@ -1,4 +1,4 @@
-import { Pencil, FlaskConical, Info, Plus, Sparkles, Trash2 } from "lucide";
+import { Pencil, FlaskConical, GripVertical, Info, Plus, Sparkles, Trash2 } from "lucide";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { getAiCredentialPolicyForSettings, getAiServicePreset } from "../ai/ai-service-preset-catalog";
 import type { AiConnectionModel, AiModelSelection, AiModelThinkingIntensity, AiSettingsConfiguration } from "../ai/ai-settings-store";
@@ -165,8 +165,8 @@ export function filterAiModelOverviewRows(rows: readonly AiModelOverviewRow[], f
 		&& (!query || [row.label, row.modelId, row.connectionName, row.serviceName].some((value) => value.toLocaleLowerCase().includes(query))));
 }
 
-export function renderAiSettingsIcon(name: "Pencil" | "FlaskConical" | "Info" | "Plus" | "Sparkles" | "Trash2"): string {
-	const nodes = { Pencil, FlaskConical, Info, Plus, Sparkles, Trash2 }[name];
+export function renderAiSettingsIcon(name: "Pencil" | "FlaskConical" | "Info" | "Plus" | "Sparkles" | "Trash2" | "GripVertical"): string {
+	const nodes = { Pencil, FlaskConical, GripVertical, Info, Plus, Sparkles, Trash2 }[name];
 	return `<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${nodes.map(([tag, attributes]) => `<${tag} ${Object.entries(attributes).map(([key, value]) => `${key}="${escapeHtml(String(value))}"`).join(" ")} />`).join("")}</svg>`;
 }
 
@@ -186,24 +186,39 @@ function renderAiModelEmpty(filtered: boolean): string {
 	return `<div class="pet-ui-empty pet-ai-model-empty" data-ai-model-empty>${filtered ? "" : `<span class="pet-ai-model-empty__icon" aria-hidden="true">${renderAiSettingsIcon("Sparkles")}</span>`}<p class="pet-ai-model-empty__title">${title}</p><p class="pet-ai-model-empty__hint">${hint}</p><div class="pet-ai-model-empty__actions">${action}</div></div>`;
 }
 
-export function renderAiModelOverview({ configurations, credentialStore, filters, pending, testing }: {
+export function renderAiModelOverview({ configurations, credentialStore, filters, pending, testing, modelPoolOrder = [], defaultModel = null, sortingEnabled: allowSorting = true }: {
 	configurations: readonly AiSettingsConfiguration[];
 	credentialStore: AiCredentialStore;
 	filters: AiModelOverviewFilters;
 	pending: AiModelSelection | null;
 	testing: boolean;
+	modelPoolOrder?: readonly AiModelSelection[];
+	defaultModel?: AiModelSelection | null;
+	sortingEnabled?: boolean;
 }): string {
 	const rows = createAiModelOverviewRows(configurations, credentialStore, pending);
 	const effective = normalizeAiModelOverviewFilters(configurations, filters);
-	const visible = filterAiModelOverviewRows(rows, effective);
+	const filtered = filterAiModelOverviewRows(rows, effective);
+	const sortingEnabled = allowSorting
+		&& !effective.query.trim() && !effective.service && !effective.configurationId;
+	const orderByKey = new Map(modelPoolOrder.map((selection, index) => [JSON.stringify([selection.configurationId, selection.modelId]), index]));
+	const visible = [...filtered].sort((left, right) => {
+		const leftPosition = orderByKey.get(left.key) ?? Number.MAX_SAFE_INTEGER;
+		const rightPosition = orderByKey.get(right.key) ?? Number.MAX_SAFE_INTEGER;
+		return leftPosition - rightPosition || rows.indexOf(left) - rows.indexOf(right);
+	});
 	const services = Array.from(new Map(rows.map((row) => [row.serviceKey, { value: row.serviceKey, label: row.serviceName }])).values());
 	const list = visible.length ? visible.map((row) => {
 		const identity = `data-configuration-id="${escapeHtml(row.configurationId)}" data-model-id="${escapeHtml(row.modelId)}"`;
+		const rowPosition = visible.indexOf(row) + 1;
+		const isDefault = defaultModel?.configurationId === row.configurationId
+			&& defaultModel.modelId === row.modelId;
 		const separator = '<span class="pet-ai-model-row__sep" aria-hidden="true">·</span>';
 		const tool = (action: string, label: string, icon: "Pencil" | "FlaskConical" | "Trash2", disabled = false, danger = false) => `<button class="pet-ui-icon-button pet-ai-model-tool${danger ? " pet-ui-icon-button--danger" : ""}" type="button" data-ai-model-action="${action}" ${identity} aria-label="${escapeHtml(`${label} ${row.label}`)}" title="${escapeHtml(label)}" ${disabled ? "disabled" : ""}>${renderAiSettingsIcon(icon)}</button>`;
 		const reasoningControl = renderReasoningControl(row, identity);
-		return `<div class="pet-ai-model-row" data-ai-model-row data-enabled="${row.enabled}" ${identity}>
-			<div class="pet-ai-model-row__identity"><strong title="${escapeHtml(row.modelId)}">${escapeHtml(row.label)}</strong>${row.label !== row.modelId ? `${separator}<span class="pet-ai-model-row__id">${escapeHtml(row.modelId)}</span>` : ""}${separator}<button class="pet-ui-link-action pet-ai-model-row__source" type="button" data-ai-configuration-edit="${escapeHtml(row.configurationId)}" data-ai-model-source="${escapeHtml(row.modelId)}" aria-label="${escapeHtml(`编辑服务商 ${row.connectionName}（${row.label}）`)}" title="编辑服务商的名称、API Key 和地址">${escapeHtml(row.connectionName)}${row.connectionName !== row.serviceName ? ` · ${escapeHtml(row.serviceName)}` : ""}</button></div>
+		const reorderHandle = `<button class="pet-ui-icon-button pet-ai-model-reorder" type="button" data-ai-model-reorder-handle ${identity} data-position="${rowPosition}" aria-label="${escapeHtml(`拖动或使用方向键调整 ${row.label} 的顺序，第 ${rowPosition} 项，共 ${visible.length} 项`)}" title="${escapeHtml(sortingEnabled ? "拖动排序，或使用方向键移动" : "清除搜索和筛选后可调整顺序")}" draggable="${sortingEnabled}" ${sortingEnabled ? "" : "disabled tabindex=\"-1\""}>${renderAiSettingsIcon("GripVertical")}</button>`;
+		return `<div class="pet-ai-model-row" data-ai-model-row data-enabled="${row.enabled}" data-pool-position="${rowPosition}" ${identity}>
+			${reorderHandle}<div class="pet-ai-model-row__identity"><strong title="${escapeHtml(row.modelId)}">${escapeHtml(row.label)}</strong>${isDefault ? '<span class="pet-ai-model-row__default">新对话默认</span>' : ""}${row.label !== row.modelId ? `${separator}<span class="pet-ai-model-row__id">${escapeHtml(row.modelId)}</span>` : ""}${separator}<button class="pet-ui-link-action pet-ai-model-row__source" type="button" data-ai-configuration-edit="${escapeHtml(row.configurationId)}" data-ai-model-source="${escapeHtml(row.modelId)}" aria-label="${escapeHtml(`编辑服务商 ${row.connectionName}（${row.label}）`)}" title="编辑服务商的名称、API Key 和地址">${escapeHtml(row.connectionName)}${row.connectionName !== row.serviceName ? ` · ${escapeHtml(row.serviceName)}` : ""}</button></div>
 			<div class="pet-ai-model-row__status"><span data-ai-model-status="${row.status}" role="status">${escapeHtml(row.statusLabel)}</span>${row.credentialLabel ? `<span${row.missingCredential ? ' class="pet-ai-model-row__missing-key"' : ""}>${escapeHtml(row.credentialLabel)}</span>` : ""}</div>
 			<div class="pet-ai-model-row__actions">${reasoningControl}${tool("edit", "编辑", "Pencil")}${tool("test", row.enabled ? "测试" : "先启用模型后测试", "FlaskConical", testing || !row.enabled)}${tool("delete", "删除模型", "Trash2", false, true)}
 				<button class="pet-ai-model-toggle" type="button" role="switch" aria-checked="${row.enabled}" aria-label="${escapeHtml(`${row.enabled ? "停用" : "启用"} ${row.label}`)}" title="${row.enabled ? "停用模型" : "启用模型"}" data-ai-model-action="toggle" ${identity}><span></span></button>
@@ -211,11 +226,11 @@ export function renderAiModelOverview({ configurations, credentialStore, filters
 		</div>`;
 	}).join("") : renderAiModelEmpty(rows.length > 0);
 	return `<section class="pet-ai-group pet-ai-model-group" data-ai-model-overview>
-		<div class="pet-ai-group__header"><h2>模型池 <span>${rows.length}</span></h2></div>
+		<div class="pet-ai-group__header"><div class="pet-ai-model-heading"><h2>模型池 <span>${rows.length}</span></h2><p>新对话使用排在最前的可用模型</p></div></div>
 		<div class="pet-ai-group__card pet-ai-model-card">
 			<div class="pet-ai-model-toolbar"><label class="${PET_CONSOLE_UI_CLASSES.searchField} pet-ai-model-search">${renderPetUiSearchFieldIcon()}<input class="${PET_CONSOLE_UI_CLASSES.searchInput}" type="search" data-ai-model-search aria-label="搜索模型" placeholder="搜索模型" value="${escapeHtml(effective.query)}" /></label>
 				${services.length > 1 ? renderFilter("service", "服务商", [{ value: "", label: "全部服务商" }, ...services], effective.service ?? "") : ""}
-			</div><div class="pet-ai-model-list" data-ai-model-list aria-label="已添加模型">${list}</div>
+			</div><div class="pet-ai-model-list" data-ai-model-list aria-label="已添加模型" data-sorting-enabled="${sortingEnabled}">${list}</div><span class="pet-ai-model-reorder-announcement" data-ai-model-reorder-announcement aria-live="polite" aria-atomic="true"></span>
 		</div>
 	</section>`;
 }

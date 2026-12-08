@@ -4,6 +4,7 @@ import {
 	type AiSettingsAppStoreLike,
 	createTauriAppScopedAiSettingsStore,
 	createStoredAiSettingsState,
+	mergeAiSettingsStates,
 } from "./ai-settings-persistence";
 import { AI_SETTINGS_FILE_MISSING, createNativeAiSettingsStore } from "./ai-settings-store-loader";
 import { AI_SETTINGS_KEY, createMemoryAiSettingsStore } from "./ai-settings-store";
@@ -627,6 +628,53 @@ function readStoredState(value: unknown) {
 }
 
 describe("AI settings external write acceptance (ZP-2026-0139)", () => {
+	test("migrates a ready recent model ahead of an enabled legacy default with a missing key", async () => {
+		const settings = {
+			configurations: [
+				connectionSeed("original", { modelId: "original" }),
+				connectionSeed("fixed", { modelId: "fixed" }),
+				connectionSeed("recent", { modelId: "recent" }),
+			],
+			defaultChatModel: { configurationId: "fixed", modelId: "fixed" },
+			lastUsedModel: { configurationId: "recent", modelId: "recent" },
+		};
+		const appStore = createAppStoreStub({ state: settings });
+		const readCredentialStatus = vi.fn(async ({ modelId }: { modelId: string }) =>
+			modelId === "fixed" ? "missing" as const : "available" as const);
+		const options = { loadStore: async () => appStore, readCredentialStatus };
+		const migrated = await createTauriAppScopedAiSettingsStore(options);
+		expect(migrated.getModelPoolOrder().map(({ modelId }) => modelId)).toEqual(["recent", "original", "fixed"]);
+		expect(readCredentialStatus.mock.calls.map(([route]) => route.modelId)).toEqual(["fixed", "recent"]);
+		const reopened = await createTauriAppScopedAiSettingsStore(options);
+		expect(reopened.getModelPoolOrder()).toEqual(migrated.getModelPoolOrder());
+		expect(readCredentialStatus).toHaveBeenCalledTimes(2);
+	});
+
+	test("merges a local pool reorder with external model additions and deletions", () => {
+		const baseline = createMemoryAiSettingsStore({ configurations: [
+			connectionSeed("one", { modelId: "one-a", modelIds: ["one-a", "one-b"] }),
+			connectionSeed("two", { modelId: "two-a" }),
+		] });
+		const pendingStore = createMemoryAiSettingsStore(createStoredAiSettingsState(baseline));
+		const initialOrder = pendingStore.getModelPoolOrder();
+		pendingStore.setModelPoolOrder([initialOrder[2], initialOrder[0], initialOrder[1]]);
+		const diskStore = createMemoryAiSettingsStore({ configurations: [
+			connectionSeed("one", { modelId: "one-a", modelIds: ["one-a"] }),
+			connectionSeed("two", { modelId: "two-a" }),
+			connectionSeed("external", { modelId: "external-a" }),
+		] });
+		const merged = mergeAiSettingsStates(
+			createStoredAiSettingsState(baseline),
+			createStoredAiSettingsState(pendingStore),
+			createStoredAiSettingsState(diskStore),
+		);
+		expect(merged.modelPoolOrder).toEqual([
+			initialOrder[2], initialOrder[0],
+			{ configurationId: "external", modelId: "external-a" },
+		]);
+		expect(merged.configurations.map(({ id }) => id)).toEqual(["one", "two", "external"]);
+	});
+
 	function pauseFirstSave(appStore: AiSettingsAppStoreLike) {
 		const save = appStore.save.bind(appStore);
 		let release!: () => void;

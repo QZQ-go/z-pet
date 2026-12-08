@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
-import type { AiCredentialStatus } from '../ai/ai-chat-readiness';
+import type { AiCredentialStatus, AiCredentialStatusReader } from '../ai/ai-chat-readiness';
 import { mountPetChatApp, type PetChatAppController, type PetChatResponder } from './pet-chat-app';
 import { createMemoryConversationStore } from './conversation-memory-store';
 
@@ -19,7 +19,7 @@ function submit(root: HTMLElement) {
 function setup(status: AiCredentialStatus = 'available', empty = false) {
   const root = document.createElement('div');
   const store = createMemoryAiSettingsStore(empty ? undefined : { providerId: 'openai', modelId: 'saved-model' });
-  const readCredentialStatus = vi.fn(async (): Promise<AiCredentialStatus> => status);
+  const readCredentialStatus = vi.fn<AiCredentialStatusReader>().mockResolvedValue(status);
   const respond = vi.fn<PetChatResponder>(async function* (input) {
     yield { type: 'chat-text-delta' as const, conversationId: input.conversationId!, messageId: input.messageId!, delta: '已收到' };
     yield { type: 'chat-completed' as const, conversationId: input.conversationId!, messageId: input.messageId! };
@@ -97,7 +97,7 @@ describe('chat readiness gates', () => {
     const input = draft(root);
     expect(readCredentialStatus).toHaveBeenCalled();
     expect(root.querySelector('[data-chat-readiness]')).toBeNull();
-    expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.placeholder).toBe('配置 AI 后即可聊天');
+    expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.placeholder).toBe('正在检查 AI 配置…');
     expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
     submit(root);
     await Promise.resolve();
@@ -123,17 +123,18 @@ describe('chat readiness gates', () => {
 
   it('ignores stale credential results from a previous connection', async () => {
     const { root, store, readCredentialStatus } = setup();
-    await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')).toBeNull());
+    await vi.waitFor(() => expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('saved-model'));
     let finish!: (value: AiCredentialStatus) => void;
-    readCredentialStatus.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     const pending = store.saveConfiguration({ providerId: 'openai', modelId: 'pending-model', serviceName: 'Pending' });
+    readCredentialStatus.mockImplementation(async (settings): Promise<AiCredentialStatus> =>
+      settings.modelId === pending.modelId ? new Promise((resolve) => { finish = resolve; }) : 'available');
     root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.click();
     Array.from(root.querySelectorAll<HTMLButtonElement>('[data-chat-model-option]')).find((button) => button.textContent?.includes('pending-model'))?.click();
     store.deleteConfiguration(pending.id);
     finish('available');
     await Promise.resolve();
     draft(root);
-    expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('已不可用');
+    await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('已不可用'));
     expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
   });
 

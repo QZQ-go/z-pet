@@ -1,10 +1,12 @@
 import {
 	AI_SETTINGS_KEY,
+	resolveAiModelSelection,
 	type AiSettingsConfiguration,
 	type AiSettingsStore,
 	type AiSettingsStorage,
 	createMemoryAiSettingsStore,
 } from "./ai-settings-store";
+import { readAiCredentialStatus, resolveAiChatReadiness, type AiCredentialStatusReader } from "./ai-chat-readiness";
 import { withAiSettingsFileLock } from "./ai-settings-file-lock";
 import {
 	AI_SETTINGS_FILE_MISSING,
@@ -18,6 +20,7 @@ export type CreateTauriAppScopedAiSettingsStoreOptions = {
 	legacyStorage?: Pick<AiSettingsStorage, "getItem" | "setItem">;
 	loadStore?: () => Promise<AiSettingsAppStoreLike>;
 	onLoadStage?: (stage: AiSettingsLoadStage) => void;
+	readCredentialStatus?: AiCredentialStatusReader;
 };
 
 export type AiSettingsLoadStage = "settings-file-reload" | "settings-initial-migration";
@@ -25,6 +28,7 @@ const AI_SETTINGS_APP_STORE_STATE_KEY = "state";
 
 export function createStoredAiSettingsState(store: AiSettingsStore) {
 	return {
+		modelPoolOrder: store.getModelPoolOrder(),
 		lastUsedModel: store.getLastUsedModel(),
 		defaultChatModel: store.getDefaultChatModel(),
 		modelSelectionInitialized: store.hasExplicitModelSelection(),
@@ -113,9 +117,31 @@ export function mergeAiSettingsStates(
 	const preferred = <T>(pendingValue: T, baselineValue: T, diskValue: T): T => (
 		statesEqual(pendingValue, baselineValue) ? diskValue : pendingValue
 	);
+	const poolKeys = (order: readonly { configurationId: string; modelId: string }[]) => order
+		.map((selection) => `${selection.configurationId}\u0000${selection.modelId}`);
+	const baselinePool = poolKeys(baselineState.modelPoolOrder);
+	const pendingPool = poolKeys(pendingState.modelPoolOrder);
+	const diskPool = poolKeys(diskState.modelPoolOrder);
+	const baselineSet = new Set(baselinePool);
+	const orderChanged = (order: readonly string[]) => {
+		const currentBaselineMembers = new Set(order.filter((key) => baselineSet.has(key)));
+		const expected = baselinePool.filter((key) => currentBaselineMembers.has(key));
+		return !statesEqual(order.filter((key) => baselineSet.has(key)), expected);
+	};
+	const pendingReordered = orderChanged(pendingPool);
+	const diskReordered = orderChanged(diskPool);
+	const preferredPool = pendingReordered || !diskReordered
+		? pendingState.modelPoolOrder
+		: diskState.modelPoolOrder;
+	const otherPool = preferredPool === pendingState.modelPoolOrder
+		? diskState.modelPoolOrder
+		: pendingState.modelPoolOrder;
+	const modelPoolOrder = [...preferredPool, ...otherPool.filter((selection) => !preferredPool.some((item) =>
+		item.configurationId === selection.configurationId && item.modelId === selection.modelId))];
 
 	return normalizeStoredState({
 		configurations: merged,
+		modelPoolOrder,
 		lastUsedModel: preferred(pendingState.lastUsedModel, baselineState.lastUsedModel, diskState.lastUsedModel),
 		defaultChatModel: preferred(pendingState.defaultChatModel, baselineState.defaultChatModel, diskState.defaultChatModel),
 		modelSelectionInitialized: preferred(
@@ -157,6 +183,7 @@ export async function createTauriAppScopedAiSettingsStore({
 	legacyStorage,
 	loadStore,
 	onLoadStage,
+	readCredentialStatus = loadStore ? undefined : readAiCredentialStatus,
 }: CreateTauriAppScopedAiSettingsStoreOptions = {}): Promise<AiSettingsStore> {
 	onLoadStage?.("settings-file-reload");
 	const appStore = loadStore ? await loadStore() : createNativeAiSettingsStore();
@@ -183,12 +210,33 @@ export async function createTauriAppScopedAiSettingsStore({
 			onLoadStage?.("settings-file-reload");
 			const present = await reloadCanonical(true);
 			const state = present ? await appStore.get<unknown>(AI_SETTINGS_APP_STORE_STATE_KEY) : undefined;
-			if (state !== undefined) return state;
-
-			const legacyStore = createMemoryAiSettingsStore(loadLegacyAiSettings(legacyStorage));
+			const input = state === undefined ? loadLegacyAiSettings(legacyStorage) : state;
+			const legacyStore = createMemoryAiSettingsStore(input);
+			const hasOrder = typeof input === "object" && input !== null
+				&& "modelPoolOrder" in input && Array.isArray(input.modelPoolOrder);
+			if (state !== undefined && (hasOrder || !readCredentialStatus || !legacyStore.getModelPoolOrder().length)) return state;
 			if (!hasConfigurations(legacyStore)) return undefined;
 
 			onLoadStage?.("settings-initial-migration");
+			if (readCredentialStatus && !hasOrder) {
+				const ordered = legacyStore.getConfigurations().flatMap((connection) => connection.models
+					.filter((model) => model.added ?? model.enabled)
+					.map((model) => ({ configurationId: connection.id, modelId: model.id })));
+				for (const selection of [legacyStore.getDefaultChatModel(), legacyStore.getLastUsedModel()]) {
+					if (!selection) continue;
+					const configuration = resolveAiModelSelection(legacyStore, selection);
+					if (!configuration) continue;
+					let readiness = resolveAiChatReadiness(configuration, "checking");
+					if (readiness.status === "checking") {
+						readiness = resolveAiChatReadiness(configuration, await readCredentialStatus(configuration).catch(() => "unavailable"));
+					}
+					if (readiness.retryable && state !== undefined) return state;
+					if (readiness.status !== "ready") continue;
+					ordered.unshift(selection);
+					break;
+				}
+				legacyStore.setModelPoolOrder(ordered);
+			}
 			const migrated = createStoredState(legacyStore);
 			await appStore.set(AI_SETTINGS_APP_STORE_STATE_KEY, migrated);
 			try {
@@ -329,6 +377,11 @@ export async function createTauriAppScopedAiSettingsStore({
 			persistBestEffort();
 		},
 		getConfigurations: () => memoryStore.getConfigurations(),
+		getModelPoolOrder: () => memoryStore.getModelPoolOrder(),
+		setModelPoolOrder(order) {
+			memoryStore.setModelPoolOrder(order);
+			persistBestEffort();
+		},
 		refreshCatalogReasoningProfiles(expected, updates) {
 			const refreshed = memoryStore.refreshCatalogReasoningProfiles?.(expected, updates) ?? false;
 			if (refreshed) persistBestEffort();

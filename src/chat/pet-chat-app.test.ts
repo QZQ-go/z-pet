@@ -503,7 +503,7 @@ describe("pet-chat-app", () => {
 		input.value = "图片草稿不能丢";
 		input.dispatchEvent(new Event("input", { bubbles: true }));
 
-		expect(root.querySelector("[data-chat-readiness]")?.textContent).toContain("尚未配置");
+		expect(root.querySelector("[data-chat-readiness]")?.textContent).toContain("添加模型");
 		expect(root.querySelector("[data-chat-attachment-notice]")).toBeNull();
 		expect(root.querySelector("[data-chat-attachment-drafts]")?.textContent).toContain("blocked.png");
 

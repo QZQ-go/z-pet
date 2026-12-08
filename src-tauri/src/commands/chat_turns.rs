@@ -21,7 +21,8 @@ use store::TurnStore;
 use tokio::sync::watch;
 
 use crate::commands::{
-    ai::PiSessionBinding, chat_database::hosted::HostedAttachmentRecord,
+    ai::PiSessionBinding,
+    chat_database::{hosted::HostedAttachmentRecord, ChatModelSelection},
     diagnostics::append_native_diagnostic_event_with_payload,
 };
 use crate::profile::Profile;
@@ -56,6 +57,8 @@ pub(crate) struct TurnSubmission {
     has_attachments: bool,
     #[serde(default)]
     attachment_records: Vec<HostedAttachmentRecord>,
+    #[serde(default)]
+    first_model_selection: Option<ChatModelSelection>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -116,6 +119,8 @@ pub(crate) struct TurnSnapshot {
     pub(crate) user_created_at: String,
     #[serde(skip_serializing)]
     pub(crate) attachments: Vec<HostedAttachmentRecord>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    first_model_selection: Option<ChatModelSelection>,
     #[serde(skip_serializing)]
     pub(crate) pi_session_file: Option<String>,
     /// Pi entry the attempt's segment starts from; `None` is the session root.
@@ -316,17 +321,17 @@ impl TurnHost {
         self.admit_from(input, "", authorize_new)
     }
 
-    fn admit_from(
+    fn admit_from<T>(
         &self,
         input: &TurnSubmission,
         origin: &str,
-        authorize_new: impl FnOnce() -> Result<(), String>,
+        authorize_new: impl FnOnce() -> Result<T, String>,
     ) -> Result<(TurnAdmission, Option<watch::Receiver<bool>>), String> {
         let mut host = self.lock()?;
         if let Some(replay) = host.store.replay(input)? {
             return Ok((TurnAdmission::Replay(replay), None));
         }
-        authorize_new()?;
+        let _reservation = authorize_new()?;
         let admission = host.store.admit(input)?;
         let receiver = if let TurnAdmission::Accepted(turn) = &admission {
             let (cancel, receiver) = watch::channel(false);

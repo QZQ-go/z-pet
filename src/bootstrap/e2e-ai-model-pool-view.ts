@@ -203,12 +203,11 @@ export async function runAiModelPoolE2e(
 			equal('pool:reuse-keeps-credential-identity', existing.credentialRef, saved.credentialRef);
 			equal('pool:reuse-does-not-create-account', 1, store.getConfigurations().length);
 			equal('pool:append-keeps-exact-two-members', [PRIMARY, SECONDARY].sort().join(','), members(saved).join(','));
-			const defaultModel = element<HTMLSelectElement>(root, '[data-ai-default-chat-model-select]');
-			reveal(defaultModel);
-			defaultModel.value = JSON.stringify({ configurationId: saved.id, modelId: PRIMARY });
-			defaultModel.dispatchEvent(new Event('change', { bubbles: true }));
+			const handle = element<HTMLButtonElement>(root, `[data-ai-model-reorder-handle][data-model-id="${PRIMARY}"]`);
+			handle.focus();
+			handle.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', bubbles: true, cancelable: true }));
 			await store.flush?.();
-			equal('pool:explicit-default-is-primary', PRIMARY, store.getDefaultChatModel()?.modelId ?? '');
+			equal('pool:ordered-default-is-primary', PRIMARY, store.getModelPoolOrder()[0]?.modelId ?? '');
 			const sent = await sendChat({ configurationId: saved.id, modelId: SECONDARY });
 			equal('pool:chat-exact-service', saved.id, sent.configurationId);
 			equal('pool:chat-exact-model', SECONDARY, sent.modelId);
@@ -216,7 +215,7 @@ export async function runAiModelPoolE2e(
 			equal('pool:real-composer-persisted-message-and-reply', 2, sent.messageCount);
 			equal('pool:real-reply-completed', true, sent.replyCompleted);
 			await store.refresh?.();
-			equal('pool:explicit-model-chat-keeps-default-primary', PRIMARY, store.getDefaultChatModel()?.modelId ?? '');
+			equal('pool:explicit-model-chat-keeps-ordered-default-primary', PRIMARY, store.getModelPoolOrder()[0]?.modelId ?? '');
 		} else if (action === 'model-pool-restart-delete') {
 			const saved = service(store);
 			if (!saved) throw new Error('UI service missing after cold restart');

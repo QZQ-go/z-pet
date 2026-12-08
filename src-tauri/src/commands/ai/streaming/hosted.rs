@@ -23,6 +23,7 @@ use tokio::sync::watch;
 pub(crate) struct HostedPiRoute {
     provider_id: String,
     model_id: String,
+    selected_model_id: Option<String>,
     api_format: Option<String>,
     base_url: Option<String>,
     credential_ref: Option<String>,
@@ -31,6 +32,18 @@ pub(crate) struct HostedPiRoute {
 }
 
 impl HostedPiRoute {
+    pub(crate) fn validates_first_selection(
+        &self,
+        selection: &crate::commands::chat_database::ChatModelSelection,
+    ) -> bool {
+        let expected_credential_ref = format!("ai-connection:{}", selection.configuration_id);
+        self.credential_ref.as_deref() == Some(expected_credential_ref.as_str())
+            && self.selected_model_id.as_deref() == Some(selection.model_id.as_str())
+            && !selection.model_id.trim().is_empty()
+            && selection.model_id.encode_utf16().count() <= 256
+            && !selection.model_id.chars().any(char::is_control)
+    }
+
     /// The provider/model identity the chat diagnostics trace records.
     pub(crate) fn identity(&self) -> (&str, &str) {
         (&self.provider_id, &self.model_id)

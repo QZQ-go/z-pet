@@ -162,6 +162,8 @@ export type AiSettingsStore = {
   setLastUsedModel: (selection: AiModelSelection | null) => void
   getDefaultChatModel: () => AiModelSelection | null
   setDefaultChatModel: (selection: AiModelSelection | null) => void
+  getModelPoolOrder: () => AiModelSelection[]
+  setModelPoolOrder: (order: readonly AiModelSelection[]) => void
   hasExplicitModelSelection: () => boolean
   recordConnectionTest: (configurationId: string, result: AiConnectionTestRecord, expectedRevision: number) => boolean
   /** @deprecated Compatibility alias for the last-used selection; no connection activation gate. */
@@ -211,6 +213,22 @@ export function resolveAiModelSelection(
   return { ...configuration, modelId }
 }
 
+/** Returns enabled model pool members in priority order for asynchronous readiness checks. */
+export function resolveAiModelPoolCandidates(
+  store: AiSettingsStore | undefined,
+): Array<{ configuration: AiSettingsConfiguration; model: AiConnectionModel }> {
+  if (!store) return []
+  const configurations = store.getConfigurations()
+  const candidates: Array<{ configuration: AiSettingsConfiguration; model: AiConnectionModel }> = []
+  for (const selection of store.getModelPoolOrder()) {
+    const source = configurations.find((item) => item.id === selection.configurationId)
+    const model = source?.models.find((item) => item.id === selection.modelId && item.enabled && (item.added ?? item.enabled))
+    if (!source || !model) continue
+    candidates.push({ configuration: { ...source, modelId: model.id }, model })
+  }
+  return candidates
+}
+
 export type AiSettingsStorage = Pick<Storage, "getItem" | "setItem">
 
 export function createDefaultAiSettingsSnapshot(): AiSettingsSnapshot {
@@ -231,6 +249,7 @@ const DEFAULT_AI_SETTINGS = createDefaultAiSettingsSnapshot()
 
 type AiSettingsState = {
   configurations: AiSettingsConfiguration[]
+  modelPoolOrder: AiModelSelection[]
   lastUsedModel: AiModelSelection | null
   defaultChatModel: AiModelSelection | null
   modelSelectionInitialized: boolean
@@ -1061,8 +1080,22 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
         ? { ...selection, configurationId: entry.configuration.id }
         : value, configurations)
     }
+    const hasModelPoolOrder = Array.isArray(candidate.modelPoolOrder)
+    const migratedDefault = migrateSelection(candidate.defaultChatModel)
+    const migratedRecent = migrateSelection(candidate.lastUsedModel)
+    const preferredLegacySelection = [migratedDefault, migratedRecent].find((selection) => {
+      if (!selection) return false
+      const configuration = configurations.find((item) => item.id === selection.configurationId)
+      return configuration?.models.some((model) => model.id === selection.modelId && model.enabled) ?? false
+    }) ?? null
+    const modelPoolOrder = sanitizeAiModelPoolOrder(
+      hasModelPoolOrder ? candidate.modelPoolOrder : undefined,
+      configurations,
+      preferredLegacySelection,
+    )
     return {
       configurations,
+      modelPoolOrder,
       lastUsedModel: "lastUsedModel" in candidate
         ? migrateSelection(candidate.lastUsedModel)
         : legacyActive
@@ -1084,6 +1117,7 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
     const configuration = sanitizeAiSettingsConfiguration(candidate)
     return {
       configurations: [configuration],
+      modelPoolOrder: sanitizeAiModelPoolOrder(undefined, [configuration], null),
       lastUsedModel: sanitizeAiTitleTaskModelConfig({ configurationId: configuration.id, modelId: configuration.modelId }, [configuration]),
       defaultChatModel: null,
       modelSelectionInitialized: true,
@@ -1094,12 +1128,47 @@ function sanitizeAiSettingsState(value: unknown): AiSettingsState {
 
   return {
     configurations: [],
+    modelPoolOrder: [],
     lastUsedModel: null,
     defaultChatModel: null,
     modelSelectionInitialized: false,
     titleTaskModel: null,
     imageUnderstandingModel: null,
   }
+}
+
+function sanitizeAiModelPoolOrder(
+  value: unknown,
+  configurations: readonly AiSettingsConfiguration[],
+  preferred: AiModelSelection | null,
+): AiModelSelection[] {
+  const members = configurations.flatMap((configuration) => configuration.models
+    .filter((model) => model.added ?? model.enabled)
+    .map((model) => ({ configurationId: configuration.id, modelId: model.id })))
+  const memberKeys = new Set(members.map((selection) => `${selection.configurationId}\u0000${selection.modelId}`))
+  const ordered: AiModelSelection[] = []
+  const seen = new Set<string>()
+  const append = (selection: AiModelSelection): void => {
+    const key = `${selection.configurationId}\u0000${selection.modelId}`
+    if (!memberKeys.has(key) || seen.has(key)) return
+    seen.add(key)
+    ordered.push(selection)
+  }
+
+  if (Array.isArray(value)) {
+    for (const raw of value) {
+      const record = readRecord(raw)
+      const configurationId = readOptionalTrimmedString(record.configurationId)
+      const modelId = readOptionalTrimmedString(record.modelId)
+      if (configurationId && modelId) append({ configurationId, modelId })
+    }
+  } else if (preferred) {
+    const configuration = configurations.find((item) => item.id === preferred.configurationId)
+    if (configuration?.models.some((model) => model.id === preferred.modelId && model.enabled)) append(preferred)
+  }
+
+  members.forEach(append)
+  return ordered
 }
 
 function snapshotFromState(state: AiSettingsState): AiSettingsSnapshot {
@@ -1164,6 +1233,7 @@ function cloneTitleTaskModelConfig(config: AiTitleTaskModelConfig | null): AiTit
 function sanitizeAiSettingsStateReferences(state: AiSettingsState): AiSettingsState {
   return {
     ...state,
+    modelPoolOrder: sanitizeAiModelPoolOrder(state.modelPoolOrder, state.configurations, null),
     titleTaskModel: sanitizeAiTitleTaskModelConfig(state.titleTaskModel, state.configurations),
     lastUsedModel: sanitizeAiTitleTaskModelConfig(state.lastUsedModel, state.configurations),
     defaultChatModel: sanitizeAiTitleTaskModelConfig(state.defaultChatModel, state.configurations),
@@ -1292,6 +1362,16 @@ function createAiSettingsStoreApi(
         ...state,
         defaultChatModel: sanitizeAiTitleTaskModelConfig(selection, state.configurations),
         modelSelectionInitialized: state.modelSelectionInitialized || selection !== null,
+      })
+    },
+    getModelPoolOrder() {
+      return readState().modelPoolOrder.map((selection) => ({ ...selection }))
+    },
+    setModelPoolOrder(order) {
+      const state = readState()
+      commitState({
+        ...state,
+        modelPoolOrder: sanitizeAiModelPoolOrder(order, state.configurations, null),
       })
     },
     hasExplicitModelSelection() {

@@ -1,4 +1,4 @@
-import { readAiCredentialStatus, resolveAiChatReadiness, type AiChatReadiness, type AiCredentialStatusReader } from "../ai/ai-chat-readiness";
+import { readAiCredentialStatus, resolveAiChatReadiness, resolveAiModelPoolReadiness, type AiChatReadiness, type AiCredentialStatusReader } from "../ai/ai-chat-readiness";
 import { resolveAiFirstRunSetupDecision } from "../ai/ai-first-run-setup";
 import { createDefaultAiFirstRunSetupRecordStore, type AiFirstRunSetupRecordStore } from "../ai/ai-first-run-setup-persistence";
 import {
@@ -6,7 +6,7 @@ import {
 	type AiPersistenceBootstrapHandle,
 	type AiPersistenceOutcome,
 } from "../ai/ai-persistence-bootstrap";
-import type { AiSettingsStore } from "../ai/ai-settings-store";
+import { resolveAiModelPoolCandidates, type AiSettingsStore } from "../ai/ai-settings-store";
 import { isAssistantDesktopAvailable } from "../assistant/assistant-client";
 import {
 	getHostedChatClient,
@@ -18,7 +18,7 @@ import {
 import { captureHostedChatTurnContext } from "../chat/pet-chat-hosted-turn-context";
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "../chat/conversation-tauri-sqlite-store";
 import type { ConversationSessionStore } from "../chat/conversation-store";
-import { getInitialChatModelSelection, resolveCurrentAiSettings } from "../chat/pet-chat-ai-routing-state";
+import { resolveCurrentAiSettings } from "../chat/pet-chat-ai-routing-state";
 import { deriveFallbackSessionTitleFromFirstUserMessage } from "../chat/pet-chat-session-state";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { openPetConsoleWindow } from "../shell/pet-console-window";
@@ -431,10 +431,21 @@ export async function mountQuickInputView(
 		return true;
 	}
 
-	function showModelBlocked(readiness: Pick<AiChatReadiness, "message">): void {
-		if (!renderFirstRunSetupStatus()) {
-			setStatus(readiness.message, { label: "打开 AI 设置", run: () => { void openPetConsoleWindow({ section: "ai" }); } }, "blocked");
+	function showModelBlocked(readiness: Pick<AiChatReadiness, "message" | "reason" | "configurationId" | "retryable">, newSession = false): void {
+		if (renderFirstRunSetupStatus()) return;
+		if (readiness.retryable) {
+			setStatus(readiness.message, { label: "重试", run: () => { void submitCurrentDraft(newSession); } }, "blocked");
+			return;
 		}
+		const editService = readiness.reason === "missing-key" || readiness.reason === "missing-address";
+		const addModel = readiness.reason === "empty-pool";
+		setStatus(readiness.message, {
+			label: editService ? "编辑服务商" : addModel ? "添加模型" : readiness.reason === "disabled" ? "启用模型" : "打开 AI 设置",
+			run: () => { void openPetConsoleWindow({ section: "ai",
+				aiSetup: editService ? "edit-service" : addModel ? "add-model" : undefined,
+				aiConfigurationId: editService ? readiness.configurationId : undefined,
+			}); },
+		}, "blocked");
 	}
 
 	async function submitHostedDraft(
@@ -458,22 +469,41 @@ export async function mountQuickInputView(
 		}
 		const conversationId = useActive ? activeSession.id : `session-${crypto.randomUUID()}`;
 		const settingsStore = aiSettingsStore;
-		const selection = (useActive ? activeSession.modelSelection : undefined) ?? getInitialChatModelSelection(settingsStore);
-		const settings = resolveCurrentAiSettings(settingsStore, selection);
+		const pinnedSelection = useActive ? activeSession.modelSelection : undefined;
 		const readCredential = options.readCredentialStatus ?? (isAssistantDesktopAvailable() ? readAiCredentialStatus : undefined);
-		let readiness = resolveAiChatReadiness(settings, readCredential ? "checking" : "available");
-		if (settings && readCredential && readiness.status === "checking") {
-			readiness = resolveAiChatReadiness(settings, await readCredential(settings).catch(() => "unavailable"));
+		const settingsVersion = () => pinnedSelection
+			? JSON.stringify(resolveCurrentAiSettings(settingsStore, pinnedSelection))
+			: JSON.stringify(resolveAiModelPoolCandidates(settingsStore));
+		const initialVersion = settingsVersion();
+		const isCurrent = () => !disposed && suiteId === currentIdentity.suiteId
+			&& settingsStore === aiSettingsStore && initialVersion === settingsVersion();
+		let settings;
+		let readiness: AiChatReadiness;
+		if (pinnedSelection) {
+			settings = resolveCurrentAiSettings(settingsStore, pinnedSelection);
+			readiness = resolveAiChatReadiness(settings, readCredential ? "checking" : "available");
+			if (settings && readCredential && readiness.status === "checking") {
+				try {
+					readiness = resolveAiChatReadiness(settings, await readCredential(settings));
+				} catch {
+					readiness = resolveAiChatReadiness(settings, "unavailable");
+				}
+			}
+		} else {
+			const poolDefault = await resolveAiModelPoolReadiness(settingsStore, readCredential, isCurrent);
+			if (!poolDefault) return "blocked";
+			({ configuration: settings, readiness } = poolDefault);
 		}
-		if (disposed || suiteId !== currentIdentity.suiteId) {
-			return "blocked";
-		}
+		if (!isCurrent()) return "blocked";
 		if (!settings || readiness.status !== "ready") {
-			showModelBlocked(!settings && useActive && activeSession.modelSelection
-				? { message: "此会话的模型已不可用，请在聊天窗口重新选择" }
-				: readiness);
+			if (pinnedSelection && !readiness.retryable) {
+				setStatus(settings ? readiness.message : "此会话的模型已不可用，请在聊天窗口重新选择", {
+					label: "打开对话选模", run: () => onOpenChat({ sessionId: conversationId }),
+				}, "blocked");
+			} else showModelBlocked(readiness, newSession);
 			return undefined;
 		}
+		const firstModelSelection = pinnedSelection ? undefined : { configurationId: settings.id, modelId: settings.modelId };
 		const context = captureHostedChatTurnContext({
 			aiSettings: settings, aiSettingsStore: settingsStore, suiteId, preferences, installedAssetRegistry,
 		});
@@ -485,13 +515,12 @@ export async function mountQuickInputView(
 			{ messages: [{ role: "user", content: text }], conversationId, messageId: submissionId }, text,
 			continuationContext,
 		);
-		if (disposed || suiteId !== currentIdentity.suiteId) {
-			return "blocked";
-		}
-		if (!useActive) {
-			await store.createSession({ id: conversationId, suiteId, titleSource: "default", modelSelection: selection });
-		}
-		const admission = await client.submit({ suiteId, conversationId, submissionId, message: text }, request);
+		if (!isCurrent()) return "blocked";
+		if (!useActive) await store.createSession({ id: conversationId, suiteId, titleSource: "default" });
+		if (!isCurrent()) return "blocked";
+		const admission = await client.submit({ suiteId, conversationId, submissionId, message: text,
+			...(firstModelSelection ? { firstModelSelection } : {}),
+		}, request);
 		const { turn } = admission;
 		if (admission.status === "busy") {
 			renderHostedTurn(turn);

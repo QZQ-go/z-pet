@@ -2,10 +2,12 @@ ID: ZP-2026-0206
 Kind: feature
 Title: 按模型池顺序选择新对话模型，修复空会话沿用停用模型
 Created: 2026-12-07
-Updated: 2026-12-07
+Updated: 2026-12-08
 Scope: AI 设置、完整聊天、快捷输入
 
 # 按模型池顺序选择新对话模型，修复空会话沿用停用模型
+
+当前交接摘要：实现和隔离验收已完成。模型池顺序决定完整聊天和快捷输入的新对话模型，干净空会话随设置更新，首发由宿主保存实际模型。控制台排序、就绪检查、草稿恢复、多窗口设置合并和备份回读均已接线。日常 profile 启用前需维护者确认宿主轮次数据库的增量变更。
 
 用户在设置里关闭 GLM、启用 DeepSeek 后，点「新建对话」应直接看到 `deepseek-flash` 并能发送第一条消息。多个模型可用时，用户通过调整模型池顺序决定新对话用哪个模型。
 
@@ -48,6 +50,12 @@ Scope: AI 设置、完整聊天、快捷输入
 | 既有会话、草稿与快捷输入 | 分别覆盖历史对话、分支、带文字或附件的草稿、手选的空会话及旧版空记录。确认恢复按钮只换模，发送前内容完整。快捷输入的新建与续聊均覆盖，首发后切回完整聊天显示同一模型。 |
 | 并发与失败 | 调序与另一窗口增删模型交错后，两窗及持久化顺序一致。发送中调序只影响之后的新对话。旧凭据检查晚到、保存失败和宿主忙碌都不得引起错账号发送或重复轮次。 |
 
-回归测试优先扩展现有的选模、快捷输入和持久化用例。用隔离 WebView 开设置与聊天双窗走通首要场景，另在三档窗口宽高 `1100×760`、`820×620`、`560×420` 检查拖动、键盘焦点及操作区布局。实现提交前运行 `npm test`、`npm run build`、`npm run docs:check`。[会话选模测试](../../../src/chat/pet-chat-model-selection.test.ts) · [快捷输入测试](../../../src/bootstrap/quick-input-view.test.ts) · [多窗口持久化测试](../../../src/ai/ai-settings-persistence.test.ts)
+回归测试优先扩展现有的选模、快捷输入和持久化用例。隔离 WebView 的双窗首要场景已通过。本轮设置页视觉检查使用 `http://127.0.0.1:1420/?view=console-smoke&scenario=ai-overview&section=ai`，日期 2026-12-08，DPR 1；在 `1100×760`、`820×620`、`560×420` 下模型列表与操作区均可见，页面和主滚动区横向溢出指标均为 false。窄窗口改为行内换行布局，专用拖动手柄与操作控件未重叠；键盘移动和读屏位置反馈由定向测试覆盖。实现提交前运行 `npm test`、`npm run build`、`npm run docs:check`。[会话选模测试](../../../src/chat/pet-chat-model-selection.test.ts) · [快捷输入测试](../../../src/bootstrap/quick-input-view.test.ts) · [多窗口持久化测试](../../../src/ai/ai-settings-persistence.test.ts)
 
 实现通过验收后，将默认选模次序、空会话与手选会话边界回填到对应产品、架构和界面规范。[聊天产品说明](../../product/AI桌宠聊天产品说明.md) · [服务商配置](../../architecture/ai/ai-provider-configuration.done.md) · [聊天运行时](../../architecture/ai/ai-chat-runtime-events.done.md) · [控制台设计](../../design/control-console-ui-design.md) · [聊天窗口设计](../../design/chat-window-ui-design.md)
+## 2026-12-08 验收记录
+
+- macOS arm64 隔离 WebView 打开实际聊天与控制台。初始会话无绑定，显示 GLM。控制台停用 GLM、启用 DeepSeek 后，点击「新建对话」复用原空会话。DeepSeek 测试端点收到一次使用独立测试凭据的 `deepseek-flash` 流式 POST，HTTP 200。GLM 端点收到 0 次请求。关闭并重开聊天窗后，原会话恢复 DeepSeek 账号和两条消息。本机临时执行入口为 `node local/e2e/zp-0206-run.mjs`，回执在同目录。复核时用两个独立鉴权的 loopback fixture，核对账户引用、请求次数、模型 ID 和重开后的会话身份。
+- 现有单测覆盖快捷输入首发与接续、旧记录、缺地址与必填 Key、检查顺序、晚到结果、写入失败、多窗口合并、备份回读，以及宿主忙碌、首轮投影恢复与保留之后的手选。
+- 数据迁移影响限于 `hosted-turns.sqlite` 的 `turn_attempts`，初始化时增加可空字段 `first_configuration_id` 和 `first_model_id`。原轮次可继续读取，字段只记录非敏感路由身份，凭据文件无需转换。聊天索引沿用现有模型选择列。已用隔离 profile 验证，日常 profile 应用前依仓库约定由维护者确认。回滚条件为停机切回原发行版，旧版继续读取既有列。
+- 仓库门禁通过。`npm test` 共 450 个文件，6469 项通过、2 项跳过。`npm run build`、`npm run docs:check` 和 `git diff --check` 均通过。宿主轮次 Rust 定向测试 27 项通过。

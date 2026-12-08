@@ -8,6 +8,7 @@ import {
   createStorageAiSettingsStore,
   sanitizeAiSettingsSnapshot,
   resolveAiModelSelection,
+  resolveAiModelPoolCandidates,
 } from "./ai-settings-store"
 
 function createStorageStub(): Storage {
@@ -80,6 +81,59 @@ function legacyConfigurationShape<T>(value: T): T {
 }
 
 describe("AI settings store", () => {
+  test("migrates legacy selection into a stable ordered model pool and retains disabled members", () => {
+    const store = createMemoryAiSettingsStore({
+      configurations: [
+        { id: "first", credentialRef: "ai-connection:first", providerId: "openai", modelId: "a", modelIds: ["a", "b"] },
+        { id: "second", credentialRef: "ai-connection:second", providerId: "anthropic", modelId: "c", modelIds: ["c"] },
+      ],
+      lastUsedModel: { configurationId: "second", modelId: "c" },
+    })
+    expect(store.getModelPoolOrder()).toEqual([
+      { configurationId: "second", modelId: "c" },
+      { configurationId: "first", modelId: "a" },
+      { configurationId: "first", modelId: "b" },
+    ])
+    const reordered = [
+      { configurationId: "first", modelId: "b" },
+      { configurationId: "first", modelId: "a" },
+      { configurationId: "second", modelId: "c" },
+    ]
+    store.setModelPoolOrder(reordered)
+    expect(createMemoryAiSettingsStore({ configurations: store.getConfigurations(), modelPoolOrder: store.getModelPoolOrder() })
+      .getModelPoolOrder()).toEqual(reordered)
+    store.saveConfiguration({ ...store.getConfigurations()[0], models: store.getConfigurations()[0].models.map((model) => ({ ...model, enabled: false })) })
+    expect(store.getModelPoolOrder()).toEqual(reordered)
+    store.setModelPoolOrder([...reordered, reordered[0], { configurationId: "missing", modelId: "stale" }])
+    expect(store.getModelPoolOrder()).toEqual(reordered)
+  })
+
+  test("migrates the enabled legacy fixed default ahead of the recent model", () => {
+    const store = createMemoryAiSettingsStore({
+      configurations: [
+        { id: "first", credentialRef: "ai-connection:first", providerId: "openai", modelId: "a" },
+        { id: "second", credentialRef: "ai-connection:second", providerId: "anthropic", modelId: "b" },
+      ],
+      defaultChatModel: { configurationId: "first", modelId: "a" },
+      lastUsedModel: { configurationId: "second", modelId: "b" },
+    })
+    expect(store.getModelPoolOrder()).toEqual([
+      { configurationId: "first", modelId: "a" },
+      { configurationId: "second", modelId: "b" },
+    ])
+  })
+
+  test("returns enabled candidates without removing disabled pool members", () => {
+    const store = createMemoryAiSettingsStore({ configurations: [
+      { id: "first", credentialRef: "ai-connection:first", providerId: "openai", modelId: "a", modelIds: ["a", "b"] },
+    ] })
+    const [first, second] = store.getModelPoolOrder()
+    store.saveConfiguration({ ...store.getConfigurations()[0], models: store.getConfigurations()[0].models.map((model) => ({ ...model, enabled: model.id !== "a" })) })
+    expect(resolveAiModelPoolCandidates(store).map(({ configuration, model }) => [configuration.id, model.id]))
+      .toEqual([[second.configurationId, second.modelId]])
+    expect(store.getModelPoolOrder()).toEqual([first, second])
+  })
+
   test("creates the default OpenAI settings snapshot", () => {
     expect(createDefaultAiSettingsSnapshot()).toEqual({
       providerId: "openai",

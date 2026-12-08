@@ -22,7 +22,8 @@ const PET_CONSOLE_WINDOW_AVAILABLE_HEIGHT_RATIO = 0.9;
 export interface OpenPetConsoleWindowOptions {
   section?: 'overview' | 'suite' | 'traits' | 'ai' | 'assistant-skills' | 'assets' | 'blueprint' | 'action-editor' | 'action-create' | 'action-templates' | 'gallery' | 'divider';
   /** ZP-2026-0086：AI 面板以首启配置向导形态打开（面向无配置用户）。 */
-  aiSetup?: 'first-run';
+  aiSetup?: 'first-run' | 'add-model' | 'edit-service';
+  aiConfigurationId?: string;
 }
 
 async function refreshSystemPresenceMenu(): Promise<void> {
@@ -103,6 +104,15 @@ function resolvePetConsoleWindowSize(): { width: number; height: number } {
 }
 
 export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions = {}): Promise<void> {
+  const applyNavigation = (url: URL): void => {
+    url.searchParams.set('view', 'console');
+    if (options.section) url.searchParams.set('section', options.section);
+    for (const key of ['aiSetup', 'aiConfigurationId'] as const) {
+      const value = options[key];
+      if (value) url.searchParams.set(key, value);
+      else url.searchParams.delete(key);
+    }
+  };
   try {
     const existingWindow = await WebviewWindow.getByLabel(PET_CONSOLE_WINDOW_LABEL);
 
@@ -110,7 +120,8 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
       if (options.section) {
         await existingWindow.emit<PetConsoleNavigateEventPayload>(
           PET_CONSOLE_NAVIGATE_EVENT,
-          { section: options.section, ...(options.aiSetup ? { aiSetup: options.aiSetup } : {}) },
+          { section: options.section, ...(options.aiSetup ? { aiSetup: options.aiSetup } : {}),
+            ...(options.aiConfigurationId ? { aiConfigurationId: options.aiConfigurationId } : {}) },
         );
       }
       await existingWindow.show();
@@ -120,13 +131,7 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
     }
 
     const consoleUrl = new URL(window.location.href);
-    consoleUrl.searchParams.set('view', 'console');
-    if (options.section) {
-      consoleUrl.searchParams.set('section', options.section);
-    }
-    if (options.aiSetup) {
-      consoleUrl.searchParams.set('aiSetup', options.aiSetup);
-    }
+    applyNavigation(consoleUrl);
 
     const initialSize = resolvePetConsoleWindowSize();
 
@@ -174,13 +179,7 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
       },
     });
     const fallbackUrl = new URL(window.location.href);
-    fallbackUrl.searchParams.set('view', 'console');
-    if (options.section) {
-      fallbackUrl.searchParams.set('section', options.section);
-    }
-    if (options.aiSetup) {
-      fallbackUrl.searchParams.set('aiSetup', options.aiSetup);
-    }
+    applyNavigation(fallbackUrl);
     window.open(fallbackUrl.toString(), '_blank', 'noopener,noreferrer');
   }
 }

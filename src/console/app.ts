@@ -409,6 +409,12 @@ export async function mountPetConsoleApp(
 		aiSettingsStore?.getSnapshot() ?? createMemoryAiSettingsStore().getSnapshot(),
 	);
 	let pendingAiFirstRunSetup = url.searchParams.get("aiSetup") === "first-run";
+	type AiSetupNavigation = Pick<PetConsoleNavigateEventPayload, "aiSetup" | "aiConfigurationId">;
+	let pendingAiSetupNavigation: AiSetupNavigation | undefined;
+	const initialAiSetup = url.searchParams.get("aiSetup");
+	if (initialSection === "ai" && (initialAiSetup === "add-model" || initialAiSetup === "edit-service")) {
+		pendingAiSetupNavigation = { aiSetup: initialAiSetup, aiConfigurationId: url.searchParams.get("aiConfigurationId") ?? undefined };
+	}
 	function openAiFirstRunModelSetup(): void {
 		if (!aiSettingsStore || hasAddedAiChatModel(aiSettingsStore)
 			|| aiSettingsState.getSnapshot().aiSettingsFormMode !== "closed") return;
@@ -631,6 +637,17 @@ export async function mountPetConsoleApp(
 		}
 		mountLicenseNoticesAction();
 		mountAppUpdateActions();
+		if (pendingAiSetupNavigation && aiSettingsStore && surfaceState.getSnapshot().activeSection === "ai") {
+			const { aiSetup, aiConfigurationId } = pendingAiSetupNavigation;
+			pendingAiSetupNavigation = undefined;
+			if (aiSettingsState.getSnapshot().aiSettingsFormMode === "closed") {
+				const action = aiSetup === "add-model"
+					? root.querySelector<HTMLButtonElement>("[data-ai-add-model]")
+					: Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-service-chip]"))
+						.find((button) => button.dataset.aiConfigurationEdit === aiConfigurationId);
+				action?.click();
+			}
+		}
 	}
 
 	function syncAiPersistenceRetryFeedback(): void {
@@ -871,7 +888,10 @@ export async function mountPetConsoleApp(
 								if (aiSettingsStore) openAiFirstRunModelSetup();
 								else pendingAiFirstRunSetup = true;
 							}
-							if (!sectionChanged && event.payload?.aiSetup !== "first-run") {
+							if (section === "ai" && (event.payload.aiSetup === "add-model" || event.payload.aiSetup === "edit-service")) {
+								pendingAiSetupNavigation = event.payload;
+							}
+							if (!sectionChanged && !event.payload.aiSetup) {
 								return;
 							}
 

@@ -60,6 +60,7 @@ fn submission(suite: &str, conversation: &str, id: &str) -> TurnSubmission {
         edits_message_id: None,
         has_attachments: false,
         attachment_records: Vec::new(),
+        first_model_selection: None,
     }
 }
 
@@ -959,6 +960,79 @@ fn attempt(host: &TurnHost, suite: &str, conversation: &str, index: usize) -> Tu
         .conversation(suite, conversation)
         .unwrap()
         .remove(index)
+}
+
+#[test]
+fn recovers_the_admitted_first_model_and_keeps_a_later_manual_choice() {
+    let (_dir, root, host) = host();
+    let chat = root.join("chat.sqlite");
+    create_hosted_conversation_for_test(&chat, "a", "pet").unwrap();
+    let initial = ChatModelSelection {
+        configuration_id: "deepseek-account".into(),
+        model_id: "deepseek-flash".into(),
+    };
+    let competing = ChatModelSelection {
+        configuration_id: "glm-account".into(),
+        model_id: "glm".into(),
+    };
+    let first = TurnSubmission {
+        first_model_selection: Some(initial.clone()),
+        ..submission("pet", "a", "first")
+    };
+    let later = TurnSubmission {
+        first_model_selection: Some(competing.clone()),
+        ..submission("pet", "a", "later")
+    };
+    let (target, _) = accept(&host, &first);
+    assert!(matches!(
+        host.admit(&later, || Ok(())).unwrap().0,
+        TurnAdmission::Busy(turn) if turn.first_model_selection.as_ref() == Some(&initial)
+    ));
+    let conn = rusqlite::Connection::open(&chat).unwrap();
+    let read_selection = || {
+        conn.query_row(
+            "SELECT selected_configuration_id, selected_model_id FROM chat_sessions WHERE id = 'a'",
+            [],
+            |row| Ok((row.get::<_, Option<String>>(0)?, row.get::<_, Option<String>>(1)?)),
+        ).unwrap()
+    };
+    assert_eq!(read_selection(), (None, None));
+    drop(host);
+    // Recover directly after the admission commit, before dispatch or the index write.
+    let reopened = TurnHost::open(&root.join("turns.sqlite")).unwrap();
+    assert_eq!(read_selection(), (Some(initial.configuration_id), Some(initial.model_id)));
+    assert!(reopened.admit(&later, || Ok(())).is_err());
+
+    conn.execute(
+        "UPDATE chat_sessions SET selected_configuration_id = ?1, selected_model_id = ?2 WHERE id = 'a'",
+        rusqlite::params![competing.configuration_id, competing.model_id],
+    ).unwrap();
+    reopened.lock().unwrap().store.set_projection_pending(&target, true).unwrap();
+    assert_eq!(reopened.repair(Some("pet"), Some("a")).unwrap(), 1);
+    assert_eq!(read_selection(), (Some(competing.configuration_id), Some(competing.model_id)));
+}
+
+#[test]
+fn validates_the_local_selection_and_credential_ref_for_a_wire_model_alias() {
+    let route: ai::HostedPiRoute = serde_json::from_value(json!({
+        "providerId": "openai",
+        "modelId": "upstream-model",
+        "selectedModelId": "local-model",
+        "credentialRef": "ai-connection:first-account",
+    })).unwrap();
+    let selection = ChatModelSelection {
+        configuration_id: "first-account".into(),
+        model_id: "local-model".into(),
+    };
+    assert!(route.validates_first_selection(&selection));
+    assert!(!route.validates_first_selection(&ChatModelSelection {
+        configuration_id: "second-account".into(),
+        ..selection.clone()
+    }));
+    assert!(!route.validates_first_selection(&ChatModelSelection {
+        model_id: "different-model".into(),
+        ..selection
+    }));
 }
 
 #[test]

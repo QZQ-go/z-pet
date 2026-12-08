@@ -28,6 +28,96 @@ export function mountAiModelOverviewInteractions({ root, signal, syncMarkup, toa
 			}
 		}, { signal });
 	});
+
+	const modelList = root.querySelector<HTMLElement>("[data-ai-model-list][data-sorting-enabled='true']");
+	if (modelList && aiSettingsStore) {
+		let draggedKey: string | null = null;
+		const announceAndFocus = (selection: { configurationId: string; modelId: string }, position: number, total: number): void => {
+			const selectedRow = Array.from(modelList.querySelectorAll<HTMLElement>("[data-ai-model-row]")).find((row) =>
+				row.dataset.configurationId === selection.configurationId && row.dataset.modelId === selection.modelId);
+			const modelName = selectedRow?.querySelector("strong")?.textContent?.trim() || selection.modelId;
+			syncMarkup();
+			const announcement = root.querySelector<HTMLElement>("[data-ai-model-reorder-announcement]");
+			if (announcement) announcement.textContent = `${modelName} 已移动到第 ${position} 项，共 ${total} 项。`;
+			const handle = Array.from(root.querySelectorAll<HTMLButtonElement>("[data-ai-model-reorder-handle]")).find((candidate) =>
+				candidate.dataset.configurationId === selection.configurationId && candidate.dataset.modelId === selection.modelId);
+			handle?.focus({ preventScroll: true });
+		};
+		const move = (sourceIndex: number, targetIndex: number): void => {
+			const order = aiSettingsStore.getModelPoolOrder();
+			if (sourceIndex < 0 || targetIndex < 0 || sourceIndex >= order.length || targetIndex >= order.length || sourceIndex === targetIndex) return;
+			const next = [...order];
+			const [selection] = next.splice(sourceIndex, 1);
+			next.splice(targetIndex, 0, selection);
+			aiSettingsStore.setModelPoolOrder(next);
+			const total = next.length;
+			void Promise.resolve(aiSettingsStore.flush?.()).then(() => {
+				announceAndFocus(selection, targetIndex + 1, total);
+			}).catch(async () => {
+				let refreshed = false;
+				try {
+					await aiSettingsStore.refresh?.();
+					refreshed = true;
+				} catch {
+					// Keep the current in-memory order when canonical settings cannot be reloaded.
+				}
+				if (refreshed) syncMarkup();
+				toastController.show({ title: "模型顺序未能保存", message: "本机 AI 设置写入失败，请检查存储后重试。" });
+			});
+		};
+		const rowIndex = (row: HTMLElement): number => {
+			const selection = aiSettingsStore.getModelPoolOrder();
+			return selection.findIndex((item) => item.configurationId === row.dataset.configurationId && item.modelId === row.dataset.modelId);
+		};
+		modelList.addEventListener("keydown", (event) => {
+			const handle = event.target instanceof HTMLElement ? event.target.closest<HTMLButtonElement>("[data-ai-model-reorder-handle]") : null;
+			if (!handle) return;
+			if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+			event.preventDefault();
+			const row = handle.closest<HTMLElement>("[data-ai-model-row]");
+			if (!row) return;
+			const source = rowIndex(row);
+			move(source, source + (event.key === "ArrowUp" ? -1 : 1));
+		}, { signal });
+		modelList.addEventListener("dragstart", (event) => {
+			const target = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-ai-model-reorder-handle]") : null;
+			if (!target || !event.dataTransfer) {
+				event.preventDefault();
+				return;
+			}
+			const row = target.closest<HTMLElement>("[data-ai-model-row]");
+			if (!row) { event.preventDefault(); return; }
+			draggedKey = JSON.stringify([row.dataset.configurationId, row.dataset.modelId]);
+			event.dataTransfer.effectAllowed = "move";
+			event.dataTransfer.setData("text/plain", draggedKey);
+			row.classList.add("is-reordering");
+		}, { signal });
+		modelList.addEventListener("dragover", (event) => {
+			const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-ai-model-row]") : null;
+			if (!draggedKey || !row || !event.dataTransfer) return;
+			event.preventDefault();
+			event.dataTransfer.dropEffect = "move";
+		}, { signal });
+		modelList.addEventListener("drop", (event) => {
+			const row = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-ai-model-row]") : null;
+			if (!draggedKey || !row) return;
+			event.preventDefault();
+			const [configurationId, modelId] = JSON.parse(draggedKey) as [string, string];
+			const order = aiSettingsStore.getModelPoolOrder();
+			const source = order.findIndex((item) => item.configurationId === configurationId && item.modelId === modelId);
+			const targetRow = rowIndex(row);
+			if (source < 0 || targetRow < 0 || source === targetRow) return;
+			const bounds = row.getBoundingClientRect();
+			const afterTarget = event.clientY > bounds.top + bounds.height / 2;
+			let insertionIndex = targetRow + (afterTarget ? 1 : 0);
+			if (source < insertionIndex) insertionIndex -= 1;
+			move(source, insertionIndex);
+		}, { signal });
+		modelList.addEventListener("dragend", () => {
+			draggedKey = null;
+			modelList.querySelectorAll(".is-reordering").forEach((row) => row.classList.remove("is-reordering"));
+		}, { signal });
+	}
 	// 模型服务组头的凭据存储说明弹层：开合、Escape / Tab 关闭、外点与滚动收起。
 	const credentialInfoTrigger = root.querySelector<HTMLButtonElement>("[data-ai-credential-info-trigger]");
 	const credentialInfoPopover = root.querySelector<HTMLElement>("[data-ai-credential-info-popover]");

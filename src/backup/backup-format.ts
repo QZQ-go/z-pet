@@ -25,6 +25,8 @@ export interface BackupManifest {
   preferences: { petScale: number; performancePowerMode: "default" | "low-power" };
   ai: {
     connections: BackupConnection[];
+    /** Optional when reading older backups, required in newly exported backups. */
+    modelPoolOrder?: AiModelSelection[];
     defaultChatModel: AiModelSelection | null;
     lastUsedModel: AiModelSelection | null;
     titleTaskModel: AiModelSelection | null;
@@ -84,6 +86,10 @@ export function exportBackupAiSettings(store: AiSettingsStore): BackupManifest["
     ? { configurationId: idMap.get(selection.configurationId)!, modelId: selection.modelId } : null;
   return {
     connections: configurations.map((connection) => portableConnection(connection, idMap.get(connection.id)!)),
+    modelPoolOrder: store.getModelPoolOrder().flatMap((selection) => {
+      const configurationId = idMap.get(selection.configurationId);
+      return configurationId ? [{ configurationId, modelId: selection.modelId }] : [];
+    }),
     defaultChatModel: remap(store.getDefaultChatModel()), lastUsedModel: remap(store.getLastUsedModel()),
     titleTaskModel: remap(store.getTitleTaskModel()), modelSelectionInitialized: store.hasExplicitModelSelection(),
   };
@@ -143,11 +149,27 @@ function readManifest(bytes: Uint8Array): BackupManifest {
       && connection.models.some((model) => model.id === value.modelId && model.enabled))) invalidBackup();
     return { configurationId: value.configurationId, modelId: value.modelId };
   };
+  const modelPoolOrder = raw.ai.modelPoolOrder === undefined
+    ? undefined
+    : (() => {
+      if (!Array.isArray(raw.ai.modelPoolOrder)) invalidBackup();
+      const seen = new Set<string>();
+      return raw.ai.modelPoolOrder.map((value) => {
+        if (!value || typeof value.configurationId !== "string" || typeof value.modelId !== "string") invalidBackup();
+        const key = `${value.configurationId}\u0000${value.modelId}`;
+        const model = connections.find((connection) => connection.id === value.configurationId)
+          ?.models.find((candidate) => candidate.id === value.modelId && (candidate.added ?? candidate.enabled));
+        if (!model || seen.has(key)) invalidBackup();
+        seen.add(key);
+        return { configurationId: value.configurationId, modelId: value.modelId };
+      });
+    })();
   return {
     format: "zpet-backup", version: raw.version, createdAt: raw.createdAt,
     suites: raw.suites.map(({ path, sha256 }) => ({ path, sha256 })), activeSuite: raw.activeSuite,
     preferences: { petScale: raw.preferences.petScale, performancePowerMode: raw.preferences.performancePowerMode },
     ai: { connections, defaultChatModel: selection(raw.ai.defaultChatModel), lastUsedModel: selection(raw.ai.lastUsedModel),
+      ...(modelPoolOrder ? { modelPoolOrder } : {}),
       titleTaskModel: selection(raw.ai.titleTaskModel), modelSelectionInitialized: raw.ai.modelSelectionInitialized },
     credentials: raw.credentials,
     ...(privateMemory ? { privateMemory } : {}),

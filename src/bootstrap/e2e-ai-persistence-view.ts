@@ -1452,6 +1452,7 @@ type ConnectionEntrySnapshot = {
 	replyCompleted: boolean;
 	sessionCount: number;
 	domSessionId: string;
+	modelLabel: string;
 	menuOpen: boolean;
 	menuModelKeys: string[];
 	inspectedConfigurationId?: string;
@@ -1509,6 +1510,7 @@ export async function mountConnectionEntryE2eObserver(
 			replyCompleted: session?.messages.some((message) => message.role === 'assistant' && message.content.includes('loopback reply')) ?? false,
 			sessionCount: (await conversations.listSessions()).length,
 			domSessionId: root.querySelector<HTMLElement>('[data-chat-messages]')?.dataset.conversationId ?? '',
+			modelLabel: root.querySelector<HTMLElement>('[data-chat-model-label]')?.textContent?.trim() ?? '',
 			menuOpen: root.querySelector<HTMLElement>('.pet-chat-composer__route-menu')?.hidden === false,
 			menuModelKeys: [...root.querySelectorAll<HTMLElement>('[data-chat-model-option]')].map((entry) => entry.dataset.chatModelOption ?? ''),
 			...(inspected ? {
@@ -1537,21 +1539,23 @@ export async function mountConnectionEntryE2eObserver(
 					const active = await waitForConnectionEntry(() => snapshot(), (state) => Boolean(state.sessionId)
 						&& state.domSessionId === state.sessionId
 						&& root.querySelector('.pet-chat-shell')?.getAttribute('data-chat-history-load-status') === 'ready', deadline, 'existing-chat-ready');
-					previousSessionId = active.sessionId;
+					// A clean empty session can be reused without persisting a model until send.
+					if (active.messageCount || active.configurationId) previousSessionId = active.sessionId;
 					const newChat = root.querySelector<HTMLButtonElement>('[data-chat-new-session]');
 					if (!newChat || newChat.disabled) throw new Error('new chat button is unavailable');
 					newChat.click();
 				}
-				const matchesTarget = (state: ConnectionEntrySnapshot): boolean => Boolean(state.sessionId)
+				const matchesTarget = (state: ConnectionEntrySnapshot, allowUnbound = false): boolean => Boolean(state.sessionId)
 					&& state.sessionId !== previousSessionId
 					&& state.domSessionId === state.sessionId && !state.menuOpen
-					&& (!command.configurationId || (state.configurationId === command.configurationId && state.modelId === command.modelId));
+					&& (!command.configurationId || (state.configurationId === command.configurationId && state.modelId === command.modelId)
+						|| (allowUnbound && !state.configurationId && state.modelLabel.startsWith(`${command.modelId} · `)));
 				// READY acknowledges the observer listener, not the asynchronous initial
 				// connection intent. Filling earlier attaches the draft to the old session.
 				const before = await waitForConnectionEntry(() => snapshot(), (state) => {
 					if (command.action !== 'send') return true;
 					const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
-					return matchesTarget(state) && Boolean(input && !input.readOnly && !input.disabled);
+					return matchesTarget(state, command.startNewSession) && Boolean(input && !input.readOnly && !input.disabled);
 				}, deadline, command.action === 'send' ? 'target-composer-ready' : 'before-snapshot');
 				if (command.action === 'send') {
 					const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');

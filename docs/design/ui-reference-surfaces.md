@@ -50,7 +50,7 @@
 
 | 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
 | --- | --- | --- | --- |
-| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 分组卡片结构：模型服务 chip、模型池、默认模型；凭据存储说明收进模型服务组头的 ⓘ 信息弹层；常驻添加；停用成员与候选区分；逐模型操作；服务选择器把四条智谱 GLM 路线集中分组；候选区合并展示 GLM 推荐 ID 并标明 API / 套餐适用范围；「管理服务商」窗口的逐配置紧凑行（名称 · 模型数 · 缺 Key 提示，编辑 / 删除）与标题栏「添加模型」；模型服务 chip 与模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
+| 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 分组卡片结构：模型服务 chip、模型池、模型用途；凭据存储说明收进模型服务组头的 ⓘ 信息弹层；常驻添加；停用成员与候选区分；逐模型操作；服务选择器把四条智谱 GLM 路线集中分组；候选区合并展示 GLM 推荐 ID 并标明 API / 套餐适用范围；「管理服务商」窗口的逐配置紧凑行（名称 · 模型数 · 缺 Key 提示，编辑 / 删除）与标题栏「添加模型」；模型服务 chip 与模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
 | 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；默认进入动作最多的状态组；画布顶部居中悬浮分段按钮组单行显示组名，窄窗口内水平滚动；自由活动组专属频率滑块与右端齿轮命令菜单；右下角待处理警告弹层；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [action-workflow-workspace.ts](../../src/action-authoring/action-workflow-workspace.ts)、[action-authoring-workflow.css](../../src/styles/action-authoring-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
 | 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；单一诊断文件导出操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
 
@@ -89,7 +89,7 @@ UI 参考页的「真实页面场景」可直接打开隔离数据的控制台�
 | `assistant-skills` | 39 个 Skill（内置 2、导入 1 含诊断失败、全局 36）：标题右侧计数、来源开关实时收敛计数、长列表与长名称截断 |
 | `ai-empty` | 无服务，从空池进入添加模型 |
 | `ai-list` | 3 个服务的模型池：无需 API Key、已保存示例 API Key、缺少 API Key；含长名称和长模型名；可打开「管理服务商」检查三种凭据状态下的服务商行 |
-| `ai-overview` | 默认模型总览，包含跨连接模型、服务商筛选、搜索和逐模型操作 |
+| `ai-overview` | 模型池总览，包含跨连接模型、排序手柄、默认项、服务商筛选、搜索和逐模型操作 |
 | `ai-edit` | 从模型行直接打开完整编辑窗口 |
 | `ai-models` | 经管理窗口标题栏「添加模型」复用已有服务，打开追加模型窗口，检查候选、手动添加与刷新模型 |
 | `ai-single` | 单个 DeepSeek 模型，验证停用与最后一项删除 |

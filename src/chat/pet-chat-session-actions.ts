@@ -28,17 +28,21 @@ export function isEmptySession(session: PetChatSession): boolean {
 	return session.messages.length === 0 && (session.messageCount ?? 0) === 0 && !session.previewText?.trim();
 }
 
-export function findLatestEmptySession(sessions: readonly PetChatSession[]): PetChatSession | undefined {
+export function findLatestEmptySession(
+	sessions: readonly PetChatSession[],
+	canReuse: (session: PetChatSession) => boolean = (session) => !session.modelSelection,
+): PetChatSession | undefined {
 	return sessions
-		.filter(isEmptySession)
+		.filter((session) => isEmptySession(session) && canReuse(session))
 		.sort((left, right) => right.updatedAt - left.updatedAt)[0];
 }
 
 export function resolveNewSession(
 	sessions: PetChatSession[],
 	createSession: () => PetChatSession,
+	canReuse?: (session: PetChatSession) => boolean,
 ): ResolveNewSessionResult {
-	const emptySession = findLatestEmptySession(sessions);
+	const emptySession = findLatestEmptySession(sessions, canReuse);
 	if (emptySession) {
 		return {
 			session: emptySession,

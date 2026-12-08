@@ -8,7 +8,7 @@ use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 
 mod fork;
 
-use super::{TurnAdmission, TurnCommit, TurnSnapshot, TurnState, TurnSubmission, TurnTarget};
+use super::{ChatModelSelection, TurnAdmission, TurnCommit, TurnSnapshot, TurnState, TurnSubmission, TurnTarget};
 use crate::commands::chat_database::hosted::{chat_timestamp, HostedAttachmentRecord};
 
 const MAX_USER_MESSAGE_BYTES: usize = 64 * 1024;
@@ -69,13 +69,16 @@ const COLUMNS: &[(&str, &str)] = &[
     ),
     ("turn_attempts", "edits_message_id TEXT"),
     ("turn_attempts", "fork_origins_json TEXT"),
+    ("turn_attempts", "first_configuration_id TEXT"),
+    ("turn_attempts", "first_model_id TEXT"),
 ];
 
 const SNAPSHOTS: &str = "
 SELECT s.suite_id, s.conversation_id, a.attempt_id, s.pi_session_id,
        a.submission_id, m.message_id, m.body, a.state, a.detail, a.retry_attempt_id, a.task_id,
        s.pi_session_file, a.created_at, a.pi_branch_from, a.pi_marker, a.pi_leaf,
-       a.projection_pending, m.created_at, m.attachments_json, a.edits_message_id, a.fork_origins_json
+       a.projection_pending, m.created_at, m.attachments_json, a.edits_message_id, a.fork_origins_json,
+       a.first_configuration_id, a.first_model_id
 FROM turn_attempts a
 JOIN turn_sessions s ON s.conversation_id = a.conversation_id
 JOIN turn_user_messages m ON m.conversation_id = a.conversation_id AND m.message_id = a.message_id
@@ -188,6 +191,18 @@ impl TurnStore {
         {
             return Ok(TurnAdmission::Busy(snapshot));
         }
+        let first_selection = input.first_model_selection.as_ref();
+        if first_selection.is_some() && binding.is_some() {
+            let already_bound = transaction.query_row(
+                "SELECT EXISTS(SELECT 1 FROM turn_attempts
+                 WHERE conversation_id = ?1 AND first_configuration_id IS NOT NULL)",
+                [&input.conversation_id],
+                |row| row.get::<_, bool>(0),
+            ).map_err(database_error)?;
+            if already_bound {
+                return Err("hosted-model-selection-changed".into());
+            }
+        }
 
         let (message_id, branch_from, created_at) = if let Some(retry_id) = retry {
             let original = get_snapshot(
@@ -259,8 +274,9 @@ impl TurnStore {
             .query_row(
                 "INSERT INTO turn_attempts
                     (conversation_id, attempt_id, message_id, submission_id, retry_attempt_id,
-                     state, created_at, pi_branch_from, edits_message_id)
-                 VALUES (?1, 'turn-' || lower(hex(randomblob(16))), ?2, ?3, ?4, 'accepted', ?5, ?6, ?7)
+                     state, created_at, pi_branch_from, edits_message_id,
+                     projection_pending, first_configuration_id, first_model_id)
+                 VALUES (?1, 'turn-' || lower(hex(randomblob(16))), ?2, ?3, ?4, 'accepted', ?5, ?6, ?7, ?8, ?9, ?10)
                  RETURNING attempt_id",
                 params![
                     input.conversation_id,
@@ -269,7 +285,10 @@ impl TurnStore {
                     retry,
                     created_at,
                     branch_from,
-                    edit
+                    edit,
+                    first_selection.is_some(),
+                    first_selection.map(|selection| selection.configuration_id.as_str()),
+                    first_selection.map(|selection| selection.model_id.as_str()),
                 ],
                 |row| row.get(0),
             )
@@ -614,6 +633,9 @@ fn validate_payload(input: &TurnSubmission) -> Result<(), String> {
         _ => Err("Supply a user message or an attempt to retry"),
     };
     shape?;
+    if input.first_model_selection.is_some() && (retry.is_some() || edit.is_some()) {
+        return Err("invalid-first-model-selection".into());
+    }
     crate::commands::chat_database::hosted::validate_hosted_attachments(
         &input.conversation_id,
         &input.attachment_records,
@@ -633,6 +655,7 @@ fn replay_submission(
         return Ok(None);
     };
     if input.retry_attempt_id != original_retry
+        || input.first_model_selection != snapshot.first_model_selection
         || input
             .message
             .as_ref()
@@ -660,6 +683,8 @@ fn get_snapshot(
 
 fn read_snapshot(row: &Row<'_>) -> rusqlite::Result<TurnSnapshot> {
     let attachments_json: Option<String> = row.get(18)?;
+    let first_configuration_id: Option<String> = row.get(21)?;
+    let first_model_id: Option<String> = row.get(22)?;
     Ok(TurnSnapshot {
         target: TurnTarget {
             suite_id: row.get(0)?,
@@ -690,6 +715,8 @@ fn read_snapshot(row: &Row<'_>) -> rusqlite::Result<TurnSnapshot> {
             Some(json) => serde_json::from_str(&json).map_err(|_| rusqlite::Error::InvalidQuery)?,
             None => Vec::new(),
         },
+        first_model_selection: first_configuration_id.zip(first_model_id)
+            .map(|(configuration_id, model_id)| ChatModelSelection { configuration_id, model_id }),
         pi_session_file: row.get(11)?,
         pi_branch_from: row.get(13)?,
         pi_leaf: row.get(15)?,
@@ -734,6 +761,7 @@ mod tests {
             edits_message_id: None,
             has_attachments: false,
             attachment_records: Vec::new(),
+            first_model_selection: None,
         }
     }
 

@@ -64,6 +64,13 @@ pub(crate) fn chat_turn_submit(
         return Ok(TurnAdmission::Replay(replay));
     }
     route.validate()?;
+    if let Some(selection) = &input.first_model_selection {
+        if input.retry_attempt_id.is_some() || input.edits_message_id.is_some()
+            || !route.validates_first_selection(selection)
+        {
+            return Err("invalid-first-model-selection".into());
+        }
+    }
     let context = context.unwrap_or_default();
     context.validate()?;
     input.has_attachments = context.has_attachments();
@@ -76,7 +83,11 @@ pub(crate) fn chat_turn_submit(
                     return Err("app-quiescing".into());
                 }
                 require_active_suite(&profile, &input.suite_id)?;
-                chat_database::validate_hosted_conversation(&input.conversation_id, &input.suite_id)
+                chat_database::validate_hosted_conversation(
+                    &input.conversation_id,
+                    &input.suite_id,
+                    input.first_model_selection.as_ref(),
+                )
             })
         })??;
     if let (TurnAdmission::Accepted(turn), Some(cancel)) = (&admission, receiver) {

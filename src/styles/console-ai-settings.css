@@ -164,6 +164,19 @@
   overflow: visible;
 }
 
+.pet-ai-model-heading {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.pet-ai-group .pet-ai-model-heading p {
+  margin: 0;
+  color: var(--pet-ui-content-secondary);
+  font-size: 12px;
+}
+
 /* 模型服务分组：chip 概览已配置服务，点击 chip 进入该服务编辑表单。 */
 .pet-ai-services-card {
   padding: 12px 14px;
@@ -474,9 +487,31 @@
   box-sizing: border-box;
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   min-height: 56px;
   padding: 10px 14px;
+}
+
+.pet-ai-model-reorder {
+  width: 28px;
+  min-width: 28px;
+  height: 30px;
+  flex: 0 0 28px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.pet-ai-model-reorder:active {
+  cursor: grabbing;
+}
+
+.pet-ai-model-reorder:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.pet-ai-model-row.is-reordering {
+  opacity: 0.55;
 }
 
 .pet-ai-model-row + .pet-ai-model-row {
@@ -493,6 +528,29 @@
   gap: 8px;
   min-width: 0;
   flex: 0 1 auto;
+}
+
+.pet-ai-model-row__default {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 999px;
+  color: var(--pet-ui-accent);
+  background: color-mix(in srgb, var(--pet-ui-accent) 10%, transparent);
+  font-size: 11px;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.pet-ai-model-reorder-announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
 }
 
 .pet-ai-model-row__sep {

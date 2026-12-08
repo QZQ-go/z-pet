@@ -58,7 +58,7 @@ describe('conversation model selection', () => {
     send(root);
     await vi.waitFor(() => expect(root.querySelectorAll('[data-chat-message]')).toHaveLength(2));
     root.querySelector<HTMLButtonElement>('[data-chat-new-session]')!.click();
-    expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('Work');
+    await vi.waitFor(() => expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('Personal'));
     choose(root, personal.id);
     await vi.waitFor(async () => {
       const currentId = await history.getActiveSessionId();
@@ -77,18 +77,66 @@ describe('conversation model selection', () => {
   it('changes only new-session defaults and blocks a deleted selection without switching accounts', async () => {
     const { personal, work, settings, mount, createResponder } = setup();
     const { root } = mount(); await ready(root);
-    settings.setDefaultChatModel({ configurationId: work.id, modelId: 'shared' });
-    expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('Personal');
+    await vi.waitFor(() => expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('Personal'));
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
     input.value = '保留草稿'; input.dispatchEvent(new Event('input', { bubbles: true }));
+    settings.setModelPoolOrder([{ configurationId: work.id, modelId: 'shared' }, { configurationId: personal.id, modelId: 'shared' }]);
+    expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('Personal');
     settings.deleteConfiguration(personal.id);
-    expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('重新选择');
+    await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('重新选择'));
     expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('保留草稿');
     expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
     expect(root.querySelector<HTMLButtonElement>('[data-chat-model-switch]')?.disabled).toBe(false);
     expect(createResponder).not.toHaveBeenCalled();
-    choose(root, work.id);
+    const recovery = root.querySelector<HTMLButtonElement>('[data-chat-replace-model]')!;
+    expect(recovery.textContent).toContain('shared');
+    recovery.click();
+    expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('保留草稿');
+    expect(createResponder).not.toHaveBeenCalled();
     expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(false);
+  });
+
+  it('updates and reuses a clean preview when GLM is disabled, then binds the DeepSeek account on first send', async () => {
+    const { personal, work, settings, history, createResponder, mount } = setup();
+    settings.saveConfiguration({ ...personal, serviceName: 'GLM' });
+    settings.saveConfiguration({ ...work, serviceName: 'DeepSeek', modelId: 'deepseek-flash', models: [
+      { id: 'deepseek-flash', enabled: false, added: true, source: 'manual' },
+    ] });
+    const { root, controller } = mount();
+    await ready(root);
+    expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('GLM');
+    const sessionId = await history.getActiveSessionId();
+    expect((await history.getSession({ sessionId: sessionId! }))?.modelSelection).toBeUndefined();
+
+    const configured = settings.getConfigurations();
+    settings.saveConfiguration({ ...configured[0], models: configured[0].models.map((model) => ({ ...model, enabled: false })) });
+    settings.saveConfiguration({ ...configured[1], models: configured[1].models.map((model) => ({ ...model, enabled: true })) });
+    root.querySelector<HTMLButtonElement>('[data-chat-new-session]')!.click();
+    expect(controller.getDraftState().sessionId).toBe(sessionId);
+    expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('deepseek-flash');
+    expect((await history.getSession({ sessionId: sessionId! }))?.modelSelection).toBeUndefined();
+
+    send(root);
+    await vi.waitFor(() => expect(createResponder).toHaveBeenCalledOnce());
+    expect(createResponder.mock.calls[0][0]).toMatchObject({ modelId: 'deepseek-flash', credentialRef: work.credentialRef });
+    await vi.waitFor(async () => expect((await history.getSession({ sessionId: sessionId! }))?.modelSelection).toEqual({
+      configurationId: work.id, modelId: 'deepseek-flash',
+    }));
+  });
+
+  it('honors an older bound empty session when resumed and skips it when starting a new conversation', async () => {
+    const { work, history, mount } = setup();
+    const older = await history.createSession({
+      suiteId: 'pet', modelSelection: { configurationId: work.id, modelId: 'shared' },
+    });
+    await history.setActiveSession({ sessionId: older.id });
+    const { root, controller } = mount();
+    await ready(root);
+    expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('Work');
+
+    root.querySelector<HTMLButtonElement>('[data-chat-new-session]')!.click();
+    expect(controller.getDraftState().sessionId).not.toBe(older.id);
+    expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('Personal');
   });
 
   it('filters by connection name and supports search, arrows and Escape focus return', async () => {

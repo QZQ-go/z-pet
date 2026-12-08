@@ -621,11 +621,11 @@ describe('pet chat bootstrap', () => {
       await vi.waitFor(() => expect(submissions).toHaveLength(1));
       const sessionId = await conversationStore.getActiveSessionId();
       expect(submissions[0]).toMatchObject({
-        input: { conversationId: sessionId, message: '保留的草稿可以直接发送' },
+        input: {
+          conversationId: sessionId, message: '保留的草稿可以直接发送',
+          firstModelSelection: { configurationId: original.id, modelId: replacement.modelId },
+        },
         route: { modelId: replacement.modelId, credentialRef: original.credentialRef },
-      });
-      expect((await conversationStore.getSession({ sessionId: sessionId! }))?.modelSelection).toEqual({
-        configurationId: original.id, modelId: replacement.modelId,
       });
       expect(aiSettingsStore.getLastUsedModel()).toBeNull();
     } finally {
@@ -801,7 +801,7 @@ describe('pet chat bootstrap', () => {
     const root = document.createElement('div');
     const createResponder = vi.fn(async () => () => streamEvents([]));
     await mountDefaultPetChatApp(root, { createResponder, aiSettingsStore: createMemoryAiSettingsStore() });
-    expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('尚未配置');
+    expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('添加模型');
     expect(root.querySelectorAll('[data-chat-model-option]')).toHaveLength(0);
     await vi.waitFor(() => expect(root.textContent).not.toContain('正在加载历史…'));
     const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
@@ -1213,7 +1213,7 @@ describe('pet chat bootstrap', () => {
 
       expect(result.demoModeActive).toBe(false);
       expect(root.querySelector('[data-chat-preview-mode]')).toBeNull();
-      expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('gpt-4o-mini');
+      await vi.waitFor(() => expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('gpt-4o-mini'));
     });
 
     it('does not enter demo mode when persistence is degraded', async () => {

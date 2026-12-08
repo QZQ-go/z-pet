@@ -181,7 +181,8 @@ export interface RenderConsoleMarkupOptions {
 	aiSettingsFormEditingApiAddress: boolean;
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
-	defaultChatModel: AiTitleTaskModelConfig | null;
+	modelPoolOrder?: readonly AiModelSelection[];
+	defaultModel?: AiModelSelection | null;
 	titleTaskModel: AiTitleTaskModelConfig | null;
 	/** ZP-2026-0159 C：图像理解用途选择；仅显式 supportsVision 的启用模型。 */
 	imageUnderstandingModel: AiModelSelection | null;
@@ -812,7 +813,8 @@ export function renderConsoleMarkup({
 	aiSettingsFormEditingApiAddress,
 	aiModelOptions,
 	aiConfigurations,
-	defaultChatModel,
+	modelPoolOrder,
+	defaultModel,
 	titleTaskModel,
 	imageUnderstandingModel,
 	aiCredentialStore,
@@ -920,7 +922,8 @@ export function renderConsoleMarkup({
 							aiSettingsFormEditingApiAddress,
 							aiModelOptions,
 							aiConfigurations,
-							defaultChatModel,
+							modelPoolOrder,
+							defaultModel,
 							titleTaskModel,
 							imageUnderstandingModel,
 							aiCredentialStore,

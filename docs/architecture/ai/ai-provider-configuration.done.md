@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-30（ZP-2026-0188 模型思考能力与端点映射）
+> 最后更新：2026-12-08（ZP-2026-0206 模型池优先级）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、图像理解、诊断字段或配置归属变化
 
 ## 职责
@@ -49,7 +49,7 @@ App-scoped provider settings 是当前设备上的非敏感用户设置，属于
 - 每条 AI 连接的用户自定义显示名，用来让用户区分“这条连接叫什么”，而不是把 provider preset 当成名字
 - 每条 AI 连接 / 共享服务账号下的模型集合；UI 新建账号生成独立 id 与 `credentialRef`，只有用户显式选择已保存服务时才合并模型，不按品牌、名称、地址或模型 ID 猜测账号身份
 - 每条连接的测试模型 `modelId`；它用于连接表单和测试，不决定当前聊天模型。`modelIds` 保留兼容投影，`models: AiConnectionModel[]` 保存来源、`added` 成员资格、启用状态、展示名、远端发现能力、最近发现时间和可选模型级 `apiFormat`。思考设置单独记录模型的档位、开关或 token 预算。缺少选择的旧配置使用自动。已添加停用项为 `added: true, enabled: false`；未添加候选为 `added: false`。无标记旧配置只以原启用状态恢复成员，显式空模型数组是权威，不再从 legacy ID 补回。零模型服务和凭据可保留；备份读取遵守同一规则（ZP-2026-0127）。
-- 新会话默认模型 `defaultChatModel` 与最近使用模型 `lastUsedModel`，均使用 `{ configurationId, modelId }` 引用，不能只按 provider 或模型字符串识别；具体会话的 `modelSelection` 由聊天历史域持久化
+- 跨连接模型池顺序 `modelPoolOrder` 和最近使用模型 `lastUsedModel` 以 `{ configurationId, modelId }` 标识账号与模型。模型池新增项追加，删除时清理引用，停用时保留原位。旧设置首次加载时先尝试本机就绪的固定默认、再尝试最近使用，其余沿用原列表顺序。显式保存过的顺序随应用设置及备份恢复，会话的 `modelSelection` 由聊天历史域持久化。
 - 可选图像理解用途 `imageUnderstandingModel`，使用 `{ configurationId, modelId }` 引用，默认未配置；只接受已启用且模型 metadata 显式标记 `supportsVision === true` 的成员，不按名称猜测，也不修改当前聊天模型选择
 - OpenAI-compatible 自定义 API 根路径
 - 当前配置解析出的 `apiFormat` 或用于迁移旧配置的格式推断结果
@@ -89,7 +89,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 ## 用户配置体验
 
-控制台 AI 设置页是统一的用户配置入口，采用 [OpenBitFun v1.0.6 的模型池与配置流程](../../material/reports/ai-settings-openbitfun-adoption-2026-10-18.md)（ZP-2026-0127）。默认主内容为跨账号模型池，页头常驻「添加模型」；「管理服务商」打开次级共享服务窗口，主页按「模型服务 / 模型池 / 默认模型」分组（ZP-2026-0131），「新会话默认模型」「自动命名」位于「默认模型」分组，低频的本机凭据存储说明收进「模型服务」组头的信息弹层。搜索、服务商筛选、编辑目标、草稿和测试进度属于控制台窗口状态。
+控制台 AI 设置页是统一的用户配置入口，采用 [OpenBitFun v1.0.6 的模型池与配置流程](../../material/reports/ai-settings-openbitfun-adoption-2026-10-18.md)（ZP-2026-0127）。默认主内容为跨账号模型池，页头常驻「添加模型」；「管理服务商」打开次级共享服务窗口，主页按「模型服务 / 模型池 / 模型用途」分组，「新对话默认」标在模型池对应行，「自动命名」和「图像理解」位于「模型用途」，低频的本机凭据存储说明收进「模型服务」组头的信息弹层。搜索、服务商筛选、编辑目标、草稿和测试进度属于控制台窗口状态。
 
 第一阶段至少包含：
 
@@ -125,7 +125,7 @@ API key、access token、refresh token 和私有代理认证只属于 z-pet 的 
 
 设置页应根据当前解析出的 route 展示结构化动作能力状态，并叠加当前 product runtime policy。基础表情反馈来自文本聊天通用的本地生命周期与 assistant emoji 情绪路由，不属于 provider / model 的 route capability，也不在设置主层作为能力标签展示。native tool-call 路线和 route-capable SDK fallback 路线可以在高级 / 诊断层说明 route 支持结构化动作建议，但如果 `AI_PET_ACTION_TOOL_CALLS_ENABLED` 仍为 `false`，主层不应把它表达成已启用能力；route-level `toolCalls: false` 应表达为当前连接不支持结构化动作建议。普通用户层面应优先理解：只要文本聊天可用，仍可通过聊天生命周期和 emoji 情绪标记产生基础表情反馈，避免把 tool-call route 状态误读成桌宠生命感是否存在。
 
-多条已保存连接可以同时提供聊天候选。聊天窗口按连接分组展示已添加且启用的模型，同一模型 ID 在不同账号中是不同选项。用户选模将 `{ configurationId, modelId }` 固定到当前会话并更新最近使用模型。尚未选模的会话依次解析有效的 `defaultChatModel`、有效的 `lastUsedModel` 和模型池里唯一启用的模型。解析唯一候选时只给当前会话初始选择，历史配置标记不参与候选判定。首次保存唯一启用模型时仍可初始化最近使用记录。
+聊天窗口按连接展示已添加且启用的候选，同名模型按账号区分。新对话顺序检查池内启用成员的地址与必填凭据，遇到确定缺项继续检查下一成员，凭据读取异常保留重试入口。连接测试结果用于诊断。聊天内显式选择固定本会话身份并更新最近使用记录。
 
 AI 设置内不再有聊天启动入口：[ZP-2026-0114](../../tasks/done/ZP-2026-0114-connection-scoped-chat-entry.md) 引入的服务商卡“开始聊天”主动作与更多菜单项、[ZP-2026-0091](../../tasks/done/ZP-2026-0091-ai-settings-first-run-ui-simplification.md) 的状态驱动修复主动作，已由 [ZP-2026-0182](../../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md) 移除；聊天由桌宠 / 托盘 / 控制台入口打开，不回改这两个任务的验收结论。`openPetChatWindow({ configurationId })` 的连接意图协议（稳定 `intentId` 的 URL / 定向事件、唯一模型直接选择 / 多模型限定候选、安全空会话复用、`lastUsedModel` 更新、忙碌即时拒绝、目标失效或持久化失败阻断、未测试 / 最近失败不增加门禁）保持不变，当前由 E2E 场景视图与单测覆盖，没有设置页调用方。普通无意图打开仍恢复当前会话，保存 / 编辑 / 测试连接不抢占会话选择的规则继续有效。
 
@@ -139,9 +139,9 @@ UI 新建服务生成独立 id 与连接级 `credentialRef`；追加模型必须
 
 刷新目录会为模型池成员补齐未知的名称、能力和 token 上限，保留已有值及图像理解用途。未添加候选按本次返回的字段更新，目录省略的字段沿用上次值。
 
-模型池附近提供「新会话默认模型」，空值表达为「最近使用的模型」，帮助文本说明没有最近使用记录时的自动选模规则。此设置用于尚未选模的会话。连接测试目标、会话当前模型与标题优化模型各有独立用途。
+模型池将第一个本机就绪的模型标为「新对话默认」。全局顺序独立保存，搜索和服务商筛选只改变可见行。连接测试目标、自动命名和图像理解分别解析各自的设置。
 
-标题优化模型在 AI 设置的「默认模型 / 自动命名」中呈现，是轻量 task-model 配置。它引用已保存连接下的某个模型，默认值为空，UI 表达为“关闭 · 使用首条消息”。为空时聊天只使用首条用户消息或图片上下文生成确定性兜底标题，不发起额外 LLM 调用；如果用户希望复用主聊天模型，也必须显式把该模型选为标题优化模型。title task 路由解析必须从被引用连接继承 `credentialRef`、规整后的 `baseURL`、连接级 `apiFormat` 和模型级 `apiFormat` / `upstreamModelId` 覆盖；`titleTaskModel` 自身不能另存 API key、provider raw payload、独立 base URL、完整请求 payload 或 title prompt。被引用连接或模型失效时，聊天静默保留兜底标题。
+标题优化模型在 AI 设置的「模型用途 / 自动命名」中呈现，是轻量 task-model 配置。它引用已保存连接下的某个模型，默认值为空，UI 表达为“关闭 · 使用首条消息”。为空时聊天只使用首条用户消息或图片上下文生成确定性兜底标题，不发起额外 LLM 调用；如果用户希望复用主聊天模型，也必须显式把该模型选为标题优化模型。title task 路由解析必须从被引用连接继承 `credentialRef`、规整后的 `baseURL`、连接级 `apiFormat` 和模型级 `apiFormat` / `upstreamModelId` 覆盖；`titleTaskModel` 自身不能另存 API key、provider raw payload、独立 base URL、完整请求 payload 或 title prompt。被引用连接或模型失效时，聊天静默保留兜底标题。
 
 ## 运行时配置就绪边界
 

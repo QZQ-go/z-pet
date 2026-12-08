@@ -96,7 +96,7 @@ async function mountView(overrides: Partial<Parameters<typeof mountQuickInputVie
 	document.body.appendChild(root);
 	const store = overrides.conversationStore ?? createMemoryConversationStore();
 	const hidden: number[] = [];
-	const { client, submit } = createAcceptingHostedChat();
+	const { client, submit } = createAcceptingHostedChat([], store);
 	const openChat = vi.fn();
 	const controller = await mountQuickInputView(root, {
 		conversationStore: store,
@@ -119,15 +119,20 @@ function pressKey(target: HTMLElement, key: string, init: KeyboardEventInit = {}
 	}));
 }
 
-function createAcceptingHostedChat(initialTurns: readonly HostedTurn[] = []) {
-	const submit = vi.fn<HostedChatClient["submit"]>(async (input) => ({
-		status: "accepted",
-		turn: {
-			target: { suiteId: input.suiteId, conversationId: input.conversationId, attemptId: "attempt-a" },
-			submissionId: input.submissionId, messageId: "message-a", message: input.message!,
-			createdAt: new Date().toISOString(), projectionPending: false, state: "accepted",
-		},
-	}));
+function createAcceptingHostedChat(initialTurns: readonly HostedTurn[] = [], store?: ConversationSessionStore) {
+	const submit = vi.fn<HostedChatClient["submit"]>(async (input) => {
+		if (input.firstModelSelection) {
+			await store?.setSessionModel({ sessionId: input.conversationId, modelSelection: input.firstModelSelection });
+		}
+		return {
+			status: "accepted",
+			turn: {
+				target: { suiteId: input.suiteId, conversationId: input.conversationId, attemptId: "attempt-a" },
+				submissionId: input.submissionId, messageId: "message-a", message: input.message!,
+				createdAt: new Date().toISOString(), projectionPending: false, state: "accepted",
+			},
+		};
+	});
 	const list = vi.fn<HostedChatClient["list"]>(async (suiteId) => ({ suiteId, revision: 1, turns: [...initialTurns], forkCreationEnabled: true }));
 	const stop = vi.fn<HostedChatClient["stop"]>();
 	const client = { submit, list, stop, subscribe: () => () => {} } as unknown as HostedChatClient;
@@ -468,6 +473,49 @@ describe("mountQuickInputView", () => {
 			[newId, "换个话题"],
 			[newId, "接着说"],
 		]);
+	});
+
+	it("uses pool priority for a clean session and keeps its model on continuation", async () => {
+		const aiSettingsStore = createMemoryAiSettingsStore();
+		const first = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible", serviceName: "First account", modelId: "same-model",
+			baseURL: "https://first.example.test/v1", authPolicy: "none",
+		});
+		const second = aiSettingsStore.saveConfiguration({
+			providerId: "openai-compatible", serviceName: "Second account", modelId: "same-model",
+			baseURL: "https://second.example.test/v1", authPolicy: "none",
+		});
+		const firstSelection = { configurationId: first.id, modelId: first.modelId };
+		const secondSelection = { configurationId: second.id, modelId: second.modelId };
+		aiSettingsStore.setModelPoolOrder([secondSelection, firstSelection]);
+		const store = createMemoryConversationStore();
+		await store.createSession({ id: "clean", suiteId: "suite-a" });
+		await store.setActiveSession({ sessionId: "clean" });
+		const harness = await mountView({ conversationStore: store, aiSettingsStore });
+		const input = harness.controller.getInput()!;
+
+		input.value = "首轮";
+		await harness.controller.submitCurrentDraft();
+		expect(harness.submit).toHaveBeenLastCalledWith(expect.objectContaining({
+			conversationId: "clean", firstModelSelection: secondSelection,
+		}), expect.objectContaining({ route: expect.objectContaining({ credentialRef: second.credentialRef }) }));
+		expect((await store.getSession({ sessionId: "clean" }))?.modelSelection).toEqual(secondSelection);
+
+		aiSettingsStore.setModelPoolOrder([firstSelection, secondSelection]);
+		input.value = "接续";
+		await harness.controller.submitCurrentDraft();
+		expect(harness.submit).toHaveBeenLastCalledWith(expect.not.objectContaining({
+			firstModelSelection: expect.anything(),
+		}), expect.objectContaining({ route: expect.objectContaining({ credentialRef: second.credentialRef }) }));
+
+		aiSettingsStore.saveConfiguration({ ...second, models: second.models.map((model) => ({ ...model, enabled: false })) });
+		input.value = "草稿仍在";
+		await harness.controller.submitCurrentDraft();
+		expect(harness.submit).toHaveBeenCalledTimes(2);
+		expect(input.value).toBe("草稿仍在");
+		harness.root.querySelector<HTMLButtonElement>("[data-quick-input-action]")?.click();
+		expect(harness.openChat).toHaveBeenCalledWith({ sessionId: "clean" });
+		harness.controller.dispose();
 	});
 
 	it("keeps the composer labelled and its actions outside the draggable portrait", async () => {

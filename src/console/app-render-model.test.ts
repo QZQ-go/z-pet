@@ -143,7 +143,8 @@ describe("console app render model", () => {
 		expect(model.aiSettingsEditingConfigurationId).toBeNull();
 		expect(model.aiSettingsFormHasDraftApiKey).toBe(false);
 		expect(model.aiModelOptions).toContain("gpt-6.2-sol");
-		expect(model.defaultChatModel).toBeNull();
+		expect(model.modelPoolOrder).toEqual(aiSettingsStore.getModelPoolOrder());
+		expect(model.defaultModel).toBeNull();
 		expect(model.titleTaskModel).toEqual({
 			configurationId: activeConfiguration.id,
 			modelId: "active-model",

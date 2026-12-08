@@ -217,6 +217,40 @@ describe("AI model overview rows", () => {
 		expect(createAiModelOverviewRows([failure], credentials).map((row) => row.status)).toEqual(["untested", "failure"]);
 	});
 
+	it("renders model-pool order, the externally resolved default, and disables sorting under filters", () => {
+		const configurations = [
+			configuration("first", { models: [
+				{ id: "one", enabled: true, source: "manual" },
+				{ id: "paused", added: true, enabled: false, source: "manual" },
+			] }),
+			configuration("second", { models: [{ id: "two", enabled: true, source: "manual" }] }),
+		];
+		const poolOrder = [
+			{ configurationId: "second", modelId: "two" },
+			{ configurationId: "first", modelId: "paused" },
+			{ configurationId: "first", modelId: "one" },
+		];
+		const markup = renderAiModelOverview({
+			configurations, credentialStore: createMemoryAiCredentialStore(),
+			filters: { query: "", service: null, configurationId: null }, pending: null, testing: false,
+			modelPoolOrder: poolOrder, defaultModel: poolOrder[0],
+		});
+		expect(markup).toContain('data-sorting-enabled="true"');
+		expect(Array.from(markup.matchAll(/data-pool-position="\d+" data-configuration-id="[^"]+" data-model-id="([^"]+)"/g), (match) => match[1])).toEqual(["two", "paused", "one"]);
+		expect(markup).toContain("新对话默认");
+		expect(markup).toContain("新对话使用排在最前的可用模型");
+		expect(markup).toContain('data-model-id="paused" data-position="2"');
+
+		const filtered = renderAiModelOverview({
+			configurations, credentialStore: createMemoryAiCredentialStore(),
+			filters: { query: "one", service: null, configurationId: null }, pending: null, testing: false,
+			modelPoolOrder: poolOrder,
+		});
+		expect(filtered).toContain('data-sorting-enabled="false"');
+		expect(filtered).toContain('data-ai-model-reorder-handle');
+		expect(filtered).toContain('disabled tabindex="-1"');
+	});
+
 	it("keeps historical results for label edits, invalidates request changes and rejects late completion", () => {
 		const settings = createMemoryAiSettingsStore();
 		const saved = settings.saveConfiguration(configuration("tested"));

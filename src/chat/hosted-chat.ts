@@ -1,5 +1,6 @@
 import type { AssistantHostRequest } from '../assistant/assistant-client';
 import type { AiChatMessagePart, AiTextStreamPetActionSuggestion } from '../ai/ai-gateway';
+import type { AiModelSelection } from '../ai/ai-settings-store';
 import { createTauriTextChatCommandArgs, readModelTokenLimit } from '../ai/ai-tauri-text-chat-runner';
 import { resolveAiModelSelection } from '../ai/ai-settings-store';
 import { listenAuthenticatedChatEvent } from '../shell/pet-chat-event-relay';
@@ -36,6 +37,7 @@ export interface HostedTurn {
 	retryOf?: string | null;
 	editsMessageId?: string | null;
 	projectionPending: boolean;
+	firstModelSelection?: AiModelSelection;
 	origin?: 'pet-chat' | 'pet-quick-input' | null;
 	liveReply?: string | null;
 	reply?: string | null;
@@ -94,6 +96,7 @@ export interface HostedChatSubmission {
 	message?: string;
 	retryAttemptId?: string;
 	editsMessageId?: string;
+	firstModelSelection?: AiModelSelection;
 	attachmentRecords?: readonly {
 		id: string;
 		kind: string;
@@ -108,7 +111,7 @@ export interface HostedChatSubmission {
 
 type NativeTextRequest = ReturnType<typeof createTauriTextChatCommandArgs>;
 type HostedRoute = Pick<NativeTextRequest, 'providerId' | 'modelId' | 'apiFormat' | 'baseUrl'
-	| 'credentialRef' | 'credentialPolicy' | 'servicePresetId'>;
+	| 'credentialRef' | 'credentialPolicy' | 'servicePresetId'> & { selectedModelId?: string };
 
 export interface HostedChatTurnRequest {
 	route: HostedRoute;
@@ -165,7 +168,8 @@ export async function prepareHostedChatTurn(
 			.map((part) => part.text).join('\n')
 		: '';
 	return {
-		route: { providerId, modelId, apiFormat, baseUrl, credentialRef, credentialPolicy, servicePresetId },
+		route: { providerId, modelId, apiFormat, baseUrl, credentialRef, credentialPolicy, servicePresetId,
+			selectedModelId: input.modelId ?? settings.modelId },
 		context: {
 			systemBlocks: assembled.systemBlocks.map((block) => block.content ?? ''),
 			attachments,

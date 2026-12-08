@@ -89,6 +89,7 @@ async function legacyArchive(source: ReturnType<typeof fixture>, encrypted = fal
   const prefs = loadPetPreferences(source.storage);
   manifest.version = 1;
   delete manifest.privateMemory;
+  delete manifest.ai.modelPoolOrder;
   manifest.suites = [];
   manifest.activeSuite = prefs.suiteLibrary.suites.findIndex((suite) => suite.id === prefs.suiteLibrary.activeSuiteId);
   manifest.credentials = encrypted ? "encrypted" : "none";
@@ -256,6 +257,7 @@ describe("application backup", () => {
     expect(imported.credentialRef).toBe(`ai-connection:${imported.id}`);
     expect(imported.id).not.toBe(connection.id);
     expect(destination.aiStore.getDefaultChatModel()).toEqual({ configurationId: imported.id, modelId: "test-model" });
+    expect(destination.aiStore.getModelPoolOrder()).toEqual([{ configurationId: imported.id, modelId: "test-model" }]);
     expect(destination.aiStore.getTitleTaskModel()).toEqual(destination.aiStore.getDefaultChatModel());
   });
 
@@ -275,6 +277,29 @@ describe("application backup", () => {
     expect(loadPetPreferences(target.storage).petScale).toBe(0.8);
     expect(loadPetPreferences(target.storage).suiteLibrary.activeSuiteId).toBe("default-suite");
     expect(loadPetPreferences(target.storage).suiteLibrary.suites.map((suite) => suite.name)).toEqual(["猫娘小Z", "朋友的小Z", "朋友的小Z（1）"]);
+  });
+
+  it("round trips pool priority across accounts and appends imported members", async () => {
+    const source = fixture();
+    const first = addConnection(source, "First account");
+    const second = source.aiStore.saveConfiguration({ providerId: "openai-compatible", serviceName: "Second account",
+      baseURL: "https://second.example.test/v1", modelId: "second-model", apiFormat: "openai-chat-completions" });
+    source.aiStore.setModelPoolOrder([
+      { configurationId: second.id, modelId: "second-model" },
+      { configurationId: first.id, modelId: "test-model" },
+    ]);
+    await source.service().exportBackup({ includeCredentials: false });
+    const target = fixture();
+    const existing = addConnection(target, "Existing account");
+    target.archive = source.archive;
+    const service = target.service();
+    await service.importBackup((await service.openBackup())!);
+    const configurations = target.aiStore.getConfigurations();
+    expect(target.aiStore.getModelPoolOrder()).toEqual([
+      { configurationId: existing.id, modelId: "test-model" },
+      { configurationId: configurations[2].id, modelId: "second-model" },
+      { configurationId: configurations[1].id, modelId: "test-model" },
+    ]);
   });
 
   it("backs up settings without stock pets and keeps one default after repeated restore", async () => {

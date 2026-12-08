@@ -1,5 +1,6 @@
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
+import { inspectAiModelPoolReadiness } from "../ai/ai-chat-readiness";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
@@ -62,6 +63,12 @@ export function createConsoleRenderModel({
 	const preferences = preferencesState.getPreferences();
 	const aiState = aiSettingsState.getSnapshot();
 	const aiConfigurations = aiSettingsStore?.getConfigurations() ?? [];
+	const modelPoolOrder = aiSettingsStore?.getModelPoolOrder() ?? [];
+	const poolDefault = inspectAiModelPoolReadiness(aiSettingsStore, (configuration) => {
+		const credential = aiCredentialStore?.getCredentialStatus(configuration.credentialRef, configuration.providerId);
+		return credential?.status === "configured" ? "available" : "missing";
+	});
+	const defaultModel = poolDefault.readiness.status === "ready" ? poolDefault.configuration : undefined;
 	const filters = normalizeAiModelOverviewFilters(aiConfigurations, {
 		query: aiState.aiModelSearchQuery, service: aiState.aiModelServiceFilter,
 		configurationId: aiState.aiModelConfigurationFilter,
@@ -122,7 +129,8 @@ export function createConsoleRenderModel({
 			aiState.aiSettingsFormDraft.servicePresetId,
 		),
 		aiConfigurations,
-		defaultChatModel: aiSettingsStore?.getDefaultChatModel() ?? null,
+		modelPoolOrder,
+		defaultModel: defaultModel ? { configurationId: defaultModel.id, modelId: defaultModel.modelId } : null,
 		titleTaskModel: aiSettingsStore?.getTitleTaskModel() ?? null,
 		imageUnderstandingModel: aiSettingsStore?.getImageUnderstandingModel() ?? null,
 		aiCredentialStore: aiCredentialStore ?? createNoopAiCredentialStore(),

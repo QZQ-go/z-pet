@@ -1,14 +1,19 @@
 import type { ChatImageAttachmentDraft } from './chat-attachment-draft';
+import type { AiModelSelection } from '../ai/ai-settings-store';
 
 export interface PetChatDraftState {
 	text: string;
 	attachments: ChatImageAttachmentDraft[];
+	modelSelection?: AiModelSelection;
 	notice?: string;
 }
 
 export interface PetChatDraftStateStore {
 	read(sessionId: string): PetChatDraftState;
+	hasContent(sessionId: string): boolean;
+	getModelSelection(sessionId: string): AiModelSelection | undefined;
 	setText(sessionId: string, text: string): void;
+	setModelSelection(sessionId: string, selection: AiModelSelection | undefined): void;
 	setAttachments(sessionId: string, attachments: readonly ChatImageAttachmentDraft[]): void;
 	setNotice(sessionId: string, notice: string | undefined): void;
 	clear(sessionId: string): void;
@@ -35,6 +40,21 @@ export function createPetChatDraftStateStore(): PetChatDraftStateStore {
 	return {
 		read(sessionId) {
 			return ensure(sessionId);
+		},
+
+		hasContent(sessionId) {
+		const draft = drafts.get(sessionId);
+		return Boolean(draft && (draft.text.trim() || draft.attachments.length || draft.notice));
+		},
+
+		getModelSelection(sessionId) {
+			return drafts.get(sessionId)?.modelSelection;
+		},
+
+		setModelSelection(sessionId, selection) {
+		const draft = ensure(sessionId);
+		if (selection) draft.modelSelection = { ...selection };
+		else delete draft.modelSelection;
 		},
 
 		setText(sessionId, text) {
@@ -66,6 +86,7 @@ export function createPetChatDraftStateStore(): PetChatDraftStateStore {
 			drafts.set(toSessionId, {
 				text: source.text,
 				attachments: [...source.attachments],
+				...(source.modelSelection ? { modelSelection: { ...source.modelSelection } } : {}),
 				notice: source.notice,
 			});
 		},

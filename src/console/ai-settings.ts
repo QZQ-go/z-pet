@@ -97,16 +97,14 @@ function renderAiModelSettingOptGroups(
 function renderAiTitleTaskModelSetting({
 	aiConfigurations,
 	titleTaskModel,
-	defaultChatModel,
 	imageUnderstandingModel,
 	part,
 }: {
 	aiConfigurations: readonly AiSettingsConfiguration[];
 	titleTaskModel: AiTitleTaskModelConfig | null;
-	defaultChatModel: AiModelSelection | null;
 	/** ZP-2026-0159 C：图像理解用途；候选仅显式 supportsVision 的启用模型。 */
 	imageUnderstandingModel: AiModelSelection | null;
-	part: "default" | "title" | "image-understanding";
+	part: "title" | "image-understanding";
 }): string {
 	let optionIndex = 0;
 	const names = aiConfigurations.map((configuration) => getAiServiceName(configuration.providerId, configuration.servicePresetId, configuration.serviceName));
@@ -117,56 +115,36 @@ function renderAiTitleTaskModelSetting({
 		return duplicates.length > 1 ? `${name} · 账号 ${duplicates.indexOf(configuration) + 1}` : name;
 	};
 	const titleOptions: AiModelSettingOption[] = [];
-	const defaultOptions: AiModelSettingOption[] = [];
 	const imageOptions: AiModelSettingOption[] = [];
 	aiConfigurations.forEach((configuration) => {
 		const group = serviceLabel(configuration);
 		getEnabledAiConfigurationModels(configuration).forEach((model) => {
 			const label = model.displayName ?? model.id;
 			titleOptions.push({
-				value: String(optionIndex),
-				label,
-				group,
-				configurationId: configuration.id,
-				modelId: model.id,
-				selected: titleTaskModel?.configurationId === configuration.id
-					&& titleTaskModel.modelId === model.id,
+				value: String(optionIndex), label, group,
+				configurationId: configuration.id, modelId: model.id,
+				selected: titleTaskModel?.configurationId === configuration.id && titleTaskModel.modelId === model.id,
 			});
 			optionIndex += 1;
-			defaultOptions.push({
-				value: JSON.stringify({ configurationId: configuration.id, modelId: model.id }),
-				label,
-				group,
-				configurationId: configuration.id,
-				modelId: model.id,
-				selected: defaultChatModel?.configurationId === configuration.id && defaultChatModel.modelId === model.id,
-			});
-			// 视觉能力只认显式元数据，不做名称猜测；无候选时保持未配置。
 			if (model.supportsVision) {
 				imageOptions.push({
 					value: JSON.stringify({ configurationId: configuration.id, modelId: model.id }),
-					label,
-					group,
-					configurationId: configuration.id,
-					modelId: model.id,
-					selected: imageUnderstandingModel?.configurationId === configuration.id
-						&& imageUnderstandingModel.modelId === model.id,
+					label, group, configurationId: configuration.id, modelId: model.id,
+					selected: imageUnderstandingModel?.configurationId === configuration.id && imageUnderstandingModel.modelId === model.id,
 				});
 			}
 		});
 	});
 	const isImagePart = part === "image-understanding";
-	const partOptions = part === "default" ? defaultOptions : isImagePart ? imageOptions : titleOptions;
+	const partOptions = isImagePart ? imageOptions : titleOptions;
 	const hasOptions = partOptions.length > 0;
 	const currentValue = partOptions.find((option) => option.selected)?.value ?? "";
-	const nativeOptions = part === "default"
-		? renderAiModelSettingOptGroups(defaultOptions, (option) => `<option value="${escapeHtml(option.value)}" ${option.selected ? "selected" : ""}>${escapeHtml(option.label)}</option>`)
-		: isImagePart
-			? renderAiModelSettingOptGroups(imageOptions, (option) => `<option value="${escapeHtml(option.value)}" data-ai-image-understanding-configuration-id="${escapeHtml(option.configurationId)}" data-ai-image-understanding-model-id="${escapeHtml(option.modelId)}" ${option.selected ? "selected" : ""}>${escapeHtml(option.label)}</option>`)
-			: renderAiModelSettingOptGroups(titleOptions, (option) => `<option value="${escapeHtml(option.value)}" data-ai-title-task-configuration-id="${escapeHtml(option.configurationId)}" data-ai-title-task-model-id="${escapeHtml(option.modelId)}" ${option.selected ? "selected" : ""}>${escapeHtml(option.label)}</option>`);
-	const selectId = part === "default" ? "console-ai-default-chat-model" : isImagePart ? "console-ai-image-understanding-model" : "console-ai-title-task-model";
-	const emptyLabel = part === "default" ? "最近使用的模型" : isImagePart ? "未配置" : "关闭 · 使用首条消息";
-	const ariaLabel = part === "default" ? "新会话默认模型" : isImagePart ? "图像理解模型" : "自动命名";
+	const nativeOptions = isImagePart
+		? renderAiModelSettingOptGroups(imageOptions, (option) => `<option value="${escapeHtml(option.value)}" data-ai-image-understanding-configuration-id="${escapeHtml(option.configurationId)}" data-ai-image-understanding-model-id="${escapeHtml(option.modelId)}" ${option.selected ? "selected" : ""}>${escapeHtml(option.label)}</option>`)
+		: renderAiModelSettingOptGroups(titleOptions, (option) => `<option value="${escapeHtml(option.value)}" data-ai-title-task-configuration-id="${escapeHtml(option.configurationId)}" data-ai-title-task-model-id="${escapeHtml(option.modelId)}" ${option.selected ? "selected" : ""}>${escapeHtml(option.label)}</option>`);
+	const selectId = isImagePart ? "console-ai-image-understanding-model" : "console-ai-title-task-model";
+	const emptyLabel = isImagePart ? "未配置" : "关闭 · 使用首条消息";
+	const ariaLabel = isImagePart ? "图像理解模型" : "自动命名";
 	const menuOptions: SelectMenuOption[] = [
 		{ value: "", label: emptyLabel },
 		...partOptions.map(({ value, label, group }) => ({ value, label, group })),
@@ -181,48 +159,16 @@ function renderAiTitleTaskModelSetting({
 				</div>
 				<div class="pet-ai-config-form-select-field">
 					<select id="${selectId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-ai-image-understanding-model-select aria-hidden="true" tabindex="-1" ${hasOptions ? "" : "disabled"}>
-						<option value="" ${currentValue ? "" : "selected"}>${emptyLabel}</option>
-						${nativeOptions}
+						<option value="" ${currentValue ? "" : "selected"}>${emptyLabel}</option>${nativeOptions}
 					</select>
-					${renderSelectMenu({
-						id: `${selectId}-trigger`,
-						options: menuOptions,
-						currentValue,
-						ariaLabel,
-						ariaDescribedby: "ai-image-understanding-help",
-						disabled: !hasOptions,
-						menuAttribute: 'data-ai-defaults-select-menu="imageUnderstandingModel"',
-						className: "pet-ai-config-form-select-menu",
-					})}
+					${renderSelectMenu({ id: `${selectId}-trigger`, options: menuOptions, currentValue, ariaLabel,
+						ariaDescribedby: "ai-image-understanding-help", disabled: !hasOptions,
+						menuAttribute: 'data-ai-defaults-select-menu="imageUnderstandingModel"', className: "pet-ai-config-form-select-menu" })}
 				</div>
 			</div>`;
 	}
 
-	return part === "default" ? `
-		<div class="pet-ui-settings-row pet-ai-advanced-setting-row" data-ai-default-model-setting>
-			<div class="pet-ai-advanced-setting-row__copy">
-				<label for="console-ai-default-chat-model-trigger">新会话默认模型</label>
-				<p id="ai-default-chat-model-help">${currentValue
-					? "聊天中可随时切换，已有会话保留自己的选择。"
-					: "没有最近使用记录时，自动选中唯一启用的模型。有多个时，请在聊天中选择。"}</p>
-			</div>
-			<div class="pet-ai-config-form-select-field">
-				<select id="${selectId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-ai-default-chat-model-select aria-hidden="true" tabindex="-1" ${hasOptions ? "" : "disabled"}>
-					<option value="" ${currentValue ? "" : "selected"}>${emptyLabel}</option>
-					${nativeOptions}
-				</select>
-				${renderSelectMenu({
-					id: `${selectId}-trigger`,
-					options: menuOptions,
-					currentValue,
-					ariaLabel,
-					ariaDescribedby: "ai-default-chat-model-help",
-					disabled: !hasOptions,
-					menuAttribute: 'data-ai-defaults-select-menu="defaultChatModel"',
-					className: "pet-ai-config-form-select-menu",
-				})}
-			</div>
-		</div>` : `
+	return `
 		<div class="pet-ui-settings-row pet-ai-advanced-setting-row" data-ai-title-task-model-setting>
 			<div class="pet-ai-advanced-setting-row__copy">
 				<label for="console-ai-title-task-model-trigger">自动命名</label>
@@ -230,19 +176,11 @@ function renderAiTitleTaskModelSetting({
 			</div>
 			<div class="pet-ai-config-form-select-field">
 				<select id="${selectId}" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-ai-title-task-model-select aria-hidden="true" tabindex="-1" ${hasOptions ? "" : "disabled"}>
-					<option value="" ${currentValue ? "" : "selected"}>${emptyLabel}</option>
-					${nativeOptions}
+					<option value="" ${currentValue ? "" : "selected"}>${emptyLabel}</option>${nativeOptions}
 				</select>
-				${renderSelectMenu({
-					id: `${selectId}-trigger`,
-					options: menuOptions,
-					currentValue,
-					ariaLabel,
-					ariaDescribedby: "ai-title-task-help",
-					disabled: !hasOptions,
-					menuAttribute: 'data-ai-defaults-select-menu="titleTaskModel"',
-					className: "pet-ai-config-form-select-menu",
-				})}
+				${renderSelectMenu({ id: `${selectId}-trigger`, options: menuOptions, currentValue, ariaLabel,
+					ariaDescribedby: "ai-title-task-help", disabled: !hasOptions,
+					menuAttribute: 'data-ai-defaults-select-menu="titleTaskModel"', className: "pet-ai-config-form-select-menu" })}
 			</div>
 		</div>`;
 }
@@ -301,13 +239,14 @@ export function renderAiSettingsPanel({
 	aiModelConfigurationFilter = null,
 	aiSettingsEditingModelId = null,
 	pendingAiModelTest = null,
+	modelPoolOrder = [],
+	defaultModel = null,
 	pendingDeleteAiConfigurationId,
 	aiSettingsEditingConfigurationId,
 	aiSettingsFormHasDraftApiKey,
 	aiSettingsFormEditingApiAddress,
 	aiModelOptions,
 	aiConfigurations,
-	defaultChatModel,
 	titleTaskModel,
 	imageUnderstandingModel,
 	aiCredentialStore,
@@ -325,6 +264,8 @@ export function renderAiSettingsPanel({
 	aiModelConfigurationFilter?: string | null;
 	aiSettingsEditingModelId?: string | null;
 	pendingAiModelTest?: AiModelSelection | null;
+	modelPoolOrder?: readonly AiModelSelection[];
+	defaultModel?: AiModelSelection | null;
 	aiFirstRunSetupView: ConsoleAiFirstRunSetupView | null;
 	pendingDeleteAiConfigurationId: string | null;
 	aiSettingsEditingConfigurationId: string | null;
@@ -332,7 +273,6 @@ export function renderAiSettingsPanel({
 	aiSettingsFormEditingApiAddress: boolean;
 	aiModelOptions: readonly string[];
 	aiConfigurations: AiSettingsConfiguration[];
-	defaultChatModel: AiModelSelection | null;
 	titleTaskModel: AiTitleTaskModelConfig | null;
 	/** ZP-2026-0159 C：图像理解用途选择；未配置为 null。 */
 	imageUnderstandingModel: AiModelSelection | null;
@@ -387,13 +327,13 @@ export function renderAiSettingsPanel({
 			${renderAiServicesGroup({ aiConfigurations, aiCredentialStore })}
 			${renderAiModelOverview({ configurations: aiConfigurations, credentialStore: aiCredentialStore,
 				filters: { query: aiModelSearchQuery, service: aiModelServiceFilter, configurationId: aiModelConfigurationFilter },
-				pending: pendingAiModelTest, testing: isTestingAiConnection })}
+				pending: pendingAiModelTest, testing: isTestingAiConnection,
+				modelPoolOrder, defaultModel, sortingEnabled: !(aiModelSearchQuery?.trim() || aiModelServiceFilter || aiModelConfigurationFilter) })}
 			<section class="pet-ai-group" data-ai-defaults-group>
-				<div class="pet-ai-group__header"><h2>默认模型</h2></div>
+				<div class="pet-ai-group__header"><h2>模型用途</h2></div>
 				<div class="pet-ai-group__card pet-ai-defaults-card">
-					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, imageUnderstandingModel, part: "default" })}
-					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, imageUnderstandingModel, part: "title" })}
-					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, defaultChatModel, imageUnderstandingModel, part: "image-understanding" })}
+					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, imageUnderstandingModel, part: "title" })}
+					${renderAiTitleTaskModelSetting({ aiConfigurations, titleTaskModel, imageUnderstandingModel, part: "image-understanding" })}
 				</div>
 			</section>
 			${services}

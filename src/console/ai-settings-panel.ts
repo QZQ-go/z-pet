@@ -619,7 +619,6 @@ export function mountAiSettingsPanelInteractions({
 	const defaultModelSelect = root.querySelector<HTMLSelectElement>(
 		"[data-ai-default-model-select]",
 	);
-	const defaultChatModelSelect = root.querySelector<HTMLSelectElement>("[data-ai-default-chat-model-select]");
 	const titleTaskModelSelect = root.querySelector<HTMLSelectElement>(
 		"[data-ai-title-task-model-select]",
 	);
@@ -2106,11 +2105,6 @@ export function mountAiSettingsPanelInteractions({
 			configurationSaveFlow.testAndSaveConfiguration();
 		});
 	}
-
-	defaultChatModelSelect?.addEventListener("change", () => {
-		aiSettingsStore.setDefaultChatModel(defaultChatModelSelect.value ? JSON.parse(defaultChatModelSelect.value) : null);
-		syncMarkupPreservingDialogScroll();
-	});
 
 	titleTaskModelSelect?.addEventListener("change", () => {
 		const selectedOption = titleTaskModelSelect.selectedOptions[0];

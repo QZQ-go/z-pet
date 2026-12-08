@@ -11,7 +11,7 @@ import type {
 } from '../ai/ai-settings-store';
 import type { PetChatRouteCapability } from './pet-chat-runtime-status';
 
-export function resolveCurrentAiSettings(aiSettingsStore: AiSettingsStore | undefined, selection?: AiModelSelection) {
+export function resolveCurrentAiSettings(aiSettingsStore: AiSettingsStore | undefined, selection?: AiModelSelection | null) {
 	return resolveAiModelSelection(aiSettingsStore, selection);
 }
 
@@ -23,11 +23,6 @@ export type ChatModelOption = AiModelSelection & {
 
 export function getChatModelKey(selection: AiModelSelection): string {
 	return JSON.stringify([selection.configurationId, selection.modelId]);
-}
-
-export function getInitialChatModelSelection(store: AiSettingsStore | undefined): AiModelSelection | undefined {
-	const settings = resolveAiModelSelection(store);
-	return settings ? { configurationId: settings.id, modelId: settings.modelId } : undefined;
 }
 
 export function getRouteCapabilityFromSettings(
@@ -51,10 +46,15 @@ export function getRouteCapabilityFromSettings(
 export function getModelSwitchOptions(
 	aiSettingsStore: AiSettingsStore,
 ): ChatModelOption[] {
-	return aiSettingsStore.getConfigurations().flatMap((configuration) => {
-		const connectionName = configuration.serviceName?.trim()
+	const configurations = aiSettingsStore.getConfigurations();
+	const serviceNames = configurations.map((configuration) =>
+		configuration.serviceName?.trim()
 			|| (configuration.servicePresetId && getAiServicePreset(configuration.servicePresetId).displayName)
-			|| getAiProvider(configuration.providerId).displayName;
+			|| getAiProvider(configuration.providerId).displayName);
+	return configurations.flatMap((configuration, index) => {
+		const name = serviceNames[index];
+		const accounts = serviceNames.flatMap((serviceName, position) => serviceName === name ? [position] : []);
+		const connectionName = accounts.length > 1 ? `${name} · 账号 ${accounts.indexOf(index) + 1}` : name;
 		return configuration.models.filter((model) => model.enabled).map((model) => {
 			const selection = { configurationId: configuration.id, modelId: model.id };
 			return { ...selection, key: getChatModelKey(selection), connectionName, label: model.displayName || model.id };

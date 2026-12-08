@@ -18,7 +18,8 @@ use crate::commands::chat_database::{
         open_hosted_index, project_hosted_message, rebuild_hosted_conversation,
         update_hosted_message, HostedForkSession, HostedMessageProjection,
     },
-    ChatMessageMetadata, ChatMessageOrigin, ChatSession,
+    set_hosted_session_model_if_unset, ChatMessageMetadata, ChatMessageOrigin, ChatModelSelection,
+    ChatSession,
 };
 
 use super::{
@@ -30,6 +31,7 @@ use super::{
 pub(super) struct Projection {
     user: HostedMessageProjection,
     reply: HostedMessageProjection,
+    first_model_selection: Option<(String, ChatModelSelection)>,
 }
 
 impl Projection {
@@ -38,6 +40,8 @@ impl Projection {
         Self {
             user: user_row(turn),
             reply: reply_row(turn, turn.state, turn.detail.as_deref(), ""),
+            first_model_selection: turn.first_model_selection.clone()
+                .map(|selection| (turn.target.suite_id.clone(), selection)),
         }
     }
 
@@ -51,6 +55,8 @@ impl Projection {
         Self {
             user: user_row(turn),
             reply: reply_row(turn, state, detail, text),
+            first_model_selection: turn.first_model_selection.clone()
+                .map(|selection| (turn.target.suite_id.clone(), selection)),
         }
     }
 }
@@ -284,6 +290,14 @@ impl Index {
     /// Write one attempt's rows. The user message is written once; the reply
     /// row is created when it is missing and updated afterwards.
     pub(super) fn project(&mut self, projection: &Projection) -> Result<(), String> {
+        if let Some((suite_id, selection)) = projection.first_model_selection.as_ref() {
+            set_hosted_session_model_if_unset(
+                &self.connection,
+                &projection.user.conversation_id,
+                suite_id,
+                selection,
+            )?;
+        }
         project_hosted_message(&mut self.connection, &projection.user)?;
         let reply = &projection.reply;
         if update_hosted_message(
@@ -328,6 +342,14 @@ impl Index {
             return Ok(());
         };
         let conversation_id = &first.target.conversation_id;
+        if let Some(selection) = turns.iter().find_map(|turn| turn.first_model_selection.as_ref()) {
+            set_hosted_session_model_if_unset(
+                &self.connection,
+                conversation_id,
+                &first.target.suite_id,
+                selection,
+            )?;
+        }
         let saved = hosted_conversation_rows(&self.connection, conversation_id)?
             .into_iter()
             .map(|row| (row.id, row.content))

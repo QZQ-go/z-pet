@@ -145,7 +145,8 @@ describe("console smoke scenarios", () => {
 			expect(root.querySelector('[data-ai-model-action="toggle"]')?.getAttribute("aria-checked")).toBe("true");
 		} else if (scenario.id === "ai-accounts") {
 			expect(root.querySelectorAll('[data-ai-model-row][data-model-id="deepseek-chat"]')).toHaveLength(2);
-			expect(Array.from(root.querySelectorAll('[data-ai-default-chat-model-select] optgroup')).map((group) => group.getAttribute("label"))).toEqual(["DeepSeek · 个人账号", "DeepSeek · 工作账号"]);
+			expect(root.querySelectorAll('[data-ai-model-reorder-handle]')).toHaveLength(2);
+			expect(root.querySelector("[data-ai-model-overview]")?.textContent).toContain("新对话使用排在最前的可用模型");
 		} else if (scenario.id === "ai-disabled") {
 			expect(root.querySelectorAll("[data-ai-model-row]")).toHaveLength(2);
 			expect(root.querySelector('[data-ai-model-row][data-enabled="false"]')?.textContent).toContain("已停用");

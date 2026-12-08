@@ -59,7 +59,7 @@ function harness(turns: HostedTurn[], session: Partial<ConversationSession> = {}
 	});
 	aiSettingsStore.setDefaultChatModel({ configurationId: aiSettingsStore.getConfigurations()[0].id, modelId: 'test' });
 	return {
-		submit, store, updateSessionTitle, legacyRespond,
+		submit, store, aiSettingsStore, updateSessionTitle, legacyRespond,
 		publish(next: HostedTurn[]) {
 			snapshot = { ...snapshot, revision: snapshot.revision + 1, turns: next };
 			listeners.forEach((receive) => receive(snapshot));
@@ -112,6 +112,42 @@ describe('hosted chat as the only desktop chat path', () => {
 		expect((await fixture.store.getSession({ sessionId: 'chat' }))?.messages).toHaveLength(2);
 		expect(root.querySelector('[data-chat-legacy-conversation]')).toBeNull();
 		expect(fixture.legacyRespond).not.toHaveBeenCalled();
+	});
+
+	it('leaves an unbound draft intact when the host reports it busy', async () => {
+		const fixture = harness([]);
+		fixture.submit.mockResolvedValueOnce({ status: 'busy', turn: running });
+		const { root } = await fixture.mount();
+		await fixture.send(root, '保留草稿');
+
+		await vi.waitFor(() => expect(root.textContent).toContain('草稿已保留'));
+		expect(fixture.submit).toHaveBeenCalledOnce();
+		expect(fixture.submit.mock.calls[0][0]).toMatchObject({
+			conversationId: 'chat', firstModelSelection: { modelId: 'test' },
+		});
+		expect((await fixture.store.getSession({ sessionId: 'chat' }))?.modelSelection).toBeUndefined();
+		expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('保留草稿');
+	});
+
+	it('retains the composer model until the user resolves a conflicting hosted binding', async () => {
+		const fixture = harness([]);
+		const alternate = fixture.aiSettingsStore.saveConfiguration({
+			providerId: 'openai-compatible', serviceName: 'Alternate',
+			baseURL: 'http://127.0.0.1:12346/v1', modelId: 'alternate',
+		});
+		const { root } = await fixture.mount();
+		const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]')!;
+		input.value = '完整聊天的草稿';
+		input.dispatchEvent(new Event('input', { bubbles: true }));
+		fixture.publish([{
+			...succeeded, firstModelSelection: { configurationId: alternate.id, modelId: alternate.modelId },
+		}]);
+
+		await vi.waitFor(() => expect(root.querySelector('[data-chat-readiness]')?.textContent).toContain('其他窗口'));
+		expect(root.querySelector('[data-chat-model-label]')?.textContent).toContain('test');
+		expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('完整聊天的草稿');
+		expect(root.querySelector<HTMLButtonElement>('[data-chat-send]')?.disabled).toBe(true);
+		expect(fixture.submit).not.toHaveBeenCalled();
 	});
 
 	it('keeps editing and forking on a conversation the host owns', async () => {
