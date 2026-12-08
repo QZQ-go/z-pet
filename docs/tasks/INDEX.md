@@ -24,7 +24,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0202](./ready/ZP-2026-0202-idle-pet-host-queries.md) | 降低单宠常驻时的宿主查询开销 | 2026-12-07 |
 | [ZP-2026-0203](./ready/ZP-2026-0203-on-demand-pet-assets-and-preferences.md) | 让主窗口按需加载和刷新套组资源 | 2026-12-07 |
 | [ZP-2026-0204](./ready/ZP-2026-0204-idle-breathing-driver-comparison.md) | 验证基础呼吸动画的低开销驱动 | 2026-12-07 |
 | [ZP-2026-0205](./ready/ZP-2026-0205-blueprint-free-activity-pools-and-hatch-materials.md) | 蓝图折叠大型自由活动池，Hatch 支持单组多张表情 | 2026-12-07 |

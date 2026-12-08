@@ -63,7 +63,7 @@ function createHarness(overrides: Partial<Parameters<typeof createPetRuntime>[0]
     isResizeEditing: vi.fn(() => false),
     consumeSuppressedClick: vi.fn(() => false),
     syncPointerProtection: vi.fn(),
-    isInteractiveOverlayAt: vi.fn(() => false),
+    isInteractiveOverlayAt: vi.fn((_point: { x: number; y: number }) => false),
     isResizeInteractiveAt: vi.fn(() => true),
   };
   const hitTester = {
@@ -73,7 +73,9 @@ function createHarness(overrides: Partial<Parameters<typeof createPetRuntime>[0]
   };
   const windowController = {
     setInteractive: vi.fn(async (_interactive: boolean) => {}),
-    getCursorPosition: vi.fn(async () => ({ x: 100, y: 50 })),
+    getCursorPosition: vi.fn<Parameters<typeof createPetRuntime>[0]["windowController"]["getCursorPosition"]>(
+      async () => ({ x: 100, y: 50 }),
+    ),
     getWindowOuterPosition: vi.fn(async () => ({ x: 0, y: 0 })),
     getScaleFactor: vi.fn(async () => 1),
   };
@@ -110,6 +112,90 @@ describe("pet runtime hit-test coordination", () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     document.body.innerHTML = "";
+  });
+
+  it("only reads the cursor during stationary off-window probes after geometry initialization", async () => {
+    const h = createHarness();
+    h.runtime.enableCursorWindowGeometryCache();
+    h.windowController.getCursorPosition.mockResolvedValue({ x: -200, y: -200 });
+
+    for (let sample = 0; sample < 6; sample += 1) await h.runtime.syncInteractivityFromCursor();
+
+    expect(h.windowController.getCursorPosition).toHaveBeenCalledTimes(6);
+    expect(h.windowController.getWindowOuterPosition).toHaveBeenCalledTimes(1);
+    expect(h.windowController.getScaleFactor).toHaveBeenCalledTimes(1);
+    expect(h.hitTester.isInteractiveAt).not.toHaveBeenCalled();
+    expect(h.controlSurface.isInteractiveOverlayAt).not.toHaveBeenCalled();
+    expect(h.windowController.setInteractive.mock.calls).toEqual([[false]]);
+
+    h.hitTester.isInteractiveAt.mockResolvedValue(true);
+    h.hitTester.isInteractiveAtSettled.mockReturnValue(true);
+    h.windowController.getCursorPosition.mockResolvedValue({ x: 100, y: 50 });
+    await h.runtime.syncInteractivityFromCursor();
+    expect(h.hitTester.isInteractiveAt).toHaveBeenCalledWith(expect.objectContaining({ point: { x: 100, y: 50 } }));
+    expect(h.windowController.setInteractive.mock.calls).toEqual([[false], [true]]);
+    expect(h.windowController.getWindowOuterPosition).toHaveBeenCalledTimes(1);
+  });
+
+  it("reprojects overlays after a mixed-scale move and drops results from the old frame", async () => {
+    const h = createHarness();
+    h.runtime.enableCursorWindowGeometryCache();
+    const oldHit = deferred<boolean>();
+    h.hitTester.isInteractiveAt.mockReturnValueOnce(oldHit.promise);
+    const oldSample = h.runtime.syncInteractivityFromCursor();
+    await flushRequests();
+
+    h.windowController.getWindowOuterPosition.mockResolvedValue({ x: -300, y: 100 });
+    h.windowController.getScaleFactor.mockResolvedValue(2);
+    h.windowController.getCursorPosition.mockResolvedValue({ x: -100, y: 250 });
+    h.controlSurface.isInteractiveOverlayAt.mockImplementation(
+      ({ x, y }) => x === 100 && y === 75,
+    );
+    h.runtime.invalidateCursorWindowGeometry();
+    oldHit.resolve(true);
+    await oldSample;
+    expect(h.windowController.setInteractive.mock.calls).toEqual([[false]]);
+
+    await h.runtime.syncInteractivityFromCursor();
+    expect(h.controlSurface.isInteractiveOverlayAt).toHaveBeenLastCalledWith({ x: 100, y: 75 });
+    expect(h.windowController.setInteractive.mock.calls).toEqual([[false], [true]]);
+    expect(h.windowController.getWindowOuterPosition).toHaveBeenCalledTimes(2);
+    expect(h.windowController.getScaleFactor).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a transient native scale failure before caching geometry", async () => {
+    const h = createHarness();
+    h.runtime.enableCursorWindowGeometryCache();
+    h.windowController.getScaleFactor.mockRejectedValueOnce(new Error("scale not ready"));
+    h.windowController.getScaleFactor.mockResolvedValue(2);
+
+    await h.runtime.syncInteractivityFromCursor();
+    expect(h.hitTester.isInteractiveAt).not.toHaveBeenCalled();
+    await h.runtime.syncInteractivityFromCursor();
+    await h.runtime.syncInteractivityFromCursor();
+
+    expect(h.windowController.getScaleFactor.mock.calls).toEqual([[{ requireNative: true }], [{ requireNative: true }]]);
+    expect(h.hitTester.isInteractiveAt).toHaveBeenLastCalledWith(expect.objectContaining({ point: { x: 50, y: 25 } }));
+  });
+
+  it("converts the cached physical origin into the cursor's logical screen space", async () => {
+    const h = createHarness();
+    h.windowController.getWindowOuterPosition.mockResolvedValue({ x: -600, y: 200 });
+    h.windowController.getScaleFactor.mockResolvedValue(2);
+    h.windowController.getCursorPosition.mockResolvedValue({ x: -200, y: 175, space: "logical" });
+
+    await h.runtime.syncInteractivityFromCursor();
+
+    expect(h.hitTester.isInteractiveAt).toHaveBeenLastCalledWith(expect.objectContaining({ point: { x: 100, y: 75 } }));
+  });
+
+  it("keeps off-window menu dismissal active even when it skips pixel and overlay hit tests", async () => {
+    const h = createHarness();
+    h.controlSurface.isContextMenuOpen.mockReturnValue(true);
+    h.windowController.getCursorPosition.mockResolvedValue({ x: -200, y: -200 });
+    await h.runtime.syncInteractivityFromCursor();
+    expect(h.controlSurface.syncPointerProtection).toHaveBeenCalledWith({ x: -200, y: -200, cursorInsidePet: false });
+    expect(h.hitTester.isInteractiveAt).not.toHaveBeenCalled();
   });
 
   it("does not let a slow native alpha result overwrite a newer pointer position", async () => {

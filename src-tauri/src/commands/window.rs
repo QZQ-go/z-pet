@@ -30,14 +30,23 @@ pub fn greet(name: &str) -> String {
 pub(crate) struct CursorPosition {
     x: f64,
     y: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    space: Option<&'static str>,
 }
 
 #[tauri::command]
-pub(crate) fn cursor_position(window: WebviewWindow) -> Result<CursorPosition, String> {
+pub(crate) fn cursor_position(
+    window: WebviewWindow,
+    logical: Option<bool>,
+) -> Result<CursorPosition, String> {
     policy::require_main_or_tray(&window, "cursor_position")?;
     let app_handle = window.app_handle().clone();
     let started_at = Instant::now();
     let result: Result<CursorPosition, String> = (|| {
+        if logical.unwrap_or(false) && window.label() == "main" {
+            #[cfg(target_os = "macos")]
+            return read_logical_cursor_position();
+        }
         let position = app_handle
             .cursor_position()
             .map_err(|error| error.to_string())?;
@@ -45,6 +54,7 @@ pub(crate) fn cursor_position(window: WebviewWindow) -> Result<CursorPosition, S
         Ok(CursorPosition {
             x: position.x,
             y: position.y,
+            space: None,
         })
     })();
 
@@ -53,6 +63,27 @@ pub(crate) fn cursor_position(window: WebviewWindow) -> Result<CursorPosition, S
     }
 
     result
+}
+
+#[cfg(target_os = "macos")]
+fn read_logical_cursor_position() -> Result<CursorPosition, String> {
+    use core_graphics::{
+        event::CGEvent,
+        event_source::{CGEventSource, CGEventSourceStateID},
+    };
+
+    // Quartz's global top-down point space also underlies Tao's outerPosition.
+    // Tao's cursorPosition applies the primary display's scale instead of the
+    // pet window's scale, so its physical coordinates cannot be mixed in.
+    let source = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
+        .map_err(|_| "Unable to initialize cursor event source".to_owned())?;
+    let event = CGEvent::new(source).map_err(|_| "Unable to query cursor location".to_owned())?;
+    let point = event.location();
+    Ok(CursorPosition {
+        x: point.x,
+        y: point.y,
+        space: Some("logical"),
+    })
 }
 
 #[tauri::command]

@@ -7,14 +7,17 @@ use crate::commands::{
 use serde::Serialize;
 use std::{
     collections::VecDeque,
-    time::{SystemTime, UNIX_EPOCH},
+    sync::{Arc, Mutex},
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use tauri::AppHandle;
+use tokio::sync::Notify;
 
 pub(super) const WINDOWS: &[&str] = &["main", "pet-chat", "pet-quick-input"];
 pub(super) const REPLY_PREVIEW_CHARS: usize = 1024;
 const RECENT_ATTEMPTS: usize = 32;
 const EVENT: &str = "z-pet://chat/hosted-turns-changed";
+const DESKTOP_HINT_RETRY_DELAY: Duration = Duration::from_millis(1500);
 
 #[derive(Default)]
 pub(super) struct LiveView {
@@ -61,16 +64,75 @@ struct RecentTurn {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct Change<'a> {
-    suite_id: &'a str,
-    conversation_id: &'a str,
+struct Change {
+    suite_id: String,
+    conversation_id: String,
     version: u64,
+}
+
+#[derive(Default)]
+struct DesktopHints {
+    suite_id: Option<String>,
+    pending: Option<Arc<PendingDesktopHint>>,
+}
+
+struct PendingDesktopHint {
+    change: Mutex<Option<Change>>,
+    observed: Notify,
+}
+
+impl PendingDesktopHint {
+    async fn retry_after(&self, delay: Duration) -> Option<Change> {
+        tokio::select! {
+            _ = self.observed.notified() => None,
+            _ = tokio::time::sleep(delay) => self.change.lock().ok()?.take(),
+        }
+    }
+}
+
+impl DesktopHints {
+    fn observed(&mut self, suite_id: &str) {
+        if self.suite_id.as_deref() != Some(suite_id) {
+            self.suite_id = Some(suite_id.to_owned());
+        }
+        if let Some(pending) = self.pending.take() {
+            if let Ok(mut change) = pending.change.lock() {
+                change.take();
+            }
+            pending.observed.notify_one();
+        }
+    }
+
+    fn unobserved(&mut self, change: Change) -> Option<Arc<PendingDesktopHint>> {
+        if self.suite_id.as_deref() != Some(&change.suite_id) {
+            return None;
+        }
+        if let Some(mut latest) = self
+            .pending
+            .as_ref()
+            .and_then(|pending| pending.change.lock().ok())
+        {
+            // The timer takes this slot before sending. An update after that
+            // handoff opens its own batch instead of replacing an in-flight hint.
+            if let Some(pending) = latest.as_mut() {
+                *pending = change;
+                return None;
+            }
+        }
+        let pending = Arc::new(PendingDesktopHint {
+            change: Mutex::new(Some(change)),
+            observed: Notify::new(),
+        });
+        self.pending = Some(Arc::clone(&pending));
+        Some(pending)
+    }
 }
 
 pub(super) struct Views {
     pub(super) app: Option<AppHandle>,
     version: u64,
     recent: VecDeque<RecentTurn>,
+    desktop_hints: DesktopHints,
 }
 
 impl Views {
@@ -79,19 +141,43 @@ impl Views {
             app,
             version: 0,
             recent: VecDeque::new(),
+            desktop_hints: DesktopHints::default(),
         }
+    }
+
+    pub(super) fn desktop_snapshot_observed(&mut self, suite_id: &str) {
+        self.desktop_hints.observed(suite_id);
     }
 
     pub(super) fn changed(&mut self, target: &TurnTarget) {
         self.version += 1;
         if let Some(app) = &self.app {
             let change = Change {
-                suite_id: &target.suite_id,
-                conversation_id: &target.conversation_id,
+                suite_id: target.suite_id.clone(),
+                conversation_id: target.conversation_id.clone(),
                 version: self.version,
             };
             for label in WINDOWS {
                 let _ = chat_event_relay::emit_native_event(app, label, EVENT, &change);
+            }
+            if let Some(pending) = self.desktop_hints.unobserved(change) {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    if let Some(change) = pending.retry_after(DESKTOP_HINT_RETRY_DELAY).await {
+                        // A distinct signed payload can also recover a hint lost after verification.
+                        let _ = chat_event_relay::emit_native_event(
+                            &app,
+                            "main",
+                            EVENT,
+                            serde_json::json!({
+                                "suiteId": change.suite_id,
+                                "conversationId": change.conversation_id,
+                                "version": change.version,
+                                "deliveryAttempt": 2,
+                            }),
+                        );
+                    }
+                });
             }
         }
     }
@@ -270,4 +356,45 @@ impl HostState {
 
 fn pending_host_request(task: Option<&TaskStatus>) -> Option<&HostRequest> {
     task.and_then(|task| task.host_request.as_ref())
+}
+
+#[cfg(test)]
+mod desktop_hint_tests {
+    use super::*;
+
+    fn change(suite_id: &str, version: u64) -> Change {
+        Change {
+            suite_id: suite_id.into(),
+            conversation_id: "conversation".into(),
+            version,
+        }
+    }
+
+    #[tokio::test]
+    async fn retries_only_the_latest_unobserved_hint_and_only_once() {
+        let mut hints = DesktopHints::default();
+        assert!(hints.unobserved(change("pet-a", 1)).is_none());
+        hints.observed("pet-a");
+        assert!(hints.unobserved(change("pet-b", 2)).is_none());
+        let first = hints.unobserved(change("pet-a", 3)).unwrap();
+        assert!(hints.unobserved(change("pet-a", 4)).is_none());
+        let retry = first.retry_after(Duration::ZERO).await.unwrap();
+        assert_eq!(retry.version, 4);
+        assert!(hints.unobserved(change("pet-a", 5)).is_some());
+    }
+
+    #[tokio::test]
+    async fn successful_snapshot_or_suite_switch_cancels_pending_retry() {
+        let mut hints = DesktopHints::default();
+        hints.observed("pet-a");
+        let pending = hints.unobserved(change("pet-a", 1)).unwrap();
+        hints.observed("pet-a");
+        assert!(pending.retry_after(Duration::ZERO).await.is_none());
+
+        let pending = hints.unobserved(change("pet-a", 2)).unwrap();
+        hints.observed("pet-b");
+        assert!(pending.retry_after(Duration::ZERO).await.is_none());
+        assert!(hints.unobserved(change("pet-a", 3)).is_none());
+        assert!(hints.unobserved(change("pet-b", 4)).is_some());
+    }
 }

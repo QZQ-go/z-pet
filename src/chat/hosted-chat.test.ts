@@ -6,7 +6,15 @@ import {
 	type HostedTurn,
 } from './hosted-chat';
 
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+	vi.useRealTimers();
+	vi.unstubAllGlobals();
+});
+
+function mockSnapshotCommand(readVersion: () => number) {
+	const invoke = vi.fn(async () => ({ version: readVersion(), turns: [], forkCreationEnabled: true }));
+	return invoke as typeof invoke & NonNullable<Parameters<typeof createHostedChatClient>[0]>;
+}
 
 describe('hosted chat snapshots', () => {
 	it('catches a change during the initial read, ignores duplicates and repairs a lost event', async () => {
@@ -59,6 +67,112 @@ describe('hosted chat snapshots', () => {
 		resolve?.({ version: 1, turns: [], forkCreationEnabled: true });
 		await pending;
 		expect(receive).not.toHaveBeenCalled();
+	});
+
+	it('keeps a healthy desktop subscription idle and reconciles a gap in the global change sequence', async () => {
+		vi.useFakeTimers();
+		let receiveHint: ((event: { payload: unknown }) => void) | undefined;
+		const listen = vi.fn(async (_event: string, handler: typeof receiveHint) => {
+			receiveHint = handler;
+			return () => {};
+		});
+		let version = 2;
+		const invoke = mockSnapshotCommand(() => version);
+		const receive = vi.fn();
+		const stop = createHostedChatClient(invoke, listen).subscribe('pet-a', receive, undefined, { eventDriven: true });
+
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(invoke).toHaveBeenCalledExactlyOnceWith('chat_turn_list', { suiteId: 'pet-a', conversationId: undefined });
+
+		receiveHint?.({ payload: { suiteId: 'pet-b', version: 3 } });
+		expect(invoke).toHaveBeenCalledTimes(1);
+		// An update to pet-a at version 4 was missed.
+		version = 5;
+		receiveHint?.({ payload: { suiteId: 'pet-b', version: 5 } });
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(receive.mock.calls.map(([snapshot]) => snapshot.revision)).toEqual([2, 5]);
+		expect(invoke).toHaveBeenCalledTimes(2);
+		stop();
+	});
+
+	it('retries a failed listener and failed desktop reads, then stops polling once recovered', async () => {
+		vi.useFakeTimers();
+		const unlisten = vi.fn();
+		const listen = vi.fn(async () => unlisten).mockRejectedValueOnce(new Error('listen failed'));
+		const invoke = mockSnapshotCommand(() => 2)
+			.mockRejectedValueOnce(new Error('initial read failed'))
+			.mockRejectedValueOnce(new Error('read failed during reconnect'));
+		const onError = vi.fn();
+		const receive = vi.fn();
+		const stop = createHostedChatClient(invoke, listen, 1000).subscribe('pet-a', receive, onError, { eventDriven: true });
+
+		await vi.advanceTimersByTimeAsync(0);
+		expect(listen).toHaveBeenCalledTimes(1);
+		expect(invoke).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(listen).toHaveBeenCalledTimes(2);
+		expect(invoke).toHaveBeenCalledTimes(3);
+		expect(onError).toHaveBeenCalledTimes(3);
+		expect(receive).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ revision: 2 }));
+		stop();
+		expect(unlisten).toHaveBeenCalledOnce();
+	});
+
+	it('reconciles a redelivered terminal hint once even when the original arrives during the read', async () => {
+		vi.useFakeTimers();
+		let receiveHint: ((event: { payload: unknown }) => void) | undefined;
+		const listen = async (_event: string, handler: typeof receiveHint) => {
+			receiveHint = handler;
+			return () => {};
+		};
+		let version = 1;
+		const invoke = mockSnapshotCommand(() => version);
+		const receive = vi.fn();
+		const stop = createHostedChatClient(invoke, listen).subscribe('pet-a', receive, undefined, { eventDriven: true });
+
+		await vi.advanceTimersByTimeAsync(0);
+		version = 2;
+		const hint = { suiteId: 'pet-a', version };
+		receiveHint?.({ payload: { ...hint, deliveryAttempt: 2 } });
+		receiveHint?.({ payload: hint });
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(receive.mock.calls.map(([snapshot]) => snapshot.revision)).toEqual([1, 2]);
+		expect(invoke).toHaveBeenCalledTimes(2);
+		stop();
+	});
+
+	it('reconciles desktop state on return to visibility or connection and removes resume listeners on dispose', async () => {
+		vi.useFakeTimers();
+		const document = Object.assign(new EventTarget(), { visibilityState: 'visible' });
+		const view = Object.assign(new EventTarget(), { document });
+		vi.stubGlobal('window', view);
+		let version = 1;
+		const invoke = mockSnapshotCommand(() => version);
+		const receive = vi.fn();
+		const stop = createHostedChatClient(invoke, async () => () => {})
+			.subscribe('pet-a', receive, undefined, { eventDriven: true });
+
+		await vi.advanceTimersByTimeAsync(0);
+		document.visibilityState = 'hidden';
+		document.dispatchEvent(new Event('visibilitychange'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(invoke).toHaveBeenCalledTimes(1);
+
+		version = 2;
+		document.visibilityState = 'visible';
+		document.dispatchEvent(new Event('visibilitychange'));
+		await vi.advanceTimersByTimeAsync(0);
+		version = 3;
+		view.dispatchEvent(new Event('online'));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(receive.mock.calls.map(([snapshot]) => snapshot.revision)).toEqual([1, 2, 3]);
+
+		stop();
+		view.dispatchEvent(new Event('online'));
+		view.dispatchEvent(new Event('pageshow'));
+		document.dispatchEvent(new Event('visibilitychange'));
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(invoke).toHaveBeenCalledTimes(3);
 	});
 });
 

@@ -33,7 +33,8 @@ function recordWindowListenerDiagnostic(
 interface AttachPetWindowListenersOptions {
 	onWindowGeometryChange?: () => void;
 	windowController: PetWindowController;
-	runtime: PetRuntime;
+	runtime: Pick<PetRuntime, "setRenderingActive" | "syncInteractivityFromCursor"
+		| "enableCursorWindowGeometryCache" | "invalidateCursorWindowGeometry">;
 	controlSurface: PetControlSurface;
 	maxPetScale: number;
 	getVisualCalibration?: () => PetVisualCalibration | undefined;
@@ -77,8 +78,9 @@ export function attachPetWindowListeners({
 		onVisibilityChanged?.(visible);
 	});
 	let moveSequence = 0;
-	void windowController.onMoved?.(async (position) => {
+	const moved = windowController.onMoved?.(async (position) => {
 		const sequence = ++moveSequence;
+		runtime.invalidateCursorWindowGeometry();
 		onWindowGeometryChange?.();
 		// Menu frames are temporary; only user positioning should be persisted.
 		// 窗口位置事实源是 Host Shell 的 pet-window-state.json；
@@ -95,7 +97,8 @@ export function attachPetWindowListeners({
 		}
 		void windowController.saveWindowOuterPosition?.(position);
 	});
-	void windowController.onScaleChanged?.(() => {
+	const scaleChanged = windowController.onScaleChanged?.(() => {
+		runtime.invalidateCursorWindowGeometry();
 		onWindowGeometryChange?.();
 		if (controlSurface.isContextMenuLayoutActive?.()) {
 			controlSurface.closeContextMenu();
@@ -111,7 +114,8 @@ export function attachPetWindowListeners({
 		refreshVisualBounds(currentMode);
 		window.dispatchEvent(new Event("resize"));
 	});
-	void windowController.onResized?.((size) => {
+	const resized = windowController.onResized?.((size) => {
+		runtime.invalidateCursorWindowGeometry();
 		if (!controlSurface.isResizeEditing()) {
 			return;
 		}
@@ -187,6 +191,11 @@ export function attachPetWindowListeners({
 			.then(() => {
 				setLastAppliedWindowLayout(expectedLayout);
 			});
+	});
+	void Promise.all([moved, scaleChanged, resized]).then((subscriptions) => {
+		if (subscriptions.every(Boolean)) runtime.enableCursorWindowGeometryCache();
+	}).catch((error) => {
+		recordWindowListenerDiagnostic("cursor-window-geometry-listener-failed", "failed to listen for pet window geometry", error);
 	});
 
 	// 跨窗口 preferences 同步由 repository service 的 revision 订阅承接；

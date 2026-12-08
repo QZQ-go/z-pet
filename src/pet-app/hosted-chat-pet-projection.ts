@@ -157,7 +157,7 @@ export function attachHostedChatPetProjection({
 				seenReplies.add(key);
 				offerSettled(turn);
 			}
-		});
+		}, undefined, { eventDriven: true });
 	}
 
 	selectSuite(preferencesService.getSnapshot()?.suiteLibrary.activeSuiteId);

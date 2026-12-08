@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-29（ZP-2026-0185.2：套组包与 preferences snapshot 的单向依赖）
+> 最后更新：2026-12-07（ZP-2026-0202：以目录通知唤醒外部套组管理执行器）
 > Verified: 2026-11-21
 > Code-Anchor: src/state/pet-preferences-service-operations.ts#createPetPreferencesOperations
 > Code-Anchor: src/suite/pet-suite-package-install-service.ts#createPackageInstallService
@@ -384,6 +384,10 @@ Manifest 中禁止出现：
 - 提交约束为 `operationId → payloadSha256 + contentPolicyVersion + plannedSuiteId + packageInstanceId`；同 ID 不同输入返回身份冲突，重试不产生副本，新 operation 才允许复制同一包。
 - 每个 operation 独占 `packageInstanceId`，资产仍落在 `user:imported/<package-instance-id>/…`；commit 前失败只回收本 operation 未被引用的资产，commit 后只补写回执。
 - 提交证据 `install-jobs/evidence/<operationId>.json` 记录 operationId、实际 suiteId 与 committed revision，使 256 条滚动 mutation 回执淘汰后仍能对账“已提交但 job/回执未更新”。
+
+### 外部套组管理队列
+
+外部套组查询与管理写入使用 `AppLocalData/management/inbox/<requestId>/request.json`。宿主监听 inbox 及子目录，发现 ready marker 或带 marker 的请求目录到达后向 `main` 发送 `management-pending`。主窗口订阅后立即扫描，并每 20 秒补扫一次，覆盖启动期间到达、监听失败和漏通知。执行器先处理已受理的待领请求，再立即扫描 inbox，以便启动恢复占满队列时也能处理新投递。受理沿用实例、运行代次与请求身份校验，队列为空时省去认领。执行期间的通知合并为一轮后续扫描，查询返回 `responses`，写操作结果记在 `receipts`。重启复位已受理的请求，对未受理的旧代次投递返回 `stale-generation`。[宿主](../../../src-tauri/src/commands/pet_management.rs) · [执行器](../../../src/pet-app/management-executor.ts)
 
 ### 显式包替换与恢复（ZP-2026-0173）
 
