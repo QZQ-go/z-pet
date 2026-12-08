@@ -11,6 +11,7 @@ interface PetIdleAnimationDriverClock {
 interface CreatePetIdleAnimationDriverOptions {
 	stage: HTMLElement;
 	policy: PetIdleAnimationPolicy;
+	experiment?: PetIdleAnimationDriverExperiment;
 	phaseOffset?: number;
 	documentRef?: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState">;
 	clock?: PetIdleAnimationDriverClock;
@@ -19,6 +20,19 @@ interface CreatePetIdleAnimationDriverOptions {
 interface SyncPetIdleAnimationInput {
 	mode: PetMode;
 	appliedAction: PetAppliedPetAction | null;
+	transitioning?: boolean;
+}
+
+export type PetIdleAnimationDriverExperiment = "raf" | "waapi" | "frozen";
+
+export interface PetIdleAnimationExperimentSnapshot {
+	mode: PetIdleAnimationDriverExperiment;
+	active: boolean;
+	renderer: PetIdleAnimationDriverExperiment | null;
+	starts: number;
+	callbacks: number;
+	writes: number;
+	policy: PetIdleAnimationPolicy;
 }
 
 export interface PetIdleAnimationDriver {
@@ -27,10 +41,14 @@ export interface PetIdleAnimationDriver {
 	sync(input: SyncPetIdleAnimationInput): void;
 	setPolicy(policy: PetIdleAnimationPolicy): void;
 	setRenderingActive(active: boolean): void;
+	getExperimentSnapshot(): PetIdleAnimationExperimentSnapshot | null;
 }
 
 const IDLE_MOTION_ATTRIBUTE = "data-pet-idle-motion";
 const IDLE_MOTION_MODE_ATTRIBUTE = "data-pet-idle-motion-mode";
+const IDLE_TRANSFORM_PROPERTY = "--pet-idle-transform";
+const NEUTRAL_TRANSFORM = "translateY(0) rotate(0deg) scale(1)";
+const VISIBLE_MOTION_FRAME = '.pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame';
 
 function createDefaultClock(): PetIdleAnimationDriverClock {
 	return {
@@ -63,9 +81,51 @@ function normalizePhaseOffset(value: number | undefined): number {
 	return phase < 0 ? phase + 1 : phase;
 }
 
+function getIdleTransform(
+	policy: PetIdleAnimationPolicy,
+	elapsed: number,
+	phaseOffset: number,
+): string {
+	// Start at the neutral once-animation end pose, then inhale smoothly.
+	const breatheElapsed = elapsed + phaseOffset * policy.breatheCycleMs;
+	const swayElapsed = elapsed + phaseOffset * policy.swayCycleMs;
+	const breathe = (1 - Math.cos((breatheElapsed / policy.breatheCycleMs) * Math.PI * 2)) / 2;
+	const sway = Math.sin((swayElapsed / policy.swayCycleMs) * Math.PI * 2);
+	const translateY = -policy.translateYPx * breathe;
+	const scale = 1 + policy.scaleAmplitude * breathe;
+	const rotate = policy.rotateDeg * sway;
+
+	return `translateY(${formatCssNumber(translateY)}px) rotate(${formatCssNumber(rotate)}deg) scale(${formatCssNumber(scale)})`;
+}
+
+function greatestCommonDivisor(a: number, b: number): number {
+	while (b !== 0) {
+		[a, b] = [b, a % b];
+	}
+	return a;
+}
+
+function createIdleKeyframes(
+	policy: PetIdleAnimationPolicy,
+	phaseOffset: number,
+): { frames: Keyframe[]; duration: number } {
+	const { breatheCycleMs, swayCycleMs, rotateDeg } = policy;
+	// Repeat only when both motions have returned to their starting phase.
+	const cycleDivisor = greatestCommonDivisor(breatheCycleMs, swayCycleMs);
+	const duration = rotateDeg === 0 ? breatheCycleMs : breatheCycleMs / cycleDivisor * swayCycleMs;
+	// A 100 ms sampling interval bounds linear interpolation error below 0.005 px
+	// and 0.003 degrees for the default policy. Web Animations interpolates between samples.
+	const segmentCount = Math.ceil(duration / 100);
+	const frames = Array.from({ length: segmentCount + 1 }, (_, index) => ({
+		transform: getIdleTransform(policy, index / segmentCount * duration, phaseOffset),
+	}));
+	return { frames, duration };
+}
+
 export function createPetIdleAnimationDriver({
 	stage,
 	policy,
+	experiment,
 	phaseOffset: requestedPhaseOffset,
 	documentRef = typeof document === "undefined" ? undefined : document,
 	clock = createDefaultClock(),
@@ -80,6 +140,11 @@ export function createPetIdleAnimationDriver({
 	let startedAt = clock.now();
 	let currentMode: PetMode = "idle";
 	let renderingActive = true;
+	let animation: Animation | null = null;
+	let animationTarget: HTMLElement | null = null;
+	let keyframes: ReturnType<typeof createIdleKeyframes> | undefined;
+	let experimentRenderer: PetIdleAnimationDriverExperiment | null = null;
+	const counts = experiment ? { starts: 0, callbacks: 0, writes: 0 } : null;
 
 	function clearFrame(): void {
 		if (frameHandle === null) {
@@ -90,44 +155,53 @@ export function createPetIdleAnimationDriver({
 		frameHandle = null;
 	}
 
-	function clearMotionVars(): void {
-		stage.style.removeProperty("--pet-idle-transform");
+	function stopDrivers(): void {
+		clearFrame();
+		animation?.cancel();
+		animation = null;
+		animationTarget = null;
+		experimentRenderer = null;
 	}
 
 	function setInactive(): void {
-		clearFrame();
+		stopDrivers();
 		stage.removeAttribute(IDLE_MOTION_ATTRIBUTE);
 		stage.removeAttribute(IDLE_MOTION_MODE_ATTRIBUTE);
-		clearMotionVars();
+		stage.style.removeProperty(IDLE_TRANSFORM_PROPERTY);
 	}
 
-	function writeFrame(timestamp: number): void {
-		const elapsed = timestamp - startedAt;
-		if (activePolicy.cadence === "static") {
-			stage.style.setProperty(
-				"--pet-idle-transform",
-				"translateY(0) rotate(0deg) scale(1)",
-			);
-			return;
+	function recordStart(renderer: PetIdleAnimationDriverExperiment): void {
+		if (counts) {
+			counts.starts += 1;
+			experimentRenderer = renderer;
 		}
+	}
 
-		// Start at the neutral once-animation end pose, then inhale smoothly.
-		const breatheElapsed = elapsed + phaseOffset * activePolicy.breatheCycleMs;
-		const swayElapsed = elapsed + phaseOffset * activePolicy.swayCycleMs;
-		const breathe = (1 - Math.cos((breatheElapsed / activePolicy.breatheCycleMs) * Math.PI * 2)) / 2;
-		const sway = Math.sin((swayElapsed / activePolicy.swayCycleMs) * Math.PI * 2);
-		const translateY = -activePolicy.translateYPx * breathe;
-		const scale = 1 + activePolicy.scaleAmplitude * breathe;
-		const rotate = activePolicy.rotateDeg * sway;
+	function writeFrame(transform: string): void {
+		stage.style.setProperty(IDLE_TRANSFORM_PROPERTY, transform);
+		if (counts) counts.writes += 1;
+	}
 
-		stage.style.setProperty(
-			"--pet-idle-transform",
-			`translateY(${formatCssNumber(translateY)}px) rotate(${formatCssNumber(rotate)}deg) scale(${formatCssNumber(scale)})`,
-		);
+	function ensureWebAnimation(): void {
+		const target = stage.querySelector<HTMLElement>(VISIBLE_MOTION_FRAME);
+		if (animation && target === animationTarget) return;
+
+		stopDrivers();
+		if (!target || typeof target.animate !== "function") return;
+		keyframes ??= createIdleKeyframes(activePolicy, phaseOffset);
+		animation = target.animate(keyframes.frames, {
+			duration: keyframes.duration,
+			easing: "linear",
+			fill: "both",
+			iterations: Infinity,
+		});
+		animationTarget = target;
+		recordStart("waapi");
 	}
 
 	function tick(timestamp: number): void {
 		frameHandle = null;
+		if (counts) counts.callbacks += 1;
 
 		if (!attached || !activeRequested || !renderingActive || !isDocumentVisible(documentRef)) {
 			return;
@@ -135,7 +209,7 @@ export function createPetIdleAnimationDriver({
 
 		if (timestamp - lastFrameAt >= frameIntervalMs - 0.5) {
 			lastFrameAt = timestamp;
-			writeFrame(timestamp);
+			writeFrame(getIdleTransform(activePolicy, timestamp - startedAt, phaseOffset));
 		}
 
 		frameHandle = clock.requestAnimationFrame(tick);
@@ -155,9 +229,16 @@ export function createPetIdleAnimationDriver({
 		stage.setAttribute(IDLE_MOTION_ATTRIBUTE, "active");
 		stage.setAttribute(IDLE_MOTION_MODE_ATTRIBUTE, currentMode);
 
-		if (activePolicy.cadence === "static") {
-			clearFrame();
-			writeFrame(clock.now());
+		if (activePolicy.cadence === "static" || experiment === "frozen") {
+			if (experimentRenderer === "frozen") return;
+			stopDrivers();
+			writeFrame(NEUTRAL_TRANSFORM);
+			recordStart("frozen");
+			return;
+		}
+
+		if (experiment === "waapi") {
+			ensureWebAnimation();
 			return;
 		}
 
@@ -167,13 +248,18 @@ export function createPetIdleAnimationDriver({
 
 		startedAt = clock.now();
 		lastFrameAt = Number.NEGATIVE_INFINITY;
-		writeFrame(startedAt);
+		writeFrame(getIdleTransform(activePolicy, 0, phaseOffset));
 		frameHandle = clock.requestAnimationFrame(tick);
+		recordStart("raf");
 	}
 
 	function handleVisibilityChange(): void {
 		if (!isDocumentVisible(documentRef)) {
-			clearFrame();
+			if (experiment) {
+				setInactive();
+			} else {
+				clearFrame();
+			}
 			return;
 		}
 
@@ -199,9 +285,9 @@ export function createPetIdleAnimationDriver({
 			documentRef?.removeEventListener("visibilitychange", handleVisibilityChange);
 			setInactive();
 		},
-		sync({ mode, appliedAction }: SyncPetIdleAnimationInput): void {
+		sync({ mode, appliedAction, transitioning }: SyncPetIdleAnimationInput): void {
 			currentMode = mode;
-			activeRequested = activePolicy.enabled && appliedAction === null;
+			activeRequested = activePolicy.enabled && appliedAction === null && !(experiment && transitioning);
 
 			if (!activeRequested) {
 				setInactive();
@@ -213,14 +299,26 @@ export function createPetIdleAnimationDriver({
 		setPolicy(policy: PetIdleAnimationPolicy): void {
 			activePolicy = policy;
 			frameIntervalMs = 1000 / Math.max(1, activePolicy.targetFps);
+			keyframes = undefined;
 
 			if (!activePolicy.enabled) {
 				setInactive();
 				return;
 			}
 
-			clearFrame();
+			stopDrivers();
 			ensureRunning();
+		},
+		getExperimentSnapshot(): PetIdleAnimationExperimentSnapshot | null {
+			return experiment && counts
+				? {
+					...counts,
+					mode: experiment,
+					active: experimentRenderer !== null,
+					renderer: experimentRenderer,
+					policy: { ...activePolicy },
+				}
+				: null;
 		},
 		setRenderingActive(active: boolean): void {
 			if (renderingActive === active) {

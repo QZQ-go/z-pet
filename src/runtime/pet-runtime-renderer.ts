@@ -1,5 +1,6 @@
 import type { PetAppliedPetAction } from './pet-applied-actions';
 import type { PetResolvedAppearanceSnapshot } from '../asset-store/pet-image-manager';
+import type { PetIdleAnimationDriver } from './pet-idle-animation-driver';
 import { filterPetActionEffectPresets, type PetActionEffectPreset } from './pet-motion-contract';
 import {
 	PET_FLIP_TO_IDLE_CLASS,
@@ -32,7 +33,9 @@ interface CreatePetRuntimeRendererOptions {
 	getCurrentVisualSlot?: () => PetVisualSlot;
 	resolveLivePlaybackMode: (appliedAction: PetAppliedPetAction | null) => 'once' | 'loop' | null;
 	resolveDisabledLoopEffectPresets?: () => readonly PetActionEffectPreset[];
-	syncIdleAnimation?: (input: { mode: PetMode; appliedAction: PetAppliedPetAction | null }) => void;
+	syncIdleAnimation?: PetIdleAnimationDriver['sync'];
+	/** Selects post-face-sync target updates and flip suppression for the WAAPI candidate. */
+	idleAnimationExperiment?: boolean;
 	onVisualTransitionComplete?: () => void;
 }
 
@@ -49,6 +52,7 @@ export function createPetRuntimeRenderer({
 	resolveLivePlaybackMode,
 	resolveDisabledLoopEffectPresets = () => [],
 	syncIdleAnimation,
+	idleAnimationExperiment = false,
 	onVisualTransitionComplete,
 }: CreatePetRuntimeRendererOptions) {
 	const frontImage = frontFace?.querySelector<HTMLImageElement>('.pet-image') ?? image ?? null;
@@ -61,6 +65,12 @@ export function createPetRuntimeRenderer({
 	let disposed = false;
 	const faceSnapshots = new Map<PetFaceSide, PetResolvedAppearanceSnapshot>();
 	let visualRevision = 0;
+	let experimentIdleInput: Parameters<PetIdleAnimationDriver['sync']>[0] | undefined;
+
+	function syncExperimentIdleAnimation(): void {
+		if (!experimentIdleInput) return;
+		syncIdleAnimation?.({ ...experimentIdleInput, transitioning: flipTransitionMode !== null });
+	}
 
 	function syncFace(side: PetFaceSide, snapshot: PetResolvedAppearanceSnapshot): void {
 		const faceImage = getFaceImage(side);
@@ -217,6 +227,7 @@ export function createPetRuntimeRenderer({
 
 		clearFlipClasses();
 		visualRevision += 1;
+		syncExperimentIdleAnimation();
 		onVisualTransitionComplete?.();
 	}
 
@@ -264,13 +275,18 @@ export function createPetRuntimeRenderer({
 			}
 			visualRevision += 1;
 			const snapshot = resolveSnapshot(visualSlot);
-			syncIdleAnimation?.({ mode, appliedAction });
+			if (idleAnimationExperiment) {
+				experimentIdleInput = { mode, appliedAction };
+			} else {
+				syncIdleAnimation?.({ mode, appliedAction });
+			}
 
 			if (animateFlip && shouldAnimateFlip && from !== mode) {
 				syncAppliedActionDataset(appliedAction);
 				syncStageModeClass(mode);
 				syncCardModeClass(mode);
 				startFlipTransition(mode, snapshot);
+				syncExperimentIdleAnimation();
 				return;
 			}
 
@@ -279,6 +295,7 @@ export function createPetRuntimeRenderer({
 				clearFlipClasses();
 			}
 			syncRenderedMode(mode, visualSlot, appliedAction);
+			syncExperimentIdleAnimation();
 			if (flipTransitionTimeoutId === null) {
 				onVisualTransitionComplete?.();
 			}

@@ -12,6 +12,8 @@ import { createPetRuntimeRenderer } from './pet-runtime-renderer';
 import { resolveAppliedActionLivePlaybackMode } from './pet-motion-lifecycle';
 import type { PetMode } from './pet-state';
 import type { PetActionEffectPreset } from './pet-motion-contract';
+import { createPetIdleAnimationDriver } from './pet-idle-animation-driver';
+import { DEFAULT_PET_IDLE_ANIMATION_POLICY } from './pet-performance-profile';
 
 function createTestTemplateDefinition(input: {
 	id: string;
@@ -172,6 +174,77 @@ describe('pet-runtime-renderer', () => {
 		expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS - 300);
 		expect(harness.onVisualTransitionComplete).toHaveBeenCalledTimes(1);
+	});
+
+	it('releases the Web Animation to actions and flips, and resumes on the landed face', () => {
+		const harness = createRendererHarness();
+		const frontFrame = harness.frontFace.querySelector<HTMLElement>('[data-pet-motion-layer="frame"]')!;
+		const backFrame = harness.backFace.querySelector<HTMLElement>('[data-pet-motion-layer="frame"]')!;
+		frontFrame.classList.add('pet-motion-frame');
+		backFrame.classList.add('pet-motion-frame');
+		const frontCancel = vi.fn();
+		const backCancel = vi.fn();
+		const frontAnimate = vi.fn((_frames: Keyframe[], _options: KeyframeAnimationOptions) => ({
+			cancel: frontCancel,
+		}));
+		const backAnimate = vi.fn(() => ({ cancel: backCancel }));
+		Object.defineProperty(frontFrame, 'animate', { value: frontAnimate });
+		Object.defineProperty(backFrame, 'animate', { value: backAnimate });
+		const documentRef = Object.assign(new EventTarget(), { visibilityState: 'visible' as DocumentVisibilityState });
+		const driver = createPetIdleAnimationDriver({
+			stage: harness.stage,
+			policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+			experiment: 'waapi',
+			documentRef,
+		});
+		const renderer = createPetRuntimeRenderer({
+			...harness,
+			getModeClass: (mode) => `pet--${mode}`,
+			resolveSnapshot: () => null,
+			getCurrentMode: () => 'working',
+			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
+			idleAnimationExperiment: true,
+			syncIdleAnimation: driver.sync,
+		});
+
+		driver.attach();
+		renderer.render({ mode: 'idle', visualSlot: 'idle', animateFlip: false, from: 'idle' });
+		const neutral = { transform: 'translateY(0px) rotate(0deg) scale(1)' };
+		expect(frontAnimate).toHaveBeenCalledTimes(1);
+		const [frames, animationOptions] = frontAnimate.mock.calls[0];
+		expect(animationOptions).toEqual({ duration: 33_600, easing: 'linear', fill: 'both', iterations: Infinity });
+		expect(frames).toHaveLength(337);
+		expect(frames[0]).toEqual(neutral);
+		expect(frames[24]).toEqual({ transform: 'translateY(-4px) rotate(0.6942deg) scale(1.018)' });
+		expect(frames[frames.length - 1]).toEqual(neutral);
+		renderer.render({
+			mode: 'feedback-head-pat', visualSlot: 'feedback-head-pat', animateFlip: false, from: 'idle',
+			appliedAction: getAppliedPetActionForMode('feedback-head-pat'),
+		});
+		expect(frontCancel).toHaveBeenCalledTimes(1);
+		expect(driver.getExperimentSnapshot()?.active).toBe(false);
+		renderer.render({ mode: 'idle', visualSlot: 'idle', animateFlip: false, from: 'feedback-head-pat' });
+		expect(frontAnimate).toHaveBeenCalledTimes(2);
+		renderer.render({ mode: 'working', visualSlot: 'working', animateFlip: true, from: 'idle' });
+		expect(frontCancel).toHaveBeenCalledTimes(2);
+		expect(backAnimate).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(backAnimate).toHaveBeenCalledTimes(1);
+		expect(driver.getExperimentSnapshot()).toMatchObject({
+			active: true, renderer: 'waapi', starts: 3, callbacks: 0, writes: 0,
+		});
+		driver.setRenderingActive(false);
+		expect(backCancel).toHaveBeenCalledTimes(1);
+		driver.setRenderingActive(true);
+		expect(backAnimate).toHaveBeenCalledTimes(2);
+		documentRef.visibilityState = 'hidden';
+		documentRef.dispatchEvent(new Event('visibilitychange'));
+		expect(backCancel).toHaveBeenCalledTimes(2);
+		documentRef.visibilityState = 'visible';
+		documentRef.dispatchEvent(new Event('visibilitychange'));
+		expect(backAnimate).toHaveBeenCalledTimes(3);
+		driver.detach();
+		expect(backCancel).toHaveBeenCalledTimes(3);
 	});
 
 	it('cancels the superseded flip without settling or changing the newer transition', () => {

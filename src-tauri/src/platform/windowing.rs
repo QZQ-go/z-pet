@@ -1040,9 +1040,42 @@ pub(crate) fn create_deferred_windows<R: Runtime, M: Manager<R>>(manager: &M) ->
             }
             None => WebviewWindowBuilder::from_config(manager, window)?,
         };
+        #[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
+        let builder = if window.label == MAIN_WINDOW_LABEL {
+            configure_idle_breathing_experiment(manager, builder)
+        } else {
+            builder
+        };
         builder.build()?;
     }
     Ok(())
+}
+
+#[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
+fn configure_idle_breathing_experiment<'a, R: Runtime, M: Manager<R>>(
+    manager: &'a M,
+    builder: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    if manager.config().identifier != "com.qzq.zpet.idle-breathing-experiment" {
+        return builder;
+    }
+    let Ok(mode) = std::env::var("ZPET_IDLE_BREATHING_MODE") else {
+        return builder;
+    };
+    if !matches!(mode.as_str(), "raf" | "waapi" | "frozen") {
+        return builder;
+    }
+    let sample_ms = std::env::var("ZPET_IDLE_BREATHING_SAMPLE_MS")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+        .filter(|ms| (1_000..=300_000).contains(ms));
+    if sample_ms.is_some() {
+        manager.app_handle().listen("idle-breathing-experiment-sample", |event| {
+            println!("ZPET_IDLE_BREATHING {}", event.payload());
+        });
+    }
+    let settings = json!({ "mode": mode, "sampleMs": sample_ms });
+    builder.initialization_script(format!("window.__zpetIdleBreathingExperiment = {settings};"))
 }
 
 fn uses_tool_window_max_size(config: &ToolWindowConfig) -> bool {

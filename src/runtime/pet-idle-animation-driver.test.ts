@@ -251,4 +251,40 @@ describe("pet idle animation driver", () => {
 		expect(clock.requestAnimationFrame).not.toHaveBeenCalled();
 		expect(clock.hasPendingFrame()).toBe(false);
 	});
+
+	it.each(["raf", "frozen"] as const)("measures %s callbacks and writes independently", (experiment) => {
+		const stage = document.createElement("div");
+		const clock = createClock();
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			experiment,
+			policy: { ...DEFAULT_PET_IDLE_ANIMATION_POLICY, targetFps: 30 },
+			clock: {
+				now: () => clock.now,
+				requestAnimationFrame: clock.requestAnimationFrame,
+				cancelAnimationFrame: clock.cancelAnimationFrame,
+			},
+		});
+		driver.sync({ mode: "idle", appliedAction: null });
+		driver.attach();
+		driver.sync({ mode: "idle", appliedAction: null });
+		clock.flushFrame(17);
+		clock.flushFrame(34);
+		clock.flushFrame(51);
+
+		expect(driver.getExperimentSnapshot()).toMatchObject({
+			mode: experiment,
+			renderer: experiment,
+			active: true,
+			starts: 1,
+			callbacks: experiment === "raf" ? 3 : 0,
+			writes: experiment === "raf" ? 3 : 1,
+		});
+		driver.detach();
+		expect(driver.getExperimentSnapshot()).toMatchObject({
+			active: false,
+			renderer: null,
+			starts: 1,
+		});
+	});
 });

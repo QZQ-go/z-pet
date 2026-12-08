@@ -8,6 +8,7 @@ import {
 import { createPetMotionLifecycle, resolveAppliedActionMotionDurationMs } from "./pet-motion-lifecycle";
 import { filterPetActionEffectPresets } from "./pet-motion-contract";
 import { createPetIdleAnimationDriver } from "./pet-idle-animation-driver";
+import { readIdleBreathingExperiment, sampleIdleBreathingExperiment } from "./pet-idle-breathing-experiment";
 import {
   normalizePetIdleMotionStyle,
   resolvePetIdleAnimationPolicy,
@@ -257,9 +258,12 @@ export function createPetRuntime({
   let renderer: ReturnType<typeof createPetRuntimeRenderer>;
   let activePerformanceProfile = performanceProfile;
   let activeIdleMotionStyle = normalizePetIdleMotionStyle(idleMotionStyle);
+  const idleBreathingExperiment = readIdleBreathingExperiment(stage);
+  let stopIdleBreathingSample: (() => void) | undefined;
   const idleAnimationDriver = createPetIdleAnimationDriver({
     stage,
     policy: resolvePetIdleAnimationPolicy(performanceProfile.idleAnimation, activeIdleMotionStyle),
+    experiment: idleBreathingExperiment?.mode,
   });
 
   function setIdleMotionStyle(style: PetIdleMotionStyle | undefined): void {
@@ -652,6 +656,7 @@ export function createPetRuntime({
     resolveDisabledLoopEffectPresets: () =>
       activePerformanceProfile.visualEffects.disabledLoopEffectPresets,
     syncIdleAnimation: idleAnimationDriver.sync,
+    idleAnimationExperiment: idleBreathingExperiment?.mode === "waapi",
     onVisualTransitionComplete() {
       // Construction also renders synchronously, before the control surface exists.
       if (attached) void syncInteractivityFromCursor();
@@ -660,7 +665,7 @@ export function createPetRuntime({
   });
 
   function isRestCycleEligible(): boolean {
-    if (state.mode !== "idle") {
+    if (state.mode !== "idle" || idleBreathingExperiment?.sampleMs) {
       return false;
     }
 
@@ -1384,6 +1389,11 @@ export function createPetRuntime({
     attach(): void {
       attached = true;
       idleAnimationDriver.attach();
+      if (idleBreathingExperiment?.sampleMs) {
+        stopIdleBreathingSample = sampleIdleBreathingExperiment(
+          stage, idleAnimationDriver, idleBreathingExperiment.sampleMs,
+        );
+      }
       window.addEventListener("pointermove", handlePointerMove, { passive: true });
       card.addEventListener("load", handleImageLoad, true);
       card.addEventListener("mousedown", guardCardPointerEvent, true);
@@ -1409,6 +1419,7 @@ export function createPetRuntime({
       scheduler.clear();
       motionLifecycle.clear();
       renderer.dispose();
+      stopIdleBreathingSample?.();
       idleAnimationDriver.detach();
       clearFeedbackReturnTimeout();
       clearContextMenuPoseReturnTimeout();
