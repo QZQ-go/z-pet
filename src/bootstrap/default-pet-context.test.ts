@@ -2,6 +2,7 @@
 
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { TauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
+import type { PetSuite } from "../suite/pet-suite-model";
 
 const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
 	recordRendererDiagnosticMock: vi.fn(),
@@ -34,6 +35,7 @@ function createDriverStub(
 
 describe("default pet bootstrap context", () => {
 	afterEach(() => {
+		vi.useRealTimers();
 		vi.restoreAllMocks();
 		recordRendererDiagnosticMock.mockReset();
 	});
@@ -144,5 +146,172 @@ describe("default pet bootstrap context", () => {
 			assetId: "user:imported/pkg-1/idle",
 			src: "asset:///Users/example/imported/pkg-1/idle.webp",
 		});
+	});
+
+	it("resolves only active suite assets on the lazy main-window path", async () => {
+		const assets = [
+			{
+				assetId: "user:imported/pkg-1/idle",
+				src: "asset://imported/pkg-1/idle.webp",
+				mime: "image/webp",
+				size: 12,
+				source: "imported",
+				packageId: "pkg-1",
+			},
+			{
+				assetId: "user:imported/pkg-action/pat",
+				src: "asset://imported/pkg-action/pat.webp",
+				mime: "image/webp",
+				size: 12,
+				source: "imported",
+				packageId: "pkg-action",
+			},
+			...Array.from({ length: 1_000 }, (_, index) => ({
+				assetId: `user:imported/pkg-${index + 2}/idle`,
+				src: `asset://imported/pkg-${index + 2}/idle.webp`,
+				mime: "image/webp",
+				size: 12,
+				source: "imported",
+				packageId: `pkg-${index + 2}`,
+			})),
+		];
+		const driver = createDriverStub({
+			readIndexJson: vi.fn(async () => JSON.stringify({ version: 1, assets })),
+		});
+		const context = await createDefaultPetBootstrapContext({
+			appDataAssetStoreDriver: driver,
+			resolveInstalledAssets: false,
+		});
+
+		expect(context.installedAssetStoreIndex.assets).toHaveLength(1_002);
+		expect(driver.resolveAssetFilePath).not.toHaveBeenCalled();
+		expect(context.installedAssetRegistry).toEqual({});
+
+		const suite = {
+			appearanceRefs: { idle: { type: "user", assetId: "user:imported/pkg-1/idle" } },
+			actionGroups: [],
+			createdActionGroups: [],
+			actionGroupMaterialPools: [{
+				actionGroupId: "pat",
+				coverAssetRef: null,
+				materialRefs: [
+					{ assetRef: { type: "user", assetId: "user:imported/pkg-action/pat" }, enabled: true },
+				],
+			}],
+		} as unknown as PetSuite;
+		await context.resolveSuiteAssets(suite);
+
+		expect(driver.resolveAssetFilePath).toHaveBeenCalledTimes(2);
+		expect(driver.resolveAssetFilePath).toHaveBeenCalledWith("imported/pkg-1/idle.webp");
+		expect(driver.resolveAssetFilePath).toHaveBeenCalledWith("imported/pkg-action/pat.webp");
+		expect(context.installedAssetRegistry["user:imported/pkg-1/idle"]?.src)
+			.toBe("asset:///Users/example/imported/pkg-1/idle.webp");
+		expect(Object.keys(context.installedAssetRegistry).sort()).toEqual([
+			"user:imported/pkg-1/idle",
+			"user:imported/pkg-action/pat",
+		]);
+		const firstSuiteCalls = vi.mocked(driver.resolveAssetFilePath).mock.calls.length;
+		await context.resolveSuiteAssets({
+			appearanceRefs: { idle: { type: "user", assetId: "user:imported/pkg-2/idle" } },
+			actionGroups: [],
+			createdActionGroups: [],
+			actionGroupMaterialPools: [],
+		} as unknown as PetSuite);
+		expect(firstSuiteCalls).toBe(2);
+		expect(driver.resolveAssetFilePath).toHaveBeenCalledTimes(3);
+		expect(context.installedAssetRegistry["user:imported/pkg-2/idle"]?.src)
+			.toBe("asset:///Users/example/imported/pkg-2/idle.webp");
+	});
+
+	it("refreshes a referenced asset when its installed version changes", async () => {
+		const createIndex = (revision: number, pathVersion: string) => JSON.stringify({
+			version: 1,
+			revision,
+			assets: [{
+				assetId: "user:imported/pkg-1/idle",
+				src: `asset://imported/pkg-1/idle.${pathVersion}.webp`,
+				installedPath: `imported/pkg-1/idle.${pathVersion}.webp`,
+				mime: "image/webp",
+				size: 12,
+				source: "imported",
+				packageId: "pkg-1",
+			}],
+		});
+		let indexReads = 0;
+		const driver = createDriverStub({
+			readIndexJson: vi.fn(async () => {
+				indexReads += 1;
+				return indexReads === 1
+					? createIndex(1, "a".repeat(32))
+					: createIndex(2, "b".repeat(32));
+			}),
+		});
+		const context = await createDefaultPetBootstrapContext({
+			appDataAssetStoreDriver: driver,
+			resolveInstalledAssets: false,
+		});
+		const suite = {
+			appearanceRefs: { idle: { type: "user", assetId: "user:imported/pkg-1/idle" } },
+			actionGroups: [],
+			createdActionGroups: [],
+			actionGroupMaterialPools: [],
+		} as unknown as PetSuite;
+
+		await context.resolveSuiteAssets(suite);
+		const initialSrc = context.installedAssetRegistry["user:imported/pkg-1/idle"]?.src;
+		expect(initialSrc).toContain("a".repeat(32));
+
+		await context.resolveSuiteAssets(suite);
+		expect(context.installedAssetRegistry["user:imported/pkg-1/idle"]?.src)
+			.toContain("b".repeat(32));
+		expect(driver.resolveAssetFilePath).toHaveBeenCalledTimes(2);
+	});
+
+	it("keeps the suite path lookup within the startup timeout and refreshes after late resolution", async () => {
+		vi.useFakeTimers();
+		let finishPathResolution!: (path: string) => void;
+		let finishLateCallback!: () => void;
+		const lateCallback = new Promise<void>((resolve) => {
+			finishLateCallback = resolve;
+		});
+		const driver = createDriverStub({
+			readIndexJson: vi.fn(async () => JSON.stringify({
+				version: 1,
+				assets: [{
+					assetId: "user:imported/pkg-1/idle",
+					src: "asset://imported/pkg-1/idle.webp",
+					mime: "image/webp",
+					size: 12,
+					source: "imported",
+					packageId: "pkg-1",
+				}],
+			})),
+			resolveAssetFilePath: vi.fn(() => new Promise<string>((resolve) => {
+				finishPathResolution = resolve;
+			})),
+		});
+		const context = await createDefaultPetBootstrapContext({
+			appDataAssetStoreDriver: driver,
+			resolveInstalledAssets: false,
+		});
+		const suite = {
+			appearanceRefs: { idle: { type: "user", assetId: "user:imported/pkg-1/idle" } },
+			actionGroups: [],
+			createdActionGroups: [],
+			actionGroupMaterialPools: [],
+		} as unknown as PetSuite;
+		expect(context.installedAssetStoreIndex.assets).toHaveLength(1);
+		const resolution = context.resolveSuiteAssets(suite, finishLateCallback);
+
+		await vi.advanceTimersByTimeAsync(0);
+		await vi.advanceTimersByTimeAsync(1500);
+		await expect(resolution).resolves.toBe(false);
+		expect(driver.resolveAssetFilePath).toHaveBeenCalledTimes(1);
+
+		finishPathResolution("/Users/example/imported/pkg-1/idle.webp");
+		await lateCallback;
+		expect(context.installedAssetRegistry["user:imported/pkg-1/idle"]?.src)
+			.toBe("asset:///Users/example/imported/pkg-1/idle.webp");
+		vi.useRealTimers();
 	});
 });

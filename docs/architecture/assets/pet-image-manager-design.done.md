@@ -2,8 +2,12 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-26
-> 更新触发：补充 WebView renderer 可见素材快照与透明像素命中契约（ZP-2026-0077）
+> 最后更新：2026-12-08（ZP-2026-0203：主窗口活动套组素材按需解析）
+> 更新触发：补充主窗口活动套组素材按需解析与索引 revision 刷新边界
+> Verified: 2026-12-08
+> Code-Anchor: `src/bootstrap/default-pet-context.ts#resolveSuiteAssets`
+> Code-Anchor: `src/asset-store/pet-image-manager.ts#createPetImageManager`
+> Code-Anchor: `src/runtime/pet-hit-test.ts#createAlphaHitTester`
 
 ## 1. Purpose
 
@@ -132,6 +136,10 @@ SuiteAppearanceRefs / action group assetRef
 - `src/asset-store/pet-asset-registry.ts`：`AssetRegistryEntry`、`InstalledAssetRegistry`、内置 system asset registry 与 `SuiteAppearanceRefs` 解析
 - `src/suite/pet-suite-asset-resolver.ts`：将 suite appearance refs 和 action group asset refs 投影成 runtime-facing image sources
 - `src/asset-store/pet-installed-asset-store.ts`：把 app data asset store index 构造成 installed user asset registry
+
+主桌宠窗口先读取已安装素材索引与用户偏好，再按活动套组的立绘、头像和动作素材引用解析运行时路径。路径解析结果写入同一个 registry 对象，偏好投影和图片管理器继续消费标准的 `{ assetKey, src, hitTestSrc }` 快照。套组切换会核对最新索引中被引用素材的几何身份，只刷新缺失或版本变化的条目；控制台等需要图库目录的窗口继续使用完整 registry 装配路径。索引未解析或单项文件失效时，偏好规范化和视觉槽位保留既有回退行为。
+
+主窗口启动跳过全库路径解析和图库目录收敛写回。索引快照用于发现活动引用，未活动素材留待其套组首次激活时解析，因此大收藏不会带来整库的路径查询或启动后补扫。
 
 Windows native renderer 也必须沿用同一条解析链路。native-renderer-frame-projection（2026-08-28 已剔除） 不绕过 image manager 读取本机路径或 suite package，而是用 `resolveSnapshot(slot)` 获得 runtime-facing `src` / `hitTestSrc`，再把它们整理成可提交给 native adapter 的 frame projection plan。frame projection 可以记录 `assetSrcKind`、action token、playback kind、frame count、duration、transition from / to token 和 hit-test threshold 等低敏 manifest，但 diagnostic manifest 不应包含真实 `src`、data URL 或本机绝对路径。这个 manifest 是 renderer cache / diagnostics 的运行时摘要，不是新的 suite 持久化格式。
 

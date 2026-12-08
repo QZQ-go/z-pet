@@ -2,6 +2,13 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountPetApp } from "../pet-app";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import {
+	cloneSuite,
+	getActiveSuite,
+	setActiveSuiteInPreferences,
+} from "../state/pet-preferences-service-state";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import {
 	DEFAULT_PET_REST_CONFIG,
 	PET_IDLE_REST_DELAY_JITTER_MS,
@@ -121,6 +128,114 @@ describe("pet-app runtime sync", () => {
 				.querySelector<HTMLImageElement>(".pet-card__face--front .pet-image")
 				?.getAttribute("src"),
 		).toBe("data:image/png;base64,custom-idle");
+	});
+
+	it("applies a late installed asset to the mounted pet after same-revision reload", async () => {
+		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			dividerPercent: 50,
+			appearanceSources: { idle: "" },
+			appearanceRefs: {
+				idle: { type: "user", assetId: "user:upload/late-idle" },
+			},
+		});
+		const registry: InstalledAssetRegistry = {};
+		let notifyLateResolution: (() => void | Promise<void>) | undefined;
+		const root = document.createElement("div");
+
+		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
+			appearance: createTestAppearance(),
+			storage,
+			installedAssetRegistry: registry,
+			ensureInstalledAssetsForSuite: async (_suite, onLateResolution) => {
+				notifyLateResolution = onLateResolution;
+				return false;
+			},
+			windowController: createWindowControllerSpy(),
+		});
+
+		const frontImage = root.querySelector<HTMLImageElement>(
+			".pet-card__face--front .pet-image",
+		);
+		expect(frontImage?.getAttribute("src")).not.toBe("asset://resolved-late-idle");
+		registry["user:upload/late-idle"] = {
+			type: "user",
+			assetId: "user:upload/late-idle",
+			src: "asset://resolved-late-idle",
+			hitTestSrc: "asset://resolved-late-idle",
+		};
+		await notifyLateResolution?.();
+		await flushMicrotasks(6);
+
+		expect(frontImage?.getAttribute("src")).toBe("asset://resolved-late-idle");
+	});
+
+	it("keeps the last rapidly switched suite appearance on the mounted runtime", async () => {
+		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
+		const defaultPreferences = createDefaultPetPreferences();
+		const sourceSuite = getActiveSuite(defaultPreferences);
+		const suiteA = {
+			...cloneSuite(sourceSuite, { id: "suite-a", name: "Suite A" }),
+			appearanceRefs: Object.fromEntries(Object.entries(sourceSuite.appearanceRefs)
+				.filter(([slot]) => slot !== "idle")),
+			appearanceSources: { idle: "data:image/png;base64,suite-a" },
+		};
+		const suiteB = {
+			...cloneSuite(sourceSuite, { id: "suite-b", name: "Suite B" }),
+			appearanceRefs: Object.fromEntries(Object.entries(sourceSuite.appearanceRefs)
+				.filter(([slot]) => slot !== "idle")),
+			appearanceSources: { idle: "data:image/png;base64,suite-b" },
+		};
+		await seedSandboxPreferences(storage, {
+			petScale: 1,
+			dividerPercent: 50,
+			appearanceSources: suiteA.appearanceSources,
+			suiteLibrary: { activeSuiteId: suiteA.id, suites: [suiteA, suiteB] },
+		});
+		const root = document.createElement("div");
+		let suiteAssetResolutionCalls = 0;
+		const releaseSuiteAssetResolution = new Map<string, () => void>();
+		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
+			appearance: createTestAppearance(),
+			storage,
+			ensureInstalledAssetsForSuite: async (suite) => {
+				suiteAssetResolutionCalls += 1;
+				if (suiteAssetResolutionCalls === 1) return false;
+				return new Promise<boolean>((resolve) => {
+					releaseSuiteAssetResolution.set(suite.id, () => resolve(false));
+				});
+			},
+			windowController: createWindowControllerSpy(),
+		});
+		expect(root.querySelector<HTMLImageElement>(".pet-card__face--front .pet-image")
+			?.getAttribute("src")).toBe("data:image/png;base64,suite-a");
+
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) =>
+			setActiveSuiteInPreferences(preferences, suiteB.id),
+		);
+		await flushMicrotasks(8);
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) =>
+			setActiveSuiteInPreferences(preferences, suiteA.id),
+		);
+		await flushMicrotasks(8);
+		releaseSuiteAssetResolution.get(suiteB.id)?.();
+		await flushMicrotasks(8);
+		releaseSuiteAssetResolution.get(suiteA.id)?.();
+		await flushMicrotasks(8);
+
+		expect(root.querySelector<HTMLImageElement>(".pet-card__face--front .pet-image")
+			?.getAttribute("src")).toBe("data:image/png;base64,suite-a");
+		expect(getLastItem(createPetRuntimeDispatches)).toMatchObject({
+			type: "commit-snapshot",
+			snapshot: expect.objectContaining({
+				appearance: expect.any(Object),
+			}),
+		});
 	});
 
 	it("uses the configured head-pat applied action after external preference reloads", async () => {

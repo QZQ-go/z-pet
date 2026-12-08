@@ -1,4 +1,5 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
+import type { PetResolvedAppearanceSnapshot } from "../asset-store/pet-image-manager";
 import { createAlphaHitTester, type PetHitTester } from "../runtime/pet-hit-test";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
@@ -6,6 +7,8 @@ import { DEFAULT_PET_SCHEDULER_CONFIG, type PetSchedulerConfig } from "../runtim
 import type { PetMode } from "../runtime/pet-state";
 import type { PetPreferences } from "../state/pet-preferences";
 import { clampPetScale } from "../state/pet-preferences";
+import { stableStringifyForPreferencesFingerprint } from "../state/pet-preferences-repository";
+import { createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
 import type { createPetImageManager } from "../asset-store/pet-image-manager";
 import {
 	createPetRuntimeProjectionFromPreferences,
@@ -31,6 +34,7 @@ interface CreatePetAppPreferencesSnapshotControllerOptions {
 	onPetScaleChange: (scale: number) => void;
 	refreshVisualBounds: (mode?: PetMode) => void;
 	refreshVisualCalibration?: () => void;
+	getVisualCalibrationKey?: (snapshot: PetResolvedAppearanceSnapshot) => string;
 }
 
 export interface PetAppPreferencesSnapshotController {
@@ -55,6 +59,8 @@ export function createPetAppPreferencesSnapshotController({
 	onPetScaleChange,
 	refreshVisualBounds,
 	refreshVisualCalibration,
+	getVisualCalibrationKey = (snapshot) =>
+		stableStringifyForPreferencesFingerprint(snapshot.src),
 }: CreatePetAppPreferencesSnapshotControllerOptions): PetAppPreferencesSnapshotController {
 	let activeRuntimeProjection =
 		createPetRuntimeProjectionFromPreferences(initialPreferences);
@@ -66,45 +72,113 @@ export function createPetAppPreferencesSnapshotController({
 		});
 	let activePerformanceProfile = resolvePerformanceProfile(initialPreferences);
 	let runtimeSnapshotGeneration = 0;
+	let activeRuntimeProjectionKey = createRuntimeProjectionKey(initialPreferences);
+	let activeAppearanceSourcesKey = createAppearanceSourcesKey(initialPreferences);
+	let activeAppearance = imageManager.getAppearance();
+	let activeAppearanceKey = stableStringifyForPreferencesFingerprint(activeAppearance);
+	let activeVisualCalibrationKey = getVisualCalibrationKey(
+		imageManager.resolveSnapshot("idle"),
+	);
+	let activePerformancePowerMode = initialPreferences.performancePowerMode;
 
-	function refreshHitTester(): void {
-		if (providedHitTester) {
-			return;
-		}
+	function createRuntimeProjectionKey(preferences: PetPreferences): string {
+		const activeSuite = preferences.suiteLibrary.suites.find(
+			(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
+		) ?? preferences.suiteLibrary.suites[0];
 
-		activeHitTester = createAlphaHitTester({
-			resolveSnapshot: (slot) => imageManager.resolveSnapshot(slot),
+		return stableStringifyForPreferencesFingerprint({
+			appearanceSources: preferences.appearanceSources,
+			actionEditorActionGroupSettings: preferences.actionEditorActionGroupSettings,
+			actionGroups: preferences.actionGroups,
+			actionGroupsV2: preferences.actionGroupsV2,
+			actionTemplates: preferences.actionTemplates,
+			actionRoutes: preferences.actionRoutes,
+			createdActionGroups: preferences.createdActionGroups,
+			actionGroupMaterialPools: preferences.actionGroupMaterialPools,
+			removedActionEditorActionGroupIds:
+				preferences.removedActionEditorActionGroupIds,
+			triggerBindings: preferences.triggerBindings,
+			activeSuite: activeSuite
+				? {
+						provenance: activeSuite.provenance,
+						appearanceRefs: activeSuite.appearanceRefs,
+						actionRoutes: activeSuite.actionRoutes,
+						actionTemplates: activeSuite.actionTemplates,
+					}
+				: undefined,
 		});
 	}
 
+	function createAppearanceSourcesKey(preferences: PetPreferences): string {
+		return stableStringifyForPreferencesFingerprint(
+			createSuiteScopedAppearanceSources({
+				appearanceSources: preferences.appearanceSources,
+				suiteLibrary: preferences.suiteLibrary,
+			}),
+		);
+	}
+
 	function applySnapshot(nextPreferences: PetPreferences): void {
-		activeSchedulerConfig = { ...(nextPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) };
-		activeRuntimeProjection =
-			createPetRuntimeProjectionFromPreferences(nextPreferences);
-		const nextPerformanceProfile = resolvePerformanceProfile(nextPreferences);
-		const nextAppearance = createPetAppAppearanceSnapshotFromPreferences({
-			baseAppearance,
-			preferences: nextPreferences,
-		}).appearance;
-
-		imageManager.updateAppearance(nextAppearance);
-		refreshVisualCalibration?.();
-		refreshHitTester();
-
-		if (nextPerformanceProfile.powerMode !== activePerformanceProfile.powerMode) {
-			activePerformanceProfile = nextPerformanceProfile;
-			syncPerformanceProfile(nextPerformanceProfile);
-			runtime.setPerformanceProfile(nextPerformanceProfile);
+		const nextSchedulerConfig = nextPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
+		if (
+			activeSchedulerConfig.freeActivityDelayMs !== nextSchedulerConfig.freeActivityDelayMs
+			|| activeSchedulerConfig.freeActivityDelayJitterMs !== nextSchedulerConfig.freeActivityDelayJitterMs
+		) {
+			activeSchedulerConfig = { ...nextSchedulerConfig };
 		}
 
-		 syncPetRuntimePreferences({
+		const nextRuntimeProjectionKey = createRuntimeProjectionKey(nextPreferences);
+		const runtimeProjectionChanged = nextRuntimeProjectionKey !== activeRuntimeProjectionKey;
+		if (runtimeProjectionChanged) {
+			activeRuntimeProjection =
+				createPetRuntimeProjectionFromPreferences(nextPreferences);
+			activeRuntimeProjectionKey = nextRuntimeProjectionKey;
+		}
+
+		const nextAppearanceSourcesKey = createAppearanceSourcesKey(nextPreferences);
+		const appearanceSourcesChanged = nextAppearanceSourcesKey !== activeAppearanceSourcesKey;
+		if (appearanceSourcesChanged) {
+			const nextAppearance = createPetAppAppearanceSnapshotFromPreferences({
+				baseAppearance,
+				preferences: nextPreferences,
+			}).appearance;
+			const nextAppearanceKey = stableStringifyForPreferencesFingerprint(nextAppearance);
+			activeAppearanceSourcesKey = nextAppearanceSourcesKey;
+			if (nextAppearanceKey !== activeAppearanceKey) {
+				imageManager.updateAppearance(nextAppearance);
+				activeAppearance = nextAppearance;
+				activeAppearanceKey = nextAppearanceKey;
+			}
+		}
+		const nextVisualCalibrationKey = getVisualCalibrationKey(
+			imageManager.resolveSnapshot("idle"),
+		);
+		const visualCalibrationChanged = nextVisualCalibrationKey !== activeVisualCalibrationKey;
+		if (visualCalibrationChanged) {
+			activeVisualCalibrationKey = nextVisualCalibrationKey;
+			refreshVisualCalibration?.();
+		}
+
+		if (nextPreferences.performancePowerMode !== activePerformancePowerMode) {
+			activePerformancePowerMode = nextPreferences.performancePowerMode;
+			const nextPerformanceProfile = resolvePerformanceProfile(nextPreferences);
+			if (nextPerformanceProfile.powerMode !== activePerformanceProfile.powerMode) {
+				activePerformanceProfile = nextPerformanceProfile;
+				syncPerformanceProfile(nextPerformanceProfile);
+				runtime.setPerformanceProfile(nextPerformanceProfile);
+			}
+		}
+
+		syncPetRuntimePreferences({
 			runtime,
 			nextPreferences,
-			nextAppearance,
+			nextAppearance: activeAppearance,
 			runtimeProjection: activeRuntimeProjection,
 			generation: ++runtimeSnapshotGeneration,
 		});
-		refreshVisualBounds(getCurrentMode());
+		if (runtimeProjectionChanged || appearanceSourcesChanged || visualCalibrationChanged) {
+			refreshVisualBounds(getCurrentMode());
+		}
 
 		const nextEffectivePetScale = clampPetScale(nextPreferences.petScale, {
 			max: maxPetScale,

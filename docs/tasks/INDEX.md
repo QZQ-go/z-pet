@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0203](./verifying/ZP-2026-0203-on-demand-pet-assets-and-preferences.md) | 让主窗口按需加载和刷新套组资源 | 2026-12-08 |
 | [ZP-2026-0194](./verifying/ZP-2026-0194-background-chat-reply-bubble.md) | 聊天收起后，桌宠用气泡告知本轮结果 | 2026-12-05 |
 | [ZP-2026-0176](./verifying/ZP-2026-0176-windows-nsis-in-place-install.md) | Windows NSIS 原位安装与升级体验 | 2026-11-24 |
 | [ZP-2026-0177](./verifying/ZP-2026-0177-visible-pet-scale-normalization.md) | 按可见主体统一桌宠缩放 | 2026-11-24 |
@@ -24,7 +25,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0203](./ready/ZP-2026-0203-on-demand-pet-assets-and-preferences.md) | 让主窗口按需加载和刷新套组资源 | 2026-12-07 |
 | [ZP-2026-0204](./ready/ZP-2026-0204-idle-breathing-driver-comparison.md) | 验证基础呼吸动画的低开销驱动 | 2026-12-07 |
 | [ZP-2026-0205](./ready/ZP-2026-0205-blueprint-free-activity-pools-and-hatch-materials.md) | 蓝图折叠大型自由活动池，Hatch 支持单组多张表情 | 2026-12-07 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |

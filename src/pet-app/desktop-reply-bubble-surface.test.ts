@@ -34,6 +34,10 @@ function createPreferencesFixture() {
 			preferences.suiteLibrary.activeSuiteId = activeSuiteId;
 			onChange?.(preferences);
 		},
+		setReplyBubbleDurationSeconds(seconds: number) {
+			preferences.replyBubbleDurationSeconds = seconds;
+			onChange?.(preferences);
+		},
 		unsubscribe,
 	};
 }
@@ -97,6 +101,22 @@ function harness(options: {
 }
 
 describe("desktop reply bubble surface", () => {
+	it("uses the latest reply duration for the next settled bubble", async () => {
+		vi.useFakeTimers();
+		const preferencesService = createPreferencesFixture();
+		const h = harness({ preferencesService });
+		preferencesService.setReplyBubbleDurationSeconds(3);
+
+		await h.receiveQuick(reply());
+		expect(host().hidden).toBe(false);
+		await vi.advanceTimersByTimeAsync(2_999);
+		expect(host().hidden).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(host().hidden).toBe(true);
+		h.detach();
+		vi.useRealTimers();
+	});
+
 	it("measures the rendered dialogue once per reply and collapses only on dismissal", async () => {
 		const h = harness();
 		const current = reply();

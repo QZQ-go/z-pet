@@ -2,12 +2,14 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-29
+> 最后更新：2026-12-08（ZP-2026-0203：偏好快照按变化范围刷新）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
-> Verified: 2026-11-29
+> Verified: 2026-12-08
 > Code-Anchor: `src/runtime/pet-runtime.ts#dispatchClickAtPoint`
 > Code-Anchor: `src/runtime/pet-runtime-projection.ts#PetRuntimeProjection`
 > Code-Anchor: `src/runtime/action-preview-session.ts#createActionPreviewSession`
+> Code-Anchor: `src/pet-app/preferences-snapshot.ts#createPetAppPreferencesSnapshotController`
+> Code-Anchor: `src/pet-app/preferences-snapshot.ts#applySnapshot`
 
 ## 职责
 
@@ -145,6 +147,8 @@ alpha 图片在设置 `src` 前使用 anonymous CORS。decode、加载超时、�
 运行时保留 100ms native cursor watchdog，并用 `pointermove` 即时刷新。每轮采样、异步解码与串行原生写入队列都检查请求代次；可见素材 revision 改变时重新采样，detach / 隐藏使在途结果失效。待解码状态先按同步缓存结果释放旧 interactive 状态。菜单、拖拽、resize 和独立 overlay 仍按各自控制面命中规则参与交互。
 
 主窗成功注册移动、尺寸和缩放监听后，指针探测会复用物理窗口原点和缩放率。几何事件、显隐切换和控制面的显式刷新使缓存及在途命中失效，下一次探测重新读取。监听未就绪或注册失败时按次读取，宿主缩放率读取失败时继续探测，直到取得有效几何。macOS 主窗用 Quartz 屏幕逻辑坐标采样指针，按桌宠所在屏幕的缩放率把物理窗口原点换算为同一坐标空间。指针在整个 WebView 可视区外时恢复穿透，并保留菜单的离开关闭计时。
+
+主窗口偏好 adapter 按输入变化范围维护派生状态。动作路由、动作组、模板或触发绑定变化时重建 runtime projection；套组外观源变化时更新 image manager appearance；idle 图像源或几何 identity 变化时刷新视觉校准。alpha hit tester 生命周期覆盖偏好快照，透明度 raster 通过 `{ assetKey, src, hitTestSrc }` 身份复用，立绘换源后使用新 raster key。气泡时长等不影响外观和动作投影的偏好更新仍提交必要的运行时快照，保持其他订阅方的新值生效。
 
 卡片 pointer click 在派发反馈前调用 `isInteractiveAtSettled()`，透明或未解析点不能利用旧 native interactive 状态触发摸头；mousedown / contextmenu 捕获阶段也执行相同保护。键盘 Enter/Space 激活和 `dispatchClickAtPoint()` 命令入口保持既有语义；拒绝拖拽末尾的透明 click 时消费该次 click suppression，避免吞掉下一次主体点击。这些保护不承诺将已经被原生窗口截获的同一次 click 重放给后层应用。
 

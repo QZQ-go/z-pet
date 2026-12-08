@@ -39,6 +39,7 @@ import {
 import { resolveSubjectFrameAnchorPoint } from "./pet-app/window-layout";
 import type { PetHitTester } from "./runtime/pet-hit-test";
 import type { PetRuntime } from "./runtime/pet-runtime";
+import type { PetSuite } from "./suite/pet-suite-model";
 import {
 	createPetPerformanceProfile,
 	type PetIdleAnimationExperiment,
@@ -92,6 +93,12 @@ interface MountPetAppOptions {
 	windowController?: PetWindowController;
 	storage?: Storage;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	ensureInstalledAssetsForSuite?: (
+		suite: PetSuite,
+		onLateResolution?: () => void | Promise<void>,
+	) => Promise<boolean>;
+	refreshInstalledAssetsOnLoad?: boolean;
+	convergeSuiteGalleryOnLoad?: boolean;
 	assetGeometryResolver?: PetAssetGeometryResolver;
 	performancePowerModeOverride?: PetPerformancePowerMode;
 	interactiveOverlays?: Set<HTMLElement>;
@@ -127,6 +134,9 @@ export async function mountPetApp(
 		appearance,
 		hitTester,
 		installedAssetRegistry,
+		ensureInstalledAssetsForSuite,
+		refreshInstalledAssetsOnLoad,
+		convergeSuiteGalleryOnLoad,
 		assetGeometryResolver,
 		performancePowerModeOverride: providedPerformancePowerModeOverride,
 		interactiveOverlays: providedInteractiveOverlays,
@@ -146,6 +156,9 @@ export async function mountPetApp(
 			appearance,
 			storage,
 			installedAssetRegistry,
+			ensureInstalledAssetsForSuite,
+			refreshInstalledAssetsOnLoad,
+			convergeSuiteGalleryOnLoad,
 		});
 	} catch (error) {
 		const status = error instanceof PetAppPreferencesBootstrapError
@@ -170,6 +183,8 @@ export async function mountPetApp(
 		preferencesService,
 		preferencesOperations,
 		initialPreferences,
+		initialPreferencesRevision,
+		lateAssetResolution,
 		state,
 		maxPetScale,
 		shouldDeferNativeResizeCorrection,
@@ -902,12 +917,51 @@ export async function mountPetApp(
 			},
 			refreshVisualBounds,
 			refreshVisualCalibration: () => { void refreshVisualCalibration(); },
+			getVisualCalibrationKey(snapshot) {
+				return JSON.stringify([
+					snapshot.src,
+					resolveInstalledAssetGeometryMetadata(snapshot.src, installedAssetRegistry)
+						?.assetIdentity ?? null,
+				]);
+			},
 		});
 
-	preferencesService.subscribe((nextPreferences) => {
-		setPetSpeechAvatarSource(root, getActiveSuite(nextPreferences)?.avatar, installedAssetRegistry);
-		preferencesSnapshotController.applySnapshot(nextPreferences);
+	let assetResolutionGeneration = 0;
+	const applyLatestPreferencesSnapshot = (nextPreferences: typeof initialPreferences): void => {
+		const generation = ++assetResolutionGeneration;
+		void (async () => {
+			let resolvedPreferences = nextPreferences;
+			const activeSuite = getActiveSuite(nextPreferences);
+			if (activeSuite && ensureInstalledAssetsForSuite) {
+				const assetsChanged = await ensureInstalledAssetsForSuite(
+					activeSuite,
+					async () => {
+						await preferencesService.reload();
+						if (generation !== assetResolutionGeneration) return;
+						const latestPreferences = preferencesService.getSnapshot();
+						if (latestPreferences) applyLatestPreferencesSnapshot(latestPreferences);
+					},
+				);
+				if (generation !== assetResolutionGeneration) return;
+				if (assetsChanged) {
+					await preferencesService.reload();
+					resolvedPreferences = preferencesService.getSnapshot() ?? nextPreferences;
+				}
+			}
+			if (generation !== assetResolutionGeneration) return;
+			setPetSpeechAvatarSource(root, getActiveSuite(resolvedPreferences)?.avatar, installedAssetRegistry);
+			preferencesSnapshotController.applySnapshot(resolvedPreferences);
+		})();
+	};
+	preferencesService.subscribe(applyLatestPreferencesSnapshot);
+	void lateAssetResolution.then(() => {
+		const latestPreferences = preferencesService.getSnapshot();
+		if (latestPreferences) applyLatestPreferencesSnapshot(latestPreferences);
 	});
+	if (preferencesService.getRevision() !== initialPreferencesRevision) {
+		const latestPreferences = preferencesService.getSnapshot();
+		if (latestPreferences) applyLatestPreferencesSnapshot(latestPreferences);
+	}
 
 	// ZP-2026-0153：main WebView 是唯一在线安装执行器。注册时机在偏好与资产
 	// registry 就绪之后，安装提交只写 app-scoped job，不依赖聊天窗口存活。

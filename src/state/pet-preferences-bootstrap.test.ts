@@ -372,6 +372,20 @@ describe("bootstrapPetPreferences installed asset registry refresh", () => {
 		}));
 	});
 
+	it("skips gallery persistence while a lazy main-window registry is incomplete", async () => {
+		invokeMock.mockResolvedValue([]);
+		const { repository, commits } = createConvergenceRepository(createOrphanAppearanceSnapshot());
+		const bootstrap = await bootstrapPetPreferences({
+			repository,
+			installedAssetRegistry: {},
+			refreshInstalledAssetsOnLoad: false,
+			convergeSuiteGalleryOnLoad: false,
+		});
+
+		expect(bootstrap.status).toBe("ready");
+		expect(commits).toHaveLength(0);
+	});
+
 	it("recomputes convergence against the latest snapshot after a revision conflict", async () => {
 		invokeMock.mockResolvedValue([]);
 		const initial = createOrphanAppearanceSnapshot();

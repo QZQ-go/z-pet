@@ -26,6 +26,7 @@ import {
 } from "./runtime-projection";
 import { isPetWindowPositionVisibleOnCurrentScreen } from "./window-layout";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
+import type { PetSuite } from "../suite/pet-suite-model";
 
 type PetImageManager = ReturnType<typeof createPetImageManager>;
 
@@ -41,12 +42,20 @@ export interface CreatePetAppInitialMountStateOptions {
 	appearance: PetAppearanceConfig;
 	storage?: Storage;
 	installedAssetRegistry?: InstalledAssetRegistry;
+	ensureInstalledAssetsForSuite?: (
+		suite: PetSuite,
+		onLateResolution?: () => void | Promise<void>,
+	) => Promise<boolean>;
+	refreshInstalledAssetsOnLoad?: boolean;
+	convergeSuiteGalleryOnLoad?: boolean;
 }
 
 export interface PetAppInitialMountState {
 	preferencesService: PetPreferencesRepositoryService;
 	preferencesOperations: PetPreferencesOperations;
 	initialPreferences: PetPreferences;
+	initialPreferencesRevision: number;
+	lateAssetResolution: Promise<void>;
 	state: PetState;
 	maxPetScale: number;
 	shouldDeferNativeResizeCorrection: boolean;
@@ -63,6 +72,9 @@ export async function createPetAppInitialMountState({
 	appearance,
 	storage,
 	installedAssetRegistry,
+	ensureInstalledAssetsForSuite,
+	refreshInstalledAssetsOnLoad,
+	convergeSuiteGalleryOnLoad,
 }: CreatePetAppInitialMountStateOptions): Promise<PetAppInitialMountState> {
 	const preferencesStorage = resolvePetAppPreferencesStorage(storage);
 
@@ -70,6 +82,8 @@ export async function createPetAppInitialMountState({
 	// 使用显式 browser-sandbox（不是桌面数据事实源）。
 	const bootstrap = await bootstrapPetPreferences({
 		installedAssetRegistry,
+		refreshInstalledAssetsOnLoad,
+		convergeSuiteGalleryOnLoad,
 		...(storage || !isTauriRuntime()
 			? {
 					repository: createBrowserSandboxPreferencesRepository({
@@ -87,7 +101,42 @@ export async function createPetAppInitialMountState({
 	}
 
 	const { service: preferencesService, operations: preferencesOperations } = bootstrap;
-	const initialPreferences = preferencesService.getSnapshot()!;
+	let initialPreferences = preferencesService.readSnapshot()!.preferences;
+	let initialPreferencesRevision: number;
+	let resolveLateAssetResolution!: () => void;
+	const lateAssetResolution = new Promise<void>((resolve) => {
+		resolveLateAssetResolution = resolve;
+	});
+	if (ensureInstalledAssetsForSuite) {
+		while (true) {
+			const snapshotBeforeResolution = preferencesService.readSnapshot();
+			if (!snapshotBeforeResolution) break;
+			initialPreferences = snapshotBeforeResolution.preferences;
+			const activeSuite = initialPreferences.suiteLibrary.suites.find(
+				(suite) => suite.id === initialPreferences.suiteLibrary.activeSuiteId,
+			);
+			const assetsChanged = activeSuite
+				? await ensureInstalledAssetsForSuite(activeSuite, async () => {
+						await preferencesService.reload();
+						resolveLateAssetResolution();
+					})
+				: false;
+			if (assetsChanged) await preferencesService.reload();
+			const snapshotAfterResolution = preferencesService.readSnapshot();
+			if (!snapshotAfterResolution) break;
+			initialPreferences = snapshotAfterResolution.preferences;
+			const resolvedSuiteId = activeSuite?.id;
+			const latestSuiteId = initialPreferences.suiteLibrary.activeSuiteId;
+			if (
+				snapshotAfterResolution.revision === snapshotBeforeResolution.revision
+				&& latestSuiteId === resolvedSuiteId
+			) {
+				initialPreferencesRevision = snapshotAfterResolution.revision;
+				break;
+			}
+		}
+	}
+	initialPreferencesRevision ??= preferencesService.readSnapshot()?.revision ?? 0;
 	const state = createPetState();
 	const maxPetScale = resolveMaxPetScaleForScreenHeight(
 		window.screen?.availHeight ?? 0,
@@ -125,6 +174,8 @@ export async function createPetAppInitialMountState({
 		preferencesService,
 		preferencesOperations,
 		initialPreferences,
+		initialPreferencesRevision,
+		lateAssetResolution,
 		state,
 		maxPetScale,
 		shouldDeferNativeResizeCorrection,

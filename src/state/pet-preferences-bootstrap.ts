@@ -143,6 +143,8 @@ function withInstalledAssetRefResolution(
 export async function bootstrapPetPreferences(options: {
   repository?: PetPreferencesRepository;
   installedAssetRegistry?: InstalledAssetRegistry;
+  refreshInstalledAssetsOnLoad?: boolean;
+  convergeSuiteGalleryOnLoad?: boolean;
   assetStoreDriver?: AppDataAssetStoreDriver | null;
   suiteHandoff?: PetSuiteHandoffHooks;
   onDiagnostic?: Parameters<typeof createPetPreferencesRepositoryService>[0]['onDiagnostic'];
@@ -162,7 +164,9 @@ export async function bootstrapPetPreferences(options: {
   const repository = withInstalledAssetRefResolution(
     rawRepository,
     options.installedAssetRegistry,
-    resolveInstalledAssetRegistryRefreshDriver(assetStoreDriver),
+    options.refreshInstalledAssetsOnLoad === false
+      ? undefined
+      : resolveInstalledAssetRegistryRefreshDriver(assetStoreDriver),
   );
 
   const service = createPetPreferencesRepositoryService({
@@ -225,12 +229,14 @@ export async function bootstrapPetPreferences(options: {
     // 诊断扫描失败不影响启动。
   }
 
-  await convergeSuiteGalleryCatalog({
-    service,
-    repository,
-    installedAssetRegistry: options.installedAssetRegistry,
-    onDiagnostic: options.onDiagnostic,
-  });
+  if (options.convergeSuiteGalleryOnLoad !== false) {
+    await convergeSuiteGalleryCatalog({
+      service,
+      repository,
+      installedAssetRegistry: options.installedAssetRegistry,
+      onDiagnostic: options.onDiagnostic,
+    });
+  }
 
   await convergeInlineImages({
     service,

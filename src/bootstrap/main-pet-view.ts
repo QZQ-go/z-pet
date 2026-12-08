@@ -15,7 +15,7 @@ import { readPerformancePowerModeOverride } from "./performance-power-mode-overr
 export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	const interactiveOverlays = new Set<HTMLElement>();
 	const [context, performancePowerModeOverride, hostedChat] = await Promise.all([
-		createDefaultPetBootstrapContext(),
+		createDefaultPetBootstrapContext({ resolveInstalledAssets: false }),
 		readPerformancePowerModeOverride(),
 		getHostedChatClient(),
 	]);
@@ -31,6 +31,9 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		onChatActionRuntimeReady(bridge) { chatActionRuntime = bridge; },
 		appearance: context.appearance,
 		installedAssetRegistry: context.installedAssetRegistry,
+		ensureInstalledAssetsForSuite: context.resolveSuiteAssets,
+		refreshInstalledAssetsOnLoad: false,
+		convergeSuiteGalleryOnLoad: false,
 		performancePowerModeOverride,
 		interactiveOverlays,
 		quickReplyExpressionLifecycle,
