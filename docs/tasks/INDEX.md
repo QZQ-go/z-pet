@@ -26,6 +26,7 @@
 | --- | --- | --- |
 | [ZP-2026-0204](./ready/ZP-2026-0204-idle-breathing-driver-comparison.md) | 验证基础呼吸动画的低开销驱动 | 2026-12-07 |
 | [ZP-2026-0205](./ready/ZP-2026-0205-blueprint-free-activity-pools-and-hatch-materials.md) | 蓝图折叠大型自由活动池，Hatch 支持单组多张表情 | 2026-12-07 |
+| [ZP-2026-0206](./ready/ZP-2026-0206-chat-model-pool-priority.md) | 按模型池顺序选择新对话模型，修复空会话沿用停用模型 | 2026-12-07 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 
 ## proposed

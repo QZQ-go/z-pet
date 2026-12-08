@@ -20,6 +20,7 @@ Related: ZP-2026-0010
 ## Hatch 动作计划
 
 - 开放包的素材池可表达单组 19 张图。Hatch 动作计划的工具 schema 和运行时校验目前都把每组上限设为 16，整份计划另有 128 张素材、48 KiB 的预算。调整单组容量，让一组 19 张自由活动表情与必需的静息动作可以一起通过。
+- 同样的 16 上限还在两处，需随本任务一并调整：仓库内 vendored 的 zpet v2 组装器（`ops/authoring/vendor/zpet-tool-v2/bgremove/zpet_v2.py`，lock 的 `componentVersion` 为 0.3.2）在作者配置边界拒绝每组超过 16 张；[角色动作计划](../../../.agents/skills/zpet-character-production/references/action-plan.md)写明「每组含 1–16 个素材」。上游 z-pet-tool 0.3.4（2026-12-08，提交 `75c165cd4e3f9dc0cca8a0af12117a233caa9737`）已把 `zpet assemble` 的单组上限放开到 128，与整包素材总上限一致，本仓库把 lock 更新到该版即可同步。菲比啾比 0.5.0 把十九个表情包组合成一组 19 张素材时，先撞到的就是 vendored 副本外的这一行（当时用上游工作区直接构包）。
 - 用同一份计划覆盖工具声明、运行时校验、生成任务展开和构包结果。验收包应包含一个自由活动组及其 19 个可区分的素材项，导入后能在该组查看全部素材。以现有小计划和超出整份计划预算的输入分别验证兼容与拒绝行为。
 
 实现入口见[Hatch 动作计划](../../../ops/pi/hatch-action-plan.mjs)、[制包链路](../../architecture/assets/zpet-hatch-authoring-pipeline.done.md)和[开放包资源预算](../../../src/suite/pet-suite-package-format.ts)。
