@@ -836,7 +836,8 @@ trait PackageStream: Send {
 
 /// Every side effect of the download path except manager state and events:
 /// manifest checks, package transfers and the trust decision for a downloaded
-/// package. Production talks to live endpoints and the embedded updater key;
+/// package. Production talks to live endpoints and the updater key from the
+/// effective packaged configuration.
 /// tests script sources and verify against fixture keys. The state machine in
 /// [`download_update`] is shared by both.
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -886,7 +887,7 @@ impl UpdateEnvironment for LiveUpdateEnvironment<'_> {
     }
 
     fn verify_package(&self, manifest: &UpdateManifest, bytes: &[u8]) -> Result<(), UpdateFailure> {
-        verify_manifest_package(manifest, bytes)
+        verify_manifest_package(manifest, bytes, self.app)
     }
 }
 
@@ -1014,23 +1015,34 @@ struct UpdaterTrust {
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn embedded_updater_trust() -> Result<UpdaterTrust, UpdateFailure> {
-    let config: serde_json::Value = serde_json::from_str(include_str!("../../tauri.conf.json"))
-        .map_err(|error| {
-            UpdateFailure::new("signature-invalid", "verify", false, error.to_string())
-        })?;
-    let updater = &config["plugins"]["updater"];
-    let pubkey = updater["pubkey"].as_str().ok_or_else(|| {
+fn updater_trust_from_config(
+    updater: Option<&serde_json::Value>,
+) -> Result<UpdaterTrust, UpdateFailure> {
+    let updater = updater.ok_or_else(|| {
         UpdateFailure::new(
             "signature-invalid",
             "verify",
             false,
-            "Updater public key is missing",
+            "Updater configuration is missing",
         )
     })?;
+    let pubkey = updater
+        .get("pubkey")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| {
+            UpdateFailure::new(
+                "signature-invalid",
+                "verify",
+                false,
+                "Updater public key is missing",
+            )
+        })?;
     Ok(UpdaterTrust {
         pubkey: pubkey.to_string(),
-        require_signed_version: updater["requireSignedVersion"].as_bool().unwrap_or(false),
+        require_signed_version: updater
+            .get("requireSignedVersion")
+            .and_then(serde_json::Value::as_bool)
+            .unwrap_or(false),
     })
 }
 
@@ -1089,8 +1101,12 @@ fn verify_artifact_signature(
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-fn verify_manifest_package(manifest: &UpdateManifest, bytes: &[u8]) -> Result<(), UpdateFailure> {
-    let trust = embedded_updater_trust()?;
+fn verify_manifest_package(
+    manifest: &UpdateManifest,
+    bytes: &[u8],
+    app: &AppHandle,
+) -> Result<(), UpdateFailure> {
+    let trust = updater_trust_from_config(app.config().plugins.0.get("updater"))?;
     verify_artifact_signature(
         &trust.pubkey,
         &manifest.signature,
@@ -1879,8 +1895,15 @@ mod tests {
         }
 
         #[test]
-        fn embedded_config_points_at_the_shipping_public_key() {
-            let trust = embedded_updater_trust().unwrap();
+        fn packaged_config_points_at_the_shipping_public_key() {
+            let config: serde_json::Value =
+                serde_json::from_str(include_str!("../../tauri.conf.json")).unwrap();
+            let trust = updater_trust_from_config(
+                config
+                    .get("plugins")
+                    .and_then(|plugins| plugins.get("updater")),
+            )
+            .unwrap();
             assert!(!trust.pubkey.trim().is_empty());
             let key_text = String::from_utf8(
                 base64::engine::general_purpose::STANDARD
@@ -1898,6 +1921,18 @@ mod tests {
                 false,
             ));
             assert_eq!(error.code, "signature-invalid");
+        }
+
+        #[test]
+        fn packaged_config_override_can_verify_its_matching_signature() {
+            let override_config = serde_json::json!({
+                "pubkey": PUBKEY,
+                "requireSignedVersion": true,
+            });
+            let trust = updater_trust_from_config(Some(&override_config)).unwrap();
+
+            assert!(trust.require_signed_version);
+            verify_artifact_signature(&trust.pubkey, SIGNED, PACKAGE, "0.2.0", true).unwrap();
         }
     }
 
