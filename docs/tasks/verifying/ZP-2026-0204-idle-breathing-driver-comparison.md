@@ -10,7 +10,7 @@ Related: ZP-2026-0201
 
 ## 当前交接摘要
 
-已实现并在同一 m6 macOS release 包上交替采样 rAF、Web Animations（WAAPI）和冻结三组。原生采样显示 WAAPI 显著降低进程 CPU 时间与唤醒，视觉等价和动作交接仍待维护者复核。视觉复核版当前使用橙色 A，首次验收可点击身体检查粉色 A2 的反馈翻面，并通过右键隐藏、实例菜单显示检查呼吸恢复。
+已实现并在同一 m6 macOS release 包上交替采样 rAF、Web Animations（WAAPI）和冻结三组。原生采样显示 WAAPI 显著降低进程 CPU 时间与唤醒，视觉等价和动作交接仍待维护者复核。已按维护者要求打开内置猫娘小 Z 的 WAAPI 隔离实例，使用默认立绘和动作验收。
 
 默认 WebView 的基础呼吸每次屏幕刷新都申请一次 `requestAnimationFrame`，达到当前性能档的目标帧间隔后才写入样式。要验证的是，在桌宠看起来同样自然、点击与翻面依然顺畅时，换一种驱动能否减少常驻开销。[现有驱动](../../../src/runtime/pet-idle-animation-driver.ts) · [平台策略](../../../src/runtime/pet-performance-profile.ts) · [架构调查](../../material/reports/pet-lightweight-runtime-architecture-2026-12-07.md) · [竞品调研资料索引](../../material/README.md)
 
@@ -57,9 +57,9 @@ env ZPET_PROFILE_HOME="$qa_root" ZPET_CREDENTIALS_FILE="$qa_root/credentials.jso
   ZPET_IDLE_BREATHING_MODE=raf "$qa_binary"
 ```
 
-1. 让桌宠可见至少 7 秒，比较上下位移、缩放和轻摆。留意呼吸峰值、中性姿态以及摇摆回转处。
-2. 点击角色，观察反馈动作、翻面和回到呼吸的衔接。
-3. 从桌宠右键菜单隐藏，等待 3 秒，再从该实例的菜单栏菜单显示，观察恢复后的起步。
+1. 让猫娘小 Z 待机至少 7 秒，看上下位移、缩放和轻摆是否自然。留意呼吸峰值、中性姿态以及摇摆回转处有无顿挫。
+2. 点击头部和身体，观察小 Z 的默认反馈动作。留意翻面和回到待机的交界处有无抖动、跳位或缩放突变。
+3. 从桌宠右键菜单隐藏，等待 3 秒，再从该实例的菜单栏菜单显示，观察呼吸是否自然恢复。
 
 ## m6 原生采样
 
