@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | [ZP-2026-0203](./done/ZP-2026-0203-on-demand-pet-assets-and-preferences.md) | 让主窗口按需加载和刷新套组资源 | 2026-12-08 |
 | [ZP-2026-0190](./done/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md) | 发行资产迁到京东云 OSS 并下线 Gitea Release | 2026-12-07 |
+| [ZP-2026-0201](./done/ZP-2026-0201-lightweight-pet-runtime-competitor-research.md) | 轻量图片桌宠运行时竞品源码研究 | 2026-12-07 |
 | [ZP-2026-0202](./done/ZP-2026-0202-idle-pet-host-queries.md) | 降低单宠常驻时的宿主查询开销 | 2026-12-07 |
 | [ZP-2026-0174](./done/ZP-2026-0174-quick-reply-expression-lifetime.md) | 让桌面快捷回复的表情随气泡收起 | 2026-12-06 |
 | [ZP-2026-0195](./done/ZP-2026-0195-pi-session-kernel-roadmap.md) | Pi 托管桌宠聊天会话的实施路线 | 2026-12-06 |

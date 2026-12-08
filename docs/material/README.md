@@ -48,6 +48,12 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [轻量图片桌宠运行时竞品横向技术综合](./reports/lightweight-pet-runtime-competitor-synthesis-2026-12-07.md)：综合 CrossPet、NekoAI、Shijima-Qt、VPet 的调度时钟、帧提交、资源装配/缓存和平台成本，列出对照 z-pet 的可验证问题；不以源码结构推断实测功耗。
+- [VPet 原生序列帧运行时研究](./reports/vpet-native-sprite-runtime-research-2026-12-07.md)：固定源码核对 WPF/Win32 窗口、PNG 序列生成 spritesheet、按需裁帧与闲置缓存回收、MOD 装配和活动动画逐帧调度，记录其平台与内容契约成本。
+- [NekoAI 图片桌宠运行时与素材装配调查](./reports/nekoai-sprite-pet-runtime-research-2026-12-07.md)：核对 Tauri Canvas 绘制、单帧停表、状态/指针轮询、pet.json 与逐帧 PNG 装配、Linux 窗口 shape IPC，并指出项目架构文档的帧调度描述与源码不一致。
+- [CrossPet 图片桌宠运行时与装配架构调查](./reports/crosspet-lightweight-pet-runtime-research-2026-12-07.md)：固定源码分析单帧姿态图、idle fallback、CSS/SVG 动画及空闲计时器、图像预热与跨平台窗口实例，区分省电代码和未经复测的维护者性能自述。
+- [Shijima-Qt 图片桌宠运行时源码研究](./reports/shijima-qt-sprite-runtime-research-2026-12-07.md)：固定归档前提交，核对 Shimeji XML/PNG 资产、10ms 行为 tick、变化触发重绘与路径级图片缓存，记录 Qt 跨平台维护成本及证据边界。
+
 - [AI 桌宠品类竞品全景调查](./reports/ai-desktop-pet-competitor-landscape-research-2026-12-07.md)：Coopanion 深度解剖（Live2D-like rig 渲染路线、CUA、AGPL 演变）与 CrossPet 深度解剖（一张图起步的角色格式、16 编程工具钩子接入、场景演练控制台与 z-pet 装配方式对比）及 2026-12-07 品类地图（airi / cc-haha / Open-LLM-VTuber 等分层清单）；按 z-pet 三条主线给出缝隙分析，定位建议待维护者裁决。
 
 - [AI 设置层级精简调查](./reports/ai-settings-hierarchy-simplification-research-2026-11-27.md)：固定 OpenBitFun v1.0.12 发布提交与 ZCode v4.0.0、OpenCode、DeepSeek Harness、Cherry Studio、Codex 的当日快照，对照 z-pet「管理服务商」服务商卡的动作、状态与验证语义；区分层级深度与行内密度。当前实施范围与维护者裁决见 [ZP-2026-0182](../tasks/done/ZP-2026-0182-ai-settings-provider-management-simplification.md)。
