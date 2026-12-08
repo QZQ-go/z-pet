@@ -41,4 +41,4 @@ Wave 3 的三条核心线路中，「不可用线路 → 触发绑定」需要�
 - [交互模型](../interaction-model.md)
 - [0004：动作创作只保留交互蓝图一个一级入口](./0004-single-action-authoring-entry.md)
 - [动作编辑产品说明](../../../product/动作编辑产品说明.md)
-- [开发路线与验收](../../../tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md)
+- [开发路线与验收](../../../tasks/done/ZP-2026-0010-blueprint-workspace-roadmap.md)

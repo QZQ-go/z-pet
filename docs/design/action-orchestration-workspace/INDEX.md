@@ -20,7 +20,7 @@
 
 - [README.md](./README.md)：目录职责、事实层级和维护边界。
 - [decisions/README.md](./decisions/README.md)：全部决策编号、状态、日期与历史替代关系；本页不重复维护决策表。
-- [ZP-2026-0010](../../tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md)：工作区路线、子任务血缘与里程碑；逐次验收见 [验收历史](../../material/reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md)。
+- [ZP-2026-0010](../../tasks/done/ZP-2026-0010-blueprint-workspace-roadmap.md)：工作区路线、子任务血缘与里程碑；逐次验收见 [验收历史](../../material/reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md)。
 - [ZP-2026-0037](../../tasks/done/ZP-2026-0037-blueprint-canvas-workspace.md)：全幅画布布局的实施与验收。
 
 ## 开放问题

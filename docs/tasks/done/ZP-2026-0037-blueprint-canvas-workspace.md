@@ -7,7 +7,7 @@ Created: 2026-09-16
 Updated: 2026-10-10
 Scope: console-blueprint-ui
 Source: 维护者于 2026-09-16 确认交互蓝图布局评估并要求直接改造
-Related: docs/tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md
+Related: docs/tasks/done/ZP-2026-0010-blueprint-workspace-roadmap.md
 
 # 交互蓝图全幅画布与按需属性卡
 

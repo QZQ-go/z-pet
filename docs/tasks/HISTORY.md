@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0010](./done/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-12-08 |
 | [ZP-2026-0203](./done/ZP-2026-0203-on-demand-pet-assets-and-preferences.md) | 让主窗口按需加载和刷新套组资源 | 2026-12-08 |
 | [ZP-2026-0204](./done/ZP-2026-0204-idle-breathing-driver-comparison.md) | 验证基础呼吸动画的低开销驱动 | 2026-12-08 |
 | [ZP-2026-0205](./done/ZP-2026-0205-blueprint-free-activity-pools-and-hatch-materials.md) | 蓝图折叠大型自由活动池，Hatch 支持单组多张表情 | 2026-12-08 |

@@ -4,7 +4,7 @@ Priority: P1
 Title: 桌宠交互蓝图工作区开发路线
 Owner: qzq
 Created: 2026-09-04
-Updated: 2026-11-29
+Updated: 2026-12-08
 Scope: action-orchestration
 Source: docs/navigation/2026-09-04-action-orchestration-workflow-ui-research.md
 Parent: -
@@ -16,17 +16,13 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 
 # 桌宠交互蓝图工作区开发路线
 
-## 当前交接摘要（2026-11-29）
+## 收尾摘要（2026-12-08）
 
-- 2026-11-29 完成状态组导航观感返工：标签栏改为画布顶部居中悬浮的分段按钮组，质感与缩放工具、齿轮等画布浮动控件统一；按钮只保留组名单行（删除逐组线路数），容器高度与其他画布控件对齐；实时预览上移与工具组同排，工具栏左占位器为预览保留安全区，任何画布宽度都不遮挡。频率控件与齿轮组成右端簇并保持内容最小宽度，极窄时按钮组内部横向滚动；默认状态组、tablist / roving tabindex 不变。决策见 [0033](../../design/action-orchestration-workspace/decisions/0033-state-group-segmented-buttons.md)，验证记录：控制台蓝图 1280×720 / 1100×760 / 820×620 / 560×420（DPR 2）检查通过，含自由活动频率控件窄画布无遮挡、切换与 hover 状态确认。
-- 2026-11-28 完成交互蓝图状态组导航切片：默认进入动作节点最多的组，顶部标签显示组名与线路数；已更新 [0032](../../design/action-orchestration-workspace/decisions/0032-state-group-tabs-and-default.md) 和交互模型。当前实现与验收入口见下方代码落点和本轮验证记录。
-- 独立验收任务 [ZP-2026-0187](../done/ZP-2026-0187-blueprint-state-group-tabs.md) 已完成。1100×760、820×620、560×420 浏览器检查、全量测试、构建与文档门禁通过。
-- 阶段状态：本任务最初的 demo 验证范围已于 2026-09-07 完成（Wave 0–4 与 Go + Iterate 结论），此后只作为交互蓝图工作区的**父级路线任务**存在。工作区已作为正式控制台一级入口交付，不再有 standalone demo 阶段的未完成项。
-- 当前没有已立项的剩余切片。新需求按可独立验收的切片建子任务（`Parent: ZP-2026-0010`），交付后在下方「里程碑」登记一行，不在本页追加验收流水。
-- 当前事实入口：[动作编辑产品说明](../../product/动作编辑产品说明.md)、[工作区交互模型](../../design/action-orchestration-workspace/interaction-model.md)、[决策日志](../../design/action-orchestration-workspace/decisions/README.md)。
-- 长期规则已由 `docs/design/action-orchestration-workspace/decisions/` 的 32 条决策承接；本页只维护路线、血缘与里程碑，不重复记录规则。
-- 2026-09-04 至 2026-10-25 的 36 次逐项验收（含入口 URL、视口尺寸、DPR、度量与结论）已归档到 [交互蓝图工作区验收历史](../../material/reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md)。需要追溯“某次改动当时怎么验的”查该报告，不要从本页翻旧记录。
-- 本页不再保留历史验收框：被 [0009](../../design/action-orchestration-workspace/decisions/0009-canvas-first-workspace.md)（画布为主）、[0012](../../design/action-orchestration-workspace/decisions/0012-node-card-visual-first.md)（节点卡只留封面 / 名字 / 素材计数）、[0028](../../design/action-orchestration-workspace/decisions/0028-inspector-action-first-hierarchy.md)（取消 inspector 触发摘要）取代的旧标准已删除，避免被读成“工作区验收未完成”。
+- 原始 demo 验证范围于 2026-09-07 完成，工作区随后作为正式控制台一级入口交付；核心交互、创作子流程、运行时边界与视觉规则已回填至产品说明、交互模型和决策日志。
+- 已立项的直属子任务与独立切片均已完成；受控端口连线另列为 deferred，当前没有开放的实施切片。
+- 最近的状态组导航迭代由 [ZP-2026-0187](../done/ZP-2026-0187-blueprint-state-group-tabs.md) 验收，11 月 29 日的分段按钮布局见决策 [0033](../../design/action-orchestration-workspace/decisions/0033-state-group-segmented-buttons.md)。
+- 设计索引中的开放问题仍等待后续评审，不属于本路线当前验收项；形成新实施范围时建立独立任务并关联本路线。
+- 2026-09-04 至 2026-10-25 的 36 次逐项验收（含入口 URL、视口、DPR、度量与结论）已归档到 [交互蓝图工作区验收历史](../../material/reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md)。
 
 ## 范围与边界
 
@@ -111,7 +107,7 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 
 ## 剩余范围与开放问题
 
-**当前没有已立项的剩余切片。** 工作区已进入稳定维护，新需求按下面的方式推进：
+**当前没有已立项的剩余切片。** 工作区进入稳定维护，新需求按下面的方式推进：
 
 1. 先在 [动作编排工作区索引](../../design/action-orchestration-workspace/INDEX.md) 的开放问题里确认是否已有结论，避免重开已决策题目。
 2. 需要独立验收时新建子任务并写 `Parent: ZP-2026-0010`；一次会话可回滚的小改动按提交或 `docs/records/` 记录，不建任务。
@@ -136,7 +132,7 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 
 ## 文档回填
 
-- `docs/design/action-orchestration-workspace/`：已承接 30 条长期视觉 / 交互决策与交互模型，后续交互变化必须同步维护。
+- `docs/design/action-orchestration-workspace/`：已承接 33 条编号决策与交互模型，后续交互变化必须同步维护。
 - `docs/product/动作编辑产品说明.md`：工作区成为正式 authoring 入口后已更新。
 - 验收证据已归档到 `docs/material/reports/`，任务正文不再承载流水记录。
 - `docs/product/桌宠编辑模型.md`：动作组与状态组的用户心智若再发生稳定变化时更新。
@@ -144,6 +140,10 @@ Related: docs/design/action-orchestration-workspace/README.md, docs/material/rep
 
 ## 完成定义
 
-原始 demo 阶段（真实数据投影、节点可选、inspector 可读、三档桌面窗口 QA、Go / Iterate / No-Go 评审）已于 2026-09-07 达成并记录。
+原始 demo 阶段（真实数据投影、节点可选、inspector 可读、三档桌面窗口 QA、Go / Iterate / No-Go 评审）已于 2026-09-07 达成并记录。父级路线在已立项切片完成或明确暂缓、长期结论回填产品与设计文档、且没有开放实施切片时即可关闭。
 
-作为父级路线任务，本页不设统一的完成定义：它会一直留在 `doing/` 用于登记新的切片。触发关闭的条件是工作区不再有新需求立项，届时把仍有效的结论合入产品与设计文档、把历史留在归档报告，再将本任务移入 `done/`。
+截至 2026-12-08，上述条件均已满足，本任务移入 `done/`。未来交互蓝图改进按范围建立独立任务，并通过 `Parent: ZP-2026-0010` 或 `Related` 关联此路线；设计索引中的待评审问题由相应评审或实施任务承接。
+
+## 收尾记录
+
+2026-12-08 完成本路线收尾。原始 demo、已登记子任务和当前工作区基线均有验收或长期事实文档承接；没有剩余实施切片。尚未评审的设计问题保留在工作区索引，受控端口连线保留在 deferred 任务中，不作为本次关闭的阻塞项。历史逐项验收见[归档报告](../../material/reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md)，最近独立切片见 [ZP-2026-0187](../done/ZP-2026-0187-blueprint-state-group-tabs.md)。

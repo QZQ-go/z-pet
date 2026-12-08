@@ -42,4 +42,4 @@
 - 共享 token、shell、primitive 或 adapter：`ui-governance.md`。
 - 产品范围：[Hatch 产品说明](../product/Hatch一键生成桌宠产品说明.md)、[聊天产品说明](../product/AI桌宠聊天产品说明.md) 或对应产品正文。
 - 运行时与素材边界：[Hatch 工具链](../architecture/assets/zpet-hatch-authoring-pipeline.done.md)、[聊天事件](../architecture/ai/ai-chat-runtime-events.done.md)、[编排器](../architecture/runtime/pet-orchestrator-design.done.md)、[图片管理器](../architecture/assets/pet-image-manager-design.done.md)。
-- 蓝图路线与里程碑：[ZP-2026-0010](../tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md)。
+- 蓝图路线与里程碑：[ZP-2026-0010](../tasks/done/ZP-2026-0010-blueprint-workspace-roadmap.md)。

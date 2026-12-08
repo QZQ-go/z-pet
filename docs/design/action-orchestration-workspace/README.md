@@ -10,7 +10,7 @@
 
 ## 文档边界
 
-负责正式控制台与 standalone 验证帧的对象层级、创作入口、点击与执行反馈、编辑子流程及返回上下文。运行时触发、数据持久化和保存路径见 [architecture](../../architecture/INDEX.md)，产品范围见 [动作编辑产品说明](../../product/动作编辑产品说明.md)，路线与里程碑见 [开发路线](../../tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md)，逐次验收证据见 [验收历史](../../material/reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md)。
+负责正式控制台与 standalone 验证帧的对象层级、创作入口、点击与执行反馈、编辑子流程及返回上下文。运行时触发、数据持久化和保存路径见 [architecture](../../architecture/INDEX.md)，产品范围见 [动作编辑产品说明](../../product/动作编辑产品说明.md)，路线与里程碑见 [开发路线](../../tasks/done/ZP-2026-0010-blueprint-workspace-roadmap.md)，逐次验收证据见 [验收历史](../../material/reports/blueprint-workspace-acceptance-history-2026-09-to-2026-10.md)。
 
 ## 阅读顺序
 

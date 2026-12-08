@@ -39,4 +39,4 @@
 - [交互模型](../interaction-model.md)
 - [0001：线路点击触发单次链路](./0001-edge-triggered-execution.md)
 - [0002：常驻单一 runtime 预览](./0002-single-runtime-preview.md)
-- [实现及验收记录](../../../tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md)
+- [实现及验收记录](../../../tasks/done/ZP-2026-0010-blueprint-workspace-roadmap.md)

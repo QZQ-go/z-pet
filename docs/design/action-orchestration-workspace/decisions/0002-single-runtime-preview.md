@@ -35,4 +35,4 @@
 - [0001：线路点击触发单次链路](./0001-edge-triggered-execution.md)
 - [交互模型](../interaction-model.md)
 - [Pet Runtime](../../../architecture/runtime/pet-runtime.done.md)
-- [开发路线与验收](../../../tasks/doing/ZP-2026-0010-blueprint-workspace-roadmap.md)
+- [开发路线与验收](../../../tasks/done/ZP-2026-0010-blueprint-workspace-roadmap.md)
