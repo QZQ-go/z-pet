@@ -6,10 +6,10 @@
   "files": [
     {
       "path": "references/action-plan.md",
-      "sha256": "c8235bd359c78aa56c1a74990387e7a67f42b459ffcf89c61595c0ca2a6a6578",
+      "sha256": "ae1156755f4c6458bcd787f6ddef7a5bb8601ba88f2cb78afa91dc39650be5e4",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/action-plan.md",
-        "sha256": "c8235bd359c78aa56c1a74990387e7a67f42b459ffcf89c61595c0ca2a6a6578"
+        "sha256": "ae1156755f4c6458bcd787f6ddef7a5bb8601ba88f2cb78afa91dc39650be5e4"
       }
     },
     {

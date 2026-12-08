@@ -40,6 +40,10 @@ _INTERACTION_CONTRACT = json.loads(_INTERACTION_CONTRACT_PATH.read_text(encoding
 
 PACKAGE_FORMAT = "zpet"
 PACKAGE_VERSION = 3
+# The open package bounds materials per package, not per group: one free-activity
+# group may hold a whole sticker pool, so the per-group cap follows the package cap.
+MAX_MATERIALS_PER_PACKAGE = 128
+MAX_MATERIALS_PER_ACTION_GROUP = MAX_MATERIALS_PER_PACKAGE
 IDLE_MOTION_STYLES = {"sway", "vertical"}
 _MISSING = object()
 PACKAGE_SUPPORTED_ACTION_GROUP_SLOTS = {
@@ -506,9 +510,15 @@ def write_v2_archive(output_path: Path, manifest: dict[str, Any], entries: dict[
     """Deterministically write a v2 archive: manifest first, sorted assets."""
     output_path.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(output_path, mode="w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n")
-        for archive_path in sorted(entries):
-            archive.writestr(archive_path, entries[archive_path])
+        fixed_entries = [("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2, sort_keys=True) + "\n")]
+        fixed_entries.extend((archive_path, entries[archive_path]) for archive_path in sorted(entries))
+        for archive_path, payload in fixed_entries:
+            # Fixed timestamps keep builds from the same inputs byte-identical,
+            # matching the v1 writer; writestr(str, ...) would stamp now().
+            info = zipfile.ZipInfo(archive_path)
+            info.date_time = (1980, 1, 1, 0, 0, 0)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, payload)
 
 
 def write_package_archive(
@@ -702,11 +712,13 @@ def _normalize_authoring_action_groups(
         if not isinstance(slot_ref, str) or slot_ref not in _ACTION_GROUP_SLOTS[state]:
             raise ValueError(f"action group {group_id} has a slotRef incompatible with {state}")
         materials = visual.get("materials")
-        if not isinstance(materials, list) or not materials or len(materials) > 16:
-            raise ValueError(f"action group {group_id} must declare 1 to 16 materials")
+        if not isinstance(materials, list) or not materials or len(materials) > MAX_MATERIALS_PER_ACTION_GROUP:
+            raise ValueError(
+                f"action group {group_id} must declare 1 to {MAX_MATERIALS_PER_ACTION_GROUP} materials"
+            )
         material_count += len(materials)
-        if material_count > 128:
-            raise ValueError("actionGroups may declare at most 128 materials")
+        if material_count > MAX_MATERIALS_PER_PACKAGE:
+            raise ValueError(f"actionGroups may declare at most {MAX_MATERIALS_PER_PACKAGE} materials")
 
         normalized_materials: list[dict[str, Any]] = []
         material_ids: set[str] = set()

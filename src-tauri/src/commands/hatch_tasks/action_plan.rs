@@ -4,6 +4,7 @@ use serde_json::{json, Map, Value};
 use std::collections::HashSet;
 
 const MAX_PLAN_BYTES: usize = 48 * 1024;
+const MAX_PLAN_MATERIALS: usize = 128;
 const TOKENS: &[&str] = &[
     "pet-click.head",
     "pet-click.body",
@@ -211,10 +212,10 @@ pub(crate) fn validate_action_plan(value: &Value) -> Result<Value, String> {
         let materials = visual
             .get("materials")
             .and_then(Value::as_array)
-            .filter(|materials| !materials.is_empty() && materials.len() <= 16)
+            .filter(|materials| !materials.is_empty())
             .ok_or_else(invalid)?;
         material_count += materials.len();
-        if material_count > 128 {
+        if material_count > MAX_PLAN_MATERIALS {
             return Err(invalid());
         }
         let mut material_ids = HashSet::new();
@@ -392,5 +393,39 @@ mod tests {
             let actual = validate_action_plan(&case["input"]).unwrap_or(Value::Null);
             assert_eq!(actual, case["expected"], "fixture case {}", case["id"]);
         }
+    }
+
+    #[test]
+    fn expression_pool_materials_respect_the_whole_plan_budget() {
+        let mut plan: Value = serde_json::from_str(include_str!(
+            "../../../../contracts/hatch-action-plan-expression-pool.v1.json"
+        ))
+        .unwrap();
+        let normalized = validate_action_plan(&plan).unwrap();
+        assert_eq!(
+            normalized["groups"][1]["visual"]["materials"]
+                .as_array()
+                .unwrap()
+                .len(),
+            19
+        );
+        let materials = (0..127)
+            .map(|index| json!({"id": format!("expression-{index}"), "prompt": "Expression"}))
+            .collect::<Vec<_>>();
+        plan["groups"][1]["visual"]["materials"] = json!(materials);
+        assert!(validate_action_plan(&plan).is_ok());
+        plan["groups"][1]["visual"]["materials"]
+            .as_array_mut()
+            .unwrap()
+            .push(json!({"id": "extra", "prompt": "Extra"}));
+        assert!(validate_action_plan(&plan).is_err());
+        let materials = plan["groups"][1]["visual"]["materials"]
+            .as_array_mut()
+            .unwrap();
+        materials.pop();
+        for material in materials {
+            material["prompt"] = json!("a".repeat(400));
+        }
+        assert!(validate_action_plan(&plan).is_err());
     }
 }

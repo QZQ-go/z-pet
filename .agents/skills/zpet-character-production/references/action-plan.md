@@ -4,7 +4,7 @@ Hatch 的 `z-pet-action-plan` version 1 把角色表演与运行槽位分开。�
 
 ## 输入与身份
 
-本地 `zpet-hatch prepare --action-plan /path/to/plan.json` 读取计划文件；应用 `pet_hatch_start` 使用 `actionPlan` 对象，不能传本机计划路径。两端共享 `z-pet-action-plan` version 1：JSON 最大 48 KiB，最多 64 组、32 条非 scheduler 路由和 128 个素材；每组含 1–16 个素材。未计划时使用只含 idle 的 `neutral-minimal`，旧人形套餐只供本地 `--profile xiaoz-human` 显式选择。
+本地 `zpet-hatch prepare --action-plan /path/to/plan.json` 读取计划文件，应用 `pet_hatch_start` 使用 `actionPlan` 对象。两端共享 `z-pet-action-plan` version 1。应用要求 JSON 最大 48 KiB，最多 64 组、32 条非 scheduler 路由和 128 个素材。每组至少一个素材，组内素材数受全计划预算约束，静息素材也计入总数。共用同一时长、返回目标和触发方式的 19 张自由活动表情可归入同一个动作组，每张图使用自己的 material ID 和 prompt。未计划时使用只含 idle 的 `neutral-minimal`，旧人形套餐只供本地 `--profile xiaoz-human` 显式选择。
 
 - `groups` 必须有且仅有一个 `idle` 组，idle 至少有一个 required 素材；其他组按角色需要声明。组与素材 ID 为 1–80 个 ASCII 安全字符，改名或排序不能改变 ID。
 - `display.name/description` 分别最多 240 / 2000 字节，保存作者语义；行为类别 `behavior.stateGroupId` 与 `visual.slotRef` 使用现有协议值。自由活动两处均为 `free-activity`，不同表演靠组 ID 和各自素材区分。slot 必须匹配家族，例如 `user-feedback` 只能选三个 feedback slot，`expression` 只能选表情 slot。

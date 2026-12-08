@@ -2,10 +2,10 @@
   "format": "z-pet-vendored-authoring-component",
   "version": 1,
   "name": "zpet-v2-assembler",
-  "componentVersion": "0.3.2",
+  "componentVersion": "0.3.4",
   "sourceRepository": "QZQ/z-pet-tool",
-  "sourceCommit": "524ff1a1d69c5abe884e50e8ff1a72c2ec7ef145",
-  "sourceDecision": "Same-maintainer-owned code; user confirmed continued integration on 2026-11-04 and MIT licensing on 2026-11-29. The original unpushed 0.3.2 commit (3504e2c093eb…) was lost from the local tool repository on 2026-11-30; upstream master was reconstructed byte-identical from these vendored copies and pushed as 1f59cac1 + 524ff1a1. Vendored file hashes are unchanged.",
+  "sourceCommit": "75c165cd4e3f9dc0cca8a0af12117a233caa9737",
+  "sourceDecision": "Same-maintainer-owned code; user confirmed continued integration on 2026-11-04 and MIT licensing on 2026-11-29. Updated to upstream 0.3.4 for deterministic ZIP timestamps and action groups with up to 128 materials (ZP-2026-0205).",
   "files": [
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/__init__.py",
@@ -22,8 +22,8 @@
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/zpet_v2.py",
       "path": "python/bgremove/zpet_v2.py",
-      "bytes": 63739,
-      "sha256": "970634665652e3183bc08178e1d1f1da7937e4e9058ae8cfb7c51994b5545be7"
+      "bytes": 64533,
+      "sha256": "b60eb4a1df980157faeb6022c68a52a337cb2bc5320f08d9bf8e61489cf60110"
     },
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/contracts/hatch-interaction-profile.v2.json",

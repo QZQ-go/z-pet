@@ -7,6 +7,7 @@ export const HATCH_ACTION_PLAN_TRIGGER_TOKENS = [
   "ai.action.expression-smug", "ai.action.expression-confused", "ai.expression.happy",
   "ai.expression.shy", "ai.presence.thinking", "ai.presence.working",
 ];
+const MAX_PLAN_MATERIALS = 128;
 const SLOT_FAMILIES = {
   idle: ["idle"],
   "free-activity": ["free-activity"],
@@ -60,7 +61,7 @@ export function validateHatchActionPlan(value) {
     const visual = object(group.visual, ["slotRef", "materials"]);
     const slotRef = visual.slotRef;
     if (!slots.includes(slotRef) || !Array.isArray(visual.materials)
-      || visual.materials.length < 1 || visual.materials.length > 16) fail();
+      || visual.materials.length < 1 || visual.materials.length > MAX_PLAN_MATERIALS) fail();
     const materialIds = new Set();
     const materials = visual.materials.map((material) => {
       object(material, ["id", "promptTitle", "prompt", "required"]);
@@ -76,7 +77,7 @@ export function validateHatchActionPlan(value) {
       };
     });
     materialCount += materials.length;
-    if (materialCount > 128 || (behavior.stateGroupId === "idle" && !materials.some((material) => material.required))) fail();
+    if (materialCount > MAX_PLAN_MATERIALS || (behavior.stateGroupId === "idle" && !materials.some((material) => material.required))) fail();
     return {
       id: groupId,
       display: {
@@ -138,7 +139,7 @@ const selection = { type: "object", additionalProperties: false, properties: {
 
 export const HATCH_ACTION_PLAN_SCHEMA = {
   type: "object", additionalProperties: false,
-  description: "Optional reviewed z-pet-action-plan v1 (max 48 KiB). Exactly one idle group; all other groups belong to this character. Each material creates one job with its explicit prompt. Omit for neutral idle only. No fixed human action set is generated.",
+  description: `Optional reviewed z-pet-action-plan v1 (max 48 KiB and ${MAX_PLAN_MATERIALS} materials across all groups). Exactly one idle group. Each material creates one job with its explicit prompt. Omit for neutral idle only.`,
   properties: {
     format: { type: "string", enum: ["z-pet-action-plan"] }, version: { type: "integer", enum: [1] },
     groups: { type: "array", minItems: 1, maxItems: 64, items: { type: "object", additionalProperties: false, properties: {
@@ -153,7 +154,7 @@ export const HATCH_ACTION_PLAN_SCHEMA = {
       }, required: ["stateGroupId"] },
       visual: { type: "object", additionalProperties: false, properties: {
         slotRef: { type: "string", enum: Object.values(SLOT_FAMILIES).flat() },
-        materials: { type: "array", minItems: 1, maxItems: 16, items: { type: "object", additionalProperties: false, properties: {
+        materials: { type: "array", minItems: 1, maxItems: MAX_PLAN_MATERIALS, items: { type: "object", additionalProperties: false, properties: {
           id: stringId, promptTitle: { type: "string", maxLength: 240 }, prompt: { type: "string", minLength: 1, maxLength: 4000, description: "Complete generation prompt, at most 4000 UTF-8 bytes." }, required: { type: "boolean" },
         }, required: ["id", "prompt"] } },
       }, required: ["slotRef", "materials"] },

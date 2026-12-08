@@ -5,6 +5,8 @@ import { createStorageStub } from '../console/test-helpers';
 import { getPetPlaygroundDemoById } from '../playground/pet-playground-registry';
 import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
+import { createPetActionRouteId } from '../suite/pet-action-routes';
+import { sanitizeSuite } from '../suite/pet-suite-normalization';
 import {
 	SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 	sanitizePetTriggerBindings,
@@ -16,6 +18,9 @@ import {
 	mountActionWorkflowWorkspace,
 	renderActionWorkflowWorkspace,
 	ACTION_WORKFLOW_SCHEDULER_EVENT,
+	ACTION_WORKFLOW_NAVIGATE_EVENT,
+	ACTION_WORKFLOW_BEHAVIOR_EVENT,
+	ACTION_WORKFLOW_TRIGGER_EVENT,
 	type ActionWorkflowBehaviorUpdateDetail,
 	type ActionWorkflowTriggerUpdateDetail,
 } from './action-workflow-workspace';
@@ -103,6 +108,101 @@ function stubViewportSize(viewport: HTMLElement, size: { width: number; height: 
 }
 
 describe('pet-playground-action-orchestration-workflow-demo', () => {
+	it('folds only the referenced scheduler members, and keeps original action IDs through selection, trial and collapse', () => {
+		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const seed = suite.actionGroupsV2!.groups.find((action) => action.id === 'rest-phone')!;
+		const idle = suite.actionGroupsV2!.groups.find((action) => action.id === 'idle')!;
+		const members = Array.from({ length: 19 }, (_, index) => ({
+			...seed,
+			id: `legacy-activity-${index + 1}`,
+			display: { name: `表情 ${index + 1}` },
+		}));
+		const direct = { ...seed, id: 'outside-pool', display: { name: '池外动作' } };
+		const normalized = sanitizeSuite({
+			...suite,
+			id: 'legacy-activity-test',
+			provenance: { type: 'imported' },
+			actionGroups: undefined,
+			actionGroupMaterialPools: undefined,
+			actionGroupsV2: { version: 2, groups: [idle, ...members, direct] },
+			actionRoutes: {
+				version: 1,
+				routes: [{
+					id: createPetActionRouteId('scheduler.free-activity'),
+					trigger: { token: 'scheduler.free-activity' },
+					selection: { type: 'pool', actionGroupIds: members.map((member) => member.id), policy: 'shuffle-bag', avoidImmediateRepeat: true },
+					completion: { type: 'return', target: 'idle' },
+				}, {
+					id: createPetActionRouteId('pet-click.head'),
+					trigger: { token: 'pet-click.head' },
+					selection: { type: 'single', actionGroupId: members[0].id },
+					completion: { type: 'return', target: 'idle' },
+				}],
+			},
+		}, suite);
+		expect(normalized).toBeDefined();
+		const data = createActionWorkflowPreviewData(normalized!);
+		const size = { width: 820, height: 620 };
+		for (const [property, axis] of [['clientWidth', 'width'], ['clientHeight', 'height']] as const) {
+			vi.spyOn(HTMLElement.prototype, property, 'get').mockImplementation(function (this: HTMLElement) {
+				return this.hasAttribute('data-action-workflow-graph-viewport') ? size[axis] : 0;
+			});
+		}
+		const root = document.createElement('div');
+		document.body.append(root);
+		cleanups.push(() => root.remove());
+		const mutation = vi.fn();
+		root.addEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, mutation);
+		root.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, mutation);
+		const state = createDefaultActionWorkflowWorkspaceState();
+		const options = { behaviorEditable: true };
+		root.innerHTML = renderActionWorkflowWorkspace(data, state, options);
+		cleanups.push(mountActionWorkflowWorkspace(root, data, state, options));
+		const entry = () => root.querySelector<HTMLButtonElement>('[data-action-workflow-pool-toggle]');
+		const collapse = root.querySelector<HTMLButtonElement>('[data-action-workflow-pool-collapse]')!;
+		expect(data.viewModel.stateGroups.find((group) => group.id === 'free-activity')?.actions.map((action) => action.id)).toHaveLength(20);
+		expect(state.stateGroupId).toBe('free-activity');
+		expect(root.querySelector('[data-action-workflow-graph-viewport]')?.clientHeight).toBe(620);
+		expect(entry()?.textContent).toContain('19 个动作');
+		expect(root.querySelectorAll('[data-action-workflow-pool-edge]')).toHaveLength(1);
+		expect(root.querySelectorAll('[data-action-workflow-node]')).toHaveLength(2);
+		expect(root.querySelector('[data-action-workflow-node="outside-pool"]')).toMatchObject({ dataset: expect.objectContaining({ actionWorkflowConnected: 'false' }) });
+		expect(root.querySelector('[data-action-workflow-edge="chain-pet-click.head-legacy-activity-1"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-node="legacy-activity-1"]')).not.toBeNull();
+		expect(collapse.hidden).toBe(true);
+
+		size.height = 3_200;
+		window.dispatchEvent(new Event('resize'));
+		expect(entry()).toBeNull();
+		expect(root.querySelectorAll('[data-action-workflow-node]')).toHaveLength(20);
+		size.height = 620;
+		window.dispatchEvent(new Event('resize'));
+		expect(entry()?.getAttribute('aria-expanded')).toBe('false');
+		entry()!.click();
+		expect(document.activeElement).toMatchObject({ dataset: expect.objectContaining({ actionWorkflowNode: 'legacy-activity-1' }) });
+		expect(root.querySelectorAll('[data-action-workflow-node]')).toHaveLength(20);
+		expect(collapse.hidden).toBe(false);
+		selectAction(root, 'legacy-activity-19');
+		expect(state.selectedActionGroupId).toBe('legacy-activity-19');
+		expect(root.querySelector('[data-action-workflow-edit-assets="legacy-activity-19"]')).not.toBeNull();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]')!.click();
+		expect(root.querySelector('[data-action-workflow-edge="chain-pool-legacy-activity-19"]')?.classList.contains('is-active')).toBe(true);
+		collapse.click();
+		expect(document.activeElement).toBe(entry());
+		expect(state.selectedActionGroupId).toBe('legacy-activity-19');
+		expect(root.querySelector('[data-action-workflow-pool-edge]')?.classList.contains('is-active')).toBe(true);
+		expect(root.querySelector('[data-action-workflow-edit-assets="legacy-activity-19"]')).not.toBeNull();
+		entry()!.click();
+		expect(document.activeElement).toMatchObject({ dataset: expect.objectContaining({ actionWorkflowNode: 'legacy-activity-19' }) });
+		expect(mutation).not.toHaveBeenCalled();
+		const navigate = vi.fn();
+		root.addEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, navigate);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-edit-assets="legacy-activity-19"]')!.click();
+		expect(navigate).toHaveBeenCalledWith(expect.objectContaining({
+			detail: { section: 'assets', actionGroupId: 'legacy-activity-19', stateGroupId: 'free-activity' },
+		}));
+	});
+
 	it('keeps two contextual playback controls', () => {
 		const { root } = mountEditableDemo();
 		expect(root.querySelector('[data-action-workflow-toggle-pause]')).toBeNull();

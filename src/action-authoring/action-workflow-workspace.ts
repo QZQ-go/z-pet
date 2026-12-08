@@ -26,6 +26,7 @@ import {
 import { renderConsoleFloatingAction } from '../console/workspace-header-actions';
 import { mountActionWorkflowDropdown } from './pet-action-workflow-dropdown';
 import {
+	getFreeActivityPoolChains,
 	PET_ACTION_WORKFLOW_TRIGGER_OPTIONS,
 	type PetActionWorkflowActionGroup,
 	type PetActionWorkflowBindableActionGroup,
@@ -124,6 +125,8 @@ export interface ActionWorkflowWorkspaceState {
 	autoCenterPan?: boolean;
 	inspectorScrollTop: number;
 	previewCollapsed?: boolean;
+	/** 未手动选择时按初始画布尺寸决定随机池的折叠状态。 */
+	freeActivityPoolExpanded?: boolean;
 	revealSelectedAction?: boolean;
 }
 
@@ -229,16 +232,28 @@ const HUB_NODE = { x: 44, width: 240, height: 88 } as const;
 // height 是动作节点卡的渲染高度（CSS min-height 114 加上下边框），只用于内容包围盒；
 // 行列位置仍由 GRAPH_ROW_HEIGHT 决定。
 const ACTION_NODE = { x: 480, width: 260, height: 118, portY: 57 } as const;
+const POOL_NODE_HEIGHT = 80;
+const POOL_ROW_HEIGHT = 112;
 const GRAPH_FIT_PADDING = 40;
 // viewport 自身的内边距（`padding: 20px 20px 60px`），图内容原点从它开始。
 const GRAPH_CONTENT_ORIGIN = { x: 20, y: 20 } as const;
 const GRAPH_MIN_ZOOM = 0.25;
 const GRAPH_MAX_ZOOM = 2;
 const GRAPH_WHEEL_ZOOM_STEP = 1.12;
+const MIN_COLLAPSIBLE_POOL_SIZE = 4;
+const GRAPH_VERTICAL_UI_ALLOWANCE = 100;
 
-function createGraphLayout(group: WorkflowStateGroup) {
+function createGraphLayout(group: WorkflowStateGroup, collapsed = false) {
 	let top = GRAPH_PADDING_TOP;
-	const nodes = [...group.actions.filter((action) => action.connected), ...group.actions.filter((action) => !action.connected)];
+	const poolChains = collapsed ? getFreeActivityPoolChains(group) : [];
+	const poolChainIds = new Set(poolChains.map((chain) => chain.id));
+	const poolMemberIds = new Set(poolChains.map((chain) => chain.action.id));
+	const chains = group.chains.filter((chain) => !poolChainIds.has(chain.id));
+	const visibleActions = group.actions.filter((action) => !poolMemberIds.has(action.id)
+		|| chains.some((chain) => chain.trigger.bound && chain.action.id === action.id));
+	const nodes = [...visibleActions.filter((action) => action.connected), ...visibleActions.filter((action) => !action.connected)];
+	const poolTop = collapsed && poolChains.length > 0 ? top : null;
+	if (poolTop !== null) top += POOL_ROW_HEIGHT;
 	const positions = new Map<string, number>();
 	let disconnectedTop: number | null = null;
 	for (const action of nodes) {
@@ -246,12 +261,12 @@ function createGraphLayout(group: WorkflowStateGroup) {
 			disconnectedTop = top;
 			top += 36;
 		}
-		const incoming = group.chains.filter((chain) => chain.trigger.bound && chain.action.id === action.id).length;
+		const incoming = chains.filter((chain) => chain.trigger.bound && chain.action.id === action.id).length;
 		const rowHeight = Math.max(GRAPH_ROW_HEIGHT, incoming * 80);
 		positions.set(action.id, top + (rowHeight - GRAPH_ROW_HEIGHT) / 2);
 		top += rowHeight;
 	}
-	return { nodes, positions, disconnectedTop, height: Math.max(430, top + GRAPH_PADDING_TOP), connectedHeight: Math.max(300, disconnectedTop ?? top) };
+	return { nodes, positions, chains, poolChains, poolTop, disconnectedTop, height: Math.max(430, top + GRAPH_PADDING_TOP), connectedHeight: Math.max(300, disconnectedTop ?? top) };
 }
 
 function hubTopFor(graphHeight: number): number {
@@ -262,18 +277,18 @@ function hubPort(graphHeight: number): { x: number; y: number } {
 	return { x: HUB_NODE.x + HUB_NODE.width, y: hubTopFor(graphHeight) + HUB_NODE.height / 2 };
 }
 
-function actionPort(top: number): { x: number; y: number } {
-	return { x: ACTION_NODE.x, y: top + ACTION_NODE.portY };
+function actionPort(top: number, portY: number = ACTION_NODE.portY): { x: number; y: number } {
+	return { x: ACTION_NODE.x, y: top + portY };
 }
 
 /**
  * 画布内容的包围盒：hub 与动作节点列的并集，行距里的剩余空隙不计入。
  * 初始视图与重置按它把图放到画布中间，而不是贴住视口左上角。
  */
-function graphContentBounds(group: WorkflowStateGroup): { left: number; top: number; right: number; bottom: number } {
-	const layout = createGraphLayout(group);
+function graphContentBounds(group: WorkflowStateGroup, collapsed = false): { left: number; top: number; right: number; bottom: number } {
+	const layout = createGraphLayout(group, collapsed);
 	const hubTop = hubTopFor(layout.connectedHeight);
-	let bottom = hubTop + HUB_NODE.height;
+	let bottom = Math.max(hubTop + HUB_NODE.height, layout.poolTop === null ? 0 : layout.poolTop + POOL_NODE_HEIGHT);
 	for (const action of layout.nodes) {
 		bottom = Math.max(bottom, (layout.positions.get(action.id) ?? 0) + ACTION_NODE.height);
 	}
@@ -283,6 +298,16 @@ function graphContentBounds(group: WorkflowStateGroup): { left: number; top: num
 		right: ACTION_NODE.x + ACTION_NODE.width,
 		bottom,
 	};
+}
+
+function canCollapseFreeActivityPool(group: WorkflowStateGroup): boolean {
+	return getFreeActivityPoolChains(group).length >= MIN_COLLAPSIBLE_POOL_SIZE;
+}
+
+function shouldCollapseFreeActivityPool(group: WorkflowStateGroup, viewportHeight: number, zoom: number): boolean {
+	if (!canCollapseFreeActivityPool(group)) return false;
+	const bounds = graphContentBounds(group);
+	return (bounds.bottom - bounds.top) * zoom > viewportHeight - GRAPH_VERTICAL_UI_ALLOWANCE;
 }
 
 function canPreviewChain(data: ActionWorkflowWorkspaceData, chain: WorkflowChain): boolean {
@@ -308,9 +333,9 @@ interface WorkflowEdgeGeometry {
 	to: WorkflowEdgePoint;
 }
 
-function triggerEdgeGeometry(top: number, graphHeight: number, offset = 0): WorkflowEdgeGeometry {
+function triggerEdgeGeometry(top: number, graphHeight: number, offset = 0, portY: number = ACTION_NODE.portY): WorkflowEdgeGeometry {
 	const from = hubPort(graphHeight);
-	const to = actionPort(top);
+	const to = actionPort(top, portY);
 	const bend = (to.x - from.x) / 2;
 	return {
 		from,
@@ -318,6 +343,10 @@ function triggerEdgeGeometry(top: number, graphHeight: number, offset = 0): Work
 		c2: { x: to.x - bend, y: to.y + offset },
 		to,
 	};
+}
+
+function triggerEdgePath({ from, c1, c2, to }: WorkflowEdgeGeometry): string {
+	return `M ${from.x} ${from.y} C ${c1.x} ${c1.y}, ${c2.x} ${c2.y}, ${to.x} ${to.y}`;
 }
 
 function renderTriggerEdge(data: ActionWorkflowWorkspaceData, chain: WorkflowChain, top: number, graphHeight: number, active: boolean, phase: WorkflowPhase, offset = 0, editable = false): string {
@@ -328,7 +357,7 @@ function renderTriggerEdge(data: ActionWorkflowWorkspaceData, chain: WorkflowCha
 		active && phase !== 'idle' && phase !== 'fallback' ? 'is-active' : '',
 		canPreviewChain(data, chain) ? '' : 'is-unbound',
 	].filter(Boolean).join(' ');
-	const d = `M ${geometry.from.x} ${geometry.from.y} C ${geometry.c1.x} ${geometry.c1.y}, ${geometry.c2.x} ${geometry.c2.y}, ${geometry.to.x} ${geometry.to.y}`;
+	const d = triggerEdgePath(geometry);
 	const contextAttribute = editable && resolveUnbindableEdgeToken(chain)
 		? ` data-action-workflow-edge-context-chain="${chain.id}"` : '';
 	const previewAttribute = canPreviewChain(data, chain)
@@ -344,9 +373,9 @@ function prefersReducedMotion(): boolean {
  * 触发/回落翻牌期间沿线飞行的光点。去程在 trigger 阶段从 hub 飞向目标动作节点，
  * 回程在 fallback 阶段沿同一条线飞回 hub；reduced-motion 下不渲染，由节点点亮承担离散反馈。
  */
-function renderTraveler(chain: WorkflowChain, top: number, graphHeight: number, phase: WorkflowPhase, offset = 0): string {
+function renderTraveler(chain: WorkflowChain, top: number, graphHeight: number, phase: WorkflowPhase, offset = 0, portY: number = ACTION_NODE.portY): string {
 	if ((phase !== 'trigger' && phase !== 'fallback') || prefersReducedMotion()) return '';
-	const geometry = triggerEdgeGeometry(top, graphHeight, offset);
+	const geometry = triggerEdgeGeometry(top, graphHeight, offset, portY);
 	const points = phase === 'fallback'
 		? [geometry.to, geometry.c2, geometry.c1, geometry.from]
 		: [geometry.from, geometry.c1, geometry.c2, geometry.to];
@@ -354,20 +383,22 @@ function renderTraveler(chain: WorkflowChain, top: number, graphHeight: number, 
 	return `<g class="pet-action-workflow__graph-traveler" data-action-workflow-traveler="${phase === 'fallback' ? 'inbound' : 'outbound'}" data-action-workflow-traveler-chain="${chain.id}" data-traveler-p0="${p0.x} ${p0.y}" data-traveler-p1="${p1.x} ${p1.y}" data-traveler-p2="${p2.x} ${p2.y}" data-traveler-p3="${p3.x} ${p3.y}" transform="translate(${p0.x} ${p0.y})" aria-hidden="true"><circle class="pet-action-workflow__graph-traveler-halo" r="9" /><circle class="pet-action-workflow__graph-traveler-core" r="3.5" /></g>`;
 }
 
-function triggerOffset(group: WorkflowStateGroup, chain: WorkflowChain): number {
-	const incoming = group.chains.filter((candidate) => candidate.trigger.bound && candidate.action.id === chain.action.id);
+function triggerOffset(chains: WorkflowChain[], chain: WorkflowChain): number {
+	const incoming = chains.filter((candidate) => candidate.trigger.bound && candidate.action.id === chain.action.id);
 	return (incoming.findIndex((candidate) => candidate.id === chain.id) - (incoming.length - 1) / 2) * 48;
 }
 
-function renderActiveTraveler(group: WorkflowStateGroup, layout: ReturnType<typeof createGraphLayout>, activeChainIndex: number, phase: WorkflowPhase): string {
-	const chain = group.chains[activeChainIndex];
+function renderActiveTraveler(layout: ReturnType<typeof createGraphLayout>, chain: WorkflowChain | undefined, phase: WorkflowPhase): string {
 	if (!chain || !chain.trigger.bound) return '';
-	return renderTraveler(chain, layout.positions.get(chain.action.id) ?? 0, layout.connectedHeight, phase, triggerOffset(group, chain));
+	if (layout.poolTop !== null && layout.poolChains.includes(chain)) {
+		return renderTraveler(chain, layout.poolTop, layout.connectedHeight, phase, 0, POOL_NODE_HEIGHT / 2);
+	}
+	return renderTraveler(chain, layout.positions.get(chain.action.id) ?? 0, layout.connectedHeight, phase, triggerOffset(layout.chains, chain));
 }
 
-function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, layout: ReturnType<typeof createGraphLayout>, editable: boolean): string {
+function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, layout: ReturnType<typeof createGraphLayout>, editable: boolean): string {
 	const chainIndicesByTriggerId = new Map<string, number[]>();
-	group.chains.forEach((chain, index) => {
+	layout.chains.forEach((chain, index) => {
 		if (!chain.trigger.bound) return;
 		const indices = chainIndicesByTriggerId.get(chain.trigger.id) ?? [];
 		indices.push(index);
@@ -376,14 +407,14 @@ function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, group: Workf
 
 	return [...chainIndicesByTriggerId.values()].map((indices) => {
 		const medianIndex = indices[Math.floor(indices.length / 2)];
-		const chain = group.chains[medianIndex];
+		const chain = layout.chains[medianIndex];
 		if (medianIndex === undefined || !chain) {
 			return '';
 		}
 		const from = hubPort(layout.connectedHeight);
 		const to = actionPort(layout.positions.get(chain.action.id) ?? 0);
 		const midX = (from.x + to.x) / 2;
-		const midY = (from.y + to.y) / 2 + triggerOffset(group, chain) * 0.75;
+		const midY = (from.y + to.y) / 2 + triggerOffset(layout.chains, chain) * 0.75;
 		const contextAttributes = editable && resolveUnbindableEdgeToken(chain)
 			? ` data-action-workflow-edge-context-chain="${chain.id}" aria-haspopup="menu" aria-controls="action-workflow-edge-menu"` : '';
 		return canPreviewChain(data, chain)
@@ -500,9 +531,23 @@ function renderEdgeContextMenu(): string {
 	</div>`;
 }
 
-function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex: number, phase: WorkflowPhase, zoom: number, settledActionId: string | null = null, editable = false): string {
-	const layout = createGraphLayout(group);
+function renderPoolNode(layout: ReturnType<typeof createGraphLayout>, current: boolean): string {
+	if (layout.poolTop === null) return '';
+	return `<div class="pet-action-workflow__graph-node pet-action-workflow__graph-node--action pet-action-workflow__graph-node--pool${current ? ' is-active' : ''}" style="left: ${ACTION_NODE.x}px; top: ${layout.poolTop}px; width: ${ACTION_NODE.width}px; --pool-node-height: ${POOL_NODE_HEIGHT}px">
+		<button class="pet-action-workflow__node pet-action-workflow__node--pool" type="button" aria-expanded="false" aria-current="${current}" data-action-workflow-pool-toggle>
+			<strong class="pet-action-workflow__node-title">随机自由活动 · ${layout.poolChains.length} 个动作</strong>
+			<span class="pet-action-workflow__node-note">展开动作</span><span class="pet-action-workflow__pool-chevron" aria-hidden="true">⌄</span>
+		</button>
+	</div>`;
+}
+
+function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex: number, phase: WorkflowPhase, zoom: number, settledActionId: string | null = null, editable = false, poolCollapsed = false): string {
+	const layout = createGraphLayout(group, poolCollapsed);
 	const graphHeight = layout.height;
+	const activeChain = group.chains[activeChainIndex];
+	const activePool = activeChain !== undefined && layout.poolChains.includes(activeChain);
+	const poolCurrent = phase !== 'error' && settledActionId !== null
+		&& !layout.positions.has(settledActionId) && layout.poolChains.some((chain) => chain.action.id === settledActionId);
 	return `
 		<div class="pet-action-workflow__canvas" data-action-workflow-canvas>
 
@@ -514,16 +559,18 @@ function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowSta
 							<marker id="pet-action-workflow-arrow" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path d="M 0 0 L 7 3.5 L 0 7 z" /></marker>
 							<marker id="pet-action-workflow-arrow-accent" markerWidth="7" markerHeight="7" refX="6" refY="3.5" orient="auto"><path class="pet-action-workflow__graph-arrow-accent" d="M 0 0 L 7 3.5 L 0 7 z" /></marker>
 						</defs>
-						${group.chains.map((chain, index) => {
+						${layout.chains.map((chain) => {
 							if (!chain.trigger.bound) return '';
-							const active = index === activeChainIndex;
+							const active = chain === activeChain;
 							const top = layout.positions.get(chain.action.id) ?? 0;
-							return `<g data-action-workflow-chain="${chain.id}" data-action-workflow-phase="${active ? phase : 'idle'}">${renderTriggerEdge(data, chain, top, layout.connectedHeight, active, phase, triggerOffset(group, chain), editable)}</g>`;
+							return `<g data-action-workflow-chain="${chain.id}" data-action-workflow-phase="${active ? phase : 'idle'}">${renderTriggerEdge(data, chain, top, layout.connectedHeight, active, phase, triggerOffset(layout.chains, chain), editable)}</g>`;
 						}).join('')}
-						${renderActiveTraveler(group, layout, activeChainIndex, phase)}
+						${layout.poolTop === null ? '' : `<path class="pet-action-workflow__graph-edge${activePool && phase !== 'idle' && phase !== 'fallback' ? ' is-active' : ''}" data-action-workflow-pool-edge d="${triggerEdgePath(triggerEdgeGeometry(layout.poolTop, layout.connectedHeight, 0, POOL_NODE_HEIGHT / 2))}" />`}
+						${renderActiveTraveler(layout, activeChain, phase)}
 					</svg>
-					${renderTriggerEdgeLabels(data, group, layout, editable)}
+					${renderTriggerEdgeLabels(data, layout, editable)}
 					${renderHubNode(layout.connectedHeight, phase !== 'error' && settledActionId === null)}
+					${renderPoolNode(layout, poolCurrent)}
 					${layout.disconnectedTop === null ? '' : `<div class="pet-action-workflow__disconnected-label" style="left: ${ACTION_NODE.x}px; top: ${layout.disconnectedTop}px" data-action-workflow-disconnected-label>未连接</div>`}
 					${layout.nodes.map((action) => {
 						const current = phase !== 'error' && action.id === settledActionId;
@@ -977,6 +1024,7 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 					${renderCanvasToolbar(data, group, editable)}
 					${renderCanvasNotices(group)}
 					${renderCanvasTools(zoom)}
+					<button type="button" class="pet-ui-button pet-ui-button--ghost pet-action-workflow__pool-collapse" aria-expanded="true" data-action-workflow-pool-collapse hidden>收起随机自由活动</button>
 					${renderCreateActionAffordance(group)}
 					${renderRuntimePreview()}
 					<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host${action ? '' : ' hidden'}>${action ? renderInspector(data, group, action, editable) : ''}</div>
@@ -1038,6 +1086,7 @@ function setupActionWorkflowInteraction(
 	const menuContainer = host.querySelector<HTMLElement>('[data-action-workflow-menu-container]')!;
 	const workspaceMenu = mountActionWorkflowDropdown(menuContainer);
 	const canvasHost = host.querySelector<HTMLElement>('[data-action-workflow-canvas-host]')!;
+	const poolCollapseButton = host.querySelector<HTMLButtonElement>('[data-action-workflow-pool-collapse]')!;
 	const inspectorHost = host.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
 	const workspace = host.querySelector<HTMLElement>('[data-action-workflow-workspace]')!;
 	const edgeContextMenu = host.querySelector<HTMLElement>('[data-action-workflow-edge-menu]');
@@ -1090,23 +1139,28 @@ function setupActionWorkflowInteraction(
 
 	const canvasViewport = (): HTMLElement =>
 		canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
-	const resolveEffectiveZoom = (): number => {
-		if (!autoFitZoom) {
-			return zoom;
-		}
-		const viewport = host.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
+	const resolveFittedZoom = (): number => {
 		// The preview docks over the canvas instead of claiming a column, so the fitted view spans
 		// the full viewport width.
-		const available = viewport ? viewport.clientWidth - GRAPH_FIT_PADDING : 0;
+		const available = canvasViewport().clientWidth - GRAPH_FIT_PADDING;
 		if (!available || available <= 0) {
 			return zoom;
 		}
 		return Math.min(1, Math.max(GRAPH_MIN_ZOOM, Math.floor((available / GRAPH_WIDTH) * 20) / 20));
 	};
+	const resolveEffectiveZoom = (): number => autoFitZoom ? resolveFittedZoom() : zoom;
+	const resolvePoolCollapsed = (): boolean => {
+		const group = currentGroup();
+		if (!canCollapseFreeActivityPool(group)) return false;
+		if (workspaceState.freeActivityPoolExpanded !== undefined) return !workspaceState.freeActivityPoolExpanded;
+		const height = canvasViewport().clientHeight;
+		return height > 0 && shouldCollapseFreeActivityPool(group, height, resolveFittedZoom());
+	};
+	let poolCollapsed = false;
 	// 内容居中：左右与上下留白按内容包围盒等分；内容大于视口时退回左上角，让顶部先入镜。
 	const resolveCenteredPan = (viewport: HTMLElement): { x: number; y: number } => {
 		const scale = resolveEffectiveZoom();
-		const bounds = graphContentBounds(currentGroup());
+		const bounds = graphContentBounds(currentGroup(), poolCollapsed);
 		const width = (bounds.right - bounds.left) * scale;
 		const height = (bounds.bottom - bounds.top) * scale;
 		return {
@@ -1145,7 +1199,7 @@ function setupActionWorkflowInteraction(
 		const scale = resolveEffectiveZoom();
 		const pan = resolveCanvasPan(viewport);
 		size.style.width = `${GRAPH_WIDTH * scale}px`;
-		size.style.height = `${createGraphLayout(currentGroup()).height * scale}px`;
+		size.style.height = `${Number.parseFloat(graph.style.height) * scale}px`;
 		size.style.transform = `translate(${pan.x}px, ${pan.y}px)`;
 		graph.style.transform = `scale(${scale})`;
 		viewport.style.backgroundSize = `${16 * scale}px ${16 * scale}px`;
@@ -1265,15 +1319,20 @@ function setupActionWorkflowInteraction(
 			? document.activeElement : null;
 		const focusedChain = focused?.dataset.actionWorkflowEdgeTriggerChain;
 		const focusedNode = focused?.dataset.actionWorkflowNode;
+		const focusedPool = focused?.hasAttribute('data-action-workflow-pool-toggle');
 		const group = currentGroup();
 		const activeIndex = group.chains.findIndex((chain) => chain.id === playback.chain?.id);
-		canvasHost.innerHTML = renderGraphCanvas(data, group, selectedNodeId, activeIndex, playback.phase, resolveEffectiveZoom(), settledActionId, editable);
+		canvasHost.innerHTML = renderGraphCanvas(data, group, selectedNodeId, activeIndex, playback.phase, resolveEffectiveZoom(), settledActionId, editable, poolCollapsed);
+		poolCollapseButton.hidden = poolCollapsed || !canCollapseFreeActivityPool(group);
 		syncCanvasTransform();
-		if (focusedChain || focusedNode) {
+		if (focusedChain || focusedNode || focusedPool) {
 			restoringCanvasFocus = true;
-			Array.from(canvasHost.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
-				focusedChain ? button.dataset.actionWorkflowEdgeTriggerChain === focusedChain : button.dataset.actionWorkflowNode === focusedNode,
-			)?.focus({ preventScroll: true });
+			const target = Array.from(canvasHost.querySelectorAll<HTMLButtonElement>('button')).find((button) =>
+				focusedChain ? button.dataset.actionWorkflowEdgeTriggerChain === focusedChain
+					: focusedNode ? button.dataset.actionWorkflowNode === focusedNode
+						: button.hasAttribute('data-action-workflow-pool-toggle'),
+			) ?? canvasHost.querySelector<HTMLButtonElement>('[data-action-workflow-pool-toggle]');
+			(target ?? (focusedPool && !poolCollapseButton.hidden ? poolCollapseButton : null))?.focus({ preventScroll: true });
 			restoringCanvasFocus = false;
 		}
 		syncTraveler();
@@ -1306,12 +1365,16 @@ function setupActionWorkflowInteraction(
 		const bounds = viewport.getBoundingClientRect();
 		if (!bounds.width || !bounds.height) return;
 		const rect = target.getBoundingClientRect();
+		const offset = (start: number, end: number, min: number, max: number): number =>
+			start < min ? min - start : end > max ? Math.max(min - start, max - end) : 0;
+		const bottomInset = poolCollapseButton.hidden ? 48 : GRAPH_VERTICAL_UI_ALLOWANCE;
+		let dy = offset(rect.top, rect.bottom, bounds.top + 12, bounds.bottom - bottomInset);
 		let right = bounds.right - 12;
 		let left = bounds.left + 12;
 		for (const panel of [previewPanel, inspectorHost]) {
 			if (panel.hidden) continue;
 			const overlay = panel.getBoundingClientRect();
-			if (rect.bottom <= overlay.top || rect.top >= overlay.bottom) continue;
+			if (rect.bottom + dy <= overlay.top || rect.top + dy >= overlay.bottom) continue;
 			// The preview docks on the left and the inspector on the right; push the target out of
 			// whichever card covers it, towards the opposite edge.
 			if (overlay.left - bounds.left < bounds.right - overlay.right) {
@@ -1320,11 +1383,22 @@ function setupActionWorkflowInteraction(
 				right = Math.min(right, overlay.left - 12);
 			}
 		}
-		const offset = (start: number, end: number, min: number, max: number): number =>
-			start < min ? min - start : end > max ? Math.max(min - start, max - end) : 0;
+		const dx = offset(rect.left, rect.right, left, right);
+		const pool = target.hasAttribute('data-action-workflow-node') && canvasHost.querySelector<HTMLElement>('[data-action-workflow-pool-toggle]');
+		if (pool) {
+			// A second route can leave an action selectable beside the collapsed pool. A nudge
+			// for its inspector must leave the pool usable after the preview is opened.
+			const poolRect = pool.getBoundingClientRect();
+			const previewRect = previewPanel.getBoundingClientRect();
+			if (poolRect.left + dx < previewRect.right && poolRect.right + dx > previewRect.left
+				&& poolRect.top + dy < previewRect.bottom && poolRect.bottom + dy > previewRect.top) {
+				const belowPreview = previewRect.bottom + 3 - poolRect.top;
+				if (rect.bottom + belowPreview <= bounds.bottom - 56) dy = belowPreview;
+			}
+		}
 		materializeCanvasPan(viewport);
-		panX += offset(rect.left, rect.right, left, right);
-		panY += offset(rect.top, rect.bottom, bounds.top + 12, bounds.bottom - 48);
+		panX += dx;
+		panY += dy;
 		syncCanvasTransform();
 		persistWorkspaceState();
 	};
@@ -1332,6 +1406,22 @@ function setupActionWorkflowInteraction(
 		const node = Array.from(canvasHost.querySelectorAll<HTMLElement>('[data-action-workflow-node]'))
 			.find((candidate) => candidate.dataset.actionWorkflowNode === selectedNodeId);
 		if (node) revealCanvasTarget(node);
+	};
+	const setPoolExpanded = (expanded: boolean): void => {
+		const group = currentGroup();
+		workspaceState.freeActivityPoolExpanded = expanded;
+		poolCollapsed = !expanded;
+		autoCenterPan = true;
+		renderCanvas();
+		const poolChains = getFreeActivityPoolChains(group);
+		const focusId = poolChains.find((chain) => chain.action.id === selectedNodeId)?.action.id ?? poolChains[0]?.action.id;
+		const target = expanded
+			? Array.from(canvasHost.querySelectorAll<HTMLButtonElement>('[data-action-workflow-node]'))
+				.find((node) => node.dataset.actionWorkflowNode === focusId)
+			: canvasHost.querySelector<HTMLButtonElement>('[data-action-workflow-pool-toggle]');
+		target?.focus({ preventScroll: true });
+		if (target) revealCanvasTarget(target);
+		persistWorkspaceState();
 	};
 	// The preview card floats over the canvas' top-left, where short graphs keep their state anchor.
 	// Nudge only the pan so that anchor stays readable; the fitted zoom never changes.
@@ -1360,7 +1450,8 @@ function setupActionWorkflowInteraction(
 		if (restoreFocus) {
 			const previous = Array.from(canvasHost.querySelectorAll<HTMLButtonElement>('[data-action-workflow-node]'))
 				.find((node) => node.dataset.actionWorkflowNode === previousId);
-			(previous ?? canvasToolbar.querySelector<HTMLButtonElement>('[data-action-workflow-state-option][aria-selected="true"]'))?.focus({ preventScroll: true });
+			(previous ?? canvasHost.querySelector<HTMLButtonElement>('[data-action-workflow-pool-toggle]')
+				?? canvasToolbar.querySelector<HTMLButtonElement>('[data-action-workflow-state-option][aria-selected="true"]'))?.focus({ preventScroll: true });
 		}
 	};
 	syncFloatingPanels();
@@ -1385,6 +1476,7 @@ function setupActionWorkflowInteraction(
 		closeEdgeContextMenu();
 		preview.stop();
 		stateGroupId = nextStateGroupId;
+		poolCollapsed = resolvePoolCollapsed();
 		selectedNodeId = '';
 		if (frequencyControl) frequencyControl.hidden = !editable || stateGroupId !== 'free-activity';
 		workspace.dataset.actionWorkflowFrequencyActive = String(editable && stateGroupId === 'free-activity');
@@ -1593,7 +1685,7 @@ function setupActionWorkflowInteraction(
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu]');
 		if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-notices-trigger], [data-action-workflow-notice-action], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-create-action-float], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool], [data-action-workflow-unbind-edge]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-pool-toggle], [data-action-workflow-pool-collapse], [data-action-workflow-notices-trigger], [data-action-workflow-notice-action], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-create-action-float], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool], [data-action-workflow-unbind-edge]')
 			: null;
 		if (!button) {
 			if (event.target instanceof Element && graphViewportFor(event.target)
@@ -1601,6 +1693,10 @@ function setupActionWorkflowInteraction(
 			return;
 		}
 		if (!host.contains(button)) return;
+		if ('actionWorkflowPoolToggle' in button.dataset || 'actionWorkflowPoolCollapse' in button.dataset) {
+			setPoolExpanded('actionWorkflowPoolToggle' in button.dataset);
+			return;
+		}
 		if ('actionWorkflowNoticesTrigger' in button.dataset) {
 			const panel = host.querySelector<HTMLElement>('[data-action-workflow-notices-panel]');
 			if (!panel) return;
@@ -1646,6 +1742,10 @@ function setupActionWorkflowInteraction(
 		if ('actionWorkflowPreviewToggle' in button.dataset || 'actionWorkflowPreviewVisibility' in button.dataset) {
 			workspaceState.previewCollapsed = previewPanel.querySelector('[data-action-workflow-preview-toggle]')!.getAttribute('aria-expanded') === 'true';
 			syncFloatingPanels();
+			if (poolCollapsed) {
+				if (selectedNodeId) revealSelectedNode();
+				else clearStateAnchorFromPreview();
+			}
 			return;
 		}
 		if (button.dataset.actionWorkflowMaterialPreviewClose !== undefined) {
@@ -1804,7 +1904,13 @@ function setupActionWorkflowInteraction(
 			autoCenterPan = true;
 			panX = 0;
 			panY = 0;
-			syncCanvasTransform();
+			const nextPoolCollapsed = resolvePoolCollapsed();
+			if (nextPoolCollapsed !== poolCollapsed) {
+				poolCollapsed = nextPoolCollapsed;
+				renderCanvas();
+			} else {
+				syncCanvasTransform();
+			}
 			clearStateAnchorFromPreview();
 			persistWorkspaceState();
 			return;
@@ -1816,6 +1922,12 @@ function setupActionWorkflowInteraction(
 
 	const handleResize = (): void => {
 		syncFloatingPanels();
+		const nextPoolCollapsed = resolvePoolCollapsed();
+		if (nextPoolCollapsed !== poolCollapsed && autoFitZoom) {
+			poolCollapsed = nextPoolCollapsed;
+			autoCenterPan = true;
+			renderCanvas();
+		}
 		if (autoFitZoom) {
 			syncCanvasTransform();
 			clearStateAnchorFromPreview();
@@ -2045,9 +2157,20 @@ function setupActionWorkflowInteraction(
 	window.addEventListener('resize', handleResize);
 	const canvasResizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(handleResize);
 	canvasResizeObserver?.observe(canvasHost);
+	if (canCollapseFreeActivityPool(currentGroup())) {
+		poolCollapsed = resolvePoolCollapsed();
+		renderCanvas();
+		clearStateAnchorFromPreview();
+	}
 	if (workspaceState.revealSelectedAction) {
+		if (poolCollapsed && !createGraphLayout(currentGroup(), true).positions.has(selectedNodeId)
+			&& getFreeActivityPoolChains(currentGroup()).some((chain) => chain.action.id === selectedNodeId)) {
+			workspaceState.freeActivityPoolExpanded = true;
+			poolCollapsed = false;
+			renderCanvas();
+		}
 		const viewport = canvasHost.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]');
-		const top = createGraphLayout(currentGroup()).positions.get(selectedNodeId);
+		const top = createGraphLayout(currentGroup(), poolCollapsed).positions.get(selectedNodeId);
 		if (viewport && top !== undefined) {
 			// 显式取景：落到具体平移值后，居中推导不再覆盖它。
 			autoCenterPan = false;

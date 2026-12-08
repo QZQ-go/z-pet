@@ -845,18 +845,47 @@ mod tests {
 
     #[test]
     fn grsai_transparent_fixture_reaches_canonical_package_without_external_cli() {
+        use std::io::Read;
+
         if crate::commands::authoring_component::fact().status != "ready"
             || crate::commands::python_runtime::executable().is_err()
         {
             return;
         }
         let root = tempfile::tempdir().unwrap();
-        let action = super::super::action_plan::neutral_minimal_plan();
-        let output = &action["groups"][0]["visual"]["materials"][0];
-        let plan = json!({"format":"z-pet-generation-plan","version":1,"packageVersion":"1.0.0","provider":{"id":"grsai","model":"gpt-image-2.5-sunburst","endpoint":"https://grsai.dakka.com.cn","credentialRef":"ai-connection:fixture"},"parameters":{"quality":"xhigh","dimensions":"2880x2880","background":"transparent","outputFormat":"png"},"references":[],"outputs":[{"groupId":action["groups"][0]["id"],"materialId":output["id"],"prompt":output["prompt"]}],"budget":{"maxRequests":2,"maxAttemptsPerOutput":2}});
+        let action: Value = serde_json::from_str(include_str!(
+            "../../../../contracts/hatch-action-plan-expression-pool.v1.json"
+        ))
+        .unwrap();
+        let mut outputs = Vec::new();
+        for group in action["groups"].as_array().unwrap() {
+            for material in group["visual"]["materials"].as_array().unwrap() {
+                outputs.push(json!({
+                    "groupId": group["id"],
+                    "materialId": material["id"],
+                    "prompt": material["prompt"],
+                }));
+            }
+        }
+        let plan = json!({
+            "format": "z-pet-generation-plan",
+            "version": 1,
+            "packageVersion": "1.0.0",
+            "provider": {
+                "id": "grsai", "model": "gpt-image-2.5-sunburst",
+                "endpoint": "https://grsai.dakka.com.cn", "credentialRef": "ai-connection:fixture"
+            },
+            "parameters": {
+                "quality": "xhigh", "dimensions": "2880x2880",
+                "background": "transparent", "outputFormat": "png"
+            },
+            "references": [],
+            "outputs": outputs,
+            "budget": {"maxRequests": 20, "maxAttemptsPerOutput": 1}
+        });
         let snapshot = super::super::create_hatch_task_in_root(
             root.path(),
-            &json!({"petName":"组件闭环验收","generationPlan":plan}),
+            &json!({"petName":"组件闭环验收","actionPlan":action,"generationPlan":plan}),
         )
         .unwrap();
         let task = root
@@ -866,27 +895,61 @@ mod tests {
             .unwrap();
         let run = task.join("run");
         let mut manifest = read_required_run_json(&run, "jobs.json").unwrap();
-        let mut rgba = image::RgbaImage::new(128, 128);
-        for x in 32..96 {
-            for y in 32..96 {
-                rgba.put_pixel(x, y, image::Rgba([20, 120, 100, 255]));
+        let jobs = manifest["jobs"].as_array_mut().unwrap();
+        assert_eq!(jobs.len(), 20);
+        for (index, (job, expected)) in jobs.iter_mut().zip(&outputs).enumerate() {
+            assert_eq!(job["group_id"], expected["groupId"]);
+            assert_eq!(job["material_id"], expected["materialId"]);
+            assert_eq!(
+                fs::read_to_string(run.join(job["prompt_path"].as_str().unwrap()))
+                    .unwrap()
+                    .trim_end(),
+                expected["prompt"]
+            );
+            let mut rgba = image::RgbaImage::new(128, 128);
+            for x in 32..96 {
+                for y in 32..96 {
+                    rgba.put_pixel(x, y, image::Rgba([20 + 10 * index as u8, 120, 100, 255]));
+                }
             }
-        }
-        let mut bytes = Cursor::new(Vec::new());
-        image::DynamicImage::ImageRgba8(rgba)
-            .write_to(&mut bytes, ImageFormat::Png)
+            let mut bytes = Cursor::new(Vec::new());
+            image::DynamicImage::ImageRgba8(rgba)
+                .write_to(&mut bytes, ImageFormat::Png)
+                .unwrap();
+            fs::write(
+                run.join(job["raw_output_path"].as_str().unwrap()),
+                bytes.into_inner(),
+            )
             .unwrap();
-        fs::write(
-            run.join(manifest["jobs"][0]["raw_output_path"].as_str().unwrap()),
-            bytes.into_inner(),
-        )
-        .unwrap();
-        manifest["jobs"][0]["status"] = json!("completed");
+            job["status"] = json!("completed");
+        }
         write_hatch_run_json(&run.join("jobs.json"), &manifest).unwrap();
         normalize(&task, &run).unwrap();
         qa(&run).unwrap();
-        package(&run, &task.join("package.zpet")).unwrap();
-        assert!(task.join("package.zpet").is_file());
+        let package_path = task.join("package.zpet");
+        package(&run, &package_path).unwrap();
+        let mut archive = zip::ZipArchive::new(fs::File::open(package_path).unwrap()).unwrap();
+        let mut manifest = String::new();
+        archive
+            .by_name("manifest.json")
+            .unwrap()
+            .read_to_string(&mut manifest)
+            .unwrap();
+        let manifest: Value = serde_json::from_str(&manifest).unwrap();
+        let groups = manifest["suite"]["actionGroups"]["groups"].as_array().unwrap();
+        assert_eq!(groups.len(), 2);
+        let expression_group = groups
+            .iter()
+            .find(|group| group["id"] == "expressions")
+            .unwrap();
+        let materials = expression_group["visual"]["materialPool"]["materials"]
+            .as_array()
+            .unwrap();
+        assert_eq!(materials.len(), 19);
+        for (material, expected) in materials.iter().zip(&outputs[1..]) {
+            assert_eq!(material["id"], expected["materialId"]);
+        }
+        assert_eq!(manifest["assets"].as_object().unwrap().len(), 20);
         let status = super::super::get_hatch_task_status_from_resolved_task_dir(&task).unwrap();
         assert_eq!(status["status"], "needs-review");
         let resumed = super::super::pipeline::start_hatch_task_pipeline_from_resolved_task_dir(

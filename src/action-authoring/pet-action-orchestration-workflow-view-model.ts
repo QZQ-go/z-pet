@@ -1,4 +1,5 @@
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
+import type { PetActionRoutesV1 } from '../suite/pet-action-routes';
 import type {
 	PetActionEditorActionGroup,
 	PetActionEditorModel,
@@ -130,6 +131,14 @@ export const PET_ACTION_WORKFLOW_TRIGGER_OPTIONS: PetActionWorkflowTriggerOption
 	}),
 );
 
+export const SCHEDULER_POOL_TRIGGER_ID = 'trigger-scheduler-pool';
+
+export function getFreeActivityPoolChains(group: PetActionWorkflowStateGroup): PetActionWorkflowChain[] {
+	return group.id === 'free-activity'
+		? group.chains.filter((chain) => chain.trigger.bound && chain.trigger.id === SCHEDULER_POOL_TRIGGER_ID)
+		: [];
+}
+
 const STATE_GROUP_ORDER: PetActionEditorStateGroupId[] = [
 	'idle',
 	'free-activity',
@@ -178,33 +187,20 @@ function resolveActionGroupStatus(
 	return { statusLabel: '已绑定', tone: 'success' };
 }
 
-function resolvePrimaryTriggerToken(
+function resolveTriggerTokens(
 	actionGroup: PetActionEditorActionGroup,
 	triggerBindings: PetTriggerBindings,
-): PetTriggerToken | null {
-	for (const token of PET_TRIGGER_TOKENS) {
-		const binding = triggerBindings[token];
-		if (
-			token === 'scheduler.free-activity' &&
-			binding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
-		) {
-			if (actionGroup.summary.stateGroupId === 'free-activity') {
-				return token;
-			}
-			continue;
-		}
-
-		if (binding === actionGroup.id) {
-			return token;
-		}
-	}
-
-	return null;
+	schedulerMemberIds: ReadonlySet<string>,
+): PetTriggerToken[] {
+	return PET_TRIGGER_TOKENS.filter((token) => token === 'scheduler.free-activity'
+		? schedulerMemberIds.has(actionGroup.id)
+		: triggerBindings[token] === actionGroup.id);
 }
 
 function projectActionGroup(
 	actionGroup: PetActionEditorActionGroup,
 	triggerBindings: PetTriggerBindings,
+	schedulerMemberIds: ReadonlySet<string>,
 ): PetActionWorkflowActionGroup {
 	const { statusLabel, tone } = resolveActionGroupStatus(actionGroup);
 	const templateCandidateGroups = actionGroup.summary.templateCandidateGroups ?? [];
@@ -232,6 +228,7 @@ function projectActionGroup(
 	const templateEntry = templateId
 		? (actionGroup.summary.templateCatalogEntries ?? []).find((entry) => entry.id === templateId)
 		: undefined;
+	const triggerTokens = resolveTriggerTokens(actionGroup, triggerBindings, schedulerMemberIds);
 
 	return {
 		id: actionGroup.id,
@@ -278,11 +275,8 @@ function projectActionGroup(
 		requiredMotionDurationMs: actionGroup.summary.requiredMotionDurationMs,
 		templateCompatibility: actionGroup.summary.selectedTemplateCompatibility,
 		templateFailureReason: actionGroup.summary.selectedTemplateFailureReason,
-		primaryTriggerToken: resolvePrimaryTriggerToken(actionGroup, triggerBindings),
-		triggerTokens: PET_TRIGGER_TOKENS.filter((token) => triggerBindings[token] === actionGroup.id
-			|| (token === 'scheduler.free-activity'
-				&& triggerBindings[token] === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID
-				&& actionGroup.summary.stateGroupId === 'free-activity')),
+		primaryTriggerToken: triggerTokens[0] ?? null,
+		triggerTokens,
 		connected: false,
 		canDelete: actionGroup.authoringPolicy?.canDelete ?? !actionGroup.definition.isFallbackAnchor,
 		fallback: STATE_GROUP_FALLBACK_LABEL[actionGroup.summary.stateGroupId],
@@ -298,11 +292,12 @@ function createBoundChain(
 	trigger: PetActionWorkflowTrigger,
 	actionGroup: PetActionEditorActionGroup,
 	triggerBindings: PetTriggerBindings,
+	schedulerMemberIds: ReadonlySet<string>,
 ): PetActionWorkflowChain {
 	return {
 		id: createChainId(prefix, actionGroup.id),
 		trigger,
-		action: projectActionGroup(actionGroup, triggerBindings),
+		action: projectActionGroup(actionGroup, triggerBindings, schedulerMemberIds),
 		fallback: STATE_GROUP_FALLBACK_LABEL[actionGroup.summary.stateGroupId],
 	};
 }
@@ -358,18 +353,38 @@ function createUnboundChain(token: PetTriggerToken): PetActionWorkflowChain {
 	};
 }
 
+function resolveSchedulerMemberIds(
+	model: PetActionEditorModel,
+	actionRoutes: PetActionRoutesV1 | undefined,
+	legacySchedulerBinding: string | null | undefined,
+): Set<string> {
+	if (actionRoutes) {
+		const selection = actionRoutes.routes.find((route) => route.trigger.token === 'scheduler.free-activity')?.selection;
+		if (!selection) return new Set();
+		return new Set(selection.type === 'pool' ? selection.actionGroupIds : [selection.actionGroupId]);
+	}
+	if (legacySchedulerBinding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID) {
+		return new Set(model.actionGroups.filter((action) => action.summary.stateGroupId === 'free-activity').map((action) => action.id));
+	}
+	return new Set(legacySchedulerBinding ? [legacySchedulerBinding] : []);
+}
+
 export function createPetActionOrchestrationWorkflowViewModel({
 	suiteName,
 	model,
 	triggerBindings,
+	actionRoutes,
 }: {
 	suiteName: string;
 	model: PetActionEditorModel;
 	triggerBindings: PetTriggerBindings;
+	actionRoutes?: PetActionRoutesV1;
 }): PetActionWorkflowViewModel {
 	const actionGroupById = new Map(
 		model.actionGroups.map((actionGroup) => [actionGroup.id, actionGroup]),
 	);
+	const legacySchedulerBinding = triggerBindings['scheduler.free-activity'];
+	const schedulerMemberIds = resolveSchedulerMemberIds(model, actionRoutes, legacySchedulerBinding);
 	const stateGroupSeeds = STATE_GROUP_ORDER.map((stateGroupId) => {
 		const actionGroups = model.actionGroups.filter(
 			(actionGroup) => actionGroup.summary.stateGroupId === stateGroupId,
@@ -422,38 +437,26 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				name: semantic.label,
 				source: semantic.source,
 				bound: true,
-			}, actionGroup, triggerBindings),
+			}, actionGroup, triggerBindings, schedulerMemberIds),
 		);
 	}
 
-	const freeActivityPoolBinding = triggerBindings['scheduler.free-activity'];
-	const freeActivitySeeds = stateGroupSeeds.filter(
-		(seed) => seed.stateGroupId === 'free-activity',
-	);
-	const freeActivityActionGroups = freeActivitySeeds.flatMap((seed) => seed.actionGroups);
 	const poolTrigger: PetActionWorkflowTrigger = {
-		id: 'trigger-scheduler-pool',
+		id: SCHEDULER_POOL_TRIGGER_ID,
 		name: PET_TRIGGER_SEMANTICS_BY_TOKEN['scheduler.free-activity'].label,
 		source: PET_TRIGGER_SEMANTICS_BY_TOKEN['scheduler.free-activity'].source,
 		bound: true,
 	};
 
-	if (freeActivityPoolBinding === SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID) {
-		for (const actionGroup of freeActivityActionGroups) {
-			fallbackChainsFor('free-activity').push(
-				createBoundChain('pool', poolTrigger, actionGroup, triggerBindings),
-			);
-		}
-	} else if (freeActivityPoolBinding) {
-		const actionGroup = actionGroupById.get(freeActivityPoolBinding);
-		if (actionGroup) {
-			fallbackChainsFor(actionGroup.summary.stateGroupId).push(
-				createBoundChain('pool', poolTrigger, actionGroup, triggerBindings),
-			);
-		} else {
-			fallbackChainsFor('free-activity').push(createUnboundChain('scheduler.free-activity'));
-		}
-	} else {
+	const schedulerMembers = [...schedulerMemberIds]
+		.map((id) => actionGroupById.get(id))
+		.filter((action): action is PetActionEditorActionGroup => Boolean(action));
+	for (const actionGroup of schedulerMembers) {
+		fallbackChainsFor(actionGroup.summary.stateGroupId).push(
+			createBoundChain('pool', poolTrigger, actionGroup, triggerBindings, schedulerMemberIds),
+		);
+	}
+	if (schedulerMembers.length === 0 && (actionRoutes || legacySchedulerBinding !== SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID)) {
 		fallbackChainsFor('free-activity').push(createUnboundChain('scheduler.free-activity'));
 	}
 
@@ -465,7 +468,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				name: '外部工作信号',
 				source: '系统信号',
 				bound: true,
-			}, actionGroup, triggerBindings),
+			}, actionGroup, triggerBindings, schedulerMemberIds),
 		);
 	}
 
@@ -477,7 +480,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				name: '系统静息',
 				source: '系统信号',
 				bound: true,
-			}, actionGroup, triggerBindings),
+			}, actionGroup, triggerBindings, schedulerMemberIds),
 		);
 	}
 
@@ -489,7 +492,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 		}
 
 		const actions = seed.actionGroups.map((actionGroup) => {
-			const action = projectActionGroup(actionGroup, triggerBindings);
+			const action = projectActionGroup(actionGroup, triggerBindings, schedulerMemberIds);
 			action.connected = chains.some((chain) => chain.trigger.bound && chain.action.id === action.id);
 			if (!action.connected) {
 				action.statusLabel = '未连接';

@@ -46,9 +46,9 @@ describe('authoring component distribution build', () => {
 		});
 		const assembler = manifest.components.find(({ name }) => name === 'zpet-v2-assembler');
 		expect(assembler).toMatchObject({
-			version: '0.3.2',
+			version: '0.3.4',
 			sourceRepository: 'QZQ/z-pet-tool',
-      sourceCommit: '524ff1a1d69c5abe884e50e8ff1a72c2ec7ef145',
+      sourceCommit: '75c165cd4e3f9dc0cca8a0af12117a233caa9737',
 		});
 		expect(assembler.files).toHaveLength(4);
 

@@ -3,7 +3,7 @@ import { getAiConnectionApiFormat, getAiConnectionEndpointKind } from "../ai/ai-
 import { createMemoryAiSettingsStore, type AiConnectionModel } from "../ai/ai-settings-store";
 import { getAiCredentialPolicyForSettings } from "../ai/ai-service-preset-catalog";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
-import { BUNDLED_SYSTEM_GALLERY_ITEMS, DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
+import { BUNDLED_SYSTEM_GALLERY_ITEMS, DEFAULT_BUNDLED_PET_ASSET_SOURCES, resolveBundledSystemGalleryItemAssetId } from "../asset-store/pet-bundled-assets";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { DEFAULT_INSTALLED_ASSET_STORE_INDEX } from "../asset-store/pet-installed-asset-store";
 import type { PetConsoleAiConnectionTester, PetConsoleAiModelDiscoverer } from "../console/ai-settings-wiring";
@@ -11,6 +11,7 @@ import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferen
 import { type PetGalleryItem, type PetSuite } from "../state/pet-preferences";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { PetSuiteActionGroupV2 } from "../suite/pet-action-group-v2";
+import { createPetActionRouteId, derivePetActionRoutesFromLegacy, type PetActionRouteV1 } from "../suite/pet-action-routes";
 import type { AssistantSpaceAdminClient } from "../assistant/assistant-space-client";
 import type { PetSkillRegistryClient } from "../skills/pet-skill-registry-client";
 import type { PetSkillRegistrySkill, PetSkillRegistrySnapshot, PetSkillSourceStatus } from "../skills/pet-skill-contract";
@@ -162,6 +163,67 @@ function createSmokeActionTemplateSuite(template: PetSuite): PetSuite {
 	return suite;
 }
 
+type BlueprintPoolScenario = Extract<ConsoleSmokeScenarioId, `blueprint-pool-${string}`>;
+
+function isBlueprintPoolScenario(scenario: ConsoleSmokeScenarioId | undefined): scenario is BlueprintPoolScenario {
+	return scenario?.startsWith("blueprint-pool-") ?? false;
+}
+
+/** Recreates the legacy package's route and material cardinalities with public bundled images. */
+function createSmokeBlueprintPoolSuite(template: PetSuite, scenario: BlueprintPoolScenario): PetSuite {
+	const idle = template.actionGroupsV2?.groups.find((group) => group.id === "idle");
+	if (!idle) throw new Error("smoke blueprint pool fixture missing idle group");
+	const images = BUNDLED_SYSTEM_GALLERY_ITEMS.filter((item) => item.id.startsWith("bundled-xiaoz-rest-") || item.id.startsWith("bundled-xiaoz-expression-"));
+	const materialCount = scenario === "blueprint-pool-empty" ? 0 : scenario === "blueprint-pool-small" ? 2 : 19;
+	const materials = images.slice(0, materialCount).map((item, index) => ({
+		id: `material-${index + 1}`,
+		assetRef: { type: "system" as const, assetId: resolveBundledSystemGalleryItemAssetId(item).slice("system:".length) },
+		label: item.title,
+		enabled: true,
+	}));
+	const pools = scenario === "blueprint-pool-materials" ? [materials] : materials.map((material) => [material]);
+	const groups = pools.map<PetSuiteActionGroupV2>((pool, index) => ({
+		id: `smoke-expression-${index + 1}`,
+		source: "imported",
+		lifecycle: { state: "active" },
+		display: { name: scenario === "blueprint-pool-materials" ? "表情合集" : `表情 ${index + 1}` },
+		behavior: {
+			stateGroupId: "free-activity",
+			trigger: { triggerRef: null },
+			motion: { selectedAppliedActionId: null },
+			duration: { type: "fixed", durationMs: 5000 },
+			returnTarget: { type: "idle" },
+		},
+		visual: { slotRef: "free-activity", materialPool: { coverMaterialId: pool[0]?.id, materials: pool } },
+	}));
+	const routes: PetActionRouteV1[] = [{
+		id: createPetActionRouteId("scheduler.free-activity"),
+		trigger: { token: "scheduler.free-activity" },
+		selection: { type: "pool", actionGroupIds: groups.map((group) => group.id), policy: "shuffle-bag", avoidImmediateRepeat: true },
+		completion: { type: "return", target: "idle" },
+	}];
+	if (scenario === "blueprint-pool-large") {
+		routes.push({
+			id: createPetActionRouteId("pet-click.head"),
+			trigger: { token: "pet-click.head" },
+			selection: { type: "single", actionGroupId: groups[0].id },
+			completion: { type: "return", target: "idle" },
+		});
+	}
+	return {
+		id: `smoke-${scenario}`,
+		name: "自由活动池样本",
+		provenance: { type: "imported" },
+		appearanceSources: {},
+		appearanceRefs: { idle: template.appearanceRefs.idle },
+		actionEditorActionGroupSettings: {},
+		createdActionGroups: [],
+		galleryItems: [],
+		actionGroupsV2: { version: 2, groups: [idle, ...groups] },
+		actionRoutes: { version: 1, routes },
+	};
+}
+
 function createConsoleSmokeStorage(): Storage {
 	const map = new Map<string, string>();
 	return {
@@ -238,13 +300,19 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 		preferences.suiteLibrary.activeSuiteId = actionTemplateSuite.id;
 	}
 	if (scenario === "blueprint-notices") {
-		const triggerBindings = template.triggerBindings;
-		if (!triggerBindings) throw new Error("smoke blueprint fixture missing trigger bindings");
-		triggerBindings["ai.expression.shy"] = null;
-		triggerBindings["ai.presence.thinking"] = null;
+		const routes = template.actionRoutes ?? derivePetActionRoutesFromLegacy(template);
+		template.actionRoutes = {
+			...routes,
+			routes: routes.routes.filter(({ trigger }) => trigger.token !== "ai.expression.shy" && trigger.token !== "ai.presence.thinking"),
+		};
 		const feedbackGroup = template.actionGroupsV2?.groups.find((group) => group.behavior.stateGroupId === "user-feedback");
 		if (!feedbackGroup) throw new Error("smoke blueprint fixture missing user-feedback group");
 		for (const material of feedbackGroup.visual.materialPool.materials) material.enabled = false;
+	}
+	if (isBlueprintPoolScenario(scenario)) {
+		const blueprintSuite = createSmokeBlueprintPoolSuite(template, scenario);
+		preferences.suiteLibrary.suites.push(blueprintSuite);
+		preferences.suiteLibrary.activeSuiteId = blueprintSuite.id;
 	}
 
 	// ZP-2026-0070：legacy localStorage 不再自动采集，smoke 种子直接写 sandbox canonical。
@@ -467,7 +535,7 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 	const storage = createConsoleSmokeStorage();
 	// 套组、图库、动作模板和蓝图场景、dark 主题，以及无 scenario 的默认
 	// smoke 视图都走种子数据；?view=console-smoke&section=gallery 依赖这条路径拿到用户图库条目。
-	if (scenario === undefined || scenario === "suite-list" || scenario === "space-management" || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "action-templates" || scenario === "blueprint-notices" || scenario === "assistant-skills" || dark) {
+	if (scenario === undefined || scenario === "suite-list" || scenario === "space-management" || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "action-templates" || scenario.startsWith("blueprint-") || scenario === "assistant-skills" || dark) {
 		await seedPreferences(storage, scenario, dark);
 	}
 	const aiCredentialStore = createMemoryAiCredentialStore();

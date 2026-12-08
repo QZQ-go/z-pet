@@ -86,6 +86,9 @@ UI 参考页的「真实页面场景」可直接打开隔离数据的控制台�
 | `gallery-pages` | 三页用户资产（24/24/10）：分页控件边界禁用、页码选中与直跳 |
 | `action-templates` | 3 个聚合模板；长名称模板含跨状态组的 3 个 usage，包含启用 / 停用 / 同 URL 素材、disabled-only 组、空池与不可解析项；用于只读浏览和隔离预览验收 |
 | `blueprint-notices` | 蓝图包含未绑定触发与动作警告，检查右下角数量入口、详情弹层和 Inspector 跳转 |
+| `blueprint-pool-large` | 19 个独立单图动作随机播放，各停留 5 秒后回静息，其中一项另有摸头线路 |
+| `blueprint-pool-materials` | 随机池仅含一个动作，选择动作后可在属性素材网格查看 19 张内置样本 |
+| `blueprint-pool-small` / `blueprint-pool-empty` | 两条随机活动分支，以及切换到自由活动后查看空池 |
 | `assistant-skills` | 39 个 Skill（内置 2、导入 1 含诊断失败、全局 36）：标题右侧计数、来源开关实时收敛计数、长列表与长名称截断 |
 | `ai-empty` | 无服务，从空池进入添加模型 |
 | `ai-list` | 3 个服务的模型池：无需 API Key、已保存示例 API Key、缺少 API Key；含长名称和长模型名；可打开「管理服务商」检查三种凭据状态下的服务商行 |

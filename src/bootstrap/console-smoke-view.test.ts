@@ -113,6 +113,24 @@ describe("console smoke scenarios", () => {
 			expect(panel.textContent).toContain("等待回复思考");
 			expect(panel.textContent).toContain("动作提醒");
 			expect(panel.querySelector("[data-action-workflow-notice-action]")).not.toBeNull();
+		} else if (scenario.id.startsWith("blueprint-pool-")) {
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="free-activity"]')!.click();
+			expect(root.querySelector('[data-action-workflow-state-option="free-activity"]')?.getAttribute("aria-selected")).toBe("true");
+			if (scenario.id === "blueprint-pool-empty") {
+				expect(root.querySelectorAll("[data-action-workflow-node]")).toHaveLength(0);
+			} else if (scenario.id === "blueprint-pool-small") {
+				expect(root.querySelectorAll("[data-action-workflow-node]")).toHaveLength(2);
+			} else if (scenario.id === "blueprint-pool-materials") {
+				expect(root.querySelectorAll("[data-action-workflow-node]")).toHaveLength(1);
+				const action = root.querySelector<HTMLButtonElement>('[data-action-workflow-node="smoke-expression-1"]')!;
+				expect(action.textContent).toContain("素材 19 张");
+				action.click();
+				const images = root.querySelectorAll<HTMLImageElement>("[data-action-workflow-preview-material] img");
+				expect(images).toHaveLength(19);
+				expect(new Set(Array.from(images, (image) => image.src)).size).toBe(19);
+			} else {
+				expect(root.querySelector('button[data-action-workflow-edge-trigger="trigger-pet-click.head"]')).not.toBeNull();
+			}
 		} else if (scenario.id === "assistant-skills") {
 			await vi.waitFor(() => {
 				expect(root.querySelector("[data-console-workspace-header] [data-skills-header-count]")?.textContent).toBe("39 个 Skill · 38 个可用");

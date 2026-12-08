@@ -24,7 +24,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0205](./ready/ZP-2026-0205-blueprint-free-activity-pools-and-hatch-materials.md) | 蓝图折叠大型自由活动池，Hatch 支持单组多张表情 | 2026-12-07 |
 | [ZP-2026-0023](./ready/ZP-2026-0023-agent-driven-desktop-e2e-harness.md) | Agent 驱动的桌面 E2E Harness | 2026-10-10 |
 
 ## proposed

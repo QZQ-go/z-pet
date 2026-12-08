@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { APP_TOOL_NAMES, APP_TOOL_CONTRACT_VERSION, APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY, MAX_APP_TOOL_CALLS, MAX_SKILL_BODY_BYTES, appTools, validateAppToolArguments, validateAppToolResult, validateHatchInteractionProfile } from "./app-tools.mjs";
 import interactionFixture from "../../contracts/hatch-interaction-parity.v2.json" with { type: "json" };
 import actionPlanFixture from "../../contracts/hatch-action-plan-parity.v1.json" with { type: "json" };
+import expressionPoolPlan from "../../contracts/hatch-action-plan-expression-pool.v1.json" with { type: "json" };
 import { validateHatchActionPlan } from "./hatch-action-plan.mjs";
 import authoringFixture from "../../contracts/authoring-readiness.v4.json" with { type: "json" };
 
@@ -233,6 +234,25 @@ describe("app tool arguments", () => {
       try { actual = validateHatchActionPlan(entry.input); } catch { /* invalid fixture case */ }
       expect(actual, entry.id).toEqual(entry.expected);
     }
+  });
+
+  it("accepts one 19-material group and enforces the whole-plan material and byte budgets", () => {
+    const tool = appTools(() => {}).find(({ name }) => name === "pet_hatch_start");
+    const groupProperties = tool.parameters.properties.actionPlan.properties.groups.items.properties;
+    expect(groupProperties.visual.properties.materials.maxItems).toBe(128);
+    const start = (actionPlan) => tool.prepareArguments({ petName: "表情宠", referencePath: "/tmp/ref.png", actionPlan });
+    const materials = expressionPoolPlan.groups[1].visual.materials;
+    expect(start(expressionPoolPlan).actionPlan.groups[1].visual.materials).toEqual(
+      materials.map((material) => ({ ...material, required: true })),
+    );
+    const plan = structuredClone(expressionPoolPlan);
+    plan.groups[1].visual.materials = Array.from({ length: 127 }, (_, i) => ({ id: `expression-${i}`, prompt: "Expression" }));
+    expect(start(plan).actionPlan.groups[1].visual.materials).toHaveLength(127);
+    plan.groups[1].visual.materials.push({ id: "extra", prompt: "Extra" });
+    expect(() => start(plan)).toThrow("invalid-arguments");
+    plan.groups[1].visual.materials.pop();
+    for (const material of plan.groups[1].visual.materials) material.prompt = "a".repeat(400);
+    expect(() => start(plan)).toThrow("invalid-arguments");
   });
 
   it("accepts only free-activity ids declared by the action plan", () => {

@@ -1,0 +1,44 @@
+{
+  "format": "z-pet-action-plan",
+  "version": 1,
+  "groups": [
+    {
+      "id": "rest",
+      "display": { "name": "静息" },
+      "behavior": { "stateGroupId": "idle" },
+      "visual": {
+        "slotRef": "idle",
+        "materials": [{ "id": "idle", "promptTitle": "静息", "prompt": "角色自然静息，全身入画。" }]
+      }
+    },
+    {
+      "id": "expressions",
+      "display": { "name": "日常表情" },
+      "behavior": { "stateGroupId": "free-activity" },
+      "visual": {
+        "slotRef": "free-activity",
+        "materials": [
+          { "id": "expression-1", "promptTitle": "微笑", "prompt": "同一角色呈现「微笑」，全身入画。" },
+          { "id": "expression-2", "promptTitle": "大笑", "prompt": "同一角色呈现「大笑」，全身入画。" },
+          { "id": "expression-3", "promptTitle": "害羞", "prompt": "同一角色呈现「害羞」，全身入画。" },
+          { "id": "expression-4", "promptTitle": "惊讶", "prompt": "同一角色呈现「惊讶」，全身入画。" },
+          { "id": "expression-5", "promptTitle": "困倦", "prompt": "同一角色呈现「困倦」，全身入画。" },
+          { "id": "expression-6", "promptTitle": "疑惑", "prompt": "同一角色呈现「疑惑」，全身入画。" },
+          { "id": "expression-7", "promptTitle": "眨眼", "prompt": "同一角色呈现「眨眼」，全身入画。" },
+          { "id": "expression-8", "promptTitle": "得意", "prompt": "同一角色呈现「得意」，全身入画。" },
+          { "id": "expression-9", "promptTitle": "鼓腮", "prompt": "同一角色呈现「鼓腮」，全身入画。" },
+          { "id": "expression-10", "promptTitle": "困惑", "prompt": "同一角色呈现「困惑」，全身入画。" },
+          { "id": "expression-11", "promptTitle": "开心", "prompt": "同一角色呈现「开心」，全身入画。" },
+          { "id": "expression-12", "promptTitle": "傲娇", "prompt": "同一角色呈现「傲娇」，全身入画。" },
+          { "id": "expression-13", "promptTitle": "沮丧", "prompt": "同一角色呈现「沮丧」，全身入画。" },
+          { "id": "expression-14", "promptTitle": "期待", "prompt": "同一角色呈现「期待」，全身入画。" },
+          { "id": "expression-15", "promptTitle": "专注", "prompt": "同一角色呈现「专注」，全身入画。" },
+          { "id": "expression-16", "promptTitle": "尴尬", "prompt": "同一角色呈现「尴尬」，全身入画。" },
+          { "id": "expression-17", "promptTitle": "放松", "prompt": "同一角色呈现「放松」，全身入画。" },
+          { "id": "expression-18", "promptTitle": "好奇", "prompt": "同一角色呈现「好奇」，全身入画。" },
+          { "id": "expression-19", "promptTitle": "欢呼", "prompt": "同一角色呈现「欢呼」，全身入画。" }
+        ]
+      }
+    }
+  ]
+}

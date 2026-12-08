@@ -1691,6 +1691,43 @@ button.pet-action-workflow__node:focus-visible {
 	outline-offset: 2px;
 }
 
+.pet-action-workflow__graph-node--pool:not(.is-active) {
+	opacity: 1;
+}
+
+.pet-action-workflow__graph-node--pool > .pet-action-workflow__node--pool {
+	min-height: var(--pool-node-height);
+	justify-content: center;
+	gap: 4px;
+	padding-inline: 14px 34px;
+}
+
+.pet-action-workflow__graph-node--pool::before {
+	top: 50%;
+}
+
+.pet-action-workflow__node--pool .pet-action-workflow__node-title {
+	font-size: 18px;
+}
+
+.pet-action-workflow__node--pool .pet-action-workflow__node-note {
+	font-size: 15px;
+}
+
+.pet-action-workflow__pool-chevron {
+	position: absolute;
+	right: 12px;
+	top: 50%;
+	transform: translateY(-57%);
+	color: var(--pet-ui-text-muted);
+	font-size: 24px;
+}
+
+.pet-action-workflow__node--pool:focus-visible {
+	outline: 2px solid var(--pet-ui-accent);
+	outline-offset: 2px;
+}
+
 .pet-action-workflow__graph-node--hub.is-active > .pet-action-workflow__hub,
 .pet-action-workflow__graph-node--action.is-active > .pet-action-workflow__node {
 	background: color-mix(in srgb, var(--pet-ui-accent) 8%, var(--pet-ui-surface));
@@ -1993,6 +2030,20 @@ button.pet-action-workflow__node:focus-visible {
 	min-width: 40px;
 	font-size: 11px;
 	font-variant-numeric: tabular-nums;
+}
+
+.pet-action-workflow__pool-collapse {
+	position: absolute;
+	left: 20px;
+	bottom: 62px;
+	z-index: 4;
+	height: 30px;
+	padding-inline: 10px;
+	border-color: var(--pet-ui-border);
+	border-radius: 8px;
+	background: var(--pet-ui-surface);
+	box-shadow: var(--pet-ui-shadow-floating);
+	font-size: 12px;
 }
 
 /* The primary creation affordance floats over the canvas so it remains visible
@@ -2322,6 +2373,7 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__live-header { min-height: 34px; }
 	.pet-action-workflow__live-stage { height: 120px; }
 	.pet-action-workflow__canvas-tools { left: 16px; bottom: 16px; }
+	.pet-action-workflow__pool-collapse { left: 16px; bottom: 58px; }
 	.pet-action-workflow__create-action-anchor { bottom: 16px; }
 	.pet-action-workflow__notices { right: 16px; bottom: 16px; max-width: calc(100% - 32px); }
 	/* 窄容器里新增动作组占到距底部 60px，面板抬高 8px 让开它的顶缘。 */

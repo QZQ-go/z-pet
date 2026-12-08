@@ -13,9 +13,9 @@ const MANIFEST_FILE: &str = "authoring-components.json";
 const MAX_MANIFEST_BYTES: u64 = 1024 * 1024;
 const MAX_SOURCE_BYTES: u64 = 1024 * 1024;
 const COMPONENT_NAME: &str = "zpet-v2-assembler";
-const COMPONENT_VERSION: &str = "0.3.2";
+const COMPONENT_VERSION: &str = "0.3.4";
 const SOURCE_REPOSITORY: &str = "QZQ/z-pet-tool";
-const SOURCE_COMMIT: &str = "524ff1a1d69c5abe884e50e8ff1a72c2ec7ef145";
+const SOURCE_COMMIT: &str = "75c165cd4e3f9dc0cca8a0af12117a233caa9737";
 const EXPECTED_FILES: [(&str, &str); 4] = [
     (
         "python/bgremove/__init__.py",
@@ -27,7 +27,7 @@ const EXPECTED_FILES: [(&str, &str); 4] = [
     ),
     (
         "python/bgremove/zpet_v2.py",
-        "970634665652e3183bc08178e1d1f1da7937e4e9058ae8cfb7c51994b5545be7",
+        "b60eb4a1df980157faeb6022c68a52a337cb2bc5320f08d9bf8e61489cf60110",
     ),
     (
         "python/bgremove/contracts/hatch-interaction-profile.v2.json",
