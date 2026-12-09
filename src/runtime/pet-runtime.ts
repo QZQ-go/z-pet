@@ -8,7 +8,11 @@ import {
 import { createPetMotionLifecycle, resolveAppliedActionMotionDurationMs } from "./pet-motion-lifecycle";
 import { filterPetActionEffectPresets } from "./pet-motion-contract";
 import { createPetIdleAnimationDriver } from "./pet-idle-animation-driver";
-import { readIdleBreathingExperiment, sampleIdleBreathingExperiment } from "./pet-idle-breathing-experiment";
+import {
+  emitIdleBreathingExperimentEvent,
+  readIdleBreathingExperiment,
+  sampleIdleBreathingExperiment,
+} from "./pet-idle-breathing-experiment";
 import {
   normalizePetIdleMotionStyle,
   resolvePetIdleAnimationPolicy,
@@ -264,6 +268,9 @@ export function createPetRuntime({
     stage,
     policy: resolvePetIdleAnimationPolicy(performanceProfile.idleAnimation, activeIdleMotionStyle),
     experiment: idleBreathingExperiment?.mode,
+    onExperimentEvent: idleBreathingExperiment
+      ? (event) => emitIdleBreathingExperimentEvent(stage, event)
+      : undefined,
   });
 
   function setIdleMotionStyle(style: PetIdleMotionStyle | undefined): void {
@@ -1389,6 +1396,21 @@ export function createPetRuntime({
     attach(): void {
       attached = true;
       idleAnimationDriver.attach();
+      const experimentSnapshot = idleAnimationDriver.getExperimentSnapshot();
+      if (experimentSnapshot) {
+        emitIdleBreathingExperimentEvent(stage, {
+          ...experimentSnapshot,
+          event: "snapshot",
+          timestampMs: performance.now(),
+          visible: renderingActive && document.visibilityState !== "hidden",
+          activity: {
+            mode: state.mode,
+            actionId: renderedAppliedAction?.reviewActionId ?? null,
+            triggerType: renderedAppliedAction?.triggerType ?? null,
+            transitioning: false,
+          },
+        });
+      }
       if (idleBreathingExperiment?.sampleMs) {
         stopIdleBreathingSample = sampleIdleBreathingExperiment(
           stage, idleAnimationDriver, idleBreathingExperiment.sampleMs,

@@ -12,6 +12,7 @@ interface CreatePetIdleAnimationDriverOptions {
 	stage: HTMLElement;
 	policy: PetIdleAnimationPolicy;
 	experiment?: PetIdleAnimationDriverExperiment;
+	onExperimentEvent?: (event: Record<string, unknown>) => void;
 	phaseOffset?: number;
 	documentRef?: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState">;
 	clock?: PetIdleAnimationDriverClock;
@@ -30,8 +31,10 @@ export interface PetIdleAnimationExperimentSnapshot {
 	active: boolean;
 	renderer: PetIdleAnimationDriverExperiment | null;
 	starts: number;
+	stops: number;
 	callbacks: number;
 	writes: number;
+	targetAnimationCount: number | null;
 	policy: PetIdleAnimationPolicy;
 }
 
@@ -126,6 +129,7 @@ export function createPetIdleAnimationDriver({
 	stage,
 	policy,
 	experiment,
+	onExperimentEvent,
 	phaseOffset: requestedPhaseOffset,
 	documentRef = typeof document === "undefined" ? undefined : document,
 	clock = createDefaultClock(),
@@ -139,12 +143,15 @@ export function createPetIdleAnimationDriver({
 	let lastFrameAt = Number.NEGATIVE_INFINITY;
 	let startedAt = clock.now();
 	let currentMode: PetMode = "idle";
+	let currentAction: PetAppliedPetAction | null = null;
+	let currentTransitioning = false;
 	let renderingActive = true;
 	let animation: Animation | null = null;
 	let animationTarget: HTMLElement | null = null;
+	let observedAnimationTarget: HTMLElement | null = null;
 	let keyframes: ReturnType<typeof createIdleKeyframes> | undefined;
 	let experimentRenderer: PetIdleAnimationDriverExperiment | null = null;
-	const counts = experiment ? { starts: 0, callbacks: 0, writes: 0 } : null;
+	const counts = experiment ? { starts: 0, stops: 0, callbacks: 0, writes: 0 } : null;
 
 	function clearFrame(): void {
 		if (frameHandle === null) {
@@ -156,11 +163,17 @@ export function createPetIdleAnimationDriver({
 	}
 
 	function stopDrivers(): void {
+		const wasRunning = frameHandle !== null || animation !== null || experimentRenderer !== null;
+		const stoppedRenderer = experimentRenderer ?? (frameHandle !== null ? experiment ?? null : null);
 		clearFrame();
 		animation?.cancel();
 		animation = null;
 		animationTarget = null;
 		experimentRenderer = null;
+		if (wasRunning && counts) {
+			counts.stops += 1;
+			if (stoppedRenderer) reportExperimentEvent("driver-stop", { stoppedRenderer });
+		}
 	}
 
 	function setInactive(): void {
@@ -174,7 +187,47 @@ export function createPetIdleAnimationDriver({
 		if (counts) {
 			counts.starts += 1;
 			experimentRenderer = renderer;
+			reportExperimentEvent("driver-start");
 		}
+	}
+
+	function reportExperimentEvent(
+		event: string,
+		extra: Record<string, unknown> = {},
+	): void {
+		if (!counts) return;
+		const snapshot = {
+			...counts,
+			mode: experiment,
+			active: experimentRenderer !== null,
+			renderer: experimentRenderer,
+			targetAnimationCount: observedAnimationTarget
+				? getTargetAnimationCount()
+				: null,
+			policy: { ...activePolicy },
+		};
+		onExperimentEvent?.({
+			event,
+			timestampMs: clock.now(),
+			...snapshot,
+			visible: renderingActive && isDocumentVisible(documentRef),
+			activity: {
+				mode: currentMode,
+				actionId: currentAction?.reviewActionId ?? null,
+				actionLabel: currentAction?.label ?? null,
+				triggerType: currentAction?.triggerType ?? null,
+				transitioning: currentTransitioning,
+			},
+			...extra,
+		});
+	}
+
+	function getTargetAnimationCount(): number | null {
+		const animations = observedAnimationTarget?.getAnimations?.();
+		if (animations) {
+			return animations.filter((item) => item.playState === "running" || item.pending).length;
+		}
+		return animation ? 1 : null;
 	}
 
 	function writeFrame(transform: string): void {
@@ -196,6 +249,7 @@ export function createPetIdleAnimationDriver({
 			iterations: Infinity,
 		});
 		animationTarget = target;
+		observedAnimationTarget = target;
 		recordStart("waapi");
 	}
 
@@ -260,10 +314,12 @@ export function createPetIdleAnimationDriver({
 			} else {
 				clearFrame();
 			}
+			reportExperimentEvent("visibility", { source: "document" });
 			return;
 		}
 
 		ensureRunning();
+		reportExperimentEvent("visibility", { source: "document" });
 	}
 
 	return {
@@ -285,8 +341,13 @@ export function createPetIdleAnimationDriver({
 			documentRef?.removeEventListener("visibilitychange", handleVisibilityChange);
 			setInactive();
 		},
-		sync({ mode, appliedAction, transitioning }: SyncPetIdleAnimationInput): void {
+		sync({ mode, appliedAction, transitioning = false }: SyncPetIdleAnimationInput): void {
+			const previousActivity = `${currentMode}:${currentAction?.reviewActionId ?? ""}:${currentTransitioning}`;
 			currentMode = mode;
+			currentAction = appliedAction;
+			currentTransitioning = transitioning;
+			const nextActivity = `${currentMode}:${currentAction?.reviewActionId ?? ""}:${currentTransitioning}`;
+			if (previousActivity !== nextActivity) reportExperimentEvent("activity");
 			activeRequested = activePolicy.enabled && appliedAction === null && !(experiment && transitioning);
 
 			if (!activeRequested) {
@@ -316,6 +377,9 @@ export function createPetIdleAnimationDriver({
 					mode: experiment,
 					active: experimentRenderer !== null,
 					renderer: experimentRenderer,
+					targetAnimationCount: observedAnimationTarget
+						? getTargetAnimationCount()
+						: null,
 					policy: { ...activePolicy },
 				}
 				: null;
@@ -329,10 +393,12 @@ export function createPetIdleAnimationDriver({
 
 			if (!renderingActive) {
 				setInactive();
+				reportExperimentEvent("visibility", { source: "shell" });
 				return;
 			}
 
 			ensureRunning();
+			reportExperimentEvent("visibility", { source: "shell" });
 		},
 	};
 }

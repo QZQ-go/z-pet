@@ -287,4 +287,76 @@ describe("pet idle animation driver", () => {
 			starts: 1,
 		});
 	});
+
+	it("reports idle-driver lifecycle events with cumulative counts and animation instance state", () => {
+		const stage = document.createElement("div");
+		stage.innerHTML = '<div class="pet-card__face" data-pet-face-visibility="visible"><div class="pet-motion-frame"></div></div>';
+		const target = stage.querySelector<HTMLElement>(".pet-motion-frame")!;
+		let animationCount = 0;
+		const cancel = vi.fn(() => { animationCount = 0; });
+		Object.defineProperty(target, "animate", {
+			value: vi.fn(() => {
+				animationCount = 2;
+				return { cancel };
+			}),
+		});
+		Object.defineProperty(target, "getAnimations", {
+			value: vi.fn(() => Array.from({ length: animationCount }, () => ({ playState: "running" as AnimationPlayState }))),
+		});
+		const events: Record<string, unknown>[] = [];
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+			experiment: "waapi",
+			onExperimentEvent: (event) => events.push(event),
+		});
+
+		driver.sync({ mode: "idle", appliedAction: null });
+		driver.attach();
+		const action = adaptAppliedPetActionForMode("happy-sway", "free-activity");
+		driver.sync({ mode: "free-activity", appliedAction: action });
+		driver.sync({ mode: "idle", appliedAction: null });
+
+		expect(events.map((event) => event.event)).toEqual([
+			"driver-start", "activity", "driver-stop", "activity", "driver-start",
+		]);
+		expect(events[0]).toMatchObject({
+			active: true,
+			renderer: "waapi",
+			starts: 1,
+			stops: 0,
+			targetAnimationCount: 2,
+			visible: true,
+		});
+		expect(events[1]).toMatchObject({
+			activity: {
+				mode: "free-activity",
+				actionId: "happy-sway",
+				actionLabel: "快乐摇摆",
+				triggerType: "automatic",
+			},
+		});
+		expect(cancel).toHaveBeenCalledTimes(1);
+		driver.setRenderingActive(false);
+		expect(events[6]).toMatchObject({
+			event: "visibility",
+			visible: false,
+			active: false,
+			renderer: null,
+			starts: 2,
+			stops: 2,
+			targetAnimationCount: 0,
+		});
+		driver.setRenderingActive(true);
+		expect(events[8]).toMatchObject({
+			event: "visibility",
+			visible: true,
+			active: true,
+			renderer: "waapi",
+			starts: 3,
+			stops: 2,
+			targetAnimationCount: 2,
+		});
+		driver.detach();
+	});
 });

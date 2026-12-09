@@ -1069,13 +1069,16 @@ fn configure_idle_breathing_experiment<'a, R: Runtime, M: Manager<R>>(
         .ok()
         .and_then(|value| value.parse::<u32>().ok())
         .filter(|ms| (1_000..=300_000).contains(ms));
-    if sample_ms.is_some() {
-        manager.app_handle().listen("idle-breathing-experiment-sample", |event| {
+    manager
+        .app_handle()
+        .listen("idle-breathing-experiment-sample", |event| {
             println!("ZPET_IDLE_BREATHING {}", event.payload());
+            let _ = std::io::Write::flush(&mut std::io::stdout());
         });
-    }
     let settings = json!({ "mode": mode, "sampleMs": sample_ms });
-    builder.initialization_script(format!("window.__zpetIdleBreathingExperiment = {settings};"))
+    builder.initialization_script(format!(
+        "window.__zpetIdleBreathingExperiment = {settings};"
+    ))
 }
 
 fn uses_tool_window_max_size(config: &ToolWindowConfig) -> bool {

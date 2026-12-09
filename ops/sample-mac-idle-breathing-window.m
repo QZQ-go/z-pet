@@ -8,13 +8,16 @@ int main(int argc, const char *argv[]) {
 
     @autoreleasepool {
         NSArray<NSDictionary *> *windows = CFBridgingRelease(CGWindowListCopyWindowInfo(
-            kCGWindowListOptionOnScreenOnly | kCGWindowListExcludeDesktopElements,
+            kCGWindowListOptionAll | kCGWindowListExcludeDesktopElements,
             kCGNullWindowID));
         int pid = atoi(argv[1]);
-        NSMutableArray *bounds = [NSMutableArray array];
+        NSMutableArray *matches = [NSMutableArray array];
         for (NSDictionary *window in windows) {
             if ([window[(__bridge NSString *)kCGWindowOwnerPID] intValue] == pid) {
-                [bounds addObject:window[(__bridge NSString *)kCGWindowBounds]];
+                [matches addObject:@{
+                    @"bounds": window[(__bridge NSString *)kCGWindowBounds],
+                    @"onscreen": window[(__bridge NSString *)kCGWindowIsOnscreen] ?: @NO
+                }];
             }
         }
 
@@ -24,7 +27,7 @@ int main(int argc, const char *argv[]) {
         CFRelease(event);
 
         NSData *json = [NSJSONSerialization dataWithJSONObject:@{
-            @"bounds": bounds,
+            @"windows": matches,
             @"cursor": @[@(cursor.x), @(cursor.y)]
         } options:0 error:NULL];
         if (!json) return 1;
