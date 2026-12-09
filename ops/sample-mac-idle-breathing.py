@@ -578,6 +578,21 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
     stderr = output / f"{round_number}-{mode}.stderr.log"
     events = Queue()
     collected = []
+    phases = []
+    result_path = output / f"{round_number}-{mode}.json"
+
+    def write_partial_result(status, **extra):
+        drain_events(events, collected)
+        document = {
+            "status": status,
+            "pilot": pilot,
+            "mode": mode,
+            "phases": phases,
+            "events": collected,
+            **extra,
+        }
+        result_path.write_text(json.dumps(document, indent=2) + "\n")
+
     with stderr.open("w") as log, subprocess.Popen(
         [binary], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=log, text=True, bufsize=1,
@@ -602,7 +617,6 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
                     raise ValueError("The desktop pet was hidden during the warmup interval")
                 time.sleep(min(0.25, max(0, warmup_end - time.monotonic())))
 
-            phases = []
             phases.append(summarize_phase(
                 proc, helper, metrics, roles, mode, "visible-natural", durations["visible"], True, viewport,
                 events, collected,
@@ -644,6 +658,7 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
                 if not saw_automatic_action_return(interval_events):
                     raise ValueError("Pilot did not observe an automatic action and return to idle breathing; increase --pilot-visible-seconds")
             metadata = {
+                "status": "complete",
                 "pilot": pilot,
                 "mode": mode,
                 "scene": {
@@ -663,7 +678,11 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
                 "phases": phases,
                 "events": collected,
             }
+            result_path.write_text(json.dumps(metadata, indent=2) + "\n")
             return metadata
+        except BaseException as error:
+            write_partial_result("incomplete", error=f"{type(error).__name__}: {error}")
+            raise
         finally:
             if proc.poll() is None:
                 proc.terminate()
