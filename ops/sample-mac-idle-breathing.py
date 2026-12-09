@@ -4,12 +4,14 @@
 import argparse
 import ctypes
 from datetime import datetime, timezone
+import fcntl
 import hashlib
 import json
 import os
 from pathlib import Path
 import plistlib
 from queue import Empty, Queue
+import re
 from statistics import mean
 import subprocess
 import sys
@@ -161,7 +163,7 @@ def receive_initial_snapshot(events, timeout, mode):
     pending = []
     while time.monotonic() < deadline:
         try:
-            item = events.get(timeout=min(1, deadline - time.monotonic()))
+            item = events.get(timeout=max(0, min(1, deadline - time.monotonic())))
         except Empty:
             continue
         if item is None:
@@ -182,7 +184,6 @@ def receive_initial_snapshot(events, timeout, mode):
             and event.get("image")
         ):
             return event, pending
-        pending.append(event)
     raise TimeoutError("No initial experiment snapshot. Check the experiment build and its stderr log.")
 
 
@@ -276,11 +277,12 @@ def run_case(binary, output, helper, metrics, round_number, mode, seconds):
 def drain_events(events, collected):
     while True:
         try:
-            received_at, payload = events.get_nowait()
+            item = events.get_nowait()
         except Empty:
             return
-        if payload is None:
+        if item is None:
             raise RuntimeError("Experiment app exited before sampling completed")
+        received_at, payload = item
         try:
             event = json.loads(payload)
         except json.JSONDecodeError as error:
@@ -366,6 +368,14 @@ def restore_pet_window(binary, profile, proc, helper, viewport, events, collecte
         state["recoveryPath"] = "system-presence-menu"
         return state
     except TimeoutError:
+        if proc.poll() is not None:
+            raise RuntimeError("Experiment app exited before the window could be restored") from None
+        if window_state(helper, proc.pid, viewport)["onscreen"]:
+            state = wait_for_window_state(
+                proc, helper, viewport, True, events, collected, timeout, mode,
+            )
+            state["recoveryPath"] = "system-presence-menu"
+            return state
         activation_env = {
             **os.environ,
             "ZPET_PROFILE_HOME": str(profile),
@@ -378,6 +388,8 @@ def restore_pet_window(binary, profile, proc, helper, viewport, events, collecte
             "Z_PET_PERFORMANCE_POWER_MODE_OVERRIDE",
         ):
             activation_env.pop(key, None)
+        if proc.poll() is not None:
+            raise RuntimeError("Experiment app exited before single-instance recovery") from None
         subprocess.run(
             [str(binary)], env=activation_env, stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=20,
@@ -527,8 +539,40 @@ def saw_automatic_action_return(events):
     )
 
 
-def measure_interaction_review(proc, helper, metrics, roles, viewport, events, collected):
-    print("Press Return to start the interaction review. Then test head/body clicks and the flip, and press Return to finish.", flush=True)
+def validate_interaction(events, renderer):
+    head_mode = "feedback-head-pat"
+    body_mode = "feedback-shy"
+    activities = [event["activity"] for event in events if event.get("event") == "activity"]
+    for label, mode in (("head", head_mode), ("body", body_mode)):
+        if not any(activity.get("mode") == mode and activity.get("triggerType") != "automatic"
+                   for activity in activities):
+            raise ValueError(f"Interaction review did not record {label} click feedback ({mode})")
+
+    # Renderer reports the visual flip on entry to a feedback mode or return to idle.
+    feedback_modes = {head_mode, body_mode}
+    flip_mode = None
+    previous_mode = None
+    completed_flip = False
+    for activity in activities:
+        mode = activity.get("mode")
+        transitioning = activity.get("transitioning")
+        if transitioning and (mode in feedback_modes or (mode == "idle" and previous_mode in feedback_modes)):
+            flip_mode = mode
+        elif transitioning is False and flip_mode is not None:
+            completed_flip |= flip_mode == mode
+            flip_mode = None
+        previous_mode = mode
+    if renderer == "waapi" and not completed_flip:
+        raise ValueError("Interaction review did not record a completed head or body feedback flip")
+    last_feedback = max(index for index, event in enumerate(events)
+                        if event.get("event") == "activity" and event["activity"].get("mode") in feedback_modes)
+    if not any(event.get("event") == "driver-start" and event.get("active") is True
+               and event.get("activity", {}).get("mode") == "idle" for event in events[last_feedback + 1:]):
+        raise ValueError("Interaction review did not record idle breathing resuming")
+
+
+def measure_interaction_review(proc, helper, metrics, roles, viewport, events, collected, mode):
+    print("Press Return to start interaction review. Click the head, wait for idle breathing, then click the body and wait for idle breathing again. Watch the face flip, then press Return to finish.", flush=True)
     input()
     started_at, initial_rows = metrics.snapshot(roles)
     initial_state = window_state(helper, proc.pid, viewport)
@@ -541,13 +585,6 @@ def measure_interaction_review(proc, helper, metrics, roles, viewport, events, c
     if not final_state["onscreen"]:
         raise ValueError("The desktop pet was hidden during interaction review")
     duration = finished_at - started_at
-    action_events = [
-        event for event in collected
-        if event.get("event") == "activity"
-        and started_at <= event.get("hostMonotonic", 0) <= finished_at
-    ]
-    if not action_events:
-        raise ValueError("Interaction review produced no activity events")
     rates = {}
     for role, final in final_rows.items():
         initial = initial_rows[role]
@@ -561,6 +598,9 @@ def measure_interaction_review(proc, helper, metrics, roles, viewport, events, c
         event for event in collected
         if started_at <= event.get("hostMonotonic", 0) <= finished_at
     ]
+    validate_interaction(interval_events, mode)
+    if input("Did the flip complete and idle breathing resume smoothly after both clicks? [y/N] ").strip().lower() not in ("y", "yes"):
+        raise ValueError("Interaction review did not confirm a smooth flip and return to idle breathing")
     return {
         "name": "click-and-flip-review",
         "startedAtMonotonic": started_at,
@@ -570,6 +610,7 @@ def measure_interaction_review(proc, helper, metrics, roles, viewport, events, c
         "totalPerSecond": {key: sum(row[key] for row in rates.values()) for key in rates["z-pet"]},
         "rawProcessCounters": [initial_rows, final_rows],
         "events": interval_events,
+        "visualReviewPassed": True,
     }
 
 
@@ -595,7 +636,7 @@ def compare_action_distribution(raf, waapi):
 
 
 def launch_natural_case(binary, output, helper, metrics, round_number, mode, durations, transition_timeout,
-                        pilot=False):
+                        pilot=False, host_visibility=False, measure_interaction=True):
     profile = output / "profile"
     profile.mkdir(exist_ok=True)
     env = {
@@ -607,26 +648,18 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
     }
     env.pop("ZPET_IDLE_BREATHING_SAMPLE_MS", None)
     env.pop("Z_PET_PERFORMANCE_POWER_MODE_OVERRIDE", None)
+    env.pop("ZPET_IDLE_BREATHING_HOST_CONTROL", None)
+    if host_visibility:
+        env["ZPET_IDLE_BREATHING_HOST_CONTROL"] = "1"
     stderr = output / f"{round_number}-{mode}.stderr.log"
     events = Queue()
     collected = []
     phases = []
     result_path = output / f"{round_number}-{mode}.json"
 
-    def write_partial_result(status, **extra):
-        drain_events(events, collected)
-        document = {
-            "status": status,
-            "pilot": pilot,
-            "mode": mode,
-            "phases": phases,
-            "events": collected,
-            **extra,
-        }
-        result_path.write_text(json.dumps(document, indent=2) + "\n")
-
     with stderr.open("w") as log, subprocess.Popen(
-        [binary], env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        [binary], env=env, stdin=subprocess.PIPE if host_visibility else subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
         stderr=log, text=True, bufsize=1,
     ) as proc:
         Thread(target=read_samples, args=(proc.stdout, events), daemon=True).start()
@@ -654,30 +687,45 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
                 events, collected,
             ))
 
-            print("Visible natural-activity interval complete. Open the pet context menu and select Hide Pet.", flush=True)
             visible_finished_at = phases[-1]["finishedAtMonotonic"]
+            if host_visibility:
+                print("Visible interval complete. Hiding through the shell presence action.", flush=True)
+                proc.stdin.write("hide\n")
+                proc.stdin.flush()
+            else:
+                print("Visible natural-activity interval complete. Open the pet context menu and select Hide Pet.", flush=True)
             hidden_transition = wait_for_window_state(
                 proc, helper, viewport,
                 False, events, collected, transition_timeout,
             )
+            hidden_transition["hidePath"] = "shell-presence-stdin" if host_visibility else "pet-context-menu"
             phases.append(summarize_phase(
                 proc, helper, metrics, roles, mode, "hidden", durations["hidden"], False, viewport,
                 events, collected, check_cursor=False,
             ))
 
-            print("Hidden interval complete. Restore from the menu bar within 15 seconds. If unavailable, the isolated sampler will invoke the app's single-instance recovery path.", flush=True)
             hidden_finished_at = phases[-1]["finishedAtMonotonic"]
-            restored_transition = restore_pet_window(
-                binary, profile, proc, helper, viewport, events, collected,
-                transition_timeout, mode,
-            )
+            if host_visibility:
+                print("Hidden interval complete. Showing through the shell presence action.", flush=True)
+                proc.stdin.write("show\n")
+                proc.stdin.flush()
+                restored_transition = wait_for_window_state(
+                    proc, helper, viewport, True, events, collected, transition_timeout, mode,
+                )
+                restored_transition["recoveryPath"] = "shell-presence-stdin"
+            else:
+                print("Hidden interval complete. Restore the pet from the menu bar.", flush=True)
+                restored_transition = restore_pet_window(
+                    binary, profile, proc, helper, viewport, events, collected,
+                    transition_timeout, mode,
+                )
             phases.append(summarize_phase(
                 proc, helper, metrics, roles, mode, "restored", durations["restored"], True, viewport,
                 events, collected,
             ))
-            if not pilot:
+            if not pilot and measure_interaction:
                 phases.append(measure_interaction_review(
-                    proc, helper, metrics, roles, viewport, events, collected,
+                    proc, helper, metrics, roles, viewport, events, collected, mode,
                 ))
             drain_events(events, collected)
             visibility_state = assert_hidden_driver_stopped(collected, mode)
@@ -711,10 +759,10 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
                 "phases": phases,
                 "events": collected,
             }
-            result_path.write_text(json.dumps(metadata, indent=2) + "\n")
+            write_json(result_path, metadata)
             return metadata
         except BaseException as error:
-            write_partial_result("incomplete", error=f"{type(error).__name__}: {error}")
+            save_incomplete_result(result_path, events, collected, phases, pilot, mode, error)
             raise
         finally:
             if proc.poll() is None:
@@ -724,6 +772,31 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
                 except subprocess.TimeoutExpired:
                     proc.kill()
                     proc.wait()
+
+
+def save_incomplete_result(path, events, collected, phases, pilot, mode, error):
+    result = {
+        "status": "incomplete",
+        "pilot": pilot,
+        "mode": mode,
+        "phases": phases,
+        "events": collected,
+        "error": f"{type(error).__name__}: {error}",
+    }
+    try:
+        drain_events(events, collected)
+    except (RuntimeError, ValueError) as drain_error:
+        result["eventDrainError"] = f"{type(drain_error).__name__}: {drain_error}"
+    try:
+        write_json(path, result)
+    except (OSError, TypeError, ValueError) as write_error:
+        print(f"Could not save partial sample {path}: {write_error}", file=sys.stderr)
+
+
+def write_json(path, document):
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(document, indent=2) + "\n")
+    temporary.replace(path)
 
 
 def host_metadata():
@@ -740,14 +813,120 @@ def host_metadata():
     }
 
 
+def validate_resume_metadata(recorded, current):
+    for key in (
+        "binarySha256", "bundleVersion", "scenario", "naturalProtocol", "pilotVisibleSeconds",
+        "cpu", "macOS", "macOSBuild", "power", "displays", "hostVisibility",
+    ):
+        if recorded.get(key, False) != current.get(key, False):
+            raise ValueError(f"Cannot resume with different {key}. Use the original conditions or a new output directory.")
+
+
+def load_complete_case(path, mode, pilot, measure_interaction=True):
+    if not path.exists():
+        return None
+    result = json.loads(path.read_text())
+    if result.get("status") != "complete" or result.get("mode") != mode or result.get("pilot") != pilot:
+        return None
+    if not pilot and measure_interaction:
+        review = next((phase for phase in result["phases"] if phase["name"] == "click-and-flip-review"), None)
+        if review is None or review.get("visualReviewPassed") is not True:
+            return None
+        try:
+            validate_interaction(review["events"], mode)
+        except ValueError:
+            return None
+    return result
+
+
+def preserve_attempt(output, case_names):
+    existing = [output / name for name in case_names if (output / name).is_file()]
+    if existing:
+        attempt = output / "previous-attempts" / datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
+        attempt.mkdir(parents=True)
+        for path in existing:
+            path.rename(attempt / path.name)
+
+
+def case_conditions(result):
+    return result["scene"], result["initialWindow"]["bounds"], set(result["pids"])
+
+
+def run_natural_protocol(binary, output, helper, metrics, args, durations):
+    pilot_durations = {**durations, "visible": args.pilot_visible_seconds, "hidden": 3, "restored": 3}
+    for mode in ("raf", "waapi"):
+        # The original launcher also wrote pilot-{mode}-{mode}.json while the pilot was running.
+        pilot_path = output / f"pilot-{mode}.json"
+        previous_path = output / f"pilot-{mode}-{mode}.json"
+        if args.resume:
+            if (load_complete_case(pilot_path, mode, True)
+                    or load_complete_case(previous_path, mode, True)):
+                print(f"Pilot {mode} already complete", flush=True)
+                continue
+            preserve_attempt(output, (pilot_path.name, previous_path.name, f"pilot-{mode}-{mode}.stderr.log",
+                                      f"pilot-{mode}.stderr.log"))
+        print(f"Pilot round {mode}", flush=True)
+        launch_natural_case(binary, output, helper, metrics, "pilot", mode, pilot_durations,
+                            args.transition_timeout, pilot=True, host_visibility=args.host_visibility)
+
+    protocol_path = output / "protocol.json"
+    if not protocol_path.exists():
+        write_json(protocol_path, {"pilotComplete": True, "startedAt": datetime.now(timezone.utc).isoformat()})
+        print("Pilot protocol captured an automatic action and complete hide/restore cycle.", flush=True)
+
+    reference = None
+    for round_number in range(1, args.rounds + 1):
+        order = ("raf", "waapi") if round_number % 2 else ("waapi", "raf")
+        summary_path = output / f"{round_number}-action-distribution.json"
+        paired_results = {}
+        if args.resume:
+            paired_results = {
+                mode: load_complete_case(output / f"{round_number}-{mode}.json", mode, False, not args.metrics_only)
+                for mode in order
+            }
+        if paired_results and all(paired_results.values()) and (
+            case_conditions(paired_results[order[0]]) == case_conditions(paired_results[order[1]])
+            and reference in (None, case_conditions(paired_results[order[0]]))
+        ):
+            print(f"Formal round {round_number}/{args.rounds} already complete", flush=True)
+            reference = case_conditions(paired_results[order[0]])
+        else:
+            preserve_attempt(output, (
+                f"{round_number}-raf.json", f"{round_number}-waapi.json", summary_path.name,
+                f"{round_number}-raf.stderr.log", f"{round_number}-waapi.stderr.log",
+            ))
+            paired_results = {}
+            for mode in order:
+                print(f"Formal round {round_number}/{args.rounds} {mode}", flush=True)
+                result = launch_natural_case(binary, output, helper, metrics, round_number, mode,
+                                             durations, args.transition_timeout, host_visibility=args.host_visibility,
+                                             measure_interaction=not args.metrics_only)
+                paired_results[mode] = result
+                conditions = case_conditions(result)
+                if reference is None:
+                    reference = conditions
+                elif conditions != reference:
+                    raise ValueError("Scene, native window position or process scope changed between arms")
+        pair = compare_action_distribution(paired_results["raf"], paired_results["waapi"])
+        write_json(summary_path, {"round": round_number, **pair})
+        if not pair["matched"]:
+            print(pair["note"], flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--app", type=Path, required=True, help="Isolated experiment release .app bundle")
-    parser.add_argument("--output-dir", type=Path, required=True, help="New directory for JSON, stderr logs and an isolated profile")
+    parser.add_argument("--output-dir", type=Path, required=True, help="Directory for JSON, stderr logs and an isolated profile")
     parser.add_argument("--seconds", type=float, default=25, help="Duration per arm in seconds (default 25)")
     parser.add_argument("--rounds", type=int, default=3, help="Number of rotating rounds (default 3)")
     parser.add_argument("--scenario", choices=("legacy", "natural"), default="legacy",
                         help="Use the original bounded legacy sample or the natural-activity protocol")
+    parser.add_argument("--host-visibility", action="store_true",
+                        help="Trigger hide/show through the isolated release host probe")
+    parser.add_argument("--metrics-only", action="store_true",
+                        help="Collect performance intervals for a separate visual review")
+    parser.add_argument("--resume", action="store_true",
+                        help="Resume natural sampling with the original output directory and settings")
     parser.add_argument("--pilot-visible-seconds", type=float, default=120,
                         help="Visible natural activity duration for each pilot mode (default 120)")
     parser.add_argument("--visible-seconds", type=float, default=120,
@@ -763,6 +942,8 @@ def main():
     args = parser.parse_args()
     if sys.platform != "darwin" or args.rounds < 1:
         parser.error("Requires macOS and at least one round")
+    if (args.resume or args.host_visibility or args.metrics_only) and args.scenario != "natural":
+        parser.error("--resume, --host-visibility and --metrics-only require --scenario natural")
     durations = {
         "viewportWidth": args.viewport[0], "viewportHeight": args.viewport[1],
         "warmup": 10, "visible": args.visible_seconds, "hidden": args.hidden_seconds,
@@ -783,18 +964,11 @@ def main():
     if bundle["CFBundleIdentifier"] != BUNDLE_ID:
         parser.error(f"Expected a release experiment app with identifier {BUNDLE_ID}")
     binary = app / "Contents/MacOS" / bundle["CFBundleExecutable"]
-    existing = subprocess.run(["/usr/bin/pgrep", "-f", f"^{binary}$"], capture_output=True, text=True)
+    existing = subprocess.run(["/usr/bin/pgrep", "-f", f"^{re.escape(str(binary))}$"], capture_output=True, text=True)
     if existing.returncode == 0:
         parser.error("Close the experiment app before starting a sample")
 
     output = args.output_dir.resolve()
-    output.mkdir(parents=True)
-    (output / "profile").mkdir()
-    helper = output / "window-probe"
-    subprocess.run([
-        "/usr/bin/clang", "-fobjc-arc", "-framework", "CoreGraphics", "-framework", "Foundation",
-        Path(__file__).with_name("sample-mac-idle-breathing-window.m"), "-o", helper,
-    ], check=True)
     with binary.open("rb") as executable:
         sha256 = hashlib.file_digest(executable, "sha256").hexdigest()
     metadata = {
@@ -803,57 +977,49 @@ def main():
         "binarySha256": sha256,
         "bundleVersion": bundle["CFBundleShortVersionString"],
         "scenario": args.scenario,
+        "hostVisibility": args.host_visibility,
         "targetSeconds": args.seconds if args.scenario == "legacy" else None,
         "naturalProtocol": durations if args.scenario == "natural" else None,
         "pilotVisibleSeconds": args.pilot_visible_seconds if args.scenario == "natural" else None,
         "transitionTimeoutSeconds": args.transition_timeout if args.scenario == "natural" else None,
     }
-    (output / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
+    metadata_path = output / "metadata.json"
+    if args.resume:
+        if not metadata_path.is_file() or not (output / "profile").is_dir():
+            parser.error("--resume requires metadata.json and the original isolated profile")
+        try:
+            validate_resume_metadata(json.loads(metadata_path.read_text()), metadata)
+        except (OSError, ValueError) as error:
+            parser.error(str(error))
+    else:
+        output.mkdir(parents=True)
+        (output / "profile").mkdir()
+        write_json(metadata_path, metadata)
 
-    metrics = ProcessMetrics()
-    if args.scenario == "natural":
-        protocol_path = output / "protocol.json"
-        pilot_durations = {**durations, "visible": args.pilot_visible_seconds, "hidden": 3, "restored": 3}
-        print("Running pilot rounds. Follow each prompt to hide the pet from its context menu. Restore it from the menu bar within 15 seconds; the sampler will invoke single-instance recovery if the menu item is unavailable.", flush=True)
-        for mode in ("raf", "waapi"):
-            pilot_result = launch_natural_case(
-                binary, output, helper, metrics, f"pilot-{mode}", mode, pilot_durations,
-                args.transition_timeout, pilot=True,
-            )
-            (output / f"pilot-{mode}.json").write_text(json.dumps(pilot_result, indent=2) + "\n")
-        protocol_path.write_text(json.dumps({"pilotComplete": True, "startedAt": datetime.now(timezone.utc).isoformat()}, indent=2) + "\n")
-        print("Pilot protocol captured an automatic action and complete hide/restore cycle.", flush=True)
-        input("Press Return to begin the formal alternating rounds. ")
-        natural_reference = None
-        for index in range(args.rounds):
-            rotation = index % 2
-            paired_results = {}
-            for mode in (("raf", "waapi") if rotation == 0 else ("waapi", "raf")):
-                print(f"Formal round {index + 1}/{args.rounds} {mode}", flush=True)
-                result = launch_natural_case(
-                    binary, output, helper, metrics, index + 1, mode, durations,
-                    args.transition_timeout,
-                )
-                (output / f"{index + 1}-{mode}.json").write_text(json.dumps(result, indent=2) + "\n")
-                paired_results[mode] = result
-                conditions = (result["scene"], result["initialWindow"]["bounds"], set(result["pids"]))
-                if natural_reference is None:
-                    natural_reference = conditions
-                elif conditions != natural_reference:
-                    raise ValueError("Scene, native window position or process scope changed between arms")
-            pair = compare_action_distribution(paired_results["raf"], paired_results["waapi"])
-            pair["round"] = index + 1
-            (output / f"{index + 1}-action-distribution.json").write_text(json.dumps(pair, indent=2) + "\n")
-            if not pair["matched"]:
-                print(pair["note"], flush=True)
-        return
+    with (output / ".sampler.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            parser.error("A sampler is already using this output directory")
+        helper = output / "window-probe"
+        subprocess.run([
+            "/usr/bin/clang", "-fobjc-arc", "-framework", "CoreGraphics", "-framework", "Foundation",
+            Path(__file__).with_name("sample-mac-idle-breathing-window.m"), "-o", helper,
+        ], check=True)
+        metrics = ProcessMetrics()
+        if args.scenario == "natural":
+            run_natural_protocol(binary, output, helper, metrics, args, durations)
+        else:
+            run_legacy_protocol(binary, output, helper, metrics, args.rounds, args.seconds)
 
+
+def run_legacy_protocol(binary, output, helper, metrics, rounds, seconds):
     reference = None
-    for index in range(args.rounds):
+    for index in range(rounds):
         rotation = index % len(MODES)
         for mode in MODES[rotation:] + MODES[:rotation]:
-            print(f"Round {index + 1}/{args.rounds} {mode}", flush=True)
-            result = run_case(binary, output, helper, metrics, index + 1, mode, args.seconds)
+            print(f"Round {index + 1}/{rounds} {mode}", flush=True)
+            result = run_case(binary, output, helper, metrics, index + 1, mode, seconds)
             (output / f"{index + 1}-{mode}.json").write_text(json.dumps(result, indent=2) + "\n")
             conditions = (result["scene"], result["windowBounds"], set(result["pids"]))
             if reference is None:
