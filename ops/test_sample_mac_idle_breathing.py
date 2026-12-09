@@ -42,16 +42,35 @@ class SampleMacIdleBreathingTests(unittest.TestCase):
              "renderer": "raf", "callbacks": 10, "stops": 0},
             {"event": "visibility", "hostMonotonic": 2, "visible": False, "active": False,
              "renderer": None, "callbacks": 12, "stops": 1, "targetAnimationCount": 0},
-            {"event": "visibility", "hostMonotonic": 5, "visible": True, "active": True,
-             "renderer": "raf", "callbacks": 12, "stops": 1},
+            {"event": "visibility", "hostMonotonic": 5, "visible": True, "active": False,
+             "callbacks": 12, "activity": {"triggerType": "automatic"}},
+            {"event": "driver-start", "hostMonotonic": 6, "visible": True, "active": True,
+             "mode": "raf", "renderer": "raf", "callbacks": 12, "stops": 1},
         ]
 
-        state = sampler.assert_hidden_driver_stopped(events, "raf")
-        self.assertEqual(state["hidden"]["callbacks"], state["restored"]["callbacks"])
+        state = sampler.assert_hidden_driver_stopped(events, "raf", 4, 7)
+        self.assertFalse(state["restored"]["active"])
+        self.assertEqual(state["hidden"]["callbacks"], state["resumed"]["callbacks"])
 
         events[-1]["callbacks"] = 13
         with self.assertRaisesRegex(ValueError, "rAF callbacks continued"):
-            sampler.assert_hidden_driver_stopped(events, "raf")
+            sampler.assert_hidden_driver_stopped(events, "raf", 4, 7)
+        with self.assertRaisesRegex(ValueError, "did not resume during the restored interval"):
+            sampler.assert_hidden_driver_stopped(events, "raf", 4, 5.5)
+
+    def test_visibility_assertion_rejects_a_driver_start_while_hidden(self):
+        events = [
+            {"event": "visibility", "hostMonotonic": 2, "visible": False, "active": False, "callbacks": 12},
+            {"event": "driver-start", "hostMonotonic": 3, "visible": True, "active": True,
+             "mode": "raf", "renderer": "raf", "callbacks": 12},
+            {"event": "visibility", "hostMonotonic": 5, "visible": True, "active": True, "callbacks": 12},
+        ]
+        with self.assertRaisesRegex(ValueError, "before the window was shown"):
+            sampler.assert_hidden_driver_stopped(events, "raf", 4, 7)
+
+        events[1].update(hostMonotonic=4.5, visible=False)
+        with self.assertRaisesRegex(ValueError, "before the window was shown"):
+            sampler.assert_hidden_driver_stopped(events, "raf", 4, 7)
 
     def test_visibility_assertion_requires_waapi_cancellation(self):
         events = [
@@ -59,6 +78,8 @@ class SampleMacIdleBreathingTests(unittest.TestCase):
              "renderer": "waapi", "stops": 0},
             {"event": "visibility", "hostMonotonic": 2, "visible": False, "active": False,
              "renderer": None, "stops": 1, "targetAnimationCount": 0},
+            {"event": "driver-start", "hostMonotonic": 4.9, "visible": True, "active": True,
+             "mode": "waapi", "renderer": "waapi", "targetAnimationCount": 1},
             {"event": "visibility", "hostMonotonic": 5, "visible": True, "active": True,
              "renderer": "waapi", "stops": 1},
         ]
@@ -97,7 +118,7 @@ class SampleMacIdleBreathingTests(unittest.TestCase):
         with patch.object(sampler, "wait_for_window_state", side_effect=[TimeoutError(), {"onscreen": True}]), \
                 patch.object(sampler, "window_state", return_value={"onscreen": True}), \
                 patch.object(sampler.subprocess, "run") as activate:
-            state = sampler.restore_pet_window("app", Path("profile"), proc, "probe", (392, 512), Queue(), [], 20, "raf")
+            state = sampler.restore_pet_window("app", Path("profile"), proc, "probe", (392, 512), Queue(), [], 20)
 
         self.assertEqual(state["recoveryPath"], "system-presence-menu")
         activate.assert_not_called()
@@ -109,7 +130,7 @@ class SampleMacIdleBreathingTests(unittest.TestCase):
                 patch.object(sampler, "window_state", return_value={"onscreen": False}), \
                 patch.object(sampler.subprocess, "run") as activate:
             with self.assertRaisesRegex(RuntimeError, "exited before single-instance recovery"):
-                sampler.restore_pet_window("app", Path("profile"), proc, "probe", (392, 512), Queue(), [], 20, "raf")
+                sampler.restore_pet_window("app", Path("profile"), proc, "probe", (392, 512), Queue(), [], 20)
 
         activate.assert_not_called()
 

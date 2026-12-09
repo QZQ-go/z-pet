@@ -309,32 +309,51 @@ def current_idle_driver_active(events, mode):
     return False
 
 
-def assert_hidden_driver_stopped(events, mode):
-    visibility = [event for event in events if event.get("event") == "visibility"]
-    hidden = next((event for event in visibility if event.get("visible") is False), None)
-    restored = next((event for event in visibility if event.get("visible") is True
-                     and hidden and event.get("hostMonotonic", 0) > hidden.get("hostMonotonic", 0)), None)
-    if hidden is None or restored is None:
+def assert_hidden_driver_stopped(events, mode, hidden_finished_at=None, restored_finished_at=None):
+    hidden_index = next((index for index, event in enumerate(events)
+                         if event.get("event") == "visibility" and event.get("visible") is False), None)
+    if hidden_index is None:
         raise ValueError("Missing hidden or restored runtime visibility events")
-    hidden_snapshot = hidden
-    restored_snapshot = restored
-    if hidden_snapshot.get("active") is not False:
-        raise ValueError("Idle driver remained active in the hidden visibility event")
-    if hidden_snapshot.get("targetAnimationCount") not in (None, 0):
-        raise ValueError("WAAPI animations remained on the target after hiding")
-    if mode == "waapi":
-        hidden_stops = hidden_snapshot.get("stops")
-        prior_visible = next((event for event in reversed(visibility)
-                              if event.get("visible") is True
-                              and event.get("hostMonotonic", 0) < hidden.get("hostMonotonic", 0)), None)
-        prior_stops = prior_visible.get("stops", 0) if prior_visible else 0
-        if not isinstance(hidden_stops, int) or hidden_stops <= prior_stops:
+    hidden = events[hidden_index]
+    prior_visible = next((event for event in reversed(events[:hidden_index])
+                          if event.get("visible") is True), None)
+    if mode == "waapi" and prior_visible and prior_visible.get("active") is True:
+        if not isinstance(hidden.get("stops"), int) or hidden["stops"] <= prior_visible["stops"]:
             raise ValueError("WAAPI animation cancellation was not observed when hiding")
-    if restored_snapshot.get("active") is not True or restored_snapshot.get("renderer") != mode:
-        raise ValueError(f"The {mode} idle driver did not resume after restoring the window")
-    if mode == "raf" and hidden_snapshot.get("callbacks") != restored_snapshot.get("callbacks"):
-        raise ValueError("rAF callbacks continued while the desktop pet window was hidden")
-    return {"hidden": hidden_snapshot, "restored": restored_snapshot}
+
+    restored = None
+    resumed = None
+    for event in events[hidden_index:]:
+        received_at = event["hostMonotonic"]
+        if restored_finished_at is not None and received_at > restored_finished_at:
+            break
+        visible = event.get("visible") is True
+        after_hide_interval = hidden_finished_at is None or received_at >= hidden_finished_at
+        restarting = event.get("event") == "driver-start"
+        if not visible or not after_hide_interval:
+            if restarting or event.get("active") is True:
+                raise ValueError("Idle driver ran before the window was shown")
+        if resumed is None:
+            if mode == "raf" and event.get("callbacks") != hidden.get("callbacks"):
+                raise ValueError("rAF callbacks continued before the idle driver resumed")
+            if restarting and idle_driver_is_active(event, mode):
+                if mode == "waapi" and event.get("targetAnimationCount") != 1:
+                    raise ValueError("Expected one WAAPI animation when idle breathing resumed")
+                resumed = event
+            else:
+                if mode == "waapi" and event.get("targetAnimationCount") not in (None, 0):
+                    raise ValueError("WAAPI animations remained on the target after hiding")
+                if event.get("active") is not False:
+                    raise ValueError("Idle driver became active without a driver-start event")
+        if visible and after_hide_interval and event.get("event") == "visibility":
+            restored = event
+        if restored is not None and resumed is not None:
+            break
+    if restored is None:
+        raise ValueError("Missing hidden or restored runtime visibility events")
+    if resumed is None:
+        raise ValueError(f"The {mode} idle driver did not resume during the restored interval")
+    return {"hidden": hidden, "restored": restored, "resumed": resumed}
 
 
 def wait_for_window_state(proc, helper, viewport, visible, events, collected, timeout, mode=None):
@@ -359,11 +378,11 @@ def wait_for_window_state(proc, helper, viewport, visible, events, collected, ti
     raise TimeoutError(f"Timed out waiting for the {expected} desktop pet window{suffix}")
 
 
-def restore_pet_window(binary, profile, proc, helper, viewport, events, collected, timeout, mode):
+def restore_pet_window(binary, profile, proc, helper, viewport, events, collected, timeout):
     manual_timeout = min(timeout, 15)
     try:
         state = wait_for_window_state(
-            proc, helper, viewport, True, events, collected, manual_timeout, mode,
+            proc, helper, viewport, True, events, collected, manual_timeout,
         )
         state["recoveryPath"] = "system-presence-menu"
         return state
@@ -372,7 +391,7 @@ def restore_pet_window(binary, profile, proc, helper, viewport, events, collecte
             raise RuntimeError("Experiment app exited before the window could be restored") from None
         if window_state(helper, proc.pid, viewport)["onscreen"]:
             state = wait_for_window_state(
-                proc, helper, viewport, True, events, collected, timeout, mode,
+                proc, helper, viewport, True, events, collected, timeout,
             )
             state["recoveryPath"] = "system-presence-menu"
             return state
@@ -395,7 +414,7 @@ def restore_pet_window(binary, profile, proc, helper, viewport, events, collecte
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=20,
         )
         state = wait_for_window_state(
-            proc, helper, viewport, True, events, collected, timeout, mode,
+            proc, helper, viewport, True, events, collected, timeout,
         )
         state["recoveryPath"] = "single-instance-activation"
         return state
@@ -710,25 +729,27 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
                 proc.stdin.write("show\n")
                 proc.stdin.flush()
                 restored_transition = wait_for_window_state(
-                    proc, helper, viewport, True, events, collected, transition_timeout, mode,
+                    proc, helper, viewport, True, events, collected, transition_timeout,
                 )
                 restored_transition["recoveryPath"] = "shell-presence-stdin"
             else:
                 print("Hidden interval complete. Restore the pet from the menu bar.", flush=True)
                 restored_transition = restore_pet_window(
                     binary, profile, proc, helper, viewport, events, collected,
-                    transition_timeout, mode,
+                    transition_timeout,
                 )
             phases.append(summarize_phase(
                 proc, helper, metrics, roles, mode, "restored", durations["restored"], True, viewport,
                 events, collected,
             ))
+            visibility_state = assert_hidden_driver_stopped(
+                collected, mode, hidden_finished_at, phases[-1]["finishedAtMonotonic"],
+            )
             if not pilot and measure_interaction:
                 phases.append(measure_interaction_review(
                     proc, helper, metrics, roles, viewport, events, collected, mode,
                 ))
             drain_events(events, collected)
-            visibility_state = assert_hidden_driver_stopped(collected, mode)
             if pilot:
                 visible_phase = phases[0]
                 interval_events = [
