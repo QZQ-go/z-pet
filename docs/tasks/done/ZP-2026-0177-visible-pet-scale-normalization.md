@@ -4,7 +4,7 @@ Priority: P1
 Title: 按可见主体统一桌宠缩放
 Owner: qzq
 Created: 2026-11-24
-Updated: 2026-11-24
+Updated: 2026-12-09
 Scope: pet-runtime-resize
 Source: 砂金方画布与流萤竖画布在相同缩放倍率下的实际尺寸差异
 Related: docs/architecture/runtime/pet-runtime.done.md, docs/architecture/state/control-surface.done.md
@@ -13,8 +13,8 @@ Related: docs/architecture/runtime/pet-runtime.done.md, docs/architecture/state/
 
 ## 当前交接摘要
 
-- 已完成：新增套组 idle alpha bounds 校准比例与可见包络；主桌宠和独立 resize editor 共用脚底锚点与窗口几何；套组切换重算基准；geometry pending / fallback 使用旧 contain 行为；补方形、竖向、屏幕宽度限制、缩放 hit-test 和编辑器集成测试。
-- 剩余：主桌宠已通过浏览器观察，独立 editor 的真实 Tauri 窗口还需可用的 UI surface 验收；隔离实例启动成功，但当前桌面自动化未识别动态 identifier。
+- 已完成：实现、自动门禁、主桌宠浏览器观察和独立 editor 的真实 Tauri 窗口视觉验收均通过。主桌宠和独立 resize editor 共用套组 idle alpha bounds 校准几何与脚底锚点；套组切换重算基准；geometry pending / fallback 使用旧 contain 行为；方形、竖向、屏幕宽度限制、缩放 hit-test 和编辑器集成测试已覆盖。
+- 剩余：无。
 - 当前事实入口：`src/asset-store/pet-visual-scaling.ts`、`src/pet-app/layout.ts`、`src/pet-app/visual-geometry.ts`、`src/resize-editor/app.ts`。
 
 ## 目标
@@ -35,20 +35,21 @@ Related: docs/architecture/runtime/pet-runtime.done.md, docs/architecture/state/
 
 ## 当前事实与入口
 
-- `src/pet-app/layout.ts` 的主体框固定为 320×440，用户可编辑倍率上限固定为 1。
-- `src/styles/pet-stage.css` 将整张源图以 `object-fit: contain` 放入主体框。
-- `src/asset-store/pet-geometry.ts` 和 `src/asset-store/pet-visual-frame.ts` 已能读取 alpha bounds，但目前只投影可见边框、脚底和命中相关几何，没有参与图像显示倍率。
-- 主缩放入口是独立 `pet-resize-editor`，其有效最大倍率和底部锚点由 `src/resize-editor/slider-layout.ts` 处理。
-- alpha 命中几何由 `src/runtime/pet-hit-test-geometry.ts` 将点击映射回当前图片像素。
+- `src/asset-store/pet-visual-scaling.ts` 从套组基准 idle 的 alpha bounds 推导校准倍率、可见包络和脚底中心锚点，目标可见高度为 400 逻辑像素。
+- `src/pet-app/layout.ts` 与 `src/pet-app/visual-geometry.ts` 将同一校准几何用于主桌宠的窗口布局、当前素材视觉框和命中投影。
+- `src/resize-editor/slider-layout.ts` 与 `src/resize-editor/app.ts` 将校准几何用于独立 editor 预览、包络上限、滑块范围和保存返回的底部中心位置。
+- `src/runtime/pet-hit-test-geometry.ts` 将经过缩放和平移的命中点逆变换回当前图片像素。
+- 基准几何 pending 或失败时，主桌宠和 editor 使用旧 contain 布局；editor 不将未校准预览坐标作为校准结果保存。
+- Tauri 默认缩放入口通过 `src/pet-app/resize-strategy.ts` 打开独立 editor，浏览器开发 fallback 保留主窗口编辑路径。
 - 设计与操作边界见 `docs/architecture/runtime/pet-runtime.done.md`、`docs/architecture/state/control-surface.done.md`、`docs/design/desktop-pet-ui-design.md`。
 
-## 计划分步交付
+## 交付步骤与结果
 
 1. 完成几何契约，明确 400 逻辑像素目标可见高度、套组 idle 基准、统一校准倍率与旧 contain 降级规则。
 2. 接入运行时视觉帧与缩放编辑器，按套组可见高度缩放并保持底部中心锚定，动作槽位复用套组倍率。
 3. 接入窗口包络、屏幕宽高上限、预览 / 保存坐标与可逆 alpha hit-test。
 4. 补 focused tests，覆盖方形 / 竖向画布、alpha bounds、fallback、pending、窗口宽度约束与缩放 hit-test。
-5. 更新 runtime / control surface 架构文档并完成自动门禁；真实 Tauri resize editor 视觉验收待验证。
+5. 已更新 runtime / control surface 架构文档，通过自动门禁并完成真实 Tauri resize editor 视觉复核。
 
 ## 风险与兼容
 
@@ -60,4 +61,8 @@ Related: docs/architecture/runtime/pet-runtime.done.md, docs/architecture/state/
 
 - 自动门禁通过：`npm test`（419 files，5995 passed，2 skipped）、`npm run build`、`npm run docs:check`。
 - 主桌宠浏览器页面：`http://127.0.0.1:1420/`，2026-11-24，DPR 1，视口 1100×760、820×620、560×420；三档 `documentElement.scrollWidth / scrollHeight` 均等于视口尺寸。1100×760 下 alpha 可见高度约 400 逻辑像素。视口尺寸是在挂载后模拟，故不等同于不同屏幕尺寸下的首次 mount 上限验收；首次 mount 上限另由 `layout.test.ts` 覆盖。
-- 独立 editor 的集成测试覆盖校准预览、坐标保存、fallback 和屏幕包络。真实 Tauri 窗口未能视觉验收：隔离 WebView 开发实例启动成功，但当前桌面自动化未识别动态 identifier；浏览器环境没有 Tauri event relay 初始化能力。需在可用的 Tauri UI surface 复核。
+- 独立 editor 的集成测试覆盖校准预览、坐标保存、fallback 和屏幕包络。真实 Tauri 窗口视觉复核见下方收尾记录。
+
+## 收尾记录
+
+- 2026-12-09：通过 `npm run dev:pet:agent` 启动 macOS 隔离 Tauri 实例，在真实 `tauri://localhost?view=pet-resize-editor` 窗口检查独立缩放编辑器。100% 预览完整显示，滑块调整到 66% 后主体按比例缩小，预览与底部控件保持可见；点击取消后编辑器关闭并返回主桌宠，草稿未保存。隔离实例已停止。复核使用当前桌面 CUA 窗口截图，未保留截图文件。
