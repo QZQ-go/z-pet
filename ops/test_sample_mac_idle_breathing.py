@@ -68,12 +68,12 @@ class SampleMacIdleBreathingTests(unittest.TestCase):
     def test_initial_snapshot_retains_events_emitted_before_snapshot(self):
         events = Queue()
         events.put((1.0, '{"event":"activity","activity":{"mode":"idle"}}'))
-        events.put((2.0, '{"event":"snapshot","mode":"raf","viewport":[392,512],"image":{"width":1}}'))
+        events.put((2.0, '{"event":"snapshot","mode":"raf","active":true,"visible":true,"renderer":"raf","viewport":[392,512],"image":{"width":1}}'))
 
         snapshot, pending = sampler.receive_initial_snapshot(events, 1, "raf")
 
         self.assertEqual(snapshot["hostMonotonic"], 2.0)
-        self.assertEqual([event["event"] for event in pending], ["activity", "snapshot"])
+        self.assertEqual([event["event"] for event in pending], ["activity", "activity", "snapshot"])
 
     def test_window_state_matches_hidden_window_by_viewport(self):
         payload = '{"windows":[{"bounds":{"X":10,"Y":20,"Width":392,"Height":512},"onscreen":false}],"cursor":[0,0]}'

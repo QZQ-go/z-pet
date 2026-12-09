@@ -172,10 +172,15 @@ def receive_initial_snapshot(events, timeout, mode):
         except json.JSONDecodeError as error:
             raise ValueError(f"Invalid experiment event JSON: {payload}") from error
         event["hostMonotonic"] = received_at
-        if event.get("event") == "snapshot":
-            pending.append(event)
-            if event.get("mode") != mode or not event.get("viewport") or not event.get("image"):
-                raise ValueError(f"Initial experiment snapshot is incomplete: {event}")
+        pending.append(event)
+        if (
+            event.get("mode") == mode
+            and event.get("visible") is True
+            and event.get("active") is True
+            and event.get("renderer") == mode
+            and event.get("viewport")
+            and event.get("image")
+        ):
             return event, pending
         pending.append(event)
     raise TimeoutError("No initial experiment snapshot. Check the experiment build and its stderr log.")
