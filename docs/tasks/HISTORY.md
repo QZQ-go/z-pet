@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | [ZP-2026-0176](./done/ZP-2026-0176-windows-nsis-in-place-install.md) | Windows NSIS 原位安装与升级体验 | 2026-12-09 |
 | [ZP-2026-0177](./done/ZP-2026-0177-visible-pet-scale-normalization.md) | 按可见主体统一桌宠缩放 | 2026-12-09 |
+| [ZP-2026-0194](./done/ZP-2026-0194-background-chat-reply-bubble.md) | 聊天收起后，桌宠用气泡告知本轮结果 | 2026-12-09 |
 | [ZP-2026-0010](./done/ZP-2026-0010-blueprint-workspace-roadmap.md) | 桌宠交互蓝图工作区开发路线 | 2026-12-08 |
 | [ZP-2026-0203](./done/ZP-2026-0203-on-demand-pet-assets-and-preferences.md) | 让主窗口按需加载和刷新套组资源 | 2026-12-08 |
 | [ZP-2026-0204](./done/ZP-2026-0204-idle-breathing-driver-comparison.md) | 验证基础呼吸动画的低开销驱动 | 2026-12-08 |

@@ -10,7 +10,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
-| [ZP-2026-0194](./verifying/ZP-2026-0194-background-chat-reply-bubble.md) | 聊天收起后，桌宠用气泡告知本轮结果 | 2026-12-05 |
 
 ## proposed
 

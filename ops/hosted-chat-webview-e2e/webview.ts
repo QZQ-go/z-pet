@@ -113,6 +113,7 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
   let measuredQuestion = false;
   let skillPolicy;
   let handoffVerified;
+  let bubbleOpenVerified = false;
   await listen('hosted-e2e', async ({ payload: data }) => {
     try {
       if (data.action === 'quick-mounted') {
@@ -183,6 +184,8 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         activeDeleted = true;
       } else if (data.action === 'reopened-checked') {
         chatChecked = true;
+      } else if (data.action === 'bubble-open-verified') {
+        bubbleOpenVerified = true;
       } else if (data.action === 'turn-reported') {
         lastTurnState = data.text;
       } else if (data.action === 'streaming-visible') {
@@ -242,6 +245,26 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
           'interrupted partial reply restored');
         if (button('[data-chat-stop]')) throw new Error('Interrupted reply still offers stop');
         await tell('main', 'reopened-checked');
+      } else if (data.action === 'verify-bubble-target') {
+        const { sessionId, reply } = data.text;
+        await until(() => chatSessionId() === sessionId, 'bubble opened the originating conversation');
+        const session = await invoke('chat_get_session', { input: { sessionId } });
+        const message = [...(session?.messages ?? [])].reverse()
+          .find(item => item.role === 'assistant' && item.content.includes(reply));
+        if (!message) throw new Error('The originating saved assistant message was not found');
+        const rendered = await until(() => {
+          const element = document.querySelector<HTMLElement>(`[data-chat-message-id="${message.id}"]`);
+          return element?.textContent?.includes(reply) && element;
+        }, 'the saved assistant message rendered after opening the bubble');
+        const bounds = rendered.getBoundingClientRect();
+        const log = button(messages).getBoundingClientRect();
+        const replyVisible = bounds.bottom > log.top && bounds.top < log.bottom;
+        await report('bubble-open-target', {
+          sessionSelected: chatSessionId() === sessionId,
+          messageRendered: true,
+          replyVisible,
+        });
+        await tell('main', 'bubble-open-verified');
       } else if (data.action === 'setup-offered') {
         setupOffered = true;
       } else if (data.action === 'open-demo') {
@@ -737,17 +760,49 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
       throw new Error('Background A did not save its final reply while the desktop was visible');
     }
     const bubble = await until(() => button('[data-pet-reply-bubble-open]')?.textContent?.includes('background-a'), 'A desktop bubble');
+    const bubbleHost = document.querySelector<HTMLElement>('[data-pet-reply-bubble-host]');
+    const bubbleText = bubbleHost?.querySelector<HTMLElement>('.pet-reply-bubble__text');
+    const subjectFrame = document.querySelector<HTMLElement>('[data-pet-subject-frame]');
+    if (!bubbleHost || !bubbleText || !subjectFrame) throw new Error('Reply bubble layout elements are missing');
+    await until(() => bubbleHost.dataset.petReplyBubbleSide, 'reply bubble positioned by the pet');
+    const bubbleRect = bubbleHost.getBoundingClientRect();
+    const subjectRect = subjectFrame.getBoundingClientRect();
+    const textRect = bubbleText.getBoundingClientRect();
+    const lineHeight = Number.parseFloat(getComputedStyle(bubbleText).lineHeight);
+    const side = bubbleHost.dataset.petReplyBubbleSide;
+    const petGap = side === 'right' ? bubbleRect.left - subjectRect.right : subjectRect.left - bubbleRect.right;
+    const bubbleLayout = {
+      url: location.href,
+      viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
+      lineClamp: getComputedStyle(bubbleText).webkitLineClamp,
+      visibleLines: Math.round(textRect.height / lineHeight),
+      withinWindow: bubbleRect.left >= 0 && bubbleRect.top >= 0
+        && bubbleRect.right <= window.innerWidth && bubbleRect.bottom <= window.innerHeight,
+      positionedBesidePet: ['left', 'right'].includes(side ?? '') && petGap >= 0 && petGap <= 48,
+      side,
+      petGap,
+      bubble: { x: bubbleRect.x, y: bubbleRect.y, width: bubbleRect.width, height: bubbleRect.height },
+      subject: { x: subjectRect.x, y: subjectRect.y, width: subjectRect.width, height: subjectRect.height },
+    };
     const latestB = (await client.list(suite)).turns.find(t => t.target.attemptId === b.target.attemptId);
     await report('overlapping-poses-and-bubble', {
       bubble,
+      bubbleLayout,
       worked: latestB?.worked,
       b: latestB?.state,
       focusUnchanged: focus === await main.isFocused(),
       workingPose: Boolean(button('.pet-card--working')),
     });
-    await click('[data-pet-reply-bubble-close]');
-    await new Promise(resolve => setTimeout(resolve, 1800));
-    await report('dedup', { absent: !button('[data-pet-reply-bubble-open]') });
+    const chatBeforeBubbleOpen = chatMounts;
+    await click('[data-pet-reply-bubble-open]', element => element.textContent.includes('background-a'));
+    await until(() => chatMounts > chatBeforeBubbleOpen, 'long reply bubble opened its chat window');
+    const bubbleHostAfterOpen = document.querySelector<HTMLElement>('[data-pet-reply-bubble-host]');
+    await until(() => bubbleHostAfterOpen?.hidden, 'desktop bubble collapsed after opening chat');
+    await report('bubble-dismissed-on-open', { collapsed: true });
+    bubbleOpenVerified = false;
+    await tell('pet-chat', 'verify-bubble-target', { sessionId: aSession, reply: '这轮整理已完成。' });
+    await until(() => bubbleOpenVerified, 'long reply bubble selected its saved answer');
+    await destroyWindow('pet-chat');
     quickMounted = false;
     const reverse = await openQuick();
     await until(() => quickMounted, 'rebuilt quick input listening');

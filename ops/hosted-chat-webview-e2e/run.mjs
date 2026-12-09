@@ -102,8 +102,8 @@ let timeout;
 const receipts = new Map();
 const required = ['direct-file-tools', 'direct-quick-tools', 'script-question-reopened', 'script-scope-changed-and-declined',
   'script-specific-direct', 'complete', 'offline-demo', 'quick-retried-after-setup', 'cross-window-stop', 'app-tool-receipt',
-  'overlapping-poses-and-bubble', 'dedup', 'reverse-cross-window-stop',
-  'pet-switch', 'active-delete', 'force-quit-reopened'];
+  'overlapping-poses-and-bubble', 'bubble-dismissed-on-open', 'reverse-cross-window-stop',
+  'bubble-open-target', 'pet-switch', 'active-delete', 'force-quit-reopened'];
 let forcedExit;
 function failedChecks() {
   if (externalLinks) {
@@ -152,7 +152,13 @@ function failedChecks() {
   checks['one application tool operation'] = receipts.get('app-tool-receipt')?.operations === 1;
   checks['overlapping poses and reply bubble'] = overlap?.worked && overlap?.workingPose
     && overlap?.focusUnchanged && overlap?.b === 'running' && overlap?.bubble === true;
-  checks['dismissed reply stays closed'] = receipts.get('dedup')?.absent;
+  const bubbleLayout = overlap?.bubbleLayout;
+  checks['long reply bubble is clamped to three lines and fits beside the pet'] = bubbleLayout?.lineClamp === '3'
+    && bubbleLayout.visibleLines === 3 && bubbleLayout.withinWindow && bubbleLayout.positionedBesidePet;
+  const bubbleOpen = receipts.get('bubble-open-target');
+  checks['long reply bubble opens its exact saved message'] = bubbleOpen?.sessionSelected
+    && bubbleOpen.messageRendered && bubbleOpen.replyVisible;
+  checks['opening the saved reply collapses the desktop bubble'] = receipts.get('bubble-dismissed-on-open')?.collapsed;
   checks['working pose released after stop'] = receipts.get('reverse-cross-window-stop')?.workingPoseReleased;
   const petSwitch = receipts.get('pet-switch');
   checks['pet switch moves chat to the new suite and keeps the old one'] = petSwitch?.chatFollowedSuite
@@ -390,7 +396,13 @@ async function handle(req, res) {
   });
   held.delete(turn);
   if (turn === 'cross-stop') advanceCrossStop = undefined;
-  if (!res.destroyed) { send({ content: ' end ' + turn }); end('stop'); }
+  if (!res.destroyed) {
+    const longBubbleReply = turn === 'background-a'
+      ? ' end background-a 这轮整理已完成。笔记按主题重新分组，标题和日期格式已统一，重复条目已经标记，原文内容和文件链接均已保留。你可以打开聊天查看完整结果、每项调整理由，以及每个文件对应的处理位置。'
+      : ' end ' + turn;
+    send({ content: longBubbleReply });
+    end('stop');
+  }
 }
 let child;
 let childClosed = false;
