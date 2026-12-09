@@ -10,7 +10,7 @@ Related: ZP-2026-0204
 
 ## 当前交接摘要
 
-第一轮做一个独立的 NSH 原生 macOS release 应用，显示与现有桌宠相同的猫娘小 Z。先验证待机呼吸、点击反馈、翻面和真实透明像素穿透，再与同机 WAAPI release 对照静止和持续呼吸的常驻资源。交付可由维护者亲手试用的原型、复跑步骤和是否值得接入宿主的建议。预计 2–3 人日。[NSH 技术路线调研](../../material/reports/nsh-z-pet-architecture-research-2026-12-09.md) · [WAAPI 呼吸实验](../done/ZP-2026-0204-idle-breathing-driver-comparison.md)
+第一轮目标仍是独立 NSH macOS release 应用及同机 WAAPI 对照。当前将实现落在 `tools/nsh-pet-spike/`，固定 NSH v0.9.0，交付本机隔离 `.app` 与复跑命令；检查透明像素命中必须经 AppKit alpha 适配，NSH `box-none` 不足以代表图片轮廓。现已确认本机 M6 / macOS 27.2.1、Xcode 27.2 可用，NSH v0.9.0 要求 Rust 1.97，本机已安装该工具链。当前暂停在自动化与 Release 启动验证之后的维护者视觉 / 点击验收。素材及动画事实见下文步骤与 `src/runtime/pet-idle-animation-driver.ts`。实测结果和性能数据仍待真机观察及采样。[NSH 技术路线调研](../../material/reports/nsh-z-pet-architecture-research-2026-12-09.md) · [WAAPI 呼吸实验](../done/ZP-2026-0204-idle-breathing-driver-comparison.md)
 
 ## 范围与开发步骤
 
