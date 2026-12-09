@@ -1,0 +1,22 @@
+[package]
+name = "nsh-pet-spike"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["rlib"]
+
+[[bin]]
+name = "nsh-pet-spike"
+path = "src/main.rs"
+
+[dependencies]
+nsh-core = "=0.9.0"
+nsh-base = { version = "=0.9.0", default-features = false }
+nsh-platform-macos = { version = "=0.9.0", default-features = false }
+objc2 = "=0.6.5"
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["block2", "NSEvent", "NSApplication", "NSColor", "NSGraphics", "NSResponder", "NSView", "NSWindow", "NSPanel"] }
+objc2-foundation = { version = "=0.3.2", default-features = false, features = ["block2", "NSDate", "NSGeometry", "NSObject", "NSObjCRuntime", "NSRunLoop", "NSString", "NSTimer"] }
+block2 = "=0.6.2"
+image = { version = "=0.25.10", default-features = false, features = ["webp"] }

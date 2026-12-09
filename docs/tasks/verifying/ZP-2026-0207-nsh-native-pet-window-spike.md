@@ -10,7 +10,7 @@ Related: ZP-2026-0204
 
 ## 当前交接摘要
 
-第一轮目标仍是独立 NSH macOS release 应用及同机 WAAPI 对照。当前将实现落在 `tools/nsh-pet-spike/`，固定 NSH v0.9.0，交付本机隔离 `.app` 与复跑命令；检查透明像素命中必须经 AppKit alpha 适配，NSH `box-none` 不足以代表图片轮廓。现已确认本机 M6 / macOS 27.2.1、Xcode 27.2 可用，NSH v0.9.0 要求 Rust 1.97，本机已安装该工具链。当前暂停在自动化与 Release 启动验证之后的维护者视觉 / 点击验收。素材及动画事实见下文步骤与 `src/runtime/pet-idle-animation-driver.ts`。实测结果和性能数据仍待真机观察及采样。[NSH 技术路线调研](../../material/reports/nsh-z-pet-architecture-research-2026-12-09.md) · [WAAPI 呼吸实验](../done/ZP-2026-0204-idle-breathing-driver-comparison.md)
+已交付 NSH v0.9.0 / Rust 1.97.0 的隔离 macOS Release 原型，脚本、源码和本机 `.app` 路径见[原型说明](../../../tools/nsh-pet-spike/README.md)。自动构建和启动成功，维护者确认前停在真实窗口视觉与像素穿透检查。AppKit 命中宿主已加入 WebP alpha raster、alpha 128 阈值、当前呼吸位姿逆映射及 60 Hz 窗口穿透更新；这些逻辑尚未通过在其他应用控件上的实机穿透验收，暂不记录为通过。交互和呼吸已显示于本机原型窗口。下一步由维护者目视确认透明、置顶、呼吸、点击反馈和翻面，并按验收清单验证透明缺口与主体点击；随后继续复跑采样并给出路线建议。环境为 M6、macOS 27.2.1、Xcode 27.2；原型最低 macOS 14。素材及既有动画事实见下文步骤与 `src/runtime/pet-idle-animation-driver.ts`。[NSH 技术路线调研](../../material/reports/nsh-z-pet-architecture-research-2026-12-09.md) · [WAAPI 呼吸实验](../done/ZP-2026-0204-idle-breathing-driver-comparison.md)
 
 ## 范围与开发步骤
 
@@ -21,6 +21,8 @@ Related: ZP-2026-0204
 第一轮覆盖固定角色、固定尺寸和单显示器的独立原型。后续宿主试点再评估替换 Tauri `main`、拖拽与跨屏、套组加载、聊天与快捷输入交接、Windows 及 macOS 13.5 的启动和回退。产品兼容性按现有 ADR 评估。[宿主窗口架构](../../architecture/host-shell-windowing.done.md) · [macOS 支持范围](../../KB/decisions/0005-macos-apple-silicon-only.md)
 
 ## 实机验收
+
+Release 原型复跑入口为 `tools/nsh-pet-spike/package-macos.sh --launch`，产物位于忽略目录 `local/qa/zp0207/nsh-release/Z-Pet NSH Spike.app`。2026-12-09 已执行 `cargo check --locked`、`cargo build --release --locked`、ad-hoc 签名和 Finder 启动。Codex 桌面原生窗口观察到小 Z 待机和摸头素材可见，并点击切换素材。该检查不覆盖用户目视审美、跨应用置顶或点击穿透，因此以下验收尚待维护者执行。
 
 - **展示与置顶。** 用同一套小 Z 素材对照两边的角色位置、尺寸、透明背景和呼吸幅度。在正常应用间切换前台，确认原型仍浮在普通窗口上方。
 - **反馈与翻面。** 真机点击小 Z 头部，确认摸头反馈和翻面可见，动作结束后连续恢复呼吸，观察是否跳位、闪帧或缩放突变。

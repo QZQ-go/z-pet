@@ -1,0 +1,14 @@
+{
+  "name": "Z-Pet NSH Spike",
+  "id": "com.qzq.zpet.nsh.spike",
+  "version": "0.1.0",
+  "rust": ".",
+  "root": "PetStage",
+  "appearance": "light",
+  "macos": {
+    "activationPolicy": "accessory",
+    "infoPlist": {
+      "LSMinimumSystemVersion": "14.0"
+    }
+  }
+}
