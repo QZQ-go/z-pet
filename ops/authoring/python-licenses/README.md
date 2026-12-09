@@ -22,7 +22,42 @@ includes the zlib notice for `DLLs/zlib1.dll` in the locked install-only archive
 
 When updating Python, verify the full archives that correspond to the new
 install-only inputs and compare their metadata and shipped binaries before
-updating the notice lists. The Windows archive also contains the Microsoft
-runtime DLLs `vcruntime140.dll` and `vcruntime140_1.dll`. Their redistribution
-terms are separate from the licenses in this directory.
-[Microsoft Visual C++ redistribution terms](https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files)
+updating the notice lists.
+
+## Windows Visual C++ runtime
+
+The locked Windows archive contains two Microsoft VC143 runtime DLLs at
+version 14.44.35211.0. The files in the 0.3.0 installer match the locked
+archive and the x64 `Microsoft.VC143.CRT` files under Visual Studio 2022's
+`VC/Redist` directory byte for byte. Both DLLs have valid Microsoft
+Authenticode signatures.
+
+| File | SHA-256 |
+| --- | --- |
+| `vcruntime140.dll` | `d5e4d9a3e835fa679450145d6a7d94e36573a509317111904d9b3712c30d9066` |
+| `vcruntime140_1.dll` | `1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f` |
+
+These files use Microsoft's redistribution terms. Visual Studio Community
+2022 section 1(a) covers individuals developing their own applications.
+Section 4 permits distributing unmodified REDIST code under the applicable
+Visual Studio license. It also requires significant application functionality,
+preservation of relevant notices, and agreement by external end users and
+distributors to terms at least as protective of the code as Microsoft's
+agreement.
+[Visual Studio Community 2022 terms](https://visualstudio.microsoft.com/license-terms/vs2022-ga-community/) ·
+[Microsoft REDIST list](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files)
+
+The Windows installer displays the Microsoft runtime terms before the first
+install or update that includes these DLLs, even when the previous version
+uses the updater's passive mode. It remembers agreement to this revision per
+Windows user. A silent install that includes the DLLs requires an existing
+agreement. If the terms change in a later runtime release, update both language
+texts and change `VC_RUNTIME_TERMS_ID` in the installer template.
+
+The bundled text contains the simplified Chinese and English EULAs
+`Cpp_2015-2022_CHS.2052` and `Cpp_2015-2022_ENU.1033`. Both came from the
+same official Microsoft x64 redistributable as the byte-identical DLLs.
+The Microsoft executable's SHA-256 is
+`cc0ff0eb1dc3f5188ae6300faef32bf5beeba4bdd6e8e445a9184072096b713b`.
+[Bundled terms](../../../src-tauri/windows/dependency-notices/Microsoft-VC-Runtime-Terms.txt) ·
+[Microsoft runtime terms](https://visualstudio.microsoft.com/license-terms/vs2022-cruntime/)

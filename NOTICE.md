@@ -61,6 +61,14 @@ the runtime manifest. Pillow 13.0.0 declares MIT-CMU in its wheel metadata.
 The corresponding full Python Build Standalone archives supply additional
 upstream texts under `authoring/python/licenses/python-build-standalone/`.
 
+The Windows Python runtime also includes Microsoft's `vcruntime140.dll` and
+`vcruntime140_1.dll`. The terms for using those files are available offline in
+`licenses/windows-installer/Microsoft-VC-Runtime-Terms.txt`. The installer
+requests agreement before installing or updating the runtime for the first
+time under those terms. Distribution of installers
+containing the Microsoft files is subject to the applicable Microsoft terms.
+[Microsoft redistribution documentation](https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution#visual-c-runtime-files)
+
 ## Historical starter artwork
 
 The original `src/assets/tauri.svg`, `src/assets/typescript.svg`,

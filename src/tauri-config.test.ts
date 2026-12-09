@@ -120,6 +120,21 @@ describe('tauri Windows installer config', () => {
     expect(templateSource).toContain('$(newerVersionInstalled)');
   });
 
+  it('ships the Microsoft VC++ terms and gates first consent before a silent install', () => {
+    const licenseFile = tauriWindowsConfig.bundle.licenseFile;
+    expect(licenseFile).toBe('windows/dependency-notices/Microsoft-VC-Runtime-Terms.txt');
+    const terms = readFileSync(resolve('src-tauri', licenseFile), 'utf8');
+    expect(terms).toContain('Cpp_2015-2022_CHS.2052');
+    expect(terms).toContain('Cpp_2015-2022_ENU.1033');
+
+    const template = readFileSync(resolve('src-tauri/windows/installer.nsi'), 'utf8');
+    const gate = template.indexOf('SetErrorLevel 2');
+    expect(gate).toBeGreaterThan(template.indexOf('Function .onInit'));
+    expect(gate).toBeLessThan(template.indexOf('Section EarlyChecks'));
+    expect(template).toMatch(/MUI_PAGE_CUSTOMFUNCTION_PRE ShowVCRuntimeTerms\s+!define MUI_PAGE_CUSTOMFUNCTION_LEAVE AcceptVCRuntimeTerms\s+!insertmacro MUI_PAGE_LICENSE/);
+    expect(template).toMatch(/Function ShowVCRuntimeTerms\s+ReadRegStr.+VC_RUNTIME_TERMS_VALUE/);
+  });
+
   it('keeps the welcome / finish sidebar bitmap in proportion under every wizard font', () => {
     const templateSource = readFileSync(resolve('src-tauri/windows/installer.nsi'), 'utf8');
 
@@ -131,7 +146,7 @@ describe('tauri Windows installer config', () => {
     expect(stretch).toBeLessThan(templateSource.indexOf('!insertmacro MUI_PAGE_FINISH'));
   });
 
-  it('gives every installer language the 猫娘小Z voice strings the wizard pages reference', () => {
+  it('defines every custom wizard string for each installer language', () => {
     const languages = tauriWindowsConfig.bundle.windows.nsis.languages;
     const templateSource = readFileSync(resolve('src-tauri/windows/installer.nsi'), 'utf8');
 
@@ -139,9 +154,9 @@ describe('tauri Windows installer config', () => {
     expect(templateSource.indexOf('!define MUI_WELCOMEPAGE_TITLE "$(zpetWelcomeTitle)"'))
       .toBeLessThan(templateSource.indexOf('!insertmacro MUI_PAGE_WELCOME'));
 
-    const referenced = new Set(Array.from(templateSource.matchAll(/\$\((zpet\w+)\)/g), (match) => match[1]));
+    const referenced = new Set(Array.from(templateSource.matchAll(/\$\(((?:zpet|vcRuntime)\w+)\)/g), (match) => match[1]));
     const definedLanguages = new Map<string, Set<string>>();
-    for (const match of templateSource.matchAll(/^LangString (zpet\w+) \$\{LANG_(\w+)\} "/gm)) {
+    for (const match of templateSource.matchAll(/^LangString ((?:zpet|vcRuntime)\w+) \$\{LANG_(\w+)\} "/gm)) {
       const languageSet = definedLanguages.get(match[1]) ?? new Set<string>();
       languageSet.add(match[2]);
       definedLanguages.set(match[1], languageSet);

@@ -1,6 +1,7 @@
 {
   "bundle": {
     "externalBin": ["binaries/zpet-node"],
+    "licenseFile": "windows/dependency-notices/Microsoft-VC-Runtime-Terms.txt",
     "resources": {
       "windows/dependency-notices/": "licenses/windows-installer/"
     },

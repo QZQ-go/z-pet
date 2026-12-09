@@ -71,11 +71,32 @@ ${StrLoc}
 !define ESTIMATEDSIZE "{{estimated_size}}"
 !define STARTMENUFOLDER "{{start_menu_folder}}"
 
+; Require consent only when this artifact ships the Microsoft runtime.
+{{#each resources}}
+!if "{{this.[1]}}" == "authoring\python\vcruntime140.dll"
+  !define /redef ZPET_BUNDLES_VC_RUNTIME
+!else if "{{this.[1]}}" == "authoring\python\vcruntime140_1.dll"
+  !define /redef ZPET_BUNDLES_VC_RUNTIME
+!endif
+{{/each}}
+!ifdef ZPET_BUNDLES_VC_RUNTIME
+  !if "${LICENSE}" == ""
+    !error "The bundled Microsoft Visual C++ Runtime requires its license terms."
+  !endif
+  ; Change this identifier when the runtime terms change.
+  !define VC_RUNTIME_TERMS_ID "Cpp_2015-2022"
+  !define VC_RUNTIME_TERMS_VALUE "VCRuntimeTermsAccepted"
+  !define MUI_CUSTOMFUNCTION_ABORT OnVCRuntimeTermsAbort
+!endif
+
 Var PassiveMode
 Var UpdateMode
 Var NoShortcutMode
 Var WixMode
 Var OldMainBinaryName
+!ifdef ZPET_BUNDLES_VC_RUNTIME
+Var VCRuntimeTermsPending
+!endif
 
 Name "${PRODUCTNAME}"
 BrandingText "${COPYRIGHT}"
@@ -160,9 +181,14 @@ VIAddVersionKey "ProductVersion" "${VERSION}"
 !define MUI_WELCOMEPAGE_TEXT "$(zpetWelcomeText)"
 !insertmacro MUI_PAGE_WELCOME
 
-; 2. License Page (if defined)
-!if "${LICENSE}" != ""
-  !define MUI_PAGE_CUSTOMFUNCTION_PRE SkipIfPassive
+; 2. Microsoft runtime license, including the first passive update
+!ifdef ZPET_BUNDLES_VC_RUNTIME
+  !define MUI_PAGE_HEADER_TEXT "$(vcRuntimeTermsTitle)"
+  !define MUI_PAGE_HEADER_SUBTEXT "$(vcRuntimeTermsSubtitle)"
+  !define MUI_LICENSEPAGE_TEXT_TOP "$(vcRuntimeTermsSummary)"
+  !define MUI_LICENSEPAGE_TEXT_BOTTOM "$(vcRuntimeTermsInstructions)"
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE ShowVCRuntimeTerms
+  !define MUI_PAGE_CUSTOMFUNCTION_LEAVE AcceptVCRuntimeTerms
   !insertmacro MUI_PAGE_LICENSE "${LICENSE}"
 !endif
 
@@ -497,6 +523,46 @@ LangString zpetFinishText ${LANG_SIMPCHINESE} "小Z已经准备好到主人桌�
 LangString zpetFinishRunText ${LANG_ENGLISH} "&Launch z-pet"
 LangString zpetFinishRunText ${LANG_SIMPCHINESE} "启动 z-pet(&R)"
 
+!ifdef ZPET_BUNDLES_VC_RUNTIME
+LangString vcRuntimeTermsTitle ${LANG_ENGLISH} "Microsoft Visual C++ Runtime"
+LangString vcRuntimeTermsTitle ${LANG_SIMPCHINESE} "Microsoft Visual C++ 运行库"
+LangString vcRuntimeTermsSubtitle ${LANG_ENGLISH} "Review the license terms for the bundled runtime."
+LangString vcRuntimeTermsSubtitle ${LANG_SIMPCHINESE} "请阅读随包运行库的许可条款。"
+LangString vcRuntimeTermsSummary ${LANG_ENGLISH} "z-pet includes the Microsoft Visual C++ Runtime for its bundled Python."
+LangString vcRuntimeTermsSummary ${LANG_SIMPCHINESE} "z-pet 随包提供 Python 所需的 Microsoft Visual C++ 运行库。"
+LangString vcRuntimeTermsInstructions ${LANG_ENGLISH} "Select I Agree to accept the runtime terms and continue. Select Cancel to stop setup."
+LangString vcRuntimeTermsInstructions ${LANG_SIMPCHINESE} "点击“我接受”同意运行库条款并继续，或点击“取消”停止安装。"
+LangString vcRuntimeTermsSaveError ${LANG_ENGLISH} "Setup could not record your agreement. Try again."
+LangString vcRuntimeTermsSaveError ${LANG_SIMPCHINESE} "安装程序无法保存你的许可确认，请重试。"
+
+Function ShowVCRuntimeTerms
+  ReadRegStr $0 HKCU "${MANUPRODUCTKEY}" "${VC_RUNTIME_TERMS_VALUE}"
+  ${IfThen} $0 == "${VC_RUNTIME_TERMS_ID}" ${|} Abort ${|}
+  StrCpy $VCRuntimeTermsPending 1
+FunctionEnd
+
+Function AcceptVCRuntimeTerms
+  ClearErrors
+  WriteRegStr HKCU "${MANUPRODUCTKEY}" "${VC_RUNTIME_TERMS_VALUE}" "${VC_RUNTIME_TERMS_ID}"
+  ${If} ${Errors}
+    MessageBox MB_OK|MB_ICONSTOP "$(vcRuntimeTermsSaveError)"
+    Abort
+  ${EndIf}
+  StrCpy $VCRuntimeTermsPending 0
+FunctionEnd
+
+Function OnVCRuntimeTermsAbort
+  ; A passive updater has already closed the current app before requesting
+  ; consent. Reopen that version when the user cancels on the terms page.
+  ${If} $VCRuntimeTermsPending = 1
+  ${AndIf} $PassiveMode = 1
+  ${AndIf} $UpdateMode = 1
+  ${AndIf} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
+    Call RestartAfterUpdate
+  ${EndIf}
+FunctionEnd
+!endif
+
 Function .onInit
   ${GetOptions} $CMDLINE "/P" $PassiveMode
   ${IfNot} ${Errors}
@@ -513,8 +579,21 @@ Function .onInit
     StrCpy $UpdateMode 1
   ${EndIf}
 
+  !ifdef ZPET_BUNDLES_VC_RUNTIME
+    ; A silent install has no pages. Require a previous interactive agreement
+    ; before any file, shortcut or uninstall entry can be changed.
+    ${If} ${Silent}
+      ReadRegStr $0 HKCU "${MANUPRODUCTKEY}" "${VC_RUNTIME_TERMS_VALUE}"
+      ${If} $0 != "${VC_RUNTIME_TERMS_ID}"
+        SetErrorLevel 2
+        Quit
+      ${EndIf}
+    ${EndIf}
+  !endif
+
   !if "${DISPLAYLANGUAGESELECTOR}" == "true"
-    ${If} $PassiveMode = 0
+    ${If} $PassiveMode <> 1
+    ${AndIfNot} ${Silent}
       !insertmacro MUI_LANGDLL_DISPLAY
     ${EndIf}
   !endif
@@ -770,11 +849,15 @@ Function .onInstSuccess
   ; GUI installer has a toggle for the user to (re)start the app
   ${If} $PassiveMode = 1
   ${OrIf} ${Silent}
-    ${GetOptions} $CMDLINE "/R" $R0
-    ${IfNot} ${Errors}
-      ${GetOptions} $CMDLINE "/ARGS" $R0
-      nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "$R0"
-    ${EndIf}
+    Call RestartAfterUpdate
+  ${EndIf}
+FunctionEnd
+
+Function RestartAfterUpdate
+  ${GetOptions} $CMDLINE "/R" $R0
+  ${IfNot} ${Errors}
+    ${GetOptions} $CMDLINE "/ARGS" $R0
+    nsis_tauri_utils::RunAsUser "$INSTDIR\${MAINBINARYNAME}.exe" "$R0"
   ${EndIf}
 FunctionEnd
 

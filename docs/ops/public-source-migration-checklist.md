@@ -91,7 +91,7 @@
 - [x] 按实际进入构建的 JavaScript 生成依赖通知和完整许可文本。
 - [x] 维护者于 2026-12-06 授权按已审阅范围公开风铃镇插画、当前应用图标、README 图和历史素材，并保留原始历史与 tag。此项记录公开范围决定，不补写未经核实的第三方来源或条款。
 - [x] 生成应用 Rust 依赖通知，收录工具链与原生组件的许可及来源，复验两平台安装包。Windows 安装器随包说明记录了 `nsis-tauri-utils` 0.5.3 上游发布的溯源范围。[Rust 验收回执](../tasks/doing/ZP-2026-0200-github-public-source-migration.md#rust-随包通知验收)
-- [ ] 确认 Windows 受管 Python 所附 VC++ 运行库的适用再分发依据。
+- [x] 确认 Windows 受管 Python 所附 VC++ 运行库的再分发依据和文件来源，验证首次安装、旧版 passive 更新和静默安装的条款同意行为。[Windows VC++ 验收](../tasks/doing/ZP-2026-0200-github-public-source-migration.md#2026-12-09-windows-vc-运行库条款)
 - [x] 维护者审阅最终拟公开 refs 和素材范围并确认公开。决策时间与范围见本次迁移任务记录。
 
 2026-11-30 核对了 28 张风铃镇源图、生产清单与 Vite 输出的 SHA-256。新构建的 macOS arm64 `.app` 已逐项核对项目和素材原文、前端及创作通知、原生部分通知、Python 的 14 份补充许可和 Pi/Node 运行时。Windows x64 已核对准备目录中的项目配置及锁定运行时资源，包括 10 份 Python 补充许可、37 项 Pi 包和私有 Node 许可。Windows NSIS 安装包仍待构建和解包验收。
