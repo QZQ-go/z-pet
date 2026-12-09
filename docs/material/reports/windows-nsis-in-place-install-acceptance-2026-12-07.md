@@ -43,6 +43,15 @@
 - Windows 本机全量 `npm test`：6390 项通过、16 项失败。失败位于 6 个测试文件，原因包括 Windows shell 的符号链接创建权限、POSIX 路径断言，以及子进程信号语义；与本任务安装器和 updater 改动无关。全量输出保留在忽略目录 `local/verify/nsis-0176-cda54532/vitest-after-trust-fix.log`。
 - `docs:check`、格式检查和 `git diff --check` 通过。全局 `cargo fmt -- --check` 会报告本任务之外多个既有 Rust 文件格式差异，未对这些文件做格式化改写。
 
-## 未完成项
+## 旧 MSI 到 NSIS 的 HKLM 迁移
 
-旧 WiX MSI 的 HKLM 注册卸载迁移仍需最终验证。已生成匹配产品名 `z-pet-qa0176` 和发布者 `qzq`、使用唯一 ProductCode 的最小 MSI。per-user MSI smoke 安装 / 卸载通过，但当前 NSIS 模板只枚举 HKLM 的 x64 卸载项，per-user smoke 不能替代机器级迁移验收。机器级测试需要一次 Windows UAC 提权，以安装这个无应用载荷的隔离 MSI，再让当前 NSIS 调用其原始 `MsiExec.exe /X{ProductCode}` 卸载命令。用户已确认测试，但本次 PowerShell `RunAs` 返回“操作已被用户取消”；提升后的 runner 未启动，确认没有安装 MSI、NSIS、注册表标记或运行测试应用。需要用户实际批准 UAC 提示后重试。该缺口完成前，ZP-2026-0176 保持 verifying。
+2026-12-09 在 Windows 11 x64 上完成机器级验收。用户通过 UAC 批准隔离 runner。runner 安装匹配产品名 `z-pet-qa0176`、发布者 `qzq`、版本 `0.3.0` 和唯一 ProductCode `{1E73EA43-918D-4C3E-9982-BB30A338976C}` 的最小 MSI 夹具，并在 HKLM x64 卸载项与专用标记键中确认测试产品已安装。
+
+当前 0.3.1 NSIS 工件 SHA-256 为 `464D09E2DAE120DA7DF73004DDE498F32451AA623BF0369F2622F8C321AA8F0E`。真实向导显示 `Already Installed` 维护页，选择 `Uninstall before installing` 后 Windows Installer 显示卸载确认框。NSIS 调用原 MSI 卸载路径并继续到安装目录和完成页。runner 验证 0.3.1 NSIS 注册及二进制、卸载器均已生成，测试结束后安装进程退出码为 0。
+
+迁移前后 43 个 Local / Roaming AppData profile 文件哈希一致。runner 随后卸载精确 ProductCode、删除唯一 NSIS 测试安装目录并恢复原安装语言注册表快照。最终 `migration-receipt.json` 记录 `ExitStatus=0`、`MSIRegistered=false`、`MarkerRemains=false`、`InstallFolderRemains=false`，无清理错误。界面截图、结构化 UI 报告、MSI 安装与清理日志位于忽略目录 `local/verify/nsis-0176-cda54532/msi-fixture/`，未提交原始截图。
+
+首轮提权验收暴露的是本机忽略验证夹具的问题，包括 PowerShell 7 启动路径、截图函数缺失和中文 Windows Installer 确认按钮文本匹配。仅更新了 `local/verify/nsis-0176-cda54532/msi-fixture/` 下的临时验收脚本，随后完整重跑通过。测试期间一条孤立 MSI 确认进程以 ProductCode、HKLM 标记、启动时间及已退出的 NSIS 父进程做精确核对后停止，runner 最终完成卸载和快照恢复。
+## 2026-12-09 最终仓库检查
+
+`npm run build`、`npm run docs:check` 和 `git diff --check` 通过。全量 `npm test` 有 6429 项通过、16 项失败、22 项跳过，失败分布在 6 个 ops 测试文件。失败原因包括 Windows shell 未启用符号链接权限、POSIX 路径分隔符断言，以及 Windows 子进程退出信号与 POSIX `SIGKILL` 语义不同。这些失败与安装器改动无关，完整日志位于忽略目录 `local/verify/nsis-0176-cda54532/npm-test-final.log`。
