@@ -357,6 +357,38 @@ def wait_for_window_state(proc, helper, viewport, visible, events, collected, ti
     raise TimeoutError(f"Timed out waiting for the {expected} desktop pet window{suffix}")
 
 
+def restore_pet_window(binary, profile, proc, helper, viewport, events, collected, timeout, mode):
+    manual_timeout = min(timeout, 15)
+    try:
+        state = wait_for_window_state(
+            proc, helper, viewport, True, events, collected, manual_timeout, mode,
+        )
+        state["recoveryPath"] = "system-presence-menu"
+        return state
+    except TimeoutError:
+        activation_env = {
+            **os.environ,
+            "ZPET_PROFILE_HOME": str(profile),
+            "ZPET_CREDENTIALS_FILE": str(profile / "credentials.json"),
+            "ZPET_CHAT_DIAGNOSTICS": "off",
+        }
+        for key in (
+            "ZPET_IDLE_BREATHING_MODE",
+            "ZPET_IDLE_BREATHING_SAMPLE_MS",
+            "Z_PET_PERFORMANCE_POWER_MODE_OVERRIDE",
+        ):
+            activation_env.pop(key, None)
+        subprocess.run(
+            [str(binary)], env=activation_env, stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=20,
+        )
+        state = wait_for_window_state(
+            proc, helper, viewport, True, events, collected, timeout, mode,
+        )
+        state["recoveryPath"] = "single-instance-activation"
+        return state
+
+
 def summarize_phase(proc, helper, metrics, roles, mode, phase_name, seconds, visible, viewport,
                     events, collected, check_cursor=True):
     initial_time, initial_rows = metrics.snapshot(roles)
@@ -622,7 +654,7 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
                 events, collected,
             ))
 
-            print("Visible natural-activity interval complete. Hide the pet through its normal menu.", flush=True)
+            print("Visible natural-activity interval complete. Open the pet context menu and select Hide Pet.", flush=True)
             visible_finished_at = phases[-1]["finishedAtMonotonic"]
             hidden_transition = wait_for_window_state(
                 proc, helper, viewport,
@@ -633,10 +665,11 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
                 events, collected, check_cursor=False,
             ))
 
-            print("Hidden interval complete. Restore the pet from the menu bar.", flush=True)
+            print("Hidden interval complete. Restore from the menu bar within 15 seconds. If unavailable, the isolated sampler will invoke the app's single-instance recovery path.", flush=True)
             hidden_finished_at = phases[-1]["finishedAtMonotonic"]
-            restored_transition = wait_for_window_state(
-                proc, helper, viewport, True, events, collected, transition_timeout, mode,
+            restored_transition = restore_pet_window(
+                binary, profile, proc, helper, viewport, events, collected,
+                transition_timeout, mode,
             )
             phases.append(summarize_phase(
                 proc, helper, metrics, roles, mode, "restored", durations["restored"], True, viewport,
@@ -781,7 +814,7 @@ def main():
     if args.scenario == "natural":
         protocol_path = output / "protocol.json"
         pilot_durations = {**durations, "visible": args.pilot_visible_seconds, "hidden": 3, "restored": 3}
-        print("Running pilot rounds. Follow the prompts to hide the pet and restore it from the menu bar.", flush=True)
+        print("Running pilot rounds. Follow each prompt to hide the pet from its context menu. Restore it from the menu bar within 15 seconds; the sampler will invoke single-instance recovery if the menu item is unavailable.", flush=True)
         for mode in ("raf", "waapi"):
             pilot_result = launch_natural_case(
                 binary, output, helper, metrics, f"pilot-{mode}", mode, pilot_durations,
