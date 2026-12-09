@@ -110,18 +110,24 @@ def window_state(helper, pid, viewport):
     ]
     if len(matches) != 1:
         raise ValueError("Expected one desktop pet window with the sampled viewport")
-    window = matches[0]
+    return {**matches[0], "cursor": geometry["cursor"]}
+
+
+def cursor_inside_window(window):
     bounds = window["bounds"]
-    return {
-        **window,
-        "cursor": geometry["cursor"],
-    }
+    x, y = window["cursor"]
+    return (
+        bounds["X"] <= x < bounds["X"] + bounds["Width"]
+        and bounds["Y"] <= y < bounds["Y"] + bounds["Height"]
+    )
 
 
 def visible_window(helper, pid, viewport):
     window = window_state(helper, pid, viewport)
     if not window["onscreen"]:
         raise ValueError("The desktop pet window is hidden during a visible-only sample")
+    if cursor_inside_window(window):
+        raise ValueError("The pointer entered the sampled desktop pet window")
     return window["bounds"]
 
 
@@ -378,48 +384,6 @@ def wait_for_window_state(proc, helper, viewport, visible, events, collected, ti
     raise TimeoutError(f"Timed out waiting for the {expected} desktop pet window{suffix}")
 
 
-def restore_pet_window(binary, profile, proc, helper, viewport, events, collected, timeout):
-    manual_timeout = min(timeout, 15)
-    try:
-        state = wait_for_window_state(
-            proc, helper, viewport, True, events, collected, manual_timeout,
-        )
-        state["recoveryPath"] = "system-presence-menu"
-        return state
-    except TimeoutError:
-        if proc.poll() is not None:
-            raise RuntimeError("Experiment app exited before the window could be restored") from None
-        if window_state(helper, proc.pid, viewport)["onscreen"]:
-            state = wait_for_window_state(
-                proc, helper, viewport, True, events, collected, timeout,
-            )
-            state["recoveryPath"] = "system-presence-menu"
-            return state
-        activation_env = {
-            **os.environ,
-            "ZPET_PROFILE_HOME": str(profile),
-            "ZPET_CREDENTIALS_FILE": str(profile / "credentials.json"),
-            "ZPET_CHAT_DIAGNOSTICS": "off",
-        }
-        for key in (
-            "ZPET_IDLE_BREATHING_MODE",
-            "ZPET_IDLE_BREATHING_SAMPLE_MS",
-            "Z_PET_PERFORMANCE_POWER_MODE_OVERRIDE",
-        ):
-            activation_env.pop(key, None)
-        if proc.poll() is not None:
-            raise RuntimeError("Experiment app exited before single-instance recovery") from None
-        subprocess.run(
-            [str(binary)], env=activation_env, stdin=subprocess.DEVNULL,
-            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, check=True, timeout=20,
-        )
-        state = wait_for_window_state(
-            proc, helper, viewport, True, events, collected, timeout,
-        )
-        state["recoveryPath"] = "single-instance-activation"
-        return state
-
-
 def summarize_phase(proc, helper, metrics, roles, mode, phase_name, seconds, visible, viewport,
                     events, collected, check_cursor=True):
     initial_time, initial_rows = metrics.snapshot(roles)
@@ -436,10 +400,8 @@ def summarize_phase(proc, helper, metrics, roles, mode, phase_name, seconds, vis
         if state["onscreen"] != visible:
             raise ValueError(f"The desktop pet visibility changed during {phase_name}")
         bounds = state["bounds"]
-        if visible and check_cursor:
-            x, y = state["cursor"]
-            if bounds["X"] <= x < bounds["X"] + bounds["Width"] and bounds["Y"] <= y < bounds["Y"] + bounds["Height"]:
-                raise ValueError(f"The pointer entered the desktop pet window during {phase_name}")
+        if visible and check_cursor and cursor_inside_window(state):
+            raise ValueError(f"The pointer entered the desktop pet window during {phase_name}")
         now = time.monotonic()
         if now - counters[-1]["monotonic"] >= 0.9:
             counter_time, rows = metrics.snapshot(roles)
@@ -717,7 +679,7 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
                 proc, helper, viewport,
                 False, events, collected, transition_timeout,
             )
-            hidden_transition["hidePath"] = "shell-presence-stdin" if host_visibility else "pet-context-menu"
+            hidden_transition["hidePath"] = "shell-presence-stdin" if host_visibility else "operator"
             phases.append(summarize_phase(
                 proc, helper, metrics, roles, mode, "hidden", durations["hidden"], False, viewport,
                 events, collected, check_cursor=False,
@@ -728,16 +690,12 @@ def launch_natural_case(binary, output, helper, metrics, round_number, mode, dur
                 print("Hidden interval complete. Showing through the shell presence action.", flush=True)
                 proc.stdin.write("show\n")
                 proc.stdin.flush()
-                restored_transition = wait_for_window_state(
-                    proc, helper, viewport, True, events, collected, transition_timeout,
-                )
-                restored_transition["recoveryPath"] = "shell-presence-stdin"
             else:
                 print("Hidden interval complete. Restore the pet from the menu bar.", flush=True)
-                restored_transition = restore_pet_window(
-                    binary, profile, proc, helper, viewport, events, collected,
-                    transition_timeout,
-                )
+            restored_transition = wait_for_window_state(
+                proc, helper, viewport, True, events, collected, transition_timeout,
+            )
+            restored_transition["recoveryPath"] = "shell-presence-stdin" if host_visibility else "operator"
             phases.append(summarize_phase(
                 proc, helper, metrics, roles, mode, "restored", durations["restored"], True, viewport,
                 events, collected,

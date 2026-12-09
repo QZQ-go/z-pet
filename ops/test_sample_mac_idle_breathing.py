@@ -5,7 +5,7 @@ from queue import Queue
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 
 MODULE_PATH = Path(__file__).with_name("sample-mac-idle-breathing.py")
@@ -112,28 +112,6 @@ class SampleMacIdleBreathingTests(unittest.TestCase):
         self.assertIn("Experiment app exited", result["eventDrainError"])
         self.assertEqual(result["events"], [{"event": "activity", "hostMonotonic": 1.0}])
 
-    def test_restore_does_not_activate_an_already_visible_window(self):
-        proc = Mock(pid=100)
-        proc.poll.return_value = None
-        with patch.object(sampler, "wait_for_window_state", side_effect=[TimeoutError(), {"onscreen": True}]), \
-                patch.object(sampler, "window_state", return_value={"onscreen": True}), \
-                patch.object(sampler.subprocess, "run") as activate:
-            state = sampler.restore_pet_window("app", Path("profile"), proc, "probe", (392, 512), Queue(), [], 20)
-
-        self.assertEqual(state["recoveryPath"], "system-presence-menu")
-        activate.assert_not_called()
-
-    def test_restore_does_not_activate_after_process_exits(self):
-        proc = Mock(pid=100)
-        proc.poll.side_effect = [None, 1]
-        with patch.object(sampler, "wait_for_window_state", side_effect=TimeoutError()), \
-                patch.object(sampler, "window_state", return_value={"onscreen": False}), \
-                patch.object(sampler.subprocess, "run") as activate:
-            with self.assertRaisesRegex(RuntimeError, "exited before single-instance recovery"):
-                sampler.restore_pet_window("app", Path("profile"), proc, "probe", (392, 512), Queue(), [], 20)
-
-        activate.assert_not_called()
-
     def test_interaction_requires_both_click_targets_and_waapi_flip(self):
         head = {"event": "activity", "activity": {"mode": "feedback-head-pat", "transitioning": True}}
         landed = {"event": "activity", "activity": {"mode": "feedback-head-pat", "transitioning": False}}
@@ -193,6 +171,12 @@ class SampleMacIdleBreathingTests(unittest.TestCase):
             sampler.validate_resume_metadata(metadata, {**metadata, "binarySha256": "new-build"})
         with self.assertRaisesRegex(ValueError, "different displays"):
             sampler.validate_resume_metadata(metadata, {**metadata, "displays": []})
+
+    def test_legacy_sample_rejects_cursor_inside_the_pet(self):
+        state = {"bounds": {"X": 10, "Y": 20, "Width": 392, "Height": 512}, "onscreen": True, "cursor": [10, 20]}
+        with patch.object(sampler, "window_state", return_value=state):
+            with self.assertRaisesRegex(ValueError, "pointer entered"):
+                sampler.visible_window("probe", 100, (392, 512))
 
     def test_window_state_matches_hidden_window_by_viewport(self):
         payload = '{"windows":[{"bounds":{"X":10,"Y":20,"Width":392,"Height":512},"onscreen":false}],"cursor":[0,0]}'
