@@ -2,10 +2,9 @@ use std::{
     path::PathBuf,
     ptr::NonNull,
     sync::{
-        Arc,
+        Arc, Mutex,
         atomic::{AtomicU8, Ordering},
     },
-    time::Instant,
 };
 
 use block2::RcBlock;
@@ -25,12 +24,38 @@ use objc2_foundation::{
 const APP_ID: &str = "com.qzq.zpet.nsh.spike";
 const HEAD_PAT_FACE: u8 = 1;
 const FLIPPING: u8 = 2;
+const PET_WIDTH: usize = 1_529;
+const PET_HEIGHT: usize = 2_048;
+const WINDOW_WIDTH: f64 = 392.0;
+const WINDOW_HEIGHT: f64 = 512.0;
+
+fn source_pixel(point: NSPoint, elapsed_ms: f32) -> Option<(usize, usize)> {
+    let breathe = (1.0 - (elapsed_ms / 4_800.0 * std::f32::consts::TAU).cos()) * 0.5;
+    let sway = (elapsed_ms / 5_600.0 * std::f32::consts::TAU).sin() * 1.6_f32.to_radians();
+    let scale = 1.0 + breathe * 0.018;
+    let center = NSPoint::new(WINDOW_WIDTH * 0.5, WINDOW_HEIGHT * 0.5);
+    let dx = point.x - center.x;
+    let dy = point.y - center.y + f64::from(4.0 * breathe);
+    let cosine = f64::from(sway.cos());
+    let sine = f64::from(sway.sin());
+    let local_x = (cosine * dx + sine * dy) / f64::from(scale) + center.x;
+    let local_y = (-sine * dx + cosine * dy) / f64::from(scale) + center.y;
+    let image_scale = WINDOW_HEIGHT / PET_HEIGHT as f64;
+    let horizontal_inset = (WINDOW_WIDTH - PET_WIDTH as f64 * image_scale) * 0.5;
+    let pixel_x = ((local_x - horizontal_inset) / image_scale).floor() as isize;
+    let pixel_y = (local_y / image_scale).floor() as isize;
+
+    if !(0..PET_WIDTH as isize).contains(&pixel_x) || !(0..PET_HEIGHT as isize).contains(&pixel_y) {
+        return None;
+    }
+    Some((pixel_x as usize, pixel_y as usize))
+}
 
 struct PetHitIvars {
     idle_alpha: Vec<u8>,
     head_pat_alpha: Vec<u8>,
     state: Arc<AtomicU8>,
-    epoch: Instant,
+    idle_epoch: Arc<Mutex<std::time::Instant>>,
 }
 
 define_class!(
@@ -50,7 +75,9 @@ define_class!(
 
         #[unsafe(method_id(hitTest:))]
         fn hit_test(&self, point: NSPoint) -> Option<Retained<NSView>> {
-            if self.alpha_hit(point) {
+            let superview = unsafe { self.superview() };
+            let local_point = self.convertPoint_fromView(point, superview.as_deref());
+            if self.alpha_hit(local_point) {
                 unsafe { msg_send![super(self), hitTest: point] }
             } else {
                 None
@@ -66,12 +93,13 @@ impl PetHitView {
         idle_alpha: Vec<u8>,
         head_pat_alpha: Vec<u8>,
         state: Arc<AtomicU8>,
+        idle_epoch: Arc<Mutex<std::time::Instant>>,
     ) -> Retained<Self> {
         let this = mtm.alloc::<Self>().set_ivars(PetHitIvars {
             idle_alpha,
             head_pat_alpha,
             state,
-            epoch: Instant::now(),
+            idle_epoch,
         });
         unsafe { msg_send![super(this), initWithFrame: frame] }
     }
@@ -87,25 +115,19 @@ impl PetHitView {
         } else {
             &self.ivars().idle_alpha
         };
-        let elapsed = self.ivars().epoch.elapsed().as_secs_f32() * 1_000.0;
-        let breathe = (1.0 - (elapsed / 4_800.0 * std::f32::consts::TAU).cos()) * 0.5;
-        let sway = (elapsed / 5_600.0 * std::f32::consts::TAU).sin() * 1.6_f32.to_radians();
-        let scale = 1.0 + breathe * 0.018;
-        let center = NSPoint::new(196.0, 256.0);
-        let dx = point.x - center.x;
-        let dy = point.y - center.y + f64::from(4.0 * breathe);
-        let cosine = f64::from(sway.cos());
-        let sine = f64::from(sway.sin());
-        let source_x = (cosine * dx + sine * dy) / f64::from(scale) + center.x - 4.875;
-        let source_y = (-sine * dx + cosine * dy) / f64::from(scale) + center.y;
-        let image_scale = 512.0 / 2_048.0;
-        let pixel_x = (source_x / image_scale).floor() as isize;
-        let pixel_y = (source_y / image_scale).floor() as isize;
-        if !(0..1_529).contains(&pixel_x) || !(0..2_048).contains(&pixel_y) {
+        let elapsed = self
+            .ivars()
+            .idle_epoch
+            .lock()
+            .expect("idle hit-test epoch lock")
+            .elapsed()
+            .as_secs_f32()
+            * 1_000.0;
+        let Some((pixel_x, pixel_y)) = source_pixel(point, elapsed) else {
             return false;
-        }
+        };
 
-        let pixel_index = pixel_y as usize * 1_529 + pixel_x as usize;
+        let pixel_index = pixel_y * PET_WIDTH + pixel_x;
         alpha.get(pixel_index).is_some_and(|alpha| *alpha >= 128)
     }
 }
@@ -198,6 +220,7 @@ fn main() -> std::process::ExitCode {
         alpha_raster(asset_directory().join("@nsh-pet-spike/xiaoz-idle.webp")),
         alpha_raster(asset_directory().join("@nsh-pet-spike/xiaoz-feedback-head-pat.webp")),
         nsh_pet_spike::set_hit_state(),
+        nsh_pet_spike::set_idle_epoch(),
     );
     hit_view.setAutoresizingMask(
         NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
@@ -243,4 +266,30 @@ fn main() -> std::process::ExitCode {
     panel.orderFrontRegardless();
     application.run();
     std::process::ExitCode::SUCCESS
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hit_coordinates_follow_top_and_bottom_of_the_source_image() {
+        let top = source_pixel(NSPoint::new(WINDOW_WIDTH * 0.5, 0.0), 0.0).unwrap();
+        let middle =
+            source_pixel(NSPoint::new(WINDOW_WIDTH * 0.5, WINDOW_HEIGHT * 0.5), 0.0).unwrap();
+        let bottom =
+            source_pixel(NSPoint::new(WINDOW_WIDTH * 0.5, WINDOW_HEIGHT - 0.25), 0.0).unwrap();
+
+        assert_eq!(top.1, 0);
+        assert_eq!(middle.1, PET_HEIGHT / 2);
+        assert_eq!(bottom.1, PET_HEIGHT - 1);
+    }
+
+    #[test]
+    fn transparent_horizontal_letterbox_is_outside_the_source_image() {
+        assert_eq!(
+            source_pixel(NSPoint::new(0.0, WINDOW_HEIGHT * 0.5), 0.0),
+            None
+        );
+    }
 }

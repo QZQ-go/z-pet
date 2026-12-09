@@ -18,9 +18,14 @@ This builds and ad-hoc signs the release app at
 `local/qa/zp0207/nsh-release/Z-Pet NSH Spike.app`, then launches it. The app
 requires macOS 14 or newer and stores its isolated NSH data under
 `~/Library/Application Support/com.qzq.zpet.nsh.spike/`.
+Quit a running copy before rebuilding, since Launch Services reuses the
+process for the same bundle identifier.
 
-To stop the app, quit it from the Dock or use Activity Monitor. To remove
-prototype data and build outputs, quit the app, then remove
+The spike is an accessory app without a Dock icon. Quit it in Activity
+Monitor before rebuilding or removing prototype data. The build script stops
+with an error while an older process is running because macOS would otherwise
+reuse that process for the same bundle identifier. To remove build outputs,
+remove
 `local/qa/zp0207/nsh-release/`, this directory's `target/` and `.nsh/`, and
 `~/Library/Application Support/com.qzq.zpet.nsh.spike/`.
 
@@ -29,8 +34,10 @@ prototype data and build outputs, quit the app, then remove
 - A 392 × 512 point frameless, transparent, floating NSH Panel window.
 - Xiaoz breathing moves up to 4 points and scales by 0.018 on a 4.8 second
   cycle. The ±1.6 degree sway repeats every 5.6 seconds.
-- A 680 ms Y-axis flip switches between the idle and head-pat assets. Breathing
-  continues on the card while it flips.
+- A 680 ms native Y-axis animation switches between the idle and head-pat
+  assets. Breathing pauses during the flip and restarts from neutral on return
+  to idle. Head feedback uses the upper half of the image, matching the
+  current 50% divider.
 - AppKit decodes and caches each WebP's alpha raster. The host view maps the
   pointer back through the current breathing transform and uses alpha 128 as
   its hit threshold. The panel updates `ignoresMouseEvents` from local and

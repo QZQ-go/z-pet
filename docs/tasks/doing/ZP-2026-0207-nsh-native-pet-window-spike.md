@@ -10,7 +10,7 @@ Related: ZP-2026-0204
 
 ## 当前交接摘要
 
-已交付 NSH v0.9.0 / Rust 1.97.0 的隔离 macOS Release 原型，脚本、源码和本机 `.app` 路径见[原型说明](../../../tools/nsh-pet-spike/README.md)。自动构建和启动成功，维护者确认前停在真实窗口视觉与像素穿透检查。AppKit 命中宿主已加入 WebP alpha raster、alpha 128 阈值、当前呼吸位姿逆映射及 60 Hz 窗口穿透更新；这些逻辑尚未通过在其他应用控件上的实机穿透验收，暂不记录为通过。交互和呼吸已显示于本机原型窗口。下一步由维护者目视确认透明、置顶、呼吸、点击反馈和翻面，并按验收清单验证透明缺口与主体点击；随后继续复跑采样并给出路线建议。环境为 M6、macOS 27.2.1、Xcode 27.2；原型最低 macOS 14。素材及既有动画事实见下文步骤与 `src/runtime/pet-idle-animation-driver.ts`。[NSH 技术路线调研](../../material/reports/nsh-z-pet-architecture-research-2026-12-09.md) · [WAAPI 呼吸实验](../done/ZP-2026-0204-idle-breathing-driver-comparison.md)
+维护者检查原型后报告待机正常，但摸头没有翻牌，透明像素没有穿透。此前打包脚本用相同 bundle ID 执行 `open`，旧进程仍运行时 Launch Services 会复用旧进程，因此旧构建观察不能证明新代码。现已将翻牌改为 NSH 原生 `AnimatedValue` 驱动，并把 AppKit `hitTest:` 父视图坐标转换到 alpha raster 本视图坐标。新增几何检查覆盖源图顶部、中部、底部与横向留白。脚本检测到旧进程时停止打包。最终 680 ms Release 已重新构建并启动。Codex 原生窗口自动化对自定义 NSView 的坐标点击返回 `AXError.notImplemented`，所以动画中间帧和跨应用真实穿透仍需维护者验收。原型与操作说明见[原型说明](../../../tools/nsh-pet-spike/README.md)。环境为 M6、macOS 27.2.1、Xcode 27.2；原型最低 macOS 14。确认后继续采样并给出路线建议。[NSH 技术路线调研](../../material/reports/nsh-z-pet-architecture-research-2026-12-09.md) · [WAAPI 呼吸实验](../done/ZP-2026-0204-idle-breathing-driver-comparison.md)
 
 ## 范围与开发步骤
 
@@ -22,7 +22,7 @@ Related: ZP-2026-0204
 
 ## 实机验收
 
-Release 原型复跑入口为 `tools/nsh-pet-spike/package-macos.sh --launch`，产物位于忽略目录 `local/qa/zp0207/nsh-release/Z-Pet NSH Spike.app`。2026-12-09 已执行 `cargo check --locked`、`cargo build --release --locked`、ad-hoc 签名和 Finder 启动。Codex 桌面原生窗口观察到小 Z 待机和摸头素材可见，并点击切换素材。该检查不覆盖用户目视审美、跨应用置顶或点击穿透，因此以下验收尚待维护者执行。
+Release 原型复跑入口为 `tools/nsh-pet-spike/package-macos.sh --launch`，产物位于忽略目录 `local/qa/zp0207/nsh-release/Z-Pet NSH Spike.app`。2026-12-09 已执行 `cargo fmt -- --check`、`cargo check --locked`、`cargo build --release --locked`、`cargo test --bin nsh-pet-spike --locked`、ad-hoc 签名及启动。2 个源图坐标几何测试通过。Codex 桌面能截图观察静息画面，但对该窗口坐标点击返回 `AXError.notImplemented`，所以自动化没有验证到动画中间帧或跨应用输入转发。
 
 - **展示与置顶。** 用同一套小 Z 素材对照两边的角色位置、尺寸、透明背景和呼吸幅度。在正常应用间切换前台，确认原型仍浮在普通窗口上方。
 - **反馈与翻面。** 真机点击小 Z 头部，确认摸头反馈和翻面可见，动作结束后连续恢复呼吸，观察是否跳位、闪帧或缩放突变。

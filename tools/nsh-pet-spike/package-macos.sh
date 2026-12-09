@@ -7,6 +7,11 @@ output_dir="$repo_root/local/qa/zp0207/nsh-release"
 app_path="$output_dir/Z-Pet NSH Spike.app"
 contents_path="$app_path/Contents"
 
+if pgrep -x nsh-pet-spike >/dev/null 2>&1; then
+	printf 'Quit the running Z-Pet NSH Spike process before rebuilding.\n' >&2
+	exit 1
+fi
+
 cd "$script_dir"
 MACOSX_DEPLOYMENT_TARGET=14.0 cargo +1.97.0 build --release --locked
 
