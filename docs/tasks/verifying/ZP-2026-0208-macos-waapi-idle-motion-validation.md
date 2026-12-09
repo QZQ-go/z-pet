@@ -32,7 +32,7 @@ M6 上的两次试跑与三对正式性能样本已完成。可见自然活动�
 
 ```sh
 npm run tauri -- build --bundles app --features idle-breathing-experiment \
-  --config local/qa/zp0208/tauri.conf.json
+  --config "$PWD/local/qa/zp0208/tauri.conf.json"
 python3 ops/sample-mac-idle-breathing.py \
   --app 'src-tauri/target/release/bundle/macos/z-pet Idle Breathing.app' \
   --output-dir local/qa/zp0208/natural \
@@ -69,6 +69,28 @@ Apple M6，macOS 27.2.1（26B131），接电，显示器 3840 × 2160 物理像�
 
 同一 release 的 rAF 与 WAAPI 均截到了摸头、身体反馈落面及接回待机后的画面。WAAPI 手动摸头与身体点击各两次，进入反馈与回到待机的翻面标记持续 679–681 ms。每次在进入翻面时取消呼吸，在回到待机的翻面结束后 3–5 ms 内启动一个 WAAPI 实例。截图覆盖离散时刻，日志确认翻面与动画交接的事件顺序，连续翻面观感仍需实机复核。0204 已在同一台 M6、同一角色和窗口尺寸下由维护者观察菜单栏恢复与连续翻面。本分支同一实测 release 补验了真实桌宠右键「隐藏桌宠」，原生窗口离屏，WAAPI 活动实例从 1 降至 0。当前隔离实例保持运行并隐藏，待从 macOS 菜单栏的 z-pet 状态项选择「显示桌宠」，再连续观察一次摸头、身体反馈和呼吸接回。宿主采样的显隐通过托盘共用的原生处理触发，单独验证状态项的点击入口仍有必要。WAAPI 交互事件在本机 `local/qa/zp0208/visual-waapi/events.log`，与采样回执一起保留到验收。
 
+
+## 独立复核菜单栏与翻面
+
+已启动的隔离实例可直接操作。若需重启，从任务工作树执行以下命令，每次复核使用独立目录并保留本轮日志。
+
+```sh
+qa_review="$PWD/local/qa/zp0208/visual-$(date +%Y%m%d-%H%M%S)"
+qa_binary="$PWD/src-tauri/target/release/bundle/macos/z-pet Idle Breathing.app/Contents/MacOS/z-pet"
+mkdir -p "$qa_review"
+env -u ZPET_IDLE_BREATHING_SAMPLE_MS -u ZPET_IDLE_BREATHING_HOST_CONTROL \
+  -u Z_PET_PERFORMANCE_POWER_MODE_OVERRIDE \
+  ZPET_PROFILE_HOME="$qa_review/profile" \
+  ZPET_CREDENTIALS_FILE="$qa_review/credentials.json" \
+  ZPET_CHAT_DIAGNOSTICS=off ZPET_IDLE_BREATHING_MODE=waapi \
+  "$qa_binary" > "$qa_review/events.log" 2> "$qa_review/stderr.log"
+```
+
+1. 从小 Z 右键菜单选择「隐藏桌宠」，再从 macOS 菜单栏的 z-pet 状态项选择「显示桌宠」。确认同一窗口重新出现并恢复呼吸。
+2. 分别点击头和身体，每次等角色回到待机，连续观察翻面和呼吸接回有无明显跳位、停顿或突变。
+3. 记录菜单栏点击结果和观感。日志里的 `visibility`、`driver-start` 和 `targetAnimationCount` 用于核对实际显隐和动画实例数。翻面标记的时长来自渲染器计时器，观感以连续观察为准。
+
+2026-12-10，前一隔离进程退出后，用同一 SHA-256 的 release 重启。再次通过右键菜单隐藏后，原生窗口离屏，日志记录 WAAPI 活动实例为 0。本机复核日志为 `local/qa/zp0208/visual-waapi/review-relaunch.log`。
 
 ## 采用条件与交付
 
