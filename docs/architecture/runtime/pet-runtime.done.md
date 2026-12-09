@@ -136,6 +136,8 @@ route projection 对单路由、多目标 pool、缺失 / inactive group、idle 
 
 ZP-2026-0204 验证了 macOS 主桌宠的 WAAPI 候选。隔离 release 构建通过 `idle-breathing-experiment` Cargo feature 在可见动作层驱动 `transform`，点击、翻面和隐藏时取消该动画。m6 在 60 Hz 和默认性能档下，WAAPI 将宿主和 WebKit 进程的平均 CPU 时间从 185.77 ms/s 降至 23.65 ms/s，系统级 GPU 使用率与 rAF 的样本范围重叠。维护者使用内置猫娘小 Z 完成视觉验收。该结论用于 macOS 默认驱动的采用评估，正常构建使用 rAF。[ZP-2026-0204 实测与验收](../../tasks/done/ZP-2026-0204-idle-breathing-driver-comparison.md)
 
+ZP-2026-0208 在同一 M6、60 Hz、默认性能档下开启小 Z 自由活动，三对隔离 release 样本的可见 CPU 均值从 195.41 降至 35.21 ms/s。隐藏时 WAAPI 动画取消，显示后只恢复一个实例，隐藏段两种驱动的 CPU 均值均约 16.7 ms/s。采用评估继续核对菜单栏恢复及连续翻面观感，普通 release 使用 rAF。[ZP-2026-0208 实测和复现步骤](../../tasks/doing/ZP-2026-0208-macos-waapi-idle-motion-validation.md)
+
 套组的 `idleMotionStyle` 只影响无 applied action 时的基础动效。`vertical` 将平台性能 profile 的旋转幅度设为零，保留同 profile 的位移、缩放、周期与帧率。字段缺省时使用呼吸轻摆。主桌宠通过套组快照更新该选项，聊天舞台与套组预览各自消费所展示套组的选项。
 
 套组卡片静息预览复用同一个 driver，基于同平台 `idleAnimation` profile 与卡片对应套组的静息选项计算动效和几何余量，并按 suite identity 提供可选的归一化 phase offset。预览 controller 只在图片就绪、卡片可见且未触发省电 / reduced-motion / document-hidden 降级时 attach driver；离开条件或卸载时清除 animation frame 与 transform。它将 `appliedAction: null` 作为纯展示输入，不创建或修改 runtime、scheduler、套组动作选择或当前主桌宠状态。
