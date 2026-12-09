@@ -5,11 +5,11 @@
 > 适用范围：首次将 z-pet 源码仓公开并把源码协作迁至 GitHub 前
 > 目标结构为 GitHub 作为唯一源码与协作事实源。Gitea 代码仓停止维护并转为只读。发行资产在京东云 OSS，stable feed 留在 `qzq.zone` 静态目录并继续作为旧客户端入口（[ZP-2026-0190](../tasks/done/ZP-2026-0190-oss-release-assets-and-gitea-release-retirement.md)）；Gitea 发行仓随该任务下线。
 
-本表保留迁移阶段与验收证据。维护者于 2026-12-06 确认公开范围并完成源码切换，阶段 4 和 6 中的未勾选项仍待验收。
+本表保留迁移阶段与验收证据。维护者于 2026-12-06 确认公开范围并完成源码切换，阶段 6 的 fork PR 验收和最终签核仍待完成。
 
 本表检查的是源码公开与代码托管迁移。安装包的构建、签名、双源 Release 与客户端更新仍须单独通过[发行清单](./release-checklist.md)，GitHub 镜像和 updater 改造已于 2026-12-07 随 [ZP-2026-0166](../tasks/deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 搁置，安装包单源 OSS 即为当前最终形态。
 
-迁移进度和 2026-12-06 候选 refs 的复扫证据见 [ZP-2026-0200](../tasks/doing/ZP-2026-0200-github-public-source-migration.md)。
+迁移进度和 2026-12-06 候选 refs 的复扫证据见 [ZP-2026-0200](../tasks/verifying/ZP-2026-0200-github-public-source-migration.md)。
 
 ## 迁移目标和当前基线
 
@@ -25,7 +25,7 @@
 - [x] 记录迁移边界。源码和协作迁至 GitHub；stable feed 保留，资产继续由 OSS 承载。Gitea 发行仓资产迁移回执见 ZP-2026-0190。
 - [x] 约定 `main` 为稳定集成分支、`dev` 为日常开发分支，要求 PR 与 `Linux checks`；tag 继续使用发布提交上的 annotated `vX.Y.Z`。源提交仍是 tag 对象的指向。
 - [x] 2026-12-06 冻结 Gitea 写入，完成候选 refs 核对与增量扫描后，将 GitHub 设为公开唯一源码入口并归档 Gitea 代码仓。
-- [x] 记录迁移 refs 和 tag 对象。基线 commit、分支和 annotated tag 对象见 [ZP-2026-0200](../tasks/doing/ZP-2026-0200-github-public-source-migration.md)，最终公开分支 HEAD 见本表阶段 9 记录。
+- [x] 记录迁移 refs 和 tag 对象。基线 commit、分支和 annotated tag 对象见 [ZP-2026-0200](../tasks/verifying/ZP-2026-0200-github-public-source-migration.md)，最终公开分支 HEAD 见本表阶段 9 记录。
 - [x] 核对 v0.2.4 的源码 commit 与 tag、OSS 资产、stable feed 和发行回执之间的关联，v0.3.0 tag 和当前 stable 同样完成核对。
 - [x] 核对最新正式安装包 0.3.0 与注释 tag `v0.3.0` 对应。两个平台的 OSS 安装包均标记 tag 指向的源码提交 `20fbc9ef`。
 
@@ -90,8 +90,8 @@
 - [x] 对齐根 `LICENSE`、素材许可、`NOTICE.md` 和 README。保留 Windows 安装模板的原版权声明。
 - [x] 按实际进入构建的 JavaScript 生成依赖通知和完整许可文本。
 - [x] 维护者于 2026-12-06 授权按已审阅范围公开风铃镇插画、当前应用图标、README 图和历史素材，并保留原始历史与 tag。此项记录公开范围决定，不补写未经核实的第三方来源或条款。
-- [x] 生成应用 Rust 依赖通知，收录工具链与原生组件的许可及来源，复验两平台安装包。Windows 安装器随包说明记录了 `nsis-tauri-utils` 0.5.3 上游发布的溯源范围。[Rust 验收回执](../tasks/doing/ZP-2026-0200-github-public-source-migration.md#rust-随包通知验收)
-- [x] 确认 Windows 受管 Python 所附 VC++ 运行库的再分发依据和文件来源，验证首次安装、旧版 passive 更新和静默安装的条款同意行为。[Windows VC++ 验收](../tasks/doing/ZP-2026-0200-github-public-source-migration.md#2026-12-09-windows-vc-运行库条款)
+- [x] 生成应用 Rust 依赖通知，收录工具链与原生组件的许可及来源，复验两平台安装包。Windows 安装器随包说明记录了 `nsis-tauri-utils` 0.5.3 上游发布的溯源范围。[Rust 验收回执](../tasks/verifying/ZP-2026-0200-github-public-source-migration.md#rust-随包通知验收)
+- [x] 确认 Windows 受管 Python 所附 VC++ 运行库的再分发依据和文件来源，验证首次安装、旧版 passive 更新和静默安装的条款同意行为。[Windows VC++ 验收](../tasks/verifying/ZP-2026-0200-github-public-source-migration.md#2026-12-09-windows-vc-运行库条款)
 - [x] 维护者审阅最终拟公开 refs 和素材范围并确认公开。决策时间与范围见本次迁移任务记录。
 
 2026-11-30 核对了 28 张风铃镇源图、生产清单与 Vite 输出的 SHA-256。新构建的 macOS arm64 `.app` 已逐项核对项目和素材原文、前端及创作通知、原生部分通知、Python 的 14 份补充许可和 Pi/Node 运行时。Windows x64 已核对准备目录中的项目配置及锁定运行时资源，包括 10 份 Python 补充许可、37 项 Pi 包和私有 Node 许可。Windows NSIS 安装包仍待构建和解包验收。
@@ -118,7 +118,7 @@
 2026-11-29 维护者确认首批 CI 方案。GitHub Actions 承担日常 PR 检查。macOS Apple Silicon 和 Windows x64 的 Rust/Tauri 验证首轮由受控环境人工执行，回执归入阶段 7。正式安装包的构建、签名、上传和 stable 更新清单推进继续由维护者按[发行清单](./release-checklist.md)手工触发。
 
 - [x] 在 GitHub 托管 Linux runner 上为 Pull Request 及 `main`、`dev` push 运行 `npm test`、`npm run build` 和 `npm run docs:check`。
-- [ ] fork PR 通过 `pull_request` 在 GitHub 托管 runner 隔离运行。核查最小 token 权限、缓存边界和 Actions 配置，确认 PR 作业无法访问发布凭据、签名密钥或维护者机器。
+- [ ] fork PR 通过 `pull_request` 在 GitHub 托管 runner 隔离运行。核查最小 token 权限、缓存边界和 Actions 配置，确认 PR 作业无法访问发布凭据、签名密钥或维护者机器。2026-12-09 已复核工作流权限、缓存、Actions 配置和凭据入口，均满足隔离要求；审批与实际运行记录待其他 GitHub 账号提交 fork PR，解除条件见 [fork PR 隔离复核](../tasks/verifying/ZP-2026-0200-github-public-source-migration.md#2026-12-09-fork-pr-隔离复核)。
 - [x] 在 GitHub 配置 `main` 和 `dev` 分支保护。切换时两条分支都启用了必需 PR 和 `Linux checks`。维护者随后确认 `dev` 允许直接推送，`Linux checks` 在推送后运行。`main` 要求 PR、`Linux checks` 和解决讨论，审批数为 0。两条分支均禁止 force push 和删除，保护对管理员生效。[贡献指南](../../CONTRIBUTING.md#提交与-pull-request)
 - [x] 2026-12-07 退役 Gitea 自托管 runner 并删除仓内旧工作流。维护者确认后，`QZQ/z-pet` 的两个仓库级 runner（Linux 容器与 macOS）已停用并注销，主机上的服务、登记文件与任务镜像已删除；`.gitea/` 下的工作流与模板、`ops/gitea-runner/README.md` 一并移除。GitHub Actions 不运行 Rust 测试，Rust 测试与 macOS / Windows 原生构建仍由维护者在受控环境手工执行。
 
@@ -131,7 +131,7 @@ GitHub 上的 PR 和推送检查均有实际运行记录，fork PR 的隔离与�
 - [x] 用匿名会话从公开 GitHub 仓克隆候选 `main`，commit 为 `8f9e2aef`。
 - [x] 按锁文件进行干净安装并运行通用测试、构建和文档检查。GitHub 托管 runner 对迁移 PR 和两次分支推送均通过。
 - [x] 核验 Pi/Node 固定资源及创作组件来源和锁定信息。受管 Python 和原生 Tauri 资源随阶段 7 的双平台原生构建继续验收。
-- [x] 从 GitHub 公开仓的同一提交干净克隆，在受控的 macOS Apple Silicon 与 Windows x64 环境手工验证 Rust/Tauri 编译和随包资源构建。2026-12-08 生成 macOS `.app`、`.dmg` 和 Windows NSIS `.exe`，环境、命令及产物摘要见[任务回执](../tasks/doing/ZP-2026-0200-github-public-source-migration.md#2026-12-08-收尾复核)。
+- [x] 从 GitHub 公开仓的同一提交干净克隆，在受控的 macOS Apple Silicon 与 Windows x64 环境手工验证 Rust/Tauri 编译和随包资源构建。2026-12-08 生成 macOS `.app`、`.dmg` 和 Windows NSIS `.exe`，环境、命令及产物摘要见[任务回执](../tasks/verifying/ZP-2026-0200-github-public-source-migration.md#2026-12-08-收尾复核)。
 - [x] 干净构建没有读取 `local/`、个人凭据或私有 profile；迁移后的 Actions 仅授予 `contents: read` 且 checkout 不保留凭据。
 - [x] Linux Actions 与本机干净克隆门禁通过。
 
@@ -146,7 +146,7 @@ GitHub 上的 PR 和推送检查均有实际运行记录，fork PR 的隔离与�
 - [x] 验证 Issue/PR 模板、Actions、分支保护、匿名 clone 和源码链接。GitHub Release 资产原由独立的 ZP-2026-0166 处理（2026-12-07 已搁置于 deferred/），安装包仍由 OSS 承载。
 - [x] 通过匿名 Git clone 与 GitHub REST API 检查仓库公开内容。
 - [x] 公开前复扫凭据和隐私，并核对最终默认分支、tag、仓库描述及附件范围。
-- [x] 最终 refs、扫描摘要、CI 结果和维护者执行确认见 [ZP-2026-0200](../tasks/doing/ZP-2026-0200-github-public-source-migration.md)。
+- [x] 最终 refs、扫描摘要、CI 结果和维护者执行确认见 [ZP-2026-0200](../tasks/verifying/ZP-2026-0200-github-public-source-migration.md)。
 
 **阶段通过条件**
 

@@ -11,7 +11,7 @@ Source: 维护者提出在 0.3.0 正式安装包发布后准备迁移
 
 ## 当前交接摘要
 
-GitHub 源码已公开，原私有 Gitea 源码仓已归档。日常维护推送 `dev`，合入 `main` 通过 PR。2026-12-08 已通过双平台公开克隆构建和 Rust 随包通知复验。Windows 插件通知注明了上游预编译 DLL 的依赖溯源范围。2026-12-09 Windows 安装和更新的 VC++ 条款同意流程通过隔离验收。剩余验收为真实 fork PR。双源发行由 [ZP-2026-0166](../deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟踪，当前搁置。
+GitHub 源码已公开，原私有 Gitea 源码仓已归档。日常维护推送 `dev`，合入 `main` 通过 PR。2026-12-08 已通过双平台公开克隆构建和 Rust 随包通知复验。Windows 插件通知注明了上游预编译 DLL 的依赖溯源范围。2026-12-09 Windows 安装和更新的 VC++ 条款同意流程通过隔离验收。剩余验收为真实 fork PR 的实际运行：同日已复核其静态隔离证据，须由其他 GitHub 账号提交 PR 才能完成。双源发行由 [ZP-2026-0166](../deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟踪，当前搁置。
 
 ## 2026-12-06 基线与证据
 
@@ -53,3 +53,9 @@ GitHub 源码已公开，原私有 Gitea 源码仓已归档。日常维护推送
 - 用包含真实微软条款的隔离安装包核对原生许可页。在 192 DPI（200% 缩放）的 `999 × 717` 窗口中，简体中文标题、说明、条款滚动框和三个按钮完整显示。取消后无安装及同意记录。
 - Windows 同一轮隔离验收 13 项断言通过，测试安装及任务已清理。脱敏回执 SHA-256 为 `ccbbf3ebb8d71f60f3ecd8cb180265f17372dda910d11cb23373ce35a83102d5`。本机忽略目录 `local/verify/zp0200-vc/` 中的回执与截图用于本轮复核。
 - 以公开克隆构建的应用二进制和实际微软条款重打包 NSIS，测试包 SHA-256 为 `72f97fde1112939b7338221dfdc4e18018f78615b16df24a01e88e07730347ae`。解包后，两个 DLL 的摘要与微软原件一致，条款文件与仓库逐字节一致。测试安装器关闭 updater 签名产物生成，升级验证覆盖真实安装器及 updater 参数，正式签名与 feed 下载沿用发行验收。
+
+## 2026-12-09 fork PR 隔离复核
+
+- fork PR 的静态隔离证据已复核。工作流顶层仅声明 `contents: read`，checkout 关闭凭据持久化，setup-node 关闭包管理器缓存，未使用缓存 Action。仓库默认工作流权限为只读，不允许工作流创建或批准 PR，仓库级 secret、variable 和 environment 均为空，未登记自托管 runner。`Linux checks` 只能在 GitHub 托管的 `ubuntu-24.04` 运行，PR 作业没有可读取的发布凭据或签名密钥，也无法到达维护者机器。[CI 工作流](../../../.github/workflows/ci.yml)
+- 审批行为和 fork PR 的实际运行记录仍缺，须由其他 GitHub 账号提交 PR 后才能取得。仓库现有 6 个 PR 全部由 `QZQ-go` 从主仓分支发起，不属于 fork PR；唯一的公开 fork 是 `Sha1rholder/z-pet`，尚未提交 PR。仓库只有 `QZQ-go` 一个协作者，该账号没有可用的组织，维护者无法自行产生 fork PR。审批策略本次未能经 API 读回，以仓库 Actions 设置页为准，沿用 2026-12-08 的记录。[GitHub 审批规则](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/approve-runs-from-forks) · [审批策略选项](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#controlling-changes-from-forks-to-workflows-in-public-repositories)
+- 解除条件：其他 GitHub 账号向 `main` 或 `dev` 提交 fork PR 后，具备写权限的维护者检查改动并批准运行，记录审批状态、`Linux checks` 结果、所用 runner 和工作流权限，再勾选[迁移清单](../../ops/public-source-migration-checklist.md)阶段 6 的对应项。
