@@ -138,7 +138,7 @@ ZP-2026-0204 验证了 macOS 主桌宠的 WAAPI 候选。隔离 release 构建�
 
 ZP-2026-0207 验证了 macOS 上用 NSH 0.9.0 原生窗口承载内置小 Z 空闲路径的可行性。纯 Rust 根组件嵌入最小 AppKit 宿主后，透明浮层、alpha 轮廓命中、拖动、680 ms 翻牌和呼吸通过维护者实机验收；alpha 命中和点击判定由 AppKit 侧完成，没有复用 NSH 自带的命中与拖动路径。m6 在 60 Hz 和默认性能档下，纯呼吸的原型进程 CPU 时间为 10.53 ms/s，同场 WebView WAAPI 为 24.51 ms/s；计入 WindowServer 合成后为 98.33 对 219.65 ms/s。原型进程的 interrupt wakeups 更高，为 84.4 对 32.6 次/秒，能耗没有测量。原型只覆盖固定角色的空闲路径，最低 macOS 14，不改变当前运行时；是否做宿主集成对照由维护者裁决。[ZP-2026-0207 实测与路线建议](../../tasks/done/ZP-2026-0207-nsh-native-pet-window-spike.md)
 
-ZP-2026-0208 在同一 M6、60 Hz、默认性能档下开启小 Z 自由活动，三对隔离 release 样本的可见 CPU 均值从 195.41 降至 35.21 ms/s。隐藏时 WAAPI 动画取消，显示后只恢复一个实例，隐藏段两种驱动的 CPU 均值均约 16.7 ms/s。真实桌宠右键隐藏也已复核，采用评估继续核对菜单栏恢复及连续翻面观感。普通 release 使用 rAF。[ZP-2026-0208 实测和复现步骤](../../tasks/verifying/ZP-2026-0208-macos-waapi-idle-motion-validation.md)
+ZP-2026-0208 在同一 M6、60 Hz、默认性能档下开启小 Z 自由活动，三对隔离 release 样本的可见 CPU 均值从 195.41 降至 35.21 ms/s。隐藏时 WAAPI 动画取消，显示后只恢复一个实例，隐藏段两种驱动的 CPU 均值均约 16.7 ms/s。真实桌宠右键隐藏、菜单栏状态项恢复与连续翻面观感均通过维护者实机复核，任务结论支持将 WAAPI 用作 macOS 主桌宠默认性能档的驱动。普通 release 当前仍使用 rAF；默认切换、rAF 回退与复验由后续采用任务承接。[ZP-2026-0208 实测和复现步骤](../../tasks/done/ZP-2026-0208-macos-waapi-idle-motion-validation.md)
 
 套组的 `idleMotionStyle` 只影响无 applied action 时的基础动效。`vertical` 将平台性能 profile 的旋转幅度设为零，保留同 profile 的位移、缩放、周期与帧率。字段缺省时使用呼吸轻摆。主桌宠通过套组快照更新该选项，聊天舞台与套组预览各自消费所展示套组的选项。
 

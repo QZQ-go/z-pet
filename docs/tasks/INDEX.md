@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0208](./verifying/ZP-2026-0208-macos-waapi-idle-motion-validation.md) | 验证 macOS 桌宠在日常使用中采用 WAAPI 呼吸 | 2026-12-10 |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
 ## proposed
