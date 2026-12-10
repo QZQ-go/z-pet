@@ -1,11 +1,12 @@
 use std::sync::{
-    Arc, Mutex,
+    Arc, Mutex, OnceLock,
     atomic::{AtomicU8, Ordering},
 };
 use std::time::Instant;
 
 use nsh_core::{
-    Points, ResizeMode, TransformKind,
+    ResizeMode, TransformKind,
+    animation::sample_easing,
     element::{asset, assets, image, native_module},
     geometry::px,
     prelude::*,
@@ -14,11 +15,18 @@ use nsh_core::{
 const IDLE: ImageAsset = asset!("xiaoz-idle.webp");
 const HEAD_PAT: ImageAsset = asset!("xiaoz-feedback-head-pat.webp");
 
-const IDLE_FACE: u8 = 0;
-const HEAD_PAT_FACE: u8 = 1;
-const FLIPPING: u8 = 2;
-static HIT_STATE: std::sync::OnceLock<Arc<AtomicU8>> = std::sync::OnceLock::new();
-static IDLE_EPOCH: std::sync::OnceLock<Arc<Mutex<Instant>>> = std::sync::OnceLock::new();
+pub const IDLE_FACE: u8 = 0;
+pub const HEAD_PAT_FACE: u8 = 1;
+pub const FLIPPING: u8 = 2;
+pub const HEAD_TAP_EVENT: &str = "pet-head-tap";
+static HIT_STATE: OnceLock<Arc<AtomicU8>> = OnceLock::new();
+static MOTION_EPOCH: OnceLock<Arc<Mutex<Instant>>> = OnceLock::new();
+
+const HAPPY_SWAY_PERIOD_MS: f32 = 1_800.0;
+const HAPPY_SWAY_X: [(f32, f32); 4] = [(0.0, 0.0), (0.35, 12.0), (0.65, -8.0), (1.0, 0.0)];
+const HAPPY_SWAY_TILT: [(f32, f32); 3] = [(0.0, -1.5), (0.5, 1.75), (1.0, -1.5)];
+const HAPPY_SWAY_X_EASING: Easing = Easing::Bezier(0.2, 0.8, 0.2, 1.0);
+const HAPPY_SWAY_TILT_EASING: Easing = Easing::EaseInOut;
 
 pub fn set_hit_state() -> Arc<AtomicU8> {
     HIT_STATE
@@ -26,8 +34,8 @@ pub fn set_hit_state() -> Arc<AtomicU8> {
         .clone()
 }
 
-pub fn set_idle_epoch() -> Arc<Mutex<Instant>> {
-    IDLE_EPOCH
+pub fn motion_epoch() -> Arc<Mutex<Instant>> {
+    MOTION_EPOCH
         .get_or_init(|| Arc::new(Mutex::new(Instant::now())))
         .clone()
 }
@@ -58,12 +66,39 @@ fn sway_keyframes() -> Vec<Keyframe> {
     })
 }
 
+fn sample_sway_channel(frames: &[(f32, f32)], easing_samples: &[f32], phase: f32) -> f32 {
+    let segment = frames
+        .windows(2)
+        .find(|frames| phase <= frames[1].0)
+        .expect("happy sway phase is within the keyframes");
+    let (start, from) = segment[0];
+    let (end, to) = segment[1];
+    let index = ((phase - start) / (end - start)) * (easing_samples.len() - 1) as f32;
+    let before = easing_samples[index.floor() as usize];
+    let after = easing_samples[index.ceil() as usize];
+    let progress = before + (after - before) * index.fract();
+    from + (to - from) * progress
+}
+
+pub fn happy_sway_motion(elapsed_ms: f32) -> (f64, f64) {
+    static X_EASING_SAMPLES: OnceLock<Vec<f32>> = OnceLock::new();
+    static TILT_EASING_SAMPLES: OnceLock<Vec<f32>> = OnceLock::new();
+    let phase = elapsed_ms.rem_euclid(HAPPY_SWAY_PERIOD_MS) / HAPPY_SWAY_PERIOD_MS;
+    let x_samples = X_EASING_SAMPLES.get_or_init(|| sample_easing(HAPPY_SWAY_X_EASING, 129));
+    let tilt_samples =
+        TILT_EASING_SAMPLES.get_or_init(|| sample_easing(HAPPY_SWAY_TILT_EASING, 129));
+    (
+        f64::from(sample_sway_channel(&HAPPY_SWAY_X, x_samples, phase)),
+        f64::from(sample_sway_channel(&HAPPY_SWAY_TILT, tilt_samples, phase)),
+    )
+}
+
 fn start_idle_animation(
     breathing: &AnimatedValue,
     sway: &AnimatedValue,
-    idle_epoch: &Arc<Mutex<Instant>>,
+    motion_epoch: &Mutex<Instant>,
 ) {
-    *idle_epoch.lock().expect("idle hit-test epoch lock") = Instant::now();
+    *motion_epoch.lock().expect("pet hit-test epoch lock") = Instant::now();
     breathing.set(0.0);
     sway.set(0.0);
     breathing.keyframes(
@@ -82,6 +117,42 @@ fn start_idle_animation(
     );
 }
 
+fn settle_idle_animation(breathing: &AnimatedValue, sway: &AnimatedValue) {
+    let easing = Easing::Bezier(0.22, 1.0, 0.36, 1.0);
+    breathing.timing(0.0, 160.0, easing);
+    sway.timing(0.0, 160.0, easing);
+}
+
+fn start_happy_sway(
+    horizontal_sway: &AnimatedValue,
+    head_tilt: &AnimatedValue,
+    motion_epoch: &Mutex<Instant>,
+) {
+    *motion_epoch.lock().expect("pet hit-test epoch lock") = Instant::now();
+    horizontal_sway.set(0.0);
+    head_tilt.set(-1.5);
+    horizontal_sway.keyframes(
+        HAPPY_SWAY_X.map(|(offset, value)| Keyframe::at(offset, value)),
+        KeyframeTiming::new(HAPPY_SWAY_PERIOD_MS)
+            .easing(HAPPY_SWAY_X_EASING)
+            .infinite()
+            .frame_rate(60.0),
+    );
+    head_tilt.keyframes(
+        HAPPY_SWAY_TILT.map(|(offset, value)| Keyframe::at(offset, value)),
+        KeyframeTiming::new(HAPPY_SWAY_PERIOD_MS)
+            .easing(HAPPY_SWAY_TILT_EASING)
+            .infinite()
+            .frame_rate(60.0),
+    );
+}
+
+fn settle_happy_sway(horizontal_sway: &AnimatedValue, head_tilt: &AnimatedValue) {
+    let easing = Easing::Bezier(0.22, 1.0, 0.36, 1.0);
+    horizontal_sway.timing(0.0, 160.0, easing);
+    head_tilt.timing(-1.5, 160.0, easing);
+}
+
 #[native_module("nsh-pet-spike/native")]
 fn native(registry: &mut Registry) {
     registry.assets(assets!());
@@ -90,14 +161,15 @@ fn native(registry: &mut Registry) {
 
 #[component]
 pub fn PetStage() -> impl IntoElement {
-    let shows_head_pat = signal(false);
     let is_flipping = signal(false);
     let hit_state = set_hit_state();
-    let idle_epoch = set_idle_epoch();
+    let motion_epoch = motion_epoch();
     let breathing = animated_value(0.0);
     let sway = animated_value(0.0);
+    let happy_sway_x = animated_value(0.0);
+    let happy_sway_tilt = animated_value(-1.5);
     let flip_angle = animated_value(0.0);
-    start_idle_animation(&breathing, &sway, &idle_epoch);
+    start_idle_animation(&breathing, &sway, &motion_epoch);
 
     let idle_face = move || {
         view()
@@ -109,7 +181,6 @@ pub fn PetStage() -> impl IntoElement {
             .items_center()
             .justify_center()
             .backface_hidden()
-            .rotate_y(deg(if shows_head_pat.get() { 180.0 } else { 0.0 }))
             .bind_transform(TransformKind::RotateY, &flip_angle)
             .child(
                 image(IDLE)
@@ -128,89 +199,103 @@ pub fn PetStage() -> impl IntoElement {
             .items_center()
             .justify_center()
             .backface_hidden()
-            .rotate_y(deg(if shows_head_pat.get() { 0.0 } else { 180.0 }))
+            .rotate_y(deg(180.0))
             .bind_transform(TransformKind::RotateY, &flip_angle)
             .child(
-                image(HEAD_PAT)
+                view()
+                    .relative()
                     .w(px(392.0))
                     .h(px(512.0))
-                    .object_fit(ResizeMode::Contain),
+                    .bind_translate_x(&happy_sway_x)
+                    .child(
+                        image(HEAD_PAT)
+                            .w(px(392.0))
+                            .h(px(512.0))
+                            .object_fit(ResizeMode::Contain)
+                            .bind_rotate(&happy_sway_tilt),
+                    ),
             )
     };
-    let frame = move || {
-        view()
-            .relative()
-            .w(px(392.0))
-            .h(px(512.0))
-            .perspective(px(1_200.0))
-            .pointer_events(move || {
-                if is_flipping.get() {
-                    PointerEvents::None
-                } else {
-                    PointerEvents::Auto
-                }
-            })
-            .bind_translate_y(&breathing.interpolate(&[0.0, 1.0], &[0.0, -4.0]))
-            .bind_scale(&breathing.interpolate(&[0.0, 1.0], &[1.0, 1.018]))
-            .bind_rotate(&sway.interpolate(&[-1.0, 1.0], &[-1.6, 1.6]))
-            .on_press(move |event: &PressEvent| {
-                if event.position.y > Points(256.0) || is_flipping.get() {
-                    return;
-                }
+    let tap_epoch = motion_epoch.clone();
+    on_host_event(HEAD_TAP_EVENT, move |_| {
+        if is_flipping.get() {
+            return;
+        }
 
-                match hit_state.load(Ordering::SeqCst) {
-                    IDLE_FACE => {
-                        is_flipping.set(true);
-                        breathing.stop();
-                        sway.stop();
-                        hit_state.store(FLIPPING, Ordering::SeqCst);
+        match hit_state.load(Ordering::SeqCst) {
+            IDLE_FACE => {
+                is_flipping.set(true);
+                breathing.stop();
+                sway.stop();
+                settle_idle_animation(&breathing, &sway);
+                hit_state.store(FLIPPING, Ordering::SeqCst);
 
-                        let easing = Easing::Bezier(0.22, 1.0, 0.36, 1.0);
-                        let flip_end = flip_angle.timing(180.0, 680.0, easing);
-                        let hit_state = hit_state.clone();
-                        let flip_angle = flip_angle;
-                        let shows_head_pat = shows_head_pat;
-                        let is_flipping = is_flipping;
-                        spawn(async move {
-                            if !flip_end.await {
-                                return;
-                            }
-                            shows_head_pat.set(true);
-                            flip_angle.set(0.0);
-                            is_flipping.set(false);
-                            hit_state.store(HEAD_PAT_FACE, Ordering::SeqCst);
-                        });
+                let easing = Easing::Bezier(0.22, 1.0, 0.36, 1.0);
+                let flip_end = flip_angle.timing(180.0, 680.0, easing);
+                let hit_state = hit_state.clone();
+                let is_flipping = is_flipping;
+                let happy_sway_x = happy_sway_x;
+                let happy_sway_tilt = happy_sway_tilt;
+                let motion_epoch = tap_epoch.clone();
+                spawn(async move {
+                    if !flip_end.await {
+                        return;
                     }
-                    HEAD_PAT_FACE => {
-                        is_flipping.set(true);
-                        hit_state.store(FLIPPING, Ordering::SeqCst);
+                    start_happy_sway(&happy_sway_x, &happy_sway_tilt, &motion_epoch);
+                    hit_state.store(HEAD_PAT_FACE, Ordering::SeqCst);
+                    is_flipping.set(false);
+                });
+            }
+            HEAD_PAT_FACE => {
+                is_flipping.set(true);
+                happy_sway_x.stop();
+                happy_sway_tilt.stop();
+                settle_happy_sway(&happy_sway_x, &happy_sway_tilt);
+                hit_state.store(FLIPPING, Ordering::SeqCst);
 
-                        let easing = Easing::Bezier(0.22, 1.0, 0.36, 1.0);
-                        let flip_end = flip_angle.timing(180.0, 680.0, easing);
-                        let hit_state = hit_state.clone();
-                        let flip_angle = flip_angle;
-                        let shows_head_pat = shows_head_pat;
-                        let is_flipping = is_flipping;
-                        let breathing = breathing;
-                        let sway = sway;
-                        let idle_epoch = idle_epoch.clone();
-                        spawn(async move {
-                            if !flip_end.await {
-                                return;
-                            }
-                            shows_head_pat.set(false);
-                            flip_angle.set(0.0);
-                            is_flipping.set(false);
-                            hit_state.store(IDLE_FACE, Ordering::SeqCst);
-                            start_idle_animation(&breathing, &sway, &idle_epoch);
-                        });
+                let easing = Easing::Bezier(0.22, 1.0, 0.36, 1.0);
+                let flip_end = flip_angle.timing(360.0, 680.0, easing);
+                let hit_state = hit_state.clone();
+                let flip_angle = flip_angle;
+                let is_flipping = is_flipping;
+                let breathing = breathing;
+                let sway = sway;
+                let happy_sway_x = happy_sway_x;
+                let happy_sway_tilt = happy_sway_tilt;
+                let motion_epoch = tap_epoch.clone();
+                spawn(async move {
+                    if !flip_end.await {
+                        return;
                     }
-                    FLIPPING => {}
-                    _ => unreachable!("unexpected pet hit-test state"),
-                }
-            })
-            .child(idle_face())
-            .child(head_pat_face())
-    };
-    frame()
+                    flip_angle.set(0.0);
+                    happy_sway_x.set(0.0);
+                    happy_sway_tilt.set(-1.5);
+                    start_idle_animation(&breathing, &sway, &motion_epoch);
+                    hit_state.store(IDLE_FACE, Ordering::SeqCst);
+                    is_flipping.set(false);
+                });
+            }
+            FLIPPING => {}
+            _ => unreachable!("unexpected pet hit-test state"),
+        }
+    });
+
+    view()
+        .relative()
+        .w(px(392.0))
+        .h(px(512.0))
+        .perspective(px(1_200.0))
+        .pointer_events(move || {
+            if is_flipping.get() {
+                PointerEvents::None
+            } else {
+                PointerEvents::Auto
+            }
+        })
+        .bind_translate_y(&breathing.interpolate(&[0.0, 1.0], &[0.0, -4.0]))
+        .bind_scale(&breathing.interpolate(&[0.0, 1.0], &[1.0, 1.018]))
+        .bind_rotate(&sway.interpolate(&[-1.0, 1.0], &[-1.6, 1.6]))
+        .window_drag(true)
+        .child(idle_face())
+        .child(head_pat_face())
 }

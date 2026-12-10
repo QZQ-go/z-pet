@@ -2,7 +2,7 @@ ID: ZP-2026-0207
 Kind: research
 Title: 验证 macOS NSH 原生桌宠窗口
 Created: 2026-12-09
-Updated: 2026-12-09
+Updated: 2026-12-10
 Scope: lightweight-pet-runtime
 Related: ZP-2026-0204
 
@@ -10,7 +10,7 @@ Related: ZP-2026-0204
 
 ## 当前交接摘要
 
-维护者检查原型后报告待机正常，但摸头没有翻牌，透明像素没有穿透。此前打包脚本用相同 bundle ID 执行 `open`，旧进程仍运行时 Launch Services 会复用旧进程，因此旧构建观察不能证明新代码。现已将翻牌改为 NSH 原生 `AnimatedValue` 驱动，并把 AppKit `hitTest:` 父视图坐标转换到 alpha raster 本视图坐标。新增几何检查覆盖源图顶部、中部、底部与横向留白。脚本检测到旧进程时停止打包。最终 680 ms Release 已重新构建并启动。Codex 原生窗口自动化对自定义 NSView 的坐标点击返回 `AXError.notImplemented`，所以动画中间帧和跨应用真实穿透仍需维护者验收。原型与操作说明见[原型说明](../../../tools/nsh-pet-spike/README.md)。环境为 M6、macOS 27.2.1、Xcode 27.2；原型最低 macOS 14。确认后继续采样并给出路线建议。[NSH 技术路线调研](../../material/reports/nsh-z-pet-architecture-research-2026-12-09.md) · [WAAPI 呼吸实验](../done/ZP-2026-0204-idle-breathing-driver-comparison.md)
+独立原型的实机交互验收已通过。2026-12-10 维护者在 2026-12-09 23:10 构建的 Release 上确认透明像素穿透、680 ms 翻牌和反馈面快乐摇摆可见且流畅。首个补充版本"翻牌落面背向用户、快乐摇摆不可见"的问题已消除：固定 NSH 层探针定位到翻牌结束将目标面转到 `180°` 而静态背面又按 `180°` 隐藏，现将两张固定面保持在稳定相反朝向，进入反馈时旋转 front `0°→180°`、back `180°→360°`，回静息时反向翻转。拖动为维护者在首个补充版本上的确认，置顶尚无显式确认记录。3 项坐标 / 几何测试与 NSH 拖动距离测试通过。原型省略生产模板的显隐遮罩，保留手动翻回以便停留在两面测试；摇摆动作的 alpha 命中逆算依 production feedback 位移和旋转执行。剩余同机性能对照（四组场景、逐轮数据）与宿主集成路线建议。[原型说明](../../../tools/nsh-pet-spike/README.md) · [NSH 技术路线调研](../../material/reports/nsh-z-pet-architecture-research-2026-12-09.md) · [WAAPI 呼吸实验](../done/ZP-2026-0204-idle-breathing-driver-comparison.md)
 
 ## 范围与开发步骤
 
@@ -18,15 +18,18 @@ Related: ZP-2026-0204
 2. **再用 1–2 人日完成交互与采样。** 直接复用仓库内置小 Z 的待机图和一张固定摸头反馈图。对齐现有位移、旋转、缩放和锚点。位移与缩放使用 4.8 秒呼吸周期，轻摆周期为 5.6 秒，最大位移 4 逻辑点、旋转 ±1.6°、缩放增量 0.018。点击头部后，由反馈动作和 Y 轴翻面接管动效，回到待机后从中性姿态恢复呼吸。[待机图](../../../src/assets/pet-xiaoz-idle.webp) · [摸头图](../../../src/assets/pet-xiaoz-feedback-head-pat.webp) · [素材许可](../../../src/assets/LICENSE.md) · [呼吸驱动](../../../src/runtime/pet-idle-animation-driver.ts) · [动作与翻面设计](../../design/desktop-pet-ui-design.md)
 3. **优先解决实际点击穿透。** `box-none` 基于视图命中，不能代表图片轮廓命中。试验为当前可见静态 WebP 解码并缓存 alpha raster，沿用默认阈值 128；仓库当前 Rust `image` 0.25 已启用 WebP 解码，可在独立原型中固定相同版本，或记录采用的等价方式。按静止和呼吸中的当前姿态，把屏幕点逆映射到源图像素。翻面中间态按现有主窗行为不命中，正反面落定后各自恢复对应轮廓命中。如 NSH 的视图命中 API 无法实现图片 alpha 命中，允许试验目录内用最小 AppKit 适配承载 NSH `AppView`，记录平台代码、权限和指针追踪频率。[NSH 穿透窗口说明](https://github.com/longbridge/nsh/blob/v0.9.0/website/modules/nsh-desktop.md#clicks-through-the-empty-areas) · [AppView 嵌入](https://github.com/longbridge/nsh/blob/v0.9.0/website/docs/embedding.md#macos) · [主窗命中契约](../../architecture/runtime/pet-runtime.done.md#webview-透明像素命中与输入同步)
 
-第一轮覆盖固定角色、固定尺寸和单显示器的独立原型。后续宿主试点再评估替换 Tauri `main`、拖拽与跨屏、套组加载、聊天与快捷输入交接、Windows 及 macOS 13.5 的启动和回退。产品兼容性按现有 ADR 评估。[宿主窗口架构](../../architecture/host-shell-windowing.done.md) · [macOS 支持范围](../../KB/decisions/0005-macos-apple-silicon-only.md)
+第一轮覆盖固定角色、固定尺寸和单显示器的独立原型。依维护者反馈，加入同屏拖动以便放置原型和验证透明穿透。后续宿主试点再评估替换 Tauri `main`、跨屏拖动、套组加载、聊天与快捷输入交接、Windows 及 macOS 13.5 的启动和回退。产品兼容性按现有 ADR 评估。[宿主窗口架构](../../architecture/host-shell-windowing.done.md) · [macOS 支持范围](../../KB/decisions/0005-macos-apple-silicon-only.md)
 
 ## 实机验收
 
-Release 原型复跑入口为 `tools/nsh-pet-spike/package-macos.sh --launch`，产物位于忽略目录 `local/qa/zp0207/nsh-release/Z-Pet NSH Spike.app`。2026-12-09 已执行 `cargo fmt -- --check`、`cargo check --locked`、`cargo build --release --locked`、`cargo test --bin nsh-pet-spike --locked`、ad-hoc 签名及启动。2 个源图坐标几何测试通过。Codex 桌面能截图观察静息画面，但对该窗口坐标点击返回 `AXError.notImplemented`，所以自动化没有验证到动画中间帧或跨应用输入转发。
+2026-12-09 在 M6、macOS 27.2.1、Xcode 27.2 上通过 `cargo fmt -- --check`、`cargo check --locked` 和 `cargo test --bin nsh-pet-spike --locked`，共 4 项测试通过。NSH Rust 层与 AppKit layer presentation 的自动探针确认 idle 呼吸、两次 680 ms 翻牌，以及反馈面横移和倾斜变换都在运行。朝向修正后的 Release 已于 2026-12-09 23:10 构建并启动。Codex 桌面坐标点击 / 拖动无法自动化，返回 `AXError.notImplemented`。原型最低 macOS 14。
+
+2026-12-10 维护者在 m6 上人工复验该 Release，可执行文件 SHA-256 为 `a6dc3425740ccec1ae2376efd3caf69736042c369680a65313899f5b6fe57481`，由尚未提交的工作区源码构建。结论：透明像素穿透通过，680 ms 翻牌与反馈面快乐摇摆可见且动作流畅。拖动、置顶和翻回待机后的呼吸恢复同样在该 Release 上由维护者确认通过，实机验收四项全部通过。复验方式为人工操作，无可入库的自动化回执。
 
 - **展示与置顶。** 用同一套小 Z 素材对照两边的角色位置、尺寸、透明背景和呼吸幅度。在正常应用间切换前台，确认原型仍浮在普通窗口上方。
-- **反馈与翻面。** 真机点击小 Z 头部，确认摸头反馈和翻面可见，动作结束后连续恢复呼吸，观察是否跳位、闪帧或缩放突变。
-- **透明像素穿透。** 把另一应用的可点击控件放在原型下方。在立绘图片矩形内部选一个 alpha 为 0 的缺口和一个不透明的头部点。缺口点击应由后方应用实际收到，主体点击应只触发原型反馈。快速从缺口移到主体，再在翻面落定后按新立绘轮廓重复。检查呼吸期间指针停在轮廓边缘时，命中能否随立绘移动刷新。
+- **反馈与翻面。** 轻点小 Z 头部，确认翻牌落面后立即进入快乐摇摆。再次轻点头部，观察反馈回落、翻牌和呼吸恢复有无跳位、闪帧或缩放突变。
+- **拖动。** 分别从静息面和反馈面的不透明区域按住移动。窗口跟随指针，松手后继续当前动作，拖动不触发翻牌。
+- **透明像素穿透。** 把另一应用的可点击控件放在原型下方。在立绘图片矩形内部选一个 alpha 为 0 的缺口和一个不透明的头部点。缺口点击应由后方应用实际收到，主体点击应只触发原型反馈。快速从缺口移到主体，在拖动原型后和翻牌落定后按新位置、新立绘轮廓重复。检查呼吸期间指针停在轮廓边缘时，命中能否随立绘移动刷新。
 
 ## 同机性能对照
 

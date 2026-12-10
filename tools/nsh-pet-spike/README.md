@@ -35,18 +35,28 @@ remove
 - Xiaoz breathing moves up to 4 points and scales by 0.018 on a 4.8 second
   cycle. The ±1.6 degree sway repeats every 5.6 seconds.
 - A 680 ms native Y-axis animation switches between the idle and head-pat
-  assets. Breathing pauses during the flip and restarts from neutral on return
-  to idle. Head feedback uses the upper half of the image, matching the
-  current 50% divider.
+  assets by turning the two fixed faces in opposing directions. Breathing
+  settles toward neutral as the flip starts, pauses while head feedback is
+  visible, and resumes from neutral on return to idle. The head-pat face uses
+  the production happy-sway preset's horizontal movement and tilt on a
+  1.8-second cycle. The spike omits the animated reveal mask and holds the
+  feedback face until a second head tap so both faces can be used to test
+  dragging and click-through.
 - AppKit decodes and caches each WebP's alpha raster. The host view maps the
-  pointer back through the current breathing transform and uses alpha 128 as
-  its hit threshold. The panel updates `ignoresMouseEvents` from local and
-  global pointer monitors and a 60 Hz main-run-loop timer.
+  pointer back through the current breathing or happy-sway transform and uses
+  alpha 128 as its hit threshold. The panel updates `ignoresMouseEvents` from
+  local and global pointer monitors and a 60 Hz main-run-loop timer. NSH's
+view-level window drag region is enabled. AppKit detects a short, opaque head
+tap independently of NSH's drag-target replay so a moving hit-test layer
+cannot eat the click.
 
 The installed `.app` is ready for the remaining hands-on checks. Put an
 independent app with clickable controls behind the pet, verify that a fully
 transparent WebP gap passes clicks through, and verify that an opaque part of
-the character triggers the flip. Repeat near silhouette edges while it
-breathes and after the head-pat face settles. The local raster and coordinates
-can also be reviewed by closing the spike from Activity Monitor, then
-launching it from Finder or rerunning the script without `--launch`.
+the character triggers the flip. Drag the pet by its opaque body and confirm
+the window moves without triggering a flip, then tap the head to confirm the
+flip still works. Repeat near silhouette edges while it breathes, after the
+head-pat face settles, and after moving the window. Confirm breathing eases
+back in after the return flip. The local raster and coordinates can also be
+reviewed by closing the spike from Activity Monitor, then launching it from
+Finder or rerunning the script without `--launch`.
