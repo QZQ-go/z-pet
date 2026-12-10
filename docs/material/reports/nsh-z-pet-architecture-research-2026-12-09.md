@@ -2,6 +2,8 @@
 
 调查日期 2026-12-09。Z-Pet 代码基线 `e8de3650b40ff7d553d457265bf26a93495075cc`，NSH 固定 `v0.9.0`（`24aaed6cad66d4456cbaae5145694dd9c1aafae0`），OpenBitFun beta 固定 `v2.0.0-beta.2`（`4af2a347aa92dc11913a23d5ed92ed69e6ff49da`）。本文是资料调查与架构建议，不是已批准的技术决策。没有构建或运行 NSH 原型，也没有新增同机性能测量。
 
+2026-12-10 更新：下文"建议的试验与决策门槛"的第一阶段已完成。macOS 独立原型通过实机交互验收，并取得同机对照数据，见 [ZP-2026-0207](../../tasks/done/ZP-2026-0207-nsh-native-pet-window-spike.md)。本文其余内容保持调查当天的原貌，第二阶段的宿主集成和双平台验证仍未进行。
+
 ## 结论与判断
 
 NSH 值得进入桌宠原生渲染实验的候选集，但当前证据不足以支持整个产品换栈。最有价值的问题是保留现有宿主、聊天与创作能力，能否移除桌宠主窗的 WebView，并在相同的角色、动作和交互条件下显著减少全天常驻成本。NSH 官方支持在 Rust 宿主嵌入平台 AppView，不过这还不是 Tauri 集成已被验证的证据。[NSH 嵌入](https://github.com/longbridge/nsh/blob/v0.9.0/website/docs/embedding.md#L151-L183)

@@ -1,6 +1,6 @@
 use std::sync::{
     Arc, Mutex, OnceLock,
-    atomic::{AtomicU8, Ordering},
+    atomic::{AtomicU8, AtomicU64, Ordering},
 };
 use std::time::Instant;
 
@@ -19,8 +19,11 @@ pub const IDLE_FACE: u8 = 0;
 pub const HEAD_PAT_FACE: u8 = 1;
 pub const FLIPPING: u8 = 2;
 pub const HEAD_TAP_EVENT: &str = "pet-head-tap";
+pub const STATIC_MODE: &str = "nsh-static";
 static HIT_STATE: OnceLock<Arc<AtomicU8>> = OnceLock::new();
 static MOTION_EPOCH: OnceLock<Arc<Mutex<Instant>>> = OnceLock::new();
+static STATIC_MOTION: OnceLock<bool> = OnceLock::new();
+static MOTION_STARTS: AtomicU64 = AtomicU64::new(0);
 
 const HAPPY_SWAY_PERIOD_MS: f32 = 1_800.0;
 const HAPPY_SWAY_X: [(f32, f32); 4] = [(0.0, 0.0), (0.35, 12.0), (0.65, -8.0), (1.0, 0.0)];
@@ -38,6 +41,24 @@ pub fn motion_epoch() -> Arc<Mutex<Instant>> {
     MOTION_EPOCH
         .get_or_init(|| Arc::new(Mutex::new(Instant::now())))
         .clone()
+}
+
+/// Whether `ZPET_IDLE_BREATHING_MODE=nsh-static` holds the pet in its neutral pose,
+/// matching the WebView experiment's frozen arm.
+pub fn static_motion() -> bool {
+    *STATIC_MOTION
+        .get_or_init(|| std::env::var("ZPET_IDLE_BREATHING_MODE").as_deref() == Ok(STATIC_MODE))
+}
+
+/// How many idle or head-feedback motions have begun. The sampler requires this
+/// count to hold between its two snapshots.
+pub fn motion_starts() -> u64 {
+    MOTION_STARTS.load(Ordering::SeqCst)
+}
+
+fn note_motion_start(motion_epoch: &Mutex<Instant>) {
+    *motion_epoch.lock().expect("pet hit-test epoch lock") = Instant::now();
+    MOTION_STARTS.fetch_add(1, Ordering::SeqCst);
 }
 
 fn sampled_keyframes(
@@ -98,7 +119,7 @@ fn start_idle_animation(
     sway: &AnimatedValue,
     motion_epoch: &Mutex<Instant>,
 ) {
-    *motion_epoch.lock().expect("pet hit-test epoch lock") = Instant::now();
+    note_motion_start(motion_epoch);
     breathing.set(0.0);
     sway.set(0.0);
     breathing.keyframes(
@@ -128,7 +149,7 @@ fn start_happy_sway(
     head_tilt: &AnimatedValue,
     motion_epoch: &Mutex<Instant>,
 ) {
-    *motion_epoch.lock().expect("pet hit-test epoch lock") = Instant::now();
+    note_motion_start(motion_epoch);
     horizontal_sway.set(0.0);
     head_tilt.set(-1.5);
     horizontal_sway.keyframes(
@@ -153,6 +174,20 @@ fn settle_happy_sway(horizontal_sway: &AnimatedValue, head_tilt: &AnimatedValue)
     head_tilt.timing(-1.5, 160.0, easing);
 }
 
+fn begin_idle_motion(
+    breathing: &AnimatedValue,
+    sway: &AnimatedValue,
+    motion_epoch: &Mutex<Instant>,
+) {
+    if static_motion() {
+        note_motion_start(motion_epoch);
+        breathing.set(0.0);
+        sway.set(0.0);
+        return;
+    }
+    start_idle_animation(breathing, sway, motion_epoch);
+}
+
 #[native_module("nsh-pet-spike/native")]
 fn native(registry: &mut Registry) {
     registry.assets(assets!());
@@ -169,7 +204,7 @@ pub fn PetStage() -> impl IntoElement {
     let happy_sway_x = animated_value(0.0);
     let happy_sway_tilt = animated_value(-1.5);
     let flip_angle = animated_value(0.0);
-    start_idle_animation(&breathing, &sway, &motion_epoch);
+    begin_idle_motion(&breathing, &sway, &motion_epoch);
 
     let idle_face = move || {
         view()
@@ -270,7 +305,7 @@ pub fn PetStage() -> impl IntoElement {
                     flip_angle.set(0.0);
                     happy_sway_x.set(0.0);
                     happy_sway_tilt.set(-1.5);
-                    start_idle_animation(&breathing, &sway, &motion_epoch);
+                    begin_idle_motion(&breathing, &sway, &motion_epoch);
                     hit_state.store(IDLE_FACE, Ordering::SeqCst);
                     is_flipping.set(false);
                 });

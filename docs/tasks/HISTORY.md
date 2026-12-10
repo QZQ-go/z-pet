@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0207](./done/ZP-2026-0207-nsh-native-pet-window-spike.md) | 验证 macOS NSH 原生桌宠窗口 | 2026-12-10 |
 | [ZP-2026-0176](./done/ZP-2026-0176-windows-nsis-in-place-install.md) | Windows NSIS 原位安装与升级体验 | 2026-12-09 |
 | [ZP-2026-0177](./done/ZP-2026-0177-visible-pet-scale-normalization.md) | 按可见主体统一桌宠缩放 | 2026-12-09 |
 | [ZP-2026-0194](./done/ZP-2026-0194-background-chat-reply-bubble.md) | 聊天收起后，桌宠用气泡告知本轮结果 | 2026-12-09 |

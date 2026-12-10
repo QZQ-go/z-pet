@@ -25,7 +25,8 @@ int main(int argc, const char *argv[]) {
 
         NSData *json = [NSJSONSerialization dataWithJSONObject:@{
             @"bounds": bounds,
-            @"cursor": @[@(cursor.x), @(cursor.y)]
+            @"cursor": @[@(cursor.x), @(cursor.y)],
+            @"displayAsleep": @(CGDisplayIsAsleep(CGMainDisplayID()))
         } options:0 error:NULL];
         if (!json) return 1;
         fwrite(json.bytes, 1, json.length, stdout);

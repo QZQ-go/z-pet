@@ -136,6 +136,8 @@ route projection 对单路由、多目标 pool、缺失 / inactive group、idle 
 
 ZP-2026-0204 验证了 macOS 主桌宠的 WAAPI 候选。隔离 release 构建通过 `idle-breathing-experiment` Cargo feature 在可见动作层驱动 `transform`，点击、翻面和隐藏时取消该动画。m6 在 60 Hz 和默认性能档下，WAAPI 将宿主和 WebKit 进程的平均 CPU 时间从 185.77 ms/s 降至 23.65 ms/s，系统级 GPU 使用率与 rAF 的样本范围重叠。维护者使用内置猫娘小 Z 完成视觉验收。该结论用于 macOS 默认驱动的采用评估，正常构建使用 rAF。[ZP-2026-0204 实测与验收](../../tasks/done/ZP-2026-0204-idle-breathing-driver-comparison.md)
 
+ZP-2026-0207 验证了 macOS 上用 NSH 0.9.0 原生窗口承载内置小 Z 空闲路径的可行性。纯 Rust 根组件嵌入最小 AppKit 宿主后，透明浮层、alpha 轮廓命中、拖动、680 ms 翻牌和呼吸通过维护者实机验收；alpha 命中和点击判定由 AppKit 侧完成，没有复用 NSH 自带的命中与拖动路径。m6 在 60 Hz 和默认性能档下，纯呼吸的原型进程 CPU 时间为 10.53 ms/s，同场 WebView WAAPI 为 24.51 ms/s；计入 WindowServer 合成后为 98.33 对 219.65 ms/s。原型进程的 interrupt wakeups 更高，为 84.4 对 32.6 次/秒，能耗没有测量。原型只覆盖固定角色的空闲路径，最低 macOS 14，不改变当前运行时；是否做宿主集成对照由维护者裁决。[ZP-2026-0207 实测与路线建议](../../tasks/done/ZP-2026-0207-nsh-native-pet-window-spike.md)
+
 套组的 `idleMotionStyle` 只影响无 applied action 时的基础动效。`vertical` 将平台性能 profile 的旋转幅度设为零，保留同 profile 的位移、缩放、周期与帧率。字段缺省时使用呼吸轻摆。主桌宠通过套组快照更新该选项，聊天舞台与套组预览各自消费所展示套组的选项。
 
 套组卡片静息预览复用同一个 driver，基于同平台 `idleAnimation` profile 与卡片对应套组的静息选项计算动效和几何余量，并按 suite identity 提供可选的归一化 phase offset。预览 controller 只在图片就绪、卡片可见且未触发省电 / reduced-motion / document-hidden 降级时 attach driver；离开条件或卸载时清除 animation frame 与 transform。它将 `appliedAction: null` 作为纯展示输入，不创建或修改 runtime、scheduler、套组动作选择或当前主桌宠状态。

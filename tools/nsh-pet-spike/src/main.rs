@@ -3,20 +3,25 @@ use std::{
     path::PathBuf,
     ptr::NonNull,
     sync::{
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
         atomic::{AtomicU8, Ordering},
     },
+    time::Instant,
 };
 
 use block2::RcBlock;
 use image::GenericImageView;
-use nsh_pet_spike::{FLIPPING, HEAD_PAT_FACE, HEAD_TAP_EVENT, IDLE_FACE, happy_sway_motion};
+use nsh_pet_spike::{
+    FLIPPING, HEAD_PAT_FACE, HEAD_TAP_EVENT, IDLE_FACE, STATIC_MODE, happy_sway_motion,
+    motion_starts, static_motion,
+};
 use nsh_platform_macos::{AppOptions, AppView, AssetBase, set_ui_sets};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSAutoresizingMaskOptions, NSBackingStoreType,
     NSColor, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSFloatingWindowLevel,
-    NSPanel, NSResponder, NSView, NSWindowCollectionBehavior, NSWindowStyleMask,
+    NSPanel, NSResponder, NSView, NSWindowCollectionBehavior, NSWindowOcclusionState,
+    NSWindowStyleMask,
 };
 use objc2_foundation::{
     NSObject, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString,
@@ -30,12 +35,31 @@ const WINDOW_WIDTH: f64 = 392.0;
 const WINDOW_HEIGHT: f64 = 512.0;
 // Match NSH's AppKit window drag threshold in logical points.
 const DRAG_THRESHOLD: f64 = 3.0;
+const SAMPLE_PREFIX: &str = "ZPET_IDLE_BREATHING ";
+// The WebView experiment reports its first snapshot 4 s after attaching.
+const SAMPLE_WARM_UP: f64 = 4.0;
+const SAMPLE_READY_RETRY: f64 = 0.25;
+const SAMPLE_READY_RETRIES: u32 = 80;
+// The configured idle animation policy. A static arm reports the same policy
+// and differs only by `mode`, like the WebView experiment's frozen arm.
+const SAMPLE_POLICY: &str = r#"{"enabled":true,"cadence":"continuous","targetFps":60,"translateYPx":4,"rotateDeg":1.6,"scaleAmplitude":0.018,"breatheCycleMs":4800,"swayCycleMs":5600}"#;
+
+#[derive(Clone, Copy)]
+enum IdleMotion {
+    Breathing,
+    Static,
+}
 
 fn within_tap_distance(start: NSPoint, current: NSPoint) -> bool {
     (current.x - start.x).hypot(current.y - start.y) < DRAG_THRESHOLD
 }
 
-fn source_pixel(point: NSPoint, elapsed_ms: f32, state: u8) -> Option<(usize, usize)> {
+fn source_pixel(
+    point: NSPoint,
+    elapsed_ms: f32,
+    state: u8,
+    idle_motion: IdleMotion,
+) -> Option<(usize, usize)> {
     let center = NSPoint::new(WINDOW_WIDTH * 0.5, WINDOW_HEIGHT * 0.5);
     let (local_x, local_y) = match state {
         HEAD_PAT_FACE => {
@@ -51,9 +75,16 @@ fn source_pixel(point: NSPoint, elapsed_ms: f32, state: u8) -> Option<(usize, us
             )
         }
         IDLE_FACE => {
-            let breathe = (1.0 - (elapsed_ms / 4_800.0 * std::f32::consts::TAU).cos()) * 0.5;
-            let sway = (elapsed_ms / 5_600.0 * std::f32::consts::TAU).sin() * 1.6_f32.to_radians();
-            let scale = 1.0 + breathe * 0.018;
+            let (breathe, sway, scale) = match idle_motion {
+                IdleMotion::Static => (0.0, 0.0, 1.0),
+                IdleMotion::Breathing => {
+                    let breathe =
+                        (1.0 - (elapsed_ms / 4_800.0 * std::f32::consts::TAU).cos()) * 0.5;
+                    let sway =
+                        (elapsed_ms / 5_600.0 * std::f32::consts::TAU).sin() * 1.6_f32.to_radians();
+                    (breathe, sway, 1.0 + breathe * 0.018)
+                }
+            };
             let dx = point.x - center.x;
             let dy = point.y - center.y + f64::from(4.0 * breathe);
             let cosine = f64::from(sway.cos());
@@ -157,7 +188,12 @@ impl PetHitView {
             .elapsed()
             .as_secs_f32()
             * 1_000.0;
-        let (pixel_x, pixel_y) = source_pixel(point, elapsed, state)?;
+        let idle_motion = if static_motion() {
+            IdleMotion::Static
+        } else {
+            IdleMotion::Breathing
+        };
+        let (pixel_x, pixel_y) = source_pixel(point, elapsed, state, idle_motion)?;
 
         let pixel_index = pixel_y * PET_WIDTH + pixel_x;
         (alpha[pixel_index] >= 128).then_some(pixel_y)
@@ -203,6 +239,94 @@ fn asset_directory() -> PathBuf {
     }
 
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets")
+}
+
+fn elapsed_ms() -> f64 {
+    static START: OnceLock<Instant> = OnceLock::new();
+    START.get_or_init(Instant::now).elapsed().as_secs_f64() * 1000.0
+}
+
+fn sample_seconds() -> Option<f64> {
+    // Same accepted range as the WebView experiment host.
+    std::env::var("ZPET_IDLE_BREATHING_SAMPLE_MS")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+        .filter(|milliseconds| (1_000..=300_000).contains(milliseconds))
+        .map(|milliseconds| f64::from(milliseconds) / 1_000.0)
+}
+
+struct SampleScene {
+    phase: &'static str,
+    mode: &'static str,
+    active: bool,
+    starts: u64,
+    timestamp_ms: f64,
+    visible: bool,
+    viewport: (f64, f64),
+    dpr: f64,
+}
+
+fn sample_scene(panel: &NSPanel, phase: &'static str) -> SampleScene {
+    let size = panel.frame().size;
+    SampleScene {
+        phase,
+        mode: if static_motion() {
+            STATIC_MODE
+        } else {
+            "nsh-breathing"
+        },
+        active: motion_starts() > 0,
+        starts: motion_starts(),
+        timestamp_ms: elapsed_ms(),
+        visible: panel.isVisible()
+            && panel
+                .occlusionState()
+                .contains(NSWindowOcclusionState::Visible),
+        viewport: (size.width, size.height),
+        dpr: panel.backingScaleFactor(),
+    }
+}
+
+// Same stdout line as the WebView experiment; ops/sample-mac-idle-breathing.py reads it.
+fn sample_line(scene: &SampleScene) -> String {
+    format!(
+        "{SAMPLE_PREFIX}{{\"phase\":\"{}\",\"mode\":\"{}\",\"active\":{},\"renderer\":\"nsh\",\
+         \"policy\":{SAMPLE_POLICY},\"callbacks\":0,\"starts\":{},\"styleWrites\":0,\"timestampMs\":{:.3},\
+         \"visible\":{},\"viewport\":[{:.1},{:.1}],\"dpr\":{:.1},\
+         \"image\":{{\"src\":\"xiaoz-idle.webp\",\"width\":{PET_WIDTH},\"height\":{PET_HEIGHT}}}}}",
+        scene.phase,
+        scene.mode,
+        scene.active,
+        scene.starts,
+        scene.timestamp_ms,
+        scene.visible,
+        scene.viewport.0,
+        scene.viewport.1,
+        scene.dpr,
+    )
+}
+
+fn schedule_on_main(delay: f64, fire: impl Fn() + 'static) {
+    let block = RcBlock::new(move |_: NonNull<NSTimer>| fire());
+    let timer = unsafe { NSTimer::timerWithTimeInterval_repeats_block(delay, false, &block) };
+    unsafe {
+        NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);
+    }
+}
+
+fn schedule_sample_start(panel: Retained<NSPanel>, seconds: f64, delay: f64, retries: u32) {
+    schedule_on_main(delay, move || {
+        let scene = sample_scene(&panel, "start");
+        if scene.active && scene.visible {
+            println!("{}", sample_line(&scene));
+            let end_panel = panel.clone();
+            schedule_on_main(seconds, move || {
+                println!("{}", sample_line(&sample_scene(&end_panel, "end")));
+            });
+        } else if retries > 0 {
+            schedule_sample_start(panel.clone(), seconds, SAMPLE_READY_RETRY, retries - 1);
+        }
+    });
 }
 
 fn main() -> std::process::ExitCode {
@@ -336,6 +460,9 @@ fn main() -> std::process::ExitCode {
     }
     update_pointer_passthrough(&panel, &hit_view);
     panel.orderFrontRegardless();
+    if let Some(seconds) = sample_seconds() {
+        schedule_sample_start(panel.clone(), seconds, SAMPLE_WARM_UP, SAMPLE_READY_RETRIES);
+    }
     application.run();
     std::process::ExitCode::SUCCESS
 }
@@ -354,17 +481,25 @@ mod tests {
 
     #[test]
     fn hit_coordinates_follow_top_and_bottom_of_the_source_image() {
-        let top = source_pixel(NSPoint::new(WINDOW_WIDTH * 0.5, 0.0), 0.0, IDLE_FACE).unwrap();
+        let top = source_pixel(
+            NSPoint::new(WINDOW_WIDTH * 0.5, 0.0),
+            0.0,
+            IDLE_FACE,
+            IdleMotion::Breathing,
+        )
+        .unwrap();
         let middle = source_pixel(
             NSPoint::new(WINDOW_WIDTH * 0.5, WINDOW_HEIGHT * 0.5),
             0.0,
             IDLE_FACE,
+            IdleMotion::Breathing,
         )
         .unwrap();
         let bottom = source_pixel(
             NSPoint::new(WINDOW_WIDTH * 0.5, WINDOW_HEIGHT - 0.25),
             0.0,
             IDLE_FACE,
+            IdleMotion::Breathing,
         )
         .unwrap();
 
@@ -374,9 +509,54 @@ mod tests {
     }
 
     #[test]
+    fn static_idle_motion_holds_the_neutral_pose() {
+        let crown = NSPoint::new(WINDOW_WIDTH * 0.5, 0.0);
+
+        assert_eq!(
+            source_pixel(crown, 2_400.0, IDLE_FACE, IdleMotion::Static),
+            source_pixel(crown, 0.0, IDLE_FACE, IdleMotion::Static)
+        );
+        assert_ne!(
+            source_pixel(crown, 2_400.0, IDLE_FACE, IdleMotion::Static),
+            source_pixel(crown, 2_400.0, IDLE_FACE, IdleMotion::Breathing)
+        );
+    }
+
+    #[test]
+    fn sample_line_matches_the_webview_experiment_protocol() {
+        let scene = SampleScene {
+            phase: "start",
+            mode: "nsh-breathing",
+            active: true,
+            starts: 1,
+            timestamp_ms: 4_000.5,
+            visible: true,
+            viewport: (392.0, 512.0),
+            dpr: 2.0,
+        };
+
+        let line = sample_line(&scene);
+        let payload = line
+            .strip_prefix(SAMPLE_PREFIX)
+            .expect("sampler line prefix");
+        assert!(payload.starts_with(r#"{"phase":"start","mode":"nsh-breathing","active":true,"renderer":"nsh","policy":{"enabled":true,"cadence":"continuous","targetFps":60,"translateYPx":4,"rotateDeg":1.6,"scaleAmplitude":0.018,"breatheCycleMs":4800,"swayCycleMs":5600},"callbacks":0,"starts":1,"styleWrites":0,"timestampMs":4000.500,"visible":true,"viewport":[392.0,512.0],"dpr":2.0,"image":{"src":"xiaoz-idle.webp","width":1529,"height":2048}}"#));
+        let static_line = sample_line(&SampleScene {
+            mode: STATIC_MODE,
+            ..scene
+        });
+        assert!(static_line.contains(r#""mode":"nsh-static","active":true"#));
+        assert!(static_line.contains(r#""policy":{"enabled":true,"cadence":"continuous""#));
+    }
+
+    #[test]
     fn transparent_horizontal_letterbox_is_outside_the_source_image() {
         assert_eq!(
-            source_pixel(NSPoint::new(0.0, WINDOW_HEIGHT * 0.5), 0.0, IDLE_FACE),
+            source_pixel(
+                NSPoint::new(0.0, WINDOW_HEIGHT * 0.5),
+                0.0,
+                IDLE_FACE,
+                IdleMotion::Breathing
+            ),
             None
         );
     }
@@ -403,7 +583,13 @@ mod tests {
             center_x + translate_x + cosine * dx - sine * dy,
             center_y + sine * dx + cosine * dy,
         );
-        let source = source_pixel(screen_point, elapsed_ms, HEAD_PAT_FACE).unwrap();
+        let source = source_pixel(
+            screen_point,
+            elapsed_ms,
+            HEAD_PAT_FACE,
+            IdleMotion::Breathing,
+        )
+        .unwrap();
 
         assert!((source.0 as isize - expected.0 as isize).abs() <= 1);
         assert!((source.1 as isize - expected.1 as isize).abs() <= 1);

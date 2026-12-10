@@ -50,7 +50,7 @@ view-level window drag region is enabled. AppKit detects a short, opaque head
 tap independently of NSH's drag-target replay so a moving hit-test layer
 cannot eat the click.
 
-The installed `.app` is ready for the remaining hands-on checks. Put an
+The installed `.app` covers the hands-on checks recorded in ZP-2026-0207. Put an
 independent app with clickable controls behind the pet, verify that a fully
 transparent WebP gap passes clicks through, and verify that an opaque part of
 the character triggers the flip. Drag the pet by its opaque body and confirm
@@ -60,3 +60,14 @@ head-pat face settles, and after moving the window. Confirm breathing eases
 back in after the return flip. The local raster and coordinates can also be
 reviewed by closing the spike from Activity Monitor, then launching it from
 Finder or rerunning the script without `--launch`.
+
+## Sampling
+
+`ZPET_IDLE_BREATHING_MODE=nsh-static` holds the neutral pose without starting
+the idle animation. Any other value, or leaving it unset, keeps breathing.
+With `ZPET_IDLE_BREATHING_SAMPLE_MS` set to 1000–300000, the spike prints one
+`ZPET_IDLE_BREATHING {json}` line on stdout 4 s after the idle motion begins
+and another after that interval. This is the line protocol of the WebView
+experiment, so `ops/sample-mac-idle-breathing.py --nsh-app <bundle>` samples
+both. No other copy of the spike may be running: Launch Services would reuse
+it, and the sampler refuses to start.

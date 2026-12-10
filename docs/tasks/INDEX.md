@@ -11,17 +11,11 @@
 | --- | --- | --- |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
-## doing
-
-| ID | 任务 | 更新 |
-| --- | --- | --- |
-| [ZP-2026-0207](./doing/ZP-2026-0207-nsh-native-pet-window-spike.md) | 验证 macOS NSH 原生桌宠窗口 | 2026-12-10 |
-
 ## ready
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0208](./ready/ZP-2026-0208-macos-waapi-idle-motion-validation.md) | 验证 macOS 桌宠在日常使用中采用 WAAPI 呼吸 | 2026-12-09 |
+| [ZP-2026-0208](./ready/ZP-2026-0208-macos-waapi-idle-motion-validation.md) | 验证 macOS 桌宠在日常使用中采用 WAAPI 呼吸 | 2026-12-10 |
 
 ## proposed
 
