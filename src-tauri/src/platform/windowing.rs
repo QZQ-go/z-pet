@@ -1052,11 +1052,14 @@ pub(crate) fn create_deferred_windows<R: Runtime, M: Manager<R>>(manager: &M) ->
 }
 
 #[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
+const IDLE_BREATHING_EXPERIMENT_IDENTIFIER: &str = "com.qzq.zpet.idle-breathing-experiment";
+
+#[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
 fn configure_idle_breathing_experiment<'a, R: Runtime, M: Manager<R>>(
     manager: &'a M,
     builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
-    if manager.config().identifier != "com.qzq.zpet.idle-breathing-experiment" {
+    if manager.config().identifier != IDLE_BREATHING_EXPERIMENT_IDENTIFIER {
         return builder;
     }
     let Ok(mode) = std::env::var("ZPET_IDLE_BREATHING_MODE") else {
@@ -1069,13 +1072,63 @@ fn configure_idle_breathing_experiment<'a, R: Runtime, M: Manager<R>>(
         .ok()
         .and_then(|value| value.parse::<u32>().ok())
         .filter(|ms| (1_000..=300_000).contains(ms));
-    if sample_ms.is_some() {
-        manager.app_handle().listen("idle-breathing-experiment-sample", |event| {
+    manager
+        .app_handle()
+        .listen("idle-breathing-experiment-sample", |event| {
             println!("ZPET_IDLE_BREATHING {}", event.payload());
+            let _ = std::io::Write::flush(&mut std::io::stdout());
         });
-    }
     let settings = json!({ "mode": mode, "sampleMs": sample_ms });
-    builder.initialization_script(format!("window.__zpetIdleBreathingExperiment = {settings};"))
+    builder.initialization_script(format!(
+        "window.__zpetIdleBreathingExperiment = {settings};"
+    ))
+}
+
+#[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
+pub(crate) fn spawn_idle_breathing_host_control<R: Runtime>(app: &tauri::AppHandle<R>) {
+    use std::io::BufRead;
+
+    if app.config().identifier != IDLE_BREATHING_EXPERIMENT_IDENTIFIER
+        || std::env::var("ZPET_IDLE_BREATHING_HOST_CONTROL").as_deref() != Ok("1")
+        || std::env::var_os("ZPET_IDLE_BREATHING_SAMPLE_MS").is_some()
+    {
+        return;
+    }
+
+    let app = app.clone();
+    let worker = std::thread::Builder::new()
+        .name("idle-breathing-host-control".into())
+        .spawn(move || {
+            for line in std::io::stdin().lock().lines() {
+                let line = match line {
+                    Ok(line) => line,
+                    Err(error) => {
+                        eprintln!("Idle breathing host control stdin failed: {error}");
+                        break;
+                    }
+                };
+                let action = match line.as_str() {
+                    "hide" => ShellPresenceAction::HidePet,
+                    "show" => ShellPresenceAction::ShowPet,
+                    _ => {
+                        eprintln!("Idle breathing host control expected hide or show");
+                        continue;
+                    }
+                };
+                let handle = app.clone();
+                if let Err(error) = app.run_on_main_thread(move || {
+                    if let Err(error) = dispatch_shell_presence_action(&handle, action) {
+                        eprintln!("Idle breathing host control action failed: {error}");
+                    }
+                }) {
+                    eprintln!("Idle breathing host control dispatch failed: {error}");
+                    break;
+                }
+            }
+        });
+    if let Err(error) = worker {
+        eprintln!("Idle breathing host control thread failed: {error}");
+    }
 }
 
 fn uses_tool_window_max_size(config: &ToolWindowConfig) -> bool {

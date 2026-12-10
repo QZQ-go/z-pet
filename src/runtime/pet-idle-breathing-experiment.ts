@@ -4,6 +4,8 @@ import type {
   PetIdleAnimationDriverExperiment,
 } from "./pet-idle-animation-driver";
 
+export const IDLE_BREATHING_EXPERIMENT_EVENT = "idle-breathing-experiment-sample";
+
 interface IdleBreathingExperiment {
   mode: PetIdleAnimationDriverExperiment;
   sampleMs: number | null;
@@ -24,24 +26,13 @@ export function sampleIdleBreathingExperiment(
   function report(phase: "start" | "end"): void {
     const snapshot = driver.getExperimentSnapshot();
     if (!snapshot) return;
-    const { writes, ...driverState } = snapshot;
-    const image = stage.querySelector<HTMLImageElement>(
-      '.pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame img',
-    );
-    void emit("idle-breathing-experiment-sample", {
+    emitIdleBreathingExperimentEvent(stage, {
       phase,
-      ...driverState,
-      styleWrites: writes,
+      ...snapshot,
       timestampMs: performance.now(),
       visible: document.visibilityState === "visible",
-      viewport: [window.innerWidth, window.innerHeight],
-      dpr: window.devicePixelRatio,
-      image: image?.complete && image.naturalWidth > 0 ? {
-        src: image.currentSrc || image.src,
-        width: image.naturalWidth,
-        height: image.naturalHeight,
-      } : null,
-    }).catch((error: unknown) => console.warn("Idle breathing sample failed", error));
+      event: "snapshot",
+    });
   }
 
   let endTimer: number | undefined;
@@ -53,4 +44,25 @@ export function sampleIdleBreathingExperiment(
     window.clearTimeout(startTimer);
     window.clearTimeout(endTimer);
   };
+}
+
+export function emitIdleBreathingExperimentEvent(
+  stage: HTMLElement,
+  event: Record<string, unknown>,
+): void {
+  const image = stage.querySelector<HTMLImageElement>(
+    '.pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame img',
+  );
+  const { writes, ...driverState } = event;
+  void emit(IDLE_BREATHING_EXPERIMENT_EVENT, {
+    ...driverState,
+    styleWrites: writes,
+    viewport: [window.innerWidth, window.innerHeight],
+    dpr: window.devicePixelRatio,
+    image: image?.complete && image.naturalWidth > 0 ? {
+      src: image.currentSrc || image.src,
+      width: image.naturalWidth,
+      height: image.naturalHeight,
+    } : null,
+  }).catch((error: unknown) => console.warn("Idle breathing probe event failed", error));
 }

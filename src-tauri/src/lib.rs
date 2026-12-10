@@ -492,6 +492,8 @@ pub fn run() {
                     platform::windowing::ShellPresenceAction::OpenChat,
                 )?;
             }
+            #[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
+            platform::windowing::spawn_idle_breathing_host_control(app.handle());
             // ZP-2026-0162：setup 完成，业务初始化全部结束。
             runtime_lifecycle::advance_startup_stage(runtime_lifecycle::STAGE_APP_SETUP);
             Ok(())
