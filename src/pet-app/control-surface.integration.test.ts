@@ -288,7 +288,7 @@ describe("pet-app control surface", () => {
 		expect(scaleLabel?.textContent).toBe("100%");
 	});
 
-	it("opens the control console overview from the custom menu settings action", async () => {
+	it("opens the console without targeting a page from the custom menu settings action", async () => {
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
@@ -302,7 +302,7 @@ describe("pet-app control surface", () => {
 		await Promise.resolve();
 
 		expect(openPetConsoleWindowMock).toHaveBeenCalledTimes(1);
-		expect(openPetConsoleWindowMock).toHaveBeenCalledWith({ section: "ai", aiSetup: "first-run" });
+		expect(openPetConsoleWindowMock).toHaveBeenCalledWith();
 		expect(root.querySelector(".pet-settings-panel")).toBeNull();
 	});
 

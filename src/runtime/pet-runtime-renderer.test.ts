@@ -194,7 +194,7 @@ describe('pet-runtime-renderer', () => {
 		const driver = createPetIdleAnimationDriver({
 			stage: harness.stage,
 			policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
-			experiment: 'waapi',
+			preferredRenderer: 'waapi',
 			documentRef,
 		});
 		const renderer = createPetRuntimeRenderer({
@@ -203,7 +203,6 @@ describe('pet-runtime-renderer', () => {
 			resolveSnapshot: () => null,
 			getCurrentMode: () => 'working',
 			resolveLivePlaybackMode: resolveTestLivePlaybackMode,
-			idleAnimationExperiment: true,
 			syncIdleAnimation: driver.sync,
 		});
 
@@ -222,7 +221,7 @@ describe('pet-runtime-renderer', () => {
 			appliedAction: getAppliedPetActionForMode('feedback-head-pat'),
 		});
 		expect(frontCancel).toHaveBeenCalledTimes(1);
-		expect(driver.getExperimentSnapshot()?.active).toBe(false);
+		expect(harness.stage.dataset.petIdleDriver).toBeUndefined();
 		renderer.render({ mode: 'idle', visualSlot: 'idle', animateFlip: false, from: 'feedback-head-pat' });
 		expect(frontAnimate).toHaveBeenCalledTimes(2);
 		renderer.render({ mode: 'working', visualSlot: 'working', animateFlip: true, from: 'idle' });
@@ -230,9 +229,7 @@ describe('pet-runtime-renderer', () => {
 		expect(backAnimate).not.toHaveBeenCalled();
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expect(backAnimate).toHaveBeenCalledTimes(1);
-		expect(driver.getExperimentSnapshot()).toMatchObject({
-			active: true, renderer: 'waapi', starts: 3, callbacks: 0, writes: 0,
-		});
+		expect(harness.stage.dataset.petIdleDriver).toBe('waapi');
 		driver.setRenderingActive(false);
 		expect(backCancel).toHaveBeenCalledTimes(1);
 		driver.setRenderingActive(true);

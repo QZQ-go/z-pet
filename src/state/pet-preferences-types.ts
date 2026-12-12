@@ -53,6 +53,11 @@ export type PetThemePreference = 'light' | 'dark';
 /** App-scoped lifetime for the desktop quick-reply bubble, in whole seconds. */
 export type PetReplyBubbleDurationSeconds = number;
 
+export interface PetGlobalShortcuts {
+  quickInput: string;
+  togglePet: string;
+}
+
 export interface PetPreferences {
   petScale: number;
   schedulerConfig?: PetSchedulerConfig;
@@ -85,6 +90,10 @@ export interface PetPreferences {
   rendererPreference: PetRendererPreference;
   themePreference: PetThemePreference;
   replyBubbleDurationSeconds: PetReplyBubbleDurationSeconds;
+  /** App-scoped free-activity rest interval shared by every installed suite. */
+  freeActivityIntervalSeconds: number;
+  /** Native global keyboard shortcuts, independent of suite packages. */
+  globalShortcuts: PetGlobalShortcuts;
   suiteLibrary: PetSuiteLibrary;
   /** One local, non-exported recovery snapshot per suite. */
   suiteRecoverySlots: Record<string, PetSuiteRecoverySlot>;
@@ -116,7 +125,7 @@ export interface PetWindowPosition {
   y: number;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionTemplates' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'replyBubbleDurationSeconds' | 'suiteLibrary' | 'suiteRecoverySlots' | 'suiteRecoveryCorruptSuiteIds' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionTemplates' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'replyBubbleDurationSeconds' | 'freeActivityIntervalSeconds' | 'globalShortcuts' | 'suiteLibrary' | 'suiteRecoverySlots' | 'suiteRecoveryCorruptSuiteIds' | 'localAppState'> & {
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
   appearanceRefs?: SuiteAppearanceRefs;
@@ -141,6 +150,8 @@ export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'rest
   rendererPreference?: PetRendererPreference;
   themePreference?: PetThemePreference;
   replyBubbleDurationSeconds?: PetReplyBubbleDurationSeconds;
+  freeActivityIntervalSeconds?: number;
+  globalShortcuts?: PetGlobalShortcuts;
   suiteLibrary?: PetSuiteLibrary;
   suiteRecoverySlots?: Record<string, PetSuiteRecoverySlot>;
   suiteRecoveryCorruptSuiteIds?: string[];
@@ -191,6 +202,17 @@ export const DEFAULT_PET_THEME_PREFERENCE: PetThemePreference = 'light';
 export const DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS: PetReplyBubbleDurationSeconds = 5;
 export const MIN_PET_REPLY_BUBBLE_DURATION_SECONDS = 3;
 export const MAX_PET_REPLY_BUBBLE_DURATION_SECONDS = 15;
+export const DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS = 10;
+export const MIN_FREE_ACTIVITY_INTERVAL_SECONDS = 5;
+export const MAX_FREE_ACTIVITY_INTERVAL_SECONDS = 60;
+export const DEFAULT_GLOBAL_SHORTCUTS: PetGlobalShortcuts = {
+  quickInput: 'CommandOrControl+Shift+Space',
+  togglePet: 'CommandOrControl+Alt+P',
+};
+export const WINDOWS_DEFAULT_GLOBAL_SHORTCUTS: PetGlobalShortcuts = {
+  quickInput: 'Ctrl+Alt+Space',
+  togglePet: 'Ctrl+Alt+P',
+};
 export const MIN_DIVIDER_PERCENT = 0;
 export const MAX_DIVIDER_PERCENT = 100;
 export const PREFERENCES_KEY = 'z-pet:preferences';

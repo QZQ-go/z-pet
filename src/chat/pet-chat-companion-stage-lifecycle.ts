@@ -27,6 +27,8 @@ import type { PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import { resolveInstalledAssetGeometryMetadata } from "../pet-app/visual-geometry";
 import { resolveAssetForSlot } from "../asset-store/pet-appearance";
 import type { PetStageViewportProfileLayout } from '../runtime/pet-stage-viewport';
+import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
+import { resolvePetRuntimeSchedulerConfig } from '../state/pet-preferences-projection';
 
 export interface PetChatCompanionStageLifecycleController {
 	getMountKey(snapshot: PetChatCompanionStageSnapshot | undefined): string;
@@ -69,6 +71,7 @@ export function createPetChatCompanionStageLifecycleController({
 	let disposed = false;
 	let previewProfile: { profile: PetChatStageProfile | undefined } | undefined;
 	let requestedIdleMotionStyle: PetIdleMotionStyle | undefined;
+	let requestedSchedulerConfig = DEFAULT_PET_SCHEDULER_CONFIG;
 	let runtimeBridge: PetChatCompanionRuntimeBridge | null = null;
 	let mountKey = '';
 	let stageHost: HTMLElement | null = null;
@@ -80,6 +83,13 @@ export function createPetChatCompanionStageLifecycleController({
 	let stageRequestListenPromise: Promise<void> | null = null;
 	let presenceCommandUnlisten: UnlistenFn | null = null;
 	let presenceCommandListenPromise: Promise<void> | null = null;
+
+	function syncRuntimePreferences(): void {
+		stageController?.runtime.setIdleMotionStyle(requestedIdleMotionStyle);
+		void stageController?.runtime.dispatch({
+			type: 'update-scheduler-config', schedulerConfig: requestedSchedulerConfig,
+		});
+	}
 
 	async function waitForMount(): Promise<void> {
 		try {
@@ -110,8 +120,9 @@ export function createPetChatCompanionStageLifecycleController({
 		}
 
 		requestedIdleMotionStyle = getActiveSuite(snapshot.preferences)?.idleMotionStyle;
+		requestedSchedulerConfig = resolvePetRuntimeSchedulerConfig(snapshot.preferences);
 		if (stageController && mountKey === nextMountKey && stageHost === host) {
-			stageController.runtime.setIdleMotionStyle(requestedIdleMotionStyle);
+			syncRuntimePreferences();
 			return;
 		}
 
@@ -155,7 +166,7 @@ export function createPetChatCompanionStageLifecycleController({
 		mountInFlightKey = '';
 		mountInFlightHost = null;
 		stageController = mountedController;
-		stageController?.runtime.setIdleMotionStyle(requestedIdleMotionStyle);
+		syncRuntimePreferences();
 		if (previewProfile) stageController?.setChatStageProfile(previewProfile.profile);
 		onLayoutChange?.();
 		runtimeBridge = stageController

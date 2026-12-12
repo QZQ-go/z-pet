@@ -88,6 +88,61 @@ function createConvergenceRepository(
 	return { repository, commits };
 }
 
+describe("global free-activity interval migration", () => {
+	it("commits the old active suite interval once without touching raw suite data", async () => {
+		const repository = createFakePreferencesRepository();
+		await repository.initializeDefault();
+		const legacy = repository.readDecodedEnvelope()!;
+		const originalSuite = legacy.preferences.suiteLibrary.suites[0];
+		const secondSuite = {
+			...originalSuite,
+			id: "second-suite",
+			name: "Second suite",
+			schedulerConfig: { freeActivityDelayMs: 37_000, freeActivityDelayJitterMs: 4_000 },
+			galleryItems: [],
+		};
+		const suiteLibrary = { activeSuiteId: secondSuite.id, suites: [originalSuite, secondSuite] };
+		const legacyPreferences = { ...legacy.preferences, freeActivityIntervalSeconds: undefined, suiteLibrary };
+		repository.writeCanonicalRaw(JSON.stringify({ ...legacy, preferences: legacyPreferences }));
+
+		const options = { repository, convergeSuiteGalleryOnLoad: false, assetStoreDriver: null };
+		const upgraded = await bootstrapPetPreferences(options);
+		expect(upgraded.status).toBe("ready");
+		if (upgraded.status !== "ready") throw new Error(upgraded.status);
+		const migrated = repository.readDecodedEnvelope()!;
+		expect(migrated.preferences).toEqual({ ...legacyPreferences, freeActivityIntervalSeconds: 37 });
+		expect(upgraded.service.getSnapshot()?.freeActivityIntervalSeconds).toBe(37);
+		expect((await upgraded.operations.setActiveSuiteId(originalSuite.id)).status).toBe("committed");
+		upgraded.service.unmount();
+
+		const revisionAfterSwitch = repository.readDecodedEnvelope()!.revision;
+		const reopened = await bootstrapPetPreferences(options);
+		expect(reopened.status).toBe("ready");
+		if (reopened.status !== "ready") throw new Error(reopened.status);
+		expect(reopened.service.getSnapshot()?.freeActivityIntervalSeconds).toBe(37);
+		expect(repository.readDecodedEnvelope()?.revision).toBe(revisionAfterSwitch);
+		reopened.service.unmount();
+	});
+
+	it("retries an interval write against a newer canonical shortcut revision", async () => {
+		const preferences = createDefaultPetPreferences();
+		const nativeShortcutChange = { ...preferences.globalShortcuts, quickInput: "Ctrl+Alt+KeyI" };
+		const { repository, commits } = createConvergenceRepository(
+			{ revision: 4, preferences },
+			{ conflictOnceWith: { revision: 5, preferences: { ...preferences, globalShortcuts: nativeShortcutChange } } },
+		);
+		const bootstrapped = await bootstrapPetPreferences({ repository, convergeSuiteGalleryOnLoad: false, assetStoreDriver: null });
+		expect(bootstrapped.status).toBe("ready");
+		if (bootstrapped.status !== "ready") throw new Error(bootstrapped.status);
+		const saved = await bootstrapped.operations.setFreeActivityIntervalSeconds(60);
+		expect(saved.status).toBe("committed");
+		expect(commits.map((commit) => commit.expectedRevision)).toEqual([4, 5]);
+		expect(commits[1]?.nextPreferences).toEqual({ ...preferences, freeActivityIntervalSeconds: 60, globalShortcuts: nativeShortcutChange });
+		expect(bootstrapped.service.getSnapshot()?.freeActivityIntervalSeconds).toBe(60);
+		bootstrapped.service.unmount();
+	});
+});
+
 describe("bootstrapPetPreferences reconciliation guard", () => {
 	it("keeps mount ready when a reconciliation outcome has an unexpected shape", async () => {
 		const defaultPreferences = createDefaultPetPreferences();

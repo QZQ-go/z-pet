@@ -113,6 +113,7 @@ export function createConsoleSectionInteractionMountOptions({
 		preferencesService,
 		preferencesRepositoryService,
 		applyLocalPreferenceUpdate: preferencesState.applyLocalPreferenceUpdate,
+		duringLocalPreferenceWrite: preferencesState.duringLocalPreferenceWrite,
 		getPreferences: () => preferencesState.getPreferences(),
 		getPerformanceProfile: () => createPetPerformanceProfile(resolvePlatformOs(), {
 			powerMode: preferencesState.getPreferences().performancePowerMode,

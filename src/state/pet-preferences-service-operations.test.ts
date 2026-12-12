@@ -419,6 +419,42 @@ describe('createPetPreferencesOperations', () => {
     );
   });
 
+  it('persists global activity and shortcut settings without changing any suite scheduler config', async () => {
+    const { operations, service, repository } = await createMountedOperations();
+    const firstSuite = service.getSnapshot()!.suiteLibrary.suites[0];
+    await operations.setSchedulerConfig({ freeActivityDelayMs: 31_000, freeActivityDelayJitterMs: 2_000 });
+    await operations.submitPlan({
+      kind: 'library-restore',
+      fingerprintSource: 'seed-global-activity-suite',
+      recompute: (current) => ({
+        ...addSecondSuite(current),
+        suiteLibrary: {
+          ...addSecondSuite(current).suiteLibrary,
+          suites: addSecondSuite(current).suiteLibrary.suites.map((suite) => suite.id === 'second-suite'
+            ? { ...suite, schedulerConfig: { freeActivityDelayMs: 42_000, freeActivityDelayJitterMs: 5_000 } }
+            : suite),
+        },
+      }),
+    });
+
+    const firstBefore = service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === firstSuite.id)!.schedulerConfig;
+    const secondBefore = service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === 'second-suite')!.schedulerConfig;
+    await operations.setFreeActivityIntervalSeconds(24);
+    await operations.setGlobalShortcuts({ quickInput: 'Ctrl+Alt+I', togglePet: 'Ctrl+Alt+P' });
+
+    expect(service.getSnapshot()!.freeActivityIntervalSeconds).toBe(24);
+    expect(service.getSnapshot()!.globalShortcuts).toEqual({ quickInput: 'Ctrl+Alt+I', togglePet: 'Ctrl+Alt+P' });
+    expect(service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === firstSuite.id)!.schedulerConfig).toEqual(firstBefore);
+    expect(service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === 'second-suite')!.schedulerConfig).toEqual(secondBefore);
+    const stored = repository.readDecodedEnvelope()!.preferences;
+    expect(stored).toHaveProperty('freeActivityIntervalSeconds', 24);
+    expect(stored).toHaveProperty('globalShortcuts', { quickInput: 'Ctrl+Alt+I', togglePet: 'Ctrl+Alt+P' });
+
+    await operations.setActiveSuiteId('second-suite');
+    expect(service.getSnapshot()!.freeActivityIntervalSeconds).toBe(24);
+    expect(service.getSnapshot()!.schedulerConfig).toEqual({ freeActivityDelayMs: 42_000, freeActivityDelayJitterMs: 5_000 });
+  });
+
   it('prepends gallery items in batch order without switching the active suite', async () => {
     const { operations, service } = await createMountedOperations();
     await operations.submitPlan({

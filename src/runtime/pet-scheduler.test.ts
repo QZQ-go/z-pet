@@ -155,4 +155,35 @@ describe('createPetScheduler free-activity cycle', () => {
 		vi.advanceTimersByTime(1);
 		expect(onIntent).toHaveBeenCalledWith({ type: 'request-return' });
 	});
+
+	it('retains the original return deadline and applies a new interval to the next idle wait', () => {
+		const onIntent = vi.fn();
+		let mode: 'idle' | 'free-activity' = 'free-activity';
+		const random = vi.fn(() => 0.5);
+		const scheduler = createPetScheduler({
+			getMode: () => mode,
+			isEligibleForFreeActivity: () => true,
+			getFreeActivityDurationOverrideMs: () => 2_500,
+			freeActivityCandidates: [{ actionGroupId: 'group-a' }],
+			onIntent,
+			random,
+		});
+
+		scheduler.refresh();
+		vi.advanceTimersByTime(1_000);
+		scheduler.updateSchedulerConfig({ freeActivityDelayMs: 60_000, freeActivityDelayJitterMs: 0 });
+		expect(random).toHaveBeenCalledTimes(1);
+		vi.advanceTimersByTime(1_499);
+		expect(onIntent).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(onIntent).toHaveBeenCalledWith({ type: 'request-return' });
+
+		mode = 'idle';
+		onIntent.mockClear();
+		scheduler.refresh();
+		vi.advanceTimersByTime(59_999);
+		expect(onIntent).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', actionGroupId: 'group-a' });
+	});
 });

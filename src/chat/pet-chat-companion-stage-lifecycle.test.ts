@@ -180,6 +180,38 @@ describe("pet-chat-companion-stage-lifecycle", () => {
 		}
 	});
 
+	it("applies the profile-wide free-activity interval to a mounted companion", async () => {
+		vi.useFakeTimers();
+		const root = createRoot();
+		const controller = createPetChatCompanionStageLifecycleController({
+			root, traceStore: createAiChatTraceStore(), emit: vi.fn(async () => undefined),
+			getIsPresenceFolded: () => false, onPresenceFoldedChange: vi.fn(),
+		});
+
+		try {
+			const snapshot = createSnapshot();
+			snapshot.preferences.freeActivityIntervalSeconds = 60;
+			snapshot.preferences.schedulerConfig = { freeActivityDelayMs: 14_000, freeActivityDelayJitterMs: 0 };
+			const mountKey = controller.getMountKey(snapshot);
+			await controller.sync(snapshot, mountKey);
+			const stage = root.querySelector<HTMLElement>(".pet-stage")!;
+			await vi.advanceTimersByTimeAsync(59_999);
+			expect(stage.classList.contains("pet--idle")).toBe(true);
+
+			snapshot.preferences.freeActivityIntervalSeconds = 5;
+			await controller.sync(snapshot, mountKey);
+			expect(root.querySelector(".pet-stage")).toBe(stage);
+			await vi.advanceTimersByTimeAsync(4_999);
+			expect(stage.classList.contains("pet--idle")).toBe(true);
+			await controller.sync(snapshot, mountKey);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(stage.classList.contains("pet--free-activity")).toBe(true);
+		} finally {
+			controller.dispose();
+			vi.useRealTimers();
+		}
+	});
+
 	it("emits ready for later handoff requests after the stage has mounted", async () => {
 		const root = createRoot();
 		const emit = vi.fn(async () => undefined);

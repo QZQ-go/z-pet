@@ -194,7 +194,7 @@ describe("console smoke scenarios", () => {
 	it.each(["ai-empty", "suite-list", "action-templates"])("seeds dark %s in isolated preferences and resets without the query", async (scenario) => {
 		const read = vi.spyOn(Storage.prototype, "getItem");
 		const write = vi.spyOn(Storage.prototype, "setItem");
-		const root = await mount(`scenario=${scenario}&section=advanced&theme=dark`);
+		const root = await mount(`scenario=${scenario}&section=general&theme=dark`);
 		expect(document.documentElement.dataset.petTheme).toBe("dark");
 		const select = root.querySelector<HTMLSelectElement>("[data-theme-preference-select]")!;
 		expect(select.value).toBe("dark");
@@ -203,7 +203,7 @@ describe("console smoke scenarios", () => {
 		await flushMicrotasks(12);
 		expect(document.documentElement.dataset.petTheme).toBe("light");
 		cleanups.pop()!();
-		await mount(`scenario=${scenario}&section=advanced&theme=invalid`);
+		await mount(`scenario=${scenario}&section=general&theme=invalid`);
 		expect(document.documentElement.dataset.petTheme).toBe("light");
 		expectNoPrivateStorage(read, write);
 	});

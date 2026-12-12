@@ -12,13 +12,10 @@ import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	DEFAULT_PET_TRIGGER_BINDINGS,
-	clampIdleRestDelayMs,
 	clampRestDurationMs,
-	MAX_IDLE_REST_DELAY_MS,
 	type PetPreferences,
 	type PetTriggerToken,
 } from "../state/pet-preferences";
-import { DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import { updateSuiteById } from "../state/pet-preferences-service-state";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
@@ -51,11 +48,9 @@ import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
 	ACTION_WORKFLOW_NAVIGATE_EVENT,
-	ACTION_WORKFLOW_SCHEDULER_EVENT,
 	ACTION_WORKFLOW_TRIGGER_EVENT,
 	mountActionWorkflowWorkspace,
 	type ActionWorkflowBehaviorUpdateDetail,
-	type ActionWorkflowSchedulerUpdateDetail,
 	type ActionWorkflowTriggerUpdateDetail,
 } from "../action-authoring/action-workflow-workspace";
 import type {
@@ -78,6 +73,7 @@ import type {
 } from "./suite-package-actions";
 import { mountTraitsPanelInteractions } from "./traits-panel";
 import { createDefaultBackupService } from "../backup/backup-service";
+import { mountConsoleShortcutSettings } from "./shortcut-settings";
 import { mountBackupPanelInteractions } from "./backup-panel";
 import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel";
 import { createTauriSkillRegistryClient, type PetSkillRegistryClient } from "../skills/pet-skill-registry-client";
@@ -102,7 +98,7 @@ export interface MountedConsoleSectionInteractions {
 	galleryRootEventsController: AbortController | null;
 	suiteRootEventsController: AbortController | null;
 	actionEditorPanelRootEventsController: AbortController | null;
-	advancedRootEventsController: AbortController | null;
+	generalRootEventsController: AbortController | null;
 	dividerPanelCleanup: (() => void) | null;
 	traitsPanelCleanup: (() => void) | null;
 	labCleanup: (() => void) | null;
@@ -118,7 +114,7 @@ export function createEmptyMountedConsoleSectionInteractions(): MountedConsoleSe
 		galleryRootEventsController: null,
 		suiteRootEventsController: null,
 		actionEditorPanelRootEventsController: null,
-		advancedRootEventsController: null,
+		generalRootEventsController: null,
 		dividerPanelCleanup: null,
 		traitsPanelCleanup: null,
 		labCleanup: null,
@@ -136,7 +132,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.galleryRootEventsController?.abort();
 	mounted.suiteRootEventsController?.abort();
 	mounted.actionEditorPanelRootEventsController?.abort();
-	mounted.advancedRootEventsController?.abort();
+	mounted.generalRootEventsController?.abort();
 	mounted.dividerPanelCleanup?.();
 	mounted.traitsPanelCleanup?.();
 	mounted.labCleanup?.();
@@ -149,7 +145,7 @@ export function cleanupMountedConsoleSectionInteractions(
 	mounted.galleryRootEventsController = null;
 	mounted.suiteRootEventsController = null;
 	mounted.actionEditorPanelRootEventsController = null;
-	mounted.advancedRootEventsController = null;
+	mounted.generalRootEventsController = null;
 	mounted.dividerPanelCleanup = null;
 	mounted.traitsPanelCleanup = null;
 	mounted.labCleanup = null;
@@ -173,6 +169,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 	memoryClient?: CompanionMemoryClient | null;
 	preferencesService: PetPreferencesOperations;
+	duringLocalPreferenceWrite: <T>(update: () => Promise<T>) => Promise<T>;
 	applyLocalPreferenceUpdate: (
 		update: () => Promise<PetPreferencesSubmitOutcome>,
 	) => Promise<PetPreferencesSubmitOutcome>;
@@ -288,6 +285,7 @@ export function mountActiveConsoleSectionInteractions({
 	appDataAssetStoreDriver,
 	memoryClient,
 	preferencesService,
+	duringLocalPreferenceWrite,
 	applyLocalPreferenceUpdate,
 	getPreferences,
 	getPerformanceProfile,
@@ -391,69 +389,8 @@ export function mountActiveConsoleSectionInteractions({
 		});
 	}
 
-	if (activeSection === "advanced") {
-		mounted.backupPanelCleanup = mountBackupPanelInteractions({
-			root,
-			service: createDefaultBackupService({
-				preferencesPort: {
-					readSnapshot: () => preferencesRepositoryService?.readSnapshot() ?? null,
-					getRevision: () => preferencesRepositoryService?.getRevision() ?? null,
-					replacePreferences: (next, options) =>
-						preferencesService.replacePreferences(next, options),
-					reload: async () => {
-						await refreshPreferences();
-					},
-				},
-				aiSettingsStore,
-				aiCredentialStore,
-				installedAssetRegistry,
-			}),
-			toastController,
-			onImported: () => {
-				void refreshPreferences().then(() => {
-					syncMarkup();
-					root.querySelector<HTMLElement>("[data-backup-import]")?.focus();
-				});
-			},
-		});
-		// 点击区域划分是 app 级低频设置：入口留在高级页，校准在二级窗口里完成。
-		let dividerIdlePreviewSrc = "";
-		try {
-			dividerIdlePreviewSrc = resolveAssetForSlot(appearanceConfig, "idle").src;
-		} catch {
-			// 取不到 idle 素材时窗口只显示分区，不阻断校准。
-		}
-		mounted.dividerPanelCleanup = mountDividerPanelInteractions({
-			root,
-			idlePreviewSrc: dividerIdlePreviewSrc,
-			preferencesService,
-			applyLocalPreferenceUpdate,
-			getPreferences,
-			onSaved: () => {
-				syncMarkup();
-				root.querySelector<HTMLButtonElement>("[data-divider-open]")?.focus();
-			},
-			toastController,
-		});
-		const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
-			"[data-performance-power-mode-toggle]",
-		);
-		if (!performancePowerModeToggle) {
-			throw new Error("Console advanced controls failed to mount");
-		}
-
-		performancePowerModeToggle.addEventListener("click", () => {
-			const nextPowerMode =
-				getPreferences().performancePowerMode === "low-power"
-					? "default"
-					: "low-power";
-			void applyLocalPreferenceUpdate(() =>
-				preferencesService.setPerformancePowerMode(nextPowerMode),
-			).then(() => {
-				syncMarkup();
-			});
-		});
-		mounted.advancedRootEventsController = new AbortController();
+	if (activeSection === "general") {
+		mounted.generalRootEventsController = new AbortController();
 
 		const replyBubbleDurationInput = root.querySelector<HTMLInputElement>(
 			"[data-reply-bubble-duration]",
@@ -494,7 +431,7 @@ export function mountActiveConsoleSectionInteractions({
 					});
 				}
 			})();
-		}, { signal: mounted.advancedRootEventsController.signal });
+		}, { signal: mounted.generalRootEventsController.signal });
 
 		// 主题选择只经 confirmed commit 生效，失败不乐观切换。
 		// 原生 select 是隐藏状态代理；可见交互与可访问名称由共享紧凑菜单触发器承担。
@@ -505,12 +442,12 @@ export function mountActiveConsoleSectionInteractions({
 			"[data-theme-preference-select]",
 		);
 		if (!themePreferenceMenu || !themePreferenceSelect) {
-			throw new Error("Console advanced controls failed to mount");
+			throw new Error("Console general controls failed to mount");
 		}
 
 		const themeSelectMenuController = createSelectMenuController({
 			menus: [themePreferenceMenu],
-			signal: mounted.advancedRootEventsController.signal,
+			signal: mounted.generalRootEventsController.signal,
 			dismissOnOutsidePointerDown: true,
 			dismissOnScroll: true,
 		});
@@ -577,6 +514,112 @@ export function mountActiveConsoleSectionInteractions({
 				if (shouldRestoreFocus) themePreferenceTrigger?.focus();
 			})();
 		});
+
+		const interval = root.querySelector<HTMLInputElement>("[data-free-activity-interval]")!;
+		const intervalValue = root.querySelector<HTMLOutputElement>("[data-free-activity-interval-value]")!;
+		const intervalStatus = root.querySelector<HTMLElement>("[data-free-activity-interval-status]")!;
+		const signal = mounted.generalRootEventsController.signal;
+		const syncInterval = (): void => {
+			const text = `${interval.value} 秒`;
+			intervalValue.value = text;
+			interval.setAttribute("aria-valuetext", text);
+		};
+		interval.addEventListener("input", syncInterval, { signal });
+		interval.addEventListener("change", async () => {
+			if (interval.disabled) return;
+			interval.disabled = true;
+			intervalStatus.textContent = "";
+			try {
+				const result = await applyLocalPreferenceUpdate(() =>
+					preferencesService.setFreeActivityIntervalSeconds(interval.valueAsNumber),
+				);
+				if (!signal.aborted && result.status !== "committed" && result.status !== "unchanged") {
+					intervalStatus.textContent = "保存失败，请重试。";
+				}
+			} catch {
+				if (!signal.aborted) intervalStatus.textContent = "保存失败，请重试。";
+			} finally {
+				if (!signal.aborted) {
+					interval.disabled = false;
+					interval.value = String(getPreferences().freeActivityIntervalSeconds);
+					syncInterval();
+				}
+			}
+		}, { signal });
+		mountConsoleShortcutSettings({
+			root,
+			signal,
+			native: hasTauriRuntime(),
+			getPreferences,
+			duringLocalPreferenceWrite,
+			refreshPreferences,
+			savePreviewShortcuts: (shortcuts) => applyLocalPreferenceUpdate(() => preferencesService.setGlobalShortcuts(shortcuts)),
+		});
+	}
+
+	if (activeSection === "advanced") {
+		mounted.backupPanelCleanup = mountBackupPanelInteractions({
+			root,
+			service: createDefaultBackupService({
+				preferencesPort: {
+					readSnapshot: () => preferencesRepositoryService?.readSnapshot() ?? null,
+					getRevision: () => preferencesRepositoryService?.getRevision() ?? null,
+					replacePreferences: (next, options) =>
+						preferencesService.replacePreferences(next, options),
+					reload: async () => {
+						await refreshPreferences();
+					},
+				},
+				aiSettingsStore,
+				aiCredentialStore,
+				installedAssetRegistry,
+			}),
+			toastController,
+			onImported: () => {
+				void refreshPreferences().then(() => {
+					syncMarkup();
+					root.querySelector<HTMLElement>("[data-backup-import]")?.focus();
+				});
+			},
+		});
+		// 点击区域划分是 app 级低频设置：入口留在高级页，校准在二级窗口里完成。
+		let dividerIdlePreviewSrc = "";
+		try {
+			dividerIdlePreviewSrc = resolveAssetForSlot(appearanceConfig, "idle").src;
+		} catch {
+			// 取不到 idle 素材时窗口只显示分区，不阻断校准。
+		}
+		mounted.dividerPanelCleanup = mountDividerPanelInteractions({
+			root,
+			idlePreviewSrc: dividerIdlePreviewSrc,
+			preferencesService,
+			applyLocalPreferenceUpdate,
+			getPreferences,
+			onSaved: () => {
+				syncMarkup();
+				root.querySelector<HTMLButtonElement>("[data-divider-open]")?.focus();
+			},
+			toastController,
+		});
+		const performancePowerModeToggle = root.querySelector<HTMLButtonElement>(
+			"[data-performance-power-mode-toggle]",
+		);
+		if (!performancePowerModeToggle) {
+			throw new Error("Console advanced controls failed to mount");
+		}
+
+		performancePowerModeToggle.addEventListener("click", () => {
+			const nextPowerMode =
+				getPreferences().performancePowerMode === "low-power"
+					? "default"
+					: "low-power";
+			void applyLocalPreferenceUpdate(() =>
+				preferencesService.setPerformancePowerMode(nextPowerMode),
+			).then(() => {
+				syncMarkup();
+			});
+		});
+
 	}
 
 	if (activeSection === "traits") {
@@ -889,8 +932,14 @@ export function mountActiveConsoleSectionInteractions({
 				preferencesService,
 			});
 			const handleNavigate = (event: Event): void => {
-				const detail = (event as CustomEvent<{ section: "assets" | "action-editor" | "action-create" | "action-templates"; actionGroupId?: string; templateId?: string | null; stateGroupId?: string; triggerToken?: string }>).detail;
+				const detail = (event as CustomEvent<{ section: "general" | "assets" | "action-editor" | "action-create" | "action-templates"; actionGroupId?: string; templateId?: string | null; stateGroupId?: string; triggerToken?: string }>).detail;
 				if (!detail) return;
+				if (detail.section === "general") {
+					setActiveSection("general");
+					syncMarkup();
+					root.querySelector<HTMLInputElement>("[data-free-activity-interval]")?.focus();
+					return;
+				}
 				let actionGroupId = detail.actionGroupId;
 				if (detail.section === "action-editor" && detail.triggerToken && !actionGroupId) {
 					const activeSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
@@ -1108,40 +1157,6 @@ export function mountActiveConsoleSectionInteractions({
 					}
 				});
 			};
-			const restoreActivityFrequencyControl = (): void => {
-				const currentConfig = getPreferences().schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
-				const slider = blueprintRoot.querySelector<HTMLInputElement>("[data-action-workflow-frequency-slider]");
-				const value = blueprintRoot.querySelector<HTMLOutputElement>("[data-action-workflow-frequency-value]");
-				if (!slider || !value) return;
-				slider.value = String(Math.round((MAX_IDLE_REST_DELAY_MS - currentConfig.freeActivityDelayMs) / 1_000));
-				const delayLabel = `${Math.round(currentConfig.freeActivityDelayMs / 1_000)} 秒`;
-				value.value = delayLabel;
-				slider.setAttribute("aria-valuetext", `静息约 ${delayLabel}后开始自由活动`);
-			};
-			const handleSchedulerUpdate = (event: Event): void => {
-				const detail = (event as CustomEvent<ActionWorkflowSchedulerUpdateDetail>).detail;
-				if (!detail || !Number.isFinite(detail.freeActivityDelayMs)) return;
-				const currentConfig = getPreferences().schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
-				const freeActivityDelayMs = clampIdleRestDelayMs(detail.freeActivityDelayMs);
-				void applyLocalPreferenceUpdate(() => preferencesService.setSchedulerConfig({
-					...currentConfig,
-					freeActivityDelayMs,
-				})).then((outcome) => {
-					if (outcome.status === "committed" || outcome.status === "unchanged") {
-						toastController.show({
-							title: "自由活动频率已保存",
-							message: `静息约 ${Math.round(freeActivityDelayMs / 1_000)} 秒后开始活动`,
-							tone: "success",
-						});
-						return;
-					}
-					restoreActivityFrequencyControl();
-					toastController.show({ title: "保存失败", message: "自由活动频率未更改，请重试。" });
-				}).catch(() => {
-					restoreActivityFrequencyControl();
-					toastController.show({ title: "保存失败", message: "自由活动频率未更改，请重试。" });
-				});
-			};
 			const handleDelete = (event: Event): void => {
 				const id = (event as CustomEvent<{ actionGroupId: string }>).detail?.actionGroupId;
 				const suite = resolveActivePetSuite(getPreferences().suiteLibrary);
@@ -1167,14 +1182,12 @@ export function mountActiveConsoleSectionInteractions({
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
-			blueprintRoot.addEventListener(ACTION_WORKFLOW_SCHEDULER_EVENT, handleSchedulerUpdate);
 			const previousCleanup = mounted.actionBlueprintCleanup;
 			mounted.actionBlueprintCleanup = () => {
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
-				blueprintRoot.removeEventListener(ACTION_WORKFLOW_SCHEDULER_EVENT, handleSchedulerUpdate);
 				previousCleanup?.();
 			};
 		}

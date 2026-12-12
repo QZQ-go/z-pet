@@ -15,7 +15,7 @@ export function createDefaultControlSurfaceWindowActions(): {
       return openPetStoryWindow();
     },
     openSettingsWindow() {
-      return openPetConsoleWindow({ section: 'ai', aiSetup: 'first-run' });
+      return openPetConsoleWindow();
     },
   };
 }

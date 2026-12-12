@@ -93,6 +93,8 @@ export interface PetPreferencesRepositoryService {
 
 export interface PetPreferencesRepositoryServiceOptions {
   repository: PetPreferencesRepository;
+  /** Populate in-memory defaults for compatible persisted snapshots. */
+  projectSnapshot?: (preferences: PetPreferences) => PetPreferences;
   onDiagnostic?: (event: {
     category: 'preferences-repository';
     message: string;
@@ -146,7 +148,8 @@ export function createPetPreferencesRepositoryService(
     }
 
     const changed = !snapshot || next.revision !== snapshot.revision;
-    snapshot = { revision: next.revision, preferences: clonePetPreferences(next.preferences) };
+    const projected = options.projectSnapshot?.(next.preferences) ?? next.preferences;
+    snapshot = { revision: next.revision, preferences: clonePetPreferences(projected) };
     highestObservedRevision = Math.max(highestObservedRevision ?? next.revision, next.revision);
 
     if (changed) {

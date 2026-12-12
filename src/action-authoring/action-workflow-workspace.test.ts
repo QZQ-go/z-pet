@@ -17,7 +17,6 @@ import {
 	createDefaultActionWorkflowWorkspaceState,
 	mountActionWorkflowWorkspace,
 	renderActionWorkflowWorkspace,
-	ACTION_WORKFLOW_SCHEDULER_EVENT,
 	ACTION_WORKFLOW_NAVIGATE_EVENT,
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_TRIGGER_EVENT,
@@ -892,33 +891,23 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		cleanup();
 	});
 
-	it('shows the editable activity-frequency slider only for free activity and dispatches its wait interval', () => {
+	it('opens the general settings interval from the editable free-activity workspace', () => {
 		const { root, cleanup } = mountEditableDemo();
-		const slider = root.querySelector<HTMLInputElement>('[data-action-workflow-frequency-slider]')!;
-		const control = root.querySelector<HTMLElement>('[data-action-workflow-frequency-control]')!;
-		const value = root.querySelector<HTMLOutputElement>('[data-action-workflow-frequency-value]')!;
-		const updates: Array<{ freeActivityDelayMs: number }> = [];
-		root.addEventListener(ACTION_WORKFLOW_SCHEDULER_EVENT, (event) => {
-			updates.push((event as CustomEvent<{ freeActivityDelayMs: number }>).detail);
-		});
+		const openSettings = root.querySelector<HTMLButtonElement>('[data-action-workflow-general-settings]')!;
+		const navigation = vi.fn();
+		root.addEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, navigation);
 
-		expect(control.hidden).toBe(true);
+		expect(openSettings.hidden).toBe(true);
 		const stateSelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!;
 		stateSelect.value = 'free-activity';
 		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
-		expect(control.hidden).toBe(false);
-		expect(value.value).toBe('10 秒');
-
-		slider.value = '47';
-		slider.dispatchEvent(new Event('input', { bubbles: true }));
-		expect(value.value).toBe('13 秒');
-		expect(slider.getAttribute('aria-valuetext')).toBe('静息约 13 秒后开始自由活动');
-		slider.dispatchEvent(new Event('change', { bubbles: true }));
-		expect(updates).toEqual([{ freeActivityDelayMs: 13_000 }]);
+		expect(openSettings.hidden).toBe(false);
+		openSettings.click();
+		expect(navigation).toHaveBeenCalledWith(expect.objectContaining({ detail: { section: 'general' } }));
 
 		stateSelect.value = 'idle';
 		stateSelect.dispatchEvent(new Event('change', { bubbles: true }));
-		expect(control.hidden).toBe(true);
+		expect(openSettings.hidden).toBe(true);
 		cleanup();
 	});
 

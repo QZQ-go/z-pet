@@ -92,6 +92,14 @@ describe('pet-suite-package-export', () => {
 		expect(roundtrip?.manifest.suite.idleMotionStyle).toBe('vertical');
 		expect(roundtrip?.manifest.suite.actionGroups).toEqual(manifest.suite.actionGroups);
 		expect(roundtrip?.manifest.suite.actionRoutes).toEqual(manifest.suite.actionRoutes);
+
+		const changedInterval = await exportActivePetSuitePackageArchive(
+			{ ...imported.preferences, freeActivityIntervalSeconds: 60 },
+			createDriver(),
+			imported.importedSuiteId,
+		);
+		const changedPackage = await parsePetSuitePackageArchive(changedInterval!);
+		expect(changedPackage?.manifest.suite).toEqual(roundtrip?.manifest.suite);
 	});
 
 	it('exports canonical refs while ignoring stale raw sources and resolved caches', async () => {

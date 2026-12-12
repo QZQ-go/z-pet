@@ -1,6 +1,6 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetRuntime } from "../runtime/pet-runtime";
-import { DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
+import { resolvePetRuntimeSchedulerConfig } from "../state/pet-preferences-projection";
 import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeActionGroups,
@@ -44,7 +44,7 @@ export function syncPetRuntimePreferences({
 	 runtimeProjection,
 	generation,
 }: SyncPetRuntimePreferencesOptions): void {
-	const nextSchedulerConfig = nextPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
+	const nextSchedulerConfig = resolvePetRuntimeSchedulerConfig(nextPreferences);
 	const snapshot: PetRuntimeSnapshot = {
 		generation,
 		idleMotionStyle: getActiveSuite(nextPreferences).idleMotionStyle,

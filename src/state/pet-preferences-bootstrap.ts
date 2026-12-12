@@ -25,7 +25,9 @@ import {
 import {
   createTauriAppDataPreferencesRepository,
 } from './pet-preferences-tauri-repository';
-import { sanitizePetPreferences } from './pet-preferences-migration';
+import { resolveFreeActivityIntervalSeconds, sanitizePetPreferences } from './pet-preferences-migration';
+import { sanitizeGlobalShortcuts } from './pet-preferences-sanitizers';
+import { persistFreeActivityInterval } from './pet-free-activity-interval-persistence';
 import {
   createPetPreferencesRepositoryService,
   type PetPreferencesRepositoryService,
@@ -94,12 +96,7 @@ function withInstalledAssetRefResolution(
 	installedAssetRegistry?: InstalledAssetRegistry,
 	refreshDriver?: Parameters<typeof refreshInstalledAssetRegistry>[1],
 ): PetPreferencesRepository {
-	// 空 registry（全新安装尚无 user 资产）也要包装：后续导入安装的资产依赖
-	// 读取路径的增量合并进入 registry，跳过会让首台机器上的导入套组头像
-	// 解析失败直到重启。
-	if (!installedAssetRegistry) {
-		return repository;
-	}
+	if (!installedAssetRegistry) return repository;
 
   const resolveSnapshot = (snapshot: PreferencesSnapshot): PreferencesSnapshot => {
     return {
@@ -172,6 +169,11 @@ export async function bootstrapPetPreferences(options: {
   const service = createPetPreferencesRepositoryService({
     repository,
     onDiagnostic: options.onDiagnostic,
+    projectSnapshot: (preferences) => ({
+      ...preferences,
+      freeActivityIntervalSeconds: resolveFreeActivityIntervalSeconds(preferences),
+      globalShortcuts: sanitizeGlobalShortcuts(preferences.globalShortcuts),
+    }),
   });
 
   // 启动 reconciliation（Wave 4）先于新导入与 GC，但必须在 repository mount
@@ -200,7 +202,24 @@ export async function bootstrapPetPreferences(options: {
   const operations = createPetPreferencesOperations(service, {
     installedAssetRegistry: options.installedAssetRegistry,
 		suiteHandoff: options.suiteHandoff ?? (isTauriRuntime() ? createTauriPetSuiteHandoffHooks() : undefined),
+    persistFreeActivityInterval: (seconds) => persistFreeActivityInterval(rawRepository, service, seconds),
   });
+
+  try {
+    const outcome = await persistFreeActivityInterval(rawRepository, service);
+    if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
+      options.onDiagnostic?.({
+        category: 'preferences-repository',
+        message: 'free activity interval migration could not be committed',
+        detail: { outcome: outcome.status },
+      });
+    }
+  } catch {
+    options.onDiagnostic?.({
+      category: 'preferences-repository',
+      message: 'free activity interval migration could not be committed',
+    });
+  }
 
   // 残留修复必须基于未经 withInstalledAssetRefResolution 清洗的持久化快照规划，
   // 且先于 gallery catalog convergence：后者按内存投影收敛，会把脏成员归并掉，

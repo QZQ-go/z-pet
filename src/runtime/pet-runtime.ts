@@ -7,7 +7,7 @@ import {
 } from "../asset-store/pet-image-manager";
 import { createPetMotionLifecycle, resolveAppliedActionMotionDurationMs } from "./pet-motion-lifecycle";
 import { filterPetActionEffectPresets } from "./pet-motion-contract";
-import { createPetIdleAnimationDriver } from "./pet-idle-animation-driver";
+import { createPetIdleAnimationDriver, type PetIdleAnimationRenderer } from "./pet-idle-animation-driver";
 import {
   emitIdleBreathingExperimentEvent,
   readIdleBreathingExperiment,
@@ -125,6 +125,7 @@ export interface CreatePetRuntimeOptions {
   dividerPercent?: number;
   enableCardClickFeedback?: boolean;
   performanceProfile?: PetPerformanceProfile;
+  resolveIdleAnimationRenderer?: (profile: PetPerformanceProfile) => PetIdleAnimationRenderer;
   idleMotionStyle?: PetIdleMotionStyle;
   onModeChanged?: (mode: PetMode) => void;
   onAnimationProjectionChanged?: (projection: PetRuntimeAnimationProjection) => void;
@@ -190,6 +191,7 @@ export function createPetRuntime({
   dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   enableCardClickFeedback = true,
   performanceProfile = DEFAULT_PET_PERFORMANCE_PROFILE,
+  resolveIdleAnimationRenderer,
   idleMotionStyle,
   onModeChanged,
   onAnimationProjectionChanged,
@@ -268,6 +270,7 @@ export function createPetRuntime({
     stage,
     policy: resolvePetIdleAnimationPolicy(performanceProfile.idleAnimation, activeIdleMotionStyle),
     experiment: idleBreathingExperiment?.mode,
+    preferredRenderer: resolveIdleAnimationRenderer?.(performanceProfile),
     onExperimentEvent: idleBreathingExperiment
       ? (event) => emitIdleBreathingExperimentEvent(stage, event)
       : undefined,
@@ -663,7 +666,6 @@ export function createPetRuntime({
     resolveDisabledLoopEffectPresets: () =>
       activePerformanceProfile.visualEffects.disabledLoopEffectPresets,
     syncIdleAnimation: idleAnimationDriver.sync,
-    idleAnimationExperiment: idleBreathingExperiment?.mode === "waapi",
     onVisualTransitionComplete() {
       // Construction also renders synchronously, before the control surface exists.
       if (attached) void syncInteractivityFromCursor();
@@ -1610,10 +1612,10 @@ export function createPetRuntime({
       }
 
       if (command.type === "update-scheduler-config") {
-        if (activePresenceLeaseId === undefined) clearFeedbackReturnTimeout();
-        clearContextMenuPoseReturnTimeout();
-        scheduler.updateSchedulerConfig(command.schedulerConfig);
-        committedSchedulerConfig = { ...command.schedulerConfig };
+        if (!areSchedulerConfigsEqual(committedSchedulerConfig, command.schedulerConfig)) {
+          scheduler.updateSchedulerConfig(command.schedulerConfig);
+          committedSchedulerConfig = { ...command.schedulerConfig };
+        }
         return createAcceptedCommandResult();
       }
 
@@ -1889,6 +1891,7 @@ export function createPetRuntime({
       activePerformanceProfile = profile;
       idleAnimationDriver.setPolicy(
         resolvePetIdleAnimationPolicy(profile.idleAnimation, activeIdleMotionStyle),
+        resolveIdleAnimationRenderer?.(profile),
       );
       renderer.render({
         mode: state.mode,

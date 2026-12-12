@@ -68,6 +68,7 @@ describe('pet-console-window', () => {
     expect(getByLabelMock).toHaveBeenCalledWith(PET_CONSOLE_WINDOW_LABEL);
     expect(showMock).toHaveBeenCalledOnce();
     expect(setFocusMock).toHaveBeenCalledOnce();
+    expect(emitMock).not.toHaveBeenCalled();
     expect(invokeMock).toHaveBeenCalledWith('refresh_system_presence_menu');
     expect(webviewWindowConstructorMock).not.toHaveBeenCalled();
   });
@@ -108,6 +109,7 @@ describe('pet-console-window', () => {
     expect(webviewWindowConstructorMock.mock.calls[0]?.[0]).toBe(PET_CONSOLE_WINDOW_LABEL);
     expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
       title: 'z-pet Control Console',
+      url: 'http://localhost:3000/?view=console&section=general',
       width: 1180,
       height: 720,
       minWidth: 960,
@@ -205,14 +207,14 @@ describe('pet-console-window', () => {
     });
   });
 
-  it('supports opening the console directly to the AI settings section', async () => {
+  it('supports opening the console directly to first-run AI setup', async () => {
     getByLabelMock.mockResolvedValue(null);
 
-    await openPetConsoleWindow({ section: 'ai' });
+    await openPetConsoleWindow({ section: 'ai', aiSetup: 'first-run' });
 
     expect(webviewWindowConstructorMock).toHaveBeenCalledOnce();
     expect(webviewWindowConstructorMock.mock.calls[0]?.[1]).toMatchObject({
-      url: 'http://localhost:3000/?view=console&section=ai',
+      url: 'http://localhost:3000/?view=console&section=ai&aiSetup=first-run',
     });
   });
 

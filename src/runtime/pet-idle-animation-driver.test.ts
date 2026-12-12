@@ -118,6 +118,116 @@ describe("pet idle animation driver", () => {
 		expect(clock.hasPendingFrame()).toBe(true);
 	});
 
+	it("falls back to one rAF loop when the WAAPI target is unavailable", () => {
+		const stage = document.createElement("div");
+		const clock = createClock();
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+			preferredRenderer: "waapi",
+			clock: {
+				now: () => clock.now,
+				requestAnimationFrame: clock.requestAnimationFrame,
+				cancelAnimationFrame: clock.cancelAnimationFrame,
+			},
+		});
+
+		driver.sync({ mode: "idle", appliedAction: null });
+		driver.attach();
+
+		expect(stage.dataset.petIdleDriver).toBe("raf");
+		expect(clock.hasPendingFrame()).toBe(true);
+		driver.sync({ mode: "idle", appliedAction: null });
+		expect(clock.requestAnimationFrame).toHaveBeenCalledTimes(1);
+		clock.flushFrame(17);
+		expect(clock.hasPendingFrame()).toBe(true);
+		driver.detach();
+	});
+
+	it.each(["missing", "throws"] as const)("falls back to rAF when target.animate %s", (failure) => {
+		const stage = document.createElement("div");
+		stage.innerHTML = '<div class="pet-card__face" data-pet-face-visibility="visible"><div class="pet-motion-frame"></div></div>';
+		const target = stage.querySelector<HTMLElement>(".pet-motion-frame")!;
+		if (failure === "throws") {
+			Object.defineProperty(target, "animate", {
+				value: vi.fn(() => { throw new Error("unsupported animation"); }),
+			});
+		}
+		const clock = createClock();
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+			preferredRenderer: "waapi",
+			clock: {
+				now: () => clock.now,
+				requestAnimationFrame: clock.requestAnimationFrame,
+				cancelAnimationFrame: clock.cancelAnimationFrame,
+			},
+		});
+
+		driver.sync({ mode: "idle", appliedAction: null });
+		driver.attach();
+
+		expect(stage.dataset.petIdleDriver).toBe("raf");
+		expect(clock.hasPendingFrame()).toBe(true);
+		driver.detach();
+	});
+
+	it("cancels and recreates one production WAAPI animation across visibility and profile changes", () => {
+		const stage = document.createElement("div");
+		stage.innerHTML = '<div class="pet-card__face" data-pet-face-visibility="visible"><div class="pet-motion-frame"></div></div>';
+		const target = stage.querySelector<HTMLElement>(".pet-motion-frame")!;
+		let activeAnimations = 0;
+		const cancel = vi.fn(() => { activeAnimations = 0; });
+		const animate = vi.fn(() => {
+			activeAnimations += 1;
+			return { cancel } as unknown as Animation;
+		});
+		Object.defineProperty(target, "animate", { value: animate });
+		Object.defineProperty(target, "getAnimations", {
+			value: () => Array.from({ length: activeAnimations }, () => ({ playState: "running" as AnimationPlayState })),
+		});
+		const documentRef = Object.assign(new EventTarget(), { visibilityState: "visible" as DocumentVisibilityState });
+		const clock = createClock();
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			policy: DEFAULT_PET_IDLE_ANIMATION_POLICY,
+			preferredRenderer: "waapi",
+			documentRef,
+			clock: {
+				now: () => clock.now,
+				requestAnimationFrame: clock.requestAnimationFrame,
+				cancelAnimationFrame: clock.cancelAnimationFrame,
+			},
+		});
+
+		driver.sync({ mode: "idle", appliedAction: null });
+		driver.attach();
+		driver.sync({ mode: "idle", appliedAction: null });
+		expect(animate).toHaveBeenCalledTimes(1);
+		expect(activeAnimations).toBe(1);
+
+		documentRef.visibilityState = "hidden";
+		documentRef.dispatchEvent(new Event("visibilitychange"));
+		expect(cancel).toHaveBeenCalledTimes(1);
+		expect(activeAnimations).toBe(0);
+		documentRef.visibilityState = "visible";
+		documentRef.dispatchEvent(new Event("visibilitychange"));
+		expect(animate).toHaveBeenCalledTimes(2);
+		expect(activeAnimations).toBe(1);
+
+		driver.setPolicy(DEFAULT_PET_IDLE_ANIMATION_POLICY, "raf");
+		expect(cancel).toHaveBeenCalledTimes(2);
+		expect(stage.dataset.petIdleDriver).toBe("raf");
+		expect(clock.hasPendingFrame()).toBe(true);
+		driver.setPolicy(DEFAULT_PET_IDLE_ANIMATION_POLICY, "waapi");
+		expect(animate).toHaveBeenCalledTimes(3);
+		expect(activeAnimations).toBe(1);
+		expect(clock.hasPendingFrame()).toBe(false);
+		driver.detach();
+		expect(cancel).toHaveBeenCalledTimes(3);
+	});
+
 	it("stops and clears motion state while an applied action owns motion", () => {
 		const stage = document.createElement("div");
 		const clock = createClock();

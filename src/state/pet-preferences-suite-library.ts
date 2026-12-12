@@ -29,6 +29,8 @@ export interface PetPreferencesCandidate extends LegacySuiteInput {
   rendererPreference?: unknown;
   themePreference?: unknown;
   replyBubbleDurationSeconds?: unknown;
+  freeActivityIntervalSeconds?: unknown;
+  globalShortcuts?: unknown;
   suiteLibrary?: unknown;
   suiteRecoverySlots?: unknown;
   suiteRecoveryCorruptSuiteIds?: unknown;

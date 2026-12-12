@@ -12,8 +12,6 @@ import {
 } from '../state/pet-trigger-bindings';
 import {
 	clampRestDurationMs,
-	MAX_IDLE_REST_DELAY_MS,
-	MIN_IDLE_REST_DELAY_MS,
 } from '../state/pet-preferences';
 import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
 import { escapeHtml } from '../console/rendering';
@@ -44,43 +42,16 @@ import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
 	ACTION_WORKFLOW_NAVIGATE_EVENT,
-	ACTION_WORKFLOW_SCHEDULER_EVENT,
 	ACTION_WORKFLOW_TRIGGER_EVENT,
 } from './pet-action-workflow-events';
 
 export type ActionWorkflowWorkspaceData = ReturnType<typeof createActionWorkflowPreviewData>;
 // 事件名 contract 移至轻量模块（ZP-2026-0160）；这里再导出保持既有导入路径。
-export { ACTION_WORKFLOW_NAVIGATE_EVENT, ACTION_WORKFLOW_BEHAVIOR_EVENT, ACTION_WORKFLOW_TRIGGER_EVENT, ACTION_WORKFLOW_DELETE_EVENT, ACTION_WORKFLOW_SCHEDULER_EVENT };
+export { ACTION_WORKFLOW_NAVIGATE_EVENT, ACTION_WORKFLOW_BEHAVIOR_EVENT, ACTION_WORKFLOW_TRIGGER_EVENT, ACTION_WORKFLOW_DELETE_EVENT };
 
-const FREE_ACTIVITY_FREQUENCY_STEP_MS = 1_000;
-
-function getFreeActivityFrequencyValue(delayMs: number): number {
-	return Math.round((MAX_IDLE_REST_DELAY_MS - delayMs) / FREE_ACTIVITY_FREQUENCY_STEP_MS);
-}
-
-function getFreeActivityDelayMs(frequencyValue: number): number {
-	const maximumFrequencyValue = Math.round((MAX_IDLE_REST_DELAY_MS - MIN_IDLE_REST_DELAY_MS) / FREE_ACTIVITY_FREQUENCY_STEP_MS);
-	const boundedFrequencyValue = Math.min(maximumFrequencyValue, Math.max(0, Math.round(frequencyValue)));
-	return MAX_IDLE_REST_DELAY_MS - (boundedFrequencyValue * FREE_ACTIVITY_FREQUENCY_STEP_MS);
-}
-
-function formatFreeActivityDelay(delayMs: number): string {
-	return `${Math.round(delayMs / 1_000)} 秒`;
-}
-
-function renderFreeActivityFrequencyControl(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, editable: boolean): string {
+function renderActivitySettingsButton(group: WorkflowStateGroup, editable: boolean): string {
 	if (!editable) return '';
-	const delayMs = data.schedulerConfig.freeActivityDelayMs;
-	const delayLabel = formatFreeActivityDelay(delayMs);
-	const frequencyValue = getFreeActivityFrequencyValue(delayMs);
-	const ariaValueText = `静息约 ${delayLabel}后开始自由活动`;
-	return `<div class="pet-action-workflow__activity-frequency" data-action-workflow-frequency-control${group.id === 'free-activity' ? '' : ' hidden'}>
-		<span class="pet-action-workflow__activity-frequency-label"><span class="pet-action-workflow__activity-frequency-label-full">自由活动频率</span><span class="pet-action-workflow__activity-frequency-label-compact">频率</span></span>
-		<span class="pet-action-workflow__activity-frequency-endpoint" aria-hidden="true">少</span>
-		<input type="range" min="0" max="${Math.round((MAX_IDLE_REST_DELAY_MS - MIN_IDLE_REST_DELAY_MS) / FREE_ACTIVITY_FREQUENCY_STEP_MS)}" step="1" value="${frequencyValue}" aria-label="自由活动频率" aria-valuetext="${ariaValueText}" data-action-workflow-frequency-slider>
-		<span class="pet-action-workflow__activity-frequency-endpoint" aria-hidden="true">多</span>
-		<output class="pet-action-workflow__activity-frequency-value" data-action-workflow-frequency-value>${delayLabel}</output>
-	</div>`;
+	return `<button type="button" class="pet-ui-button pet-ui-button--ghost pet-action-workflow__activity-settings" data-action-workflow-general-settings${group.id === 'free-activity' ? '' : ' hidden'}>调整活动间隔</button>`;
 }
 
 export interface ActionWorkflowBehaviorUpdateDetail {
@@ -102,9 +73,9 @@ export interface ActionWorkflowTriggerUpdateDetail {
 	operation?: 'bind' | 'unbind';
 }
 
-export interface ActionWorkflowSchedulerUpdateDetail {
-	freeActivityDelayMs: number;
-}
+
+
+
 
 export interface ActionWorkflowWorkspaceOptions {
 	/**
@@ -482,7 +453,7 @@ function renderCanvasToolbar(data: ActionWorkflowWorkspaceData, group: WorkflowS
 			${tabs}
 		</nav>
 		<div class="pet-action-workflow__canvas-toolbar-end">
-			${renderFreeActivityFrequencyControl(data, group, editable)}
+			${renderActivitySettingsButton(group, editable)}
 			${renderWorkspaceToolbar(group)}
 		</div>
 		<select data-action-workflow-state-select aria-label="状态组" hidden>
@@ -1019,7 +990,7 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 					<span class="pet-ui-status-strip__meta">${group.chains.length} 条 · ${group.navLabel}</span>
 				</div>
 				${renderRouteOverview(data, group.id)}
-				<div class="pet-action-workflow__workspace" data-action-workflow-workspace data-action-workflow-frequency-active="${editable && group.id === 'free-activity'}">
+				<div class="pet-action-workflow__workspace" data-action-workflow-workspace>
 					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, activeChainIndex, phase, zoom, null, editable)}</div>
 					${renderCanvasToolbar(data, group, editable)}
 					${renderCanvasNotices(group)}
@@ -1065,24 +1036,7 @@ function setupActionWorkflowInteraction(
 	const currentGroup = (): WorkflowStateGroup => data.viewModel.stateGroups.find((group) => group.id === stateGroupId)!;
 	host.innerHTML = renderWorkspace(data, currentGroup(), selectedNodeId, -1, 'idle', 1, editable);
 	const canvasToolbar = host.querySelector<HTMLElement>('[data-action-workflow-canvas-toolbar]')!;
-	const frequencyControl = canvasToolbar.querySelector<HTMLElement>('[data-action-workflow-frequency-control]');
-	const frequencySlider = canvasToolbar.querySelector<HTMLInputElement>('[data-action-workflow-frequency-slider]');
-	const frequencyValue = canvasToolbar.querySelector<HTMLOutputElement>('[data-action-workflow-frequency-value]');
-	const updateFrequencyValue = (): void => {
-		if (!frequencySlider || !frequencyValue) return;
-		const delayMs = getFreeActivityDelayMs(frequencySlider.valueAsNumber);
-		const delayLabel = formatFreeActivityDelay(delayMs);
-		frequencyValue.value = delayLabel;
-		frequencySlider.setAttribute('aria-valuetext', `静息约 ${delayLabel}后开始自由活动`);
-	};
-	const handleFrequencyInput = (): void => updateFrequencyValue();
-	const handleFrequencyChange = (): void => {
-		if (!frequencySlider) return;
-		host.dispatchEvent(new CustomEvent<ActionWorkflowSchedulerUpdateDetail>(ACTION_WORKFLOW_SCHEDULER_EVENT, {
-			bubbles: true,
-			detail: { freeActivityDelayMs: getFreeActivityDelayMs(frequencySlider.valueAsNumber) },
-		}));
-	};
+	const generalSettingsButton = canvasToolbar.querySelector<HTMLButtonElement>('[data-action-workflow-general-settings]');
 	const menuContainer = host.querySelector<HTMLElement>('[data-action-workflow-menu-container]')!;
 	const workspaceMenu = mountActionWorkflowDropdown(menuContainer);
 	const canvasHost = host.querySelector<HTMLElement>('[data-action-workflow-canvas-host]')!;
@@ -1478,8 +1432,7 @@ function setupActionWorkflowInteraction(
 		stateGroupId = nextStateGroupId;
 		poolCollapsed = resolvePoolCollapsed();
 		selectedNodeId = '';
-		if (frequencyControl) frequencyControl.hidden = !editable || stateGroupId !== 'free-activity';
-		workspace.dataset.actionWorkflowFrequencyActive = String(editable && stateGroupId === 'free-activity');
+		if (generalSettingsButton) generalSettingsButton.hidden = stateGroupId !== 'free-activity';
 		workspaceMenu.close();
 
 		menuContainer.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.hidden = stateGroupId === 'idle';
@@ -2152,8 +2105,13 @@ function setupActionWorkflowInteraction(
 	window.addEventListener('pointercancel', handleCanvasPointerEnd);
 	window.addEventListener('blur', finishCanvasDrag);
 	host.addEventListener('change', handleStateSelect);
-	frequencySlider?.addEventListener('input', handleFrequencyInput);
-	frequencySlider?.addEventListener('change', handleFrequencyChange);
+	const openGeneralSettings = (): void => {
+		host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
+			bubbles: true,
+			detail: { section: 'general' },
+		}));
+	};
+	generalSettingsButton?.addEventListener('click', openGeneralSettings);
 	window.addEventListener('resize', handleResize);
 	const canvasResizeObserver = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(handleResize);
 	canvasResizeObserver?.observe(canvasHost);
@@ -2186,8 +2144,7 @@ function setupActionWorkflowInteraction(
 	return () => {
 		workspaceMenu.destroy();
 		disposeInspectorSelectMenus();
-		frequencySlider?.removeEventListener('input', handleFrequencyInput);
-		frequencySlider?.removeEventListener('change', handleFrequencyChange);
+		generalSettingsButton?.removeEventListener('click', openGeneralSettings);
 		finishCanvasDrag();
 		cancelCanvasGesture();
 		cancelTraveler();

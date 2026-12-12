@@ -170,6 +170,93 @@ fn preferences_store_for() -> Result<PreferencesStore, String> {
     Ok(store)
 }
 
+/// Read shortcuts at startup before the renderer bootstraps preferences.
+pub(crate) fn load_global_shortcut_preferences() -> Value {
+    preferences_data_root()
+        .ok()
+        .and_then(|root| match PreferencesStore::new(&root).load() {
+            LoadStatus::Ready { preferences, .. } => Some(preferences),
+            _ => None,
+        })
+        .unwrap_or(Value::Null)
+}
+
+pub(crate) fn persist_global_shortcut(
+    action: crate::platform::shortcuts::ShortcutAction,
+    shortcut: &str,
+) -> Result<Option<u64>, String> {
+    let started_at = Instant::now();
+    let result = preferences_store_for()
+        .map_err(|_| "shortcut-preferences-save-failed")
+        .and_then(|store| commit_global_shortcut(&store, action, shortcut));
+    match result {
+        Ok(revision) => Ok(revision),
+        Err(error) => {
+            if error == "shortcut-preferences-save-failed" {
+                record_preferences_failure("rebind_global_shortcuts", started_at, error);
+            }
+            Err(error.to_owned())
+        }
+    }
+}
+
+fn commit_global_shortcut(
+    store: &PreferencesStore,
+    action: crate::platform::shortcuts::ShortcutAction,
+    shortcut: &str,
+) -> Result<Option<u64>, &'static str> {
+    use crate::platform::shortcuts::{configured_shortcut, shortcut_matches};
+    use ring::rand::{SecureRandom, SystemRandom};
+
+    let mut operation_bytes = [0_u8; 16];
+    SystemRandom::new()
+        .fill(&mut operation_bytes)
+        .map_err(|_| "shortcut-preferences-save-failed")?;
+    let operation_id: String = operation_bytes
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    let key = action.preference_key();
+    let sibling = action.sibling();
+    let mutation = PreferencesMutationIdentity {
+        kind: "app-field".to_owned(),
+        target_suite_id: None,
+        fingerprint: format!("set-global-shortcut:{key}:{shortcut}"),
+    };
+    for _ in 0..4 {
+        let LoadStatus::Ready {
+            revision,
+            mut preferences,
+        } = store.load()
+        else {
+            return Err("shortcut-preferences-save-failed");
+        };
+        let sibling_shortcut = configured_shortcut(&preferences, sibling);
+        if shortcut_matches(shortcut, sibling_shortcut) {
+            return Err("shortcuts-conflict-with-each-other");
+        }
+        if preferences["globalShortcuts"][key].as_str() == Some(shortcut) {
+            return Ok(None);
+        }
+        let mut shortcuts = serde_json::Map::new();
+        shortcuts.insert(key.to_owned(), json!(shortcut));
+        shortcuts.insert(sibling.preference_key().to_owned(), json!(sibling_shortcut));
+        preferences["globalShortcuts"] = Value::Object(shortcuts);
+        match store.commit(&CommitRequest {
+            expected_revision: revision,
+            operation_id: &operation_id,
+            mutation: mutation.clone(),
+            next_preferences: &preferences,
+        }) {
+            CommitOutcome::Committed { revision, .. }
+            | CommitOutcome::AlreadyCommitted { revision, .. } => return Ok(Some(revision)),
+            CommitOutcome::RevisionConflict { .. } => continue,
+            _ => return Err("shortcut-preferences-save-failed"),
+        }
+    }
+    Err("shortcut-preferences-save-failed")
+}
+
 /// ZP-2026-0153：canonical 提交就是安装完成事实。套组导入提交成功后写一份
 /// 与安装生命周期同寿的证据（operationId → suiteId + committedRevision），
 /// 不随 envelope 的 256 条滚动回执淘汰，供安装 job 在终态写失败后对账。
@@ -208,7 +295,7 @@ fn record_install_evidence(app_handle: &AppHandle, receipt: &store::PreferencesE
     }
 }
 
-fn emit_revision_changed(app_handle: &AppHandle, command: &str, revision: u64) {
+pub(crate) fn emit_revision_changed(app_handle: &AppHandle, command: &str, revision: u64) {
     // 广播失败只记诊断，不把已落盘提交报告为写盘失败。
     if let Err(error) = app_handle.emit(
         PREFERENCES_EVENT_REVISION_CHANGED,

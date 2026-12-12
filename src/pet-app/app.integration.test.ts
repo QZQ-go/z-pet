@@ -194,6 +194,95 @@ describe('pet-app', () => {
     expect(stage?.dataset.petVisualEffects).toBe('default');
   });
 
+  it('switches the macOS main pet between one WAAPI animation and one low-power frame loop', async () => {
+    vi.stubGlobal('__TAURI_INTERNALS__', {});
+    vi.spyOn(window.navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    vi.spyOn(window.navigator, 'userAgent', 'get').mockReturnValue('Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)');
+    vi.spyOn(performance, 'now').mockReturnValue(0);
+
+    const pendingFrames = new Map<number, FrameRequestCallback>();
+    let nextFrame = 0;
+    vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      pendingFrames.set(++nextFrame, callback);
+      return nextFrame;
+    });
+    vi.spyOn(window, 'cancelAnimationFrame').mockImplementation((handle) => {
+      pendingFrames.delete(handle);
+    });
+    const advanceFrame = (timestamp: number) => {
+      const [[handle, callback]] = pendingFrames;
+      pendingFrames.delete(handle);
+      callback(timestamp);
+    };
+
+    const activeAnimations = new Set<{ cancel: () => void }>();
+    const animate = vi.fn((_frames: Keyframe[]) => {
+      const animation = {
+        cancel() {
+          activeAnimations.delete(animation);
+        },
+      };
+      activeAnimations.add(animation);
+      return animation;
+    });
+    Object.defineProperty(HTMLElement.prototype, 'animate', { configurable: true, value: animate });
+
+    try {
+      const root = document.createElement('div');
+      const storage = createStorageStub();
+      stubGlobalLocalStorage(storage);
+      await mountPetApp(root, {
+        hitTester: createHitTesterSpy(),
+        appearance: createTestAppearance(),
+        storage,
+        windowController: createWindowControllerSpy(),
+      });
+
+      const stage = root.querySelector<HTMLElement>('.pet-stage')!;
+      const idleTransform = () => stage.style.getPropertyValue('--pet-idle-transform');
+      expect(stage.dataset.os).toBe('mac');
+      expect(stage.dataset.petPerformancePowerMode).toBe('default');
+      expect(animate).toHaveBeenCalledTimes(1);
+      const visibleMotionFrame = stage.querySelector('[data-pet-face-visibility="visible"] .pet-motion-frame');
+      expect(animate.mock.contexts[0]).toBe(visibleMotionFrame);
+      expect(activeAnimations.size).toBe(1);
+      expect(pendingFrames.size).toBe(0);
+
+      commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+        ...preferences,
+        performancePowerMode: 'low-power',
+      }));
+      await flushMicrotasks(4);
+      expect(stage.dataset.petPerformancePowerMode).toBe('low-power');
+      expect(activeAnimations.size).toBe(0);
+      expect(pendingFrames.size).toBe(1);
+      advanceFrame(16);
+      const firstTransform = idleTransform();
+      advanceFrame(32);
+      expect(idleTransform()).toBe(firstTransform);
+      advanceFrame(50);
+      expect(idleTransform()).not.toBe(firstTransform);
+      advanceFrame(2400);
+      expect(idleTransform()).toBe('translateY(-3px) rotate(0.5207deg) scale(1.014)');
+      expect(pendingFrames.size).toBe(1);
+
+      commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+        ...preferences,
+        performancePowerMode: 'default',
+      }));
+      await flushMicrotasks(4);
+      expect(stage.dataset.petPerformancePowerMode).toBe('default');
+      expect(animate).toHaveBeenCalledTimes(2);
+      expect(animate.mock.contexts[1]).toBe(visibleMotionFrame);
+      expect(animate.mock.calls[1][0][24]).toEqual({ transform: 'translateY(-4px) rotate(0.6942deg) scale(1.018)' });
+      expect(activeAnimations.size).toBe(1);
+      expect(pendingFrames.size).toBe(0);
+      expect(idleTransform()).toBe('');
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, 'animate');
+    }
+  });
+
   it('applies the saved Windows low power profile at mount', async () => {
     enableWindowsTauriRuntime();
     const root = document.createElement('div');

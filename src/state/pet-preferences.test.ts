@@ -23,6 +23,8 @@ import {
 	DEFAULT_PET_SUITE_NAME,
 	DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
 	DEFAULT_PET_TRIGGER_BINDINGS,
+	DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS,
+	WINDOWS_DEFAULT_GLOBAL_SHORTCUTS,
 	exportActivePetSuitePackage,
 	importPetSuitePackage,
 	loadPetPreferences,
@@ -31,6 +33,7 @@ import {
 	PREFERENCES_KEY,
 	PetPreferencesPersistenceError,
 	sanitizePetPreferences,
+	resolvePetRuntimeSchedulerConfig,
 	savePetPreferences,
 	type PetPreferences,
 } from "./pet-preferences";
@@ -369,6 +372,50 @@ describe("pet-preferences", () => {
 		expect(sanitizePetPreferences({ replyBubbleDurationSeconds: "8" }).replyBubbleDurationSeconds).toBe(5);
 	});
 
+	it("migrates a missing global activity interval from the active suite once", () => {
+		const legacy = sanitizePetPreferences({
+			suiteLibrary: {
+				activeSuiteId: "suite-b",
+				suites: [
+					{ id: "suite-a", name: "A", schedulerConfig: { freeActivityDelayMs: 12_000, freeActivityDelayJitterMs: 1_000 } },
+					{ id: "suite-b", name: "B", schedulerConfig: { freeActivityDelayMs: 37_000, freeActivityDelayJitterMs: 4_000 } },
+				],
+			},
+		});
+
+		expect(legacy.freeActivityIntervalSeconds).toBe(37);
+		expect(legacy.schedulerConfig).toEqual({ freeActivityDelayMs: 37_000, freeActivityDelayJitterMs: 4_000 });
+
+		const migrated = sanitizePetPreferences({ ...legacy, suiteLibrary: {
+			...legacy.suiteLibrary,
+			suites: legacy.suiteLibrary.suites.map((suite) => ({ ...suite, schedulerConfig: { ...suite.schedulerConfig, freeActivityDelayMs: 12_000 } })),
+		} });
+		expect(migrated.freeActivityIntervalSeconds).toBe(37);
+	});
+
+	it("clamps global activity interval and overlays it while preserving suite jitter", () => {
+		const preferences = sanitizePetPreferences({
+			freeActivityIntervalSeconds: 60,
+			suiteLibrary: {
+				activeSuiteId: "suite-a",
+				suites: [{ id: "suite-a", name: "A", schedulerConfig: { freeActivityDelayMs: 14_000, freeActivityDelayJitterMs: 3_000 } }],
+			},
+		});
+		expect(preferences.freeActivityIntervalSeconds).toBe(60);
+		expect(resolvePetRuntimeSchedulerConfig(preferences)).toEqual({ freeActivityDelayMs: 60_000, freeActivityDelayJitterMs: 3_000 });
+		expect(sanitizePetPreferences({ freeActivityIntervalSeconds: 4 }).freeActivityIntervalSeconds).toBe(5);
+		expect(sanitizePetPreferences({}).freeActivityIntervalSeconds).toBe(DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS);
+	});
+
+	it("sanitizes stored global shortcut combinations and chooses platform defaults", () => {
+		expect(sanitizePetPreferences({}).globalShortcuts).toEqual(
+			/Win/i.test(`${globalThis.navigator?.userAgent ?? ""} ${globalThis.navigator?.platform ?? ""}`)
+				? WINDOWS_DEFAULT_GLOBAL_SHORTCUTS
+				: { quickInput: "CommandOrControl+Shift+Space", togglePet: "CommandOrControl+Alt+P" },
+		);
+		expect(sanitizePetPreferences({ globalShortcuts: { quickInput: "", togglePet: "Ctrl+Alt+P" } }).globalShortcuts.togglePet).toBe("Ctrl+Alt+P");
+	});
+
 	it("normalizes invalid stored theme preference values back to light", () => {
 		for (const invalidThemePreference of [
 			"midnight",
@@ -410,6 +457,8 @@ describe("pet-preferences", () => {
 		const preferences = sanitizePetPreferences({
 			themePreference: "dark",
 			replyBubbleDurationSeconds: 10,
+			freeActivityIntervalSeconds: 32,
+			globalShortcuts: { quickInput: "Ctrl+Alt+Space", togglePet: "Ctrl+Alt+P" },
 		});
 
 		expect(preferences.themePreference).toBe("dark");
@@ -420,6 +469,8 @@ describe("pet-preferences", () => {
 		expect(
 			JSON.stringify(exportActivePetSuitePackage(preferences)),
 		).not.toContain("replyBubbleDurationSeconds");
+		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("freeActivityIntervalSeconds");
+		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("globalShortcuts");
 	});
 
 	it("keeps the theme preference when sanitizing a suite-library projection", () => {
@@ -3011,6 +3062,7 @@ describe("pet-preferences", () => {
 
 	it("imports a portable suite package as a new inactive local suite", () => {
 		const preferences = sanitizePetPreferences({
+			freeActivityIntervalSeconds: 60,
 			petScale: 1.25,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -3046,6 +3098,7 @@ describe("pet-preferences", () => {
 		});
 
 		expect(imported).not.toBeNull();
+		expect(imported?.freeActivityIntervalSeconds).toBe(60);
 		expect(imported?.suiteLibrary.activeSuiteId).toBe(DEFAULT_PET_SUITE_ID);
 		expect(imported?.suiteLibrary.suites).toHaveLength(2);
 		expect(imported?.suiteLibrary.suites[1]).toMatchObject({

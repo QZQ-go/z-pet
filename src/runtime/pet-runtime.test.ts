@@ -539,7 +539,7 @@ describe("pet-runtime", () => {
     );
   });
 
-  it("returns from the feedback pose back to the previous idle mode after the configured feedback duration", async () => {
+  it("returns from click feedback at its deadline when the activity interval changes", async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -573,7 +573,13 @@ describe("pet-runtime", () => {
     expect(frontImage.getAttribute("src")).toBe("/idle.png");
     expect(backImage.getAttribute("src")).toBe("/feedback-head-pat.webp");
 
-    await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS);
+    await vi.advanceTimersByTimeAsync(PET_FEEDBACK_DURATION_MS - 1);
+    await runtime.dispatch({
+      type: "update-scheduler-config",
+      schedulerConfig: { freeActivityDelayMs: 60_000, freeActivityDelayJitterMs: 2_000 },
+    });
+    expect(harness.stage.className).toBe("pet-stage pet--feedback-head-pat");
+    await vi.advanceTimersByTimeAsync(1);
 
     expect(harness.stage.className).toBe("pet-stage pet--idle");
     expect(harness.stage.dataset.petEffectPresets).toBeUndefined();
@@ -709,6 +715,39 @@ describe("pet-runtime", () => {
     expect(harness.stage.dataset.petAppliedActionId).toBe("happy-sway");
     expect(harness.stage.dataset.petEffectPresets).toBe("micro-tilt");
     expect(harness.stage.dataset.petPlaybackMode).toBe("loop");
+  });
+
+  it("waits for the visible face to settle when switching to WAAPI during a flip", async () => {
+    const harness = createRuntimeHarness();
+    harness.frontFace.innerHTML = '<div class="pet-motion-frame"><img class="pet-image" src="/idle.png" /></div>';
+    harness.backFace.innerHTML = '<div class="pet-motion-frame"><img class="pet-image" src="/idle.png" /></div>';
+    const cancel = vi.fn();
+    const animate = vi.fn(() => ({ cancel } as unknown as Animation));
+    for (const frame of harness.stage.querySelectorAll(".pet-motion-frame")) {
+      Object.defineProperty(frame, "animate", { value: animate });
+    }
+    const runtime = createPetRuntime({
+      ...harness,
+      performanceProfile: createPetPerformanceProfile("mac", { powerMode: "low-power" }),
+      resolveIdleAnimationRenderer: (profile) => profile.powerMode === "default" ? "waapi" : "raf",
+      appearance: createTestAppearance(),
+    });
+
+    runtime.attach();
+    expect(harness.stage.dataset.petIdleDriver).toBe("raf");
+    await runtime.dispatch({ type: "toggle-working" });
+    await runtime.dispatch({ type: "toggle-working" });
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+
+    runtime.setPerformanceProfile(createPetPerformanceProfile("mac"));
+    expect(animate).not.toHaveBeenCalled();
+    expect(harness.stage.dataset.petIdleDriver).toBeUndefined();
+    expect(harness.stage.style.getPropertyValue("--pet-idle-transform")).toBe("");
+    vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+    expect(animate).toHaveBeenCalledTimes(1);
+    expect(harness.stage.dataset.petIdleDriver).toBe("waapi");
+    runtime.detach();
+    expect(cancel).toHaveBeenCalledTimes(1);
   });
 
   it("applies the suite idle style on snapshot changes and keeps it through power profile changes", async () => {
@@ -1557,7 +1596,7 @@ describe("pet-runtime", () => {
     expect(harness.stage.className).toBe("pet-stage pet--idle");
   });
 
-  it("enters the phone-call feedback pose when the context menu opens and returns after a delayed close", async () => {
+  it("keeps the delayed return after closing the context menu when the activity interval changes", async () => {
     const harness = createRuntimeHarness();
     const runtime = createPetRuntime({
       stage: harness.stage,
@@ -1585,6 +1624,10 @@ describe("pet-runtime", () => {
 
     await runtime.dispatch({ type: "close-context-menu-pose", delayMs: 1000 });
     await vi.advanceTimersByTimeAsync(999);
+    await runtime.dispatch({
+      type: "update-scheduler-config",
+      schedulerConfig: { freeActivityDelayMs: 60_000, freeActivityDelayJitterMs: 2_000 },
+    });
     expect(harness.stage.className).toBe("pet-stage pet--feedback-phone-call");
 
     await vi.advanceTimersByTimeAsync(1);

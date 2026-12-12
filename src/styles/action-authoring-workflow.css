@@ -1792,7 +1792,7 @@ button.pet-action-workflow__node:focus-visible {
 	pointer-events: auto;
 }
 
-/* 状态组按钮组悬浮于画布顶部居中，频率控件与齿轮菜单固定在工具栏右端。
+/* 状态组按钮组悬浮于画布顶部居中，活动设置入口与齿轮菜单固定在工具栏右端。
    左占位器为左上角预览卡保留安全区（预览列宽 + 间距），按钮组任何
    宽度都不压预览；占位器宽度随预览卡的 container 断点同步收窄。 */
 .pet-action-workflow__canvas-toolbar {
@@ -1814,7 +1814,7 @@ button.pet-action-workflow__node:focus-visible {
 }
 
 /* 末端簇保持内容最小宽度：窄画布下只挤压可内部滚动的状态组按钮组，
-   频率控件与齿轮不溢出按钮组。 */
+   活动设置入口与齿轮不溢出按钮组。 */
 .pet-action-workflow__canvas-toolbar-end {
 	flex: 1 1 0;
 	display: flex;
@@ -1823,64 +1823,21 @@ button.pet-action-workflow__node:focus-visible {
 	gap: 8px;
 }
 
-.pet-action-workflow__activity-frequency {
-	box-sizing: border-box;
-	display: flex;
-	align-items: center;
-	gap: 7px;
-	min-width: 246px;
-	height: 30px;
+.pet-action-workflow__activity-settings {
+	flex: none;
+	min-height: 30px;
 	padding: 0 9px;
 	border: 1px solid var(--pet-ui-border-strong);
 	border-radius: 8px;
 	background: var(--pet-ui-surface);
 	box-shadow: var(--pet-ui-shadow-floating);
-	color: var(--pet-ui-text-muted);
-	font-size: 11px;
+	font-size: 12px;
 	white-space: nowrap;
 	pointer-events: auto;
 }
 
-.pet-action-workflow__activity-frequency[hidden] {
+.pet-action-workflow__activity-settings[hidden] {
 	display: none;
-}
-
-.pet-action-workflow__activity-frequency-label {
-	flex: none;
-	color: var(--pet-ui-text);
-	font-size: 12px;
-	font-weight: 500;
-}
-
-.pet-action-workflow__activity-frequency-label-compact {
-	display: none;
-}
-
-.pet-action-workflow__activity-frequency-endpoint {
-	flex: none;
-	font-size: 10px;
-}
-
-.pet-action-workflow__activity-frequency input[type="range"] {
-	width: 78px;
-	min-width: 54px;
-	height: 20px;
-	margin: 0;
-	accent-color: var(--pet-ui-accent);
-	cursor: pointer;
-}
-
-.pet-action-workflow__activity-frequency input[type="range"]:focus-visible {
-	outline: 2px solid var(--pet-ui-accent);
-	outline-offset: 2px;
-	border-radius: 999px;
-}
-
-.pet-action-workflow__activity-frequency-value {
-	min-width: 32px;
-	color: var(--pet-ui-text);
-	font-size: 11px;
-	text-align: right;
 }
 
 .pet-action-workflow__workspace-menu--end .pet-action-workflow__menu {
@@ -2382,16 +2339,7 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__canvas-toolbar { top: 8px; left: 8px; right: 8px; }
 	.pet-action-workflow__canvas-toolbar::before { min-width: 264px; }
 	.pet-action-workflow__canvas-menu .pet-action-workflow__menu-trigger { --pet-ui-menu-trigger-size: 28px; }
-	.pet-action-workflow__activity-frequency {
-		width: 164px;
-		min-width: 164px;
-		gap: 3px;
-		padding: 0 6px;
-	}
-	.pet-action-workflow__activity-frequency-label-full { display: none; }
-	.pet-action-workflow__activity-frequency-label-compact { display: inline; }
-	.pet-action-workflow__activity-frequency input[type="range"] { width: 40px; min-width: 34px; }
-	.pet-action-workflow__activity-frequency-value { min-width: 30px; font-size: 10px; }
+	.pet-action-workflow__activity-settings { padding-inline: 7px; font-size: 11px; }
 }
 
 /* The shell owns the only titlebar; overlays never consume a canvas column. */

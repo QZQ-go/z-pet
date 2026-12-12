@@ -220,7 +220,7 @@ pub fn run() {
             .expect("failed to acquire single-instance startup guard");
     let activation = Arc::new(platform::single_instance::ActivationState::default());
     let callback_activation = activation.clone();
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default()
         // 必须保持为第一个插件：单实例握手发生在其余插件初始化之前，
         // 否则第二实例会把后续插件重复初始化一遍。
         .plugin(tauri_plugin_single_instance::init(
@@ -253,16 +253,20 @@ pub fn run() {
                     }
                 }
             },
-        ))
+        ));
+    #[cfg(not(target_os = "macos"))]
+    let builder = builder.plugin(tauri_plugin_global_shortcut::Builder::new().build());
+    let app = builder
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .on_page_load(platform::windowing::handle_page_load)
         .manage(tauri::async_runtime::Mutex::new(
             app_update::AppUpdateManager::default(),
         ))
+        .manage(platform::shortcuts::GlobalShortcutsState::default())
         .on_window_event(|window, event| {
+            platform::shortcuts::handle_console_window_event(window, event);
             if matches!(event, tauri::WindowEvent::Destroyed) {
                 ai::cancel_streams_for_window(window.label());
                 assistant::hosted::detach_renderer(window.label());
@@ -424,22 +428,7 @@ pub fn run() {
                 );
                 eprintln!("Failed to setup system presence tray: {error}");
             }
-            if let Err(error) = platform::shortcuts::register_system_presence_shortcuts(app) {
-                diagnostics::append_native_diagnostic_event(
-                    "system-presence-shortcut-register",
-                    "warn",
-                    &error,
-                );
-                eprintln!("Failed to register system presence shortcut: {error}");
-            }
-            if let Err(error) = platform::shortcuts::register_quick_input_shortcut(app) {
-                diagnostics::append_native_diagnostic_event(
-                    "quick-input-shortcut-register",
-                    "warn",
-                    &error,
-                );
-                eprintln!("Failed to register quick input shortcut: {error}");
-            }
+            platform::shortcuts::register_configured_shortcuts(app);
             if should_run_chat_transport_smoke() {
                 if let Some(main_window) = app.get_webview_window("main") {
                     main_window.navigate(chat_transport_smoke_url())?;
@@ -576,6 +565,9 @@ pub fn run() {
                 presence::clear_pet_chat_handoff_visibility_reason,
                 presence::show_main_pet_from_presence,
                 presence::refresh_system_presence_menu,
+                presence::read_global_shortcuts,
+                presence::rebind_global_shortcuts,
+                presence::set_global_shortcut_capture,
                 app_data_assets::read_app_data_asset_index,
                 app_data_assets::write_app_data_asset_index,
                 app_data_assets::write_app_data_asset_file,

@@ -34,6 +34,36 @@ pub(crate) fn read_pet_presence_snapshot(
 }
 
 #[tauri::command]
+pub(crate) fn read_global_shortcuts(
+    window: WebviewWindow,
+) -> Result<crate::platform::shortcuts::GlobalShortcutsSnapshot, String> {
+    policy::require_window_label(&window, &["pet-console"], "read_global_shortcuts")?;
+    Ok(window
+        .app_handle()
+        .state::<crate::platform::shortcuts::GlobalShortcutsState>()
+        .snapshot())
+}
+
+#[tauri::command]
+pub(crate) async fn rebind_global_shortcuts(
+    window: WebviewWindow,
+    action: crate::platform::shortcuts::ShortcutAction,
+    shortcut: String,
+) -> Result<crate::platform::shortcuts::GlobalShortcutRebindOutcome, String> {
+    policy::require_window_label(&window, &["pet-console"], "rebind_global_shortcuts")?;
+    Ok(crate::platform::shortcuts::rebind_shortcut(window.app_handle(), action, &shortcut).await)
+}
+
+#[tauri::command]
+pub(crate) fn set_global_shortcut_capture(
+    window: WebviewWindow,
+    enabled: bool,
+) -> Result<(), String> {
+    policy::require_window_label(&window, &["pet-console"], "set_global_shortcut_capture")?;
+    crate::platform::shortcuts::set_shortcut_capture(&window, enabled)
+}
+
+#[tauri::command]
 pub(crate) fn write_pet_visibility_reason(
     window: WebviewWindow,
     reason: PetVisibilityReason,

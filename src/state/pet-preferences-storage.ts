@@ -47,6 +47,8 @@ interface StoredPetPreferencesValue {
   rendererPreference?: unknown;
   themePreference?: unknown;
   replyBubbleDurationSeconds?: unknown;
+  freeActivityIntervalSeconds?: unknown;
+  globalShortcuts?: unknown;
   suiteLibrary?: unknown;
   suiteRecoverySlots?: unknown;
   suiteRecoveryCorruptSuiteIds?: unknown;
@@ -88,6 +90,8 @@ export function parseStoredPetPreferencesCandidate(
       rendererPreference: parsed.rendererPreference,
       themePreference: parsed.themePreference,
       replyBubbleDurationSeconds: parsed.replyBubbleDurationSeconds,
+      freeActivityIntervalSeconds: parsed.freeActivityIntervalSeconds,
+      globalShortcuts: parsed.globalShortcuts,
       suiteLibrary: parsed.suiteLibrary,
       suiteRecoverySlots: parsed.suiteRecoverySlots,
       suiteRecoveryCorruptSuiteIds: parsed.suiteRecoveryCorruptSuiteIds,
@@ -206,6 +210,8 @@ export function createPetPreferencesSaveCandidate(
     rendererPreference: preferences.rendererPreference ?? currentPreferences.rendererPreference,
     themePreference: preferences.themePreference ?? currentPreferences.themePreference,
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds ?? currentPreferences.replyBubbleDurationSeconds,
+    freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds ?? currentPreferences.freeActivityIntervalSeconds,
+    globalShortcuts: preferences.globalShortcuts ?? currentPreferences.globalShortcuts,
     ...actionState,
   };
 

@@ -20,7 +20,7 @@ const PET_CONSOLE_WINDOW_TARGET_ASPECT_RATIO = 1.6389;
 const PET_CONSOLE_WINDOW_AVAILABLE_HEIGHT_RATIO = 0.9;
 
 export interface OpenPetConsoleWindowOptions {
-  section?: 'overview' | 'suite' | 'traits' | 'ai' | 'assistant-skills' | 'assets' | 'blueprint' | 'action-editor' | 'action-create' | 'action-templates' | 'gallery' | 'divider';
+  section?: 'overview' | 'general' | 'suite' | 'traits' | 'ai' | 'assistant-skills' | 'assets' | 'blueprint' | 'action-editor' | 'action-create' | 'action-templates' | 'gallery' | 'divider' | 'advanced';
   /** ZP-2026-0086：AI 面板以首启配置向导形态打开（面向无配置用户）。 */
   aiSetup?: 'first-run' | 'add-model' | 'edit-service';
   aiConfigurationId?: string;
@@ -106,7 +106,7 @@ function resolvePetConsoleWindowSize(): { width: number; height: number } {
 export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions = {}): Promise<void> {
   const applyNavigation = (url: URL): void => {
     url.searchParams.set('view', 'console');
-    if (options.section) url.searchParams.set('section', options.section);
+    url.searchParams.set('section', options.section ?? 'general');
     for (const key of ['aiSetup', 'aiConfigurationId'] as const) {
       const value = options[key];
       if (value) url.searchParams.set(key, value);

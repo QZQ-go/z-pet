@@ -62,6 +62,58 @@ fn initialize_default(store: &PreferencesStore) -> u64 {
     }
 }
 
+#[test]
+fn global_shortcut_commit_only_changes_its_app_preference() {
+    use crate::platform::shortcuts::{ShortcutAction, SYSTEM_PRESENCE_SHORTCUT};
+
+    let root = tempfile::tempdir().expect("tempdir");
+    let store = PreferencesStore::new(root.path());
+    assert_eq!(initialize_default(&store), 0);
+    let result = super::commit_global_shortcut(&store, ShortcutAction::QuickInput, "Ctrl+Alt+I");
+    assert_eq!(result, Ok(Some(1)));
+    let LoadStatus::Ready {
+        revision,
+        preferences,
+    } = PreferencesStore::new(root.path()).load()
+    else {
+        panic!("saved preferences should reload");
+    };
+    assert_eq!(revision, 1);
+    let mut expected = valid_preferences();
+    expected["globalShortcuts"] = json!({
+        "quickInput": "Ctrl+Alt+I",
+        "togglePet": SYSTEM_PRESENCE_SHORTCUT,
+    });
+    assert_eq!(preferences, expected);
+    assert_eq!(
+        super::commit_global_shortcut(&store, ShortcutAction::QuickInput, "Ctrl+Alt+I"),
+        Ok(None)
+    );
+    assert_eq!(
+        super::commit_global_shortcut(&store, ShortcutAction::TogglePet, "Alt+Control+I"),
+        Err("shortcuts-conflict-with-each-other")
+    );
+    assert_eq!(super::store_revision(root.path()), Some(1));
+}
+
+#[test]
+fn global_shortcut_commit_failure_preserves_previous_preferences() {
+    use crate::platform::shortcuts::ShortcutAction;
+
+    let root = tempfile::tempdir().expect("tempdir");
+    let store = PreferencesStore::new(root.path());
+    assert_eq!(initialize_default(&store), 0);
+    std::fs::create_dir(root.path().join("suite-library/preferences.last-good.json")).unwrap();
+    assert_eq!(
+        super::commit_global_shortcut(&store, ShortcutAction::QuickInput, "Ctrl+Alt+I"),
+        Err("shortcut-preferences-save-failed")
+    );
+    assert!(matches!(
+        store.load(),
+        LoadStatus::Ready { revision: 0, preferences } if preferences == valid_preferences()
+    ));
+}
+
 fn commit_ok(store: &PreferencesStore, revision: u64, operation_id: &str) -> u64 {
     let preferences = valid_preferences();
     let request = commit_request(revision, operation_id, "fp-1", &preferences);

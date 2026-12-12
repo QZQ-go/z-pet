@@ -12,6 +12,7 @@ interface CreatePetIdleAnimationDriverOptions {
 	stage: HTMLElement;
 	policy: PetIdleAnimationPolicy;
 	experiment?: PetIdleAnimationDriverExperiment;
+	preferredRenderer?: PetIdleAnimationRenderer;
 	onExperimentEvent?: (event: Record<string, unknown>) => void;
 	phaseOffset?: number;
 	documentRef?: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState">;
@@ -24,7 +25,8 @@ interface SyncPetIdleAnimationInput {
 	transitioning?: boolean;
 }
 
-export type PetIdleAnimationDriverExperiment = "raf" | "waapi" | "frozen";
+export type PetIdleAnimationRenderer = "raf" | "waapi";
+export type PetIdleAnimationDriverExperiment = PetIdleAnimationRenderer | "frozen";
 
 export interface PetIdleAnimationExperimentSnapshot {
 	mode: PetIdleAnimationDriverExperiment;
@@ -42,13 +44,14 @@ export interface PetIdleAnimationDriver {
 	attach(): void;
 	detach(): void;
 	sync(input: SyncPetIdleAnimationInput): void;
-	setPolicy(policy: PetIdleAnimationPolicy): void;
+	setPolicy(policy: PetIdleAnimationPolicy, preferredRenderer?: PetIdleAnimationRenderer): void;
 	setRenderingActive(active: boolean): void;
 	getExperimentSnapshot(): PetIdleAnimationExperimentSnapshot | null;
 }
 
 const IDLE_MOTION_ATTRIBUTE = "data-pet-idle-motion";
 const IDLE_MOTION_MODE_ATTRIBUTE = "data-pet-idle-motion-mode";
+const IDLE_MOTION_DRIVER_ATTRIBUTE = "data-pet-idle-driver";
 const IDLE_TRANSFORM_PROPERTY = "--pet-idle-transform";
 const NEUTRAL_TRANSFORM = "translateY(0) rotate(0deg) scale(1)";
 const VISIBLE_MOTION_FRAME = '.pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame';
@@ -129,12 +132,14 @@ export function createPetIdleAnimationDriver({
 	stage,
 	policy,
 	experiment,
+	preferredRenderer: initialPreferredRenderer = "raf",
 	onExperimentEvent,
 	phaseOffset: requestedPhaseOffset,
 	documentRef = typeof document === "undefined" ? undefined : document,
 	clock = createDefaultClock(),
 }: CreatePetIdleAnimationDriverOptions): PetIdleAnimationDriver {
 	let activePolicy = policy;
+	let preferredRenderer = initialPreferredRenderer;
 	const phaseOffset = normalizePhaseOffset(requestedPhaseOffset);
 	let frameIntervalMs = 1000 / Math.max(1, activePolicy.targetFps);
 	let attached = false;
@@ -148,9 +153,10 @@ export function createPetIdleAnimationDriver({
 	let renderingActive = true;
 	let animation: Animation | null = null;
 	let animationTarget: HTMLElement | null = null;
+	let lastWaapiAttemptTarget: HTMLElement | null | undefined;
 	let observedAnimationTarget: HTMLElement | null = null;
 	let keyframes: ReturnType<typeof createIdleKeyframes> | undefined;
-	let experimentRenderer: PetIdleAnimationDriverExperiment | null = null;
+	let currentRenderer: PetIdleAnimationDriverExperiment | null = null;
 	const counts = experiment ? { starts: 0, stops: 0, callbacks: 0, writes: 0 } : null;
 
 	function clearFrame(): void {
@@ -163,12 +169,14 @@ export function createPetIdleAnimationDriver({
 	}
 
 	function stopDrivers(): void {
-		const stoppedRenderer = experimentRenderer;
+		const stoppedRenderer = currentRenderer;
 		clearFrame();
 		animation?.cancel();
 		animation = null;
 		animationTarget = null;
-		experimentRenderer = null;
+		currentRenderer = null;
+		stage.removeAttribute(IDLE_MOTION_DRIVER_ATTRIBUTE);
+		stage.style.removeProperty(IDLE_TRANSFORM_PROPERTY);
 		if (stoppedRenderer && counts) {
 			counts.stops += 1;
 			if (onExperimentEvent) reportExperimentEvent("driver-stop", { stoppedRenderer });
@@ -179,15 +187,19 @@ export function createPetIdleAnimationDriver({
 		stopDrivers();
 		stage.removeAttribute(IDLE_MOTION_ATTRIBUTE);
 		stage.removeAttribute(IDLE_MOTION_MODE_ATTRIBUTE);
-		stage.style.removeProperty(IDLE_TRANSFORM_PROPERTY);
 	}
 
 	function recordStart(renderer: PetIdleAnimationDriverExperiment): void {
+		currentRenderer = renderer;
+		stage.setAttribute(IDLE_MOTION_DRIVER_ATTRIBUTE, renderer);
 		if (counts) {
 			counts.starts += 1;
-			experimentRenderer = renderer;
 			reportExperimentEvent("driver-start");
 		}
+	}
+
+	function isWaapiPreferred(): boolean {
+		return (experiment ?? preferredRenderer) === "waapi";
 	}
 
 	function reportExperimentEvent(
@@ -198,8 +210,8 @@ export function createPetIdleAnimationDriver({
 		const snapshot = {
 			...counts,
 			mode: experiment,
-			active: experimentRenderer !== null,
-			renderer: experimentRenderer,
+			active: currentRenderer !== null,
+			renderer: currentRenderer,
 			targetAnimationCount: observedAnimationTarget
 				? getTargetAnimationCount()
 				: null,
@@ -237,19 +249,31 @@ export function createPetIdleAnimationDriver({
 	function ensureWebAnimation(): void {
 		const target = stage.querySelector<HTMLElement>(VISIBLE_MOTION_FRAME);
 		if (animation && target === animationTarget) return;
+		if (currentRenderer === "raf" && lastWaapiAttemptTarget === target) return;
 
 		stopDrivers();
-		if (!target || typeof target.animate !== "function") return;
-		keyframes ??= createIdleKeyframes(activePolicy, phaseOffset);
-		animation = target.animate(keyframes.frames, {
-			duration: keyframes.duration,
-			easing: "linear",
-			fill: "both",
-			iterations: Infinity,
-		});
-		animationTarget = target;
-		observedAnimationTarget = target;
-		recordStart("waapi");
+		lastWaapiAttemptTarget = target;
+		if (target && typeof target.animate === "function") {
+			keyframes ??= createIdleKeyframes(activePolicy, phaseOffset);
+			try {
+				animation = target.animate(keyframes.frames, {
+					duration: keyframes.duration,
+					easing: "linear",
+					fill: "both",
+					iterations: Infinity,
+				});
+			} catch {
+				// An unsupported animation falls through to the existing frame loop.
+			}
+			if (animation) {
+				animationTarget = target;
+				observedAnimationTarget = target;
+				recordStart("waapi");
+				return;
+			}
+		}
+
+		startRaf();
 	}
 
 	function tick(timestamp: number): void {
@@ -268,12 +292,22 @@ export function createPetIdleAnimationDriver({
 		frameHandle = clock.requestAnimationFrame(tick);
 	}
 
+	function startRaf(): void {
+		if (frameHandle !== null) return;
+		startedAt = clock.now();
+		lastFrameAt = Number.NEGATIVE_INFINITY;
+		writeFrame(getIdleTransform(activePolicy, 0, phaseOffset));
+		frameHandle = clock.requestAnimationFrame(tick);
+		recordStart("raf");
+	}
+
 	function ensureRunning(): void {
 		if (
 			!attached ||
 			!activeRequested ||
 			!renderingActive ||
 			!activePolicy.enabled ||
+			(currentTransitioning && isWaapiPreferred()) ||
 			!isDocumentVisible(documentRef)
 		) {
 			return;
@@ -283,36 +317,26 @@ export function createPetIdleAnimationDriver({
 		stage.setAttribute(IDLE_MOTION_MODE_ATTRIBUTE, currentMode);
 
 		if (activePolicy.cadence === "static" || experiment === "frozen") {
-			if (experimentRenderer === "frozen") return;
+			if (currentRenderer === "frozen") return;
 			stopDrivers();
 			writeFrame(NEUTRAL_TRANSFORM);
 			recordStart("frozen");
 			return;
 		}
 
-		if (experiment === "waapi") {
+		if (isWaapiPreferred()) {
 			ensureWebAnimation();
 			return;
 		}
 
-		if (frameHandle !== null) {
-			return;
-		}
-
-		startedAt = clock.now();
-		lastFrameAt = Number.NEGATIVE_INFINITY;
-		writeFrame(getIdleTransform(activePolicy, 0, phaseOffset));
-		frameHandle = clock.requestAnimationFrame(tick);
-		recordStart("raf");
+		if (currentRenderer === "raf" && frameHandle !== null) return;
+		stopDrivers();
+		startRaf();
 	}
 
 	function handleVisibilityChange(): void {
 		if (!isDocumentVisible(documentRef)) {
-			if (experiment) {
-				setInactive();
-			} else {
-				clearFrame();
-			}
+			setInactive();
 			if (onExperimentEvent) reportExperimentEvent("visibility", { source: "document" });
 			return;
 		}
@@ -348,24 +372,29 @@ export function createPetIdleAnimationDriver({
 					|| (currentAction?.reviewActionId ?? "") !== (appliedAction?.reviewActionId ?? "")
 					|| currentTransitioning !== transitioning;
 				currentAction = appliedAction;
-				currentTransitioning = transitioning;
-				if (activityChanged) reportExperimentEvent("activity");
+				if (activityChanged) {
+					currentTransitioning = transitioning;
+					reportExperimentEvent("activity");
+				}
 			}
-			activeRequested = activePolicy.enabled && appliedAction === null && !(experiment && transitioning);
+			currentTransitioning = transitioning;
+			activeRequested = appliedAction === null;
 
-			if (!activeRequested) {
+			if (!activeRequested || !activePolicy.enabled || (currentTransitioning && isWaapiPreferred())) {
 				setInactive();
 				return;
 			}
 
 			ensureRunning();
 		},
-		setPolicy(policy: PetIdleAnimationPolicy): void {
+		setPolicy(policy: PetIdleAnimationPolicy, nextPreferredRenderer?: PetIdleAnimationRenderer): void {
 			activePolicy = policy;
+			if (nextPreferredRenderer) preferredRenderer = nextPreferredRenderer;
 			frameIntervalMs = 1000 / Math.max(1, activePolicy.targetFps);
 			keyframes = undefined;
+			lastWaapiAttemptTarget = undefined;
 
-			if (!activePolicy.enabled) {
+			if (!activePolicy.enabled || (currentTransitioning && isWaapiPreferred())) {
 				setInactive();
 				return;
 			}
@@ -378,8 +407,8 @@ export function createPetIdleAnimationDriver({
 				? {
 					...counts,
 					mode: experiment,
-					active: experimentRenderer !== null,
-					renderer: experimentRenderer,
+					active: currentRenderer !== null,
+					renderer: currentRenderer,
 					targetAnimationCount: observedAnimationTarget
 						? getTargetAnimationCount()
 						: null,

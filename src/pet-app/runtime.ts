@@ -3,10 +3,10 @@ import type { PetControlSurface } from "./control-surface";
 import type { PetHitTester } from "../runtime/pet-hit-test";
 import { createPetRuntime, type PetRuntime } from "../runtime/pet-runtime";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
-import { DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import type { PetMode, PetState } from "../runtime/pet-state";
 import type { PetPreferences } from "../state/pet-preferences";
 import { getActiveSuite } from "../state/pet-preferences-service-state";
+import { resolvePetRuntimeSchedulerConfig } from "../state/pet-preferences-projection";
 import type { PetWindowController } from "../shell/pet-window";
 import type { MountedPetAppElements } from "./mounted-elements";
 import type { PetRuntimeProjection } from "./runtime-projection";
@@ -64,6 +64,7 @@ interface CreateMountedPetRuntimeOptions {
 	initialPreferences: PetPreferences;
 	initialRuntimeProjection: PetRuntimeProjection;
 	performanceProfile: PetPerformanceProfile;
+	resolveIdleAnimationRenderer: NonNullable<Parameters<typeof createPetRuntime>[0]["resolveIdleAnimationRenderer"]>;
 	getControlSurface: () => PetControlSurface;
 	getActiveHitTester: () => PetHitTester;
 	getInteractiveOverlays?: () => readonly HTMLElement[];
@@ -79,6 +80,7 @@ export function createMountedPetRuntime({
 	initialPreferences,
 	initialRuntimeProjection,
 	performanceProfile,
+	resolveIdleAnimationRenderer,
 	getControlSurface,
 	getActiveHitTester,
 	getInteractiveOverlays,
@@ -117,7 +119,7 @@ export function createMountedPetRuntime({
 		windowController,
 		state,
 		imageManager,
-		schedulerConfig: initialPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG,
+		schedulerConfig: resolvePetRuntimeSchedulerConfig(initialPreferences),
 		restDurationOverrides: resolveRestDurationOverrides(
 			initialPreferences.actionEditorActionGroupSettings,
 		),
@@ -137,6 +139,7 @@ export function createMountedPetRuntime({
 			initialRuntimeProjection.availableActionCapabilities,
 		dividerPercent: initialPreferences.dividerPercent,
 		performanceProfile,
+		resolveIdleAnimationRenderer,
 		idleMotionStyle: getActiveSuite(initialPreferences).idleMotionStyle,
 		onModeChanged,
 		onAnimationProjectionChanged,

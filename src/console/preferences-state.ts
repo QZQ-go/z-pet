@@ -17,6 +17,7 @@ export interface ConsolePreferencesStateController {
 	getTraitsDraft(): PetTraitsDraft;
 	setTraitsDraft(traitsDraft: PetTraitsDraft): void;
 	isApplyingLocalPreferenceWrite(): boolean;
+	duringLocalPreferenceWrite<T>(update: () => Promise<T>): Promise<T>;
 	syncSnapshot(nextPreferences: PetPreferences): void;
 	applyLocalPreferenceUpdate(
 		update: () => Promise<PetPreferencesSubmitOutcome>,
@@ -38,7 +39,7 @@ export function createConsolePreferencesState({
 		preferences: currentPreferences,
 		installedAssetRegistry,
 	});
-	let isApplyingLocalPreferenceWrite = false;
+	let localPreferenceWrites = 0;
 
 	function syncSnapshot(nextPreferences: PetPreferences): void {
 		currentPreferences = nextPreferences;
@@ -52,6 +53,15 @@ export function createConsolePreferencesState({
 		traitsDraft = projection.traitsDraft;
 	}
 
+	async function duringLocalPreferenceWrite<T>(update: () => Promise<T>): Promise<T> {
+		localPreferenceWrites += 1;
+		try {
+			return await update();
+		} finally {
+			localPreferenceWrites -= 1;
+		}
+	}
+
 	/**
 	 * 提交结果只在 repository 确认（committed / unchanged）后同步进本地快照；
 	 * 冲突或存储失败保留最后一次成功状态，由调用方按 outcome 反应。
@@ -61,7 +71,7 @@ export function createConsolePreferencesState({
 	async function applyLocalPreferenceUpdate(
 		update: () => Promise<PetPreferencesSubmitOutcome>,
 	): Promise<PetPreferencesSubmitOutcome> {
-		isApplyingLocalPreferenceWrite = true;
+		localPreferenceWrites += 1;
 		try {
 			const outcome = await update();
 
@@ -71,7 +81,7 @@ export function createConsolePreferencesState({
 
 			return outcome;
 		} finally {
-			isApplyingLocalPreferenceWrite = false;
+			localPreferenceWrites -= 1;
 		}
 	}
 
@@ -89,8 +99,9 @@ export function createConsolePreferencesState({
 			traitsDraft = nextTraitsDraft;
 		},
 		isApplyingLocalPreferenceWrite() {
-			return isApplyingLocalPreferenceWrite;
+			return localPreferenceWrites > 0;
 		},
+		duringLocalPreferenceWrite,
 		syncSnapshot,
 		applyLocalPreferenceUpdate,
 	};

@@ -4,7 +4,9 @@ import {
 import { clonePetSuiteAvatar } from './pet-suite-avatar';
 import {
   clampDividerPercent,
+  clampFreeActivityIntervalSeconds,
   clampPetScale,
+  createDefaultGlobalShortcuts,
   sanitizeGalleryItems,
   sanitizeGallerySystemItemNames,
   sanitizePetWindowPosition,
@@ -27,8 +29,9 @@ import {
   clonePetTriggerBindings,
   DEFAULT_PET_TRIGGER_BINDINGS,
 } from './pet-trigger-bindings';
-import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG, type PetSchedulerConfig } from '../runtime/pet-runtime-contract';
 import {
+  DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS,
   DEFAULT_PET_RENDERER_PREFERENCE,
   DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS,
   DEFAULT_PET_THEME_PREFERENCE,
@@ -40,6 +43,15 @@ import type {
   PetPreferencesInput,
   PetSuiteLibrary,
 } from './pet-preferences-types';
+/** Runtime scheduler view with the profile-wide interval and suite-owned jitter. */
+export function resolvePetRuntimeSchedulerConfig(
+  preferences: Pick<PetPreferences, 'schedulerConfig' | 'freeActivityIntervalSeconds'>,
+): PetSchedulerConfig {
+  return {
+    ...(preferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG),
+    freeActivityDelayMs: clampFreeActivityIntervalSeconds(preferences.freeActivityIntervalSeconds) * 1_000,
+  };
+}
 
 export function sanitizeLocalAppState(value: unknown, fallback: PetLocalAppState): PetLocalAppState {
   if (typeof value !== 'object' || value === null) {
@@ -103,6 +115,8 @@ export function projectPreferencesFromSuiteLibrary(
     rendererPreference: DEFAULT_PET_RENDERER_PREFERENCE,
     themePreference: DEFAULT_PET_THEME_PREFERENCE,
     replyBubbleDurationSeconds: DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS,
+    freeActivityIntervalSeconds: DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS,
+    globalShortcuts: createDefaultGlobalShortcuts(),
     suiteLibrary,
     suiteRecoverySlots: {},
     suiteRecoveryCorruptSuiteIds: [],

@@ -197,7 +197,8 @@ export function createPetScheduler({
 
 	function updateSchedulerConfig(nextConfig: PetSchedulerConfig): void {
 		schedulerConfig = { ...nextConfig };
-		refresh();
+		clearIdleFreeActivityTimeout();
+		if (getMode() === 'idle') scheduleIdleFreeActivity();
 	}
 
 	function updateFreeActivityCandidates(nextCandidates: PetSchedulerFreeActivityCandidate[]): void {

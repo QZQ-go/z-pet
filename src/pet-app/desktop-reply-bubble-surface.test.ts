@@ -101,13 +101,13 @@ function harness(options: {
 }
 
 describe("desktop reply bubble surface", () => {
-	it("uses the latest reply duration for the next settled bubble", async () => {
+	it.each(["quick input", "folded chat"] as const)("uses the latest reply duration for %s", async (origin) => {
 		vi.useFakeTimers();
 		const preferencesService = createPreferencesFixture();
 		const h = harness({ preferencesService });
 		preferencesService.setReplyBubbleDurationSeconds(3);
 
-		await h.receiveQuick(reply());
+		await (origin === "quick input" ? h.receiveQuick : h.receiveChatTurn)(reply());
 		expect(host().hidden).toBe(false);
 		await vi.advanceTimersByTimeAsync(2_999);
 		expect(host().hidden).toBe(false);

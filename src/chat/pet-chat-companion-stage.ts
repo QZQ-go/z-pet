@@ -1,10 +1,10 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import { createPetImageManager } from "../asset-store/pet-image-manager";
 import { createPetRuntime, type PetRuntime } from "../runtime/pet-runtime";
-import { DEFAULT_PET_SCHEDULER_CONFIG } from "../runtime/pet-runtime-contract";
 import { createPetState } from "../runtime/pet-state";
 import { renderPetSubjectStage } from "../runtime/pet-stage";
 import type { PetPreferences } from "../state/pet-preferences";
+import { resolvePetRuntimeSchedulerConfig } from "../state/pet-preferences-projection";
 import { getActiveSuite } from "../state/pet-preferences-service-state";
 import {
 	DEFAULT_PET_CHAT_STAGE_PROFILE,
@@ -701,7 +701,7 @@ export async function mountPetChatCompanionStage(
 			state,
 			imageManager,
 			idleMotionStyle: activeSuite?.idleMotionStyle,
-			schedulerConfig: snapshot.preferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG,
+			schedulerConfig: resolvePetRuntimeSchedulerConfig(snapshot.preferences),
 			restDurationOverrides: resolveRestDurationOverrides(
 				snapshot.preferences.actionEditorActionGroupSettings,
 			),

@@ -1,5 +1,13 @@
 export const PET_CONSOLE_SECTIONS = [
 	{
+		id: "general",
+		group: "regular",
+		visibleInNavigation: true,
+		title: "通用",
+		eyebrow: "General",
+		summary: "调整快捷键、自由活动与桌面外观。",
+	},
+	{
 		id: "traits",
 		group: "regular",
 		visibleInNavigation: true,
@@ -85,7 +93,7 @@ export const PET_CONSOLE_SECTIONS = [
 		visibleInNavigation: true,
 		title: "高级",
 		eyebrow: "Advanced",
-		summary: "查看系统级入口和低频维护动作。",
+		summary: "管理性能、备份、诊断、许可与应用更新。",
 	},
 ] as const;
 

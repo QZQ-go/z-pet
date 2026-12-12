@@ -5,12 +5,18 @@ import {
   DEFAULT_PET_SCALE,
   DEFAULT_PET_THEME_PREFERENCE,
   DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS,
+  DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS,
+  MAX_FREE_ACTIVITY_INTERVAL_SECONDS,
+  MIN_FREE_ACTIVITY_INTERVAL_SECONDS,
+  DEFAULT_GLOBAL_SHORTCUTS,
+  WINDOWS_DEFAULT_GLOBAL_SHORTCUTS,
   MAX_DIVIDER_PERCENT,
   MAX_PET_REPLY_BUBBLE_DURATION_SECONDS,
   MAX_PET_SCALE,
   MIN_DIVIDER_PERCENT,
   MIN_PET_REPLY_BUBBLE_DURATION_SECONDS,
   MIN_PET_SCALE,
+  type PetGlobalShortcuts,
   type PetRendererPreference,
   type PetThemePreference,
   type PetWindowPosition,
@@ -79,6 +85,31 @@ export function clampReplyBubbleDurationSeconds(value: unknown): number {
     MAX_PET_REPLY_BUBBLE_DURATION_SECONDS,
     Math.max(MIN_PET_REPLY_BUBBLE_DURATION_SECONDS, Math.round(value)),
   );
+}
+
+export function clampFreeActivityIntervalSeconds(value: unknown, fallback = DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return fallback;
+  return Math.min(MAX_FREE_ACTIVITY_INTERVAL_SECONDS, Math.max(MIN_FREE_ACTIVITY_INTERVAL_SECONDS, Math.round(value)));
+}
+
+export function sanitizeGlobalShortcuts(value: unknown): PetGlobalShortcuts {
+  const defaults = createDefaultGlobalShortcuts();
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return defaults;
+  const candidate = value as Record<string, unknown>;
+  const sanitize = (shortcut: unknown, fallback: string): string =>
+    typeof shortcut === 'string' && shortcut.length > 0 && shortcut.length <= 100 && /^[A-Za-z0-9+]+$/.test(shortcut)
+      ? shortcut
+      : fallback;
+  return {
+    quickInput: sanitize(candidate.quickInput, defaults.quickInput),
+    togglePet: sanitize(candidate.togglePet, defaults.togglePet),
+  };
+}
+
+export function createDefaultGlobalShortcuts(): PetGlobalShortcuts {
+  return /win/i.test(`${globalThis.navigator?.userAgent ?? ''} ${globalThis.navigator?.platform ?? ''}`)
+    ? { ...WINDOWS_DEFAULT_GLOBAL_SHORTCUTS }
+    : { ...DEFAULT_GLOBAL_SHORTCUTS };
 }
 
 export function sanitizePetWindowPosition(value: unknown): PetWindowPosition | undefined {

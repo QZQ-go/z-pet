@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-07
+> 最后更新：2026-12-11（ZP-2026-0210：全局活动间隔归属）
 > 更新触发：核对 canonical V2 动作时长、scheduler-only 配置、旧本机数据迁移与包版本边界
 > Verified: 2026-10-07
 > Code-Anchor: `src/runtime/pet-runtime-contract.ts#PetSchedulerConfig`
@@ -28,7 +28,7 @@
 
 本方案已经落地。当前长期事实是：
 
-- `PetSuite.schedulerConfig` 与 `PetPreferences.schedulerConfig` 是自动自由活动触发时机的 suite-scoped 配置
+- `PetSuite.schedulerConfig` 保留套组级随机浮动和旧包兼容字段。当前用户 profile 的 `freeActivityIntervalSeconds` 是自动自由活动的基础间隔，`PetPreferences.schedulerConfig` 仍是 active suite 的兼容投影
 - 新保存的 preferences 与新导出的 `.zpet` package manifest 不再写入 suite-level `restConfig`
 - `sanitizeRestConfig` 继续作为旧本机数据及开发期转换的兼容 helper 存在；主应用 `.zpet` 导入只接受 canonical v2，旧包通过 `ops/convert-legacy-zpet.mjs` 转换
 - `PetPreferences.restConfig` 仍作为运行中兼容投影保留，方便旧控制面桥接与旧测试入口读取，但不再是新 schema 的事实来源
@@ -54,7 +54,7 @@ interface PetSchedulerConfig {
 }
 ```
 
-它属于当前 active suite，因为不同桌宠可以有不同活跃程度。控制台蓝图在“自由活动”状态组显示单一频率滑块，映射到 `freeActivityDelayMs`；延迟范围沿用 5–60 秒，`freeActivityDelayJitterMs` 保持内部随机浮动。界面设置的是调度倾向，不是动作组表现字段，也不修改动作组停留时长。
+套组保留 `freeActivityDelayJitterMs` 和包内兼容的 `freeActivityDelayMs`。控制台蓝图在「自由活动」状态组提供「调整活动间隔」入口。「通用」页的滑块将 5–60 秒的全局基础间隔保存到 `freeActivityIntervalSeconds`。桌面和聊天窗口里的桌宠共用该基础间隔，并各自使用套组的随机浮动。设置更新重新安排下一次静息等待。正在播放的动作按原定停留时长结束。
 
 ### Action Group Duration
 
@@ -91,7 +91,7 @@ interface PetActionEditorSuiteActionGroupInput {
 
 ## 非目标
 
-控制台只提供一个易理解的自由活动频率滑块。它调节套组级自由活动等待间隔，不将 delay、duration、jitter 拆成多个底层字段暴露给用户。
+控制台「通用」提供一个活动间隔滑块。用户在蓝图中按动作组编辑播放时长，随机浮动由调度器处理。
 
 ## 维护检查点
 

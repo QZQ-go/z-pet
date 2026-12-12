@@ -860,3 +860,121 @@
 /* ZP-2026-0097 批次 A：控制台 slider-grid 家族（含 --single 修饰与 AI 表单
    data-ai-settings-form 派生）全仓 renderer 从不输出，已删除；AI 配置表单直接
    消费 pet-ui-* 控件，responsive.css 的同名死 selector 一并清理。 */
+
+.pet-console-general-workspace {
+  container-type: inline-size;
+}
+
+.pet-console-general-workspace .pet-ui-settings-row {
+  --pet-ui-settings-row-copy-min-width: 0px;
+}
+
+.pet-console-general-workspace [role="status"]:empty {
+  display: none;
+}
+
+.pet-console-general-workspace [role="status"] {
+  color: var(--pet-ui-text-muted);
+}
+
+.pet-console-shortcut-actions {
+  flex-wrap: wrap;
+}
+
+.pet-console-shortcut-actions .pet-console-shortcut-key {
+  margin-inline-end: 4px;
+}
+
+.pet-console-shortcut-actions > button {
+  min-width: 60px;
+}
+
+.pet-console-free-activity-actions {
+  justify-content: flex-end;
+}
+
+.pet-console-free-activity-slider {
+  width: clamp(110px, 24cqi, 220px);
+  margin: 0;
+  accent-color: var(--pet-ui-accent);
+}
+
+.pet-console-free-activity-actions output {
+  min-width: 40px;
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+}
+
+.pet-console-interval-label,
+.pet-console-setting-help {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pet-console-setting-help {
+  position: relative;
+}
+
+.pet-console-setting-help__icon {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 1px solid var(--pet-ui-border-strong);
+  border-radius: 50%;
+  background: var(--pet-ui-surface);
+  color: var(--pet-ui-text-muted);
+  font: inherit;
+  font-size: 11px;
+  line-height: 1;
+}
+
+.pet-ui-settings-row__copy .pet-console-setting-help__tooltip {
+  display: none;
+  position: absolute;
+  z-index: 3;
+  top: calc(100% + 7px);
+  left: -70px;
+  width: min(240px, 65cqi);
+  padding: 8px 10px;
+  border: 1px solid var(--pet-ui-border-strong);
+  border-radius: 8px;
+  background: var(--pet-ui-surface);
+  color: var(--pet-ui-text);
+  box-shadow: var(--pet-ui-shadow-floating);
+}
+
+.pet-console-setting-help__icon:is(:hover, :focus) + .pet-console-setting-help__tooltip {
+  display: block;
+}
+
+@container (max-width: 540px) {
+  .pet-console-general-workspace .pet-console-general-group {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+
+  .pet-console-general-workspace .pet-console-general-group__header {
+    padding-top: 0;
+  }
+}
+
+@media (max-height: 500px) {
+  .pet-ui-settings-row__copy .pet-console-setting-help__tooltip {
+    top: auto;
+    bottom: calc(100% + 7px);
+  }
+}
+
+@container (max-width: 355px) {
+  .pet-console-general-workspace .pet-console-general-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 8px;
+  }
+
+  .pet-console-general-workspace .pet-console-general-row__actions {
+    justify-content: flex-start;
+  }
+}

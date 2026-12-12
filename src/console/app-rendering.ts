@@ -38,6 +38,9 @@ import type {
 import {
 	MAX_PET_REPLY_BUBBLE_DURATION_SECONDS,
 	MIN_PET_REPLY_BUBBLE_DURATION_SECONDS,
+	MIN_FREE_ACTIVITY_INTERVAL_SECONDS,
+	MAX_FREE_ACTIVITY_INTERVAL_SECONDS,
+	type PetGlobalShortcuts,
 } from "../state/pet-preferences-types";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
@@ -97,6 +100,7 @@ import {
 } from "./persona";
 import { escapeHtml } from "./rendering";
 import { renderSelectMenu } from "./select-menu";
+import { renderShortcutSettingsRows } from "./shortcut-settings";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import {
 	renderConsoleWorkspaceHeaderAction,
@@ -113,6 +117,8 @@ export interface RenderConsoleMarkupOptions {
 	performancePowerMode: PetPerformancePowerMode;
 	themePreference: PetThemePreference;
 	replyBubbleDurationSeconds: number;
+	freeActivityIntervalSeconds: number;
+	globalShortcuts: PetGlobalShortcuts;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
 	actionEditorActionGroupSettings: Partial<
@@ -420,24 +426,88 @@ function renderActionTemplatesPanelMarkup({
 	`.trim();
 }
 
-function renderAdvancedWorkspace(
-	performancePowerMode: PetPerformancePowerMode,
+function renderGeneralWorkspace(
 	themePreference: PetThemePreference,
 	replyBubbleDurationSeconds: number,
+	freeActivityIntervalSeconds: number,
+	shortcuts: PetGlobalShortcuts,
+): string {
+	return `
+		<section class="pet-console-panel" data-console-panel="general">
+			<div class="pet-console-advanced-workspace pet-console-general-workspace" data-general-workspace>
+				<section class="pet-ui-settings-group pet-console-general-group" data-global-shortcuts-workspace>
+					<div class="pet-ui-settings-group__header pet-console-general-group__header"><h2>全局快捷键</h2></div>
+					<div class="pet-ui-settings-block pet-console-advanced-block">
+						${renderShortcutSettingsRows(shortcuts)}
+					</div>
+				</section>
+				<section class="pet-ui-settings-group pet-console-general-group" data-free-activity-workspace>
+					<div class="pet-ui-settings-group__header pet-console-general-group__header"><h2>自由活动</h2></div>
+					<div class="pet-ui-settings-block pet-console-advanced-block pet-console-advanced-block--allow-overlay">
+						<div class="pet-ui-settings-row pet-console-general-row" data-free-activity-settings-row>
+							<div class="pet-ui-settings-row__copy">
+								<div class="pet-console-interval-label">
+									<label for="pet-console-free-activity-interval"><strong>自由活动间隔</strong></label>
+									<span class="pet-console-setting-help">
+										<button class="pet-console-setting-help__icon" type="button" aria-label="自由活动间隔说明" aria-describedby="pet-console-interval-help">!</button>
+										<span id="pet-console-interval-help" class="pet-console-setting-help__tooltip" role="tooltip">所有桌宠共用此间隔。桌宠静息约这么久后会尝试下一次自由活动。</span>
+									</span>
+								</div>
+								<span data-free-activity-interval-status role="status"></span>
+							</div>
+							<div class="pet-ui-settings-row__actions pet-console-general-row__actions pet-console-free-activity-actions">
+								<input id="pet-console-free-activity-interval" class="pet-console-free-activity-slider" type="range" min="${MIN_FREE_ACTIVITY_INTERVAL_SECONDS}" max="${MAX_FREE_ACTIVITY_INTERVAL_SECONDS}" step="1" value="${freeActivityIntervalSeconds}" aria-valuetext="${freeActivityIntervalSeconds} 秒" data-free-activity-interval>
+								<output data-free-activity-interval-value>${freeActivityIntervalSeconds} 秒</output>
+							</div>
+						</div>
+					</div>
+				</section>
+				<section class="pet-ui-settings-group ${PET_CONSOLE_UI_CLASSES.compactControls} pet-console-general-group" data-theme-preference-workspace>
+					<div class="pet-ui-settings-group__header pet-console-general-group__header"><h2>外观与提示</h2></div>
+					<div class="pet-ui-settings-block pet-console-advanced-block pet-console-advanced-block--allow-overlay">
+						<div class="pet-ui-settings-row pet-console-general-row">
+							<div class="pet-ui-settings-row__copy">
+								<label for="pet-console-theme-preference"><strong>界面主题</strong></label>
+								<span>应用于所有窗口</span>
+							</div>
+							<div class="pet-ui-settings-row__actions pet-console-general-row__actions">
+								<span class="pet-console-advanced__theme-field">
+									<select id="pet-console-theme-preference" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-theme-preference-select aria-hidden="true" tabindex="-1">
+										<option value="light"${themePreference === "light" ? " selected" : ""}>浅色</option>
+										<option value="dark"${themePreference === "dark" ? " selected" : ""}>深色</option>
+									</select>
+									${renderSelectMenu({
+										id: "pet-console-theme-preference-trigger",
+										options: [{ value: "light", label: "浅色" }, { value: "dark", label: "深色" }],
+										currentValue: themePreference,
+										ariaLabel: "界面主题",
+										menuAttribute: "data-theme-preference-menu",
+										className: "pet-console-advanced__theme-menu",
+									})}
+								</span>
+							</div>
+						</div>
+						<div class="pet-ui-settings-row pet-console-general-row" data-reply-bubble-settings>
+							<div class="pet-ui-settings-row__copy">
+								<label for="pet-console-reply-bubble-duration"><strong>桌面回复气泡时长</strong></label>
+								<span>覆盖快捷输入回复与完整聊天收起后的桌面预览</span>
+							</div>
+							<div class="pet-ui-settings-row__actions pet-console-general-row__actions pet-console-advanced__duration-field">
+								<input id="pet-console-reply-bubble-duration" class="${PET_CONSOLE_UI_CLASSES.textInput} pet-console-advanced__duration-input" type="number" min="${MIN_PET_REPLY_BUBBLE_DURATION_SECONDS}" max="${MAX_PET_REPLY_BUBBLE_DURATION_SECONDS}" step="1" inputmode="numeric" value="${replyBubbleDurationSeconds}" data-reply-bubble-duration aria-label="桌面回复气泡时长（秒）">
+								<span aria-hidden="true">秒</span>
+							</div>
+						</div>
+					</div>
+				</section>
+			</div>
+		</section>`;
+}
+
+function renderAdvancedWorkspace(
+	performancePowerMode: PetPerformancePowerMode,
 	dividerPercent: number,
 	appUpdateSnapshot?: AppUpdateSnapshot,
 ): string {
-	const platformHint = typeof navigator === "undefined"
-		? ""
-		: `${navigator.platform ?? ""} ${navigator.userAgent ?? ""}`;
-	const isMac = /mac/i.test(platformHint);
-	const isWindows = /win/i.test(platformHint);
-	const shortcutKeys = isMac ? ["⌘", "⌥", "P"] : ["Ctrl", "Alt", "P"];
-	const shortcutLabel = isMac ? "Command + Option + P" : "Ctrl + Alt + P";
-	// Mirrors QUICK_INPUT_SHORTCUT in src-tauri/src/platform/shortcuts.rs. Windows
-	// avoids Ctrl+Shift because the system switches IME on that modifier pair alone.
-	const quickInputKeys = isMac ? ["⌘", "⇧", "Space"] : isWindows ? ["Ctrl", "Alt", "Space"] : ["Ctrl", "Shift", "Space"];
-	const quickInputLabel = isMac ? "Command + Shift + Space" : isWindows ? "Ctrl + Alt + Space" : "Ctrl + Shift + Space";
 	const isLowPower = performancePowerMode === "low-power";
 	const updateModel = describeAppUpdateSettings(appUpdateSnapshot);
 	const updateAction = updateModel.actionKind
@@ -447,81 +517,7 @@ function renderAdvancedWorkspace(
 	return `
 			<section class="pet-console-panel" data-console-panel="advanced">
 				<div class="pet-console-advanced-workspace" data-advanced-workspace>
-					<section class="pet-ui-settings-group ${PET_CONSOLE_UI_CLASSES.compactControls} pet-console-advanced-group" data-theme-preference-workspace>
-						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
-							<h2>外观</h2>
-						</div>
-						<div class="pet-ui-settings-block pet-console-advanced-block pet-console-advanced-block--allow-overlay">
-							<div class="pet-ui-settings-row pet-console-advanced-row">
-								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
-									<label for="pet-console-theme-preference"><strong>界面主题</strong></label>
-									<span>应用于所有窗口，不影响桌宠素材</span>
-								</div>
-								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
-									<span class="pet-console-advanced__theme-field">
-										<select id="pet-console-theme-preference" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-theme-preference-select aria-hidden="true" tabindex="-1">
-											<option value="light"${themePreference === "light" ? " selected" : ""}>浅色</option>
-											<option value="dark"${themePreference === "dark" ? " selected" : ""}>深色</option>
-										</select>
-										${renderSelectMenu({
-											id: "pet-console-theme-preference-trigger",
-											options: [
-												{ value: "light", label: "浅色" },
-												{ value: "dark", label: "深色" },
-											],
-											currentValue: themePreference,
-											ariaLabel: "界面主题",
-											menuAttribute: "data-theme-preference-menu",
-											className: "pet-console-advanced__theme-menu",
-										})}
-									</span>
-								</div>
-							</div>
-						</div>
-					</section>
-					<section class="pet-ui-settings-group pet-console-advanced-group" data-reply-bubble-settings>
-						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
-							<h2>快捷聊天</h2>
-						</div>
-						<div class="pet-ui-settings-block pet-console-advanced-block">
-							<div class="pet-ui-settings-row pet-console-advanced-row">
-								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
-									<label for="pet-console-reply-bubble-duration"><strong>回复气泡时长</strong></label>
-									<span>快捷聊天回复在桌面显示的时间</span>
-								</div>
-								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions pet-console-advanced__duration-field">
-									<input id="pet-console-reply-bubble-duration" class="${PET_CONSOLE_UI_CLASSES.textInput} pet-console-advanced__duration-input" type="number" min="${MIN_PET_REPLY_BUBBLE_DURATION_SECONDS}" max="${MAX_PET_REPLY_BUBBLE_DURATION_SECONDS}" step="1" inputmode="numeric" value="${replyBubbleDurationSeconds}" data-reply-bubble-duration aria-label="回复气泡时长（秒）">
-									<span aria-hidden="true">秒</span>
-								</div>
-							</div>
-						</div>
-					</section>
 					${renderDividerSettingsGroup({ dividerPercent })}
-					<section class="pet-ui-settings-group pet-console-advanced-group" data-system-presence-shortcut>
-						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
-							<h2>快捷键</h2>
-						</div>
-						<div class="pet-ui-settings-block pet-console-advanced-block">
-							<div class="pet-ui-settings-row pet-console-advanced-row">
-								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
-									<strong>显示 / 隐藏桌宠</strong>
-									<span>当前全局快捷键</span>
-								</div>
-								<div class="pet-console-shortcut-key" role="group" aria-label="${shortcutLabel}" title="${shortcutLabel}">
-									${shortcutKeys.map((key) => `<kbd aria-hidden="true">${key}</kbd>`).join("")}
-								</div>
-							</div>
-							<div class="pet-ui-settings-row pet-console-advanced-row" data-quick-input-shortcut>
-								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
-									<strong>快捷输入</strong>
-									<span>唤起轻量输入框，直接交给当前桌宠一件事</span>
-								</div>
-								<div class="pet-console-shortcut-key" role="group" aria-label="${quickInputLabel}" title="${quickInputLabel}">
-									${quickInputKeys.map((key) => `<kbd aria-hidden="true">${key}</kbd>`).join("")}
-								</div>
-							</div>
-						</div>
-					</section>
 					<section class="pet-ui-settings-group pet-console-advanced-group" data-performance-power-mode-workspace>
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
 							<h2>性能</h2>
@@ -780,6 +776,8 @@ export function renderConsoleMarkup({
 	performancePowerMode,
 	themePreference,
 	replyBubbleDurationSeconds,
+	freeActivityIntervalSeconds,
+	globalShortcuts,
 	appearance,
 	appearanceSources,
 	actionEditorActionGroupSettings,
@@ -896,6 +894,8 @@ export function renderConsoleMarkup({
 					installedAssetRegistry,
 					openMenuId: openSuiteMenuId,
 				})
+			: activeSection === "general"
+				? renderGeneralWorkspace(themePreference, replyBubbleDurationSeconds, freeActivityIntervalSeconds, globalShortcuts)
 			: activeSection === "traits"
 				? renderPetTraitsPanel({ traitsDraft })
 				: activeSection === "ai"
@@ -996,8 +996,8 @@ export function renderConsoleMarkup({
 																activeSuiteName: activeSuite.name,
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
-							: activeSection === "advanced"
-										? renderAdvancedWorkspace(performancePowerMode, themePreference, replyBubbleDurationSeconds, dividerPercent, appUpdateSnapshot)
+						: activeSection === "advanced"
+										? renderAdvancedWorkspace(performancePowerMode, dividerPercent, appUpdateSnapshot)
 								: "";
 	const materialManagerModalMarkup =
 		activeSection === "blueprint" &&

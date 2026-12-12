@@ -539,6 +539,7 @@ describe("pet-app runtime sync", () => {
 		});
 
 		expect(getLastItem(createPetRuntimeCallArgs)).toMatchObject({
+			schedulerConfig: { freeActivityDelayMs: 10_000, freeActivityDelayJitterMs: 2_000 },
 			freeActivityActionGroups: expect.arrayContaining([
 				expect.objectContaining({ id: "user-rest-phone" }),
 			]),

@@ -108,6 +108,28 @@ describe("pet app preferences snapshot controller", () => {
 		});
 	});
 
+	it("uses the profile-wide interval for runtime scheduling and keeps suite jitter", () => {
+		const preferences = createDefaultPetPreferences();
+		preferences.freeActivityIntervalSeconds = 28;
+		preferences.schedulerConfig = { freeActivityDelayMs: 13_000, freeActivityDelayJitterMs: 3_000 };
+		const { controller, runtime } = createPreferencesSnapshotController(preferences);
+
+		expect(controller.getActiveSchedulerConfig()).toEqual({
+			freeActivityDelayMs: 28_000,
+			freeActivityDelayJitterMs: 3_000,
+		});
+
+		controller.applySnapshot({ ...preferences, freeActivityIntervalSeconds: 41 });
+		expect(controller.getActiveSchedulerConfig()).toEqual({
+			freeActivityDelayMs: 41_000,
+			freeActivityDelayJitterMs: 3_000,
+		});
+		expect(runtime.dispatch).toHaveBeenCalledWith(expect.objectContaining({
+			type: "commit-snapshot",
+			snapshot: expect.objectContaining({ schedulerConfig: controller.getActiveSchedulerConfig() }),
+		}));
+	});
+
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();

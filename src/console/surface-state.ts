@@ -57,7 +57,7 @@ export function createConsoleSurfaceState({
 } = {}): ConsoleSurfaceStateController {
 	let activeSection: PetConsoleSection = isPetConsoleSection(initialSection)
 		? initialSection
-		: "traits";
+		: "general";
 	let openGalleryMenuId: string | null = null;
 	let gallerySourceFilter: PetGallerySourceFilter = "all";
 	let gallerySearchQuery = "";

@@ -21,6 +21,7 @@ import { normalizePetIdleMotionStyle, type PetIdleMotionStyle } from '../runtime
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import { sanitizePetPreferences, sanitizeSuitePackageReplacementPreferences } from './pet-preferences-migration';
 import { createPetPreferencesSaveCandidate, createStoredPetPreferencesValue } from './pet-preferences-storage';
+import { clampFreeActivityIntervalSeconds } from './pet-preferences-sanitizers';
 import { createNextImportedSuiteId } from './pet-preferences-suite-library';
 import {
   PetPreferencesMutationConflictError,
@@ -57,6 +58,7 @@ import type {
   PetSuiteAvatar,
   PetSuiteRecoverySlot,
   PetThemePreference,
+  PetGlobalShortcuts,
 } from './pet-preferences-types';
 import type { PetChatStageProfile } from './pet-chat-stage-profile';
 
@@ -116,6 +118,8 @@ export interface PetPreferencesOperations {
   setRendererPreference(rendererPreference: PetRendererPreference): Promise<PetPreferencesSubmitOutcome>;
   setThemePreference(themePreference: PetThemePreference): Promise<PetPreferencesSubmitOutcome>;
   setReplyBubbleDurationSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
+  setFreeActivityIntervalSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
+  setGlobalShortcuts(shortcuts: PetGlobalShortcuts): Promise<PetPreferencesSubmitOutcome>;
   setSchedulerConfig(schedulerConfig: PetSchedulerConfig): Promise<PetPreferencesSubmitOutcome>;
   setSuiteIdleMotionStyle(suiteId: string, style: PetIdleMotionStyle): Promise<PetPreferencesSubmitOutcome>;
   setRestConfig(restConfig: PetRuntimeRestConfig): Promise<PetPreferencesSubmitOutcome>;
@@ -187,7 +191,11 @@ export type { PetGalleryBatchDeleteSummary } from './pet-gallery-batch-deletion'
 
 export function createPetPreferencesOperations(
   service: PetPreferencesRepositoryService,
-	options: { installedAssetRegistry?: InstalledAssetRegistry; suiteHandoff?: PetSuiteHandoffHooks } = {},
+	options: {
+    installedAssetRegistry?: InstalledAssetRegistry;
+    suiteHandoff?: PetSuiteHandoffHooks;
+    persistFreeActivityInterval?: (seconds: number) => Promise<PetPreferencesSubmitOutcome>;
+  } = {},
 ): PetPreferencesOperations {
   const installedAssetRegistry = options.installedAssetRegistry;
 	const suiteHandoff = options.suiteHandoff;
@@ -731,6 +739,29 @@ export function createPetPreferencesOperations(
         recompute: (current) => current.replyBubbleDurationSeconds === seconds
           ? current
           : { ...current, replyBubbleDurationSeconds: seconds },
+      });
+    },
+
+    setFreeActivityIntervalSeconds(seconds) {
+      if (options.persistFreeActivityInterval) return options.persistFreeActivityInterval(seconds);
+      const interval = clampFreeActivityIntervalSeconds(seconds);
+      return service.submit({
+        kind: 'app-field',
+        fingerprintSource: { operation: 'set-free-activity-interval', interval },
+        recompute: (current) => current.freeActivityIntervalSeconds === interval
+          ? current
+          : { ...current, freeActivityIntervalSeconds: interval },
+      });
+    },
+
+    setGlobalShortcuts(shortcuts) {
+      return submit({
+        kind: 'app-field',
+        fingerprintSource: { operation: 'set-global-shortcuts', shortcuts },
+        recompute: (current) => current.globalShortcuts.quickInput === shortcuts.quickInput
+          && current.globalShortcuts.togglePet === shortcuts.togglePet
+          ? current
+          : { ...current, globalShortcuts: { ...shortcuts } },
       });
     },
 

@@ -36,6 +36,9 @@ import type {
 
 export {
   clampDividerPercent,
+  clampFreeActivityIntervalSeconds,
+  createDefaultGlobalShortcuts,
+  sanitizeGlobalShortcuts,
   clampIdleRestDelayMs,
   clampPetScale,
   clampRestDurationMs,
@@ -60,6 +63,7 @@ export {
 export {
   sanitizePetPreferences,
 } from './pet-preferences-migration';
+export { resolvePetRuntimeSchedulerConfig } from './pet-preferences-projection';
 export {
   arePetSuiteAvatarsEqual,
   clonePetSuiteAvatar,
@@ -86,6 +90,11 @@ export {
 } from './pet-suite-policy';
 export {
   DEFAULT_DIVIDER_PERCENT,
+  DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS,
+  WINDOWS_DEFAULT_GLOBAL_SHORTCUTS,
+  MAX_FREE_ACTIVITY_INTERVAL_SECONDS,
+  MIN_FREE_ACTIVITY_INTERVAL_SECONDS,
+  DEFAULT_GLOBAL_SHORTCUTS,
   DEFAULT_PERFORMANCE_POWER_MODE,
   DEFAULT_PET_RENDERER_PREFERENCE,
   DEFAULT_PET_SCALE,
@@ -107,6 +116,7 @@ export {
 export type {
   ImportPetSuitePackageOptions,
   PetGalleryItem,
+  PetGlobalShortcuts,
   PetActionGroupMaterialPool,
   PetActionGroupMaterialRef,
   PetLocalAppState,

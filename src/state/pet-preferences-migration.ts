@@ -3,6 +3,8 @@ import {
   clampDividerPercent,
   clampPetScale,
   clampReplyBubbleDurationSeconds,
+  clampFreeActivityIntervalSeconds,
+  sanitizeGlobalShortcuts,
   sanitizeGalleryItems,
   sanitizeGallerySystemItemNames,
   sanitizePerformancePowerMode,
@@ -18,8 +20,9 @@ import {
   sanitizeSuiteLibrary,
   type PetPreferencesCandidate,
 } from './pet-preferences-suite-library';
-import type {
-  PetPreferences,
+import {
+  DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS,
+  type PetPreferences,
 } from './pet-preferences-types';
 import { normalizeSuiteGalleryCatalog } from './pet-suite-asset-catalog';
 
@@ -57,8 +60,18 @@ export function sanitizeSuitePackageReplacementPreferences(
     rendererPreference: preferences.rendererPreference,
     themePreference: preferences.themePreference,
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds,
+    freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds,
+    globalShortcuts: preferences.globalShortcuts,
     installedAssetRegistry,
   });
+}
+
+/** Apply interval compatibility to a canonical snapshot without replacing its suite data. */
+export function resolveFreeActivityIntervalSeconds(preferences: PetPreferences): number {
+  const value = preferences.freeActivityIntervalSeconds;
+  return typeof value === 'number' && Number.isFinite(value)
+    ? clampFreeActivityIntervalSeconds(value)
+    : sanitizePetPreferences(preferences).freeActivityIntervalSeconds;
 }
 
 export function sanitizePetPreferences(preferences: PetPreferencesCandidate): PetPreferences {
@@ -105,14 +118,24 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     ]),
   ].filter((id) => suiteLibrary.suites.some((suite) => suite.id === id)).slice(0, 500);
 
+  const projected = projectPreferencesFromSuiteLibrary(suiteLibrary, localAppState);
+  const migratedIntervalSeconds = projected.schedulerConfig
+    ? Math.round(projected.schedulerConfig.freeActivityDelayMs / 1_000)
+    : DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS;
+
   return {
-    ...projectPreferencesFromSuiteLibrary(suiteLibrary, localAppState),
+    ...projected,
     suiteRecoverySlots: recoveryState.slots,
     suiteRecoveryCorruptSuiteIds,
     performancePowerMode: sanitizePerformancePowerMode(preferences.performancePowerMode),
     rendererPreference: sanitizeRendererPreference(preferences.rendererPreference),
     themePreference: sanitizeThemePreference(preferences.themePreference),
     replyBubbleDurationSeconds: clampReplyBubbleDurationSeconds(preferences.replyBubbleDurationSeconds),
+    freeActivityIntervalSeconds: clampFreeActivityIntervalSeconds(
+      preferences.freeActivityIntervalSeconds,
+      migratedIntervalSeconds,
+    ),
+    globalShortcuts: sanitizeGlobalShortcuts(preferences.globalShortcuts),
   };
 }
 

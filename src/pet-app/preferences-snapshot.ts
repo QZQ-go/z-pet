@@ -3,7 +3,7 @@ import type { PetResolvedAppearanceSnapshot } from "../asset-store/pet-image-man
 import { createAlphaHitTester, type PetHitTester } from "../runtime/pet-hit-test";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
-import { DEFAULT_PET_SCHEDULER_CONFIG, type PetSchedulerConfig } from "../runtime/pet-runtime-contract";
+import type { PetSchedulerConfig } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 import type { PetPreferences } from "../state/pet-preferences";
 import { clampPetScale } from "../state/pet-preferences";
@@ -15,6 +15,7 @@ import {
 	type PetRuntimeProjection,
 } from "./runtime-projection";
 import { syncPetRuntimePreferences } from "./runtime-preferences";
+import { resolvePetRuntimeSchedulerConfig } from "../state/pet-preferences-projection";
 import { createPetAppAppearanceSnapshotFromPreferences } from "./appearance-snapshot";
 
 type PetImageManager = ReturnType<typeof createPetImageManager>;
@@ -64,7 +65,7 @@ export function createPetAppPreferencesSnapshotController({
 }: CreatePetAppPreferencesSnapshotControllerOptions): PetAppPreferencesSnapshotController {
 	let activeRuntimeProjection =
 		createPetRuntimeProjectionFromPreferences(initialPreferences);
-	let activeSchedulerConfig = { ...(initialPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) };
+	let activeSchedulerConfig = resolvePetRuntimeSchedulerConfig(initialPreferences);
 	let activeHitTester =
 		providedHitTester ??
 		createAlphaHitTester({
@@ -119,7 +120,7 @@ export function createPetAppPreferencesSnapshotController({
 	}
 
 	function applySnapshot(nextPreferences: PetPreferences): void {
-		const nextSchedulerConfig = nextPreferences.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG;
+		const nextSchedulerConfig = resolvePetRuntimeSchedulerConfig(nextPreferences);
 		if (
 			activeSchedulerConfig.freeActivityDelayMs !== nextSchedulerConfig.freeActivityDelayMs
 			|| activeSchedulerConfig.freeActivityDelayJitterMs !== nextSchedulerConfig.freeActivityDelayJitterMs

@@ -864,6 +864,10 @@ export async function mountPetApp(
 		initialPreferences,
 		initialRuntimeProjection,
 		performanceProfile,
+		resolveIdleAnimationRenderer: (profile) =>
+			profile.platform === "mac" && profile.powerMode === "default" && !idleExperiment
+				? "waapi"
+				: "raf",
 		getControlSurface,
 		getActiveHitTester: () =>
 			preferencesSnapshotController.getActiveHitTester(),
@@ -1052,6 +1056,42 @@ export async function mountPetApp(
 
 	runtime.attach();
 	hasAttachedRuntime = true;
+	const { stage } = mountedElements;
+	let idleDiagnosticObserver: MutationObserver | undefined;
+	let previousIdleDiagnosticVisibility: boolean | undefined;
+	function recordIdleAnimationVisibility(visible: boolean): void {
+		if (previousIdleDiagnosticVisibility === visible) return;
+		previousIdleDiagnosticVisibility = visible;
+		idleDiagnosticObserver?.disconnect();
+		if (performancePlatform !== "mac" || stage.dataset.petPerformancePowerMode !== "default") return;
+
+		function record(): void {
+			const renderer = stage.dataset.petIdleDriver ?? null;
+			if (visible && renderer === null) return;
+			idleDiagnosticObserver?.disconnect();
+			const animationCount = typeof stage.getAnimations === "function"
+				? Array.from(stage.querySelectorAll(".pet-motion-frame"))
+					.flatMap((frame) => frame.getAnimations())
+					.filter((animation) => animation.playState === "running" || animation.pending).length
+				: null;
+			recordRendererDiagnostic({
+				surface: "main",
+				category: "pet-idle-animation-visibility",
+				severity: "info",
+				message: "Main pet idle animation at a visibility change",
+				payload: { visible, renderer, animationCount },
+			});
+		}
+
+		if (visible && !stage.hasAttribute("data-pet-idle-driver")) {
+			idleDiagnosticObserver = new MutationObserver(record);
+			idleDiagnosticObserver.observe(stage, { attributeFilter: ["data-pet-idle-driver"] });
+		} else {
+			record();
+		}
+	}
+	recordIdleAnimationVisibility(true);
+	window.addEventListener("beforeunload", () => idleDiagnosticObserver?.disconnect(), { once: true });
 	void idleVisualScalePromise.then(async (result) => {
 		if (visualCalibrationRequest !== 0 || activeImageManager.resolveSnapshot("idle").src !== idleAssetForVisualScale.src) {
 			void refreshVisualCalibration();
@@ -1087,7 +1127,10 @@ export async function mountPetApp(
 		shouldPersistWindowPosition: windowLayoutSync.isWindowPositionReady,
 		applyPetScale,
 		refreshVisualBounds,
-		onVisibilityChanged: onPetVisibilityChanged,
+		onVisibilityChanged(visible) {
+			recordIdleAnimationVisibility(visible);
+			onPetVisibilityChanged?.(visible);
+		},
 	});
 
 	if (isDcompNativePetSurfaceSpikeMode()) {

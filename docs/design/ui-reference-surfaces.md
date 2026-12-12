@@ -51,10 +51,13 @@
 | 任务类型 | 真实入口（`npm run dev` 后） | 重点观察 | 代码起点 |
 | --- | --- | --- | --- |
 | 设置、模型、连接、对象列表、表单与二级窗口 | `http://localhost:1420/?view=console&section=ai` | 分组卡片结构：模型服务 chip、模型池、模型用途；凭据存储说明收进模型服务组头的 ⓘ 信息弹层；常驻添加；停用成员与候选区分；逐模型操作；服务选择器把四条智谱 GLM 路线集中分组；候选区合并展示 GLM 推荐 ID 并标明 API / 套餐适用范围；「管理服务商」窗口的逐配置紧凑行（名称 · 模型数 · 缺 Key 提示，编辑 / 删除）与标题栏「添加模型」；模型服务 chip 与模型来源快捷编辑；认证、地址、选模连续表单 | [ai-settings-model-overview.ts](../../src/console/ai-settings-model-overview.ts)、[ai-settings-panel.ts](../../src/console/ai-settings-panel.ts)、[ai-settings-configuration-card.ts](../../src/console/ai-settings-configuration-card.ts)、[ai-settings-form-dialog.ts](../../src/console/ai-settings-form-dialog.ts)、[console-ai-settings.css](../../src/styles/console-ai-settings.css) |
-| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布；默认进入动作最多的状态组；画布顶部居中悬浮分段按钮组单行显示组名，窄窗口内水平滚动；自由活动组专属频率滑块与右端齿轮命令菜单；右下角待处理警告弹层；固定预览与按需属性；选择、试演与编辑分工；属性局部滚动 | [action-workflow-workspace.ts](../../src/action-authoring/action-workflow-workspace.ts)、[action-authoring-workflow.css](../../src/styles/action-authoring-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
-| 简单设置分组、快捷键、低频操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题；右侧轻边界设置行；当前系统键帽；单一诊断文件导出操作；内容结束后允许留白 | [app-rendering.ts](../../src/console/app-rendering.ts) 中 `renderAdvancedWorkspace`、[console.css](../../src/styles/console.css) 中 `.pet-console-advanced-*`、[console-responsive.css](../../src/styles/console-responsive.css) |
+| 通用设置、快捷键录入与活动间隔 | `http://localhost:1420/?view=console&section=general` | 首项导航、短分组标题、轻边界设置行、当前平台键帽、录入焦点和行内反馈、间隔滑块和帮助、窄窗口正文滚动 | [app-rendering.ts](../../src/console/app-rendering.ts)、[app-section-interactions.ts](../../src/console/app-section-interactions.ts)、[控制台设计](./control-console-ui-design.md#通用设置) |
+| 创作、画布、预览与对象检查器 | `http://localhost:1420/?view=console&section=blueprint` | 全幅画布、默认进入动作最多的状态组、可水平滚动的状态组标签、自由活动组的「调整活动间隔」入口、齿轮命令菜单与待处理警告、固定预览与按需属性 | [action-workflow-workspace.ts](../../src/action-authoring/action-workflow-workspace.ts)、[action-authoring-workflow.css](../../src/styles/action-authoring-workflow.css)、[工作区设计](./action-orchestration-workspace/README.md) |
+| 低频系统设置与维护操作 | `http://localhost:1420/?view=console&section=advanced` | 左侧短中文分组标题、右侧轻边界设置行、诊断报告文件导出、内容结束后留白 | [app-rendering.ts](../../src/console/app-rendering.ts)、[console.css](../../src/styles/console.css)、[console-responsive.css](../../src/styles/console-responsive.css) |
 
-AI 设置至少看空池、停用成员、同名模型多账号、搜索与来源筛选、逐模型操作、管理服务商和完整添加 / 编辑窗口；验证仅保存、保存并验证、草稿保留及删空后重建。2026-10-18 的 ZP-2026-0127 采用 OpenBitFun v1.0.6 的流程，替代旧三页导航；2026-10-19 的 ZP-2026-0131 在保留该流程与 DOM 契约的前提下把主页重构为「模型服务 / 模型池 / 默认模型」分组卡片结构（维护者要求参考 OpenBitFun 设置页的组织方式）。本机凭据存储策略和风险说明收进「模型服务」组头的 ⓘ 信息弹层，不再独立占用设置分组或卡片内容区。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口；快捷键看紧凑窗口排布。视觉数据使用本机隔离 fixture，不提交凭据或个人配置。
+AI 设置至少看空池、停用成员、同名模型多账号、搜索与来源筛选、逐模型操作、管理服务商和完整添加 / 编辑窗口；验证仅保存、保存并验证、草稿保留及删空后重建。2026-10-18 的 ZP-2026-0127 采用 OpenBitFun v1.0.6 的流程，替代旧三页导航；2026-10-19 的 ZP-2026-0131 在保留该流程与 DOM 契约的前提下把主页重构为「模型服务 / 模型池 / 默认模型」分组卡片结构（维护者要求参考 OpenBitFun 设置页的组织方式）。本机凭据存储策略和风险说明收进「模型服务」组头的 ⓘ 信息弹层，不再独立占用设置分组或卡片内容区。蓝图至少看未选择、选择 / 关闭属性、预览折叠、试演与窄窗口。视觉数据使用本机隔离 fixture，不提交凭据或个人配置。
+
+通用设置可通过 `?view=console-smoke&scenario=blueprint-pool-small&section=general` 使用隔离数据查看，也可在同一场景的蓝图里切到自由活动组，再打开「调整活动间隔」。浏览器用于核对设置行排布、焦点、间隔说明与滚动。全局按键的实际注册、录入反馈和保存失败使用隔离桌面实例核对。
 
 ## 稳定的共同语言
 
@@ -104,7 +107,7 @@ UI 参考页的「真实页面场景」可直接打开隔离数据的控制台�
 
 列表场景可追加 `&sidebar=expanded` 或 `&sidebar=collapsed`；窄窗口会使用真实覆盖导航。连接编辑 / 模型添加窗口优先获得焦点，忽略 sidebar 参数。`&section=gallery` 等参数可覆盖初始页面并保留同一组内存数据；未知场景回落到原有单连接 smoke 数据。三档尺寸继续用浏览器 viewport 设置，不增加产品内测试工具栏。
 
-追加 `&theme=dark` 会在挂载前把深色偏好写入本次隔离存储，随后由生产 bootstrap / 主题订阅应用；不传或非法值为默认浅色。高级页选择器可以在同一 fixture 内切换，刷新重置为 URL 指定的初值，不接触用户配置。
+追加 `&theme=dark` 会在挂载前把深色偏好写入本次隔离存储，随后由生产 bootstrap / 主题订阅应用。默认使用浅色。可在该场景的「通用」页切换主题，刷新后回到 URL 指定的初值。
 
 入口清单：[console-smoke-scenarios.ts](../../src/bootstrap/console-smoke-scenarios.ts)；数据与本地结果：[console-smoke-fixtures.ts](../../src/bootstrap/console-smoke-fixtures.ts)。只在真实验收需要时补场景。
 

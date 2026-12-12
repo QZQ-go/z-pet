@@ -122,7 +122,7 @@ describe("console window navigation", () => {
 		expect(collapsed(root)).toBe("true");
 		click(root, "[data-console-sidebar-toggle]");
 		expect(root.querySelector("[data-console-main-scroll]")!.hasAttribute("inert")).toBe(true);
-		expect(document.activeElement).toBe(root.querySelector('[data-console-nav="traits"]'));
+		expect(document.activeElement).toBe(root.querySelector('[data-console-nav="general"]'));
 		const last = root.querySelector<HTMLElement>('[data-console-nav="advanced"]')!;
 		last.focus();
 		last.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true }));
