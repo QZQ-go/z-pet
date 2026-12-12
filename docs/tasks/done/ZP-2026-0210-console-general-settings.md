@@ -2,7 +2,7 @@ ID: ZP-2026-0210
 Kind: feature
 Title: 控制台新增「通用」首页与可自定义的桌宠快捷键
 Created: 2026-12-10
-Updated: 2026-12-11
+Updated: 2026-12-12
 Scope: control-console
 
 # 控制台新增「通用」首页与可自定义的桌宠快捷键
@@ -11,7 +11,7 @@ Scope: control-console
 
 ## 当前交接摘要
 
-「通用」设为控制台首项与普通新窗口默认页。快捷键由宿主注册、分发和保存，活动间隔按 profile 保存并独立于套组包。原有主题与桌面回复气泡时长控件已移入「外观与提示」。实现、自动化验证与隔离桌面验证记录见下文。新增的控制台 IPC 和旧 profile 初始化需要维护者按仓库约定人工确认。回滚可撤回本次代码并重启，旧套组与包中的调度字段仍可读取。
+「通用」设为控制台首项与普通新窗口默认页。快捷键由宿主注册、分发和保存，活动间隔按 profile 保存并独立于套组包。原有主题与桌面回复气泡时长控件已移入「外观与提示」。实现、自动化验证、双平台隔离桌面验证与门禁记录见下文。2026-12-12 维护者按仓库约定确认了新增控制台 IPC 的权限面与旧 profile 首次写入 `freeActivityIntervalSeconds`，验收完成，任务关闭。回滚可撤回本次代码并重启，旧套组与包中的调度字段仍可读取。
 
 
 ## 入口与页面归属
@@ -51,4 +51,8 @@ Scope: control-console
 - 两个间隔边界均在两平台的桌宠主舞台观察到 `pet--free-activity`。macOS 观察到约 5.2 秒触发，60 秒档从静息到活动约 59.1 秒。在套组间切换后，「通用」仍显示保存的值。导入原间隔 27 秒、随机浮动为 0 的套组后，从采样开始分别约 5.17、59.19 秒观察到自动活动。再次启动后，通用页仍显示已保存的 60 秒，套组仍为该导入套组。
 - macOS 的 Carbon 接口可拒绝系统占用和其他进程报告的独占组合。若其他应用使用 Carbon 非独占注册，系统可能接受同一个组合，当前实现无法提前识别。
 - 门禁：`npm test` 448 个文件，6487 项通过，2 项跳过；`npm run build`、`npm run docs:check`、`git diff --check` 通过；`cargo test --manifest-path src-tauri/Cargo.toml --lib` 884 项通过，20 项忽略。
-- 人工确认范围：新增 `pet-console` 可调用的原生快捷键读取、写入和录入命令，以及旧 profile 首次写入 `freeActivityIntervalSeconds`。改键保留旧组合直到新组合注册且保存成功，迁移通过 canonical revision/CAS 写入单个应用字段。维护者确认后关闭验收。
+- 人工确认范围：新增 `pet-console` 可调用的原生快捷键读取、写入和录入命令，以及旧 profile 首次写入 `freeActivityIntervalSeconds`。改键保留旧组合直到新组合注册且保存成功，迁移通过 canonical revision/CAS 写入单个应用字段。2026-12-12 维护者确认上述权限面（三条命令均限 `pet-console` 窗口调用，策略合同新增 `global-shortcuts` 域，仅访问本机应用偏好）与迁移写入（只写顶层间隔字段，不动套组投影），验收关闭。
+
+## 收尾记录
+
+2026-12-12 维护者确认通过，任务关闭。确认范围：①三条全局快捷键命令（`read_global_shortcuts` / `rebind_global_shortcuts` / `set_global_shortcut_capture`）均限 `pet-console` 窗口调用，策略合同新增 `global-shortcuts` 域（access 为 `read-and-transactional-host-rebind`，paths 为 `managed-preferences`，无任意文件路径访问）；②旧 profile 首次升级按当时激活套组的有效间隔写入顶层 `freeActivityIntervalSeconds`，走 canonical revision/CAS 乐观并发，不改写套组投影与包导出。实现提交 `e7431db9`；双平台隔离实机验收、边界档位、导出兼容与门禁证据见上文「实现与验证记录」。
