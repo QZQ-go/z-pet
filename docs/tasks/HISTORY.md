@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0209](./done/ZP-2026-0209-macos-waapi-idle-motion-adoption.md) | macOS 主桌宠默认性能档启用 WAAPI 待机呼吸 | 2026-12-15 |
 | [ZP-2026-0210](./done/ZP-2026-0210-console-general-settings.md) | 控制台新增「通用」首页与可自定义的桌宠快捷键 | 2026-12-12 |
 | [ZP-2026-0207](./done/ZP-2026-0207-nsh-native-pet-window-spike.md) | 验证 macOS NSH 原生桌宠窗口 | 2026-12-10 |
 | [ZP-2026-0208](./done/ZP-2026-0208-macos-waapi-idle-motion-validation.md) | 验证 macOS 桌宠在日常使用中采用 WAAPI 呼吸 | 2026-12-10 |

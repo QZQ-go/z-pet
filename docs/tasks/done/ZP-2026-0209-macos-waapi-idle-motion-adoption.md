@@ -2,7 +2,7 @@ ID: ZP-2026-0209
 Kind: feature
 Title: macOS 主桌宠默认性能档启用 WAAPI 待机呼吸
 Created: 2026-12-10
-Updated: 2026-12-10
+Updated: 2026-12-15
 Scope: lightweight-pet-runtime
 Depends-On: ZP-2026-0208
 Related: ZP-2026-0204, ZP-2026-0208
@@ -11,7 +11,7 @@ Related: ZP-2026-0204, ZP-2026-0208
 
 ## 当前交接摘要
 
-macOS 主桌宠默认档已接入 WAAPI。普通 release 在 M6 上实测启动 1 个 WAAPI 实例、右键隐藏后归零，经单实例唤回后恢复 1 个。内置小 Z 的自由活动、摸头和身体反馈已在普通 release 上观察到，Web Inspector 补录了动作接管与落面时的实例状态。仍需对最终构建从菜单栏状态项重复恢复两次，再归档验收。
+macOS 主桌宠默认档已接入 WAAPI。普通 release 在 M6 上实测启动 1 个 WAAPI 实例、右键隐藏后归零，经单实例唤回后恢复 1 个。内置小 Z 的自由活动、摸头和身体反馈已在普通 release 上观察到，Web Inspector 补录了动作接管与落面时的实例状态。维护者于 2026-12-15 在最终构建上从菜单栏状态项完成两轮隐藏与恢复，均正常，验收完成。
 
 ## 实现与自动化验收（2026-12-10）
 
@@ -42,3 +42,8 @@ macOS 主桌宠默认档已接入 WAAPI。普通 release 在 M6 上实测启动 
 3. **交付记录。** 运行 `npm test`、`npm run build` 和 `npm run docs:check`。在本任务记录构建提交与命令、macOS 版本、刷新率、实际驱动证据和交互结果。通过后将默认选择、回退条件和复验范围回填至[桌宠运行时](../../architecture/runtime/pet-runtime.done.md)。
 
 若普通 release 可重复出现隐藏后继续播放、恢复后重复启动或翻面跳位，记录复现条件并修复后复验。本任务不增加专门的回档开关或运行时控制项；若需止损，回退启用 WAAPI 默认选择的代码改动，使 macOS 主桌宠默认档恢复为 rAF。WAAPI 创建失败时的运行时 rAF 回退仍按上述实现与验收要求保留。
+
+## 收尾记录（2026-12-15）
+
+- 维护者在最终普通 release 隔离构建上通过 macOS 菜单栏状态项完成两轮“右键隐藏 → 恢复”。两轮恢复后桌宠均正常显示并回到待机呼吸，无卡住或重复动画现象。此前的本机诊断已记录显示时 `waapi / 1`、隐藏时 `null / 0`；本次补齐最终构建的菜单栏恢复入口验收。
+- 自动化回归、普通 release 实机交互及菜单栏重复恢复均通过。macOS 主桌宠默认档 WAAPI 选择、回退条件和复验范围已回填至[桌宠运行时](../../architecture/runtime/pet-runtime.done.md)。

@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0209](./verifying/ZP-2026-0209-macos-waapi-idle-motion-adoption.md) | macOS 主桌宠默认性能档启用 WAAPI 待机呼吸 | 2026-12-10 |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
 ## proposed

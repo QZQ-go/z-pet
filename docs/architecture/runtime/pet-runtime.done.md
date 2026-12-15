@@ -2,9 +2,9 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-08（ZP-2026-0203：偏好快照按变化范围刷新）
+> 最后更新：2026-12-15（ZP-2026-0209：macOS 主桌宠默认档 WAAPI 验收）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
-> Verified: 2026-12-08
+> Verified: 2026-12-15
 > Code-Anchor: `src/runtime/pet-runtime.ts#dispatchClickAtPoint`
 > Code-Anchor: `src/runtime/pet-runtime-projection.ts#PetRuntimeProjection`
 > Code-Anchor: `src/runtime/action-preview-session.ts#createActionPreviewSession`
@@ -140,7 +140,7 @@ ZP-2026-0207 验证了 macOS 上用 NSH 0.9.0 原生窗口承载内置小 Z 空�
 
 ZP-2026-0208 在同一 M6、60 Hz、默认性能档下开启小 Z 自由活动，三对隔离 release 样本的可见 CPU 均值从 195.41 降至 35.21 ms/s。隐藏时 WAAPI 动画取消，显示后只恢复一个实例，隐藏段两种驱动的 CPU 均值均约 16.7 ms/s。真实桌宠右键隐藏、菜单栏状态项恢复与连续翻面观感均通过维护者实机复核，任务结论支持将 WAAPI 用作 macOS 主桌宠默认性能档的驱动。[ZP-2026-0208 实测和复现步骤](../../tasks/done/ZP-2026-0208-macos-waapi-idle-motion-validation.md)
 
-ZP-2026-0209 在主桌宠装配层为 macOS 默认档选择 WAAPI。`src/runtime/pet-idle-animation-driver.ts` 在可见动作层创建 Web Animation。可见层缺失、API 不可用或创建抛错时启动单个 rAF 循环。页面或宿主隐藏、动作接管和卸载会清理驱动，WAAPI 路线也在翻面期间停止，落面后从当前可见层接回。低功耗、其他平台和未启用 WAAPI 策略的舞台沿用 rAF。运行中切档时先停止原驱动并清理位姿，再按新档位启动。本机诊断在 macOS 主窗默认档的显隐边界记录驱动和动画实例数。[ZP-2026-0209 实现与普通 release 复验记录](../../tasks/verifying/ZP-2026-0209-macos-waapi-idle-motion-adoption.md)
+ZP-2026-0209 在主桌宠装配层为 macOS 默认档选择 WAAPI。`src/runtime/pet-idle-animation-driver.ts` 在可见动作层创建 Web Animation。可见层缺失、API 不可用或创建抛错时启动单个 rAF 循环。页面或宿主隐藏、动作接管和卸载会清理驱动，WAAPI 路线也在翻面期间停止，落面后从当前可见层接回。低功耗、其他平台和未启用 WAAPI 策略的舞台沿用 rAF。运行中切档时先停止原驱动并清理位姿，再按新档位启动。本机诊断在 macOS 主窗默认档的显隐边界记录驱动和动画实例数。[ZP-2026-0209 实现与普通 release 复验记录](../../tasks/done/ZP-2026-0209-macos-waapi-idle-motion-adoption.md)
 
 套组的 `idleMotionStyle` 只影响无 applied action 时的基础动效。`vertical` 将平台性能 profile 的旋转幅度设为零，保留同 profile 的位移、缩放、周期与帧率。字段缺省时使用呼吸轻摆。主桌宠通过套组快照更新该选项，聊天舞台与套组预览各自消费所展示套组的选项。
 
