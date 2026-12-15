@@ -48,6 +48,10 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [桌宠竞品 Live2D 支持与 Nano Banana 3 跟进](./reports/desktop-pet-live2d-support-followup-2026-12-15.md)。回看 AIRI、N.E.K.O.、Open-LLM-VTuber 等既有桌面伴侣的 Cubism 导入方式，并区分 Nano Banana 3 后的新自有 rig 桌宠和可导出 `.moc3` 的 Agent 制作链。
+
+- [Nano Banana 3、Live2D 与 Agent 制作链路调查](./reports/nano-banana-live2d-agent-pipeline-research-2026-12-15.md)：核对 Google 官方图层生成能力、社区 47 层演示、Agent 自动绑定与 Cubism 导出项目，区分自有 WebGL 动画和原生 Cubism 资产，并评估对 z-pet 静态图片套组链路的直接影响。
+
 - [Windows NSIS 原位安装与 updater 验收](./reports/windows-nsis-in-place-install-acceptance-2026-12-07.md)：ZP-2026-0176 的双语手动安装、同版本重装、升级、降级、签名 updater 原位重启 / 数据哈希和旧 WiX MSI 的 HKLM 卸载迁移实测；记录验收中发现并修复的问题及清理回执。
 
 - [NSH 与 Z-Pet 技术路线调研](./reports/nsh-z-pet-architecture-research-2026-12-09.md)：固定 NSH 0.9.0 和 OpenBitFun 2.0 beta，核对双平台能力、实际项目基线、混合架构与待验证问题；不构成迁移决定。
