@@ -48,6 +48,8 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [桌宠小窗口与透明覆盖层架构调查](./reports/desktop-pet-overlay-windowing-research-2026-12-16.md)。核对本机 Coopanion 窗口、N.E.K.O. 实验版 Tauri 宿主与 Electron 分窗文档，对照 Z-Pet 拖动、缩放、气泡和穿透，估算透明表面大小并提出实机验证方案。
+
 - [桌宠竞品 Live2D 支持与 Nano Banana 3 跟进](./reports/desktop-pet-live2d-support-followup-2026-12-15.md)。回看 AIRI、N.E.K.O.、Open-LLM-VTuber 等既有桌面伴侣的 Cubism 导入方式，并区分 Nano Banana 3 后的新自有 rig 桌宠和可导出 `.moc3` 的 Agent 制作链。
 
 - [Nano Banana 3、Live2D 与 Agent 制作链路调查](./reports/nano-banana-live2d-agent-pipeline-research-2026-12-15.md)：核对 Google 官方图层生成能力、社区 47 层演示、Agent 自动绑定与 Cubism 导出项目，区分自有 WebGL 动画和原生 Cubism 资产，并评估对 z-pet 静态图片套组链路的直接影响。
