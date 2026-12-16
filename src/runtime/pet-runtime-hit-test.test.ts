@@ -189,13 +189,32 @@ describe("pet runtime hit-test coordination", () => {
     expect(h.hitTester.isInteractiveAt).toHaveBeenLastCalledWith(expect.objectContaining({ point: { x: 100, y: 75 } }));
   });
 
-  it("keeps off-window menu dismissal active even when it skips pixel and overlay hit tests", async () => {
+  it("clears menu hover once on window exit and continues dismissal without testing pixels", async () => {
     const h = createHarness();
     h.controlSurface.isContextMenuOpen.mockReturnValue(true);
+    h.controlSurface.isInteractiveOverlayAt.mockImplementation(({ x }) => x === 100);
+    await h.runtime.syncInteractivityFromCursor();
+    h.hitTester.isInteractiveAt.mockClear();
+    h.controlSurface.isInteractiveOverlayAt.mockClear();
     h.windowController.getCursorPosition.mockResolvedValue({ x: -200, y: -200 });
     await h.runtime.syncInteractivityFromCursor();
+    await h.runtime.syncInteractivityFromCursor();
+    expect(h.controlSurface.isInteractiveOverlayAt).toHaveBeenCalledExactlyOnceWith({ x: -200, y: -200 });
     expect(h.controlSurface.syncPointerProtection).toHaveBeenCalledWith({ x: -200, y: -200, cursorInsidePet: false });
     expect(h.hitTester.isInteractiveAt).not.toHaveBeenCalled();
+    expect(h.windowController.setInteractive.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("respects pet alpha while the menu is open and releases the window on cursor failure", async () => {
+    const h = createHarness();
+    h.controlSurface.isContextMenuOpen.mockReturnValue(true);
+    h.hitTester.isInteractiveAtSettled.mockReturnValue(true);
+    h.hitTester.isInteractiveAt.mockResolvedValue(true);
+    await h.runtime.syncInteractivityFromCursor();
+    expect(h.controlSurface.syncPointerProtection).toHaveBeenLastCalledWith({ x: 100, y: 50, cursorInsidePet: true });
+    h.windowController.getCursorPosition.mockRejectedValueOnce(new Error("cursor unavailable"));
+    await h.runtime.syncInteractivityFromCursor();
+    expect(h.windowController.setInteractive.mock.calls).toEqual([[true], [false]]);
   });
 
   it("does not let a slow native alpha result overwrite a newer pointer position", async () => {
@@ -268,7 +287,7 @@ describe("pet runtime hit-test coordination", () => {
     expect(h.windowController.setInteractive.mock.calls).toEqual([[true]]);
   });
 
-  it.each(["gesture", "context-menu"] as const)("keeps %s interactive when it starts during alpha decoding", async (kind) => {
+  it.each(["gesture", "menu-button", "menu-gap"] as const)("rechecks %s when the menu or gesture starts during alpha decoding", async (kind) => {
     const h = createHarness();
     const pendingHit = deferred<boolean>();
     h.hitTester.isInteractiveAt.mockReturnValueOnce(pendingHit.promise);
@@ -276,13 +295,16 @@ describe("pet runtime hit-test coordination", () => {
     await flushRequests();
 
     if (kind === "gesture") h.controlSurface.hasActivePointerGesture.mockReturnValue(true);
-    else h.controlSurface.isContextMenuOpen.mockReturnValue(true);
+    else {
+      h.controlSurface.isContextMenuOpen.mockReturnValue(true);
+      h.controlSurface.isInteractiveOverlayAt.mockReturnValue(kind === "menu-button");
+    }
     pendingHit.resolve(false);
     await pendingRequest;
 
-    expect(h.windowController.setInteractive.mock.calls).toEqual([[false], [true]]);
-    if (kind === "context-menu") {
-      expect(h.controlSurface.syncPointerProtection).toHaveBeenCalledWith({ x: 100, y: 50, cursorInsidePet: false });
+    expect(h.windowController.setInteractive.mock.calls).toEqual(kind === "menu-gap" ? [[false]] : [[false], [true]]);
+    if (kind !== "gesture") {
+      expect(h.controlSurface.syncPointerProtection).toHaveBeenCalledWith({ x: 100, y: 50, cursorInsidePet: kind === "menu-button" });
     }
   });
 

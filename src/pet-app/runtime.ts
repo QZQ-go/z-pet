@@ -19,6 +19,33 @@ type PetImageManager = ReturnType<typeof createPetImageManager>;
 
 const PET_OVERLAY_HIT_EXTEND_SELECTOR = "[data-pet-overlay-hit-extend]";
 
+function isOverlayVisible(element: HTMLElement): boolean {
+	return !element.hidden && element.style.visibility !== "hidden"
+		&& element.getAttribute("aria-hidden") !== "true";
+}
+
+function hitCircularControls(
+	host: HTMLElement,
+	point: { x: number; y: number },
+	visible: boolean,
+): boolean {
+	let inside = false;
+	for (const button of host.querySelectorAll<HTMLButtonElement>("button[data-action]")) {
+		let hit = false;
+		if (visible && isOverlayVisible(button)) {
+			const rect = button.getBoundingClientRect();
+			const radius = Math.min(rect.width, rect.height) / 2;
+			hit = radius > 0 && Math.hypot(
+				point.x - (rect.left + rect.width / 2),
+				point.y - (rect.top + rect.height / 2),
+			) <= radius;
+		}
+		button.toggleAttribute("data-pet-overlay-hover", hit);
+		inside ||= hit;
+	}
+	return inside;
+}
+
 /**
  * Geometry hit test for registered interactive overlays. Marked descendants
  * (data-pet-overlay-hit-extend) join the host's own rect — the reply bubble's
@@ -31,10 +58,12 @@ export function createInteractiveOverlayHitTest(
 	return (point) => {
 		let insideOverlay = false;
 		for (const element of getInteractiveOverlays?.() ?? []) {
-			const visible = !element.hidden && element.style.visibility !== "hidden"
-				&& element.getAttribute("aria-hidden") !== "true";
+			const visible = isOverlayVisible(element);
 			let inside = false;
-			if (visible) {
+			if (element.dataset.petOverlayHit === "controls") {
+				// The menu spans the pet and both columns. Only the discs receive clicks.
+				inside = hitCircularControls(element, point, visible);
+			} else if (visible) {
 				const regions = [element, ...element.querySelectorAll<HTMLElement>(PET_OVERLAY_HIT_EXTEND_SELECTOR)];
 				for (const region of regions) {
 					const rect = region.getBoundingClientRect();
@@ -56,7 +85,7 @@ export function createInteractiveOverlayHitTest(
 interface CreateMountedPetRuntimeOptions {
 	elements: Pick<
 		MountedPetAppElements,
-		"stage" | "card" | "frontFace" | "backFace"
+		"stage" | "card" | "frontFace" | "backFace" | "contextMenu"
 	>;
 	windowController: PetWindowController;
 	state: PetState;
@@ -102,7 +131,10 @@ export function createMountedPetRuntime({
 				getControlSurface().isResizeInteractiveAt(pointer),
 			syncPointerProtection: (pointer) =>
 				getControlSurface().syncPointerProtection(pointer),
-			isInteractiveOverlayAt: createInteractiveOverlayHitTest(getInteractiveOverlays),
+			isInteractiveOverlayAt: createInteractiveOverlayHitTest(() => [
+				elements.contextMenu,
+				...(getInteractiveOverlays?.() ?? []),
+			]),
 		},
 		hitTester: {
 			isInteractiveAt(args) {

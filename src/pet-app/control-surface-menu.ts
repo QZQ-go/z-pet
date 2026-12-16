@@ -2,39 +2,121 @@ import type { LogicalPointValue, LogicalSizeValue } from '../shell/pet-window';
 import { resolvePetLayoutContract, type PetLayoutContract } from './layout';
 
 export const CONTEXT_MENU_SHADOW_SAFE_INSET_PX = 18;
-const CONTEXT_MENU_POINTER_GAP_PX = 6;
 
 export interface ContextMenuWorkArea extends LogicalPointValue, LogicalSizeValue {}
 
-function placeMenuAxis(pointer: number, size: number, start: number, extent: number): number {
-  const inset = Math.min(CONTEXT_MENU_SHADOW_SAFE_INSET_PX, Math.max(0, (extent - size) / 2));
-  const min = start + inset;
-  const max = start + extent - size - inset;
-  const after = pointer + CONTEXT_MENU_POINTER_GAP_PX;
-  const before = pointer - size - CONTEXT_MENU_POINTER_GAP_PX;
-  const preferred = after <= max ? after : before;
-  return Math.max(min, Math.min(preferred, max));
+export interface PetContextControlsLayout {
+  position: LogicalPointValue;
+  size: LogicalSizeValue;
+  buttonSize: number;
+  offsets: LogicalPointValue[];
 }
 
-/** All inputs are CSS pixels relative to the current window, including the work area. */
-export function resolveContextMenuWindowLayout({
-  pointer,
-  menuSize,
-  workArea,
-  currentLayout,
-  petScale,
-}: {
-  pointer: LogicalPointValue;
-  menuSize: LogicalSizeValue;
-  workArea: ContextMenuWorkArea;
-  currentLayout: PetLayoutContract;
-  petScale: number;
-}): { layout: PetLayoutContract; position: LogicalPointValue } {
-  const menuOrigin = {
-    x: placeMenuAxis(pointer.x, menuSize.width, workArea.x, workArea.width),
-    y: placeMenuAxis(pointer.y, menuSize.height, workArea.y, workArea.height),
+/** The stage publishes the current sprite's alpha bounds relative to its subject frame. */
+export function readMenuVisualBounds(
+  card: HTMLElement,
+  layout: PetLayoutContract,
+  petScale: number,
+): ContextMenuWorkArea {
+  const frame = card.getBoundingClientRect();
+  const { x, y } = frame.width && frame.height
+    ? { x: frame.left, y: frame.top }
+    : layout.subjectFrameOffset;
+  const style = card.closest<HTMLElement>('.pet-stage')?.style;
+  const [left, top, right, bottom] = ['left', 'top', 'right', 'bottom']
+    .map((edge) => Number.parseFloat(style?.getPropertyValue(`--pet-visual-${edge}-px`) ?? ''));
+  if (right > left && bottom > top && [left, top, right, bottom].every(Number.isFinite)) {
+    return { x: x + left, y: y + top, width: right - left, height: bottom - top };
+  }
+  const frameWidth = frame.width || layout.subjectFrameSize.width;
+  const frameHeight = frame.height || layout.subjectFrameSize.height;
+  const width = layout.visualCalibration ? layout.visualCalibration.visibleWidth * petScale : frameWidth;
+  const height = layout.visualCalibration ? layout.visualCalibration.visibleHeight * petScale : frameHeight;
+  return { x: x + (frameWidth - width) / 2, y: y + frameHeight - height, width, height };
+}
+
+/** All coordinates are CSS pixels in the current window. Offsets follow DOM/action order. */
+export function resolvePetContextControlsLayout(
+  pet: ContextMenuWorkArea,
+  work: ContextMenuWorkArea,
+  count: number,
+): PetContextControlsLayout {
+  const inset = CONTEXT_MENU_SHADOW_SAFE_INSET_PX;
+  const left = work.x + inset;
+  const top = work.y + inset;
+  const right = work.x + work.width - inset;
+  const bottom = work.y + work.height - inset;
+  const centerX = pet.x + pet.width / 2;
+  const centerY = pet.y + pet.height / 2;
+  const spaceLeft = pet.x - left;
+  const spaceRight = right - pet.x - pet.width;
+  const spaceAbove = pet.y - top;
+  const spaceBelow = bottom - pet.y - pet.height;
+  const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(value, max));
+
+  // Try full-size controls first. With both sides constrained, use the longer
+  // free strip above/below the silhouette before reducing the target size.
+  function arrange(size: number, gap: number, clearance: number): LogicalPointValue[] | undefined {
+    const pitch = size + gap;
+    const extent = (n: number) => n * pitch - gap;
+    const column = (x: number, n: number) => {
+      const y = clamp(centerY - extent(n) / 2, top, bottom - extent(n));
+      return Array.from({ length: n }, (_, i) => ({ x, y: y + i * pitch }));
+    };
+    const leftX = Math.min(pet.x - clearance - size, right - size);
+    const rightX = Math.max(pet.x + pet.width + clearance, left);
+    const fitsLeft = spaceLeft >= clearance + size;
+    const fitsRight = spaceRight >= clearance + size;
+    const split = Math.ceil(count / 2);
+    if (fitsLeft && fitsRight && count > 1 && extent(split) <= bottom - top) {
+      return [...column(leftX, split), ...column(rightX, count - split)];
+    }
+    if ((fitsLeft || fitsRight) && extent(count) <= bottom - top) {
+      return column(fitsRight ? rightX : leftX, count);
+    }
+    if (Math.max(spaceAbove, spaceBelow) >= clearance + size && extent(count) <= right - left) {
+      const x = clamp(centerX - extent(count) / 2, left, right - extent(count));
+      const y = spaceAbove >= spaceBelow ? pet.y - clearance - size : pet.y + pet.height + clearance;
+      return Array.from({ length: count }, (_, i) => ({ x: x + i * pitch, y }));
+    }
+    // A short monitor may only have space for two columns on the same side.
+    if (extent(split) <= bottom - top && Math.max(spaceLeft, spaceRight) >= clearance + extent(2)) {
+      const x = fitsRight && spaceRight >= spaceLeft ? rightX : leftX - pitch;
+      return [...column(x, split), ...column(x + pitch, count - split)];
+    }
+  }
+
+  let buttonSize = 40;
+  let points = arrange(buttonSize, 10, 16);
+  if (!points) {
+    buttonSize = 32;
+    points = arrange(buttonSize, 6, 6);
+  }
+  if (!points) {
+    // An oversized sprite can leave only a sliver on all four edges. Fit
+    // the largest remaining strip, retaining all actions even at minimum scale.
+    const room = Math.max(spaceLeft, spaceRight, spaceAbove, spaceBelow);
+    buttonSize = Math.max(1, Math.min(32, Math.floor(room), Math.floor(Math.max(right - left, bottom - top) / count) - 2));
+    points = arrange(buttonSize, 2, 0);
+    if (!points) {
+      // No free strip exists (the pet itself fills the viewport).
+      const vertical = bottom - top >= right - left;
+      points = Array.from({ length: count }, (_, i) => ({
+        x: vertical ? left : left + i * (buttonSize + 2),
+        y: vertical ? top + i * (buttonSize + 2) : top,
+      }));
+    }
+  }
+  const xs = points.map(p => p.x);
+  const ys = points.map(p => p.y);
+  const x = Math.min(...xs);
+  const y = Math.min(...ys);
+  return {
+    position: { x, y },
+    size: { width: Math.max(...xs) - x + buttonSize, height: Math.max(...ys) - y + buttonSize },
+    buttonSize,
+    offsets: points.map(p => ({ x: p.x - x, y: p.y - y })),
   };
-  return fitPetOverlayInWindow(menuOrigin, menuSize, currentLayout, petScale, currentLayout.visualCalibration);
 }
 
 /** Grow only the canvas edges the overlay needs, keeping the subject's screen point fixed. */
@@ -80,23 +162,4 @@ export function fitPetOverlayInWindow(
       },
     },
   };
-}
-
-export function clampContextMenuAxis(
-  position: number,
-  size: number,
-  viewportSize: number,
-): number {
-  const shadowSafeInset = Math.min(
-    CONTEXT_MENU_SHADOW_SAFE_INSET_PX,
-    Math.max(0, (viewportSize - size) / 2),
-  );
-  const minPosition = shadowSafeInset;
-  const maxPosition = viewportSize - size - shadowSafeInset;
-
-  if (maxPosition < minPosition) {
-    return Math.max(0, Math.min(position, viewportSize - size));
-  }
-
-  return Math.max(minPosition, Math.min(position, maxPosition));
 }

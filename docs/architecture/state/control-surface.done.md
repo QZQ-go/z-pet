@@ -60,8 +60,12 @@
 - 打开和关闭上下文菜单
 - 处理拖拽、缩放编辑、保存和取消
 - 保证拖拽只从 `.pet-card` 本体起手，而不是从居中的留白或缩放浮层留白误触发
+- 主桌宠右键通过 `src/pet-app/control-surface-menu.ts` 以 sprite 可见边界锚定左右圆形动作控件；按显示器工作区换侧或调整排列，并保持主体屏幕坐标
+- 按 action model 顺序将可访问图标按钮接入既有动作路由；菜单打开后提供键盘焦点浏览，Escape 关闭后把焦点还给桌宠，并阻止重复点击再次调用动作
+- 桌面态菜单仅将圆形控件纳入独立 overlay 命中区域，菜单宿主外框与按钮间隙不扩大该命中范围；最终输入仍由 runtime 的 alpha 判定和 Tauri ignore-cursor 状态共同决定
+- 浏览器 fallback 在短 viewport 下仅为显示适配当前桌宠画布，不改写用户保存的缩放值；窗口宽度变化时重排菜单按钮
 - 让缩放编辑围绕居中的 `subject frame` 展开，并把保存/取消浮层锚定在该主体框架下方
-- 为主桌宠窗口选择当前 layout mode：无浮层时使用 `idle` 收缩透明窗口面积；无原生扩窗能力的右键菜单 fallback 使用 `interactive-overlay` 扩回交互安全边距；主窗口 resize chrome 或 resize exit settling 时使用 `resize-editing`，为角点和底部控件预留空间
+- 为主桌宠窗口选择当前 layout mode：无浮层时使用 `idle` 收缩透明窗口面积；无原生扩窗能力时，右键控件使用 `interactive-overlay` 保留安全画布边距；主窗口 resize chrome 或 resize exit settling 时使用 `resize-editing`，为角点和底部控件预留空间
 - 主窗口四角拉伸实验态允许主窗口扩成透明编辑画布，但控制面必须只把桌宠主体、角点、比例标签和保存 / 取消所在控制面板报告为可交互区域；控制面板命中使用窄列合并区域和少量容错，抵抗 DPI / DOMRect 细小偏移；透明留白应交还给运行时窗口点击穿透逻辑，避免挡住下层应用
 - 缩放控件按下后应短暂锁住可交互状态，直到 mouseup 后的 click 可以完成派发，再恢复按命中区域决定是否点击穿透
 - 主窗口四角拉伸实验态使用 `draftPetScale` 表示用户保存前的临时草稿，进入 resize 时从 `configuredPetScale` 在当前用户可编辑范围内的投影初始化；编辑态窗口布局跟随当前草稿 scale，角点拖拽按对角锚点保持图片向拖拽方向生长；只有保存动作才通过 configured scale 写入入口更新 `PetPreferences.petScale`
@@ -119,10 +123,10 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 
 ### 表面路由
 
-- 决定右键菜单中的 `Settings` 应该把用户带去哪里
+- 决定右键菜单中的 `打开控制台` 应该把用户带去哪里
 - 右键菜单中的控制台入口语义是 `open-or-focus`：如果控制台已存在，应显示并聚焦既有窗口，而不是把同一菜单项切换成关闭控制台
 - 右键菜单和系统级 recovery surface 中的聊天入口语义同样是 `open-or-focus`：如果聊天窗口已存在，应显示并聚焦既有窗口；关闭聊天属于聊天态菜单或窗口自身关闭行为
-- 决定右键菜单中的 `AI 设置` 是否直接打开独立控制台的 AI 分区
+- 决定系统菜单中的 `打开 AI 设置` 如何进入独立控制台的 AI 分区
 - 决定右键菜单中的 `Chat` 是否打开独立 AI 聊天窗口
 - 让控制台中的图库详情进入独立图库预览窗口
 - 保持轻量菜单、临时编辑态与独立控制台之间的边界稳定
@@ -165,9 +169,9 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 
 ## 主窗口菜单布局会话
 
-主窗口菜单测量、扩窗、坐标重基准和显示由 control surface 编排，窗口几何能力仍由 Host Shell 执行。菜单使用物理屏幕锚点，屏幕有空间时向触发点右下方展开；屏幕边缘才翻转方向。动态画布可以不对称，主体不再依赖扩窗后的 grid 居中定位。
+主窗口菜单测量、扩窗、坐标重基准和显示由 control surface 编排，窗口几何能力仍由 Host Shell 执行。右键落点用于选择显示器。菜单按当前立绘的可见边界分列，靠边时优先移至另一侧。反馈姿态变宽并与按钮相交时，重新安排控件并保留当前焦点。动态画布允许不对称扩展，主体框保持屏幕坐标。浏览器预览的主体始终使用普通画布边距，短窗口只调整本次显示比例。
 
-关闭会使未完成的打开请求失效；聊天、控制台、resize 等后续表面需在菜单画布恢复后接管。隐藏和 DPI 变化会清理菜单，临时 frame 移动不进入启动位置持久化。既有运行时反馈动作仍通过 command 分发，菜单位置算法不决定反馈素材。macOS 与 Windows WebView 用户验收已完成，范围见 [ZP-2026-0025](../../tasks/done/ZP-2026-0025-context-menu-window-placement.md)。
+关闭会使未完成的打开请求失效；聊天、控制台、resize 等后续表面需在菜单画布恢复后接管。隐藏和 DPI 变化会清理菜单，临时 frame 移动不进入启动位置持久化。既有运行时反馈动作仍通过 command 分发，菜单位置算法不决定反馈素材。双侧布局验收见 [ZP-2026-0211](../../tasks/done/ZP-2026-0211-desktop-pet-context-controls.md)。早期窗口定位验证见 [ZP-2026-0025](../../tasks/done/ZP-2026-0025-context-menu-window-placement.md)。
 
 ## 当前边界判断
 
@@ -203,8 +207,8 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 - 图库预览窗口是否仍通过 `view=gallery-preview` 进入，并且只承接图库图片详情 surface
 - `src/pet-app/control-surface.ts` 是否仍是主窗口控制入口
 - `src/pet-app/pet-context-menu-actions.ts` 是否仍是桌面态 / 聊天态菜单 action model 的共享事实来源
-- 右键菜单中的 `Settings` 是否仍路由到独立控制台，而不是默认打开主窗口重设置面板
-- 右键菜单中的 `AI 设置` 是否仍路由到独立控制台的 `section=ai`，而没有在菜单内直接处理 AI 凭据
+- 右键菜单中的 `打开控制台` 是否仍路由到独立控制台，而不是默认打开主窗口重设置面板
+- 系统菜单中的 `打开 AI 设置` 是否仍路由到独立控制台的 `section=ai`，而没有在菜单内直接处理 AI 凭据
 - 右键菜单中的 `隐藏桌宠` 是否仍只调用 Host Shell 窗口隐藏能力，而没有在控制面内持久化额外可见性状态
 - 系统级 recovery surface 是否仍只承接显示 / 隐藏、打开或聚焦聊天、打开或聚焦控制台、打开 AI 设置和退出应用，且全局快捷键是否仍只负责显示 / 隐藏当前桌宠 Presence
 - native renderer active 时，系统级 recovery surface 是否仍按 native desktop renderer presence 判断显示 / 隐藏，而不是误把隐藏的 WebView host 当成桌宠不可见

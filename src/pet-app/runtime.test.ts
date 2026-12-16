@@ -28,6 +28,58 @@ function createOverlay(spec: RectSpec): HTMLElement {
 }
 
 describe("createInteractiveOverlayHitTest", () => {
+	it("hits both circular menu columns and clears hover on gaps, corners and exit", () => {
+		const menu = createOverlay({ left: 10, right: 310, top: 30, bottom: 130 });
+		menu.dataset.petOverlayHit = "controls";
+		const left = document.createElement("button");
+		left.dataset.action = "open-chat";
+		stubRect(left, { left: 10, right: 50, top: 30, bottom: 70 });
+		const right = document.createElement("button");
+		right.dataset.action = "resize";
+		stubRect(right, { left: 270, right: 310, top: 90, bottom: 130 });
+		menu.append(left, right);
+		const hitTest = createInteractiveOverlayHitTest(() => [menu]);
+
+		expect(hitTest({ x: 30, y: 50 })).toBe(true);
+		expect(left.hasAttribute("data-pet-overlay-hover")).toBe(true);
+		expect(right.hasAttribute("data-pet-overlay-hover")).toBe(false);
+		expect(hitTest({ x: 290, y: 110 })).toBe(true);
+		expect(left.hasAttribute("data-pet-overlay-hover")).toBe(false);
+		expect(right.hasAttribute("data-pet-overlay-hover")).toBe(true);
+		expect(hitTest({ x: 309, y: 129 })).toBe(false);
+		expect(right.hasAttribute("data-pet-overlay-hover")).toBe(false);
+		expect(hitTest({ x: 160, y: 80 })).toBe(false);
+		expect(hitTest({ x: 30, y: 50 })).toBe(true);
+		expect(hitTest({ x: -1, y: 10 })).toBe(false);
+		expect(left.hasAttribute("data-pet-overlay-hover")).toBe(false);
+		expect(menu.hasAttribute("data-pet-overlay-hover")).toBe(false);
+	});
+
+	it("releases circular controls while positioning, hidden or closed", () => {
+		const menu = createOverlay({ left: 0, right: 100, top: 0, bottom: 100 });
+		menu.dataset.petOverlayHit = "controls";
+		const button = document.createElement("button");
+		button.dataset.action = "open-chat";
+		stubRect(button, { left: 0, right: 40, top: 0, bottom: 40 });
+		menu.append(button);
+		const hitTest = createInteractiveOverlayHitTest(() => [menu]);
+		const point = { x: 20, y: 20 };
+
+		menu.style.visibility = "hidden";
+		expect(hitTest(point)).toBe(false);
+		menu.style.visibility = "";
+		expect(hitTest(point)).toBe(true);
+		button.hidden = true;
+		expect(hitTest(point)).toBe(false);
+		expect(button.hasAttribute("data-pet-overlay-hover")).toBe(false);
+		button.hidden = false;
+		expect(hitTest(point)).toBe(true);
+		expect(button.hasAttribute("data-pet-overlay-hover")).toBe(true);
+		menu.hidden = true;
+		expect(hitTest(point)).toBe(false);
+		expect(button.hasAttribute("data-pet-overlay-hover")).toBe(false);
+	});
+
 	it("hits the overlay's own rect and mirrors hover state onto the host", () => {
 		const host = createOverlay({ left: 100, right: 300, top: 50, bottom: 150 });
 		const hitTest = createInteractiveOverlayHitTest(() => [host]);

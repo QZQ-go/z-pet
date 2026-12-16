@@ -1,3 +1,13 @@
+import {
+  BookOpen,
+  Ellipsis,
+  EyeOff,
+  Maximize2,
+  MessageCircle,
+  Power,
+  Settings,
+  type IconNode,
+} from 'lucide';
 import type { PetStageVisualSnapshot } from '../asset-store/pet-appearance';
 import { PET_STAGE_BASE_HEIGHT_PX, PET_STAGE_BASE_WIDTH_PX } from './pet-runtime-contract';
 import { getPetModeClass, type PetMode } from './pet-state';
@@ -36,6 +46,34 @@ export interface RenderPetSubjectStageOptions {
 
 const resizeCorners = ['top-left', 'top-right', 'bottom-left', 'bottom-right'] as const;
 
+const petContextMenuIcons = new Map<string, IconNode>([
+  ['open-chat', MessageCircle],
+  ['open-story', BookOpen],
+  ['open-settings', Settings],
+  ['resize', Maximize2],
+  ['hide-pet', EyeOff],
+  ['close-window', Power],
+]);
+
+function escapePetStageHtml(value: string): string {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function renderPetContextMenuIcon(icon: IconNode): string {
+  const contents = icon.map(([tag, attributes]) => {
+    const serializedAttributes = Object.entries(attributes)
+      .map(([name, value]) => `${name}="${escapePetStageHtml(String(value))}"`)
+      .join(' ');
+    return `<${tag} ${serializedAttributes} />`;
+  }).join('');
+  return `<svg class="pet-context-menu__icon" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">${contents}</svg>`;
+}
+
 function getPetCardClass(mode: PetMode): string {
   return mode === 'working'
     ? 'pet-card pet-card--working pet-card--front-visible'
@@ -67,13 +105,15 @@ export function renderPetMotionLayerStack(imageMarkup: string): string {
 function renderPetContextMenuGroups(groups: readonly PetStageContextMenuGroup[] = []): string {
   return groups.map((group, index) => `
         ${index > 0 ? '<div class="pet-context-menu__separator" role="separator" aria-hidden="true"></div>' : ''}
-        <div class="pet-context-menu__group${group.kind === 'danger' ? ' pet-context-menu__group--danger' : ''}" role="group" aria-label="${group.label}">
+        <div class="pet-context-menu__group${group.kind === 'danger' ? ' pet-context-menu__group--danger' : ''}" role="group" aria-label="${escapePetStageHtml(group.label)}">
           ${group.actions.map((action) => {
             const role = typeof action.checked === 'boolean' ? 'menuitemcheckbox' : 'menuitem';
             const checkedAttribute = typeof action.checked === 'boolean'
               ? ` aria-checked="${action.checked ? 'true' : 'false'}" data-checked="${action.checked ? 'true' : 'false'}"`
               : '';
-            return `<button class="pet-context-menu__action" role="${role}" type="button" data-action="${action.id}"${checkedAttribute}${action.destructive ? ' data-destructive="true"' : ''}>${action.label}</button>`;
+            const label = escapePetStageHtml(action.label);
+            const icon = petContextMenuIcons.get(action.id) ?? Ellipsis;
+            return `<button class="pet-context-menu__action" role="${role}" type="button" data-action="${escapePetStageHtml(action.id)}" aria-label="${label}" title="${label}" tabindex="-1"${checkedAttribute}${action.destructive ? ' data-destructive="true"' : ''}>${renderPetContextMenuIcon(icon)}<span hidden>${label}</span></button>`;
           }).join('')}
         </div>
       `.trim()).join('');
@@ -127,7 +167,7 @@ export function renderPetStage({
 
   return `
     <div class="pet-shell">
-      <div class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical"${isMenuOpen ? '' : ' hidden'} style="left: ${menuX}px; top: ${menuY}px;">
+      <div class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical"${isMenuOpen ? '' : ' hidden'} data-pet-overlay-hit="controls" style="left: ${menuX}px; top: ${menuY}px;">
         ${renderPetContextMenuGroups(contextMenuGroups)}
       </div>
       <div class="pet-stage ${getPetModeClass(visualSnapshot)}" data-tauri-drag-region style="${stageStyle}">

@@ -9,14 +9,22 @@ import type { PetWindowController } from '../shell/pet-window';
 import type { PetVisualCalibration } from '../asset-store/pet-visual-scaling';
 import type { MountedPetAppElements } from "./mounted-elements";
 import { resolvePetResizeStrategy } from "./resize-strategy";
-import { isMacOSTauriRuntime } from "./runtime-environment";
+import { isMacOSTauriRuntime, isTauriRuntime } from "./runtime-environment";
 import {
+  PET_IDLE_SAFE_INSET_PX,
+  PET_STAGE_BASE_HEIGHT_PX,
+  PET_STAGE_BASE_WIDTH_PX,
   resolvePetLayoutContract,
   type PetLayoutContract,
   type PetWindowLayoutMode,
 } from "./layout";
 import type { ReplyBubbleLayoutHost } from "./reply-bubble-placement";
-import { clampContextMenuAxis, resolveContextMenuWindowLayout } from "./control-surface-menu";
+import {
+  type ContextMenuWorkArea,
+  fitPetOverlayInWindow,
+  readMenuVisualBounds,
+  resolvePetContextControlsLayout,
+} from "./control-surface-menu";
 import {
   clampConfiguredScaleForResizeEditing,
   formatResizeScaleLabel,
@@ -33,6 +41,7 @@ import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-produc
 const DRAG_THRESHOLD_PX = 8;
 const CONTEXT_MENU_CLOSE_DELAY_MS = 2000;
 const CONTEXT_MENU_GRACE_PX = 8;
+const CONTEXT_MENU_ACTIVATION_MS = 80;
 const RESIZE_EXIT_CLOSING_ANIMATION_MS = 200;
 const RESIZE_INTERACTIVE_REGION_GRACE_PX = 10;
 const RESIZE_CONTROL_COLUMN_HORIZONTAL_GRACE_PX = 18;
@@ -183,11 +192,19 @@ export function createPetControlSurface({
   let appliedLayout: PetLayoutContract | undefined;
   let uiSyncVersion = 0;
   const canExpandMenuWindow = Boolean(windowController.getWorkAreaAt && windowController.getWindowOuterPosition && windowController.getScaleFactor && syncWindowLayout);
+  const browserPreview = !canExpandMenuWindow && !isTauriRuntime();
+  const stage = card.closest<HTMLElement>('.pet-stage');
+  const menuButtons = Array.from(contextMenu.querySelectorAll<HTMLButtonElement>('button[data-action]'));
   let isResizeEditing = false;
   let isResizeExitSettling = false;
   let isResizeExitClosing = false;
-	let contextMenuPosition = { x: 0, y: 0 };
-	let contextMenuCloseTimeoutId: number | null = null;
+  let contextMenuPosition = { x: 0, y: 0 };
+  let contextMenuCloseTimeoutId: number | null = null;
+  let contextMenuActionHandled = false;
+  let contextMenuKeyboardMode = false;
+  let lastPointerProtectionPoint: { x: number; y: number } | null = null;
+  let menuBoundsSignature = '';
+  let menuBoundsObserver: MutationObserver | undefined;
 	let activeResizeCorner: ResizeCorner | null = null;
 	let lastResizeCorner: ResizeCorner | null = null;
 	let pendingResizeExitCorner: ResizeCorner | null = null;
@@ -231,10 +248,32 @@ export function createPetControlSurface({
 		if (!isResizeEditing) {
 			draftPetScale = savedPetScale;
 		}
+		if (isAttached && browserPreview) syncBrowserViewport();
 	});
 
   function getActiveScale(): number {
-    return isResizeEditing ? draftPetScale : savedPetScale;
+    if (isResizeEditing) return draftPetScale;
+    if (!browserPreview) return savedPetScale;
+    // A fixed browser viewport cannot grow like a desktop window. Use the
+    // same idle inset before, during and after the menu, without saving it.
+    const calibration = getVisualCalibration?.();
+    return Math.min(
+      savedPetScale,
+      Math.max(1, window.innerWidth - 2 * PET_IDLE_SAFE_INSET_PX)
+        / Math.max(PET_STAGE_BASE_WIDTH_PX, calibration?.visibleWidth ?? 0),
+      Math.max(1, window.innerHeight - 2 * PET_IDLE_SAFE_INSET_PX)
+        / Math.max(PET_STAGE_BASE_HEIGHT_PX, calibration?.visibleHeight ?? 0),
+    );
+  }
+
+  function syncBrowserViewport(): void {
+    if (isResizeChromeVisible() || replyLayout) return;
+    const scale = getActiveScale();
+    if (stage?.style.getPropertyValue('--pet-scale') !== String(scale)) {
+      void syncUi(captureUiState(), { syncWindow: false });
+    }
+    // A width-only resize can move the card without changing its scale.
+    if (isContextMenuOpen) placeContextControlsInBrowserWindow();
   }
 
   function getWindowLayoutMode(): PetWindowLayoutMode {
@@ -412,9 +451,11 @@ export function createPetControlSurface({
     const transitionFrom = canExpandMenuWindow && (targetMenuLayout || menuWindowTransition || replyTransitioning)
       ? appliedLayout : undefined;
     appliedLayout = targetMenuLayout ?? resolvePetLayoutContract(nextScale, resizeLayoutActive, layoutMode, getVisualCalibration?.());
+    // A fixed browser viewport must not shift the subject when overlay
+    // padding grows. Keep the window controller's transition contract intact.
     applyPetScale(nextScale, {
       resizeLayoutActive,
-      layoutMode,
+      layoutMode: browserPreview && layoutMode === 'interactive-overlay' ? 'idle' : layoutMode,
       layoutContract: targetMenuLayout,
       layoutTransitionFrom: transitionFrom,
     });
@@ -487,7 +528,8 @@ export function createPetControlSurface({
     return () => contextMenuVisibilityListeners.delete(listener);
   }
 
-  function closeContextMenu(options: { refreshRestCycle: boolean } = { refreshRestCycle: true }): void {
+  function closeContextMenu(options: { refreshRestCycle?: boolean; restoreFocus?: boolean } = { refreshRestCycle: true }): void {
+    const refreshRestCycle = options.refreshRestCycle ?? true;
     cancelScheduledContextMenuClose();
 
     if (!isContextMenuOpen && !isContextMenuHovered) {
@@ -501,6 +543,9 @@ export function createPetControlSurface({
     const wasContextMenuOpen = isContextMenuOpen;
     isContextMenuOpen = false;
     isContextMenuHovered = false;
+    contextMenuKeyboardMode = false;
+    lastPointerProtectionPoint = null;
+    if (!browserPreview) menuBoundsObserver?.disconnect();
     // Mark restoration before syncUi applies styles or native move events fire.
     menuWindowTransition = Promise.resolve();
     const closing = syncUi(previousState);
@@ -509,17 +554,18 @@ export function createPetControlSurface({
       if (menuWindowTransition !== closing) return;
       menuWindowTransition = null;
       // The native frame restoration blocks the idle scheduler until it settles.
-      if (canExpandMenuWindow && options.refreshRestCycle && !isContextMenuOpen && !isResizeChromeVisible()) {
+      if (canExpandMenuWindow && refreshRestCycle && !isContextMenuOpen && !isResizeChromeVisible()) {
         void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
       }
     }).catch(reportContextMenuFailure);
     if (wasContextMenuOpen) {
       notifyContextMenuVisibility(false);
     }
+    if (options.restoreFocus && card.isConnected) card.focus({ preventScroll: true });
     void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
     void dispatchRuntimeCommand({ type: 'close-context-menu-pose', delayMs: PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS });
 
-    if (!canExpandMenuWindow && options.refreshRestCycle && !isResizeEditing) {
+    if (!canExpandMenuWindow && refreshRestCycle && !isResizeEditing) {
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
     }
   }
@@ -533,7 +579,7 @@ export function createPetControlSurface({
   }
 
   function scheduleContextMenuClose(): void {
-    if (contextMenuCloseTimeoutId !== null || !isContextMenuOpen) {
+    if (contextMenuCloseTimeoutId !== null || !isContextMenuOpen || contextMenuKeyboardMode || contextMenuActionHandled) {
       return;
     }
 
@@ -544,21 +590,43 @@ export function createPetControlSurface({
   }
 
   function isPointInsideContextMenuGraceRect(x: number, y: number): boolean {
-    const menuRect = contextMenu.getBoundingClientRect();
-
-    return x >= menuRect.left - CONTEXT_MENU_GRACE_PX
-      && x <= menuRect.right + CONTEXT_MENU_GRACE_PX
-      && y >= menuRect.top - CONTEXT_MENU_GRACE_PX
-      && y <= menuRect.bottom + CONTEXT_MENU_GRACE_PX;
+    return menuButtons.some((button) => {
+      if (button.hidden || button.style.visibility === 'hidden') return false;
+      const rect = button.getBoundingClientRect();
+      return x >= rect.left - CONTEXT_MENU_GRACE_PX
+        && x <= rect.right + CONTEXT_MENU_GRACE_PX
+        && y >= rect.top - CONTEXT_MENU_GRACE_PX
+        && y <= rect.bottom + CONTEXT_MENU_GRACE_PX;
+    });
   }
 
-  function clampContextMenuPosition(): void {
-    const menuRect = contextMenu.getBoundingClientRect();
+  function getVisualBoundsSignature(): string {
+    return ['left', 'top', 'right', 'bottom']
+      .map((edge) => stage?.style.getPropertyValue(`--pet-visual-${edge}-px`) ?? '')
+      .join('|');
+  }
 
-    contextMenuPosition = {
-      x: clampContextMenuAxis(contextMenuPosition.x, menuRect.width, window.innerWidth),
-      y: clampContextMenuAxis(contextMenuPosition.y, menuRect.height, window.innerHeight),
-    };
+  function applyContextControlsLayout(workArea: ContextMenuWorkArea, layout: PetLayoutContract) {
+    const pet = readMenuVisualBounds(card, layout, getActiveScale());
+    const controls = resolvePetContextControlsLayout(pet, workArea, menuButtons.length);
+    contextMenu.style.width = `${controls.size.width}px`;
+    contextMenu.style.height = `${controls.size.height}px`;
+    contextMenu.style.setProperty('--pet-menu-button-size', `${controls.buttonSize}px`);
+    menuButtons.forEach((button, index) => {
+      const offset = controls.offsets[index];
+      button.style.left = `${offset.x}px`;
+      button.style.top = `${offset.y}px`;
+    });
+    menuBoundsSignature = getVisualBoundsSignature();
+    return controls;
+  }
+
+  function placeContextControlsInBrowserWindow(): void {
+    const layout = resolvePetLayoutContract(getActiveScale(), false, getWindowLayoutMode(), getVisualCalibration?.());
+    const workArea = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+    contextMenuPosition = applyContextControlsLayout(workArea, layout).position;
+    contextMenu.style.left = `${contextMenuPosition.x}px`;
+    contextMenu.style.top = `${contextMenuPosition.y}px`;
   }
 
   function reportContextMenuFailure(error: unknown): void {
@@ -584,19 +652,16 @@ export function createPetControlSurface({
     if (requestId !== contextMenuRequestId || !isContextMenuOpen) return;
     if (!workArea) throw new Error('Menu monitor work area unavailable');
 
-    const menuRect = contextMenu.getBoundingClientRect();
-    const plan = resolveContextMenuWindowLayout({
-      pointer: position,
-      menuSize: { width: menuRect.width, height: menuRect.height },
-      currentLayout,
-      petScale: getActiveScale(),
-      workArea: {
+    const controls = applyContextControlsLayout(
+      {
         x: (workArea.position.x - origin.x) / scale,
         y: (workArea.position.y - origin.y) / scale,
         width: workArea.size.width / scale,
         height: workArea.size.height / scale,
       },
-    });
+      currentLayout,
+    );
+    const plan = fitPetOverlayInWindow(controls.position, controls.size, currentLayout, getActiveScale());
     // Store the chosen menu point in physical screen coordinates. Window
     // managers may round/move the frame; never reuse an already-clamped point.
     const originDelta = {
@@ -616,54 +681,101 @@ export function createPetControlSurface({
       windowController.getWindowOuterPosition!(), windowController.getScaleFactor!(),
     ]);
     if (requestId !== contextMenuRequestId || !isContextMenuOpen) return;
-    if (!actualOrigin || actualScale <= 0) throw new Error('Menu window geometry unavailable after resize');
+    if (!actualOrigin || !Number.isFinite(actualScale) || actualScale <= 0) throw new Error('Menu window geometry unavailable after resize');
     contextMenuPosition = {
       x: (menuScreenPoint.x - actualOrigin.x) / actualScale,
       y: (menuScreenPoint.y - actualOrigin.y) / actualScale,
     };
     isContextMenuPositioning = false;
     await syncUi(captureUiState(), { syncWindow: false });
-    void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
+  }
+
+  function positionNativeMenu(
+    position: { x: number; y: number },
+    previousState: UiStateSnapshot,
+    currentLayout: PetLayoutContract,
+    opening: boolean,
+  ): void {
+    const requestId = contextMenuRequestId;
+    const focused = opening ? menuButtons[0] : menuButtons.find(button => button === document.activeElement);
+    isContextMenuPositioning = true;
+    contextMenu.style.visibility = 'hidden';
+    const transition = placeContextMenuInWindow(position, previousState, currentLayout, requestId);
+    menuWindowTransition = transition;
+    void transition.catch((error) => {
+      reportContextMenuFailure(error);
+      if (requestId === contextMenuRequestId) closeContextMenu();
+    }).finally(() => {
+      if (menuWindowTransition !== transition) return;
+      menuWindowTransition = null;
+      if (!isContextMenuOpen || requestId !== contextMenuRequestId) return;
+      focused?.focus({ preventScroll: true });
+      if (opening) void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
+      void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
+      reflowForVisualChange();
+    });
+  }
+
+  // A suite's feedback pose can be wider than the sprite we right-clicked.
+  // Ignore the temporary empty bounds while its image is being decoded.
+  function reflowForVisualChange(): void {
+    if (!isContextMenuOpen || isContextMenuPositioning || contextMenuActionHandled) return;
+    const signature = getVisualBoundsSignature();
+    if (signature === menuBoundsSignature || signature === '|||') return;
+    if (!canExpandMenuWindow) {
+      placeContextControlsInBrowserWindow();
+      return;
+    }
+    if (!contextMenuLayout) return;
+    const pet = readMenuVisualBounds(card, contextMenuLayout, getActiveScale());
+    menuBoundsSignature = signature;
+    // Keep the targets still if the new pose already fits between them.
+    if (menuButtons.some(button => {
+      const rect = button.getBoundingClientRect();
+      return rect.left < pet.x + pet.width && rect.right > pet.x
+        && rect.top < pet.y + pet.height && rect.bottom > pet.y;
+    })) {
+      positionNativeMenu(contextMenuLayout.subjectFrameCenter, captureUiState(), contextMenuLayout, false);
+    }
   }
 
   function openContextMenuAt(position: { x: number; y: number }): void {
     // Ignore re-entry during the short native frame handoff. Closing still
     // cancels the request immediately and queues restoration after that write.
-    if (isContextMenuPositioning || (canExpandMenuWindow && menuWindowTransition)) return;
+    if (!menuButtons.length || isContextMenuPositioning || (canExpandMenuWindow && menuWindowTransition)) return;
     const previousState = captureUiState();
     const currentLayout = replyLayout ?? contextMenuLayout ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode, getVisualCalibration?.());
     if (replyLayout) ++replyLayoutVersion;
     replyLayout = undefined;
-    const requestId = ++contextMenuRequestId;
+    ++contextMenuRequestId;
+    contextMenuActionHandled = false;
+    menuButtons.forEach(button => {
+      button.removeAttribute('data-activated');
+      button.removeAttribute('data-pet-overlay-hover');
+    });
+    if (stage && !browserPreview) {
+      menuBoundsObserver ??= new MutationObserver(reflowForVisualChange);
+      menuBoundsObserver.observe(stage, { attributes: true, attributeFilter: ['style'] });
+    }
     cancelScheduledContextMenuClose();
     contextMenuPosition = { ...position };
     isContextMenuOpen = true;
     isContextMenuHovered = true;
     isContextMenuPositioning = canExpandMenuWindow;
+    contextMenuKeyboardMode = false;
+    lastPointerProtectionPoint = null;
     contextMenu.hidden = false;
     contextMenu.style.visibility = isContextMenuPositioning ? 'hidden' : '';
     notifyContextMenuVisibility(true);
-    void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
-
     if (canExpandMenuWindow) {
-      const opening = placeContextMenuInWindow(position, previousState, currentLayout, requestId);
-      menuWindowTransition = opening;
-      void opening.catch((error) => {
-        reportContextMenuFailure(error);
-        if (requestId === contextMenuRequestId) closeContextMenu();
-      }).finally(() => {
-        if (menuWindowTransition === opening) menuWindowTransition = null;
-      });
+      positionNativeMenu(position, previousState, currentLayout, true);
       return;
     }
 
-    // Browser preview has no native canvas to expand, so only this fallback
-    // constrains the menu to its existing viewport.
     void syncUi(previousState);
-    clampContextMenuPosition();
-    contextMenu.style.left = `${contextMenuPosition.x}px`;
-    contextMenu.style.top = `${contextMenuPosition.y}px`;
+    placeContextControlsInBrowserWindow();
     void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
+    menuButtons[0].focus({ preventScroll: true });
   }
 
   function resetDragTracking(): void {
@@ -911,6 +1023,9 @@ export function createPetControlSurface({
       return;
     }
 
+    contextMenuKeyboardMode = false;
+    lastPointerProtectionPoint = { x: event.clientX, y: event.clientY };
+
     const pointerInsideMenu = isPointInsideContextMenuGraceRect(event.clientX, event.clientY);
 
     if (pointerInsideMenu) {
@@ -1147,6 +1262,44 @@ export function createPetControlSurface({
     openContextMenuAt({ x: event.clientX, y: event.clientY });
   }
 
+  function handleContextMenuKeyDown(event: KeyboardEvent): void {
+    const buttons = menuButtons;
+    if (!isContextMenuOpen || isContextMenuPositioning || !buttons.length) return;
+    const currentIndex = buttons.indexOf(document.activeElement as HTMLButtonElement);
+    const lastIndex = buttons.length - 1;
+    let nextIndex: number | undefined;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowRight') nextIndex = currentIndex < 0 ? 0 : (currentIndex + 1) % buttons.length;
+    else if (event.key === 'ArrowUp' || event.key === 'ArrowLeft') nextIndex = currentIndex < 0 ? lastIndex : (currentIndex - 1 + buttons.length) % buttons.length;
+    else if (event.key === 'Home') nextIndex = 0;
+    else if (event.key === 'End') nextIndex = lastIndex;
+    else if (event.key === 'Tab') nextIndex = event.shiftKey
+      ? (currentIndex <= 0 ? lastIndex : currentIndex - 1)
+      : (currentIndex < 0 || currentIndex === lastIndex ? 0 : currentIndex + 1);
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    contextMenuKeyboardMode = true;
+    isContextMenuHovered = true;
+    cancelScheduledContextMenuClose();
+    buttons[nextIndex].focus({ preventScroll: true });
+  }
+
+  function bindContextMenuAction(action: HTMLElement | undefined, handler: () => void): void {
+    action?.addEventListener('click', (event) => {
+      if (!isContextMenuOpen || isContextMenuPositioning || contextMenuActionHandled) return;
+      contextMenuActionHandled = true;
+      cancelScheduledContextMenuClose();
+      const requestId = contextMenuRequestId;
+      action.dataset.activated = 'true';
+      if (event.isTrusted) {
+        window.setTimeout(() => {
+          if (contextMenuRequestId === requestId) handler();
+        }, CONTEXT_MENU_ACTIVATION_MS);
+      } else {
+        handler();
+      }
+    });
+  }
+
   function handleResizeHandleMouseDown(event: MouseEvent, handle: HTMLElement): void {
     if (event.button !== 0) {
       return;
@@ -1208,15 +1361,28 @@ export function createPetControlSurface({
       card.addEventListener('contextmenu', handleCardContextMenu);
       contextMenu.addEventListener('mouseenter', handleContextMenuMouseEnter);
       contextMenu.addEventListener('mouseleave', handleContextMenuMouseLeave);
-      chatAction?.addEventListener('click', handleChatAction);
-      contextMenu.querySelector('[data-action="open-story"]')?.addEventListener('click', handleStoryAction);
-      labAction?.addEventListener('click', handleLabAction);
-      resizeAction.addEventListener('click', handleResizeAction);
-      settingsAction?.addEventListener('click', () => {
-	        handleSettingsAction();
-      });
-      hidePetAction?.addEventListener('click', handleHidePet);
-      closeWindowAction.addEventListener('click', handleCloseWindow);
+      bindContextMenuAction(chatAction, handleChatAction);
+      bindContextMenuAction(contextMenu.querySelector<HTMLElement>('[data-action="open-story"]') ?? undefined, handleStoryAction);
+      bindContextMenuAction(resizeAction, handleResizeAction);
+      bindContextMenuAction(settingsAction, handleSettingsAction);
+      bindContextMenuAction(hidePetAction, handleHidePet);
+      bindContextMenuAction(closeWindowAction, handleCloseWindow);
+      bindContextMenuAction(labAction, handleLabAction);
+      contextMenu.addEventListener('keydown', handleContextMenuKeyDown);
+      if (browserPreview) {
+        window.addEventListener('resize', syncBrowserViewport);
+        // Calibration can arrive after mount, even before the first menu.
+        if (stage) {
+          let measured = getVisualBoundsSignature();
+          menuBoundsObserver = new MutationObserver(() => {
+            const next = getVisualBoundsSignature();
+            if (next === measured) return;
+            measured = next;
+            if (next !== '|||') syncBrowserViewport();
+          });
+          menuBoundsObserver.observe(stage, { attributes: true, attributeFilter: ['style'] });
+        }
+      }
       saveResizeAction.addEventListener('click', saveResizeEditing);
       cancelResizeAction.addEventListener('click', cancelResizeEditing);
       resizeScaleLabel?.addEventListener('dblclick', startResizeScaleInputEditing);
@@ -1235,7 +1401,7 @@ export function createPetControlSurface({
       document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && isContextMenuOpen) {
           event.preventDefault();
-          closeContextMenu();
+          closeContextMenu({ restoreFocus: true });
         }
       });
       document.addEventListener('mousedown', handleDocumentMouseDown);
@@ -1308,12 +1474,14 @@ export function createPetControlSurface({
         return;
       }
 
-      const cursorInsideMenu = isPointInsideContextMenuGraceRect(x, y);
-      const cursorInsideProtectedRegion = cursorInsidePet || cursorInsideMenu;
+      const movedDuringKeyboardMode = lastPointerProtectionPoint !== null
+        && Math.hypot(x - lastPointerProtectionPoint.x, y - lastPointerProtectionPoint.y) > 2;
+      lastPointerProtectionPoint = { x, y };
+      if (contextMenuKeyboardMode && !movedDuringKeyboardMode) return;
+      if (movedDuringKeyboardMode) contextMenuKeyboardMode = false;
 
-      isContextMenuHovered = cursorInsideMenu;
-
-      if (cursorInsideProtectedRegion) {
+      // Runtime has already combined sprite alpha and circular overlay hits.
+      if (cursorInsidePet) {
         cancelScheduledContextMenuClose();
         return;
       }

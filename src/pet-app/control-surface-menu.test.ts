@@ -1,65 +1,101 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { resolveContextMenuWindowLayout } from './control-surface-menu';
+import {
+  fitPetOverlayInWindow,
+  readMenuVisualBounds,
+  resolvePetContextControlsLayout,
+} from './control-surface-menu';
 import { resolvePetLayoutContract } from './layout';
 
-const idle = resolvePetLayoutContract(1, false, 'idle');
-const menuSize = { width: 166, height: 220 };
+describe('desktop pet context controls layout', () => {
+  it('places a balanced pair of control rails outside the calibrated silhouette', () => {
+    const layout = resolvePetContextControlsLayout(
+      { x: 80, y: 100, width: 242, height: 400 },
+      { x: -300, y: -100, width: 1920, height: 1080 },
+      5,
+    );
 
-describe('context menu screen placement', () => {
-  it('grows below the feet when the screen has room beyond the idle window', () => {
-    const result = resolveContextMenuWindowLayout({
-      pointer: { x: 220, y: 470 }, menuSize, currentLayout: idle, petScale: 1,
-      workArea: { x: -300, y: -100, width: 1920, height: 1080 },
-    });
-    expect(result.position).toEqual({ x: 226, y: 476 });
-    expect(result.layout.windowSize.height).toBe(714);
-    expect(result.layout.subjectFrameOffset).toEqual(idle.subjectFrameOffset);
+    expect(layout.buttonSize).toBe(40);
+    expect(layout.offsets).toHaveLength(5);
+    const positions = layout.offsets.map(({ x, y }) => ({
+      x: layout.position.x + x,
+      y: layout.position.y + y,
+    }));
+    expect(positions.slice(0, 3).every(({ x }) => x + layout.buttonSize <= 80)).toBe(true);
+    expect(positions.slice(3).every(({ x }) => x >= 322)).toBe(true);
+    expect(new Set(positions.map(({ x }) => x)).size).toBe(2);
+    expect(positions.every(({ y }) => y >= -82 && y + layout.buttonSize <= 962)).toBe(true);
   });
 
-  it('flips above and left at the actual screen edges, with a gap from the pointer', () => {
-    const pointer = { x: 370, y: 470 };
-    const result = resolveContextMenuWindowLayout({
-      pointer, menuSize, currentLayout: idle, petScale: 1,
-      workArea: { x: -1500, y: -500, width: 1920, height: 1000 },
+  it('anchors from the measured sprite silhouette inside the subject frame', () => {
+    const stage = document.createElement('div');
+    stage.className = 'pet-stage';
+    stage.style.cssText = '--pet-visual-left-px: 48px; --pet-visual-top-px: 22px; --pet-visual-right-px: 272px; --pet-visual-bottom-px: 420px;';
+    const card = document.createElement('button');
+    card.className = 'pet-card';
+    stage.append(card);
+    card.getBoundingClientRect = () => ({
+      x: 200, y: 100, left: 200, top: 100, right: 520, bottom: 540,
+      width: 320, height: 440, toJSON: () => ({}),
+    } as DOMRect);
+
+    expect(readMenuVisualBounds(card, resolvePetLayoutContract(1, false), 1)).toEqual({
+      x: 248, y: 122, width: 224, height: 398,
     });
-    expect(result.position.x + menuSize.width).toBe(pointer.x - 6);
-    expect(result.position.y + menuSize.height).toBe(pointer.y - 6);
-    expect(result.layout.windowSize).toEqual(idle.windowSize);
   });
 
-  it('preserves the subject screen point when the menu requires space above the window', () => {
-    const pointer = { x: 80, y: 40 };
-    const result = resolveContextMenuWindowLayout({
-      pointer, menuSize, currentLayout: idle, petScale: 1,
-      workArea: { x: -100, y: -500, width: 1920, height: 700 },
-    });
-    const originDeltaY = idle.subjectFrameOffset.y - result.layout.subjectFrameOffset.y;
-    expect(originDeltaY).toBeLessThan(0);
-    expect(originDeltaY + result.position.y + menuSize.height).toBe(pointer.y - 6);
-    expect(originDeltaY + result.layout.subjectFrameOffset.y).toBe(idle.subjectFrameOffset.y);
-    // Repeat in the new window coordinates; padding must not accumulate.
-    const repeat = resolveContextMenuWindowLayout({
-      pointer: { ...pointer, y: pointer.y - originDeltaY }, menuSize,
-      currentLayout: result.layout, petScale: 1,
-      workArea: { x: -100, y: -500 - originDeltaY, width: 1920, height: 700 },
-    });
-    expect(repeat).toEqual(result);
+  it.each([
+    ['left', { x: -250, y: 100, width: 242, height: 400 }, { x: -300, y: 0, width: 900, height: 900 }, 'right'],
+    ['right', { x: 650, y: 100, width: 242, height: 400 }, { x: 0, y: 0, width: 900, height: 900 }, 'left'],
+    ['top', { x: 250, y: -270, width: 242, height: 400 }, { x: 0, y: -300, width: 900, height: 900 }, 'bottom'],
+    ['bottom', { x: 250, y: 480, width: 242, height: 400 }, { x: 0, y: 0, width: 900, height: 900 }, 'top'],
+  ])('moves controls away from the constrained %s edge', (_edge, pet, work, expected) => {
+    const layout = resolvePetContextControlsLayout(pet, work, 5);
+    const points = layout.offsets.map(({ x, y }) => ({
+      x: layout.position.x + x,
+      y: layout.position.y + y,
+    }));
+    if (expected === 'right') expect(points.every(({ x }) => x >= pet.x + pet.width)).toBe(true);
+    if (expected === 'left') expect(points.every(({ x }) => x + layout.buttonSize <= pet.x)).toBe(true);
+    expect(points.every(({ x, y }) =>
+      x >= work.x + 18 && x + layout.buttonSize <= work.x + work.width - 18
+      && y >= work.y + 18 && y + layout.buttonSize <= work.y + work.height - 18)).toBe(true);
   });
 
-	it("retains the calibrated visual envelope while a menu temporarily expands the window", () => {
-		const calibrated = resolvePetLayoutContract(1, false, "idle", {
-			visibleWidth: 400,
-			visibleHeight: 400,
-		});
-		const result = resolveContextMenuWindowLayout({
-			pointer: { x: 220, y: 180 },
-			menuSize: { width: 100, height: 100 },
-			currentLayout: calibrated,
-			petScale: 1,
-			workArea: { x: 0, y: 0, width: 1000, height: 800 },
-		});
+  it('reduces button size for a compact work area and retains every action', () => {
+    const work = { x: -40, y: 0, width: 360, height: 160 };
+    const layout = resolvePetContextControlsLayout({ x: 60, y: 30, width: 240, height: 100 }, work, 5);
+    const points = layout.offsets.map(({ x, y }) => ({
+      x: layout.position.x + x,
+      y: layout.position.y + y,
+    }));
 
-		expect(result.layout.visualCalibration).toEqual(calibrated.visualCalibration);
-		expect(result.layout.windowSize.width).toBeGreaterThanOrEqual(472);
-	});
+    expect(layout.buttonSize).toBeLessThan(40);
+    expect(layout.offsets).toHaveLength(5);
+    expect(points.every(({ x, y }) =>
+      x >= work.x + 18 && x + layout.buttonSize <= work.x + work.width - 18
+      && y >= work.y + 18 && y + layout.buttonSize <= work.y + work.height - 18)).toBe(true);
+  });
+
+  it('keeps the pet screen point fixed while the button union expands the native window', () => {
+    const current = resolvePetLayoutContract(1, false, 'idle', {
+      visibleWidth: 242,
+      visibleHeight: 400,
+    });
+    const plan = fitPetOverlayInWindow(
+      { x: -70, y: 80 },
+      { width: 120, height: 160 },
+      current,
+      1,
+      current.visualCalibration,
+    );
+
+    expect(current.subjectFrameOffset.x - plan.layout.subjectFrameOffset.x + plan.position.x).toBe(-70);
+    expect(current.subjectFrameOffset.y - plan.layout.subjectFrameOffset.y + plan.position.y).toBe(80);
+    expect(current.subjectFrameOffset.x - plan.layout.subjectFrameOffset.x + plan.layout.subjectFrameOffset.x)
+      .toBe(current.subjectFrameOffset.x);
+    expect(current.subjectFrameOffset.y - plan.layout.subjectFrameOffset.y + plan.layout.subjectFrameOffset.y)
+      .toBe(current.subjectFrameOffset.y);
+    expect(plan.layout.visualCalibration).toEqual(current.visualCalibration);
+  });
 });

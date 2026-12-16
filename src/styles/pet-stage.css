@@ -218,6 +218,100 @@
   background: var(--pet-ui-border);
 }
 
+/* Only the desktop menu spans the pet. Keep the gaps transparent to input,
+   including inside each group. Chat keeps the compact list styling above. */
+.pet-context-menu[data-pet-overlay-hit="controls"] {
+  --pet-menu-button-size: 40px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  pointer-events: none;
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__group {
+  display: contents;
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__separator {
+  display: none;
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__action {
+  --pet-menu-highlight: var(--pet-ui-accent);
+  position: absolute;
+  display: grid;
+  grid-template: 1fr / 1fr;
+  place-items: center;
+  box-sizing: border-box;
+  width: var(--pet-menu-button-size);
+  height: var(--pet-menu-button-size);
+  min-height: 0;
+  padding: 0;
+  border-color: var(--pet-context-menu-border-strong);
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--pet-ui-surface) 90%, transparent);
+  color: var(--pet-menu-highlight);
+  box-shadow: var(--pet-ui-shadow-surface), var(--pet-ui-shadow-tooltip);
+  backdrop-filter: blur(12px) saturate(125%);
+  -webkit-backdrop-filter: blur(12px) saturate(125%);
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__action[data-destructive="true"] {
+  --pet-menu-highlight: var(--pet-menu-danger);
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__icon {
+  width: calc(var(--pet-menu-button-size) / 2);
+  height: calc(var(--pet-menu-button-size) / 2);
+  pointer-events: none;
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__action[role="menuitemcheckbox"]::after {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__action:is(:hover, [data-pet-overlay-hover], :focus-visible) {
+  border-color: var(--pet-menu-highlight);
+  background: var(--pet-ui-action-quiet-hover);
+  color: var(--pet-menu-highlight);
+  box-shadow: var(--pet-ui-shadow-floating);
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__action:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__action:active {
+  background: color-mix(in srgb, var(--pet-menu-highlight) 20%, var(--pet-ui-surface));
+  box-shadow: var(--pet-ui-shadow-surface);
+  transition: none;
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__action:active .pet-context-menu__icon {
+  transform: scale(0.88);
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__action[data-activated] {
+  background: var(--pet-ui-action-primary);
+  color: var(--pet-ui-on-action);
+  transition: none;
+}
+
+.pet-context-menu[data-pet-overlay-hit="controls"] .pet-context-menu__action[data-destructive="true"][data-activated] {
+  background: var(--pet-menu-danger);
+  color: var(--pet-ui-surface);
+}
+
 .pet-card {
   --pet-card-flip-rotation: 0deg;
   position: relative;

@@ -2889,7 +2889,7 @@ describe("pet-runtime", () => {
     expect(syncInteractivitySpy).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps interaction enabled and syncs pointer protection while the menu is open", async () => {
+  it("protects menu navigation while allowing clicks through transparent gaps", async () => {
     const harness = createRuntimeHarness();
     harness.windowController.cursorPosition = { x: 60, y: 80 };
     harness.controlSurface.isContextMenuOpen.mockReturnValue(true);
@@ -2914,7 +2914,16 @@ describe("pet-runtime", () => {
       y: 80,
       cursorInsidePet: false,
     });
-    expect(harness.windowController.setInteractiveCalls).toEqual([true]);
+    expect(harness.windowController.setInteractiveCalls).toEqual([false]);
+
+    harness.controlSurface.isInteractiveOverlayAt.mockReturnValue(true);
+    await runtime.dispatch({ type: "refresh-interactivity" });
+    expect(harness.controlSurface.syncPointerProtection).toHaveBeenLastCalledWith({
+      x: 60,
+      y: 80,
+      cursorInsidePet: true,
+    });
+    expect(harness.windowController.setInteractiveCalls).toEqual([false, true]);
   });
 
   it("keeps a visible desktop reply overlay clickable while the pet pixels stay click-through", async () => {

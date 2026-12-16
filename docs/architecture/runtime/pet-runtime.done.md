@@ -154,6 +154,8 @@ alpha 图片在设置 `src` 前使用 anonymous CORS。decode、加载超时、�
 
 运行时保留 100ms native cursor watchdog，并用 `pointermove` 即时刷新。每轮采样、异步解码与串行原生写入队列都检查请求代次；可见素材 revision 改变时重新采样，detach / 隐藏使在途结果失效。待解码状态先按同步缓存结果释放旧 interactive 状态。菜单、拖拽、resize 和独立 overlay 仍按各自控制面命中规则参与交互。
 
+2026-12-16（ZP-2026-0211）主桌宠桌面态右键入口将 `.pet-context-menu` 作为透明命中宿主，将各圆形 `button[data-action]` 的圆形几何单独注册到 overlay hit test。菜单打开期间，`applyCursorInteractivity()` 仍由当前 sprite alpha 命中或圆形控件命中决定整窗交互状态，菜单状态本身不强制整窗可交互；透明宿主、按钮间隙和圆角外部不计入 overlay 命中。`src/pet-app/runtime.ts` 同步每个按钮的指针悬停属性，原有 alpha 主体检测、指针 watchdog 及菜单离开关闭计时、拖拽手势继续保留。Tauri 的 ignore-cursor 写入仍是最终系统交互边界。聊天态 companion stage 沿用其窗口内列表菜单与自身交互 adapter。实现入口见 [ZP-2026-0211](../../tasks/done/ZP-2026-0211-desktop-pet-context-controls.md)。
+
 主窗成功注册移动、尺寸和缩放监听后，指针探测会复用物理窗口原点和缩放率。几何事件、显隐切换和控制面的显式刷新使缓存及在途命中失效，下一次探测重新读取。监听未就绪或注册失败时按次读取，宿主缩放率读取失败时继续探测，直到取得有效几何。macOS 主窗用 Quartz 屏幕逻辑坐标采样指针，按桌宠所在屏幕的缩放率把物理窗口原点换算为同一坐标空间。指针在整个 WebView 可视区外时恢复穿透，并保留菜单的离开关闭计时。
 
 主窗口偏好 adapter 按输入变化范围维护派生状态。动作路由、动作组、模板或触发绑定变化时重建 runtime projection；套组外观源变化时更新 image manager appearance；idle 图像源或几何 identity 变化时刷新视觉校准。alpha hit tester 生命周期覆盖偏好快照，透明度 raster 通过 `{ assetKey, src, hitTestSrc }` 身份复用，立绘换源后使用新 raster key。气泡时长等不影响外观和动作投影的偏好更新仍提交必要的运行时快照，保持其他订阅方的新值生效。

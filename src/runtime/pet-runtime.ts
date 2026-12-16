@@ -209,6 +209,7 @@ export function createPetRuntime({
   };
   let committedSchedulerConfig = { ...initialSchedulerConfig };
   let isInteractive: boolean | null = null;
+  let overlayHovered = false;
   let interactivityRequest = 0;
   let cacheCursorWindowGeometry = false;
   let cursorWindowGeometry: { x: number; y: number; scaleFactor: number } | null = null;
@@ -963,10 +964,9 @@ export function createPetRuntime({
       }
       await applyCursorInteractivity(viewportPoint, cursorInsidePet, request);
     } catch {
-      // Shell failures must not become unhandled watchdog rejections. Keep active
-      // gestures/menu usable, otherwise fail safely until the next cursor sample.
+      // Only a captured gesture may keep the window interactive without a hit.
       if (request === interactivityRequest) {
-        await setInteractiveState(controlSurface.hasActivePointerGesture() || controlSurface.isContextMenuOpen(), request).catch(() => {});
+        await setInteractiveState(controlSurface.hasActivePointerGesture(), request).catch(() => {});
       }
     }
   }
@@ -983,20 +983,22 @@ export function createPetRuntime({
       await setInteractiveState(true, request);
       return;
     }
-    const cursorInsideOverlay = insideWindow && (controlSurface.isInteractiveOverlayAt?.(viewportPoint) ?? false);
+    // Clear mirrored hover once on exit, then skip DOM probes while outside.
+    if (insideWindow || overlayHovered) {
+      overlayHovered = Boolean(controlSurface.isInteractiveOverlayAt?.(viewportPoint)) && insideWindow;
+    }
+    const interactive = cursorInsidePet || overlayHovered;
     if (controlSurface.isContextMenuOpen()) {
-      controlSurface.syncPointerProtection({ ...viewportPoint, cursorInsidePet: cursorInsidePet || cursorInsideOverlay });
-      await setInteractiveState(true, request);
-      return;
+      controlSurface.syncPointerProtection({ ...viewportPoint, cursorInsidePet: interactive });
     }
     if (insideWindow && controlSurface.isResizeEditing()) {
       await setInteractiveState(
-        controlSurface.isResizeInteractiveAt?.({ ...viewportPoint, cursorInsidePet: cursorInsidePet || cursorInsideOverlay })
-          ?? (cursorInsidePet || cursorInsideOverlay), request,
+        controlSurface.isResizeInteractiveAt?.({ ...viewportPoint, cursorInsidePet: interactive })
+          ?? interactive, request,
       );
       return;
     }
-    await setInteractiveState(cursorInsidePet || cursorInsideOverlay, request);
+    await setInteractiveState(interactive, request);
   }
 
   function handlePointerMove(event: PointerEvent): void {

@@ -209,24 +209,57 @@ describe('pet-stage', () => {
     });
 
     expect(markup).toContain('class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical"');
+    expect(markup).toContain('data-pet-overlay-hit="controls"');
     expect(markup).toContain('class="pet-context-menu__group" role="group" aria-label="Chat"');
     expect(markup).toContain('class="pet-context-menu__group" role="group" aria-label="Pet settings"');
     expect(markup).toContain('class="pet-context-menu__group pet-context-menu__group--danger" role="group" aria-label="Session exit"');
-    expect(markup).toContain('聊天');
-    expect(markup).toContain('打开控制台');
-    expect(markup).not.toContain('AI 设置');
-    expect(markup).toContain('调整大小');
-    expect(markup).toContain('隐藏桌宠');
-    expect(markup).toContain('关闭桌宠');
-    expect(markup).not.toContain('桌宠实验室');
-    expect(markup).not.toContain('data-action="open-lab"');
-    expect(markup.match(/pet-context-menu__separator/g)).toHaveLength(2);
-    expect(markup.indexOf('data-action="open-chat"')).toBeLessThan(markup.indexOf('data-action="open-settings"'));
-    expect(markup).not.toContain('data-action="open-ai-settings"');
-    expect(markup.indexOf('data-action="open-settings"')).toBeLessThan(markup.indexOf('data-action="resize"'));
-    expect(markup.indexOf('data-action="resize"')).toBeLessThan(markup.indexOf('data-action="hide-pet"'));
-    expect(markup.indexOf('data-action="hide-pet"')).toBeLessThan(markup.indexOf('data-action="close-window"'));
-    expect(markup).not.toContain('class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical" hidden');
+    const menu = renderStageDocument(markup).querySelector<HTMLElement>('[role="menu"][data-pet-overlay-hit="controls"]')!;
+    expect(menu.hidden).toBe(false);
+    expect(Array.from(menu.querySelectorAll<HTMLElement>('[role="group"]')).map(group => group.getAttribute('aria-label')))
+      .toEqual(desktopContextMenuGroups.map(group => group.label));
+    expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(2);
+    const buttons = Array.from(menu.querySelectorAll<HTMLButtonElement>('button[role="menuitem"]'));
+    const actions = desktopContextMenuGroups.flatMap(group => [...group.actions]);
+    expect(buttons.map(button => button.dataset.action)).toEqual(actions.map(action => action.id));
+    buttons.forEach((button, index) => {
+      const { label } = actions[index];
+      expect(button.textContent).toBe(label);
+      expect(button.getAttribute('aria-label')).toBe(label);
+      expect(button.title).toBe(label);
+      expect(button.tabIndex).toBe(-1);
+      expect(button.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+    });
+    expect(buttons.filter(button => button.dataset.destructive).map(button => button.dataset.action)).toEqual(['close-window']);
+  });
+
+  it('preserves checked menu item semantics alongside its icon and accessible label', () => {
+    const markup = renderPetStage({
+      visualSnapshot: createPetStageVisualSnapshot({
+        mode: 'idle',
+        frontAssetSrc: '/src/assets/pet-idle.webp',
+        backAssetSrc: '/src/assets/pet-working.webp',
+      }),
+      contextMenuGroups: [{
+        label: 'Options',
+        actions: [{ id: 'toggle-option', label: '开启选项', checked: true }],
+      }],
+      resizeUi: {
+        isMenuOpen: true,
+        menuX: 24,
+        menuY: 36,
+        isEditing: false,
+        scaleLabel: '100%',
+      },
+    });
+    const action = renderStageDocument(markup).querySelector<HTMLButtonElement>('[data-action="toggle-option"]')!;
+
+    expect(action.getAttribute('role')).toBe('menuitemcheckbox');
+    expect(action.getAttribute('aria-checked')).toBe('true');
+    expect(action.getAttribute('data-checked')).toBe('true');
+    expect(action.textContent).toBe('开启选项');
+    expect(action.getAttribute('aria-label')).toBe('开启选项');
+    expect(action.title).toBe('开启选项');
+    expect(action.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
   });
 
   it('renders the updated edit controls without showing the menu during edit mode', () => {

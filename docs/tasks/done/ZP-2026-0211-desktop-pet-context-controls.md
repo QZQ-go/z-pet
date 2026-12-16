@@ -20,9 +20,9 @@ Related: docs/tasks/done/ZP-2026-0025-context-menu-window-placement.md, docs/tas
 
 ## 当前事实与入口
 
-- 主桌宠右键打开自定义菜单。菜单以指针为锚点，靠近工作区边缘时翻转并扩展原生窗口，因此仍可能落在角色轮廓上方。[菜单放置](../../../src/pet-app/control-surface-menu.ts) · [菜单窗口扩展](../../../src/pet-app/control-surface.ts)
+- 主桌宠右键打开快捷控件。控件按 sprite 当前可见轮廓左右布置，按显示器工作区换侧、收纳，并扩展原生窗口画布。[菜单布局](../../../src/pet-app/control-surface-menu.ts) · [窗口扩展与交互](../../../src/pet-app/control-surface.ts)
 - 当前入口动作与桌面态、聊天态文案由同一个 action model 提供。[动作模型](../../../src/pet-app/pet-context-menu-actions.ts) · [舞台渲染](../../../src/runtime/pet-stage.ts)
-- 主桌宠透明窗口按 alpha 命中结果控制鼠标穿透。浮层需进入现有交互覆盖层命中体系，否则浏览器元素和系统窗口会表现不一致。[交互覆盖层](../../../src/pet-app/runtime.ts) · [运行时命中处理](../../../src/runtime/pet-runtime.ts) · [窗口指针状态](../../../src/shell/pet-window.ts)
+- 主桌宠透明窗口按 alpha 命中结果控制鼠标穿透。桌面态快捷控件只把圆形按钮纳入 overlay 命中，透明宿主和按钮间隙不扩大交互范围。[交互覆盖层](../../../src/pet-app/runtime.ts) · [运行时命中处理](../../../src/runtime/pet-runtime.ts) · [窗口指针状态](../../../src/shell/pet-window.ts)
 - 桌宠菜单的长期边界见[右键菜单设计](../../design/context-menu-ui-design.md)。这一任务更新获确认的菜单行为，不扩大菜单承载的能力。
 
 ## 范围
@@ -59,6 +59,26 @@ Related: docs/tasks/done/ZP-2026-0025-context-menu-window-placement.md, docs/tas
 - 不把详细外部产品分析或截图写入公开仓库；任务只描述 z-pet 自身目标和验收。
 - 主要风险为多显示器坐标、DPI 换算、窄工作区与窗口边界的联动，以及透明窗口对新增控件的命中。可回滚为现有指针定位菜单，保持 action model 与运行时命令不变。
 
+## 收尾记录
+
+2026-12-16 已完成桌宠快捷菜单双侧布局与本体避让，已同步[右键菜单设计](../../design/context-menu-ui-design.md)、[控制面架构](../../architecture/state/control-surface.done.md)和[运行时命中规则](../../architecture/runtime/pet-runtime.done.md)。桌面态只在菜单显示且定位完成后响应动作，关闭后点击隐藏控件不会再次触发操作。
+
 ## 验收记录
 
-实现前任务已建立，尚未开始代码修改或运行 UI 验收。
+2026-12-16 在主桌宠 WebView、浏览器预览和自动化测试中核验。桌面态使用五个圆形快捷入口，按当前立绘可见边界布局。聊天态沿用同一动作模型和原有分组列表。
+
+### 验收结果
+
+1. **菜单与主体。** 隔离 macOS Tauri WebView 的桌宠窗口为 392×512 CSS px，DPR 2。右键点击可见角色后，左侧显示聊天、控制台和调整大小，右侧显示隐藏和关闭。角色、按钮和阴影均完整显示。
+2. **边缘与保位。** 集成测试覆盖负屏幕坐标、1× 和 2× 缩放、扩窗还原及途中关闭。反馈姿态变宽时，控件避让新轮廓，焦点和主体锚点保持原位。浏览器模拟四边位置时，左右贴边的按钮会移到空间充足的一侧。
+3. **操作反馈。** 浏览器检查了悬停、按下和键盘焦点。控制面测试覆盖激活反馈、同一菜单只执行一次动作，以及关闭后再次点击原按钮或其他隐藏按钮均无效。
+4. **透明区域。** 自动化测试验证圆形按钮命中、按钮外角和间隙穿透判定，以及桌宠主体的 alpha 命中与拖动行为。相关用例见[覆盖层命中测试](../../../src/pet-app/runtime.test.ts)与[运行时命中测试](../../../src/runtime/pet-runtime-hit-test.test.ts)。补测时隔离实例未提供可用的桌宠操作窗口，未能通过底层窗口确认系统实际投递的鼠标事件。
+5. **键盘与关闭。** macOS WebView 实测方向键移动焦点，Escape 关闭菜单并将焦点还给桌宠，“打开控制台”进入独立窗口。集成测试覆盖 WebView 收到外部点击后关闭、画布恢复后再进入编辑或独立窗口。沿用 [ZP-2026-0025](./ZP-2026-0025-context-menu-window-placement.md) 的失焦保留和指针离开延迟关闭行为。
+6. **聊天态。** 测试验证聊天舞台继续使用列表，保留原有文案与动作路由。
+7. **三档窗口。** 2026-12-16 在 `http://127.0.0.1:1451/` 以 DPR 1 验证 1100×760、820×620 和 560×420。每档分别模拟居中、靠左、靠右、靠上和靠下，15 个场景均通过。右键打开并等待翻牌结束后，五个直径 40 CSS px 的按钮与角色无重叠，四周保留阴影空间，`scrollWidth` 和 `scrollHeight` 分别等于视口宽高。打开前、展开后及 Escape 关闭后的主体框一致。560×420 下临时显示比例约为 0.791，主体框为 253×348 CSS px，保存的缩放偏好保持原值。
+
+## 证据与回执
+
+`npm test` 通过 448 个测试文件，共 6,507 项通过、1 项跳过。`npm run build`、`npm run docs:check` 和 `git diff --check HEAD` 均通过。截图仅在本机临时保留。
+
+本轮未实测物理屏幕四边拖放、跨显示器拖动或 Windows WebView。按仓库约定跳过 DComp。

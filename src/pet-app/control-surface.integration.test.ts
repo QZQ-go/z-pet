@@ -400,6 +400,10 @@ describe("pet-app control surface", () => {
 			left: 0,
 			toJSON: () => ({}),
 		});
+		root.querySelector<HTMLElement>('[data-action="open-chat"]')!.getBoundingClientRect = () => ({
+			x: 140, y: 120, width: 40, height: 40, top: 120, right: 180, bottom: 160, left: 140,
+			toJSON: () => ({}),
+		} as DOMRect);
 
 		card?.dispatchEvent(
 			new MouseEvent("contextmenu", {
@@ -476,6 +480,10 @@ describe("pet-app control surface", () => {
 			left: 140,
 			toJSON: () => ({}),
 		});
+		root.querySelector<HTMLElement>('[data-action="open-chat"]')!.getBoundingClientRect = () => ({
+			x: 140, y: 120, width: 40, height: 40, top: 120, right: 180, bottom: 160, left: 140,
+			toJSON: () => ({}),
+		} as DOMRect);
 
 		card?.dispatchEvent(
 			new MouseEvent("contextmenu", {
@@ -533,6 +541,10 @@ describe("pet-app control surface", () => {
 			left: 140,
 			toJSON: () => ({}),
 		});
+		root.querySelector<HTMLElement>('[data-action="open-chat"]')!.getBoundingClientRect = () => ({
+			x: 140, y: 120, width: 40, height: 40, top: 120, right: 180, bottom: 160, left: 140,
+			toJSON: () => ({}),
+		} as DOMRect);
 
 		card?.dispatchEvent(
 			new MouseEvent("contextmenu", {
@@ -563,6 +575,34 @@ describe("pet-app control surface", () => {
 
 		await vi.advanceTimersByTimeAsync(2000);
 		expect(menu.hidden).toBe(false);
+	});
+
+	it("closes after the pointer leaves every circular button even inside the menu host bounds", async () => {
+		const root = document.createElement("div");
+		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(), appearance: createTestAppearance(),
+			storage: createStorageStub(), windowController: createWindowControllerSpy(),
+		});
+		const menu = openContextMenu(root);
+		const buttons = Array.from(root.querySelectorAll<HTMLElement>('[data-action]'));
+		menu.getBoundingClientRect = () => ({
+			x: 100, y: 100, width: 400, height: 180, top: 100, right: 500, bottom: 280, left: 100,
+			toJSON: () => ({}),
+		} as DOMRect);
+		buttons.forEach((button, index) => {
+			const x = index < 3 ? 100 : 460;
+			const y = 110 + (index % 3) * 50;
+			button.getBoundingClientRect = () => ({
+				x, y, width: 40, height: 40, top: y, right: x + 40, bottom: y + 40, left: x,
+				toJSON: () => ({}),
+			} as DOMRect);
+		});
+
+		document.dispatchEvent(new MouseEvent("mousemove", { bubbles: true, clientX: 250, clientY: 150 }));
+		await vi.advanceTimersByTimeAsync(1999);
+		expect(menu.hidden).toBe(false);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(menu.hidden).toBe(true);
 	});
 
 	it("keeps the custom menu open when the pet window loses focus", async () => {
@@ -627,10 +667,10 @@ describe("pet-app control surface", () => {
 		expect(menu.hidden).toBe(true);
 	});
 
-	it("keeps the window interactive until the custom menu closes after the pointer leaves", async () => {
+	it("keeps menu discs interactive while gaps click through and closes after the pointer leaves", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
-		const hitTester = createHitTesterSpy();
+		const hitTester: PetHitTester = { async isInteractiveAt(): Promise<boolean> { return false; } };
 
 		await mountPetApp(root, {
 			appearance: createTestAppearance(),
@@ -643,18 +683,27 @@ describe("pet-app control surface", () => {
 		expect(windowController.setInteractiveCalls).toEqual([false]);
 
 		openContextMenu(root);
-		// setInteractive 写入经 runtime 串行队列排队，等待 microtask 链落地后再断言。
-		await vi.waitFor(() => {
-			expect(windowController.setInteractiveCalls).toEqual([false, true]);
-		});
-
-		windowController.cursorPosition = {
-			x: window.innerWidth + 200,
-			y: window.innerHeight + 200,
-		};
+		const button = root.querySelector<HTMLElement>('[data-action="open-chat"]');
+		button!.getBoundingClientRect = () => ({
+			x: 100, y: 100, left: 100, top: 100, right: 140, bottom: 140,
+			width: 40, height: 40, toJSON: () => ({}),
+		} as DOMRect);
+		windowController.cursorPosition = { x: 120, y: 120 };
 		await vi.advanceTimersByTimeAsync(120);
+		await flushMicrotasks();
+		expect(getLastItem(windowController.setInteractiveCalls)).toBe(true);
 
-		expect(windowController.setInteractiveCalls).toEqual([false, true]);
+		// A square corner lies inside the button box but outside its circular hit target.
+		windowController.cursorPosition = { x: 139, y: 139 };
+		await vi.advanceTimersByTimeAsync(120);
+		await flushMicrotasks();
+		expect(getLastItem(windowController.setInteractiveCalls)).toBe(false);
+
+		windowController.cursorPosition = { x: window.innerWidth + 200, y: window.innerHeight + 200 };
+		await vi.advanceTimersByTimeAsync(120);
+		await flushMicrotasks();
+		expect(getLastItem(windowController.setInteractiveCalls)).toBe(false);
+		expect(root.querySelector<HTMLElement>(".pet-context-menu")?.hidden).toBe(false);
 
 		root
 			.querySelector<HTMLElement>(".pet-context-menu")
@@ -662,7 +711,7 @@ describe("pet-app control surface", () => {
 		await vi.advanceTimersByTimeAsync(2000);
 
 		expect(root.querySelector<HTMLElement>(".pet-context-menu")?.hidden).toBe(true);
-		expect(windowController.setInteractiveCalls).toEqual([false, true, false]);
+		expect(getLastItem(windowController.setInteractiveCalls)).toBe(false);
 	});
 
 	it("lets transparent resize editing whitespace click through", async () => {

@@ -224,6 +224,7 @@ describe('pet-control-surface', () => {
       windowController, applyPetScale() {}, openStoryWindow, dispatchRuntimeCommand,
     });
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.contextMenu.querySelector<HTMLButtonElement>('[data-action="open-story"]')!.click();
     await Promise.resolve();
     expect(openStoryWindow).toHaveBeenCalledOnce();
@@ -298,6 +299,67 @@ describe('pet-control-surface', () => {
     expect(runtimeCommands).toContainEqual({ type: 'refresh-rest-cycle' });
   });
 
+  it('opens on the first action, supports arrow navigation, and restores focus on Escape', () => {
+    const elements = createElements();
+    const controlSurface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(), applyPetScale() {}, dispatchRuntimeCommand() {},
+    });
+    controlSurface.attach();
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', {
+      bubbles: true, cancelable: true, clientX: 160, clientY: 200,
+    }));
+
+    const actions = Array.from(elements.contextMenu.querySelectorAll<HTMLButtonElement>('button[data-action]'));
+    expect(document.activeElement).toBe(actions[0]);
+    actions[0].dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }));
+    expect(document.activeElement).toBe(actions[1]);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+
+    expect(elements.contextMenu.hidden).toBe(true);
+    expect(document.activeElement).toBe(elements.card);
+  });
+
+  it('accepts one action per menu opening and exposes its activated state', () => {
+    const elements = createElements();
+    const windowController = createWindowControllerSpy();
+    const controlSurface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
+      windowController, applyPetScale() {}, dispatchRuntimeCommand() {},
+    });
+    controlSurface.attach();
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    elements.closeWindowAction.click();
+    elements.closeWindowAction.click();
+    elements.hidePetAction.click();
+
+    expect(elements.closeWindowAction.dataset.activated).toBe('true');
+    expect(windowController.closeWindowCalls).toBe(1);
+    expect(windowController.hideWindowCalls).toBe(0);
+    expect(elements.contextMenu.hidden).toBe(true);
+  });
+
+  it('keeps the menu open during keyboard navigation until the pointer moves again', async () => {
+    const elements = createElements();
+    const controlSurface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(), applyPetScale() {}, dispatchRuntimeCommand() {},
+    });
+    controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
+    controlSurface.syncPointerProtection({ x: 900, y: 700, cursorInsidePet: false });
+
+    elements.closeWindowAction.dispatchEvent(new KeyboardEvent('keydown', {
+      key: 'ArrowLeft', bubbles: true, cancelable: true,
+    }));
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(elements.contextMenu.hidden).toBe(false);
+
+    controlSurface.syncPointerProtection({ x: 910, y: 700, cursorInsidePet: false });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(elements.contextMenu.hidden).toBe(true);
+  });
+
   it('opens the context menu programmatically and reports visibility changes', () => {
     const elements = createElements();
     const windowController = createWindowControllerSpy();
@@ -336,7 +398,7 @@ describe('pet-control-surface', () => {
     unsubscribe();
   });
 
-  it('keeps the browser fallback menu at the requested point', () => {
+  it('places browser fallback controls around the pet instead of the click point', () => {
     const elements = createElements();
     const controlSurface = createPetControlSurface({
       ...elements,
@@ -362,8 +424,147 @@ describe('pet-control-surface', () => {
 
     controlSurface.openContextMenuAt({ x: 80, y: 120 });
 
-    expect(elements.contextMenu.style.left).toBe('80px');
-    expect(elements.contextMenu.style.top).toBe('120px');
+    expect(elements.contextMenu.style.left).not.toBe('80px');
+    expect(elements.contextMenu.style.top).not.toBe('120px');
+    expect(elements.contextMenu.style.width).not.toBe('');
+    expect(elements.contextMenu.style.height).not.toBe('');
+    expect(Array.from(elements.contextMenu.querySelectorAll<HTMLElement>('button[data-action]'))
+      .every((button) => button.style.left !== '' && button.style.top !== '')).toBe(true);
+  });
+
+  it.each([
+    [1100, 760, 1],
+    [820, 620, 1],
+    [560, 420, (420 - 72) / 440],
+  ])('fits browser fallback pet within %sx%s without changing the saved scale', (width, height, expectedScale) => {
+    vi.stubGlobal('innerWidth', width);
+    vi.stubGlobal('innerHeight', height);
+    const elements = createElements();
+    const { preferencesService, preferencesOperations } = createPreferencesServiceStub();
+    const appliedScales: number[] = [];
+
+    createPetControlSurface({
+      ...elements,
+      configuredPetScale: 1,
+      preferencesService,
+      preferencesOperations,
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale) { appliedScales.push(scale); },
+      dispatchRuntimeCommand() {},
+    });
+
+    expect(appliedScales[0]).toBeCloseTo(expectedScale, 4);
+    expect(preferencesService.getSnapshot()?.petScale).toBe(1);
+  });
+
+  it('keeps the browser fallback scale stable while the menu is open', () => {
+    vi.stubGlobal('innerWidth', 560);
+    vi.stubGlobal('innerHeight', 420);
+    const elements = createElements();
+    const stage = elements.card.closest<HTMLElement>('.pet-stage')!;
+    const surface = createPetControlSurface({
+      ...elements,
+      configuredPetScale: 1,
+      ...createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(),
+      applyPetScale(scale, options) { applyPetScaleStyle({ root: elements.root, stage, scale, ...options }); },
+      dispatchRuntimeCommand() {},
+    });
+    surface.attach();
+
+    const frame = () => ['--pet-subject-frame-height', '--pet-safe-inset'].map(key =>
+      parseFloat(stage.style.getPropertyValue(key)));
+    const idle = frame();
+    expect(idle[0] + 2 * idle[1]).toBeLessThanOrEqual(window.innerHeight);
+    surface.openContextMenuAt({ x: 160, y: 200 });
+    expect(frame()).toEqual(idle);
+    surface.closeContextMenu();
+    expect(frame()).toEqual(idle);
+  });
+
+  it('repositions browser fallback controls when the viewport moves the pet without changing scale', () => {
+    vi.stubGlobal('innerWidth', 820);
+    vi.stubGlobal('innerHeight', 620);
+    const elements = createElements();
+    let cardLeft = 250;
+    elements.card.getBoundingClientRect = () => ({
+      x: cardLeft, y: 90, left: cardLeft, top: 90, right: cardLeft + 320, bottom: 530,
+      width: 320, height: 440, toJSON: () => ({}),
+    } as DOMRect);
+    const controlSurface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(), applyPetScale() {}, dispatchRuntimeCommand() {},
+    });
+    controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
+    const previousLeft = Number.parseFloat(elements.contextMenu.style.left);
+
+    cardLeft = 290;
+    vi.stubGlobal('innerWidth', 900);
+    window.dispatchEvent(new Event('resize'));
+
+    expect(Number.parseFloat(elements.contextMenu.style.left)).toBe(previousLeft + 40);
+  });
+
+  it('moves controls clear of a wider menu pose without restarting it or losing focus', async () => {
+    const elements = createElements();
+    const stage = elements.card.closest<HTMLElement>('.pet-stage')!;
+    const idle = resolvePetLayoutContract(1, false);
+    let layout = idle;
+    const origin = { x: 500, y: 100 };
+    const commands: PetRuntimeCommand[] = [];
+    const setBounds = (left: number, right: number) => {
+      stage.style.cssText = `--pet-visual-left-px:${left}px; --pet-visual-top-px:40px; --pet-visual-right-px:${right}px; --pet-visual-bottom-px:440px;`;
+    };
+    setBounds(80, 240);
+    elements.card.getBoundingClientRect = () => {
+      const { x, y } = layout.subjectFrameOffset;
+      return new DOMRect(x, y, 320, 440);
+    };
+    const buttons = Array.from(elements.contextMenu.querySelectorAll<HTMLButtonElement>('button[data-action]'));
+    for (const button of buttons) {
+      button.getBoundingClientRect = () => new DOMRect(
+        parseFloat(elements.contextMenu.style.left) + parseFloat(button.style.left),
+        parseFloat(elements.contextMenu.style.top) + parseFloat(button.style.top), 40, 40,
+      );
+    }
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
+      windowController: {
+        ...createWindowControllerSpy(),
+        getWindowOuterPosition: async () => ({ ...origin }),
+        getScaleFactor: async () => 1,
+        getWorkAreaAt: async () => ({ position: { x: 0, y: 0 }, size: { width: 1600, height: 900 } }),
+      },
+      applyPetScale() {},
+      syncWindowLayout({ layoutContract }) {
+        const next = layoutContract ?? idle;
+        origin.x += layout.subjectFrameOffset.x - next.subjectFrameOffset.x;
+        origin.y += layout.subjectFrameOffset.y - next.subjectFrameOffset.y;
+        layout = next;
+        vi.stubGlobal('innerWidth', layout.windowSize.width);
+        vi.stubGlobal('innerHeight', layout.windowSize.height);
+      },
+      dispatchRuntimeCommand(command) { commands.push(command); },
+    });
+    surface.attach();
+    surface.openContextMenuAt({ x: 196, y: 256 });
+    await vi.advanceTimersByTimeAsync(32);
+    expect(elements.contextMenu.style.visibility).toBe('');
+    buttons[1].focus();
+    const frameX = origin.x + elements.card.getBoundingClientRect().left;
+    expect(origin.x + buttons[0].getBoundingClientRect().right).toBeGreaterThan(frameX);
+    setBounds(0, 320);
+    await vi.advanceTimersByTimeAsync(64);
+    expect(origin.x + elements.card.getBoundingClientRect().left).toBe(frameX);
+    expect(origin.x + buttons[0].getBoundingClientRect().right).toBeLessThan(frameX);
+    expect(origin.x + buttons[buttons.length - 1].getBoundingClientRect().left).toBeGreaterThan(frameX + 320);
+    expect(commands.filter(command => command.type === 'open-context-menu-pose')).toHaveLength(1);
+    expect(document.activeElement).toBe(buttons[1]);
+    expect(elements.contextMenu.hidden).toBe(false);
+    surface.closeContextMenu();
+    await vi.advanceTimersByTimeAsync(32);
+    expect(origin).toEqual({ x: 500, y: 100 });
   });
 
   it.each([1, 2])('restores the native menu frame before resuming free activity at DPR %s', async (dpr) => {
@@ -372,6 +573,7 @@ describe('pet-control-surface', () => {
     const origin = { x: -1800 * dpr, y: 80 * dpr };
     const savedOrigin = { ...origin };
     let physicalSize = initial.windowSize;
+    let lastFrameAnchor: { current: { x: number; y: number }; next?: { x: number; y: number } } | undefined;
     let finishFrame: (() => void) | undefined;
     let gate = false;
     const setViewport = (width: number, height: number) => {
@@ -387,6 +589,7 @@ describe('pet-control-surface', () => {
       syncWindowSizeKeepingCenter: async () => {},
       async syncWindowSizeKeepingPoint(size, anchor) {
         if (gate) await new Promise<void>((resolve) => { finishFrame = resolve; });
+        lastFrameAnchor = anchor;
         origin.x += (anchor.current.x - anchor.next!.x) * dpr;
         origin.y += (anchor.current.y - anchor.next!.y) * dpr;
         physicalSize = size;
@@ -422,10 +625,13 @@ describe('pet-control-surface', () => {
     gate = false;
     await vi.advanceTimersByTimeAsync(32);
     expect(elements.contextMenu.style.visibility).toBe('');
-    expect(physicalSize.height).toBeGreaterThan(initial.windowSize.height);
-    expect(Number.parseFloat(elements.contextMenu.style.top)).toBe(476);
-    expect(origin.y + Number.parseFloat(elements.contextMenu.style.top) * dpr).toBe(savedOrigin.y + 476 * dpr);
-    expect(origin).toEqual(savedOrigin);
+    expect(physicalSize.width > initial.windowSize.width || physicalSize.height > initial.windowSize.height).toBe(true);
+    const menuScreenX = origin.x + Number.parseFloat(elements.contextMenu.style.left) * dpr;
+    const menuScreenY = origin.y + Number.parseFloat(elements.contextMenu.style.top) * dpr;
+    expect(menuScreenX).toBe(savedOrigin.x + (initial.subjectFrameOffset.x - 56) * dpr);
+    expect(menuScreenY).toBe(savedOrigin.y + (initial.subjectFrameCenter.y - 70) * dpr);
+    expect(origin.x + lastFrameAnchor!.next!.x * dpr).toBe(savedOrigin.x + lastFrameAnchor!.current.x * dpr);
+    expect(origin.y + lastFrameAnchor!.next!.y * dpr).toBe(savedOrigin.y + lastFrameAnchor!.current.y * dpr);
     expect(controller.getWorkAreaAt).toHaveBeenCalledWith({ x: savedOrigin.x + 220 * dpr, y: savedOrigin.y + 470 * dpr });
     gate = true;
     const openingFrame = finishFrame;
@@ -621,6 +827,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     syncWindowLayout.mockClear();
 
@@ -678,6 +885,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(removeAllRanges).toHaveBeenCalledTimes(1);
@@ -740,21 +948,19 @@ describe('pet-control-surface', () => {
       configuredPetScale: 1,
       ...createPreferencesServiceStub(),
       windowController: createWindowControllerSpy(),
-      applyPetScale(scale) {
-        overlayHiddenWhenScaleApplied.push(elements.resizeOverlay.hidden);
+      applyPetScale(scale, options) {
+        if (options?.resizeLayoutActive) overlayHiddenWhenScaleApplied.push(elements.resizeOverlay.hidden);
         elements.root.style.setProperty('--pet-scale', String(scale));
       },
       openSettingsWindow() {},
       dispatchRuntimeCommand() {},
     });
 
-    const initialApplyCount = overlayHiddenWhenScaleApplied.length;
-
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
-    expect(overlayHiddenWhenScaleApplied).toHaveLength(initialApplyCount + 1);
-    expect(overlayHiddenWhenScaleApplied[overlayHiddenWhenScaleApplied.length - 1]).toBe(true);
+    expect(overlayHiddenWhenScaleApplied).toEqual([true]);
     expect(elements.resizeOverlay.hidden).toBe(false);
     expect(elements.resizeScaleLabel.hidden).toBe(false);
     expect(elements.saveResizeAction.hidden).toBe(false);
@@ -788,6 +994,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(elements.resizeScaleLabel.textContent).toBe('50%');
@@ -820,6 +1027,7 @@ describe('pet-control-surface', () => {
 
     controlSurface.attach();
     await stub.preferencesOperations.setConfiguredPetScale(1);
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(elements.resizeScaleLabel.textContent).toBe('100%');
@@ -844,6 +1052,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     syncWindowLayout.mockClear();
 
@@ -895,6 +1104,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(appliedScales[appliedScales.length - 1]).toMatchObject({
@@ -920,6 +1130,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     const labelValue = elements.resizeScaleLabel.querySelector<HTMLElement>('[data-resize-scale-label-value]');
@@ -1012,6 +1223,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     const resizeHandle = getResizeHandle(elements, 'bottom-right');
@@ -1061,6 +1273,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     const resizeHandle = getResizeHandle(elements, 'bottom-right');
@@ -1123,6 +1336,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     const resizeHandle = getResizeHandle(elements, 'bottom-right');
@@ -1200,6 +1414,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.resizeAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(openResizeEditor).toHaveBeenCalledTimes(1);
@@ -1335,6 +1550,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.closeWindowAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(windowController.closeWindowCalls).toBe(1);
@@ -1355,6 +1571,7 @@ describe('pet-control-surface', () => {
     });
 
     controlSurface.attach();
+    controlSurface.openContextMenuAt({ x: 160, y: 200 });
     elements.hidePetAction.dispatchEvent(new MouseEvent('click', { bubbles: true }));
 
     expect(windowController.hideWindowCalls).toBe(1);
