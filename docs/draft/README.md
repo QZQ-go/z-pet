@@ -22,6 +22,7 @@
 
 ## 当前草稿
 
+- [桌宠渲染路线决策讨论稿](./pet-renderer-strategy-review.md)：2026-12-16 汇总竞品、Nano Banana 3 小 Z 动态演示、当前图片运行时边界与可选实时 renderer 的验证建议；尚未形成产品或架构决定。
 - [Z-Pet 开源后的产品演进方向](./pet-product-directions.md) 记录自由定制、超低占用常驻、轻量 harness 插件三个方向，以及用 DSH 和一个可分享角色验证它们的设想。
 - [Skill 脚本执行与桌宠自助创作闭环调查](./skill-execution-and-pet-authoring-continuity.md)：2026-10-31 核对执行与交付断点；开发计划由 [ZP-2026-0158](../tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md) 承接，当前实现与验收见任务。
 - [AI 可触发动作目录与动态 Tool Call 草案](./ai-callable-action-catalog-dynamic-tool-call.md)
