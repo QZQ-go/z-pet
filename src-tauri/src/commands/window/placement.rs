@@ -64,6 +64,15 @@ impl Rect {
     }
 }
 
+pub(super) fn logical_rect(rect: Rect, scale_factor: f64) -> Rect {
+    Rect {
+        x: rect.x / scale_factor,
+        y: rect.y / scale_factor,
+        width: rect.width / scale_factor,
+        height: rect.height / scale_factor,
+    }
+}
+
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct MonitorSnapshot {
@@ -226,12 +235,6 @@ pub(super) fn capture_state_macos(
             placement: None,
         };
     }
-    let logical_rect = |rect: Rect, scale: f64| Rect {
-        x: rect.x / scale,
-        y: rect.y / scale,
-        width: rect.width / scale,
-        height: rect.height / scale,
-    };
     let logical_monitors: Vec<_> = monitors
         .iter()
         .map(|monitor| MonitorSnapshot {

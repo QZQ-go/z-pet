@@ -289,9 +289,11 @@ pub fn run() {
                     }
                 }
             }
+            platform::windowing::init_pet_overlay_state(app);
             // `create: false` 的配置窗口（桌宠主窗口）在这里建立：隔离实例的 WebView 数据
             // 按 identifier 分库，必须先于任何按标签取窗口的逻辑。
             platform::windowing::create_deferred_windows(app)?;
+            platform::windowing::initialize_pet_overlay(app);
             // canonical user data 在用户 profile（`~/.zpet/data`），Tauri 的 AppData /
             // AppLocalData 只剩 application support。这里只准备设置目录并按解析结果
             // 放行素材读取；失败不阻塞启动，由下方事件如实记录。
@@ -467,13 +469,15 @@ pub fn run() {
                     let _ = main_window.show();
                 }
             }
-            if let Err(error) = window::restore_main_window_position(app) {
-                diagnostics::append_native_diagnostic_event(
-                    "startup-window-restore",
-                    "warn",
-                    &error.to_string(),
-                );
-                eprintln!("Failed to restore main window position: {error}");
+            if !platform::windowing::is_pet_overlay_requested(app) {
+                if let Err(error) = window::restore_main_window_position(app) {
+                    diagnostics::append_native_diagnostic_event(
+                        "startup-window-restore",
+                        "warn",
+                        &error.to_string(),
+                    );
+                    eprintln!("Failed to restore main window position: {error}");
+                }
             }
             if cfg!(debug_assertions) && std::env::var("ZPET_DEV_OPEN_CHAT").as_deref() == Ok("1") {
                 platform::windowing::dispatch_shell_presence_action(
@@ -537,6 +541,11 @@ pub fn run() {
                 commands::chat_event_relay::cancel_chat_runtime_handoff,
                 commands::chat_event_relay::verify_chat_runtime_event,
                 window::cursor_position,
+                window::get_pet_overlay_work_area,
+                window::sync_pet_overlay_work_area,
+                window::renew_pet_overlay_input_lease,
+                window::read_pet_overlay_placement,
+                window::write_pet_overlay_placement,
                 window::activate_native_app,
                 window::exit_app,
                 window::restart_app,

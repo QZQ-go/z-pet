@@ -101,6 +101,30 @@ function harness(options: {
 }
 
 describe("desktop reply bubble surface", () => {
+	it("shows a fixed reply through the bubble controller with the overlay demo shortcut", () => {
+		const previousMode = window.__zpetPetWindowMode;
+		window.__zpetPetWindowMode = "single-display-overlay";
+		const h = harness();
+		window.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "R",
+			code: "KeyR",
+			altKey: true,
+			shiftKey: true,
+		}));
+		window.dispatchEvent(new KeyboardEvent("keydown", {
+			key: "R",
+			code: "KeyR",
+			altKey: true,
+			shiftKey: true,
+		}));
+		expect(host().hidden).toBe(false);
+		expect(bubbleText()).toContain("检查一，拖动角色到工作区边缘");
+		expect(h.onBubbleVisibilityChange).toHaveBeenCalledTimes(2);
+		h.detach();
+		if (previousMode === undefined) delete window.__zpetPetWindowMode;
+		else window.__zpetPetWindowMode = previousMode;
+	});
+
 	it.each(["quick input", "folded chat"] as const)("uses the latest reply duration for %s", async (origin) => {
 		vi.useFakeTimers();
 		const preferencesService = createPreferencesFixture();

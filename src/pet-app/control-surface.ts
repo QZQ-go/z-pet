@@ -9,6 +9,7 @@ import type { PetWindowController } from '../shell/pet-window';
 import type { PetVisualCalibration } from '../asset-store/pet-visual-scaling';
 import type { MountedPetAppElements } from "./mounted-elements";
 import { resolvePetResizeStrategy } from "./resize-strategy";
+import { isSingleDisplayPetOverlayMode } from "./window-mode";
 import { isMacOSTauriRuntime, isTauriRuntime } from "./runtime-environment";
 import {
   PET_IDLE_SAFE_INSET_PX,
@@ -52,7 +53,7 @@ const RESIZE_HIT_TEST_DEBUG_STORAGE_KEY = 'z-pet:debug-resize-hit-test';
 export type { ResizeCorner };
 
 function shouldUseManualResize(): boolean {
-  return isMacOSTauriRuntime();
+	return isSingleDisplayPetOverlayMode() || isMacOSTauriRuntime();
 }
 
 interface PetControlSurfaceElements {
@@ -98,6 +99,11 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
     activeResizeCorner: ResizeCorner | null;
     layoutContract?: PetLayoutContract;
   }) => Promise<void> | void;
+  overlayPetPosition?: {
+    getAnchor(): { x: number; y: number };
+    setAnchor(anchor: { x: number; y: number }): void;
+    saveAnchor(): void;
+  };
   openChatWindow?: () => void | Promise<void>;
   openStoryWindow?: () => void | Promise<void>;
   openLabWindow?: () => void | Promise<void>;
@@ -125,6 +131,7 @@ export interface PetControlSurface {
   isResizeInteractiveAt(pointer: { x: number; y: number; cursorInsidePet: boolean }): boolean;
   syncResizePreviewScale(scale: number): void;
   syncPointerProtection(pointer: { x: number; y: number; cursorInsidePet: boolean }): void;
+  rebaseOverlayDrag(point: { x: number; y: number }): boolean;
 }
 
 interface UiStateSnapshot {
@@ -168,6 +175,7 @@ export function createPetControlSurface({
   windowController,
   applyPetScale,
   syncWindowLayout,
+  overlayPetPosition,
   openChatWindow,
   openStoryWindow,
   openLabWindow,
@@ -176,10 +184,13 @@ export function createPetControlSurface({
   dispatchRuntimeCommand,
 }: CreatePetControlSurfaceOptions): PetControlSurface {
   let dragStartPosition: { x: number; y: number } | null = null;
+  let overlayDragStartAnchor: { x: number; y: number } | null = null;
+  let overlayDragGrabOffset: { x: number; y: number } | null = null;
   let suppressNextClick = false;
   let dragTriggered = false;
   let savedPetScale = clampConfiguredScaleForResizeEditing(configuredPetScale, maxPetScale);
   let draftPetScale = savedPetScale;
+  let resizeStartingOverlayAnchor: { x: number; y: number } | null = null;
   let isContextMenuOpen = false;
   let isContextMenuHovered = false;
   let contextMenuLayout: PetLayoutContract | undefined;
@@ -191,7 +202,8 @@ export function createPetControlSurface({
   let replyLayoutVersion = 0;
   let appliedLayout: PetLayoutContract | undefined;
   let uiSyncVersion = 0;
-  const canExpandMenuWindow = Boolean(windowController.getWorkAreaAt && windowController.getWindowOuterPosition && windowController.getScaleFactor && syncWindowLayout);
+  const isOverlayWindow = isSingleDisplayPetOverlayMode();
+  const canExpandMenuWindow = !isOverlayWindow && Boolean(windowController.getWorkAreaAt && windowController.getWindowOuterPosition && windowController.getScaleFactor && syncWindowLayout);
   const browserPreview = !canExpandMenuWindow && !isTauriRuntime();
   const stage = card.closest<HTMLElement>('.pet-stage');
   const menuButtons = Array.from(contextMenu.querySelectorAll<HTMLButtonElement>('button[data-action]'));
@@ -781,6 +793,8 @@ export function createPetControlSurface({
   function resetDragTracking(): void {
     clearDocumentSelection();
     dragStartPosition = null;
+    overlayDragStartAnchor = null;
+    overlayDragGrabOffset = null;
     dragTriggered = false;
     manualResizeSession = null;
     window.removeEventListener('mousemove', handleWindowMouseMove);
@@ -823,6 +837,7 @@ export function createPetControlSurface({
     clearDocumentSelection();
     closeContextMenu({ refreshRestCycle: false });
 	    isResizeEditing = true;
+	    resizeStartingOverlayAnchor = overlayPetPosition?.getAnchor() ?? null;
     activeResizeCorner = null;
     lastResizeCorner = null;
     pendingResizeExitCorner = null;
@@ -833,7 +848,7 @@ export function createPetControlSurface({
   }
 
 	function handleResizeAction(): void {
-	    if (openResizeEditor && resolvePetResizeStrategy() === "isolated-resize-editor") {
+	    if (!isOverlayWindow && openResizeEditor && resolvePetResizeStrategy() === "isolated-resize-editor") {
       clearDocumentSelection();
       closeContextMenu({ refreshRestCycle: false });
 	      void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
@@ -934,6 +949,7 @@ export function createPetControlSurface({
     finishResizeScaleInputEditing({ commit: true });
     isResizeExitClosing = false;
     savedPetScale = draftPetScale;
+	    if (isOverlayWindow) overlayPetPosition?.saveAnchor();
 		pendingResizeExitCorner = activeResizeCorner ?? lastResizeCorner;
 		isResizeEditing = false;
     isResizeExitSettling = true;
@@ -945,6 +961,7 @@ export function createPetControlSurface({
 			'resize-scale',
 		);
 		void finishResizeExit(previousState).then(() => {
+			resizeStartingOverlayAnchor = null;
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
     });
 	}
@@ -965,6 +982,10 @@ export function createPetControlSurface({
     manualResizeSession = null;
     isResizePointerSessionActive = false;
     void finishResizeExit(previousState).then(() => {
+      if (isOverlayWindow && resizeStartingOverlayAnchor) {
+        overlayPetPosition?.setAnchor(resizeStartingOverlayAnchor);
+      }
+      resizeStartingOverlayAnchor = null;
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
     });
   }
@@ -1052,6 +1073,7 @@ export function createPetControlSurface({
     }
 
     const shouldRefreshRestCycle = dragTriggered && !isContextMenuOpen && !isResizeEditing;
+    if (isOverlayWindow && dragTriggered) overlayPetPosition?.saveAnchor();
     resetDragTracking();
     releaseResizePointerSessionSoon();
 
@@ -1212,7 +1234,7 @@ export function createPetControlSurface({
       return;
     }
 
-    if (!dragStartPosition || dragTriggered) {
+	    if (!dragStartPosition || (dragTriggered && !isOverlayWindow)) {
       return;
     }
 
@@ -1226,6 +1248,15 @@ export function createPetControlSurface({
     dragTriggered = true;
     suppressNextClick = !isResizeEditing;
     void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
+    if (isOverlayWindow) {
+      const startAnchor = overlayDragStartAnchor;
+      if (!startAnchor) return;
+      overlayPetPosition?.setAnchor({
+        x: startAnchor.x + deltaX,
+        y: startAnchor.y + deltaY,
+      });
+      return;
+    }
     afterMenuWindowRestored(() => {
       if (dragTriggered && dragStartPosition) return windowController.startDragging();
     });
@@ -1247,6 +1278,13 @@ export function createPetControlSurface({
       x: event.clientX,
       y: event.clientY,
     };
+    if (isOverlayWindow) {
+      overlayDragStartAnchor = overlayPetPosition?.getAnchor() ?? null;
+      overlayDragGrabOffset = overlayDragStartAnchor
+        ? { x: event.clientX - overlayDragStartAnchor.x, y: event.clientY - overlayDragStartAnchor.y }
+        : null;
+      void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
+    }
     dragTriggered = false;
     window.addEventListener('mousemove', handleWindowMouseMove);
     window.addEventListener('mouseup', handleWindowMouseUp);
@@ -1488,6 +1526,17 @@ export function createPetControlSurface({
 
       scheduleContextMenuClose();
     },
+	    rebaseOverlayDrag(point): boolean {
+	      if (!isOverlayWindow || !dragTriggered || !overlayDragGrabOffset) return false;
+      const nextAnchor = {
+        x: point.x - overlayDragGrabOffset.x,
+        y: point.y - overlayDragGrabOffset.y,
+      };
+      overlayPetPosition?.setAnchor(nextAnchor);
+      overlayDragStartAnchor = overlayPetPosition?.getAnchor() ?? nextAnchor;
+      dragStartPosition = { ...point };
+      return true;
+    },
   };
 }
 
@@ -1513,6 +1562,11 @@ interface CreateMountedPetControlSurfaceOptions {
 		wasEditing: boolean;
 		activeResizeCorner: ResizeCorner | null;
 	}) => void;
+	overlayPetPosition?: {
+		getAnchor(): { x: number; y: number };
+		setAnchor(anchor: { x: number; y: number }): void;
+		saveAnchor(): void;
+	};
 	dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 	openResizeEditor?: () => void | Promise<void>;
 }
@@ -1528,6 +1582,7 @@ export function createMountedPetControlSurface({
 	windowController,
 	applyPetScale,
 	syncWindowLayout,
+	overlayPetPosition,
 	dispatchRuntimeCommand,
 	openResizeEditor,
 }: CreateMountedPetControlSurfaceOptions): PetControlSurface {
@@ -1557,6 +1612,7 @@ export function createMountedPetControlSurface({
 		windowController,
 		applyPetScale,
 		syncWindowLayout,
+		overlayPetPosition,
 		openChatWindow() {
 			return defaultWindowActions.openChatWindow();
 		},

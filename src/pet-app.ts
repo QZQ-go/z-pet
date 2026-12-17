@@ -30,6 +30,18 @@ import { createPetAppVisualGeometryController, resolveInstalledAssetGeometryMeta
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
 import {
+	isSingleDisplayPetOverlayMode,
+	resolvePetOverlayViewportPoint,
+} from "./pet-app/window-mode";
+import {
+	getPetOverlayWorkArea,
+	readPetOverlayPlacement,
+	renewPetOverlayInputLease,
+	syncPetOverlayWorkArea,
+	writePetOverlayPlacement,
+	type PetOverlayWorkArea,
+} from "./shell/pet-overlay-window";
+import {
 	type PetLayoutContract,
 	type PetWindowLayoutMode,
 	resolvePetLayoutContract,
@@ -226,17 +238,83 @@ export async function mountPetApp(
 	});
 
 	const mountedElements = collectMountedPetAppElements(root);
+	const overlayWindow = isSingleDisplayPetOverlayMode();
+	if (overlayWindow) {
+		root.dataset.petWindowMode = "single-display-overlay";
+	}
 	setPetSpeechAvatarSource(root, getActiveSuite(initialPreferences)?.avatar, installedAssetRegistry);
 	mountedElements.stage.dataset.os = performanceProfile.platform;
 	mountedElements.stage.dataset.petPerformancePowerMode =
 		performanceProfile.powerMode;
 	mountedElements.stage.dataset.petVisualEffects =
 		performanceProfile.visualEffects.mode;
+	let overlayWorkArea: PetOverlayWorkArea | undefined;
+	let overlayAnchor = { x: 0, y: 0 };
+	const overlaySessionId = window.__zpetPetOverlaySessionId;
+	let overlayPetPosition: {
+		getAnchor(): { x: number; y: number };
+		setAnchor(anchor: { x: number; y: number }): void;
+		saveAnchor(): void;
+	} | undefined;
+	if (overlayWindow) {
+		if (typeof overlaySessionId !== "number" || !Number.isSafeInteger(overlaySessionId)) {
+			throw new Error("Pet overlay session was not injected by the host");
+		}
+		overlayWorkArea = await getPetOverlayWorkArea(overlaySessionId);
+		const savedOverlayPlacement = await readPetOverlayPlacement(overlayWorkArea.sessionId);
+		const initialOverlayLayout = resolvePetLayoutContract(
+			initialEffectivePetScale,
+			false,
+			"idle",
+			undefined,
+		);
+		const matchesMonitor = savedOverlayPlacement?.monitorName === overlayWorkArea.monitorName
+			&& savedOverlayPlacement.monitorPosition.x === overlayWorkArea.monitorPosition.x
+			&& savedOverlayPlacement.monitorPosition.y === overlayWorkArea.monitorPosition.y;
+		overlayAnchor = matchesMonitor && savedOverlayPlacement
+			? savedOverlayPlacement.anchor
+			: {
+				x: Math.max(0, (overlayWorkArea.size.width - initialOverlayLayout.subjectFrameSize.width) / 2),
+				y: Math.max(0, overlayWorkArea.size.height - initialOverlayLayout.subjectFrameSize.height - 36),
+			};
+		const applyOverlayAnchor = (nextAnchor: { x: number; y: number }): void => {
+			const maxX = Math.max(0, Math.min(overlayWorkArea!.size.width, window.innerWidth) - mountedElements.stage.offsetWidth);
+			const maxY = Math.max(0, Math.min(overlayWorkArea!.size.height, window.innerHeight) - mountedElements.stage.offsetHeight);
+			overlayAnchor = {
+				x: Math.max(0, Math.min(maxX, nextAnchor.x)),
+				y: Math.max(0, Math.min(maxY, nextAnchor.y)),
+			};
+			mountedElements.stage.style.setProperty("--pet-overlay-pet-x", `${overlayAnchor.x}px`);
+			mountedElements.stage.style.setProperty("--pet-overlay-pet-y", `${overlayAnchor.y}px`);
+		};
+		applyOverlayAnchor(overlayAnchor);
+		window.addEventListener("resize", () => applyOverlayAnchor(overlayAnchor));
+		overlayPetPosition = {
+			getAnchor: () => ({ ...overlayAnchor }),
+			setAnchor: applyOverlayAnchor,
+			saveAnchor() {
+				if (!overlayWorkArea) return;
+				void writePetOverlayPlacement(
+					overlayWorkArea.sessionId,
+					overlayWorkArea.monitorName,
+					overlayWorkArea.monitorPosition,
+					overlayAnchor,
+				).catch((error) => recordRendererDiagnostic({
+					surface: "main",
+					category: "pet-overlay-placement-save-failed",
+					severity: "warn",
+					message: "failed to save isolated pet overlay placement",
+					error,
+				}));
+			},
+		};
+	}
 	const visualCalibrationState: { value?: PetVisualCalibration } = {};
 	const windowLayoutSync = createPetWindowLayoutSyncController({
 		windowController,
 		initialWindowPosition: savedWindowPosition,
-		suppressInitialWindowReveal: false,
+		suppressInitialWindowReveal: overlayWindow,
+		suppressWindowGeometryWrites: overlayWindow,
 		getVisualCalibration: () => visualCalibrationState.value,
 	});
 	const visualGeometryController = createPetAppVisualGeometryController({
@@ -286,7 +364,7 @@ export async function mountPetApp(
 		previousCalibration: PetVisualCalibration | undefined,
 		nextCalibration: PetVisualCalibration | undefined,
 	): Promise<void> {
-		if (!hasAttachedRuntime) return;
+		if (overlayWindow || !hasAttachedRuntime) return;
 		const previousLayout = resolvePetLayoutContract(currentEffectivePetScale, false, undefined, previousCalibration);
 		const nextLayout = resolvePetLayoutContract(currentEffectivePetScale, false, undefined, nextCalibration);
 		if (previousLayout.windowSize.width === nextLayout.windowSize.width && previousLayout.windowSize.height === nextLayout.windowSize.height) return;
@@ -366,6 +444,15 @@ export async function mountPetApp(
 			layoutTransitionFrom?: PetLayoutContract;
 		} = {},
 	): void {
+		const previousOverlayAnchor = overlayWindow ? overlayPetPosition?.getAnchor() : undefined;
+		const previousOverlayWidth = mountedElements.stage.offsetWidth;
+		const previousOverlayHeight = mountedElements.stage.offsetHeight;
+		const fixedOverlayFoot = previousOverlayAnchor
+			? {
+				x: previousOverlayAnchor.x + previousOverlayWidth / 2,
+				y: previousOverlayAnchor.y + previousOverlayHeight,
+			}
+			: undefined;
 		currentEffectivePetScale = scale;
 		applyPetScaleStyle({
 			root,
@@ -377,6 +464,15 @@ export async function mountPetApp(
 			layoutTransitionFrom: options.layoutTransitionFrom,
 		});
 		visualGeometryController.applyMeasuredVisualFrame();
+		if (fixedOverlayFoot && overlayPetPosition) {
+			const layout = resolvePetLayoutContract(scale, Boolean(options.resizeLayoutActive), options.layoutMode, visualCalibrationState.value);
+			const nextWidth = mountedElements.stage.offsetWidth || layout.subjectFrameSize.width;
+			const nextHeight = mountedElements.stage.offsetHeight || layout.subjectFrameSize.height;
+			overlayPetPosition.setAnchor({
+				x: fixedOverlayFoot.x - nextWidth / 2,
+				y: fixedOverlayFoot.y - nextHeight,
+			});
+		}
 	}
 
 	function refreshVisualBounds(mode: PetMode = currentMode): void {
@@ -459,6 +555,7 @@ export async function mountPetApp(
 		previousScale: number,
 		nextBottomCenterPhysicalPx?: { x: number; y: number },
 	): Promise<void> {
+		if (overlayWindow) return;
 		windowController.setWindowPlacementLayout?.(resolvePetLayoutContract(nextScale, false, undefined, visualCalibrationState.value));
 		const nextLayout = resolvePetWindowLayout(nextScale, false, undefined, visualCalibrationState.value);
 
@@ -915,7 +1012,7 @@ export async function mountPetApp(
 			onPetScaleChange(scale) {
 				if (controlSurface.hasReplyBubbleLayout?.() && reflowReplyScale?.()) return;
 				applyPetScale(scale);
-				void windowLayoutSync.syncWindowLayout({
+				if (!overlayWindow) void windowLayoutSync.syncWindowLayout({
 					petScale: scale, isEditing: false, wasEditing: false, activeResizeCorner: null,
 				});
 			},
@@ -1048,6 +1145,7 @@ export async function mountPetApp(
 		windowController,
 		applyPetScale,
 		syncWindowLayout: windowLayoutSync.syncWindowLayout,
+		overlayPetPosition,
 		openResizeEditor: openIsolatedResizeEditor,
 		dispatchRuntimeCommand(command) {
 			void dispatchRuntimeCommand(command);
@@ -1111,6 +1209,129 @@ export async function mountPetApp(
 	controlSurface.attach();
 	visualGeometryController.applyDefaultVisualGeometry();
 	refreshVisualBounds(currentMode);
+	if (overlayWindow && overlayWorkArea) {
+		let requestedInteractive = false;
+		let cursorPollRunning = false;
+		let crossDisplaySyncAt = 0;
+		let geometryRefreshRunning = false;
+		let overlayGeometryQueue = Promise.resolve();
+		windowController.setInteractive = async (interactive) => {
+			requestedInteractive = interactive;
+			if (!overlayWorkArea) return;
+			await renewPetOverlayInputLease(overlayWorkArea.sessionId, interactive);
+		};
+		const renewLease = (): void => {
+			if (document.visibilityState === "hidden" || !overlayWorkArea) return;
+			void renewPetOverlayInputLease(overlayWorkArea.sessionId, requestedInteractive).catch((error) => {
+				recordRendererDiagnostic({
+					surface: "main",
+					category: "pet-overlay-input-lease-failed",
+					severity: "warn",
+					message: "pet overlay input lease renewal failed",
+					error,
+				});
+			});
+		};
+		const refreshOverlayWorkArea = (
+			followCursor: boolean,
+			cursor?: Awaited<ReturnType<PetWindowController["getCursorPosition"]>>,
+		): Promise<{ point: { x: number; y: number } | null; changedDisplay: boolean }> => {
+			const operation = overlayGeometryQueue.then(async () => {
+				if (!overlayWorkArea) return { point: null, changedDisplay: false };
+				const previousWorkArea = overlayWorkArea;
+				const previousAnchor = overlayPetPosition?.getAnchor() ?? overlayAnchor;
+				const nextWorkArea = await syncPetOverlayWorkArea(previousWorkArea.sessionId, followCursor);
+				overlayWorkArea = nextWorkArea;
+				const changedDisplay = nextWorkArea.monitorPosition.x !== previousWorkArea.monitorPosition.x
+					|| nextWorkArea.monitorPosition.y !== previousWorkArea.monitorPosition.y;
+				const geometryChanged = changedDisplay
+					|| nextWorkArea.origin.x !== previousWorkArea.origin.x
+					|| nextWorkArea.origin.y !== previousWorkArea.origin.y
+					|| nextWorkArea.size.width !== previousWorkArea.size.width
+					|| nextWorkArea.size.height !== previousWorkArea.size.height
+					|| nextWorkArea.scaleFactor !== previousWorkArea.scaleFactor;
+				let resolvedCursor = cursor;
+				if (geometryChanged
+					&& (controlSurface.hasActivePointerGesture() || (followCursor && changedDisplay))) {
+					resolvedCursor = await windowController.getCursorPosition();
+				}
+				if (geometryChanged) {
+					let dragRebased = false;
+					if (controlSurface.hasActivePointerGesture() && resolvedCursor) {
+						const pointer = resolvePetOverlayViewportPoint(resolvedCursor, nextWorkArea);
+						if (pointer) dragRebased = controlSurface.rebaseOverlayDrag(pointer);
+					}
+					if (!dragRebased) {
+						const screenAnchor = {
+							x: previousWorkArea.origin.x + previousAnchor.x,
+							y: previousWorkArea.origin.y + previousAnchor.y,
+						};
+						overlayPetPosition?.setAnchor({
+							x: screenAnchor.x - nextWorkArea.origin.x,
+							y: screenAnchor.y - nextWorkArea.origin.y,
+						});
+					}
+				}
+				return {
+					point: resolvedCursor ? resolvePetOverlayViewportPoint(resolvedCursor, nextWorkArea) : null,
+					changedDisplay,
+				};
+			});
+			overlayGeometryQueue = operation.then(() => undefined, () => undefined);
+			return operation;
+		};
+		const pollCursor = async (): Promise<void> => {
+			if (cursorPollRunning || document.visibilityState === "hidden" || !overlayWorkArea) return;
+			cursorPollRunning = true;
+			try {
+				const cursor = await windowController.getCursorPosition();
+				let point = resolvePetOverlayViewportPoint(cursor, overlayWorkArea);
+				if (!point) return;
+				const cursorOutsideOverlay = point.x < 0 || point.y < 0
+					|| point.x >= window.innerWidth || point.y >= window.innerHeight;
+				if (cursorOutsideOverlay && controlSurface.hasActivePointerGesture()
+					&& Date.now() - crossDisplaySyncAt >= 100) {
+					crossDisplaySyncAt = Date.now();
+					const refreshed = await refreshOverlayWorkArea(true, cursor);
+					point = refreshed.point;
+				}
+				if (point) await runtime.syncInteractivityFromCursor(point);
+			} finally {
+				cursorPollRunning = false;
+			}
+		};
+		const leaseTimer = window.setInterval(renewLease, 500);
+		const geometryTimer = window.setInterval(() => {
+			if (geometryRefreshRunning || document.visibilityState === "hidden") return;
+			geometryRefreshRunning = true;
+			void refreshOverlayWorkArea(false)
+				.catch((error) => recordRendererDiagnostic({
+					surface: "main",
+					category: "pet-overlay-geometry-refresh-failed",
+					severity: "warn",
+					message: "failed to refresh pet overlay work-area geometry",
+					error,
+				}))
+				.finally(() => { geometryRefreshRunning = false; });
+		}, 1_000);
+		const cursorTimer = window.setInterval(() => { void pollCursor(); }, 25);
+		const handleVisibilityChange = (): void => {
+			if (document.visibilityState === "hidden" && overlayWorkArea) {
+				requestedInteractive = false;
+				void renewPetOverlayInputLease(overlayWorkArea.sessionId, false);
+				return;
+			}
+			void pollCursor();
+		};
+		document.addEventListener("visibilitychange", handleVisibilityChange);
+		window.addEventListener("beforeunload", () => {
+			window.clearInterval(leaseTimer);
+			window.clearInterval(geometryTimer);
+			window.clearInterval(cursorTimer);
+			document.removeEventListener("visibilitychange", handleVisibilityChange);
+			if (overlayWorkArea) void renewPetOverlayInputLease(overlayWorkArea.sessionId, false);
+		}, { once: true });
+	}
 
 	void dispatchRuntimeCommand({ type: "set-interactive", interactive: false });
 	attachPetWindowListeners({
@@ -1124,7 +1345,8 @@ export async function mountPetApp(
 		getCurrentEffectivePetScale: () => currentEffectivePetScale,
 		getCurrentMode: () => currentMode,
 		setLastAppliedWindowLayout: windowLayoutSync.setLastAppliedWindowLayout,
-		shouldPersistWindowPosition: windowLayoutSync.isWindowPositionReady,
+		enableCursorPolling: !overlayWindow,
+		shouldPersistWindowPosition: () => !overlayWindow && windowLayoutSync.isWindowPositionReady(),
 		applyPetScale,
 		refreshVisualBounds,
 		onVisibilityChanged(visible) {

@@ -53,6 +53,34 @@ describe("development AI backend selection", () => {
     expect(output).toContain(`ZPET_PROFILE_HOME=${env.ZPET_PROFILE_HOME}`);
     expect(output).toContain(`ZPET_CREDENTIALS_FILE=${env.ZPET_CREDENTIALS_FILE}`);
   });
+  it("requires isolation for the single-display overlay experiment", () => {
+    const result = spawnSync(process.execPath, ["ops/launch-dev-pet.mjs", "webview", "--single-display-overlay", "--dry-run"], { encoding: "utf8" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("--single-display-overlay requires --isolated");
+  });
+  it("limits the single-display overlay experiment to WebView mode", () => {
+    const result = spawnSync(process.execPath, ["ops/launch-dev-pet.mjs", "dcomp", "--isolated", "--single-display-overlay", "--dry-run"], { encoding: "utf8" });
+    expect(result.status).toBe(1);
+    expect(result.stderr).toContain("--single-display-overlay is supported only in webview mode");
+  });
+  it("prints overlay and small-window commands for the isolated overlay launch", () => {
+    if (!supportsPi) {
+      expectUnsupportedHost(["webview", "--isolated", "--single-display-overlay"]);
+      return;
+    }
+    const output = launch(["webview", "--isolated", "--single-display-overlay"], {
+      ...process.env,
+      ZPET_PROFILE_HOME: "",
+      ZPET_CREDENTIALS_FILE: "",
+      ZPET_PI_NODE: "",
+    });
+    expect(output).toContain("模式: webview + single-display-overlay");
+    expect(output).toContain("ZPET_PET_WINDOW_MODE=single-display-overlay");
+    expect(output).toContain("实验启动命令: npm run dev:pet:agent:overlay");
+    expect(output).toContain("小窗回退命令: npm run dev:pet:agent");
+    expect(output).toContain("identifier=com.qzq.zpet.agent.");
+    expect(output).toContain("ZPET_PROFILE_HOME=");
+  });
   it("keeps the daily profile untouched for non-isolated launches", () => {
     if (!supportsPi) {
       expectUnsupportedHost(["webview"]);

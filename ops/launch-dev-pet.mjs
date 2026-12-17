@@ -50,6 +50,7 @@ function parseArgs(argv) {
     dryRun: argv.includes("--dry-run"),
     isolated: argv.includes("--isolated"),
     persist: argv.includes("--persist"),
+    singleDisplayOverlay: argv.includes("--single-display-overlay"),
     openChat: argv.includes("--open-chat"),
     piFileTools: argv.includes("--pi-file-tools"),
     piPetFeedback: argv.includes("--pi-pet-feedback"),
@@ -144,11 +145,17 @@ export function createTauriDevInvocation(configPath) {
 
 function printUsage() {
   const names = Object.keys(MODES).join(" | ");
-  console.error(`用法: node ops/launch-dev-pet.mjs [--mode <${names}>] [--isolated] [--dry-run]`);
+  console.error(`用法: node ops/launch-dev-pet.mjs [--mode <${names}>] [--isolated] [--single-display-overlay] [--dry-run]`);
 }
 
 async function main() {
-  const { mode, dryRun, isolated, persist, openChat, piFileTools, piPetFeedback } = parseArgs(process.argv.slice(2));
+  const { mode, dryRun, isolated, persist, singleDisplayOverlay, openChat, piFileTools, piPetFeedback } = parseArgs(process.argv.slice(2));
+  if (singleDisplayOverlay && !isolated) {
+    throw new Error("--single-display-overlay requires --isolated. Use npm run dev:pet:agent:overlay.");
+  }
+  if (singleDisplayOverlay && mode !== "webview") {
+    throw new Error("--single-display-overlay is supported only in webview mode.");
+  }
   if (piFileTools && !SUPPORTS_PI) {
     throw new Error("The legacy --pi-file-tools option requires Pi on macOS Apple Silicon or Windows x64.");
   }
@@ -163,9 +170,13 @@ async function main() {
     return;
   }
 
-  console.log(`[dev:pet] 模式: ${mode} — ${definition.label}`);
+  const launchLabel = singleDisplayOverlay
+    ? "WebView 渲染（单屏工作区覆盖层实验）"
+    : definition.label;
+  console.log(`[dev:pet] 模式: ${mode}${singleDisplayOverlay ? " + single-display-overlay" : ""} — ${launchLabel}`);
   const resolvedEnv = {
     ...definition.env,
+    ZPET_PET_WINDOW_MODE: singleDisplayOverlay ? "single-display-overlay" : "",
     ...(persist && mode.startsWith("dcomp") ? { VITE_ZPET_DCOMP_PERSIST: "1" } : {}),
     ZPET_PI_NODE: "",
     ZPET_PI_FILE_TOOLS: piFileTools ? "1" : "",
@@ -203,6 +214,10 @@ async function main() {
   }
   if (isolated) {
     console.log(`[dev:pet] 隔离 profile=${process.env.ZPET_DEV_PROFILE || "agent"} identifier=${isolatedIdentifier()}（启动时选择空闲端口）`);
+  }
+  if (singleDisplayOverlay) {
+    console.log("[dev:pet] 实验启动命令: npm run dev:pet:agent:overlay");
+    console.log("[dev:pet] 小窗回退命令: npm run dev:pet:agent（先退出当前实例，再启动小窗对照）");
   }
 
   if (dryRun) {

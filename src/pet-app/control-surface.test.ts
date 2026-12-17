@@ -1174,6 +1174,49 @@ describe('pet-control-surface', () => {
     expect(controlSurface.consumeSuppressedClick()).toBe(false);
   });
 
+  it('rebases an overlay drag after the work-area frame changes', () => {
+    const previousMode = window.__zpetPetWindowMode;
+    window.__zpetPetWindowMode = 'single-display-overlay';
+    const elements = createElements();
+    const windowController = createWindowControllerSpy();
+    let anchor = { x: 50, y: 60 };
+    const controlSurface = createPetControlSurface({
+      ...elements,
+      configuredPetScale: 1,
+      ...createPreferencesServiceStub(),
+      windowController,
+      applyPetScale() {},
+      overlayPetPosition: {
+        getAnchor: () => ({ ...anchor }),
+        setAnchor(nextAnchor) { anchor = { ...nextAnchor }; },
+        saveAnchor() {},
+      },
+      dispatchRuntimeCommand() {},
+    });
+
+    try {
+      controlSurface.attach();
+      elements.card.dispatchEvent(new MouseEvent('mousedown', {
+        bubbles: true,
+        button: 0,
+        clientX: 60,
+        clientY: 70,
+      }));
+      window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 75, clientY: 85 }));
+      expect(anchor).toEqual({ x: 65, y: 75 });
+
+      expect(controlSurface.rebaseOverlayDrag({ x: 110, y: 210 })).toBe(true);
+      expect(anchor).toEqual({ x: 100, y: 200 });
+      window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 112, clientY: 212 }));
+      expect(anchor).toEqual({ x: 100, y: 200 });
+      window.dispatchEvent(new MouseEvent('mousemove', { bubbles: true, clientX: 125, clientY: 225 }));
+      expect(anchor).toEqual({ x: 115, y: 215 });
+    } finally {
+      if (previousMode === undefined) delete window.__zpetPetWindowMode;
+      else window.__zpetPetWindowMode = previousMode;
+    }
+  });
+
   it('limits drag arming to the nested pet card instead of centered whitespace on a broader subject frame', () => {
     const elements = createElements();
     const windowController = createWindowControllerSpy();

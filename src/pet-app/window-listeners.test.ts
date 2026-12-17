@@ -55,6 +55,25 @@ describe("pet window listeners", () => {
 		expect(runtime.invalidateCursorWindowGeometry).toHaveBeenCalledTimes(subscribed ? 3 : 2);
 	});
 
+	it("can leave cursor polling to the overlay hit-test loop", () => {
+		const windowController = createWindowControllerSpy();
+		const setInterval = vi.spyOn(window, "setInterval");
+		attachPetWindowListeners({
+			windowController,
+			runtime: createRuntimeSpy(),
+			controlSurface: { isResizeEditing: () => false } as PetControlSurface,
+			maxPetScale: 1,
+			shouldDeferNativeResizeCorrection: false,
+			getCurrentEffectivePetScale: () => 1,
+			getCurrentMode: () => "idle",
+			setLastAppliedWindowLayout: vi.fn(),
+			applyPetScale: vi.fn(),
+			refreshVisualBounds: vi.fn(),
+			enableCursorPolling: false,
+		});
+		expect(setInterval).not.toHaveBeenCalled();
+	});
+
 	it("does not persist temporary menu frame positions as the next launch position", async () => {
 		const windowController = createWindowControllerSpy();
 		let menuActive = true;

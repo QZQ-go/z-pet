@@ -327,6 +327,26 @@ mod tests {
     }
 
     #[test]
+    fn pet_overlay_experiment_commands_are_main_window_only() {
+        for command in [
+            "get_pet_overlay_work_area",
+            "sync_pet_overlay_work_area",
+            "renew_pet_overlay_input_lease",
+            "read_pet_overlay_placement",
+            "write_pet_overlay_placement",
+        ] {
+            assert!(authorize_command(command, "main").is_ok(), "{command}");
+            for label in ["tray", "pet-chat", "pet-console", "untrusted"] {
+                assert_eq!(
+                    authorize_command(command, label).unwrap_err().code,
+                    "caller-window-not-allowed",
+                    "{command} / {label}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn assistant_space_management_commands_have_narrow_window_access() {
         for command in ["assistant_spaces_list", "assistant_suite_space_probe"] {
             assert!(authorize_command(command, "pet-console").is_ok());

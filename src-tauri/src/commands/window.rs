@@ -34,6 +34,14 @@ pub(crate) struct CursorPosition {
     space: Option<&'static str>,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct PetOverlayPlacement {
+    monitor_name: Option<String>,
+    monitor_position: PetWindowPosition,
+    anchor: PetWindowPosition,
+}
+
 #[tauri::command]
 pub(crate) fn cursor_position(
     window: WebviewWindow,
@@ -65,6 +73,145 @@ pub(crate) fn cursor_position(
     result
 }
 
+fn require_pet_overlay_command(
+    window: &WebviewWindow,
+    command: &str,
+    session_id: u64,
+) -> Result<(), String> {
+    policy::require_window_label(window, &["main"], command)?;
+    crate::platform::windowing::require_current_overlay_session(window.app_handle(), session_id)
+}
+
+#[tauri::command]
+pub(crate) fn get_pet_overlay_work_area(
+    window: WebviewWindow,
+    session_id: u64,
+) -> Result<crate::platform::windowing::PetOverlayWorkArea, String> {
+    require_pet_overlay_command(&window, "get_pet_overlay_work_area", session_id)?;
+    crate::platform::windowing::pet_overlay_work_area(window.app_handle(), session_id)
+}
+
+#[tauri::command]
+pub(crate) fn sync_pet_overlay_work_area(
+    window: WebviewWindow,
+    session_id: u64,
+    follow_cursor: bool,
+) -> Result<crate::platform::windowing::PetOverlayWorkArea, String> {
+    require_pet_overlay_command(&window, "sync_pet_overlay_work_area", session_id)?;
+    crate::platform::windowing::sync_pet_overlay_work_area(
+        window.app_handle(),
+        session_id,
+        follow_cursor,
+    )
+}
+
+#[tauri::command]
+pub(crate) fn renew_pet_overlay_input_lease(
+    window: WebviewWindow,
+    session_id: u64,
+    interactive: bool,
+) -> Result<(), String> {
+    policy::require_window_label(&window, &["main"], "renew_pet_overlay_input_lease")?;
+    crate::platform::windowing::renew_pet_overlay_input_lease(
+        window.app_handle(),
+        session_id,
+        interactive,
+    )
+}
+
+#[tauri::command]
+pub(crate) fn read_pet_overlay_placement(
+    window: WebviewWindow,
+    session_id: u64,
+) -> Result<Option<PetOverlayPlacement>, String> {
+    policy::require_window_label(&window, &["main"], "read_pet_overlay_placement")?;
+    crate::platform::windowing::with_current_overlay_session(
+        window.app_handle(),
+        session_id,
+        || {
+            let path = pet_overlay_placement_path(&window.app_handle())?;
+            if !path.exists() {
+                return Ok(None);
+            }
+            let result = fs::read_to_string(path)
+                .map_err(|error| error.to_string())
+                .and_then(|content| {
+                    serde_json::from_str::<PetOverlayPlacement>(&content)
+                        .map_err(|error| error.to_string())
+                })
+                .and_then(sanitize_overlay_placement);
+            match result {
+                Ok(placement) => Ok(Some(placement)),
+                Err(error) => {
+                    record_window_command_diagnostic(
+                        "read_pet_overlay_placement",
+                        Instant::now(),
+                        &error,
+                        None,
+                    );
+                    Ok(None)
+                }
+            }
+        },
+    )
+}
+
+#[tauri::command]
+pub(crate) fn write_pet_overlay_placement(
+    window: WebviewWindow,
+    session_id: u64,
+    monitor_name: Option<String>,
+    monitor_position: PetWindowPosition,
+    anchor: PetWindowPosition,
+) -> Result<(), String> {
+    policy::require_window_label(&window, &["main"], "write_pet_overlay_placement")?;
+    let placement = sanitize_overlay_placement(PetOverlayPlacement {
+        monitor_name,
+        monitor_position,
+        anchor,
+    })?;
+    crate::platform::windowing::with_current_overlay_session(
+        window.app_handle(),
+        session_id,
+        || {
+            let path = pet_overlay_placement_path(&window.app_handle())?;
+            let parent = path
+                .parent()
+                .ok_or_else(|| "Invalid pet overlay placement path".to_string())?;
+            fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+            let json =
+                serde_json::to_string_pretty(&placement).map_err(|error| error.to_string())?;
+            let _guard = PET_OVERLAY_PLACEMENT_WRITE_LOCK
+                .lock()
+                .map_err(|error| error.to_string())?;
+            let temporary_path = path.with_extension("json.tmp");
+            fs::write(&temporary_path, json).map_err(|error| error.to_string())?;
+            fs::rename(&temporary_path, path).map_err(|error| error.to_string())
+        },
+    )
+}
+
+fn sanitize_overlay_placement(
+    mut placement: PetOverlayPlacement,
+) -> Result<PetOverlayPlacement, String> {
+    let Some(anchor) = sanitize_pet_window_position(placement.anchor) else {
+        return Err("Invalid pet overlay anchor".to_string());
+    };
+    let Some(monitor_position) = sanitize_pet_window_position(placement.monitor_position) else {
+        return Err("Invalid pet overlay monitor position".to_string());
+    };
+    if placement
+        .monitor_name
+        .as_ref()
+        .is_some_and(|name| name.len() > 256)
+    {
+        return Err("Invalid pet overlay monitor name".to_string());
+    }
+    placement.anchor = anchor;
+    placement.monitor_position = monitor_position;
+    Ok(placement)
+}
+
 #[cfg(target_os = "macos")]
 fn read_logical_cursor_position() -> Result<CursorPosition, String> {
     use core_graphics::{
@@ -84,6 +231,57 @@ fn read_logical_cursor_position() -> Result<CursorPosition, String> {
         y: point.y,
         space: Some("logical"),
     })
+}
+
+pub(crate) fn pet_overlay_cursor_position<R: tauri::Runtime>(
+    app_handle: &tauri::AppHandle<R>,
+) -> Result<(f64, f64), String> {
+    #[cfg(target_os = "macos")]
+    let position = read_logical_cursor_position()?;
+    #[cfg(not(target_os = "macos"))]
+    let position = {
+        let position = app_handle
+            .cursor_position()
+            .map_err(|error| error.to_string())?;
+        CursorPosition {
+            x: position.x,
+            y: position.y,
+            space: None,
+        }
+    };
+    let _ = app_handle;
+    Ok((position.x, position.y))
+}
+
+pub(crate) fn pet_overlay_monitor_bounds(monitor: &tauri::Monitor) -> (f64, f64, f64, f64) {
+    let position = monitor.position();
+    let size = monitor.size();
+    let bounds = Rect {
+        x: position.x as f64,
+        y: position.y as f64,
+        width: size.width as f64,
+        height: size.height as f64,
+    };
+    #[cfg(target_os = "macos")]
+    let bounds = placement::logical_rect(bounds, monitor.scale_factor());
+    (bounds.x, bounds.y, bounds.width, bounds.height)
+}
+
+pub(crate) fn pet_overlay_logical_work_area(
+    position: tauri::PhysicalPosition<i32>,
+    size: tauri::PhysicalSize<u32>,
+    scale_factor: f64,
+) -> (f64, f64, f64, f64) {
+    let rect = placement::logical_rect(
+        Rect {
+            x: position.x as f64,
+            y: position.y as f64,
+            width: size.width as f64,
+            height: size.height as f64,
+        },
+        scale_factor.max(0.01),
+    );
+    (rect.x, rect.y, rect.width, rect.height)
 }
 
 #[tauri::command]
@@ -246,6 +444,8 @@ pub(crate) fn read_performance_power_mode_override() -> Option<String> {
 }
 
 const PET_WINDOW_STATE_FILE: &str = "pet-window-state.json";
+const PET_OVERLAY_PLACEMENT_FILE: &str = "pet-overlay-placement.json";
+static PET_OVERLAY_PLACEMENT_WRITE_LOCK: Mutex<()> = Mutex::new(());
 static WINDOW_STATE_WRITE_LOCK: Mutex<()> = Mutex::new(());
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
@@ -264,6 +464,12 @@ fn pet_window_state_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, Strin
     Ok(crate::profile::app_support::local_data_dir(app_handle)
         .map_err(|error| error.to_string())?
         .join(PET_WINDOW_STATE_FILE))
+}
+
+fn pet_overlay_placement_path(app_handle: &tauri::AppHandle) -> Result<PathBuf, String> {
+    Ok(crate::profile::app_support::local_data_dir(app_handle)
+        .map_err(|error| error.to_string())?
+        .join(PET_OVERLAY_PLACEMENT_FILE))
 }
 
 fn sanitize_pet_window_position(position: PetWindowPosition) -> Option<PetWindowPosition> {

@@ -42,6 +42,7 @@ interface AttachPetWindowListenersOptions {
 	getCurrentEffectivePetScale: () => number;
 	getCurrentMode: () => PetMode;
 	setLastAppliedWindowLayout: (layout: LogicalSizeValue | null) => void;
+	enableCursorPolling?: boolean;
 	applyPetScale: (
 		scale: number,
 		options?: {
@@ -65,6 +66,7 @@ export function attachPetWindowListeners({
 	getCurrentEffectivePetScale,
 	getCurrentMode,
 	setLastAppliedWindowLayout,
+	enableCursorPolling = true,
 	applyPetScale,
 	refreshVisualBounds,
 	shouldPersistWindowPosition = () => true,
@@ -201,7 +203,9 @@ export function attachPetWindowListeners({
 	// 跨窗口 preferences 同步由 repository service 的 revision 订阅承接；
 	// 本层不再监听 PREFERENCES_KEY storage 事件。
 
-	window.setInterval(() => {
-		void runtime.syncInteractivityFromCursor();
-	}, CURSOR_POLL_INTERVAL_MS);
+	if (enableCursorPolling) {
+		window.setInterval(() => {
+			void runtime.syncInteractivityFromCursor();
+		}, CURSOR_POLL_INTERVAL_MS);
+	}
 }

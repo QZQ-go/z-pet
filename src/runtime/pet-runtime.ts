@@ -162,7 +162,7 @@ export interface PetRuntime {
   setRenderingActive(active: boolean): void;
   enableCursorWindowGeometryCache(): void;
   invalidateCursorWindowGeometry(): void;
-  syncInteractivityFromCursor(): Promise<void>;
+	syncInteractivityFromCursor(point?: { x: number; y: number }): Promise<void>;
 }
 
 export function createPetRuntime({

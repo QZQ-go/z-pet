@@ -3,6 +3,7 @@ import { fitPetOverlayInWindow, type ContextMenuWorkArea } from "./control-surfa
 import { resolvePetLayoutContract, type PetLayoutContract } from "./layout";
 import { readPetSpeechAnchor } from "./pet-speech-anchor";
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+import { isSingleDisplayPetOverlayMode } from "./window-mode";
 
 const EDGE = 18;
 const TAIL_GAP = 18;
@@ -72,6 +73,7 @@ export interface ReplyBubbleLayoutHost {
 }
 
 export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowController, host: ReplyBubbleLayoutHost) {
+	const overlayWindow = isSingleDisplayPetOverlayMode();
 	let element: HTMLElement | null = null;
 	let dirty = false;
 	let running = false;
@@ -124,7 +126,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 				? { left: frame.left, right: frame.right, y: frame.top + frame.height / 2 }
 				: { left: work.width / 2, right: work.width / 2, y: work.height / 2 };
 		}
-		if (shell.getWorkAreaAt) {
+		if (!overlayWindow && shell.getWorkAreaAt) {
 			const [origin, scale] = await Promise.all([shell.getWindowOuterPosition(), shell.getScaleFactor()]);
 			if (origin && scale > 0) {
 				const monitor = await shell.getWorkAreaAt({

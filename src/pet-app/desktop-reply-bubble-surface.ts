@@ -12,6 +12,8 @@ import type { PetPreferencesRepositoryService } from "../state/pet-preferences-r
 import { DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS } from "../state/pet-preferences-types";
 import type { HostedPetTurnSettledListener } from "./hosted-chat-pet-projection";
 import type { PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
+import { isSingleDisplayPetOverlayMode } from "./window-mode";
+import { createPetOverlayDemoReplyPayload } from "./pet-overlay-demo-reply";
 
 /**
  * ZP-2026-0076 Wave 3: main-window wiring for the desktop reply bubble.
@@ -91,8 +93,31 @@ export function attachDesktopReplyBubbleSurface({
 				onOpenChat: (target) => openChat?.(target),
 			});
 	const unbindBubbleDismiss = quickReplyExpressionLifecycle?.bindBubbleDismiss(() => controller.dismiss());
-
 	let activeSuiteId = preferencesService.getSnapshot()?.suiteLibrary.activeSuiteId;
+	let overlayDemoSequence = 0;
+	const overlayDemoEnabled = import.meta.env.DEV && isSingleDisplayPetOverlayMode();
+	const showOverlayDemoReply = (): void => {
+		controller.offer(
+			createPetOverlayDemoReplyPayload(Date.now(), activeSuiteId, ++overlayDemoSequence),
+			"full-chat",
+		);
+	};
+	const handleOverlayDemoKeyDown = (event: KeyboardEvent): void => {
+		if (!overlayDemoEnabled || !event.altKey || !event.shiftKey || event.code !== "KeyR") return;
+		if (event.target instanceof Element && event.target.closest("input, textarea, [contenteditable='true']")) return;
+		event.preventDefault();
+		showOverlayDemoReply();
+	};
+	if (overlayDemoEnabled) {
+		window.addEventListener("keydown", handleOverlayDemoKeyDown);
+		const demoUrl = new URL(window.location.href);
+		if (demoUrl.searchParams.get("petOverlayDemoReply") === "1") {
+			demoUrl.searchParams.delete("petOverlayDemoReply");
+			window.history.replaceState(window.history.state, "", demoUrl);
+			window.setTimeout(showOverlayDemoReply, 0);
+		}
+	}
+
 	const unsubscribePreferences = preferencesService.subscribe(({ suiteLibrary }) => {
 		if (suiteLibrary.activeSuiteId === activeSuiteId) return;
 		activeSuiteId = suiteLibrary.activeSuiteId;
@@ -156,6 +181,7 @@ export function attachDesktopReplyBubbleSurface({
 	return () => {
 		detached = true;
 		unsubscribePreferences();
+		if (overlayDemoEnabled) window.removeEventListener("keydown", handleOverlayDemoKeyDown);
 		unsubscribePetVisibility?.();
 		detachHosted?.();
 		controller.dispose();

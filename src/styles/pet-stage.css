@@ -9,6 +9,17 @@
   background: transparent;
 }
 
+[data-pet-window-mode="single-display-overlay"] .pet-shell {
+  display: block;
+  padding: 0;
+}
+
+[data-pet-window-mode="single-display-overlay"] .pet-stage {
+  position: absolute;
+  left: var(--pet-overlay-pet-x);
+  top: var(--pet-overlay-pet-y);
+}
+
 [data-pet-resize-layout-active="true"] .pet-shell {
   align-items: start;
   justify-items: center;

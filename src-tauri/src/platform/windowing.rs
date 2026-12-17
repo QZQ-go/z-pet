@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use tauri::{
     Emitter, EventId, Listener, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent,
 };
@@ -21,6 +22,72 @@ pub(crate) const PET_CHAT_FOCUS_COMPOSER_EVENT: &str = "z-pet://chat/focus-compo
 const PET_CHAT_HANDOFF_ID_QUERY_KEY: &str = "handoffId";
 const PET_PRESENCE_COMMAND_EVENT: &str = "z-pet://presence/command";
 const PET_VISIBILITY_CHANGED_EVENT: &str = "z-pet://presence/visibility-changed";
+pub(crate) const PET_WINDOW_MODE_ENV: &str = "ZPET_PET_WINDOW_MODE";
+pub(crate) const SINGLE_DISPLAY_OVERLAY_MODE: &str = "single-display-overlay";
+const DEFAULT_APPLICATION_IDENTIFIER: &str = "com.qzq.zpet";
+const PET_OVERLAY_INPUT_LEASE: Duration = Duration::from_millis(1_500);
+const PET_OVERLAY_WATCHDOG_INTERVAL: Duration = Duration::from_millis(100);
+
+#[derive(Default)]
+pub(crate) struct PetOverlayState {
+    state: Mutex<PetOverlayRuntimeState>,
+}
+
+#[derive(Default)]
+struct PetOverlayRuntimeState {
+    requested: bool,
+    available: bool,
+    initial_frame_ready: bool,
+    session_id: u64,
+    last_renewal: Option<Instant>,
+    interactive: bool,
+    monitor_position: Option<(i32, i32)>,
+    work_area_signature: Option<PetOverlayWorkAreaSignature>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct PetOverlayWorkAreaSignature {
+    monitor_position: (i32, i32),
+    work_area: (i32, i32, u32, u32),
+    scale_factor: u64,
+}
+
+fn overlay_work_area_signature(monitor: &tauri::Monitor) -> PetOverlayWorkAreaSignature {
+    let monitor_position = monitor.position();
+    let area = monitor.work_area();
+    PetOverlayWorkAreaSignature {
+        monitor_position: (monitor_position.x, monitor_position.y),
+        work_area: (
+            area.position.x,
+            area.position.y,
+            area.size.width,
+            area.size.height,
+        ),
+        scale_factor: monitor.scale_factor().to_bits(),
+    }
+}
+
+impl PetOverlayState {
+    fn requested(&self) -> bool {
+        self.state
+            .lock()
+            .expect("pet overlay state lock should not be poisoned")
+            .requested
+    }
+
+    fn available(&self) -> bool {
+        self.state
+            .lock()
+            .expect("pet overlay state lock should not be poisoned")
+            .available
+    }
+}
+
+pub(crate) fn single_display_overlay_enabled(identifier: &str) -> bool {
+    cfg!(debug_assertions)
+        && identifier != DEFAULT_APPLICATION_IDENTIFIER
+        && std::env::var(PET_WINDOW_MODE_ENV).as_deref() == Ok(SINGLE_DISPLAY_OVERLAY_MODE)
+}
 
 const PET_CHAT_WINDOW_DEFAULT_WIDTH: u32 = 1040;
 const PET_CHAT_WINDOW_DEFAULT_HEIGHT: u32 = 640;
@@ -50,8 +117,41 @@ pub(crate) fn handle_page_load<R: Runtime>(
         // 页面重载关闭旧页面的流和它已领取的请求。宿主轮次与未领取的请求可由新页面接续。
         crate::commands::ai::cancel_streams_for_window(webview.label());
         crate::commands::assistant::hosted::detach_renderer(webview.label());
+        if webview.label() == MAIN_WINDOW_LABEL {
+            reset_pet_overlay_page_session(webview);
+        }
         #[cfg(target_os = "windows")]
         super::windows_webview::sync_pet_canvas_scale(webview);
+    }
+}
+
+fn reset_pet_overlay_page_session<R: Runtime>(webview: &tauri::Webview<R>) {
+    let app = webview.app_handle();
+    let state = app.state::<PetOverlayState>();
+    let session_id = {
+        let mut state = state
+            .state
+            .lock()
+            .expect("pet overlay state lock should not be poisoned");
+        if !state.requested {
+            return;
+        }
+        state.session_id = state.session_id.wrapping_add(1).max(1);
+        state.last_renewal = None;
+        state.interactive = false;
+        if state.available {
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+                if window.set_ignore_cursor_events(true).is_err() {
+                    state.available = false;
+                    let _ = window.hide();
+                }
+            }
+        }
+        state.session_id
+    };
+
+    if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+        let _ = window.eval(format!("window.__zpetPetOverlaySessionId = {session_id};"));
     }
 }
 
@@ -274,6 +374,437 @@ pub(crate) fn init_visibility_state<R: Runtime>(manager: &impl Manager<R>) {
     manager.manage(PetVisibilityState::default());
 }
 
+pub(crate) fn init_pet_overlay_state<R: Runtime>(manager: &impl Manager<R>) {
+    let requested = single_display_overlay_enabled(&manager.config().identifier);
+    manager.manage(PetOverlayState {
+        state: Mutex::new(PetOverlayRuntimeState {
+            requested,
+            available: false,
+            session_id: u64::from(requested),
+            ..PetOverlayRuntimeState::default()
+        }),
+    });
+}
+
+pub(crate) fn initialize_pet_overlay<R: Runtime>(manager: &impl Manager<R>) {
+    let state = manager.state::<PetOverlayState>();
+    if !state.requested() {
+        return;
+    }
+    let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) else {
+        return;
+    };
+    let frame_ready = state
+        .state
+        .lock()
+        .expect("pet overlay state lock should not be poisoned")
+        .initial_frame_ready;
+    if !frame_ready {
+        return;
+    }
+    if let Err(error) = window.set_ignore_cursor_events(true) {
+        crate::commands::diagnostics::append_native_diagnostic_event(
+            "pet-overlay-initial-click-through",
+            "error",
+            &error.to_string(),
+        );
+        let _ = window.hide();
+        return;
+    }
+    state
+        .state
+        .lock()
+        .expect("pet overlay state lock should not be poisoned")
+        .available = true;
+    if let Err(error) = window.show() {
+        crate::commands::diagnostics::append_native_diagnostic_event(
+            "pet-overlay-initial-show",
+            "error",
+            &error.to_string(),
+        );
+        let _ = window.hide();
+        state
+            .state
+            .lock()
+            .expect("pet overlay state lock should not be poisoned")
+            .available = false;
+        return;
+    }
+    let mut overlay = state
+        .state
+        .lock()
+        .expect("pet overlay state lock should not be poisoned");
+    overlay.available = true;
+    overlay.last_renewal = None;
+    overlay.interactive = false;
+    drop(overlay);
+    spawn_pet_overlay_input_watchdog(manager.app_handle().clone());
+}
+
+fn spawn_pet_overlay_input_watchdog<R: Runtime>(app: tauri::AppHandle<R>) {
+    let failure_app = app.clone();
+    let spawned = std::thread::Builder::new()
+        .name("pet-overlay-input-watchdog".to_string())
+        .spawn(move || loop {
+            std::thread::sleep(PET_OVERLAY_WATCHDOG_INTERVAL);
+            let state = app.state::<PetOverlayState>();
+            let expired = {
+                let mut overlay = state
+                    .state
+                    .lock()
+                    .expect("pet overlay state lock should not be poisoned");
+                if !overlay.requested || !overlay.available || !overlay.interactive {
+                    false
+                } else if overlay
+                    .last_renewal
+                    .is_some_and(|last| last.elapsed() <= PET_OVERLAY_INPUT_LEASE)
+                {
+                    false
+                } else {
+                    overlay.interactive = false;
+                    overlay.last_renewal = None;
+                    true
+                }
+            };
+            if expired {
+                if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+                    if window.set_ignore_cursor_events(true).is_err() {
+                        let _ = window.hide();
+                        if let Ok(mut overlay) = state.state.lock() {
+                            overlay.available = false;
+                            overlay.interactive = false;
+                            overlay.last_renewal = None;
+                        }
+                    }
+                }
+            }
+        });
+    if let Err(error) = spawned {
+        if let Some(window) = failure_app.get_webview_window(MAIN_WINDOW_LABEL) {
+            fail_closed_pet_overlay(&failure_app.state::<PetOverlayState>(), &window);
+        }
+        crate::commands::diagnostics::append_native_diagnostic_event(
+            "pet-overlay-input-watchdog",
+            "error",
+            &error.to_string(),
+        );
+        return;
+    }
+}
+
+pub(crate) fn prepare_deferred_main_window<'a, R: Runtime, M: Manager<R>>(
+    manager: &'a M,
+    window: &'a tauri::utils::config::WindowConfig,
+    builder: WebviewWindowBuilder<'a, R, M>,
+) -> WebviewWindowBuilder<'a, R, M> {
+    if window.label != MAIN_WINDOW_LABEL {
+        return builder;
+    }
+    let enabled = single_display_overlay_enabled(&manager.config().identifier);
+    let builder = builder.initialization_script(format!(
+        "window.__zpetPetWindowMode = {:?};",
+        if enabled {
+            SINGLE_DISPLAY_OVERLAY_MODE
+        } else {
+            "small-window"
+        }
+    ));
+    if !enabled {
+        return builder;
+    }
+    let Some(monitor) = manager.app_handle().primary_monitor().ok().flatten() else {
+        return builder;
+    };
+    let work_area = monitor.work_area();
+    let scale = monitor.scale_factor().max(0.01);
+    let (x, y, width, height) = crate::commands::window::pet_overlay_logical_work_area(
+        work_area.position,
+        work_area.size,
+        scale,
+    );
+    if let Some(state) = manager.try_state::<PetOverlayState>() {
+        let mut overlay = state
+            .state
+            .lock()
+            .expect("pet overlay state lock should not be poisoned");
+        overlay.monitor_position = Some((monitor.position().x, monitor.position().y));
+        overlay.work_area_signature = Some(overlay_work_area_signature(&monitor));
+        overlay.initial_frame_ready = true;
+    }
+    builder.position(x, y).inner_size(width, height)
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PetOverlayWorkArea {
+    pub(crate) session_id: u64,
+    pub(crate) monitor_name: Option<String>,
+    pub(crate) monitor_position: PetOverlayPoint,
+    pub(crate) origin: PetOverlayPoint,
+    pub(crate) size: PetOverlaySize,
+    pub(crate) scale_factor: f64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub(crate) struct PetOverlayPoint {
+    pub(crate) x: f64,
+    pub(crate) y: f64,
+}
+
+#[derive(Clone, Copy, Debug, Serialize)]
+pub(crate) struct PetOverlaySize {
+    pub(crate) width: f64,
+    pub(crate) height: f64,
+}
+
+fn require_overlay_state<R: Runtime>(
+    manager: &impl Manager<R>,
+) -> Result<tauri::State<'_, PetOverlayState>, String> {
+    let state = manager
+        .try_state::<PetOverlayState>()
+        .ok_or_else(|| "Single-display pet overlay is not enabled".to_string())?;
+    if !state.requested() || !state.available() {
+        return Err("Single-display pet overlay is unavailable".to_string());
+    }
+    Ok(state)
+}
+
+fn overlay_work_area_for_monitor(session_id: u64, monitor: tauri::Monitor) -> PetOverlayWorkArea {
+    let scale = monitor.scale_factor().max(0.01);
+    let area = monitor.work_area();
+    let position = monitor.position();
+    let (x, y, width, height) =
+        crate::commands::window::pet_overlay_logical_work_area(area.position, area.size, scale);
+    PetOverlayWorkArea {
+        session_id,
+        monitor_name: monitor.name().cloned(),
+        monitor_position: PetOverlayPoint {
+            x: position.x as f64,
+            y: position.y as f64,
+        },
+        origin: PetOverlayPoint { x, y },
+        size: PetOverlaySize { width, height },
+        scale_factor: scale,
+    }
+}
+
+pub(crate) fn pet_overlay_work_area<R: Runtime>(
+    manager: &impl Manager<R>,
+    expected_session_id: u64,
+) -> Result<PetOverlayWorkArea, String> {
+    let state = require_overlay_state(manager)?;
+    let overlay = state
+        .state
+        .lock()
+        .expect("pet overlay state lock should not be poisoned");
+    if overlay.session_id != expected_session_id {
+        return Err("Pet overlay page session has expired".to_string());
+    }
+    let monitor_position = overlay.monitor_position;
+    Ok(overlay_work_area_for_monitor(
+        overlay.session_id,
+        find_overlay_monitor(manager, monitor_position)?,
+    ))
+}
+
+pub(crate) fn sync_pet_overlay_work_area<R: Runtime>(
+    manager: &impl Manager<R>,
+    expected_session_id: u64,
+    follow_cursor: bool,
+) -> Result<PetOverlayWorkArea, String> {
+    let state = require_overlay_state(manager)?;
+    let app = manager.app_handle();
+    let (session_id, previous_position) = {
+        let overlay = state
+            .state
+            .lock()
+            .expect("pet overlay state lock should not be poisoned");
+        (overlay.session_id, overlay.monitor_position)
+    };
+    if session_id != expected_session_id {
+        return Err("Pet overlay page session has expired".to_string());
+    }
+    let window = manager
+        .get_webview_window(MAIN_WINDOW_LABEL)
+        .ok_or_else(|| "Main pet window is unavailable".to_string())?;
+    let monitors = match app.available_monitors() {
+        Ok(monitors) => monitors,
+        Err(error) => {
+            fail_closed_pet_overlay(&state, &window);
+            return Err(error.to_string());
+        }
+    };
+    let monitor = if follow_cursor {
+        let cursor = match crate::commands::window::pet_overlay_cursor_position(app) {
+            Ok(cursor) => cursor,
+            Err(error) => {
+                fail_closed_pet_overlay(&state, &window);
+                return Err(error);
+            }
+        };
+        monitors
+            .iter()
+            .find(|monitor| {
+                let (x, y, width, height) =
+                    crate::commands::window::pet_overlay_monitor_bounds(monitor);
+                cursor.0 >= x && cursor.0 < x + width && cursor.1 >= y && cursor.1 < y + height
+            })
+            .cloned()
+    } else {
+        None
+    }
+    .or_else(|| {
+        previous_position.and_then(|position| {
+            monitors
+                .iter()
+                .find(|monitor| {
+                    monitor.position().x == position.0 && monitor.position().y == position.1
+                })
+                .cloned()
+        })
+    })
+    .or_else(|| app.primary_monitor().ok().flatten());
+    let Some(monitor) = monitor else {
+        fail_closed_pet_overlay(&state, &window);
+        return Err("No display is available for the pet overlay".to_string());
+    };
+    let work_area = monitor.work_area();
+    let position = monitor.position();
+    let scale = monitor.scale_factor().max(0.01);
+    let (x, y, width, height) = crate::commands::window::pet_overlay_logical_work_area(
+        work_area.position,
+        work_area.size,
+        scale,
+    );
+    let signature = overlay_work_area_signature(&monitor);
+    let mut overlay = state
+        .state
+        .lock()
+        .expect("pet overlay state lock should not be poisoned");
+    if overlay.session_id != expected_session_id {
+        return Err("Pet overlay page session has expired".to_string());
+    }
+    if overlay.monitor_position != Some((position.x, position.y))
+        || overlay.work_area_signature != Some(signature)
+    {
+        if let Err(error) = (|| {
+            window.set_size(tauri::LogicalSize::new(width, height))?;
+            window.set_position(tauri::LogicalPosition::new(x, y))?;
+            Ok::<(), tauri::Error>(())
+        })() {
+            overlay.available = false;
+            overlay.interactive = false;
+            overlay.last_renewal = None;
+            drop(overlay);
+            fail_closed_pet_overlay(&state, &window);
+            return Err(error.to_string());
+        }
+    }
+    overlay.monitor_position = Some((position.x, position.y));
+    overlay.work_area_signature = Some(signature);
+    Ok(overlay_work_area_for_monitor(overlay.session_id, monitor))
+}
+
+fn fail_closed_pet_overlay<R: Runtime>(state: &PetOverlayState, window: &tauri::WebviewWindow<R>) {
+    if let Ok(mut overlay) = state.state.lock() {
+        overlay.available = false;
+        overlay.interactive = false;
+        overlay.last_renewal = None;
+    }
+    let _ = window.set_ignore_cursor_events(true);
+    let _ = window.hide();
+}
+
+fn find_overlay_monitor<R: Runtime>(
+    manager: &impl Manager<R>,
+    position: Option<(i32, i32)>,
+) -> Result<tauri::Monitor, String> {
+    let app = manager.app_handle();
+    let monitors = app
+        .available_monitors()
+        .map_err(|error| error.to_string())?;
+    let matched = position.and_then(|position| {
+        monitors
+            .iter()
+            .find(|monitor| {
+                monitor.position().x == position.0 && monitor.position().y == position.1
+            })
+            .cloned()
+    });
+    matched
+        .or_else(|| app.primary_monitor().ok().flatten())
+        .ok_or_else(|| "No display is available for the pet overlay".to_string())
+}
+
+pub(crate) fn renew_pet_overlay_input_lease<R: Runtime>(
+    manager: &impl Manager<R>,
+    session_id: u64,
+    interactive: bool,
+) -> Result<(), String> {
+    let state = require_overlay_state(manager)?;
+    let window = manager
+        .get_webview_window(MAIN_WINDOW_LABEL)
+        .ok_or_else(|| "Main pet window is unavailable".to_string())?;
+    let mut overlay = state
+        .state
+        .lock()
+        .expect("pet overlay state lock should not be poisoned");
+    if overlay.session_id != session_id {
+        return Err("Pet overlay page session has expired".to_string());
+    }
+    let interactive = interactive && window.is_visible().unwrap_or(false);
+    if let Err(error) = window.set_ignore_cursor_events(!interactive) {
+        {
+            overlay.interactive = false;
+            overlay.last_renewal = None;
+            overlay.available = false;
+        }
+        let _ = window.hide();
+        return Err(error.to_string());
+    }
+    overlay.last_renewal = Some(Instant::now());
+    overlay.interactive = interactive;
+    Ok(())
+}
+
+pub(crate) fn is_pet_overlay_requested<R: Runtime>(manager: &impl Manager<R>) -> bool {
+    manager
+        .try_state::<PetOverlayState>()
+        .is_some_and(|state| state.requested())
+}
+
+pub(crate) fn require_current_overlay_session<R: Runtime>(
+    manager: &impl Manager<R>,
+    session_id: u64,
+) -> Result<(), String> {
+    let state = require_overlay_state(manager)?;
+    let overlay = state
+        .state
+        .lock()
+        .expect("pet overlay state lock should not be poisoned");
+    if overlay.session_id == session_id {
+        Ok(())
+    } else {
+        Err("Pet overlay page session has expired".to_string())
+    }
+}
+
+pub(crate) fn with_current_overlay_session<R: Runtime, T>(
+    manager: &impl Manager<R>,
+    session_id: u64,
+    operation: impl FnOnce() -> Result<T, String>,
+) -> Result<T, String> {
+    let state = require_overlay_state(manager)?;
+    let overlay = state
+        .state
+        .lock()
+        .expect("pet overlay state lock should not be poisoned");
+    if overlay.session_id != session_id {
+        return Err("Pet overlay page session has expired".to_string());
+    }
+    operation()
+}
+
 fn set_main_pet_always_on_top<R: Runtime>(manager: &impl Manager<R>, always_on_top: bool) {
     if let Some(main_window) = manager.get_webview_window(MAIN_WINDOW_LABEL) {
         let _ = main_window.set_always_on_top(always_on_top);
@@ -382,7 +913,22 @@ fn restore_desktop_from_chat<R: Runtime>(manager: &impl Manager<R>) {
     if get_pet_visibility_reason(manager) != PetVisibilityReason::HiddenByChatHandoff {
         return;
     }
+    if is_pet_overlay_requested(manager)
+        && manager
+            .try_state::<PetOverlayState>()
+            .is_some_and(|state| !state.available())
+    {
+        return;
+    }
     if let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) {
+        if let Err(error) = release_pet_overlay_input(manager) {
+            crate::commands::diagnostics::append_native_diagnostic_event(
+                "system-presence-chat-handoff-input-release",
+                "error",
+                &error,
+            );
+            return;
+        }
         if let Err(error) = window.show() {
             crate::commands::diagnostics::append_native_diagnostic_event(
                 "system-presence-chat-handoff-restore",
@@ -395,6 +941,36 @@ fn restore_desktop_from_chat<R: Runtime>(manager: &impl Manager<R>) {
     }
     sync_native_dcomp_surface_with_pet_visibility(true);
     clear_chat_handoff_visibility_reason(manager);
+}
+
+fn release_pet_overlay_input<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
+    let Some(state) = manager.try_state::<PetOverlayState>() else {
+        return Ok(());
+    };
+    let mut overlay = state
+        .state
+        .lock()
+        .expect("pet overlay state lock should not be poisoned");
+    if !overlay.requested {
+        return Ok(());
+    }
+    let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) else {
+        overlay.interactive = false;
+        overlay.last_renewal = None;
+        return Ok(());
+    };
+    overlay.interactive = false;
+    overlay.last_renewal = None;
+    if !overlay.available {
+        let _ = window.hide();
+        return Err("Pet overlay is unavailable".to_string());
+    }
+    if let Err(error) = window.set_ignore_cursor_events(true) {
+        overlay.available = false;
+        let _ = window.hide();
+        return Err(error.to_string());
+    }
+    Ok(())
 }
 
 pub(crate) fn set_pet_visibility_reason<R: Runtime>(
@@ -509,6 +1085,16 @@ fn sync_native_dcomp_surface_with_pet_visibility(visible: bool) {
 }
 
 pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
+    if is_pet_overlay_requested(manager)
+        && manager
+            .try_state::<PetOverlayState>()
+            .is_some_and(|state| !state.available())
+    {
+        return Err(
+            "The pet overlay is unavailable. Restart without the overlay experiment to recover."
+                .to_string(),
+        );
+    }
     let snapshot = read_pet_presence_snapshot(manager);
     if snapshot.active_presence == PetPresenceTarget::ChatDocked {
         if let Some(chat_window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) {
@@ -529,6 +1115,7 @@ pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
         return Ok(());
     };
 
+    release_pet_overlay_input(manager)?;
     show_and_focus_webview_window(manager, &window)?;
     let _ = window.set_always_on_top(true);
     set_pet_visibility_reason(manager, PetVisibilityReason::Visible);
@@ -556,6 +1143,7 @@ pub(crate) fn hide_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
         return Ok(());
     };
 
+    release_pet_overlay_input(manager)?;
     window.hide().map_err(|error| error.to_string())?;
     set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByUser);
     sync_native_dcomp_surface_with_pet_visibility(false);
@@ -919,7 +1507,18 @@ fn schedule_native_chat_handoff_completion<R: Runtime>(
             && (handoff.reveal_retained_window || is_pet_chat_window_open(&app))
         {
             if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
-                match window.hide() {
+                let hide_result = match release_pet_overlay_input(&app) {
+                    Ok(()) => window.hide(),
+                    Err(error) => {
+                        crate::commands::diagnostics::append_native_diagnostic_event(
+                            "system-presence-chat-handoff-input-release",
+                            "error",
+                            &error,
+                        );
+                        Ok(())
+                    }
+                };
+                match hide_result {
                     Ok(()) => {
                         mark_main_pet_hidden_by_chat_handoff(&app);
                         sync_native_dcomp_surface_with_pet_visibility(false);
@@ -1040,6 +1639,7 @@ pub(crate) fn create_deferred_windows<R: Runtime, M: Manager<R>>(manager: &M) ->
             }
             None => WebviewWindowBuilder::from_config(manager, window)?,
         };
+        let builder = prepare_deferred_main_window(manager, window, builder);
         #[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
         let builder = if window.label == MAIN_WINDOW_LABEL {
             configure_idle_breathing_experiment(manager, builder)

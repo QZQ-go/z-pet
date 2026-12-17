@@ -62,6 +62,7 @@ interface CreatePetWindowLayoutSyncControllerOptions {
 	windowController: PetWindowController;
 	initialWindowPosition?: PhysicalPoint;
 	suppressInitialWindowReveal?: boolean;
+	suppressWindowGeometryWrites?: boolean;
 	getVisualCalibration?: () => PetVisualCalibration | undefined;
 }
 
@@ -69,6 +70,7 @@ export function createPetWindowLayoutSyncController({
 	windowController,
 	initialWindowPosition,
 	suppressInitialWindowReveal = false,
+	suppressWindowGeometryWrites = false,
 	getVisualCalibration = () => undefined,
 }: CreatePetWindowLayoutSyncControllerOptions): PetWindowLayoutSyncController {
 	let lastAppliedWindowLayout: LogicalSizeValue | null = null;
@@ -144,6 +146,19 @@ export function createPetWindowLayoutSyncController({
 		activeResizeCorner,
 		layoutContract,
 	}: SyncPetWindowLayoutOptions): Promise<void> {
+		if (suppressWindowGeometryWrites) {
+			lastAppliedWindowLayout = null;
+			lastAppliedContract = layoutContract ?? resolvePetLayoutContract(
+				petScale,
+				isEditing,
+				layoutMode,
+				getVisualCalibration(),
+			);
+			hasCustomLayout = Boolean(layoutContract);
+			pendingInitialWindowReveal = false;
+			initialWindowPositionReady = true;
+			return;
+		}
 		const previousScale = previousPetScale ?? petScale;
 		const calibration = getVisualCalibration();
 		const nextContract = layoutContract ?? resolvePetLayoutContract(petScale, isEditing, layoutMode, calibration);
