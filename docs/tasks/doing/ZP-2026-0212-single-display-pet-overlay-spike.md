@@ -13,13 +13,13 @@ Related: ZP-2026-0211, ZP-2026-0207, ZP-2026-0077, ZP-2026-0025
 
 维护者已选定 Coopanion 的单屏策略做实验。用一个透明、置顶、无边框的 Tauri WebView 覆盖角色所在显示器的可用工作区。同屏拖动、缩放、弹出气泡和菜单都在窗口内完成。拖到另一块屏幕时，同一个窗口跟随角色迁移。外部证据见[窗口架构调查](../../material/reports/desktop-pet-overlay-windowing-research-2026-12-16.md)。
 
-首个交付物是可在 Mac 上直接试用的隔离开发实例，配套小窗口对照和一条关闭实验的操作说明。覆盖层通过 `npm run dev:pet:agent:overlay` 启动，小窗基线与回退使用 `npm run dev:pet:agent`；覆盖层入口仅允许隔离 identifier，并由 `ZPET_PET_WINDOW_MODE=single-display-overlay` 显式选择。默认开发和日常安装版仍走小窗。隔离启动、宿主穿透租约、工作区同步、角色局部拖动 / 缩放、菜单与气泡同窗布局已实现，macOS Apple Silicon 开发实例已成功构建并显示角色。macOS 单屏拖动时的气泡跟随、换侧及消失后继续拖动已由维护者复测通过。下层输入、缩放、跨屏与失联恢复的完整验收仍在进行中。默认路径的选择留到对照完成后。
+首个交付物是可在 Mac 上直接试用的隔离开发实例，配套小窗口对照和一条关闭实验的操作说明。覆盖层通过 `npm run dev:pet:agent:overlay` 启动，小窗基线与回退使用 `npm run dev:pet:agent`；覆盖层入口仅允许隔离 identifier，并由 `ZPET_PET_WINDOW_MODE=single-display-overlay` 显式选择。默认开发和日常安装版仍走小窗。隔离启动、宿主穿透租约、工作区同步、角色局部拖动 / 缩放、菜单与气泡同窗布局已实现，macOS Apple Silicon 开发实例已成功构建并显示角色。macOS 单屏拖动时的气泡跟随、换侧及消失后继续拖动已由维护者复测通过；同日完成第一轮试用全部四项与同 DPR 跨屏的人工桌面验收（详见下节），未复现挤占、跳位或丢输入。页面失联卡死恢复经维护者决定不模拟，记为缺测；性能采样与默认路径的选择仍待完成。
 
 ### 本轮进度（2026-12-16）
 
 - 隔离启动入口已加入 `--single-display-overlay`，要求同时传入 `--isolated` 且仅支持 WebView；dry-run 展示模式、identifier、profile 和启动 / 回退命令。普通隔离入口会清空继承的 overlay 环境变量并恢复小窗。
 - 宿主在页面首次显示前设置整窗穿透；页面使用 500 ms 续租，宿主 1.5 秒到期后恢复穿透。页面重载会更换 session，旧 session 的迟到请求被拒绝。穿透或几何同步失败会禁用并隐藏 overlay，托盘退出仍可用。
-- 主窗口使用当前显示器可用工作区，固定工作区变化与跨屏拖动才写入原生几何。角色锚点存于隔离 application-local placement 文件，普通小窗位置文件不会接收 overlay 工作区原点。角色透明像素命中、菜单和回复气泡共用当前 runtime；overlay 菜单 / 气泡跳过宿主扩缩，缩放在主窗内围绕脚底编辑。开发夹具有固定回复，快捷键为 `Alt+Shift+R`，也可用 `?petOverlayDemoReply=1`。
+- 主窗口使用当前显示器可用工作区，固定工作区变化与跨屏拖动才写入原生几何。角色锚点存于隔离 application-local placement 文件，普通小窗位置文件不会接收 overlay 工作区原点。角色透明像素命中、菜单和回复气泡共用当前 runtime；overlay 菜单 / 气泡跳过宿主扩缩，缩放在主窗内围绕脚底编辑。开发夹具有固定回复，快捷键为 `Alt+Shift+R`（macOS 上即 Option+Shift+R，⌥⇧R），也可用 `?petOverlayDemoReply=1`。
 - 本机启动记录：Apple Silicon，macOS 27.2.1，隔离 identifier `com.qzq.zpet.agent.53441d718b`，Vite `1421`。Tauri debug 宿主编译完成，角色可见；自动化点击角色后观察到角色动作。自动化没有确认 `Alt+Shift+R` 后的气泡，下层窗口点击 / 滚轮也未记录，所以不视为输入与气泡实机通过。
 - 代码门禁：`npm test` 450 files、6516 passed、2 skipped；相关 overlay / control / layout / bubble 定向测试 123 passed、1 skipped；`npx tsc --noEmit`、`npm run build`、`cargo check --lib`、`cargo test --lib commands::window::tests`（2/2）、overlay policy 定向测试、`npm run docs:check` 与 `git diff --check` 通过。覆盖层和小窗入口 dry-run 都通过。
 - Windows x64、混合 DPI 双屏、快速跨屏往返、拔屏 / 休眠恢复、下层输入准确性、浏览器失联恢复与两种模式的资源采样均未完成。性能和默认模式暂无结论。macOS 混合 DPI 双屏逻辑坐标仍需实机验证。
@@ -47,6 +47,15 @@ Related: ZP-2026-0211, ZP-2026-0207, ZP-2026-0077, ZP-2026-0025
 - 浏览器复现和修复对照：`http://127.0.0.1:1420/`，桌宠预览，视口 `1100×760`、`820×620`、`560×420`，DPR 2。三档拖动后气泡侧间距分别约 17.7–17.9 px、尾巴相对脸锚点偏差小于 0.5 px，页面无横纵溢出；旧逻辑在同一场景中气泡保持旧坐标。此记录验证前端布局路径，未替代 macOS / Windows Tauri 实机输入与跨屏验收。
 - macOS 27.3 Apple Silicon 实机复测（隔离实例 `agent-212bubble`，Vite `1421`）：维护者按 `⌥⇧R` 触发固定测试回复，拖动桌宠并移动到屏幕边缘，确认气泡持续跟随角色、边缘自动换侧，气泡消失后继续拖动也没有跳位；本项验收通过。
 - 本轮回归通过。定向测试 94 项通过，全量 `npm test` 6518 项通过、1 项跳过，`npm run build`、`npm run docs:check` 与 `git diff --check` 通过。
+
+### macOS 人工验收（2026-12-17）
+
+- 环境：macOS 27.3（26C62），MacBook Pro（Mac17,9，Apple M5 Pro）。主屏为外接 H24T7，3840×2160 @120 Hz、DPR 2（UI 1920×1080）；副屏为内置 Liquid Retina XDR，3024×1964、DPR 2。两屏缩放一致，本轮跨屏属同 DPR 验证，混合 DPI 在 macOS 仍未覆盖。
+- 范围与方式：维护者以 `npm run dev:pet:agent:overlay` 启动隔离实例，人工桌面完成第一轮试用四项及小窗对照，固定回复使用 `⌥⇧R`；全程人工操作，未采集尝试次数、锚点偏移等量化对照数据。
+- 四步试用结果：全部顺利，无异常。头部拖动按点跟手、松手无点击反馈；缩放取消恢复原落点与比例，保存后重启保留；右键菜单动作正常；立绘透明缺口、气泡刚消失位置与远端空白点击均落到下层，滚轮与键盘焦点正常；同屏稳定操作期间未见窗口闪动或重定位。零窗口写入为观察性结论，宿主暂无原生写入计数。
+- 跨屏：拖动跨过两屏边界通过，抓取点不漂移，角色在两屏均可用、可找回。
+- 卡死恢复缺测：维护者决定本轮不模拟页面失联，理由为竞品同类技术栈推定可用。风险注记：穿透续租看门狗是本仓库自研 Rust 逻辑，未被本轮证据覆盖；失败模式有界（到期自动恢复穿透、托盘退出仍可用）。晋升默认模式前建议补测一次。
+- 性能采样未做；本轮后隔离实例退出。
 
 ## 第一轮试用
 
