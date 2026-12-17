@@ -250,6 +250,7 @@ export async function mountPetApp(
 		performanceProfile.visualEffects.mode;
 	let overlayWorkArea: PetOverlayWorkArea | undefined;
 	let overlayAnchor = { x: 0, y: 0 };
+	let refreshBubblePlacement: (() => void) | undefined;
 	const overlaySessionId = window.__zpetPetOverlaySessionId;
 	let overlayPetPosition: {
 		getAnchor(): { x: number; y: number };
@@ -286,6 +287,7 @@ export async function mountPetApp(
 			};
 			mountedElements.stage.style.setProperty("--pet-overlay-pet-x", `${overlayAnchor.x}px`);
 			mountedElements.stage.style.setProperty("--pet-overlay-pet-y", `${overlayAnchor.y}px`);
+			refreshBubblePlacement?.();
 		};
 		applyOverlayAnchor(overlayAnchor);
 		window.addEventListener("resize", () => applyOverlayAnchor(overlayAnchor));
@@ -1125,7 +1127,6 @@ export async function mountPetApp(
 	});
 	onChatActionRuntimeReady?.(chatActionRuntime);
 
-	let refreshBubblePlacement: (() => void) | undefined;
 	controlSurface = createMountedPetControlSurface({
 		configureReplyBubbleLayout: onReplyBubblePlacementReady && ((host) => {
 			const placement = createReplyBubblePlacement(root, windowController, {

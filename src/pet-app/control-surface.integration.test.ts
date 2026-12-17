@@ -2,6 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mountPetApp, resolvePetLayoutContract } from "../pet-app";
+import * as overlay from "../shell/pet-overlay-window";
+import * as speech from "./pet-speech-anchor";
 import type { PetHitTester } from "../runtime/pet-hit-test";
 import {
 	DEFAULT_PET_REST_CONFIG,
@@ -106,6 +108,68 @@ describe("pet-app control surface", () => {
 		openPetResizeEditorWindowMock.mockClear();
 		emitPetResizeEditorInitPayloadMock.mockClear();
 		closePetResizeEditorWindowMock.mockClear();
+	});
+
+	it("keeps a visible reply beside the face throughout an overlay drag and after switching sides", async () => {
+		vi.stubGlobal("__zpetPetWindowMode", "single-display-overlay");
+		vi.stubGlobal("__zpetPetOverlaySessionId", 1);
+		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+		const monitor = { monitorName: "test", monitorPosition: { x: 0, y: 0 } };
+		vi.spyOn(overlay, "getPetOverlayWorkArea").mockResolvedValue({
+			...monitor, sessionId: 1, origin: { x: 0, y: 0 },
+			size: { width: window.innerWidth, height: window.innerHeight }, scaleFactor: 1,
+		});
+		vi.spyOn(overlay, "readPetOverlayPlacement").mockResolvedValue(null);
+		vi.spyOn(overlay, "renewPetOverlayInputLease").mockResolvedValue();
+		const save = vi.spyOn(overlay, "writePetOverlayPlacement").mockResolvedValue();
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		let setBubble!: (bubble: HTMLElement | null) => void;
+		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(), appearance: createTestAppearance(),
+			storage: createStorageStub(), windowController,
+			onReplyBubblePlacementReady(set) { setBubble = set; },
+		});
+		const stage = root.querySelector<HTMLElement>(".pet-stage")!;
+		const position = () => ({
+			x: parseFloat(stage.style.getPropertyValue("--pet-overlay-pet-x")),
+			y: parseFloat(stage.style.getPropertyValue("--pet-overlay-pet-y")),
+		});
+		vi.spyOn(speech, "readPetSpeechAnchor").mockImplementation(() => {
+			const { x, y } = position();
+			return { left: x + 80, right: x + 160, y: y + 90 };
+		});
+		const bubble = document.createElement("div");
+		vi.spyOn(bubble, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 300, 100));
+		const start = position();
+		root.querySelector(".pet-card")!.dispatchEvent(new MouseEvent("mousedown", {
+			bubbles: true, clientX: start.x + 100, clientY: start.y + 90,
+		}));
+		const dragTo = async (x: number, y: number) => {
+			window.dispatchEvent(new MouseEvent("mousemove", { clientX: x + 100, clientY: y + 90 }));
+			await vi.advanceTimersByTimeAsync(32);
+		};
+		await dragTo(700, 250);
+		setBubble(bubble);
+		await vi.advanceTimersByTimeAsync(64);
+		expect(bubble.dataset.petReplyBubbleSide).toBe("left");
+		expect(bubble.style.left).toBe("462px");
+		await dragTo(600, 200);
+		expect(bubble.style.left).toBe("362px");
+		expect(bubble.style.top).toBe("225px");
+		await dragTo(50, 100);
+		expect(bubble.dataset.petReplyBubbleSide).toBe("right");
+		expect(bubble.dataset.petSpeechBubbleSide).toBe("left");
+		expect(bubble.style.left).toBe("228px");
+		expect(bubble.style.top).toBe("125px");
+		setBubble(null);
+		await dragTo(120, 150);
+		window.dispatchEvent(new MouseEvent("mouseup"));
+		expect(position()).toEqual({ x: 120, y: 150 });
+		expect(save).toHaveBeenCalledWith(1, "test", monitor.monitorPosition, position());
+		expect(windowController.startDraggingCalls).toBe(0);
+		expect(windowController.setWindowOuterPositionCalls).toEqual([]);
+		expect(windowController.syncWindowSizeCalls).toEqual([]);
 	});
 
 	it("opens the custom menu on right click and enters resize mode", async () => {
