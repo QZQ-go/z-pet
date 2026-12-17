@@ -2,7 +2,7 @@ ID: ZP-2026-0212
 Kind: research
 Title: 验证桌宠单屏工作区覆盖层
 Created: 2026-12-16
-Updated: 2026-12-16
+Updated: 2026-12-17
 Scope: desktop-pet, tauri-webview, windowing, hit-testing
 Source: user-request
 Related: ZP-2026-0211, ZP-2026-0207, ZP-2026-0077, ZP-2026-0025
@@ -13,7 +13,31 @@ Related: ZP-2026-0211, ZP-2026-0207, ZP-2026-0077, ZP-2026-0025
 
 维护者已选定 Coopanion 的单屏策略做实验。用一个透明、置顶、无边框的 Tauri WebView 覆盖角色所在显示器的可用工作区。同屏拖动、缩放、弹出气泡和菜单都在窗口内完成。拖到另一块屏幕时，同一个窗口跟随角色迁移。外部证据见[窗口架构调查](../../material/reports/desktop-pet-overlay-windowing-research-2026-12-16.md)。
 
-首个交付物是可在 Mac 上直接试用的隔离开发实例，配套小窗口对照和一条关闭实验的操作说明。先测现有路径，随后接入宿主失联保护和工作区几何。当前已完成调查和立项，原型与实机数据待开发阶段交付。默认路径的选择留到对照完成后。
+首个交付物是可在 Mac 上直接试用的隔离开发实例，配套小窗口对照和一条关闭实验的操作说明。覆盖层通过 `npm run dev:pet:agent:overlay` 启动，小窗基线与回退使用 `npm run dev:pet:agent`；覆盖层入口仅允许隔离 identifier，并由 `ZPET_PET_WINDOW_MODE=single-display-overlay` 显式选择。默认开发和日常安装版仍走小窗。隔离启动、宿主穿透租约、工作区同步、角色局部拖动 / 缩放、菜单与气泡同窗布局已实现，macOS Apple Silicon 开发实例已成功构建并显示角色。当前只有启动与角色区点击得到本机观察，完整下层输入、拖动、缩放、气泡和窗口失联恢复尚未通过人工桌面验收。默认路径的选择留到对照完成后。
+
+### 本轮进度（2026-12-16）
+
+- 隔离启动入口已加入 `--single-display-overlay`，要求同时传入 `--isolated` 且仅支持 WebView；dry-run 展示模式、identifier、profile 和启动 / 回退命令。普通隔离入口会清空继承的 overlay 环境变量并恢复小窗。
+- 宿主在页面首次显示前设置整窗穿透；页面使用 500 ms 续租，宿主 1.5 秒到期后恢复穿透。页面重载会更换 session，旧 session 的迟到请求被拒绝。穿透或几何同步失败会禁用并隐藏 overlay，托盘退出仍可用。
+- 主窗口使用当前显示器可用工作区，固定工作区变化与跨屏拖动才写入原生几何。角色锚点存于隔离 application-local placement 文件，普通小窗位置文件不会接收 overlay 工作区原点。角色透明像素命中、菜单和回复气泡共用当前 runtime；overlay 菜单 / 气泡跳过宿主扩缩，缩放在主窗内围绕脚底编辑。开发夹具有固定回复，快捷键为 `Alt+Shift+R`，也可用 `?petOverlayDemoReply=1`。
+- 本机启动记录：Apple Silicon，macOS 27.2.1，隔离 identifier `com.qzq.zpet.agent.53441d718b`，Vite `1421`。Tauri debug 宿主编译完成，角色可见；自动化点击角色后观察到角色动作。自动化没有确认 `Alt+Shift+R` 后的气泡，下层窗口点击 / 滚轮也未记录，所以不视为输入与气泡实机通过。
+- 代码门禁：`npm test` 450 files、6516 passed、2 skipped；相关 overlay / control / layout / bubble 定向测试 123 passed、1 skipped；`npx tsc --noEmit`、`npm run build`、`cargo check --lib`、`cargo test --lib commands::window::tests`（2/2）、overlay policy 定向测试、`npm run docs:check` 与 `git diff --check` 通过。覆盖层和小窗入口 dry-run 都通过。
+- Windows x64、混合 DPI 双屏、快速跨屏往返、拔屏 / 休眠恢复、下层输入准确性、浏览器失联恢复与两种模式的资源采样均未完成。性能和默认模式暂无结论。macOS 混合 DPI 双屏逻辑坐标仍需实机验证。
+
+### Windows 实机验收（2026-12-17）
+
+- 环境：Windows 11 家庭中文版 10.0.26300，x64，Node 24.22.3；Windows 当前只枚举一个逻辑桌面 `DISPLAY1`，工作区为 3200×2000 物理像素、DPI 192（桌面截图为 1600×1000 逻辑像素）。WMI 同时列出 `HDP-V104` 活动显示器，但它没有形成第二个扩展桌面，故当前无法执行混合 DPI / 跨屏项目。
+- 启动：`npm run dev:pet:agent:overlay`，隔离 identifier `com.qzq.zpet.agent.3532b1c193`，隔离 profile 位于该 identifier 的 application support。Tauri Windows debug 宿主首次编译成功，Vite 使用 `127.0.0.1:1421`。
+- 单屏显示观察：覆盖层启动后桌宠角色出现在 Codex 前台窗口上方，透明区域保留桌面与前台应用可见。通过桌面截图确认窗口处于置顶覆盖状态，窗口页面 AX 树包含 `Toggle pet mode` 和桌宠图像。截图为当次临时本机观察，未入库。
+- 下层点击：以 Windows 记事本作为覆盖层下方的普通应用。在角色以外的透明区域点击文档区，再输入 `lower-click-test`；文本出现在记事本文档中，证明点击与随后键盘输入已交给下层窗口。此项由桌面自动化实测，不需要人工操作。
+- Rust 回归：`cargo test --lib --no-run` 成功。按 Windows 测试运行约定为生成的测试 EXE 同目录放置 Common Controls 6.0 manifest 后，直接运行 `z_pet_lib-4fc75c9f0af1e4c5.exe commands::window::tests --test-threads=1`，2 项通过、0 项失败。
+- 本轮结束后退出隔离开发进程。覆盖层与小窗对照模式的拖拽、边缘行为、缩放保存 / 取消、菜单、下层滚动穿透、失联租约恢复、跨屏 / 混合 DPI、拔屏 / 休眠、窗口写入计数及性能采样仍未完成。要开展双屏项目，需让欺骗器被 Windows 显示设置启用为独立扩展显示器，并确认 `Screen.AllScreens` / `DISPLAY2` 可见；单纯被 WMI 枚举为活动设备不足以证明已形成扩展桌面。其余项目可在现有设备上继续自动化实测。
+
+### Windows 扩展屏复测（2026-12-17）
+
+- Windows API 已确认扩展桌面生效：`DISPLAY1` 主屏 `(0,0)` 3200×2000、工作区 3200×1904、DPI 192；`DISPLAY5` 副屏 `(3200,0)` 3200×2000、工作区 3200×1904、DPI 192。两屏均为横向排列且缩放一致，因此本次仅可验证同 DPI 跨屏，不能代表混合 DPI 验收。
+- 使用新隔离 profile `agent-212win` 启动覆盖层，构建成功，主窗口仍定位在 `DISPLAY1`。尝试用 Windows 桌面自动化从角色拖过右侧屏幕边界时，工具拒绝目标点，报告其目标窗口边界为 1600×952 逻辑像素。该自动化接口只允许在当前窗口边界内完成 drag，无法把按住状态继续拖到第二屏，故没有跨屏成功或失败的实机结论。
+- 本轮实例已退出。跨屏快速往返与锚点记录仍待使用可跨窗口 / 显示器保持鼠标按住的输入方式完成；当前结论仅为双屏配置已被正确枚举和同 DPI，不能将配置识别当作跨屏行为通过。
 
 ## 第一轮试用
 
