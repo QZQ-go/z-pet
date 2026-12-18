@@ -25,6 +25,7 @@ const PET_VISIBILITY_CHANGED_EVENT: &str = "z-pet://presence/visibility-changed"
 pub(crate) const PET_WINDOW_MODE_ENV: &str = "ZPET_PET_WINDOW_MODE";
 pub(crate) const SINGLE_DISPLAY_OVERLAY_MODE: &str = "single-display-overlay";
 const DEFAULT_APPLICATION_IDENTIFIER: &str = "com.qzq.zpet";
+const ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER: &str = "com.qzq.zpet.zp0213.webview";
 const PET_OVERLAY_INPUT_LEASE: Duration = Duration::from_millis(1_500);
 const PET_OVERLAY_WATCHDOG_INTERVAL: Duration = Duration::from_millis(100);
 
@@ -84,9 +85,28 @@ impl PetOverlayState {
 }
 
 pub(crate) fn single_display_overlay_enabled(identifier: &str) -> bool {
-    cfg!(debug_assertions)
+    let release_experiment_identifier = cfg!(all(
+        target_os = "macos",
+        feature = "idle-breathing-experiment"
+    ))
+    .then_some(ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER);
+    single_display_overlay_enabled_for(
+        identifier,
+        std::env::var(PET_WINDOW_MODE_ENV).as_deref() == Ok(SINGLE_DISPLAY_OVERLAY_MODE),
+        cfg!(debug_assertions),
+        release_experiment_identifier,
+    )
+}
+
+fn single_display_overlay_enabled_for(
+    identifier: &str,
+    requested: bool,
+    debug_build: bool,
+    release_experiment_identifier: Option<&str>,
+) -> bool {
+    requested
         && identifier != DEFAULT_APPLICATION_IDENTIFIER
-        && std::env::var(PET_WINDOW_MODE_ENV).as_deref() == Ok(SINGLE_DISPLAY_OVERLAY_MODE)
+        && (debug_build || release_experiment_identifier == Some(identifier))
 }
 
 const PET_CHAT_WINDOW_DEFAULT_WIDTH: u32 = 1040;
@@ -501,7 +521,7 @@ pub(crate) fn prepare_deferred_main_window<'a, R: Runtime, M: Manager<R>>(
         return builder;
     }
     let enabled = single_display_overlay_enabled(&manager.config().identifier);
-    let builder = builder.initialization_script(format!(
+    let mut builder = builder.initialization_script(format!(
         "window.__zpetPetWindowMode = {:?};",
         if enabled {
             SINGLE_DISPLAY_OVERLAY_MODE
@@ -509,6 +529,15 @@ pub(crate) fn prepare_deferred_main_window<'a, R: Runtime, M: Manager<R>>(
             "small-window"
         }
     ));
+    if enabled
+        && cfg!(all(
+            target_os = "macos",
+            feature = "idle-breathing-experiment"
+        ))
+        && manager.config().identifier == ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER
+    {
+        builder = builder.initialization_script("window.__zpetPetOverlayExperiment = true;");
+    }
     if !enabled {
         return builder;
     }
@@ -1659,13 +1688,13 @@ fn configure_idle_breathing_experiment<'a, R: Runtime, M: Manager<R>>(
     manager: &'a M,
     builder: WebviewWindowBuilder<'a, R, M>,
 ) -> WebviewWindowBuilder<'a, R, M> {
-    if manager.config().identifier != IDLE_BREATHING_EXPERIMENT_IDENTIFIER {
+    if !is_idle_breathing_experiment_identifier(&manager.config().identifier) {
         return builder;
     }
     let Ok(mode) = std::env::var("ZPET_IDLE_BREATHING_MODE") else {
         return builder;
     };
-    if !matches!(mode.as_str(), "raf" | "waapi" | "frozen") {
+    if !matches!(mode.as_str(), "raf" | "raf30" | "waapi" | "frozen") {
         return builder;
     }
     let sample_ms = std::env::var("ZPET_IDLE_BREATHING_SAMPLE_MS")
@@ -1678,17 +1707,28 @@ fn configure_idle_breathing_experiment<'a, R: Runtime, M: Manager<R>>(
             println!("ZPET_IDLE_BREATHING {}", event.payload());
             let _ = std::io::Write::flush(&mut std::io::stdout());
         });
-    let settings = json!({ "mode": mode, "sampleMs": sample_ms });
+    let target_fps = std::env::var("ZPET_IDLE_BREATHING_FPS")
+        .ok()
+        .and_then(|value| value.parse::<u32>().ok())
+        .filter(|fps| matches!(fps, 30 | 60))
+        .or_else(|| (mode == "raf30").then_some(30));
+    let settings = json!({ "mode": mode, "sampleMs": sample_ms, "targetFps": target_fps });
     builder.initialization_script(format!(
         "window.__zpetIdleBreathingExperiment = {settings};"
     ))
 }
 
 #[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
+fn is_idle_breathing_experiment_identifier(identifier: &str) -> bool {
+    identifier == IDLE_BREATHING_EXPERIMENT_IDENTIFIER
+        || identifier == ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER
+}
+
+#[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
 pub(crate) fn spawn_idle_breathing_host_control<R: Runtime>(app: &tauri::AppHandle<R>) {
     use std::io::BufRead;
 
-    if app.config().identifier != IDLE_BREATHING_EXPERIMENT_IDENTIFIER
+    if !is_idle_breathing_experiment_identifier(&app.config().identifier)
         || std::env::var("ZPET_IDLE_BREATHING_HOST_CONTROL").as_deref() != Ok("1")
         || std::env::var_os("ZPET_IDLE_BREATHING_SAMPLE_MS").is_some()
     {
@@ -1768,6 +1808,40 @@ mod tests {
     use crate::commands::diagnostics::{
         diagnostics_list_recent_buffer_events, lock_diagnostic_tests,
     };
+
+    #[test]
+    fn release_overlay_is_limited_to_the_isolated_webview_experiment_identifier() {
+        assert!(single_display_overlay_enabled_for(
+            ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER,
+            true,
+            false,
+            Some(ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER),
+        ));
+        assert!(!single_display_overlay_enabled_for(
+            "com.qzq.zpet.other-experiment",
+            true,
+            false,
+            Some(ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER),
+        ));
+        assert!(!single_display_overlay_enabled_for(
+            DEFAULT_APPLICATION_IDENTIFIER,
+            true,
+            true,
+            Some(ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER),
+        ));
+        assert!(!single_display_overlay_enabled_for(
+            ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER,
+            false,
+            false,
+            Some(ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER),
+        ));
+        assert!(single_display_overlay_enabled_for(
+            "com.qzq.zpet.dev-experiment",
+            true,
+            true,
+            None,
+        ));
+    }
 
     #[test]
     fn chat_visibility_revision_changes_only_on_hide_or_reopen() {

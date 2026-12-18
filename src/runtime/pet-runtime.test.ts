@@ -750,6 +750,40 @@ describe("pet-runtime", () => {
     expect(cancel).toHaveBeenCalledTimes(1);
   });
 
+  it("switches the idle renderer live and keeps the experimental choice across profile updates", () => {
+    const harness = createRuntimeHarness();
+    harness.frontFace.innerHTML = '<div class="pet-motion-frame"><img class="pet-image" src="/idle.png" /></div>';
+    harness.backFace.innerHTML = '<div class="pet-motion-frame"><img class="pet-image" src="/idle.png" /></div>';
+    const animations: Animation[] = [];
+    const animate = vi.fn(() => {
+      const animation = { cancel: vi.fn(), playState: "running" } as unknown as Animation;
+      animations.push(animation);
+      return animation;
+    });
+    for (const frame of harness.stage.querySelectorAll(".pet-motion-frame")) {
+      Object.defineProperty(frame, "animate", { value: animate });
+    }
+    const runtime = createPetRuntime({
+      ...harness,
+      performanceProfile: createPetPerformanceProfile("mac"),
+      resolveIdleAnimationRenderer: () => "waapi",
+      appearance: createTestAppearance(),
+    });
+
+    runtime.attach();
+    expect(harness.stage.dataset.petIdleDriver).toBe("waapi");
+    runtime.setIdleAnimationRendererForExperiment("raf");
+    expect(harness.stage.dataset.petIdleDriver).toBe("raf");
+    expect(animations[0].cancel).toHaveBeenCalledOnce();
+
+    runtime.setPerformanceProfile(createPetPerformanceProfile("mac"));
+    expect(harness.stage.dataset.petIdleDriver).toBe("raf");
+    runtime.setIdleAnimationRendererForExperiment("waapi");
+    expect(harness.stage.dataset.petIdleDriver).toBe("waapi");
+    expect(animate).toHaveBeenCalledTimes(2);
+    runtime.detach();
+  });
+
   it("applies the suite idle style on snapshot changes and keeps it through power profile changes", async () => {
     const harness = createRuntimeHarness();
     const appearance = createTestAppearance();

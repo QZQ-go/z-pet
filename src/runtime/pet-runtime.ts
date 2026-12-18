@@ -158,6 +158,7 @@ export interface PetRuntime {
   getAvailableActionCapabilities(): readonly string[];
   isActionCapabilityAvailable(capability: string): boolean;
   setPerformanceProfile(profile: PetPerformanceProfile): void;
+  setIdleAnimationRendererForExperiment(renderer: PetIdleAnimationRenderer): void;
   setIdleMotionStyle(style: PetIdleMotionStyle | undefined): void;
   setRenderingActive(active: boolean): void;
   enableCursorWindowGeometryCache(): void;
@@ -264,12 +265,17 @@ export function createPetRuntime({
   let renderedAppliedAction = orchestrator.getCurrentAppliedAction();
   let renderer: ReturnType<typeof createPetRuntimeRenderer>;
   let activePerformanceProfile = performanceProfile;
+  let idleAnimationRendererOverride: PetIdleAnimationRenderer | undefined;
   let activeIdleMotionStyle = normalizePetIdleMotionStyle(idleMotionStyle);
   const idleBreathingExperiment = readIdleBreathingExperiment(stage);
   let stopIdleBreathingSample: (() => void) | undefined;
   const idleAnimationDriver = createPetIdleAnimationDriver({
     stage,
-    policy: resolvePetIdleAnimationPolicy(performanceProfile.idleAnimation, activeIdleMotionStyle),
+    policy: resolvePetIdleAnimationPolicy(
+      performanceProfile.idleAnimation,
+      activeIdleMotionStyle,
+      idleBreathingExperiment?.targetFps,
+    ),
     experiment: idleBreathingExperiment?.mode,
     preferredRenderer: resolveIdleAnimationRenderer?.(performanceProfile),
     onExperimentEvent: idleBreathingExperiment
@@ -282,7 +288,11 @@ export function createPetRuntime({
     if (nextStyle === activeIdleMotionStyle) return;
     activeIdleMotionStyle = nextStyle;
     idleAnimationDriver.setPolicy(
-      resolvePetIdleAnimationPolicy(activePerformanceProfile.idleAnimation, activeIdleMotionStyle),
+      resolvePetIdleAnimationPolicy(
+        activePerformanceProfile.idleAnimation,
+        activeIdleMotionStyle,
+        idleBreathingExperiment?.targetFps,
+      ),
     );
   }
 
@@ -1892,8 +1902,12 @@ export function createPetRuntime({
     setPerformanceProfile(profile: PetPerformanceProfile): void {
       activePerformanceProfile = profile;
       idleAnimationDriver.setPolicy(
-        resolvePetIdleAnimationPolicy(profile.idleAnimation, activeIdleMotionStyle),
-        resolveIdleAnimationRenderer?.(profile),
+        resolvePetIdleAnimationPolicy(
+          profile.idleAnimation,
+          activeIdleMotionStyle,
+          idleBreathingExperiment?.targetFps,
+        ),
+        idleAnimationRendererOverride ?? resolveIdleAnimationRenderer?.(profile),
       );
       renderer.render({
         mode: state.mode,
@@ -1902,6 +1916,18 @@ export function createPetRuntime({
         from: state.mode,
         appliedAction: renderedAppliedAction,
       });
+    },
+    setIdleAnimationRendererForExperiment(renderer: PetIdleAnimationRenderer): void {
+      if (!import.meta.env.DEV) return;
+      idleAnimationRendererOverride = renderer;
+      idleAnimationDriver.setPolicy(
+        resolvePetIdleAnimationPolicy(
+          activePerformanceProfile.idleAnimation,
+          activeIdleMotionStyle,
+          idleBreathingExperiment?.targetFps,
+        ),
+        renderer,
+      );
     },
     setRenderingActive(active: boolean): void {
       renderingActive = active;

@@ -9,6 +9,7 @@ export const IDLE_BREATHING_EXPERIMENT_EVENT = "idle-breathing-experiment-sample
 interface IdleBreathingExperiment {
   mode: PetIdleAnimationDriverExperiment;
   sampleMs: number | null;
+  targetFps?: number | null;
 }
 
 export function readIdleBreathingExperiment(stage: HTMLElement): IdleBreathingExperiment | undefined {
@@ -50,6 +51,7 @@ export function emitIdleBreathingExperimentEvent(
   stage: HTMLElement,
   event: Record<string, unknown>,
 ): void {
+  const stageBounds = stage.getBoundingClientRect();
   const image = stage.querySelector<HTMLImageElement>(
     '.pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame img',
   );
@@ -58,6 +60,7 @@ export function emitIdleBreathingExperimentEvent(
     ...driverState,
     styleWrites: writes,
     viewport: [window.innerWidth, window.innerHeight],
+    stage: [stageBounds.x, stageBounds.y, stageBounds.width, stageBounds.height],
     dpr: window.devicePixelRatio,
     image: image?.complete && image.naturalWidth > 0 ? {
       src: image.currentSrc || image.src,

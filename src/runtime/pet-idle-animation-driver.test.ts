@@ -118,6 +118,35 @@ describe("pet idle animation driver", () => {
 		expect(clock.hasPendingFrame()).toBe(true);
 	});
 
+	it("labels the 30 fps rAF comparison arm and applies its frame interval", () => {
+		const stage = document.createElement("div");
+		const clock = createClock();
+		const driver = createPetIdleAnimationDriver({
+			stage,
+			policy: { ...DEFAULT_PET_IDLE_ANIMATION_POLICY, targetFps: 30 },
+			experiment: "raf30",
+			clock: {
+				now: () => clock.now,
+				requestAnimationFrame: clock.requestAnimationFrame,
+				cancelAnimationFrame: clock.cancelAnimationFrame,
+			},
+		});
+
+		driver.sync({ mode: "idle", appliedAction: null });
+		driver.attach();
+		clock.flushFrame(16);
+		clock.flushFrame(34);
+		const thirtyFourMsTransform = stage.style.getPropertyValue("--pet-idle-transform");
+		clock.flushFrame(50);
+		expect(stage.style.getPropertyValue("--pet-idle-transform")).not.toBe(thirtyFourMsTransform);
+		expect(driver.getExperimentSnapshot()).toMatchObject({
+			mode: "raf30",
+			renderer: "raf",
+			policy: { targetFps: 30 },
+		});
+		driver.detach();
+	});
+
 	it("falls back to one rAF loop when the WAAPI target is unavailable", () => {
 		const stage = document.createElement("div");
 		const clock = createClock();

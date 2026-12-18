@@ -23,6 +23,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	let setReplyBubble: ((bubble: HTMLElement | null) => void) | undefined;
 	let preferencesService: PetPreferencesRepositoryService | undefined;
 	let chatActionRuntime: PetChatActionRuntimeBridge | undefined;
+	let activeReplyBubbleOverlay: HTMLElement | null = null;
 	const petVisibilityListeners = new Set<(visible: boolean) => void>();
 	const quickReplyExpressionLifecycle = createPetQuickReplyExpressionLifecycle();
 	await mountPetApp(root, {
@@ -63,10 +64,9 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		},
 		onBubbleVisibilityChange: setReplyBubble,
 		onInteractiveOverlayChange(element) {
+			if (activeReplyBubbleOverlay) interactiveOverlays.delete(activeReplyBubbleOverlay);
+			activeReplyBubbleOverlay = element;
 			if (element) interactiveOverlays.add(element);
-			else {
-				interactiveOverlays.clear();
-			}
 		},
 		openChat: (target) => {
 			void openPetChatWindow({ focusTarget: target });

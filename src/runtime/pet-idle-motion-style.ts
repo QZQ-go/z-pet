@@ -9,6 +9,8 @@ export function normalizePetIdleMotionStyle(value: unknown): PetIdleMotionStyle 
 export function resolvePetIdleAnimationPolicy(
 	policy: PetIdleAnimationPolicy,
 	style: PetIdleMotionStyle | undefined,
+	targetFps?: number | null,
 ): PetIdleAnimationPolicy {
-	return style === "vertical" ? { ...policy, rotateDeg: 0 } : policy;
+	const selectedPolicy = targetFps ? { ...policy, targetFps } : policy;
+	return style === "vertical" ? { ...selectedPolicy, rotateDeg: 0 } : selectedPolicy;
 }

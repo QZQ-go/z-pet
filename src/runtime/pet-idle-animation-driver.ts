@@ -26,7 +26,7 @@ interface SyncPetIdleAnimationInput {
 }
 
 export type PetIdleAnimationRenderer = "raf" | "waapi";
-export type PetIdleAnimationDriverExperiment = PetIdleAnimationRenderer | "frozen";
+export type PetIdleAnimationDriverExperiment = PetIdleAnimationRenderer | "raf30" | "frozen";
 
 export interface PetIdleAnimationExperimentSnapshot {
 	mode: PetIdleAnimationDriverExperiment;

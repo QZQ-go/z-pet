@@ -20,6 +20,35 @@
   top: var(--pet-overlay-pet-y);
 }
 
+.pet-overlay-idle-experiment {
+  position: fixed;
+  z-index: 30;
+  right: 16px;
+  bottom: 16px;
+  width: 144px;
+  height: 32px;
+  border: 1px solid var(--pet-ui-border-strong);
+  border-radius: 16px;
+  background: var(--pet-ui-surface-raised);
+  color: var(--pet-ui-content-primary);
+  box-shadow: var(--pet-ui-shadow-soft);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.pet-overlay-idle-experiment[aria-pressed="true"] {
+  background: var(--pet-ui-accent);
+  color: var(--pet-ui-on-action);
+}
+
+.pet-overlay-idle-experiment:is(:hover, [data-pet-overlay-hover], :focus-visible) {
+  outline: 2px solid var(--pet-ui-accent);
+  outline-offset: 2px;
+}
+
 [data-pet-resize-layout-active="true"] .pet-shell {
   align-items: start;
   justify-items: center;

@@ -27,6 +27,8 @@ import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-syn
 import { getActiveSuite } from "./state/pet-preferences-service-state";
 import { setPetSpeechAvatarSource } from "./pet-app/pet-speech-anchor";
 import { createPetAppVisualGeometryController, resolveInstalledAssetGeometryMetadata } from "./pet-app/visual-geometry";
+import { startOverlayIdleRendererExperiment } from "./pet-app/overlay-idle-animation-experiment";
+import { resolveMainPetIdleAnimationRenderer } from "./pet-app/idle-renderer-selection";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
 import {
@@ -964,9 +966,7 @@ export async function mountPetApp(
 		initialRuntimeProjection,
 		performanceProfile,
 		resolveIdleAnimationRenderer: (profile) =>
-			profile.platform === "mac" && profile.powerMode === "default" && !idleExperiment
-				? "waapi"
-				: "raf",
+			resolveMainPetIdleAnimationRenderer(profile, idleExperiment, overlayWindow),
 		getControlSurface,
 		getActiveHitTester: () =>
 			preferencesSnapshotController.getActiveHitTester(),
@@ -1316,6 +1316,11 @@ export async function mountPetApp(
 				.finally(() => { geometryRefreshRunning = false; });
 		}, 1_000);
 		const cursorTimer = window.setInterval(() => { void pollCursor(); }, 25);
+		const stopIdleRendererExperiment = startOverlayIdleRendererExperiment(
+			(renderer) => runtime.setIdleAnimationRendererForExperiment(renderer),
+			root,
+			interactiveOverlays,
+		);
 		const handleVisibilityChange = (): void => {
 			if (document.visibilityState === "hidden" && overlayWorkArea) {
 				requestedInteractive = false;
@@ -1329,6 +1334,7 @@ export async function mountPetApp(
 			window.clearInterval(leaseTimer);
 			window.clearInterval(geometryTimer);
 			window.clearInterval(cursorTimer);
+			stopIdleRendererExperiment();
 			document.removeEventListener("visibilitychange", handleVisibilityChange);
 			if (overlayWorkArea) void renewPetOverlayInputLease(overlayWorkArea.sessionId, false);
 		}, { once: true });
