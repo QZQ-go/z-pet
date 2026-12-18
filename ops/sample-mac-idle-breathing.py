@@ -2,10 +2,15 @@
 """Sample idle breathing drivers under legacy or natural macOS desktop use.
 
 The legacy timed protocol compares idle breathing arms across isolated macOS
-release builds: the WebView experiment serves the rAF, WAAPI and frozen arms,
-and the NSH pet spike optionally adds its native static and breathing arms.
-The natural protocol samples rAF and WAAPI during free desktop activity with
-real hide and restore transitions."""
+release builds. The legacy WebView build serves rAF, WAAPI and frozen arms.
+ZP-2026-0213 additionally serves rAF at a 30 FPS write cap. The NSH pet spike
+optionally adds its native breathing arm. The natural protocol samples rAF and
+WAAPI during free desktop activity with real hide and restore transitions.
+
+Sample JSON carries processCpuEnergyProxyNjPerSecond, based on macOS
+proc_pid_rusage(RUSAGE_INFO_V6). It is a process CPU-energy proxy only. It does
+not include or represent GPU energy, WindowServer attribution, or total system
+power. Per-role intervals can be null when the OS does not expose the counter."""
 
 
 import argparse
@@ -30,8 +35,10 @@ WEBKIT = ("WebContent", "GPU", "Networking")
 SCENE_FIELDS = ("viewport", "dpr", "image", "policy")
 RATE_FIELDS = ("cpuMs", "interruptWakeups", "packageIdleWakeups")
 RUSAGE_INFO_V0 = 0
+RUSAGE_INFO_V6 = 6
 # Each engine serves one release .app bundle and the arms it can run. `renderer`
-# is the renderer the arm must report; None means the arm's own name.
+# is the renderer the arm must report; None means the arm's own name, except
+# `raf30`, which is reported as `raf` with a separate 30 FPS cap.
 ENGINES = {
     "nsh": {
         "bundleId": "com.qzq.zpet.nsh.spike",
@@ -45,9 +52,35 @@ ENGINES = {
         "renderer": None,
         "option": "--app",
     },
+    "zp0213": {
+        "bundleId": "com.qzq.zpet.zp0213.webview",
+        "modes": ("raf", "raf30", "waapi", "frozen"),
+        "renderer": None,
+        "option": "--zp0213-app",
+    },
 }
-ARM_ORDER = ("nsh-static", "nsh-breathing", "raf", "waapi", "frozen")
+ARM_ORDER = ("nsh-static", "nsh-breathing", "raf", "raf30", "waapi", "frozen")
 ATTEMPTS = 3
+
+
+def expected_renderer(mode):
+    """The raf30 arm uses the rAF driver with a 30 fps write cap."""
+    return "raf" if mode == "raf30" else mode
+
+
+def process_energy_rates(initial_rows, final_rows, duration):
+    rates = {}
+    for role, final in final_rows.items():
+        initial = initial_rows[role]
+        start = initial.get("processCpuEnergyProxyNj")
+        end = final.get("processCpuEnergyProxyNj")
+        rates[role] = (
+            (end - start) / duration
+            if isinstance(start, int) and isinstance(end, int) and end >= start and duration > 0
+            else None
+        )
+    available = [rate for rate in rates.values() if rate is not None]
+    return rates, (sum(available) if available and len(available) == len(rates) else None)
 
 
 class Perturbed(ValueError):
@@ -63,6 +96,17 @@ class Rusage(ctypes.Structure):
             "pageins", "wired_size", "resident_size", "physical_footprint",
             "start_time", "exit_time",
         )),
+    ]
+
+
+class RusageV6(Rusage):
+    # sys/resource.h extends V0 with 30 counters before ri_energy_nj
+    # and 15 after it (including reserved fields). The full buffer is
+    # required by proc_pid_rusage, even though we only need the energy.
+    _fields_ = [
+        ("v1_through_pcycles", ctypes.c_uint64 * 30),
+        ("energy_nj", ctypes.c_uint64),
+        ("remaining", ctypes.c_uint64 * 15),
     ]
 
 
@@ -122,8 +166,11 @@ class ProcessMetrics:
     def snapshot(self, roles):
         rows = {}
         for role, pid in roles.items():
-            metrics = Rusage()
-            if self.lib.proc_pid_rusage(pid, RUSAGE_INFO_V0, ctypes.byref(metrics)) != 0:
+            metrics = RusageV6()
+            energy_nj = None
+            if self.lib.proc_pid_rusage(pid, RUSAGE_INFO_V6, ctypes.byref(metrics)) == 0:
+                energy_nj = metrics.energy_nj
+            elif self.lib.proc_pid_rusage(pid, RUSAGE_INFO_V0, ctypes.byref(metrics)) != 0:
                 raise OSError(ctypes.get_errno(), f"proc_pid_rusage failed for {role} ({pid})")
             rows[role] = {
                 "startTime": metrics.start_time,
@@ -131,6 +178,7 @@ class ProcessMetrics:
                 "interruptWakeups": metrics.interrupt_wakeups,
                 "packageIdleWakeups": metrics.package_idle_wakeups,
                 "physFootprint": metrics.physical_footprint,
+                "processCpuEnergyProxyNj": energy_nj,
             }
         return time.monotonic(), rows
 
@@ -200,13 +248,23 @@ def cursor_inside_window(window):
     )
 
 
-def visible_window(helper, pid, viewport):
+def visible_window(helper, pid, viewport, stage=None):
     window = window_state(helper, pid, viewport)
     if not window["onscreen"]:
         raise ValueError("The desktop pet window is hidden during a visible-only sample")
-    if cursor_inside_window(window):
+    bounds = window["bounds"]
+    cursor = window["cursor"]
+    if stage is None:
+        pointer_hits_pet = cursor_inside_window(window)
+    else:
+        x, y, width, height = stage
+        pointer_hits_pet = (
+            bounds["X"] + x <= cursor[0] < bounds["X"] + x + width
+            and bounds["Y"] + y <= cursor[1] < bounds["Y"] + y + height
+        )
+    if pointer_hits_pet:
         raise Perturbed("The pointer entered the sampled desktop pet window")
-    return window["bounds"]
+    return bounds
 
 
 
@@ -233,21 +291,32 @@ def read_samples(stdout, events):
 
 
 def receive_sample(events, timeout, phase, mode, renderer):
-    try:
-        payload = events.get(timeout=timeout)
-    except Empty:
-        if phase == "end":
-            return None
-        raise TimeoutError("No start snapshot. Check the experiment build and its stderr log.") from None
-    if payload is None:
-        raise RuntimeError("Experiment app exited before producing both snapshots")
-    sample = json.loads(payload)
-    if (
-        sample["phase"] != phase or sample["mode"] != mode or sample["renderer"] != renderer
-        or not sample["active"] or not sample["visible"] or not sample["image"]
-    ):
-        raise ValueError(f"Expected an active, visible {mode} {phase} snapshot, got {sample}")
-    return sample
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            item = events.get(timeout=max(0, deadline - time.monotonic()))
+        except Empty:
+            break
+        if item is None:
+            raise RuntimeError("Experiment app exited before producing both snapshots")
+        if isinstance(item, tuple) and len(item) == 2:
+            received_at, payload = item
+        else:
+            received_at, payload = time.monotonic(), item
+        try:
+            sample = json.loads(payload)
+        except (TypeError, json.JSONDecodeError) as error:
+            raise ValueError(f"Invalid experiment sample: {payload}") from error
+        if "phase" not in sample:
+            continue
+        sample["hostMonotonic"] = received_at
+        if (sample.get("phase") != phase or sample.get("mode") != mode or sample.get("renderer") != renderer
+                or not sample.get("active") or not sample.get("visible") or not sample.get("image")):
+            raise ValueError(f"Expected an active, visible {mode} {phase} snapshot, got {sample}")
+        return sample
+    if phase == "end":
+        return None
+    raise TimeoutError("No start snapshot. Check the experiment build and its stderr log.") from None
 
 
 def receive_initial_snapshot(events, timeout, mode):
@@ -279,16 +348,21 @@ def receive_initial_snapshot(events, timeout, mode):
     raise TimeoutError("No initial experiment snapshot. Check the experiment build and its stderr log.")
 
 
-def sample_processes(proc, helper, metrics, mode, seconds, webkit, renderer):
+def sample_processes(proc, helper, metrics, mode, seconds, webkit, renderer, overlay_viewport=None):
     events = Queue()
     Thread(target=read_samples, args=(proc.stdout, events), daemon=True).start()
     begin = receive_sample(events, 25, "start", mode, renderer)
+    fields = SCENE_FIELDS
+    if overlay_viewport is not None:
+        fields += ("stage",)
+        validate_overlay(begin, overlay_viewport, mode)
     roles = metrics.select(proc.pid, webkit)
     children = metrics.children(proc.pid)
     initial_time, initial_rows = metrics.snapshot(roles)
-    load_probe = start_load_probe(seconds)
     window_server = window_server_ms()
-    bounds = visible_window(helper, proc.pid, begin["viewport"])
+    stage = begin.get("stage") if overlay_viewport is not None else None
+    bounds = visible_window(helper, proc.pid, begin["viewport"], stage)
+    load_probe = start_load_probe(seconds)
     idle_time, idle_before = time.monotonic(), user_idle_seconds()
 
     deadline = initial_time + seconds + 10
@@ -297,30 +371,32 @@ def sample_processes(proc, helper, metrics, mode, seconds, webkit, renderer):
     while end is None:
         if time.monotonic() > deadline:
             raise TimeoutError("No end snapshot")
-        if visible_window(helper, proc.pid, begin["viewport"]) != bounds:
+        if visible_window(helper, proc.pid, begin["viewport"], stage) != bounds:
             raise Perturbed("The desktop pet window moved during the sample")
         gpu.append(gpu_snapshot())
         end = receive_sample(events, 1, "end", mode, renderer)
+        idle_elapsed = time.monotonic() - idle_time
         idle_after = user_idle_seconds() if end is not None else None
 
     final_time, final_rows = metrics.snapshot(roles)
-    busy_percent = load_busy_percent(load_probe)
-    # WindowServer composites whatever the arms commit, so its activity shows
-    # whether frames reached the display. It serves the whole desktop and cannot
-    # be attributed to the sampled app alone.
+    # WindowServer CPU covers the entire desktop, including other applications.
     final_window_server = window_server_ms()
     window_server_rate = None
     if window_server is not None and final_window_server is not None:
         window_server_rate = (final_window_server - window_server) / (time.monotonic() - initial_time)
+    busy_percent = load_busy_percent(load_probe)
     if metrics.select(proc.pid, webkit) != roles:
         raise ValueError("Process membership changed during the sample")
-    if visible_window(helper, proc.pid, begin["viewport"]) != bounds:
+    if visible_window(helper, proc.pid, begin["viewport"], stage) != bounds:
         raise Perturbed("The desktop pet window moved during the sample")
     if begin["starts"] != end["starts"]:
         raise Perturbed("Idle breathing was interrupted")
-    if any(begin[key] != end[key] for key in SCENE_FIELDS):
+    if any(begin[key] != end[key] for key in fields):
         raise ValueError("Scene metadata changed during the sample")
-    if idle_before is not None and idle_after is not None and idle_after < time.monotonic() - idle_time:
+    # With a work-area overlay, unrelated applications can still receive
+    # input. Label this condition and keep rejecting moves over the actor.
+    desktop_input = idle_after < idle_elapsed if idle_after is not None and idle_before is not None else None
+    if desktop_input and overlay_viewport is None:
         raise Perturbed("User input reached the desktop during the sample")
 
     app_duration = (end["timestampMs"] - begin["timestampMs"]) / 1000
@@ -335,8 +411,9 @@ def sample_processes(proc, helper, metrics, mode, seconds, webkit, renderer):
             raise ValueError(f"{role} restarted during the sample")
         rates[role] = {key: (final[key] - initial[key]) / os_duration for key in RATE_FIELDS}
 
-    scene = {key: begin[key] for key in SCENE_FIELDS}
+    scene = {key: begin[key] for key in fields}
     gpu_values = [value for value in gpu if value is not None]
+    energy_rates, total_energy_rate = process_energy_rates(initial_rows, final_rows, os_duration)
     return {
         "mode": mode, "scene": scene, "windowBounds": bounds, "pids": roles,
         "childProcesses": children,
@@ -344,10 +421,12 @@ def sample_processes(proc, helper, metrics, mode, seconds, webkit, renderer):
         "callbacksPerSecond": (end["callbacks"] - begin["callbacks"]) / app_duration if webkit else None,
         "styleWritesPerSecond": (end["styleWrites"] - begin["styleWrites"]) / app_duration if webkit else None,
         "processPerSecond": rates,
+        "processCpuEnergyProxyNjPerSecond": energy_rates,
+        "totalProcessCpuEnergyProxyNjPerSecond": total_energy_rate,
         "totalPerSecond": {key: sum(row[key] for row in rates.values()) for key in RATE_FIELDS},
         "footprintBytes": {role: final["physFootprint"] for role, final in final_rows.items()},
         "totalFootprintBytes": sum(final["physFootprint"] for final in final_rows.values()),
-        "systemBusyPercent": busy_percent,
+        "systemBusyPercent": busy_percent, "desktopInputObserved": desktop_input,
         "windowServerCpuMsPerSecond": window_server_rate,
         "gpuDevicePercent": gpu,
         "gpuDevicePercentMean": mean(gpu_values) if gpu_values else None,
@@ -356,7 +435,7 @@ def sample_processes(proc, helper, metrics, mode, seconds, webkit, renderer):
     }
 
 
-def run_case(binary, output, helper, metrics, round_number, mode, seconds, webkit, renderer, attempt):
+def run_case(binary, output, helper, metrics, round_number, mode, seconds, webkit, renderer, attempt, engine, overlay_viewport=None):
     profile = output / "profile"
     env = {
         **os.environ,
@@ -366,6 +445,18 @@ def run_case(binary, output, helper, metrics, round_number, mode, seconds, webki
         "ZPET_IDLE_BREATHING_MODE": mode,
         "ZPET_IDLE_BREATHING_SAMPLE_MS": str(round(seconds * 1000)),
     }
+    if engine == "zp0213":
+        env["ZPET_PET_WINDOW_MODE"] = "single-display-overlay"
+    else:
+        env.pop("ZPET_PET_WINDOW_MODE", None)
+    if engine == "nsh" and overlay_viewport is not None:
+        env["ZPET_NSH_OVERLAY"] = "1"
+    else:
+        env.pop("ZPET_NSH_OVERLAY", None)
+    if engine == "zp0213" and mode == "raf30":
+        env["ZPET_IDLE_BREATHING_FPS"] = "30"
+    else:
+        env.pop("ZPET_IDLE_BREATHING_FPS", None)
     # Use the host's current macOS power setting and verify the effective policy each time.
     env.pop("Z_PET_PERFORMANCE_POWER_MODE_OVERRIDE", None)
     suffix = "" if attempt == 1 else f".attempt{attempt}"
@@ -376,7 +467,7 @@ def run_case(binary, output, helper, metrics, round_number, mode, seconds, webki
         stderr=log, text=True,
     ) as proc:
         try:
-            return sample_processes(proc, helper, metrics, mode, seconds, webkit, renderer)
+            return sample_processes(proc, helper, metrics, mode, seconds, webkit, renderer, overlay_viewport)
         finally:
             if proc.poll() is None:
                 proc.terminate()
@@ -396,7 +487,8 @@ def run_arm(app, apps, output, helper, metrics, round_number, mode, seconds):
         try:
             return run_case(
                 app["binary"], output, helper, metrics, round_number, mode, seconds,
-                app["webkit"], app["renderer"] or mode, attempt,
+                app["webkit"], app["renderer"] or expected_renderer(mode), attempt, app["name"],
+                app.get("overlayViewport"),
             )
         except Perturbed as error:
             with perturbed.open("a") as log:
@@ -941,7 +1033,7 @@ def load_app(path, engine, parser):
     with binary.open("rb") as executable:
         sha256 = hashlib.file_digest(executable, "sha256").hexdigest()
     return {
-        "name": engine, "webkit": engine == "webkit", "renderer": spec["renderer"],
+        "name": engine, "webkit": engine in ("webkit", "zp0213"), "renderer": spec["renderer"],
         "binary": binary, "running": running, "sha256": sha256,
         "path": str(app), "bundleVersion": bundle["CFBundleShortVersionString"],
     }
@@ -984,6 +1076,37 @@ def preserve_attempt(output, case_names):
 
 def case_conditions(result):
     return result["scene"], result["initialWindow"]["bounds"], set(result["pids"])
+
+
+def validate_overlay(sample, viewport, mode):
+    if list(viewport) != sample["viewport"]:
+        raise ValueError(f"Expected overlay viewport {viewport}, got {sample['viewport']}")
+    stage = sample.get("stage")
+    if not (isinstance(stage, list) and len(stage) == 4
+            and all(isinstance(v, (int, float)) for v in stage)):
+        raise ValueError("Expected overlay stage [x,y,width,height]")
+    x, y, width, height = stage
+    if not (0 <= x < x + width <= viewport[0] and 0 <= y < y + height <= viewport[1]):
+        raise ValueError("Overlay stage does not fit the sampled viewport")
+    expected_fps = 30 if mode == "raf30" else 60
+    if sample["policy"].get("targetFps") != expected_fps:
+        raise ValueError(f"Expected {expected_fps} FPS policy for {mode}")
+
+
+def overlay_conditions(result, cross_engine=False):
+    # Snapshot validation has already checked the target for each arm.
+    scene = dict(result["scene"])
+    scene["policy"] = {k: v for k, v in scene["policy"].items() if k != "targetFps"}
+    if cross_engine:
+        # Asset URLs are different for bundled NSH and Tauri resources.
+        scene["image"] = {k: scene["image"][k] for k in ("width", "height")}
+    stage = scene.pop("stage")
+    return scene, result["windowBounds"], stage
+
+
+def compare_overlay(reference, current):
+    if current[:2] != reference[:2] or any(abs(a - b) > 1 for a, b in zip(current[2], reference[2])):
+        raise ValueError("Overlay scene, window or pet geometry changed between arms")
 
 
 def run_natural_protocol(binary, output, helper, metrics, args, durations):
@@ -1049,7 +1172,10 @@ def run_natural_protocol(binary, output, helper, metrics, args, durations):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--app", type=Path, required=True, help="Isolated WebView experiment release .app bundle")
+    webview = parser.add_mutually_exclusive_group(required=True)
+    webview.add_argument("--app", type=Path, help="Legacy WebView experiment release .app bundle")
+    webview.add_argument("--zp0213-app", type=Path,
+                         help="ZP-2026-0213 WebView release .app bundle (legacy protocol, set --viewport)")
     parser.add_argument("--nsh-app", type=Path, help="Packaged NSH pet spike .app bundle (legacy protocol only)")
     parser.add_argument("--output-dir", type=Path, required=True, help="Directory for JSON, stderr logs and an isolated profile")
     parser.add_argument("--arms", help=f"Comma-separated legacy arms to rotate (default: every arm of the given bundles; any of {', '.join(ARM_ORDER)})")
@@ -1080,8 +1206,8 @@ def main():
         parser.error("Requires macOS and at least one round")
     if (args.resume or args.host_visibility or args.metrics_only) and args.scenario != "natural":
         parser.error("--resume, --host-visibility and --metrics-only require --scenario natural")
-    if args.scenario != "legacy" and args.nsh_app is not None:
-        parser.error("The NSH pet spike only participates in the legacy protocol")
+    if args.scenario != "legacy" and (args.nsh_app is not None or args.zp0213_app is not None):
+        parser.error("The NSH pet spike and ZP-2026-0213 bundle only participate in the legacy protocol")
     durations = {
         "viewportWidth": args.viewport[0], "viewportHeight": args.viewport[1],
         "warmup": 10, "visible": args.visible_seconds, "hidden": args.hidden_seconds,
@@ -1098,9 +1224,12 @@ def main():
         parser.error("Natural protocol phases must be at least 2 seconds")
 
     apps = {}
-    for engine, path in (("nsh", args.nsh_app), ("webkit", args.app)):
+    for engine, path in (("nsh", args.nsh_app), ("webkit", args.app), ("zp0213", args.zp0213_app)):
         if path is not None:
             apps[engine] = load_app(path, engine, parser)
+            if args.zp0213_app:
+                # Keep both engines in the same mode. --app retains the original small windows.
+                apps[engine]["overlayViewport"] = args.viewport
     serves = {mode: engine for engine, app in apps.items() for mode in ENGINES[engine]["modes"]}
     arms = args.arms.split(",") if args.arms else [mode for mode in ARM_ORDER if mode in serves]
     if args.scenario == "legacy" and (
@@ -1111,7 +1240,7 @@ def main():
         assert_closed(app["running"], "Close the experiment apps before starting a sample")
 
     output = args.output_dir.resolve()
-    webkit_app = apps["webkit"]
+    webkit_app = apps["zp0213" if args.zp0213_app else "webkit"]
     metadata = {
         **host_metadata(),
         "runStartedAt": datetime.now(timezone.utc).isoformat(),
@@ -1127,6 +1256,11 @@ def main():
         "apps": {
             engine: {key: app[key] for key in ("path", "bundleVersion", "sha256")}
             for engine, app in apps.items()
+        },
+        "measurementSemantics": {
+            "processCpuEnergyProxyNjPerSecond": (
+                "proc_pid_rusage RUSAGE_INFO_V6 energy_nj delta divided by duration; process CPU-energy proxy only, not GPU or total-system energy; null if unavailable"
+            ),
         },
     }
     metadata_path = output / "metadata.json"
@@ -1161,20 +1295,34 @@ def main():
 
 def run_legacy_protocol(apps, serves, arms, output, helper, metrics, rounds, seconds):
     references = {}
+    common_overlay = None
     for index in range(rounds):
         rotation = index % len(arms)
         for mode in arms[rotation:] + arms[:rotation]:
             print(f"Round {index + 1}/{rounds} {mode}", flush=True)
             result = run_arm(apps[serves[mode]], apps, output, helper, metrics, index + 1, mode, seconds)
             (output / f"{index + 1}-{mode}.json").write_text(json.dumps(result, indent=2) + "\n")
-            conditions = (result["scene"], result["windowBounds"], set(result["pids"]))
-            reference = references.setdefault(serves[mode], conditions)
-            if conditions != reference:
-                raise ValueError("Scene, native window position or process scope changed between arms")
-            for other in references.values():
-                for key in ("viewport", "dpr"):
-                    if other[0][key] != result["scene"][key]:
-                        raise ValueError("Viewport or DPR differs between the compared bundles")
+            engine = serves[mode]
+            roles = set(result["pids"])
+            if "zp0213" in apps:
+                current = overlay_conditions(result)
+                reference, expected_roles = references.setdefault(engine, (current, roles))
+                compare_overlay(reference, current)
+                if roles != expected_roles:
+                    raise ValueError("Process scope changed between arms")
+                common = overlay_conditions(result, cross_engine=True)
+                if common_overlay is None:
+                    common_overlay = common
+                compare_overlay(common_overlay, common)
+            else:
+                conditions = (result["scene"], result["windowBounds"], roles)
+                reference = references.setdefault(engine, conditions)
+                if conditions != reference:
+                    raise ValueError("Scene, native window position or process scope changed between arms")
+                for other in references.values():
+                    for key in ("viewport", "dpr"):
+                        if other[0][key] != result["scene"][key]:
+                            raise ValueError("Viewport or DPR differs between the compared bundles")
 
 
 if __name__ == "__main__":

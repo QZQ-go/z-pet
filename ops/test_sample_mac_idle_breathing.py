@@ -1,3 +1,4 @@
+import ctypes
 import importlib.util
 import json
 from pathlib import Path
@@ -5,7 +6,7 @@ from queue import Queue
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 import unittest
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 
 MODULE_PATH = Path(__file__).with_name("sample-mac-idle-breathing.py")
@@ -15,6 +16,94 @@ SPEC.loader.exec_module(sampler)
 
 
 class SampleMacIdleBreathingTests(unittest.TestCase):
+    def test_zp0213_renderer_and_energy_schema(self):
+        self.assertEqual(sampler.ENGINES["zp0213"]["bundleId"], "com.qzq.zpet.zp0213.webview")
+        self.assertIn("raf30", sampler.ENGINES["zp0213"]["modes"])
+        self.assertEqual(sampler.expected_renderer("raf30"), "raf")
+        self.assertEqual(sampler.expected_renderer("waapi"), "waapi")
+        self.assertEqual(sampler.RusageV6.energy_nj.offset, 336)
+        self.assertEqual(ctypes.sizeof(sampler.RusageV6), 464)
+        rates, total = sampler.process_energy_rates(
+            {"host": {"processCpuEnergyProxyNj": 100}, "WebContent": {"processCpuEnergyProxyNj": 40}},
+            {"host": {"processCpuEnergyProxyNj": 250}, "WebContent": {"processCpuEnergyProxyNj": 100}},
+            5,
+        )
+        self.assertEqual(rates, {"host": 30, "WebContent": 12})
+        self.assertEqual(total, 42)
+
+    def test_energy_rate_is_null_when_counter_is_unavailable(self):
+        self.assertEqual(
+            sampler.process_energy_rates(
+                {"host": {"processCpuEnergyProxyNj": None}},
+                {"host": {"processCpuEnergyProxyNj": None}},
+                5,
+            ),
+            ({"host": None}, None),
+        )
+
+    def test_legacy_sample_ignores_driver_events_before_phase(self):
+        events = Queue()
+        sampler.read_samples([
+            sampler.PREFIX + json.dumps({"event": "driver-start", "mode": "raf30"}),
+            sampler.PREFIX + json.dumps({
+                "phase": "start", "mode": "raf30", "renderer": "raf",
+                "active": True, "visible": True, "image": {"width": 1},
+            }),
+        ], events)
+        sample = sampler.receive_sample(events, 1, "start", "raf30", "raf")
+        self.assertGreater(sample["hostMonotonic"], 0)
+
+    def test_overlay_scene_requires_matching_motion_and_bounds_except_for_arm_fps(self):
+        def result(mode, source, fps, x):
+            scene = {
+                "viewport": [1920, 956], "dpr": 2, "stage": [x, 480, 320, 440],
+                "policy": {"targetFps": fps, "translateYPx": 4},
+                "image": {"src": source, "width": 1529, "height": 2048},
+            }
+            sampler.validate_overlay(scene, (1920, 956), mode)
+            return sampler.overlay_conditions({"scene": scene, "windowBounds": {}}, cross_engine=True)
+
+        a = result("waapi", "web", 60, 800)
+        sampler.compare_overlay(a, result("raf30", "web", 30, 800.5))
+        sampler.compare_overlay(a, result("nsh-breathing", "native", 60, 800))
+        with self.assertRaisesRegex(ValueError, "geometry changed"):
+            sampler.compare_overlay(a, result("raf", "web", 60, 802))
+        with self.assertRaisesRegex(ValueError, "Expected 30 FPS"):
+            result("raf30", "web", 60, 800)
+
+    def test_overlay_cursor_may_rest_only_outside_stage(self):
+        viewport = (1920, 956)
+        state = {"bounds": {"X": 0, "Y": 30, "Width": 1920, "Height": 956},
+                 "onscreen": True, "cursor": [801, 509]}
+        stage = [800, 480, 320, 440]
+        with patch.object(sampler, "window_state", return_value=state):
+            self.assertEqual(sampler.visible_window("probe", 100, viewport, stage), state["bounds"])
+            state["cursor"] = [801, 510]
+            with self.assertRaisesRegex(sampler.Perturbed, "pointer entered"):
+                sampler.visible_window("probe", 100, viewport, stage)
+
+    def test_overlay_environment_preserves_small_windows_and_selects_30_fps_only_for_raf30(self):
+        viewport = (1920, 956)
+        with (
+            TemporaryDirectory() as directory,
+            patch.object(sampler.subprocess, "Popen") as popen,
+            patch.object(sampler, "sample_processes"),
+        ):
+            for engine, mode, size in (
+                ("zp0213", "raf30", viewport), ("zp0213", "raf", viewport),
+                ("webkit", "raf", None), ("nsh", "nsh-breathing", viewport),
+                ("nsh", "nsh-breathing", None),
+            ):
+                sampler.run_case(
+                    "binary", Path(directory), "helper", MagicMock(), 1, mode, 5,
+                    engine != "nsh", sampler.expected_renderer(mode), 1, engine, size,
+                )
+                env = popen.call_args.kwargs["env"]
+                self.assertEqual(env.get("ZPET_IDLE_BREATHING_FPS"), "30" if mode == "raf30" else None)
+                self.assertEqual(env.get("ZPET_PET_WINDOW_MODE"),
+                                 "single-display-overlay" if engine == "zp0213" else None)
+                self.assertEqual(env.get("ZPET_NSH_OVERLAY"), "1" if engine == "nsh" and size else None)
+
     def test_activity_segments_count_automatic_action_once_until_idle_returns(self):
         events = [
             {"event": "snapshot", "hostMonotonic": 0, "activity": {"mode": "idle", "actionId": None}},
