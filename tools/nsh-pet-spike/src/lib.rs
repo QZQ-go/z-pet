@@ -25,6 +25,41 @@ static MOTION_EPOCH: OnceLock<Arc<Mutex<Instant>>> = OnceLock::new();
 static STATIC_MOTION: OnceLock<bool> = OnceLock::new();
 static MOTION_STARTS: AtomicU64 = AtomicU64::new(0);
 
+pub const OVERLAY_SIZE: (f32, f32) = (320.0, 440.0);
+pub const SMALL_SIZE: (f32, f32) = (392.0, 512.0);
+
+// Same bottom-center anchor as resolvePetVisualTransform. In these two fixed
+// WebPs the alpha >= 96 bounds end at source rows 1980 and 1981 (exclusive).
+pub fn overlay_image_offset(face: u8) -> (f32, f32) {
+    let scale = OVERLAY_SIZE.0 / 1529.0;
+    let bottom = if face == HEAD_PAT_FACE {
+        1981.0
+    } else {
+        1980.0
+    };
+    (
+        -1.5 * scale,
+        OVERLAY_SIZE.1 / 2.0 - (bottom - 1024.0) * scale,
+    )
+}
+
+/// The standalone spike chooses a single panel mode at startup.
+pub fn overlay_window_mode() -> bool {
+    static OVERLAY: OnceLock<bool> = OnceLock::new();
+    *OVERLAY.get_or_init(|| {
+        std::env::var("ZPET_NSH_OVERLAY").as_deref() == Ok("1")
+            && std::env::var("ZPET_NSH_OVERLAY_WINDOW_MODE").as_deref() != Ok("small-window")
+    })
+}
+
+pub fn stage_size() -> (f32, f32) {
+    if overlay_window_mode() {
+        OVERLAY_SIZE
+    } else {
+        SMALL_SIZE
+    }
+}
+
 const HAPPY_SWAY_PERIOD_MS: f32 = 1_800.0;
 const HAPPY_SWAY_X: [(f32, f32); 4] = [(0.0, 0.0), (0.35, 12.0), (0.65, -8.0), (1.0, 0.0)];
 const HAPPY_SWAY_TILT: [(f32, f32); 3] = [(0.0, -1.5), (0.5, 1.75), (1.0, -1.5)];
@@ -196,6 +231,17 @@ fn native(registry: &mut Registry) {
 
 #[component]
 pub fn PetStage() -> impl IntoElement {
+    let (width, height) = stage_size();
+    let head_pat_offset = if overlay_window_mode() {
+        overlay_image_offset(HEAD_PAT_FACE)
+    } else {
+        (0.0, 0.0)
+    };
+    let idle_offset = if overlay_window_mode() {
+        overlay_image_offset(IDLE_FACE)
+    } else {
+        (0.0, 0.0)
+    };
     let is_flipping = signal(false);
     let hit_state = set_hit_state();
     let motion_epoch = motion_epoch();
@@ -211,16 +257,19 @@ pub fn PetStage() -> impl IntoElement {
             .absolute()
             .top(px(0.0))
             .left(px(0.0))
-            .w(px(392.0))
-            .h(px(512.0))
+            .w(px(width))
+            .h(px(height))
             .items_center()
             .justify_center()
             .backface_hidden()
             .bind_transform(TransformKind::RotateY, &flip_angle)
             .child(
                 image(IDLE)
-                    .w(px(392.0))
-                    .h(px(512.0))
+                    .relative()
+                    .top(px(idle_offset.1))
+                    .left(px(idle_offset.0))
+                    .w(px(width))
+                    .h(px(height))
                     .object_fit(ResizeMode::Contain),
             )
     };
@@ -229,8 +278,8 @@ pub fn PetStage() -> impl IntoElement {
             .absolute()
             .top(px(0.0))
             .left(px(0.0))
-            .w(px(392.0))
-            .h(px(512.0))
+            .w(px(width))
+            .h(px(height))
             .items_center()
             .justify_center()
             .backface_hidden()
@@ -239,13 +288,16 @@ pub fn PetStage() -> impl IntoElement {
             .child(
                 view()
                     .relative()
-                    .w(px(392.0))
-                    .h(px(512.0))
+                    .w(px(width))
+                    .h(px(height))
                     .bind_translate_x(&happy_sway_x)
                     .child(
                         image(HEAD_PAT)
-                            .w(px(392.0))
-                            .h(px(512.0))
+                            .relative()
+                            .top(px(head_pat_offset.1))
+                            .left(px(head_pat_offset.0))
+                            .w(px(width))
+                            .h(px(height))
                             .object_fit(ResizeMode::Contain)
                             .bind_rotate(&happy_sway_tilt),
                     ),
@@ -317,8 +369,8 @@ pub fn PetStage() -> impl IntoElement {
 
     view()
         .relative()
-        .w(px(392.0))
-        .h(px(512.0))
+        .w(px(width))
+        .h(px(height))
         .perspective(px(1_200.0))
         .pointer_events(move || {
             if is_flipping.get() {
@@ -330,7 +382,7 @@ pub fn PetStage() -> impl IntoElement {
         .bind_translate_y(&breathing.interpolate(&[0.0, 1.0], &[0.0, -4.0]))
         .bind_scale(&breathing.interpolate(&[0.0, 1.0], &[1.0, 1.018]))
         .bind_rotate(&sway.interpolate(&[-1.0, 1.0], &[-1.6, 1.6]))
-        .window_drag(true)
+        .window_drag(!overlay_window_mode())
         .child(idle_face())
         .child(head_pat_face())
 }

@@ -16,7 +16,7 @@ nsh-core = "=0.9.0"
 nsh-base = { version = "=0.9.0", default-features = false }
 nsh-platform-macos = { version = "=0.9.0", default-features = false }
 objc2 = "=0.6.5"
-objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["block2", "NSEvent", "NSApplication", "NSColor", "NSGraphics", "NSResponder", "NSView", "NSWindow", "NSPanel"] }
+objc2-app-kit = { version = "=0.3.2", default-features = false, features = ["block2", "NSEvent", "NSApplication", "NSColor", "NSGraphics", "NSResponder", "NSView", "NSWindow", "NSPanel", "NSScreen"] }
 objc2-foundation = { version = "=0.3.2", default-features = false, features = ["block2", "NSDate", "NSGeometry", "NSObject", "NSObjCRuntime", "NSRunLoop", "NSString", "NSTimer"] }
 block2 = "=0.6.2"
 image = { version = "=0.25.10", default-features = false, features = ["webp"] }

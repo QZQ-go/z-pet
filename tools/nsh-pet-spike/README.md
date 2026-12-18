@@ -61,6 +61,27 @@ back in after the return flip. The local raster and coordinates can also be
 reviewed by closing the spike from Activity Monitor, then launching it from
 Finder or rerunning the script without `--launch`.
 
+## Single-display overlay comparison
+
+To run the 320 × 440 NSH subject inside the main display's transparent visible
+work-area panel, execute the binary directly so experiment variables reach it:
+
+\`\`\`sh
+ZPET_NSH_OVERLAY=1 "local/qa/zp0207/nsh-release/Z-Pet NSH Spike.app/Contents/MacOS/nsh-pet-spike"
+\`\`\`
+
+The subject is horizontally centered with a 36-point bottom inset, matching
+the WebView overlay's default position. On a 1920 × 956 logical work area it
+starts at \`(800, 480)\`. Dragging moves the 320 × 440 subject view while the
+outer panel stays fixed. The usual 392 × 512 small window remains available
+with \`ZPET_NSH_OVERLAY=1 ZPET_NSH_OVERLAY_WINDOW_MODE=small-window\`.
+
+For automated sampling, set \`ZPET_IDLE_BREATHING_SAMPLE_MS\` as documented
+below. The overlay then forces whole-window mouse pass-through so sampling
+cannot intercept desktop input. Sample lines include the outer work-area
+\`viewport\`, inner top-left \`stage\` rectangle, actual DPR, and pass-through
+state.
+
 ## Sampling
 
 `ZPET_IDLE_BREATHING_MODE=nsh-static` holds the neutral pose without starting
