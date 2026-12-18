@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0213](./done/ZP-2026-0213-compare-nsh-and-webview-idle-animation.md) | Compare NSH and WebView idle animation under the same overlay | 2026-12-17 |
 | [ZP-2026-0211](./done/ZP-2026-0211-desktop-pet-context-controls.md) | 桌宠快捷菜单双侧布局与本体避让 | 2026-12-16 |
 | [ZP-2026-0209](./done/ZP-2026-0209-macos-waapi-idle-motion-adoption.md) | macOS 主桌宠默认性能档启用 WAAPI 待机呼吸 | 2026-12-15 |
 | [ZP-2026-0210](./done/ZP-2026-0210-console-general-settings.md) | 控制台新增「通用」首页与可自定义的桌宠快捷键 | 2026-12-12 |
