@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0214.1](./verifying/ZP-2026-0214.1-nsh-action-handoff.md) | 验证 NSH 桌宠动作衔接与打断恢复 | 2026-12-18 |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
 ## doing
