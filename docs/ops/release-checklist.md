@@ -1,7 +1,8 @@
 # 开源发行 Release Checklist
 
 > 维护人：qzq
-> 最后更新：2026-12-09（ZP-2026-0200：Windows 安装与更新的 VC++ 运行库条款验收）
+> 最后更新：2026-12-18（macOS 最低系统版本核验）
+> 上次更新：2026-12-09（ZP-2026-0200：Windows 安装与更新的 VC++ 运行库条款验收）
 > 上次更新：2026-12-06（ZP-2026-0195.7：新增宿主聊天 WebView 验收硬门禁；跨版本升级与回退的数据边界）
 > 上次更新：2026-12-05（ZP-2026-0190：发行资产迁到京东云 OSS；发布计划新增 oss provider、下载页索引、存量迁移、归档重建与同版本 feed 改写）
 > 上次更新：2026-11-26（新增版本、分支与 tag 约定：不设 release 分支，发布以 main 上的 vX.Y.Z tag 标记）
@@ -106,6 +107,7 @@ CLI 2.10.1 的 `signer sign --private-key-path` 直接读原始 minisign key 文
 
 ### 客户端和真实包验收
 
+- 按 [ADR 0005](../KB/decisions/0005-macos-apple-silicon-only.md) 核对 macOS 安装包仅含 Apple Silicon 主程序，`Contents/Info.plist` 的 `LSMinimumSystemVersion` 和主程序的 `LC_BUILD_VERSION` 中的 `minos` 均为 14.0。首次提高最低系统版本的发布说明应明确列出新要求。
 - 在真实 macOS 包上验证首次安装允许步骤、ad-hoc 签名、应用内更新和更新后重启；发布说明记录系统安全提示，不把 updater `.sig` 当作 Developer ID、notarization 或 Gatekeeper 通过证明。
 - 在真实 Windows NSIS `.exe` 上验证首次安装、同版本重装、原位升级、降级提示、应用内更新和重启；普通同版本重装 / 升级应直接复用现有安装目录，降级保留确认页，安装过程不得删除应用数据。发布说明记录未知发布者 / SmartScreen 及额外确认步骤，不声称 Authenticode 已签名。
 - Windows 安装包带有 VC++ 运行库时，验证无同意记录的用户在首次安装或 passive 更新前能查看并同意微软条款。取消更新应保留原安装并按 updater 参数重启旧版。已记录同一版条款的用户可以继续 passive 或静默安装。条款版本变化时，验证旧记录会触发重新确认。[随包条款来源](../../ops/authoring/python-licenses/README.md#windows-visual-c-runtime)

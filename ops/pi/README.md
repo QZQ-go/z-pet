@@ -42,7 +42,7 @@ Intel/universal/unknown macOS and unsupported Windows targets are rejected befor
 downloading. The native build also rejects macOS targets other than aarch64.
 Build preparation does not execute the downloaded binary. Intel Mac builds and acceptance are out of scope;
 see [ADR 0005](../../docs/KB/decisions/0005-macos-apple-silicon-only.md).
-Official Node 24.22.3 requires macOS 13.5; the macOS bundle declares this floor.
+The z-pet bundle requires macOS 14.0 or later. The bundled Node 24.22.3 binary itself requires macOS 13.5 or later.
 When a build runner needs an explicit proxy, set `ZPET_NODE_DOWNLOAD_PROXY` to an
 `http(s)://`, `socks5://` or `socks5h://` proxy URL without embedded credentials. The preparation script invokes
 `curl` through that proxy because Node's native `fetch` does not consume the usual

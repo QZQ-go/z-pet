@@ -2,7 +2,7 @@
 
 ## 开发环境
 - Node.js 22.19+（22.x）或 24.x、Rust 工具链、当前平台所需的 Tauri 依赖。以上只用于从源码开发与构建；普通用户安装发行包不需要 Node、npm 或 Homebrew。
-- macOS 仅支持 Apple Silicon（M 系列），要求 macOS 13.5 及以上，不支持 Intel Mac（[ADR 0005](docs/KB/decisions/0005-macos-apple-silicon-only.md)）；Windows 为 x64。
+- macOS 仅支持 Apple Silicon（M 系列），要求 macOS 14.0 及以上，不支持 Intel Mac（[ADR 0005](docs/KB/decisions/0005-macos-apple-silicon-only.md)）；Windows 为 x64。
 - 安装包自带文件助理所需的私有 Node 24，可用 `--check-pi-runtime` 自检。首次 macOS 构建从 Node 官方站下载锁定版本 arm64 归档，校验后缓存到被忽略的 `local/cache/node-runtime/`，后续构建复用。
 
 ## 常用命令

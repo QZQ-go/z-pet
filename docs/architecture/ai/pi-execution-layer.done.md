@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；全部受支持 AI 路线的唯一默认执行层）
 > 维护人：qzq
-> 最后更新：2026-12-06（ZP-2026-0195.7 桌面默认路径切到宿主轮次并完成双平台验收；ZP-2026-0195.2 宿主轮次与 Pi 会话身份；ZP-2026-0195.3 逐轮上下文与工具能力）
+> 最后更新：2026-12-18（更新 macOS 最低系统版本）
 
 ## 所有权与支持范围
 
@@ -14,7 +14,7 @@ Pi 1.5.2 的 stream function 接收 `TranscriptContext`：system prompt 与工�
 
 完整聊天和快捷输入在发送边界捕获套组、模型、凭据引用、图像理解路线及相同规则装配的逐轮上下文。Pi 每次调用模型时重新投影本轮的 system 文本和仍有额度的工具。宿主会话接入可使用 `createPetChatAiTurnAssembler` 的 Pi 历史模式，提供系统上下文和当前用户消息，再由 `runTurn` 接受 Pi 的有效历史、消息写入回调及 SDK 的历史转换函数。历史中的旧 system 块和工具声明在运行时过滤，已提交的对话、工具结果与压缩摘要仍由 Pi 历史投影。工具权限由宿主按原生任务和模型路线选择。发起窗口用于投影、诊断与交互路由。模型凭据仍在原生边界读取。 [工具权限](./companion-assistant-workspace.done.md#权限与文件边界) · [合成验收](../../material/reports/pi-turn-context-acceptance-2026-12-04.md)
 
-当前支持 macOS 13.5 及以上的 Apple Silicon 与 Windows x64。[ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md) 约束 macOS 的芯片范围，不排除 Windows；Linux 与 Windows ARM64 尚不选择 Pi。SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。自 ZP-2026-0129（2026-10-22）起，Pi 是全部受支持 AI 路线的唯一默认执行层：普通聊天、标题、图片、连接测试 / probe 与 auth-status 在 Node 与资源自检通过后统一进入 Pi worker，`ZPET_AI_BACKEND` 环境变量与 pi-runtime.json 的 `backend` 回滚开关已删除（旧配置中的 backend 字段被忽略）。某路线出现问题时通过回退整个已验收应用 / worker 版本处理，不再支持按请求切回旧执行器；已开始执行后的失败不会重放到其他执行器。
+当前支持 macOS 14.0 及以上的 Apple Silicon 与 Windows x64。[ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md) 规定 macOS 最低版本和芯片范围；Linux 与 Windows ARM64 尚不选择 Pi。SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。自 ZP-2026-0129（2026-10-22）起，Pi 是全部受支持 AI 路线的唯一默认执行层：普通聊天、标题、图片、连接测试 / probe 与 auth-status 在 Node 与资源自检通过后统一进入 Pi worker，`ZPET_AI_BACKEND` 环境变量与 pi-runtime.json 的 `backend` 回滚开关已删除（旧配置中的 backend 字段被忽略）。某路线出现问题时通过回退整个已验收应用 / worker 版本处理，不再支持按请求切回旧执行器；已开始执行后的失败不会重放到其他执行器。
 
 | 能力 | 执行归属 |
 | --- | --- |
@@ -38,7 +38,7 @@ Pi 1.5.2 的 stream function 接收 `TranscriptContext`：system prompt 与工�
 
 ## 安装与本机配置
 
-macOS Apple Silicon 与 Windows x64 应用随包提供私有 **Node 24.22.3**，普通用户无需安装 Node、npm、Homebrew 或创建运行时配置。macOS 最低系统为 **13.5**，与官方 Node 二进制的 `LC_BUILD_VERSION` 要求一致，并在 Tauri macOS 配置中声明。运行时随应用升级，不修改系统环境。应用默认不探测系统 Node，也不运行 shell 初始化文件。
+macOS Apple Silicon 与 Windows x64 应用随包提供私有 **Node 24.22.3**，普通用户无需安装 Node、npm、Homebrew 或创建运行时配置。Tauri macOS 配置声明应用最低支持 **macOS 14.0**，高于随包 Node 二进制的 `LC_BUILD_VERSION` 最低要求（13.5）。运行时随应用升级，不修改系统环境。应用默认不探测系统 Node，也不运行 shell 初始化文件。
 
 仅开发、排障或本机 Node 覆盖时，可在 macOS 的 `~/.zpet/pi-runtime.json` 或 Windows 的 `%USERPROFILE%\.zpet\pi-runtime.json` 配置；以下为 macOS 路径示例，Windows 覆盖需使用 JSON 转义后的绝对路径：
 

@@ -129,7 +129,7 @@ describe("private Node build preparation", () => {
     const base = JSON.parse(await readFile(new URL("../../src-tauri/tauri.conf.json", import.meta.url), "utf8"));
     const windows = JSON.parse(await readFile(new URL("../../src-tauri/tauri.windows.conf.json", import.meta.url), "utf8"));
     expect(mac.bundle.externalBin).toEqual(["binaries/zpet-node"]);
-    expect(mac.bundle.macOS.minimumSystemVersion).toBe("13.5");
+    expect(mac.bundle.macOS.minimumSystemVersion).toBe("14.0");
     expect(windows.bundle.externalBin).toEqual(["binaries/zpet-node"]);
     expect(base.bundle.externalBin).toBeUndefined();
   });

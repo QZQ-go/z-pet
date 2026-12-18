@@ -40,8 +40,10 @@
 
 从官方下载页获取 z-pet 0.3.0 安装包（含全部历史版本）：[pet.qzq.zone/download](https://pet.qzq.zone/download)。安装后可以直接使用，无需安装 Node.js、npm 或 Homebrew。
 
-- **macOS 13.5 及以上（仅 Apple Silicon）** · [下载 0.3.0 .dmg](https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com/v0.3.0/z-pet_0.3.0_aarch64.dmg)
+- **macOS（仅 Apple Silicon）** · [下载 0.3.0 .dmg](https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com/v0.3.0/z-pet_0.3.0_aarch64.dmg)
 - **Windows x64** · [下载 0.3.0 setup.exe](https://z-pet-releases.s3.cn-north-1.jdcloud-oss.com/v0.3.0/z-pet_0.3.0_x64-setup.exe)
+
+当前源码构建和后续版本要求 **macOS 14.0 及以上**。已发布的 0.3.0 安装包最低支持 macOS 13.5。
 
 首次打开时，macOS 的 ad-hoc 签名可能触发「无法验证开发者」提示，Windows 安装包也可能因缺少 Authenticode 签名而触发 SmartScreen。请先确认安装包来自上面的官方链接，再按系统提示操作。
 
