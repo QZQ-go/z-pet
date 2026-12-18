@@ -1,20 +1,10 @@
-use std::{
-    cell::Cell,
-    path::PathBuf,
-    ptr::NonNull,
-    sync::{
-        Arc, Mutex, OnceLock,
-        atomic::{AtomicU8, Ordering},
-    },
-    time::Instant,
-};
+mod pose;
 
 use block2::RcBlock;
 use image::GenericImageView;
 use nsh_pet_spike::{
-    FLIPPING, HEAD_PAT_FACE, HEAD_TAP_EVENT, IDLE_FACE, OVERLAY_SIZE, SMALL_SIZE, STATIC_MODE,
-    happy_sway_motion, motion_starts, overlay_image_offset, overlay_window_mode, stage_size,
-    static_motion,
+    HEAD_TAP_EVENT, OVERLAY_SIZE, Replay, SMALL_SIZE, STATIC_MODE, handoff::Material,
+    motion_starts, overlay_window_mode, replay, stage_size, static_motion,
 };
 use nsh_platform_macos::{AppOptions, AppView, AssetBase, set_ui_sets};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained};
@@ -28,6 +18,7 @@ use objc2_foundation::{
     NSObject, NSObjectProtocol, NSPoint, NSRect, NSRunLoop, NSRunLoopCommonModes, NSSize, NSString,
     NSTimer,
 };
+use std::{cell::Cell, path::PathBuf, ptr::NonNull, rc::Rc, sync::OnceLock, time::Instant};
 
 const APP_ID: &str = "com.qzq.zpet.nsh.spike";
 const PET_WIDTH: usize = 1_529;
@@ -44,12 +35,6 @@ const SAMPLE_READY_RETRIES: u32 = 80;
 // The configured idle animation policy. A static arm reports the same policy
 // and differs only by `mode`, like the WebView experiment's frozen arm.
 const SAMPLE_POLICY: &str = r#"{"enabled":true,"cadence":"continuous","targetFps":60,"translateYPx":4,"rotateDeg":1.6,"scaleAmplitude":0.018,"breatheCycleMs":4800,"swayCycleMs":5600}"#;
-
-#[derive(Clone, Copy)]
-enum IdleMotion {
-    Breathing,
-    Static,
-}
 
 fn within_tap_distance(start: NSPoint, current: NSPoint) -> bool {
     (current.x - start.x).hypot(current.y - start.y) < DRAG_THRESHOLD
@@ -90,68 +75,36 @@ fn drag_origin(
     ))
 }
 
-fn source_pixel(
-    point: NSPoint,
-    size: NSSize,
-    elapsed_ms: f32,
-    state: u8,
-    idle_motion: IdleMotion,
-) -> Option<(usize, usize)> {
-    let stage_width = size.width;
-    let stage_height = size.height;
-    let center = NSPoint::new(stage_width * 0.5, stage_height * 0.5);
-    let (local_x, local_y) = match state {
-        HEAD_PAT_FACE => {
-            let (translate_x, rotate) = happy_sway_motion(elapsed_ms);
-            let dx = point.x - center.x - translate_x;
-            let dy = point.y - center.y;
-            let radians = rotate.to_radians();
-            let cosine = radians.cos();
-            let sine = radians.sin();
-            (
-                cosine * dx + sine * dy + center.x,
-                -sine * dx + cosine * dy + center.y,
-            )
-        }
-        IDLE_FACE => {
-            let (breathe, sway, scale) = match idle_motion {
-                IdleMotion::Static => (0.0, 0.0, 1.0),
-                IdleMotion::Breathing => {
-                    let breathe =
-                        (1.0 - (elapsed_ms / 4_800.0 * std::f32::consts::TAU).cos()) * 0.5;
-                    let sway =
-                        (elapsed_ms / 5_600.0 * std::f32::consts::TAU).sin() * 1.6_f32.to_radians();
-                    (breathe, sway, 1.0 + breathe * 0.018)
-                }
-            };
-            let dx = point.x - center.x;
-            let dy = point.y - center.y + f64::from(4.0 * breathe);
-            let cosine = f64::from(sway.cos());
-            let sine = f64::from(sway.sin());
-            (
-                (cosine * dx + sine * dy) / f64::from(scale) + center.x,
-                (-sine * dx + cosine * dy) / f64::from(scale) + center.y,
-            )
-        }
-        _ => return None,
-    };
-    let (ox, oy) = if (stage_width as f32, stage_height as f32) == OVERLAY_SIZE {
-        overlay_image_offset(state)
+fn source_pixel(point: NSPoint, size: NSSize, frame: pose::Frame) -> Option<(usize, usize)> {
+    let (material, [x, y, scale, tilt]) = frame.hit()?;
+    if !point.x.is_finite()
+        || !point.y.is_finite()
+        || ![OVERLAY_SIZE, SMALL_SIZE].contains(&(size.width as f32, size.height as f32))
+    {
+        return None;
+    }
+    let (ox, oy) = if size.width == f64::from(OVERLAY_SIZE.0) {
+        material.offset()
     } else {
         (0.0, 0.0)
     };
-    image_point(
-        NSPoint::new(local_x - f64::from(ox), local_y - f64::from(oy)),
-        stage_width,
-        stage_height,
-    )
+    let (cx, cy) = (size.width / 2.0, size.height / 2.0);
+    let (dx, dy) = (point.x - cx, point.y - cy - y);
+    let (sine, cosine) = tilt.to_radians().sin_cos();
+    // Reverse stage translation, scale, tilt, local peek and asset placement.
+    let local = NSPoint::new(
+        (cosine * dx + sine * dy) / scale + cx - x - f64::from(ox),
+        (-sine * dx + cosine * dy) / scale + cy - f64::from(oy),
+    );
+    if !local.x.is_finite() || !local.y.is_finite() {
+        return None;
+    }
+    image_point(local, size.width, size.height)
 }
 
 struct PetHitIvars {
-    idle_alpha: Vec<u8>,
-    head_pat_alpha: Vec<u8>,
-    state: Arc<AtomicU8>,
-    motion_epoch: Arc<Mutex<std::time::Instant>>,
+    alpha: [Option<Vec<u8>>; 3],
+    pose: Rc<Cell<pose::Frame>>,
     stage: Retained<NSView>,
     force_passthrough: bool,
 }
@@ -188,17 +141,21 @@ impl PetHitView {
     fn new(
         mtm: MainThreadMarker,
         frame: NSRect,
-        idle_alpha: Vec<u8>,
-        head_pat_alpha: Vec<u8>,
-        state: Arc<AtomicU8>,
-        motion_epoch: Arc<Mutex<std::time::Instant>>,
+        pose: Rc<Cell<pose::Frame>>,
         stage: Retained<NSView>,
     ) -> Retained<Self> {
+        let root = asset_directory().join("@nsh-pet-spike");
+        let alpha = [Material::Idle, Material::HeadPat, Material::Working].map(|material| {
+            if material == Material::Working
+                && !matches!(replay(), Some(Replay::Working | Replay::Interrupt))
+            {
+                return None;
+            }
+            alpha_raster(root.join(material.file()))
+        });
         let this = mtm.alloc::<Self>().set_ivars(PetHitIvars {
-            idle_alpha,
-            head_pat_alpha,
-            state,
-            motion_epoch,
+            alpha,
+            pose,
             stage,
             force_passthrough: overlay_window_mode() && sample_seconds().is_some(),
         });
@@ -209,52 +166,25 @@ impl PetHitView {
         self.opaque_pixel_row(point).is_some()
     }
 
-    fn head_hit(&self, point: NSPoint) -> bool {
-        self.opaque_pixel_row(point)
-            .is_some_and(|row| row < PET_HEIGHT / 2)
-    }
-
     fn opaque_pixel_row(&self, point: NSPoint) -> Option<usize> {
-        let state = self.ivars().state.load(Ordering::SeqCst);
-        if state == FLIPPING {
-            return None;
-        }
-
-        let alpha = if state == HEAD_PAT_FACE {
-            &self.ivars().head_pat_alpha
-        } else {
-            &self.ivars().idle_alpha
-        };
-        let elapsed = self
-            .ivars()
-            .motion_epoch
-            .lock()
-            .expect("pet hit-test epoch lock")
-            .elapsed()
-            .as_secs_f32()
-            * 1_000.0;
-        let idle_motion = if static_motion() {
-            IdleMotion::Static
-        } else {
-            IdleMotion::Breathing
-        };
-        let frame = self.ivars().stage.frame();
-        let origin = frame.origin;
-        let stage_point = NSPoint::new(point.x - origin.x, point.y - origin.y);
-        let (pixel_x, pixel_y) =
-            source_pixel(stage_point, frame.size, elapsed, state, idle_motion)?;
-
-        let pixel_index = pixel_y * PET_WIDTH + pixel_x;
-        (alpha[pixel_index] >= 128).then_some(pixel_y)
+        let ivars = self.ivars();
+        let pose = ivars.pose.get();
+        let (material, _) = pose.hit()?;
+        let alpha = ivars.alpha[material as usize].as_ref()?;
+        let frame = ivars.stage.frame();
+        let point = NSPoint::new(point.x - frame.origin.x, point.y - frame.origin.y);
+        let (x, y) = source_pixel(point, frame.size, pose)?;
+        (*alpha.get(y * PET_WIDTH + x)? >= 128).then_some(y)
     }
 }
 
-fn alpha_raster(path: PathBuf) -> Vec<u8> {
-    let bytes = std::fs::read(path).expect("spike image asset exists");
-    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::WebP)
-        .expect("spike WebP asset decodes");
-    assert_eq!(image.dimensions(), (1_529, 2_048));
-    image.into_rgba8().pixels().map(|pixel| pixel[3]).collect()
+fn alpha_raster(path: PathBuf) -> Option<Vec<u8>> {
+    let bytes = std::fs::read(path).ok()?;
+    let image = image::load_from_memory_with_format(&bytes, image::ImageFormat::WebP).ok()?;
+    if image.dimensions() != (PET_WIDTH as u32, PET_HEIGHT as u32) {
+        return None;
+    }
+    Some(image.into_rgba8().pixels().map(|pixel| pixel[3]).collect())
 }
 
 fn update_pointer_passthrough(panel: &NSPanel, hit_view: &PetHitView) {
@@ -441,6 +371,7 @@ fn main() -> std::process::ExitCode {
         ..AppOptions::default()
     };
     let surface = AppView::new(mtm, options);
+    let pose = pose::register(&surface, mtm);
     surface.load(nsh_platform_macos::App::Rust(
         nsh_platform_macos::Root::of::<nsh_pet_spike::PetStage>().app_id(APP_ID),
     ));
@@ -459,8 +390,8 @@ fn main() -> std::process::ExitCode {
     panel.setHasShadow(false);
     panel.setLevel(NSFloatingWindowLevel);
     panel.setHidesOnDeactivate(false);
+    panel.setIgnoresMouseEvents(true);
     if overlay {
-        panel.setIgnoresMouseEvents(true);
         panel.setMovable(false);
         panel.setMovableByWindowBackground(false);
     }
@@ -490,10 +421,7 @@ fn main() -> std::process::ExitCode {
     let hit_view = PetHitView::new(
         mtm,
         NSRect::new(NSPoint::new(0.0, 0.0), frame.size),
-        alpha_raster(asset_directory().join("@nsh-pet-spike/xiaoz-idle.webp")),
-        alpha_raster(asset_directory().join("@nsh-pet-spike/xiaoz-feedback-head-pat.webp")),
-        nsh_pet_spike::set_hit_state(),
-        nsh_pet_spike::motion_epoch(),
+        pose.clone(),
         surface.view(),
     );
     surface.view().setFrame(NSRect::new(
@@ -519,6 +447,16 @@ fn main() -> std::process::ExitCode {
     let local_panel = panel.clone();
     let local_hit_view = hit_view.clone();
     let host = surface.host();
+    if replay().is_some() {
+        println!(
+            "ZPET_NSH_ACTION_TRACE {{\"event\":\"scene\",\"viewport\":[{},{}],\"stage\":[{},{},{width},{height}],\"dpr\":{}}}",
+            frame.size.width,
+            frame.size.height,
+            subject_origin.x,
+            subject_origin.y,
+            panel.backingScaleFactor()
+        );
+    }
     let tap_start = Cell::new(None);
     let drag_start = Cell::new(None::<(NSPoint, NSPoint)>);
     let local_monitor = RcBlock::new(move |event: NonNull<NSEvent>| -> *mut NSEvent {
@@ -537,11 +475,17 @@ fn main() -> std::process::ExitCode {
                 {
                     let location = mouse.locationInWindow();
                     let point = local_hit_view.convertPoint_fromView(location, None);
-                    if overlay && local_hit_view.alpha_hit(point) {
-                        drag_start.set(Some((point, local_hit_view.ivars().stage.frame().origin)));
-                    }
-                    if local_hit_view.head_hit(point) {
-                        tap_start.set(Some(location));
+                    if let Some(row) = local_hit_view.opaque_pixel_row(point) {
+                        if overlay {
+                            drag_start
+                                .set(Some((point, local_hit_view.ivars().stage.frame().origin)));
+                        }
+                        if row < PET_HEIGHT / 2 {
+                            tap_start.set(Some((
+                                location,
+                                local_hit_view.ivars().pose.get().generation,
+                            )));
+                        }
                     }
                 }
             }
@@ -549,7 +493,7 @@ fn main() -> std::process::ExitCode {
                 let location = mouse.locationInWindow();
                 if tap_start
                     .get()
-                    .is_some_and(|start| !same_panel || !within_tap_distance(start, location))
+                    .is_some_and(|(start, _)| !same_panel || !within_tap_distance(start, location))
                 {
                     tap_start.set(None);
                 }
@@ -569,10 +513,13 @@ fn main() -> std::process::ExitCode {
             }
             NSEventType::LeftMouseUp => {
                 drag_start.set(None);
-                if tap_start.take().is_some_and(|start| {
-                    same_panel && within_tap_distance(start, mouse.locationInWindow())
-                }) {
-                    host.send(HEAD_TAP_EVENT, nsh_core::JsonValue::Null)
+                if let Some((start, generation)) = tap_start.take()
+                    && same_panel
+                    && within_tap_distance(start, mouse.locationInWindow())
+                    && local_hit_view.ivars().pose.get().generation == generation
+                    && local_hit_view.ivars().pose.get().hit().is_some()
+                {
+                    host.send(HEAD_TAP_EVENT, generation.into())
                         .expect("valid spike head-tap event");
                 }
             }
@@ -600,7 +547,9 @@ fn main() -> std::process::ExitCode {
         NSEvent::addGlobalMonitorForEventsMatchingMask_handler(monitor_mask, &global_monitor);
     let polling_panel = Retained::from(&panel);
     let polling_view = Retained::from(&hit_view);
+    let log_pose = pose::trace(pose);
     let polling = RcBlock::new(move |_: NonNull<NSTimer>| {
+        log_pose();
         update_pointer_passthrough(&polling_panel, &polling_view);
     });
     let timer = unsafe {
@@ -628,19 +577,16 @@ fn main() -> std::process::ExitCode {
 mod tests {
     use super::*;
 
-    fn small_source_pixel(
-        point: NSPoint,
-        elapsed: f32,
-        state: u8,
-        idle: IdleMotion,
-    ) -> Option<(usize, usize)> {
-        source_pixel(
-            point,
-            NSSize::new(WINDOW_WIDTH, WINDOW_HEIGHT),
-            elapsed,
-            state,
-            idle,
-        )
+    fn small_source_pixel(point: NSPoint) -> Option<(usize, usize)> {
+        source_pixel(point, NSSize::new(WINDOW_WIDTH, WINDOW_HEIGHT), neutral())
+    }
+    fn neutral() -> pose::Frame {
+        pose::Frame {
+            blocked: false,
+            angle: 0.0,
+            poses: [[0.0, 0.0, 1.0, 0.0]; 2],
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -653,45 +599,15 @@ mod tests {
 
     #[test]
     fn hit_coordinates_follow_top_and_bottom_of_the_source_image() {
-        let top = small_source_pixel(
-            NSPoint::new(WINDOW_WIDTH * 0.5, 0.0),
-            0.0,
-            IDLE_FACE,
-            IdleMotion::Breathing,
-        )
-        .unwrap();
-        let middle = small_source_pixel(
-            NSPoint::new(WINDOW_WIDTH * 0.5, WINDOW_HEIGHT * 0.5),
-            0.0,
-            IDLE_FACE,
-            IdleMotion::Breathing,
-        )
-        .unwrap();
-        let bottom = small_source_pixel(
-            NSPoint::new(WINDOW_WIDTH * 0.5, WINDOW_HEIGHT - 0.25),
-            0.0,
-            IDLE_FACE,
-            IdleMotion::Breathing,
-        )
-        .unwrap();
+        let top = small_source_pixel(NSPoint::new(WINDOW_WIDTH * 0.5, 0.0)).unwrap();
+        let middle =
+            small_source_pixel(NSPoint::new(WINDOW_WIDTH * 0.5, WINDOW_HEIGHT * 0.5)).unwrap();
+        let bottom =
+            small_source_pixel(NSPoint::new(WINDOW_WIDTH * 0.5, WINDOW_HEIGHT - 0.25)).unwrap();
 
         assert_eq!(top.1, 0);
         assert_eq!(middle.1, PET_HEIGHT / 2);
         assert_eq!(bottom.1, PET_HEIGHT - 1);
-    }
-
-    #[test]
-    fn static_idle_motion_holds_the_neutral_pose() {
-        let crown = NSPoint::new(WINDOW_WIDTH * 0.5, 0.0);
-
-        assert_eq!(
-            small_source_pixel(crown, 2_400.0, IDLE_FACE, IdleMotion::Static),
-            small_source_pixel(crown, 0.0, IDLE_FACE, IdleMotion::Static)
-        );
-        assert_ne!(
-            small_source_pixel(crown, 2_400.0, IDLE_FACE, IdleMotion::Static),
-            small_source_pixel(crown, 2_400.0, IDLE_FACE, IdleMotion::Breathing)
-        );
     }
 
     #[test]
@@ -725,12 +641,7 @@ mod tests {
     #[test]
     fn transparent_horizontal_letterbox_is_outside_the_source_image() {
         assert_eq!(
-            small_source_pixel(
-                NSPoint::new(0.0, WINDOW_HEIGHT * 0.5),
-                0.0,
-                IDLE_FACE,
-                IdleMotion::Breathing
-            ),
+            small_source_pixel(NSPoint::new(0.0, WINDOW_HEIGHT * 0.5)),
             None
         );
     }
@@ -742,12 +653,9 @@ mod tests {
         assert_eq!(origin, NSPoint::new(800.0, 480.0));
         let size = NSSize::new(f64::from(OVERLAY_SIZE.0), f64::from(OVERLAY_SIZE.1));
         assert_eq!(size, NSSize::new(320.0, 440.0));
-        let (x, y) = overlay_image_offset(IDLE_FACE);
+        let (x, y) = Material::Idle.offset();
         let centered = NSPoint::new(160.0 + f64::from(x), 220.0 + f64::from(y));
-        assert_eq!(
-            source_pixel(centered, size, 0.0, IDLE_FACE, IdleMotion::Static),
-            Some((764, 1024))
-        );
+        assert_eq!(source_pixel(centered, size, neutral()), Some((764, 1024)));
         assert!((y - 19.92).abs() < 0.1);
         assert_eq!(
             image_point(NSPoint::new(160.0, 0.0), size.width, size.height),
@@ -769,39 +677,5 @@ mod tests {
         assert_eq!(drag(961.0, 581.0), None);
         assert_eq!(drag(1000.0, 492.0), Some(NSPoint::new(840.0, 392.0)));
         assert_eq!(drag(-10.0, 1100.0), Some(NSPoint::new(0.0, 516.0)));
-    }
-
-    #[test]
-    fn head_pat_hit_coordinates_follow_the_happy_sway_transform() {
-        let elapsed_ms = 270.0;
-        let expected = (1_050, 900);
-        let (translate_x, rotate) = happy_sway_motion(elapsed_ms);
-        let image_scale = WINDOW_HEIGHT / PET_HEIGHT as f64;
-        let horizontal_inset = (WINDOW_WIDTH - PET_WIDTH as f64 * image_scale) * 0.5;
-        let image_point = NSPoint::new(
-            horizontal_inset + (expected.0 as f64 + 0.5) * image_scale,
-            (expected.1 as f64 + 0.5) * image_scale,
-        );
-        let center_x = WINDOW_WIDTH * 0.5;
-        let center_y = WINDOW_HEIGHT * 0.5;
-        let dx = image_point.x - center_x;
-        let dy = image_point.y - center_y;
-        let radians = rotate.to_radians();
-        let cosine = radians.cos();
-        let sine = radians.sin();
-        let screen_point = NSPoint::new(
-            center_x + translate_x + cosine * dx - sine * dy,
-            center_y + sine * dx + cosine * dy,
-        );
-        let source = small_source_pixel(
-            screen_point,
-            elapsed_ms,
-            HEAD_PAT_FACE,
-            IdleMotion::Breathing,
-        )
-        .unwrap();
-
-        assert!((source.0 as isize - expected.0 as isize).abs() <= 1);
-        assert!((source.1 as isize - expected.1 as isize).abs() <= 1);
     }
 }

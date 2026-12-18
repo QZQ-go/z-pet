@@ -9,7 +9,7 @@ import {
 	PET_FLIP_TRANSITION_MS,
 } from './pet-runtime-contract';
 import { createPetRuntimeRenderer } from './pet-runtime-renderer';
-import { resolveAppliedActionLivePlaybackMode } from './pet-motion-lifecycle';
+import { createPetMotionLifecycle, resolveAppliedActionLivePlaybackMode, resolveAppliedActionMotionDurationMs } from './pet-motion-lifecycle';
 import type { PetMode } from './pet-state';
 import type { PetActionEffectPreset } from './pet-motion-contract';
 import { createPetIdleAnimationDriver } from './pet-idle-animation-driver';
@@ -115,6 +115,61 @@ function createTransitionRendererHarness() {
 describe('pet-runtime-renderer', () => {
 	beforeEach(() => {
 		vi.useFakeTimers();
+	});
+
+	it('keeps the WebView handoff reference through replacement, once completion and return', () => {
+		const h = createTransitionRendererHarness();
+		const completed: string[] = [];
+		const lifecycle = createPetMotionLifecycle({
+			onAppliedActionComplete(action) {
+				completed.push(action.reviewActionId);
+				lifecycle.syncAppliedAction(null);
+				h.render('working', false);
+			},
+		});
+		const happy = adaptAppliedPetActionForMode('happy-sway', 'feedback-head-pat')!;
+		const entry = adaptAppliedPetActionForMode('expression-angry-pop', 'working')!;
+		expect(PET_FLIP_TRANSITION_MS).toBe(680);
+		expect(happy.definition.motion.motionCycleMs).toBe(1800);
+		expect(resolveAppliedActionMotionDurationMs(entry)).toBe(900);
+		lifecycle.syncAppliedAction(happy);
+		h.render('feedback-head-pat', true, happy);
+		expect(h.stage.dataset.petPlaybackMode).toBe('loop');
+		expect(h.backFace.querySelector('img')?.getAttribute('src')).toBe('/feedback-head-pat.png');
+		expect(h.frontFace.querySelector('img')?.getAttribute('src')).toBe('/idle.png');
+		vi.advanceTimersByTime(340);
+		lifecycle.syncAppliedAction(entry);
+		h.render('working', true, entry);
+		const image = h.renderer.getHitTestVisual().image!;
+		const writes = vi.spyOn(image, 'src', 'set');
+		vi.advanceTimersByTime(340);
+		expect(h.renderer.getHitTestVisual().transitioning).toBe(true);
+		lifecycle.syncAppliedAction(entry);
+		h.render('working', false, entry);
+		vi.advanceTimersByTime(340);
+		expect(h.renderer.getHitTestVisual().transitioning).toBe(false);
+		vi.advanceTimersByTime(219);
+		expect(completed).toEqual([]);
+		vi.advanceTimersByTime(1);
+		expect(completed).toEqual(['expression-angry-pop']);
+		expect(h.stage.dataset.petAppliedActionId).toBeUndefined();
+		expect(h.stage.classList.contains('pet--working')).toBe(true);
+		expect(h.renderer.getHitTestVisual().snapshot?.slot).toBe('working');
+		expect(h.renderer.getHitTestVisual().image).toBe(image);
+		expect(writes).not.toHaveBeenCalled();
+		writes.mockRestore();
+		h.render('idle');
+		vi.advanceTimersByTime(680);
+		const idle = h.renderer.getHitTestVisual();
+		expect(idle.snapshot?.slot).toBe('idle');
+		const reload = vi.spyOn(idle.image!, 'src', 'set');
+		h.render('idle', false);
+		vi.advanceTimersByTime(5600);
+		expect(reload).not.toHaveBeenCalled();
+		expect(completed).toEqual(['expression-angry-pop']);
+		reload.mockRestore();
+		h.renderer.dispose();
+		lifecycle.clear();
 	});
 
 	it('projects custom template cycles to CSS and clears the override for built-in or idle playback', () => {

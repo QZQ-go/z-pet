@@ -1,49 +1,28 @@
-use std::sync::{
-    Arc, Mutex, OnceLock,
-    atomic::{AtomicU8, AtomicU64, Ordering},
-};
-use std::time::Instant;
-
 use nsh_core::{
     ResizeMode, TransformKind,
-    animation::sample_easing,
-    element::{asset, assets, image, native_module},
+    element::{AnimationEnd, asset, assets, image, native_module},
     geometry::px,
     prelude::*,
 };
+use std::{
+    sync::{
+        OnceLock,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+pub mod handoff;
+use handoff::{
+    FLIP, Handoff, Material, NEUTRAL, Target, Track, Tracks, base, entry, settle, visible_side,
+};
 
-const IDLE: ImageAsset = asset!("xiaoz-idle.webp");
-const HEAD_PAT: ImageAsset = asset!("xiaoz-feedback-head-pat.webp");
-
-pub const IDLE_FACE: u8 = 0;
-pub const HEAD_PAT_FACE: u8 = 1;
-pub const FLIPPING: u8 = 2;
 pub const HEAD_TAP_EVENT: &str = "pet-head-tap";
+pub const POSE_COMPONENT: &str = "ZPetPose";
 pub const STATIC_MODE: &str = "nsh-static";
-static HIT_STATE: OnceLock<Arc<AtomicU8>> = OnceLock::new();
-static MOTION_EPOCH: OnceLock<Arc<Mutex<Instant>>> = OnceLock::new();
-static STATIC_MOTION: OnceLock<bool> = OnceLock::new();
 static MOTION_STARTS: AtomicU64 = AtomicU64::new(0);
-
 pub const OVERLAY_SIZE: (f32, f32) = (320.0, 440.0);
 pub const SMALL_SIZE: (f32, f32) = (392.0, 512.0);
 
-// Same bottom-center anchor as resolvePetVisualTransform. In these two fixed
-// WebPs the alpha >= 96 bounds end at source rows 1980 and 1981 (exclusive).
-pub fn overlay_image_offset(face: u8) -> (f32, f32) {
-    let scale = OVERLAY_SIZE.0 / 1529.0;
-    let bottom = if face == HEAD_PAT_FACE {
-        1981.0
-    } else {
-        1980.0
-    };
-    (
-        -1.5 * scale,
-        OVERLAY_SIZE.1 / 2.0 - (bottom - 1024.0) * scale,
-    )
-}
-
-/// The standalone spike chooses a single panel mode at startup.
 pub fn overlay_window_mode() -> bool {
     static OVERLAY: OnceLock<bool> = OnceLock::new();
     *OVERLAY.get_or_init(|| {
@@ -60,167 +39,243 @@ pub fn stage_size() -> (f32, f32) {
     }
 }
 
-const HAPPY_SWAY_PERIOD_MS: f32 = 1_800.0;
-const HAPPY_SWAY_X: [(f32, f32); 4] = [(0.0, 0.0), (0.35, 12.0), (0.65, -8.0), (1.0, 0.0)];
-const HAPPY_SWAY_TILT: [(f32, f32); 3] = [(0.0, -1.5), (0.5, 1.75), (1.0, -1.5)];
-const HAPPY_SWAY_X_EASING: Easing = Easing::Bezier(0.2, 0.8, 0.2, 1.0);
-const HAPPY_SWAY_TILT_EASING: Easing = Easing::EaseInOut;
-
-pub fn set_hit_state() -> Arc<AtomicU8> {
-    HIT_STATE
-        .get_or_init(|| Arc::new(AtomicU8::new(IDLE_FACE)))
-        .clone()
-}
-
-pub fn motion_epoch() -> Arc<Mutex<Instant>> {
-    MOTION_EPOCH
-        .get_or_init(|| Arc::new(Mutex::new(Instant::now())))
-        .clone()
-}
-
-/// Whether `ZPET_IDLE_BREATHING_MODE=nsh-static` holds the pet in its neutral pose,
-/// matching the WebView experiment's frozen arm.
 pub fn static_motion() -> bool {
-    *STATIC_MOTION
-        .get_or_init(|| std::env::var("ZPET_IDLE_BREATHING_MODE").as_deref() == Ok(STATIC_MODE))
+    static FROZEN: OnceLock<bool> = OnceLock::new();
+    *FROZEN.get_or_init(|| std::env::var("ZPET_IDLE_BREATHING_MODE").as_deref() == Ok(STATIC_MODE))
 }
 
-/// How many idle or head-feedback motions have begun. The sampler requires this
-/// count to hold between its two snapshots.
 pub fn motion_starts() -> u64 {
-    MOTION_STARTS.load(Ordering::SeqCst)
+    MOTION_STARTS.load(Ordering::Relaxed)
 }
 
-fn note_motion_start(motion_epoch: &Mutex<Instant>) {
-    *motion_epoch.lock().expect("pet hit-test epoch lock") = Instant::now();
-    MOTION_STARTS.fetch_add(1, Ordering::SeqCst);
+#[derive(Clone, Copy)]
+struct Face([AnimatedValue; 4]);
+
+impl Face {
+    fn play(self, tracks: Tracks) -> Option<AnimationEnd> {
+        let mut last = None;
+        for (node, track) in self.0.into_iter().zip(tracks) {
+            match track {
+                Track::Set(v) => node.set(v),
+                Track::To(v, timing) => {
+                    node.timing_with(v, timing);
+                }
+                Track::Frames(keys, timing) => {
+                    last = Some(node.keyframes(keys, timing));
+                }
+            }
+        }
+        last
+    }
+
+    fn breathe(self) {
+        MOTION_STARTS.fetch_add(1, Ordering::Relaxed);
+        self.play(base(static_motion()));
+    }
 }
 
-fn sampled_keyframes(
-    duration_ms: f32,
-    sample_interval_ms: f32,
-    value_at: impl Fn(f32) -> f32,
-) -> Vec<Keyframe> {
-    let sample_count = (duration_ms / sample_interval_ms).ceil() as usize;
-    (0..=sample_count)
-        .map(|index| {
-            let offset = index as f32 / sample_count as f32;
-            Keyframe::at(offset, value_at(offset))
-        })
-        .collect()
+#[derive(Clone, Copy)]
+struct Stage {
+    status: Signal<Handoff>,
+    angle: AnimatedValue,
+    faces: [Face; 2],
+    ready: Signal<bool>,
+    trace: Option<Replay>,
 }
 
-fn breathing_keyframes() -> Vec<Keyframe> {
-    sampled_keyframes(4_800.0, 100.0, |phase| {
-        (1.0 - (phase * std::f32::consts::TAU).cos()) * 0.5
-    })
+impl Stage {
+    fn tap(self) {
+        let current = self.status.get();
+        if let Some(target) = current.tap_target(current.generation) {
+            self.submit(target, "tap");
+        }
+    }
+
+    fn submit(self, target: Target, reason: &'static str) {
+        let mut state = self.status.get();
+        let interrupted = state.flipping;
+        if !self.ready.get() || !state.begin(target) {
+            return;
+        }
+        self.status.set(state);
+        self.log(reason);
+        schedule_expiry(self, state);
+        if interrupted {
+            self.angle.stop();
+            let angle = self.angle.value();
+            spawn(async move {
+                self.start(state.generation, angle.await);
+            });
+        } else {
+            self.start(state.generation, state.side as f32 * 180.0);
+        }
+    }
+
+    fn start(self, generation: u64, angle: f32) {
+        let mut current = self.status.get();
+        if !current.aim(generation, angle) {
+            return;
+        }
+        self.status.set(current);
+        let side = current.side;
+        let visible = visible_side(angle);
+        let target = current.target;
+        let end = if side != visible {
+            // Starting timing directly replaces the old driver at its live
+            // value. Never stop and asynchronously read individual channels.
+            self.faces[visible].play(settle(Target::Idle));
+            if target != Target::Idle {
+                MOTION_STARTS.fetch_add(1, Ordering::Relaxed);
+            }
+            self.faces[side].play(entry(target))
+        } else {
+            self.faces[1 - side].play(NEUTRAL.map(Track::Set));
+            self.faces[side].play(settle(target));
+            None
+        };
+        let flip = self.angle.timing_with(side as f32 * 180.0, FLIP);
+        if current.once
+            && let Some(once) = end
+        {
+            spawn(async move {
+                if !once.await {
+                    return;
+                }
+                let mut state = self.status.get();
+                if state.complete_once(generation) {
+                    self.status.set(state);
+                    if !state.flipping {
+                        self.faces[side].breathe();
+                    }
+                    self.log("once-complete");
+                }
+            });
+        }
+        spawn(async move {
+            if !flip.await {
+                return;
+            }
+            let mut state = self.status.get();
+            if !state.land(generation) {
+                return;
+            }
+            self.status.set(state);
+            if state.target == Target::Idle
+                || (matches!(state.target, Target::Working { .. }) && !state.once)
+            {
+                self.faces[side].breathe();
+            } else if side == visible_side(angle) {
+                // A return was cancelled before the edge.
+                self.faces[side].play(entry(state.target));
+            }
+            if self.trace == Some(Replay::Manual)
+                && state.target == Target::HeadPat
+                && generation == 1
+            {
+                let ms = delay_ms("ZPET_NSH_TRACE_RETURN_AFTER_MS", 0..=10000).unwrap_or(490);
+                set_timeout(Duration::from_millis(ms), move || {
+                    if self.status.get().can_expire(generation) {
+                        self.tap();
+                    }
+                });
+            }
+            self.log(if state.target == Target::Idle {
+                "idle-restored"
+            } else {
+                "landed"
+            });
+        });
+    }
+
+    fn log(self, event: &str) {
+        if self.trace.is_some() {
+            let state = self.status.get();
+            println!(
+                "ZPET_NSH_ACTION_TRACE {{\"event\":\"{event}\",\"generation\":{},\"target\":\"{}\",\"side\":{},\"once\":{}}}",
+                state.generation,
+                state.target.material().file(),
+                state.side,
+                state.once
+            );
+        }
+    }
 }
 
-fn sway_keyframes() -> Vec<Keyframe> {
-    sampled_keyframes(5_600.0, 100.0, |phase| {
-        (phase * std::f32::consts::TAU).sin()
-    })
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Replay {
+    Manual,
+    Hold,
+    Auto,
+    Interrupt,
+    Working,
+    Observe,
 }
 
-fn sample_sway_channel(frames: &[(f32, f32)], easing_samples: &[f32], phase: f32) -> f32 {
-    let segment = frames
-        .windows(2)
-        .find(|frames| phase <= frames[1].0)
-        .expect("happy sway phase is within the keyframes");
-    let (start, from) = segment[0];
-    let (end, to) = segment[1];
-    let index = ((phase - start) / (end - start)) * (easing_samples.len() - 1) as f32;
-    let before = easing_samples[index.floor() as usize];
-    let after = easing_samples[index.ceil() as usize];
-    let progress = before + (after - before) * index.fract();
-    from + (to - from) * progress
+pub fn replay() -> Option<Replay> {
+    if std::env::var_os("ZPET_IDLE_BREATHING_SAMPLE_MS").is_some() {
+        return None;
+    }
+    match std::env::var("ZPET_NSH_ACTION_TRACE").as_deref() {
+        Ok("hold") => Some(Replay::Hold),
+        Ok("manual") => Some(Replay::Manual),
+        Ok("auto") => Some(Replay::Auto),
+        Ok("interrupt") => Some(Replay::Interrupt),
+        Ok("working") => Some(Replay::Working),
+        Ok("observe") => Some(Replay::Observe),
+        _ => None,
+    }
 }
 
-pub fn happy_sway_motion(elapsed_ms: f32) -> (f64, f64) {
-    static X_EASING_SAMPLES: OnceLock<Vec<f32>> = OnceLock::new();
-    static TILT_EASING_SAMPLES: OnceLock<Vec<f32>> = OnceLock::new();
-    let phase = elapsed_ms.rem_euclid(HAPPY_SWAY_PERIOD_MS) / HAPPY_SWAY_PERIOD_MS;
-    let x_samples = X_EASING_SAMPLES.get_or_init(|| sample_easing(HAPPY_SWAY_X_EASING, 129));
-    let tilt_samples =
-        TILT_EASING_SAMPLES.get_or_init(|| sample_easing(HAPPY_SWAY_TILT_EASING, 129));
-    (
-        f64::from(sample_sway_channel(&HAPPY_SWAY_X, x_samples, phase)),
-        f64::from(sample_sway_channel(&HAPPY_SWAY_TILT, tilt_samples, phase)),
-    )
+fn delay_ms(name: &str, range: std::ops::RangeInclusive<u64>) -> Option<u64> {
+    std::env::var(name)
+        .ok()?
+        .parse()
+        .ok()
+        .filter(|ms| range.contains(ms))
 }
 
-fn start_idle_animation(
-    breathing: &AnimatedValue,
-    sway: &AnimatedValue,
-    motion_epoch: &Mutex<Instant>,
-) {
-    note_motion_start(motion_epoch);
-    breathing.set(0.0);
-    sway.set(0.0);
-    breathing.keyframes(
-        breathing_keyframes(),
-        KeyframeTiming::new(4_800.0)
-            .easing(Easing::Linear)
-            .infinite()
-            .frame_rate(60.0),
-    );
-    sway.keyframes(
-        sway_keyframes(),
-        KeyframeTiming::new(5_600.0)
-            .easing(Easing::Linear)
-            .infinite()
-            .frame_rate(60.0),
-    );
-}
-
-fn settle_idle_animation(breathing: &AnimatedValue, sway: &AnimatedValue) {
-    let easing = Easing::Bezier(0.22, 1.0, 0.36, 1.0);
-    breathing.timing(0.0, 160.0, easing);
-    sway.timing(0.0, 160.0, easing);
-}
-
-fn start_happy_sway(
-    horizontal_sway: &AnimatedValue,
-    head_tilt: &AnimatedValue,
-    motion_epoch: &Mutex<Instant>,
-) {
-    note_motion_start(motion_epoch);
-    horizontal_sway.set(0.0);
-    head_tilt.set(-1.5);
-    horizontal_sway.keyframes(
-        HAPPY_SWAY_X.map(|(offset, value)| Keyframe::at(offset, value)),
-        KeyframeTiming::new(HAPPY_SWAY_PERIOD_MS)
-            .easing(HAPPY_SWAY_X_EASING)
-            .infinite()
-            .frame_rate(60.0),
-    );
-    head_tilt.keyframes(
-        HAPPY_SWAY_TILT.map(|(offset, value)| Keyframe::at(offset, value)),
-        KeyframeTiming::new(HAPPY_SWAY_PERIOD_MS)
-            .easing(HAPPY_SWAY_TILT_EASING)
-            .infinite()
-            .frame_rate(60.0),
-    );
-}
-
-fn settle_happy_sway(horizontal_sway: &AnimatedValue, head_tilt: &AnimatedValue) {
-    let easing = Easing::Bezier(0.22, 1.0, 0.36, 1.0);
-    horizontal_sway.timing(0.0, 160.0, easing);
-    head_tilt.timing(-1.5, 160.0, easing);
-}
-
-fn begin_idle_motion(
-    breathing: &AnimatedValue,
-    sway: &AnimatedValue,
-    motion_epoch: &Mutex<Instant>,
-) {
-    if static_motion() {
-        note_motion_start(motion_epoch);
-        breathing.set(0.0);
-        sway.set(0.0);
+// Stand-in for the host scheduler. A loop has no implicit completion.
+fn schedule_expiry(stage: Stage, current: Handoff) {
+    if current.target != Target::HeadPat {
         return;
     }
-    start_idle_animation(breathing, sway, motion_epoch);
+    let duration = delay_ms("ZPET_NSH_FEEDBACK_DURATION_MS", 1000..=60000)
+        .or_else(|| matches!(stage.trace, Some(Replay::Auto | Replay::Interrupt)).then_some(2000));
+    if let Some(ms) = duration {
+        set_timeout(Duration::from_millis(ms), move || {
+            if stage.status.get().can_expire(current.generation) {
+                stage.submit(Target::Idle, "auto-expiry");
+            }
+        });
+    }
+}
+
+fn schedule_replay(stage: Stage, trace: Replay) {
+    let start = delay_ms("ZPET_NSH_TRACE_DELAY_MS", 0..=30000).unwrap_or(2400);
+    let at = |offset, event: fn(Stage)| {
+        set_timeout(Duration::from_millis(start + offset), move || event(stage));
+    };
+    match trace {
+        Replay::Observe => {}
+        Replay::Auto | Replay::Hold => at(0, Stage::tap),
+        Replay::Manual => {
+            at(0, Stage::tap);
+            at(1, Stage::tap);
+            at(340, Stage::tap);
+        }
+        Replay::Working => {
+            at(0, |s| s.submit(Target::Working { lease: 1 }, "working"));
+            at(340, |s| s.submit(Target::Working { lease: 1 }, "repeat"));
+            at(2100, |s| s.submit(Target::Idle, "cancel"));
+        }
+        Replay::Interrupt => {
+            at(0, Stage::tap);
+            at(340, |s| s.submit(Target::Working { lease: 1 }, "replace"));
+            at(680, |s| s.submit(Target::Working { lease: 1 }, "repeat"));
+            at(800, |s| s.submit(Target::Idle, "cancel"));
+            at(2600, |s| s.submit(Target::Idle, "repeat"));
+        }
+    }
 }
 
 #[native_module("nsh-pet-spike/native")]
@@ -232,157 +287,133 @@ fn native(registry: &mut Registry) {
 #[component]
 pub fn PetStage() -> impl IntoElement {
     let (width, height) = stage_size();
-    let head_pat_offset = if overlay_window_mode() {
-        overlay_image_offset(HEAD_PAT_FACE)
-    } else {
-        (0.0, 0.0)
+    let trace = replay();
+    let stage = Stage {
+        status: signal(Handoff::default()),
+        angle: animated_value(0.0),
+        faces: std::array::from_fn(|_| Face(NEUTRAL.map(animated_value))),
+        ready: signal(false),
+        trace,
     };
-    let idle_offset = if overlay_window_mode() {
-        overlay_image_offset(IDLE_FACE)
-    } else {
-        (0.0, 0.0)
-    };
-    let is_flipping = signal(false);
-    let hit_state = set_hit_state();
-    let motion_epoch = motion_epoch();
-    let breathing = animated_value(0.0);
-    let sway = animated_value(0.0);
-    let happy_sway_x = animated_value(0.0);
-    let happy_sway_tilt = animated_value(-1.5);
-    let flip_angle = animated_value(0.0);
-    begin_idle_motion(&breathing, &sway, &motion_epoch);
-
-    let idle_face = move || {
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .w(px(width))
-            .h(px(height))
-            .items_center()
-            .justify_center()
-            .backface_hidden()
-            .bind_transform(TransformKind::RotateY, &flip_angle)
-            .child(
-                image(IDLE)
-                    .relative()
-                    .top(px(idle_offset.1))
-                    .left(px(idle_offset.0))
-                    .w(px(width))
-                    .h(px(height))
-                    .object_fit(ResizeMode::Contain),
-            )
-    };
-    let head_pat_face = move || {
-        view()
-            .absolute()
-            .top(px(0.0))
-            .left(px(0.0))
-            .w(px(width))
-            .h(px(height))
-            .items_center()
-            .justify_center()
-            .backface_hidden()
-            .rotate_y(deg(180.0))
-            .bind_transform(TransformKind::RotateY, &flip_angle)
-            .child(
-                view()
-                    .relative()
-                    .w(px(width))
-                    .h(px(height))
-                    .bind_translate_x(&happy_sway_x)
-                    .child(
-                        image(HEAD_PAT)
-                            .relative()
-                            .top(px(head_pat_offset.1))
-                            .left(px(head_pat_offset.0))
-                            .w(px(width))
-                            .h(px(height))
-                            .object_fit(ResizeMode::Contain)
-                            .bind_rotate(&happy_sway_tilt),
-                    ),
-            )
-    };
-    let tap_epoch = motion_epoch.clone();
-    on_host_event(HEAD_TAP_EVENT, move |_| {
-        if is_flipping.get() {
-            return;
-        }
-
-        match hit_state.load(Ordering::SeqCst) {
-            IDLE_FACE => {
-                is_flipping.set(true);
-                breathing.stop();
-                sway.stop();
-                settle_idle_animation(&breathing, &sway);
-                hit_state.store(FLIPPING, Ordering::SeqCst);
-
-                let easing = Easing::Bezier(0.22, 1.0, 0.36, 1.0);
-                let flip_end = flip_angle.timing(180.0, 680.0, easing);
-                let hit_state = hit_state.clone();
-                let is_flipping = is_flipping;
-                let happy_sway_x = happy_sway_x;
-                let happy_sway_tilt = happy_sway_tilt;
-                let motion_epoch = tap_epoch.clone();
-                spawn(async move {
-                    if !flip_end.await {
-                        return;
-                    }
-                    start_happy_sway(&happy_sway_x, &happy_sway_tilt, &motion_epoch);
-                    hit_state.store(HEAD_PAT_FACE, Ordering::SeqCst);
-                    is_flipping.set(false);
-                });
-            }
-            HEAD_PAT_FACE => {
-                is_flipping.set(true);
-                happy_sway_x.stop();
-                happy_sway_tilt.stop();
-                settle_happy_sway(&happy_sway_x, &happy_sway_tilt);
-                hit_state.store(FLIPPING, Ordering::SeqCst);
-
-                let easing = Easing::Bezier(0.22, 1.0, 0.36, 1.0);
-                let flip_end = flip_angle.timing(360.0, 680.0, easing);
-                let hit_state = hit_state.clone();
-                let flip_angle = flip_angle;
-                let is_flipping = is_flipping;
-                let breathing = breathing;
-                let sway = sway;
-                let happy_sway_x = happy_sway_x;
-                let happy_sway_tilt = happy_sway_tilt;
-                let motion_epoch = tap_epoch.clone();
-                spawn(async move {
-                    if !flip_end.await {
-                        return;
-                    }
-                    flip_angle.set(0.0);
-                    happy_sway_x.set(0.0);
-                    happy_sway_tilt.set(-1.5);
-                    begin_idle_motion(&breathing, &sway, &motion_epoch);
-                    hit_state.store(IDLE_FACE, Ordering::SeqCst);
-                    is_flipping.set(false);
-                });
-            }
-            FLIPPING => {}
-            _ => unreachable!("unexpected pet hit-test state"),
+    on_host_event(HEAD_TAP_EVENT, move |data| {
+        if data.as_u64() == Some(stage.status.get().generation) {
+            stage.tap();
         }
     });
 
-    view()
+    let loaded = stored(0u8);
+    let extended = matches!(trace, Some(Replay::Working | Replay::Interrupt));
+    let mut card = view()
         .relative()
         .w(px(width))
         .h(px(height))
-        .perspective(px(1_200.0))
+        .perspective(px(1200.0))
         .pointer_events(move || {
-            if is_flipping.get() {
+            if !stage.ready.get() || stage.status.get().flipping {
                 PointerEvents::None
             } else {
                 PointerEvents::Auto
             }
         })
-        .bind_translate_y(&breathing.interpolate(&[0.0, 1.0], &[0.0, -4.0]))
-        .bind_scale(&breathing.interpolate(&[0.0, 1.0], &[1.0, 1.018]))
-        .bind_rotate(&sway.interpolate(&[-1.0, 1.0], &[-1.6, 1.6]))
-        .window_drag(!overlay_window_mode())
-        .child(idle_face())
-        .child(head_pat_face())
+        .window_drag(!overlay_window_mode());
+
+    // The native component receives property changes in the same AppKit
+    // frame as the bound transforms. It has no drawing or event handlers.
+    let mut probe = nsh_core::element::native(POSE_COMPONENT)
+        .absolute()
+        .w(px(1.0))
+        .h(px(1.0))
+        .pointer_events(PointerEvents::None)
+        .bind_animated_prop("angle", &stage.angle)
+        .prop("frame", move || {
+            let s = stage.status.get();
+            nsh_core::JsonValue::from(vec![
+                nsh_core::JsonValue::from(s.generation),
+                (!stage.ready.get() || s.flipping).into(),
+                s.faces[0].file().into(),
+                s.faces[1].file().into(),
+                s.side.into(),
+            ])
+        });
+    for (side, face) in stage.faces.into_iter().enumerate() {
+        let [x, y, scale, tilt] = face.0;
+        for (key, node) in ["x", "y", "scale", "tilt"].into_iter().zip(face.0) {
+            probe = probe.bind_animated_prop(&format!("{side}{key}"), &node);
+        }
+        let mut layer = view()
+            .relative()
+            .w(px(width))
+            .h(px(height))
+            .bind_translate_y(&y)
+            .bind_scale(&scale)
+            .bind_rotate(&tilt)
+            .bind_translate_x(&x);
+        for (i, (material, asset)) in [
+            (Material::Idle, asset!("xiaoz-idle.webp")),
+            (Material::HeadPat, asset!("xiaoz-feedback-head-pat.webp")),
+            (Material::Working, asset!("xiaoz-working.webp")),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            // With two fixed targets only one image is needed on each face.
+            if !extended && side != i {
+                continue;
+            }
+            let offset = if overlay_window_mode() {
+                material.offset()
+            } else {
+                (0.0, 0.0)
+            };
+            let bit = 1 << (side * 3 + i);
+            layer = layer.child(
+                image(asset)
+                    .absolute()
+                    .top(px(offset.1))
+                    .left(px(offset.0))
+                    .w(px(width))
+                    .h(px(height))
+                    .object_fit(ResizeMode::Contain)
+                    .opacity(move || {
+                        if stage.status.get().faces[side] == material {
+                            1.0_f32
+                        } else {
+                            0.0
+                        }
+                    })
+                    .on_error(move |message: &str| {
+                        stage.ready.set(false);
+                        loaded.with(|mask| *mask &= !bit);
+                        eprintln!("Failed to load {}: {message}", material.file());
+                    })
+                    .on_load(move |_: &Size<DevicePixels>| {
+                        let all = loaded.with(|mask| {
+                            *mask |= bit;
+                            *mask == if extended { 0b111111 } else { 0b010001 }
+                        });
+                        if all && !stage.ready.get() {
+                            stage.ready.set(true);
+                            stage.faces[0].breathe();
+                            if let Some(trace) = trace {
+                                stage.log("ready");
+                                schedule_replay(stage, trace);
+                            }
+                        }
+                    }),
+            );
+        }
+        card = card.child(
+            view()
+                .absolute()
+                .top(px(0.0))
+                .left(px(0.0))
+                .w(px(width))
+                .h(px(height))
+                .backface_hidden()
+                .rotate_y(deg(180.0 * side as f32))
+                .bind_transform(TransformKind::RotateY, &stage.angle)
+                .child(layer),
+        );
+    }
+    card.child(probe)
 }
