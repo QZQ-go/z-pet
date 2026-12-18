@@ -236,6 +236,15 @@ pub fn run() {
                 // ZP-2026-0153：外部客户端投递完成后用第二实例唤醒安装队列。
                 // 唤醒只是加速提示：drop 目录与 job 存储才是权威输入。
                 if platform::single_instance::requests_install_wake(&argv) {
+                    #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+                    if platform::nsh_pet_surface::requested(app) {
+                        diagnostics::append_native_diagnostic_event(
+                            "nsh-pet-host-deferred-install-wake",
+                            "warn",
+                            "The NSH-only trial has no main WebView install executor; the wake was not consumed",
+                        );
+                        return;
+                    }
                     commands::install_jobs::wake(app);
                     return;
                 }
@@ -274,6 +283,18 @@ pub fn run() {
             platform::windowing::handle_window_event(window, event);
         })
         .setup(|app| {
+            #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+            let nsh_pet_host_enabled = platform::nsh_pet_surface::validate(app)
+                .map_err(std::io::Error::other)?;
+            #[cfg(not(all(target_os = "macos", feature = "nsh-pet-host")))]
+            let nsh_pet_host_enabled = {
+                if std::env::var("ZPET_NSH_PET_HOST").as_deref() == Ok("1") {
+                    return Err(std::io::Error::other(
+                        "ZPET_NSH_PET_HOST=1 requires a macOS build with the nsh-pet-host feature",
+                    ).into());
+                }
+                false
+            };
             // ZP-2026-0181：非默认 identifier 的实例（`dev:pet:agent*`、E2E 验收身份、
             // QA 构建）永远不把用户数据写到日常 profile。显式 `ZPET_PROFILE_HOME` 优先；
             // 否则 profile 根位于该 identifier 自己的 application support 下。必须先于
@@ -290,6 +311,11 @@ pub fn run() {
                 }
             }
             platform::windowing::init_pet_overlay_state(app);
+            #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+            if nsh_pet_host_enabled {
+                platform::nsh_pet_surface::initialize(app.handle())
+                    .map_err(std::io::Error::other)?;
+            }
             // `create: false` 的配置窗口（桌宠主窗口）在这里建立：隔离实例的 WebView 数据
             // 按 identifier 分库，必须先于任何按标签取窗口的逻辑。
             platform::windowing::create_deferred_windows(app)?;
@@ -389,34 +415,44 @@ pub fn run() {
                 eprintln!("Failed to allow user data asset scope: {error}");
             }
             platform::windowing::init_visibility_state(app);
-            // ZP-2026-0155：先递增管理运行代次并把管理能力并入实例描述，
-            // 再由安装启动扫描统一发布描述；失败时降级为无管理能力的安装 v1。
-            if let Err(error) = commands::pet_management::startup_prepare(app.handle()) {
+            if nsh_pet_host_enabled {
+                // These executors are deliberately main-WebView-only. The NSH trial
+                // defers their registration and reconciliation until that surface exists.
                 diagnostics::append_native_diagnostic_event(
-                    "startup-pet-management-prepare",
+                    "nsh-pet-host-deferred-webview-executors",
                     "warn",
-                    &error,
+                    "Install and pet-management executors require the main WebView and remain unavailable in this NSH-only trial",
                 );
-                eprintln!("Failed to prepare management channel: {error}");
-            }
-            // ZP-2026-0153：启动即对账安装 job（中断的执行回到队列、提交证据
-            // 补成终态），并发布本实例的外部投递描述。
-            if let Err(error) = commands::install_jobs::startup_scan(app.handle()) {
-                diagnostics::append_native_diagnostic_event(
-                    "startup-install-jobs",
-                    "warn",
-                    &error,
-                );
-                eprintln!("Failed to reconcile install jobs: {error}");
-            }
-            // 管理通道启动对账：复位遗留 running 记录，监听新投递并唤醒 main。
-            if let Err(error) = commands::pet_management::startup_scan(app.handle()) {
-                diagnostics::append_native_diagnostic_event(
-                    "startup-pet-management",
-                    "warn",
-                    &error,
-                );
-                eprintln!("Failed to reconcile management channel: {error}");
+            } else {
+                // ZP-2026-0155：先递增管理运行代次并把管理能力并入实例描述，
+                // 再由安装启动扫描统一发布描述；失败时降级为无管理能力的安装 v1。
+                if let Err(error) = commands::pet_management::startup_prepare(app.handle()) {
+                    diagnostics::append_native_diagnostic_event(
+                        "startup-pet-management-prepare",
+                        "warn",
+                        &error,
+                    );
+                    eprintln!("Failed to prepare management channel: {error}");
+                }
+                // ZP-2026-0153：启动即对账安装 job（中断的执行回到队列、提交证据
+                // 补成终态），并发布本实例的外部投递描述。
+                if let Err(error) = commands::install_jobs::startup_scan(app.handle()) {
+                    diagnostics::append_native_diagnostic_event(
+                        "startup-install-jobs",
+                        "warn",
+                        &error,
+                    );
+                    eprintln!("Failed to reconcile install jobs: {error}");
+                }
+                // 管理通道启动对账：复位遗留 running 记录，监听新投递并唤醒 main。
+                if let Err(error) = commands::pet_management::startup_scan(app.handle()) {
+                    diagnostics::append_native_diagnostic_event(
+                        "startup-pet-management",
+                        "warn",
+                        &error,
+                    );
+                    eprintln!("Failed to reconcile management channel: {error}");
+                }
             }
             // 诊断库初始化之后启动 dev server 看门狗：孤儿 dev 实例会在
             // devUrl 持续不可达达阈值后记录事件并自动退出（生产构建内
@@ -469,7 +505,7 @@ pub fn run() {
                     let _ = main_window.show();
                 }
             }
-            if !platform::windowing::is_pet_overlay_requested(app) {
+            if !nsh_pet_host_enabled && !platform::windowing::is_pet_overlay_requested(app) {
                 if let Err(error) = window::restore_main_window_position(app) {
                     diagnostics::append_native_diagnostic_event(
                         "startup-window-restore",
@@ -698,6 +734,8 @@ pub fn run() {
                 chat_turns::shutdown();
             }
             if matches!(event, tauri::RunEvent::Exit) {
+                #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+                platform::nsh_pet_surface::shutdown();
                 pet_management::stop_inbox_watcher(app);
                 ai::wait_for_stream_shutdown();
                 chat_turns::wait_for_shutdown();

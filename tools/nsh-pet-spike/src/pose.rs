@@ -1,11 +1,11 @@
 //! AppKit-side mirror of NSH's bound values. All mutations and pointer reads
 //! happen on the main thread, with no additional animation clock.
-use nsh_core::JsonValue;
-use nsh_pet_spike::{
+use crate::{
     POSE_COMPONENT,
     handoff::{Material, visible_side},
     replay,
 };
+use nsh_core::JsonValue;
 use nsh_platform_macos::{AppView, NativeComponent};
 use objc2::{MainThreadMarker, rc::Retained};
 use objc2_app_kit::NSView;

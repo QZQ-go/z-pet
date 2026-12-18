@@ -46,6 +46,12 @@ ENGINES = {
         "renderer": "nsh",
         "option": "--nsh-app",
     },
+    "nsh-host": {
+        "bundleId": None,
+        "modes": ("nsh-static", "nsh-breathing"),
+        "renderer": "nsh",
+        "option": "--nsh-host-app",
+    },
     "webkit": {
         "bundleId": "com.qzq.zpet.idle-breathing-experiment",
         "modes": ("raf", "waapi", "frozen"),
@@ -136,19 +142,20 @@ class ProcessMetrics:
         self.existing = set(self.attribution())
 
     def select(self, host_pid, webkit):
-        # The host owns the WebKit processes that appeared since it launched and
-        # share its responsible process. An app started from a non-app parent
-        # inherits that parent's responsible process, so both are accepted. A
-        # native host must not own any.
+        # Account for every process macOS assigns to this app after launch.
+        # WebKit roles stay explicit, other helpers get a stable per-process
+        # role, and a native host is rejected if WebKit appears at all.
         attribution = self.attribution()
         owner = attribution[host_pid][2]
         roles = {"host": host_pid}
+        process_rows = []
         for pid, (_, executable, responsible) in attribution.items():
             if pid == host_pid or pid in self.existing or responsible not in (host_pid, owner):
                 continue
-            role = executable.removeprefix("com.apple.WebKit.")
-            if executable == role:
+            if not executable.startswith("com.apple.WebKit."):
+                process_rows.append((pid, executable))
                 continue
+            role = executable.removeprefix("com.apple.WebKit.")
             if role not in WEBKIT:
                 raise ValueError(f"Unexpected WebKit process {executable} for host {host_pid}")
             if not webkit:
@@ -156,6 +163,16 @@ class ProcessMetrics:
             if role in roles:
                 raise RuntimeError(f"Multiple WebKit {role} processes assigned to {host_pid}")
             roles[role] = pid
+        helper_counts = {}
+        for _, executable in process_rows:
+            name = Path(executable).name
+            helper_counts[name] = helper_counts.get(name, 0) + 1
+        helper_indices = {}
+        for pid, executable in process_rows:
+            name = Path(executable).name
+            helper_indices[name] = helper_indices.get(name, 0) + 1
+            suffix = f":{helper_indices[name]}" if helper_counts[name] > 1 else ""
+            roles[f"helper:{name}{suffix}"] = pid
         if webkit and "WebContent" not in roles:
             raise RuntimeError(f"WebKit WebContent process not found for {host_pid}")
         return roles
@@ -453,6 +470,11 @@ def run_case(binary, output, helper, metrics, round_number, mode, seconds, webki
         env["ZPET_NSH_OVERLAY"] = "1"
     else:
         env.pop("ZPET_NSH_OVERLAY", None)
+    if engine == "nsh-host":
+        env["ZPET_NSH_PET_HOST"] = "1"
+        env["ZPET_NSH_OVERLAY"] = "1"
+    else:
+        env.pop("ZPET_NSH_PET_HOST", None)
     if engine == "zp0213" and mode == "raf30":
         env["ZPET_IDLE_BREATHING_FPS"] = "30"
     else:
@@ -1024,12 +1046,17 @@ def load_app(path, engine, parser):
     spec = ENGINES[engine]
     app = path.resolve()
     bundle = plistlib.loads((app / "Contents/Info.plist").read_bytes())
-    if bundle["CFBundleIdentifier"] != spec["bundleId"]:
+    bundle_id_matches = (
+        re.fullmatch(r"com\.qzq\.zpet\.nsh\.release\.[a-f0-9]{10}", bundle["CFBundleIdentifier"])
+        if engine == "nsh-host"
+        else bundle["CFBundleIdentifier"] == spec["bundleId"]
+    )
+    if not bundle_id_matches:
         parser.error(f"{spec['option']} must point at {spec['bundleId']}, got {bundle['CFBundleIdentifier']}")
     binary = app / "Contents/MacOS" / bundle["CFBundleExecutable"]
     # The native spike is also refused under any other path, because macOS reuses
     # a running process for the same bundle identifier.
-    running = [str(binary), binary.name] if engine == "nsh" else [str(binary)]
+    running = [str(binary), binary.name] if engine in ("nsh", "nsh-host") else [str(binary)]
     with binary.open("rb") as executable:
         sha256 = hashlib.file_digest(executable, "sha256").hexdigest()
     return {
@@ -1109,6 +1136,14 @@ def compare_overlay(reference, current):
         raise ValueError("Overlay scene, window or pet geometry changed between arms")
 
 
+def product_scene_signature(scene):
+    """Scene facts that remain matched between the small-window A and overlay C arms."""
+    policy = dict(scene["policy"])
+    policy.pop("targetFps", None)
+    image = scene["image"]
+    return scene["dpr"], (image["width"], image["height"]), policy
+
+
 def run_natural_protocol(binary, output, helper, metrics, args, durations):
     pilot_durations = {**durations, "visible": args.pilot_visible_seconds, "hidden": 3, "restored": 3}
     for mode in ("raf", "waapi"):
@@ -1177,6 +1212,7 @@ def main():
     webview.add_argument("--zp0213-app", type=Path,
                          help="ZP-2026-0213 WebView release .app bundle (legacy protocol, set --viewport)")
     parser.add_argument("--nsh-app", type=Path, help="Packaged NSH pet spike .app bundle (legacy protocol only)")
+    parser.add_argument("--nsh-host-app", type=Path, help="Isolated Tauri + NSH host release .app bundle (legacy protocol only)")
     parser.add_argument("--output-dir", type=Path, required=True, help="Directory for JSON, stderr logs and an isolated profile")
     parser.add_argument("--arms", help=f"Comma-separated legacy arms to rotate (default: every arm of the given bundles; any of {', '.join(ARM_ORDER)})")
     parser.add_argument("--seconds", type=float, default=25, help="Legacy duration per arm in seconds (default 25)")
@@ -1206,8 +1242,8 @@ def main():
         parser.error("Requires macOS and at least one round")
     if (args.resume or args.host_visibility or args.metrics_only) and args.scenario != "natural":
         parser.error("--resume, --host-visibility and --metrics-only require --scenario natural")
-    if args.scenario != "legacy" and (args.nsh_app is not None or args.zp0213_app is not None):
-        parser.error("The NSH pet spike and ZP-2026-0213 bundle only participate in the legacy protocol")
+    if args.scenario != "legacy" and (args.nsh_app is not None or args.nsh_host_app is not None or args.zp0213_app is not None):
+        parser.error("The NSH bundles and ZP-2026-0213 bundle only participate in the legacy protocol")
     durations = {
         "viewportWidth": args.viewport[0], "viewportHeight": args.viewport[1],
         "warmup": 10, "visible": args.visible_seconds, "hidden": args.hidden_seconds,
@@ -1224,10 +1260,10 @@ def main():
         parser.error("Natural protocol phases must be at least 2 seconds")
 
     apps = {}
-    for engine, path in (("nsh", args.nsh_app), ("webkit", args.app), ("zp0213", args.zp0213_app)):
+    for engine, path in (("nsh", args.nsh_app), ("nsh-host", args.nsh_host_app), ("webkit", args.app), ("zp0213", args.zp0213_app)):
         if path is not None:
             apps[engine] = load_app(path, engine, parser)
-            if args.zp0213_app:
+            if args.zp0213_app or engine == "nsh-host":
                 # Keep both engines in the same mode. --app retains the original small windows.
                 apps[engine]["overlayViewport"] = args.viewport
     serves = {mode: engine for engine, app in apps.items() for mode in ENGINES[engine]["modes"]}
@@ -1290,10 +1326,16 @@ def main():
         if args.scenario == "natural":
             run_natural_protocol(webkit_app["binary"], output, helper, metrics, args, durations)
         else:
-            run_legacy_protocol(apps, serves, arms, output, helper, metrics, args.rounds, args.seconds)
+            run_legacy_protocol(
+                apps, serves, arms, output, helper, metrics, args.rounds, args.seconds,
+                product_comparison=(args.app is not None and args.nsh_host_app is not None
+                                    and args.zp0213_app is None),
+                overlay_viewport=args.viewport,
+            )
 
 
-def run_legacy_protocol(apps, serves, arms, output, helper, metrics, rounds, seconds):
+def run_legacy_protocol(apps, serves, arms, output, helper, metrics, rounds, seconds,
+                        product_comparison=False, overlay_viewport=None):
     references = {}
     common_overlay = None
     for index in range(rounds):
@@ -1306,10 +1348,8 @@ def run_legacy_protocol(apps, serves, arms, output, helper, metrics, rounds, sec
             roles = set(result["pids"])
             if "zp0213" in apps:
                 current = overlay_conditions(result)
-                reference, expected_roles = references.setdefault(engine, (current, roles))
+                reference, _ = references.setdefault(engine, (current, roles))
                 compare_overlay(reference, current)
-                if roles != expected_roles:
-                    raise ValueError("Process scope changed between arms")
                 common = overlay_conditions(result, cross_engine=True)
                 if common_overlay is None:
                     common_overlay = common
@@ -1319,10 +1359,19 @@ def run_legacy_protocol(apps, serves, arms, output, helper, metrics, rounds, sec
                 reference = references.setdefault(engine, conditions)
                 if conditions != reference:
                     raise ValueError("Scene, native window position or process scope changed between arms")
+                if product_comparison:
+                    expected_viewport = overlay_viewport if engine == "nsh-host" else (392, 512)
+                    if tuple(result["scene"]["viewport"]) != tuple(expected_viewport):
+                        raise ValueError(
+                            f"Expected {engine} product viewport {tuple(expected_viewport)}, "
+                            f"got {result['scene']['viewport']}"
+                        )
                 for other in references.values():
-                    for key in ("viewport", "dpr"):
+                    for key in (("dpr",) if product_comparison else ("viewport", "dpr")):
                         if other[0][key] != result["scene"][key]:
                             raise ValueError("Viewport or DPR differs between the compared bundles")
+                    if product_comparison and product_scene_signature(other[0]) != product_scene_signature(result["scene"]):
+                        raise ValueError("Image, DPR or breathing policy differs between the product comparison arms")
 
 
 if __name__ == "__main__":

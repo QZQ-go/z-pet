@@ -1,8 +1,11 @@
 """Replay the packaged macOS spike. Check bound values, not display cadence."""
 import itertools
+import argparse
 import json
 import os
 from pathlib import Path
+import plistlib
+import re
 import statistics
 import subprocess
 
@@ -49,19 +52,45 @@ def check(mode, path):
           round(statistics.median(gaps), 2), round(max(gaps), 2), flush=True)
 
 
+def resolve_app(app_path):
+    if app_path is None:
+        return BINARY, [str(BINARY), "nsh-pet-spike"], False
+    info = plistlib.loads((app_path / "Contents/Info.plist").read_bytes())
+    if not re.fullmatch(r"com\.qzq\.zpet\.nsh\.release\.[a-f0-9]{10}", info["CFBundleIdentifier"]):
+        raise SystemExit(f"Unexpected NSH host bundle identifier: {info['CFBundleIdentifier']}")
+    binary = app_path / "Contents/MacOS" / info["CFBundleExecutable"]
+    return binary, [str(binary)], True
+
+
 def main():
-    if subprocess.run(["pgrep", "-x", "nsh-pet-spike"], stdout=subprocess.DEVNULL).returncode == 0:
-        raise SystemExit("Quit the running spike before replay.")
-    out = ROOT / "local/qa/zp0214"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--host-app", type=Path, help="isolated Tauri + NSH host release .app bundle")
+    args = parser.parse_args()
+    binary, running, host = resolve_app(args.host_app)
+    for pattern in running:
+        command = ["pgrep", "-x", pattern] if "/" not in pattern else ["pgrep", "-f", "-x", pattern]
+        if subprocess.run(command, stdout=subprocess.DEVNULL).returncode == 0:
+            raise SystemExit("Quit the experiment app before replay.")
+    out = ROOT / ("local/qa/zp0214/host-handoff" if host else "local/qa/zp0214")
     out.mkdir(parents=True, exist_ok=True)
     for mode in EXPECTED:
         env = {k: v for k, v in os.environ.items()
                if not k.startswith(("ZPET_NSH_", "ZPET_IDLE_BREATHING_"))}
         env.update(ZPET_NSH_OVERLAY="1", ZPET_NSH_ACTION_TRACE=mode)
+        if host:
+            support = Path.home() / "Library/Application Support" / plistlib.loads(
+                (args.host_app / "Contents/Info.plist").read_bytes()
+            )["CFBundleIdentifier"]
+            profile = support / "profile"
+            env.update(
+                ZPET_NSH_PET_HOST="1",
+                ZPET_PROFILE_HOME=str(profile),
+                ZPET_CREDENTIALS_FILE=str(profile / "credentials.json"),
+            )
         if mode == "manual":
             env["ZPET_NSH_FEEDBACK_DURATION_MS"] = "2000"
         path = out / f"{mode}.log"
-        with path.open("w") as log, subprocess.Popen([BINARY], env=env, stdout=log) as proc:
+        with path.open("w") as log, subprocess.Popen([binary], env=env, stdout=log) as proc:
             try:
                 proc.wait(timeout=12)
                 raise RuntimeError(f"{mode} exited unexpectedly ({proc.returncode})")

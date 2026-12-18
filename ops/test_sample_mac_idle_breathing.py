@@ -16,6 +16,33 @@ SPEC.loader.exec_module(sampler)
 
 
 class SampleMacIdleBreathingTests(unittest.TestCase):
+    def test_nsh_host_is_a_separate_isolated_native_sampler_arm(self):
+        self.assertEqual(sampler.ENGINES["nsh-host"]["renderer"], "nsh")
+        self.assertEqual(sampler.ENGINES["nsh-host"]["modes"], ("nsh-static", "nsh-breathing"))
+        self.assertIsNone(sampler.ENGINES["nsh-host"]["bundleId"])
+
+    def test_native_process_scope_includes_app_assigned_helpers(self):
+        metrics = sampler.ProcessMetrics.__new__(sampler.ProcessMetrics)
+        metrics.existing = set()
+        metrics.attribution = lambda: {
+            100: (1, "/Applications/z-pet.app/Contents/MacOS/z-pet", "owner-1"),
+            101: (100, "/Applications/z-pet.app/Contents/MacOS/zpet-node", "owner-1"),
+        }
+        self.assertEqual(
+            metrics.select(100, False),
+            {"host": 100, "helper:zpet-node": 101},
+        )
+
+    def test_native_process_scope_rejects_any_webkit_child(self):
+        metrics = sampler.ProcessMetrics.__new__(sampler.ProcessMetrics)
+        metrics.existing = set()
+        metrics.attribution = lambda: {
+            100: (1, "/Applications/z-pet.app/Contents/MacOS/z-pet", "owner-1"),
+            101: (100, "com.apple.WebKit.WebContent", "owner-1"),
+        }
+        with self.assertRaisesRegex(ValueError, "owns WebKit"):
+            metrics.select(100, False)
+
     def test_zp0213_renderer_and_energy_schema(self):
         self.assertEqual(sampler.ENGINES["zp0213"]["bundleId"], "com.qzq.zpet.zp0213.webview")
         self.assertIn("raf30", sampler.ENGINES["zp0213"]["modes"])
@@ -71,6 +98,32 @@ class SampleMacIdleBreathingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Expected 30 FPS"):
             result("raf30", "web", 60, 800)
 
+    def test_product_scene_signature_matches_small_and_overlay_arms_without_matching_viewport(self):
+        policy = {
+            "targetFps": 60, "translateYPx": 4, "rotateDeg": 1.6,
+            "scaleAmplitude": 0.018, "breatheCycleMs": 4800,
+        }
+        small = {
+            "viewport": [392, 512], "dpr": 2,
+            "image": {"src": "tauri://small", "width": 1529, "height": 2048},
+            "policy": dict(policy),
+        }
+        overlay = {
+            "viewport": [1920, 967], "dpr": 2.0,
+            "image": {"src": "xiaoz-idle.webp", "width": 1529, "height": 2048},
+            "policy": dict(policy), "stage": [800, 491, 320, 440],
+        }
+        self.assertEqual(
+            sampler.product_scene_signature(small),
+            sampler.product_scene_signature(overlay),
+        )
+        self.assertNotEqual(small["viewport"], overlay["viewport"])
+        overlay["policy"]["translateYPx"] = 6
+        self.assertNotEqual(
+            sampler.product_scene_signature(small),
+            sampler.product_scene_signature(overlay),
+        )
+
     def test_overlay_cursor_may_rest_only_outside_stage(self):
         viewport = (1920, 956)
         state = {"bounds": {"X": 0, "Y": 30, "Width": 1920, "Height": 956},
@@ -93,16 +146,18 @@ class SampleMacIdleBreathingTests(unittest.TestCase):
                 ("zp0213", "raf30", viewport), ("zp0213", "raf", viewport),
                 ("webkit", "raf", None), ("nsh", "nsh-breathing", viewport),
                 ("nsh", "nsh-breathing", None),
+                ("nsh-host", "nsh-breathing", viewport),
             ):
                 sampler.run_case(
                     "binary", Path(directory), "helper", MagicMock(), 1, mode, 5,
-                    engine != "nsh", sampler.expected_renderer(mode), 1, engine, size,
+                    engine not in ("nsh", "nsh-host"), sampler.expected_renderer(mode), 1, engine, size,
                 )
                 env = popen.call_args.kwargs["env"]
                 self.assertEqual(env.get("ZPET_IDLE_BREATHING_FPS"), "30" if mode == "raf30" else None)
                 self.assertEqual(env.get("ZPET_PET_WINDOW_MODE"),
                                  "single-display-overlay" if engine == "zp0213" else None)
-                self.assertEqual(env.get("ZPET_NSH_OVERLAY"), "1" if engine == "nsh" and size else None)
+                self.assertEqual(env.get("ZPET_NSH_OVERLAY"), "1" if engine == "nsh-host" or (engine == "nsh" and size) else None)
+                self.assertEqual(env.get("ZPET_NSH_PET_HOST"), "1" if engine == "nsh-host" else None)
 
     def test_activity_segments_count_automatic_action_once_until_idle_returns(self):
         events = [

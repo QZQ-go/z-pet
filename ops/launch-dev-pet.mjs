@@ -51,6 +51,7 @@ function parseArgs(argv) {
     isolated: argv.includes("--isolated"),
     persist: argv.includes("--persist"),
     singleDisplayOverlay: argv.includes("--single-display-overlay"),
+    nshPetHost: argv.includes("--nsh-pet-host"),
     openChat: argv.includes("--open-chat"),
     piFileTools: argv.includes("--pi-file-tools"),
     piPetFeedback: argv.includes("--pi-pet-feedback"),
@@ -91,16 +92,18 @@ async function findIsolatedPort() {
   });
 }
 
-export function isolatedIdentifier(profile = process.env.ZPET_DEV_PROFILE || "agent", cwd = process.cwd()) {
+export function isolatedIdentifier(profile = process.env.ZPET_DEV_PROFILE || "agent", cwd = process.cwd(), { nshPetHost = false } = {}) {
   const normalized = String(profile).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "agent";
   const rootHash = createHash("sha256").update(resolve(cwd)).digest("hex").slice(0, 10);
-  return `com.qzq.zpet.${normalized}.${rootHash}`;
+  return nshPetHost
+    ? `com.qzq.zpet.nsh.${normalized}.${rootHash}`
+    : `com.qzq.zpet.${normalized}.${rootHash}`;
 }
 
-export function createIsolatedTauriConfig(port, { profile, cwd = process.cwd() } = {}) {
+export function createIsolatedTauriConfig(port, { profile, cwd = process.cwd(), nshPetHost = false } = {}) {
   return {
-    identifier: isolatedIdentifier(profile, cwd),
-    productName: "z-pet Dev",
+    identifier: isolatedIdentifier(profile, cwd, { nshPetHost }),
+    productName: nshPetHost ? "z-pet NSH Trial" : "z-pet Dev",
     build: {
       beforeDevCommand: `npm run dev -- --port ${port}`,
       devUrl: `http://127.0.0.1:${port}`,
@@ -133,9 +136,10 @@ export function isolatedProfileEnv({ identifier = isolatedIdentifier(), env = pr
   return { ZPET_PROFILE_HOME: profileHome, ZPET_CREDENTIALS_FILE: credentialsFile };
 }
 
-export function createTauriDevInvocation(configPath) {
+export function createTauriDevInvocation(configPath, features = []) {
   const args = [resolve("node_modules/@tauri-apps/cli/tauri.js"), "dev"];
   if (configPath) args.push("--config", configPath);
+  if (features.length > 0) args.push("--features", ...features);
   return {
     command: process.execPath,
     args,
@@ -149,7 +153,13 @@ function printUsage() {
 }
 
 async function main() {
-  const { mode, dryRun, isolated, persist, singleDisplayOverlay, openChat, piFileTools, piPetFeedback } = parseArgs(process.argv.slice(2));
+  const { mode, dryRun, isolated, persist, singleDisplayOverlay, nshPetHost, openChat, piFileTools, piPetFeedback } = parseArgs(process.argv.slice(2));
+  if (nshPetHost && (!isolated || process.platform !== "darwin" || process.arch !== "arm64")) {
+    throw new Error("--nsh-pet-host requires an isolated macOS Apple Silicon instance.");
+  }
+  if (nshPetHost && singleDisplayOverlay) {
+    throw new Error("--nsh-pet-host cannot be combined with --single-display-overlay.");
+  }
   if (singleDisplayOverlay && !isolated) {
     throw new Error("--single-display-overlay requires --isolated. Use npm run dev:pet:agent:overlay.");
   }
@@ -170,10 +180,12 @@ async function main() {
     return;
   }
 
-  const launchLabel = singleDisplayOverlay
-    ? "WebView 渲染（单屏工作区覆盖层实验）"
-    : definition.label;
-  console.log(`[dev:pet] 模式: ${mode}${singleDisplayOverlay ? " + single-display-overlay" : ""} — ${launchLabel}`);
+  const launchLabel = nshPetHost
+    ? "Tauri + NSH 原生桌宠（隔离实验）"
+    : singleDisplayOverlay
+      ? "WebView 渲染（单屏工作区覆盖层实验）"
+      : definition.label;
+  console.log(`[dev:pet] 模式: ${mode}${singleDisplayOverlay ? " + single-display-overlay" : ""}${nshPetHost ? " + nsh-pet-host" : ""} — ${launchLabel}`);
   const resolvedEnv = {
     ...definition.env,
     ZPET_PET_WINDOW_MODE: singleDisplayOverlay ? "single-display-overlay" : "",
@@ -182,6 +194,8 @@ async function main() {
     ZPET_PI_FILE_TOOLS: piFileTools ? "1" : "",
     ZPET_PI_PET_FEEDBACK: piPetFeedback ? "1" : "",
     ZPET_DEV_OPEN_CHAT: openChat ? "1" : "",
+    ZPET_NSH_PET_HOST: nshPetHost ? "1" : "",
+    ZPET_NSH_OVERLAY: nshPetHost ? "1" : "",
   };
   if (isolated) Object.assign(resolvedEnv, isolatedProfileEnv());
   // ZP-2026-0129 default switch: Pi is the default and only AI executor, so
@@ -213,11 +227,15 @@ async function main() {
     }
   }
   if (isolated) {
-    console.log(`[dev:pet] 隔离 profile=${process.env.ZPET_DEV_PROFILE || "agent"} identifier=${isolatedIdentifier()}（启动时选择空闲端口）`);
+    console.log(`[dev:pet] 隔离 profile=${process.env.ZPET_DEV_PROFILE || "agent"} identifier=${isolatedIdentifier(undefined, process.cwd(), { nshPetHost })}（启动时选择空闲端口）`);
   }
   if (singleDisplayOverlay) {
     console.log("[dev:pet] 实验启动命令: npm run dev:pet:agent:overlay");
     console.log("[dev:pet] 小窗回退命令: npm run dev:pet:agent（先退出当前实例，再启动小窗对照）");
+  }
+  if (nshPetHost) {
+    console.log("[dev:pet] 实验启动命令: npm run dev:pet:agent:nsh");
+    console.log("[dev:pet] WebView 小窗回退命令: npm run dev:pet:agent");
   }
 
   if (dryRun) {
@@ -248,8 +266,8 @@ async function main() {
     const port = await findIsolatedPort();
     configDir = mkdtempSync(`${tmpdir()}/z-pet-dev-`);
     configPath = `${configDir}/tauri.conf.json`;
-    writeFileSync(configPath, `${JSON.stringify(createIsolatedTauriConfig(port), null, 2)}\n`, "utf8");
-    console.log(`[dev:pet] 隔离 profile=${process.env.ZPET_DEV_PROFILE || "agent"} identifier=${isolatedIdentifier()} port=${port}`);
+    writeFileSync(configPath, `${JSON.stringify(createIsolatedTauriConfig(port, { nshPetHost }), null, 2)}\n`, "utf8");
+    console.log(`[dev:pet] 隔离 profile=${process.env.ZPET_DEV_PROFILE || "agent"} identifier=${isolatedIdentifier(undefined, process.cwd(), { nshPetHost })} port=${port}`);
     // Invoke the local CLI through Node so a Windows checkout path containing
     // spaces is passed as one argument to --config.
   }
@@ -259,9 +277,13 @@ async function main() {
   };
   // Invoke the local CLI directly so signals reach the Tauri/Cargo process
   // tree without an npm shell wrapper that can leave orphaned debug binaries.
-  const invocation = createTauriDevInvocation(configPath);
+  const invocation = createTauriDevInvocation(configPath, nshPetHost ? ["nsh-pet-host"] : []);
   const child = spawn(invocation.command, invocation.args, {
-    env: { ...process.env, ...resolvedEnv },
+    env: {
+      ...process.env,
+      ...resolvedEnv,
+      ...(nshPetHost ? { RUSTUP_TOOLCHAIN: "1.97.0" } : {}),
+    },
     stdio: "inherit",
     shell: invocation.shell,
   });

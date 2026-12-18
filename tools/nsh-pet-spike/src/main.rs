@@ -1,10 +1,8 @@
-mod pose;
-
 use block2::RcBlock;
 use image::GenericImageView;
 use nsh_pet_spike::{
     HEAD_TAP_EVENT, OVERLAY_SIZE, Replay, SMALL_SIZE, STATIC_MODE, handoff::Material,
-    motion_starts, overlay_window_mode, replay, stage_size, static_motion,
+    motion_starts, overlay_window_mode, pose, replay, stage_size, static_motion,
 };
 use nsh_platform_macos::{AppOptions, AppView, AssetBase, set_ui_sets};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, rc::Retained};

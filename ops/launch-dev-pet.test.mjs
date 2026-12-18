@@ -139,6 +139,32 @@ describe("development AI backend selection", () => {
     expect(config.build.beforeDevCommand).toBe("npm run dev -- --port 1451");
     expect(config.identifier).not.toBe("com.qzq.zpet");
   });
+  it("isolates NSH trial identifiers and requests only the opt-in build feature", () => {
+    const config = createIsolatedTauriConfig(1452, {
+      profile: "agent",
+      cwd: "/tmp/z-pet-worktree",
+      nshPetHost: true,
+    });
+    expect(config.identifier).toMatch(/^com\.qzq\.zpet\.nsh\.agent\.[a-f0-9]{10}$/);
+    expect(config.identifier).not.toBe(isolatedIdentifier("agent", "/tmp/z-pet-worktree"));
+    expect(config.productName).toBe("z-pet NSH Trial");
+    expect(createTauriDevInvocation("/tmp/config.json", ["nsh-pet-host"]).args).toEqual([
+      expect.stringContaining(tauriCliPath),
+      "dev",
+      "--config",
+      "/tmp/config.json",
+      "--features",
+      "nsh-pet-host",
+    ]);
+  });
+  it("requires an isolated Apple Silicon context for the NSH trial", () => {
+    const outsideIsolation = spawnSync(process.execPath, ["ops/launch-dev-pet.mjs", "webview", "--nsh-pet-host", "--dry-run"], { encoding: "utf8" });
+    expect(outsideIsolation.status).toBe(1);
+    expect(outsideIsolation.stderr).toContain("requires an isolated macOS Apple Silicon instance");
+    const overlayConflict = spawnSync(process.execPath, ["ops/launch-dev-pet.mjs", "webview", "--isolated", "--single-display-overlay", "--nsh-pet-host", "--dry-run"], { encoding: "utf8" });
+    expect(overlayConflict.status).toBe(1);
+    expect(overlayConflict.stderr).toContain("cannot be combined with --single-display-overlay");
+  });
   it("invokes the local Tauri CLI directly without a shell wrapper", () => {
     const invocation = createTauriDevInvocation();
     expect(invocation.command).toBe(process.execPath);

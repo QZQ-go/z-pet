@@ -175,6 +175,18 @@ fn reset_pet_overlay_page_session<R: Runtime>(webview: &tauri::Webview<R>) {
     }
 }
 
+fn nsh_pet_host_requested<R: Runtime>(manager: &impl Manager<R>) -> bool {
+    #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+    {
+        return crate::platform::nsh_pet_surface::requested(manager);
+    }
+    #[cfg(not(all(target_os = "macos", feature = "nsh-pet-host")))]
+    {
+        let _ = manager;
+        false
+    }
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "kebab-case")]
 pub(crate) enum PetVisibilityReason {
@@ -949,6 +961,20 @@ fn restore_desktop_from_chat<R: Runtime>(manager: &impl Manager<R>) {
     {
         return;
     }
+    if nsh_pet_host_requested(manager) {
+        #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+        if let Err(error) = crate::platform::nsh_pet_surface::show(manager.app_handle()) {
+            crate::commands::diagnostics::append_native_diagnostic_event(
+                "system-presence-chat-handoff-restore",
+                "warn",
+                &error,
+            );
+            return;
+        }
+        clear_chat_handoff_visibility_reason(manager);
+        refresh_shell_presence_menu(manager);
+        return;
+    }
     if let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) {
         if let Err(error) = release_pet_overlay_input(manager) {
             crate::commands::diagnostics::append_native_diagnostic_event(
@@ -1052,9 +1078,20 @@ pub(crate) fn resolve_pet_presence_snapshot(
 pub(crate) fn read_pet_presence_snapshot<R: Runtime>(
     manager: &impl Manager<R>,
 ) -> PetPresenceSnapshot {
-    let main_window_visible = manager
-        .get_webview_window(MAIN_WINDOW_LABEL)
-        .map(|window| window.is_visible().unwrap_or(false));
+    let main_window_visible = if nsh_pet_host_requested(manager) {
+        #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+        {
+            Some(crate::platform::nsh_pet_surface::is_visible())
+        }
+        #[cfg(not(all(target_os = "macos", feature = "nsh-pet-host")))]
+        {
+            None
+        }
+    } else {
+        manager
+            .get_webview_window(MAIN_WINDOW_LABEL)
+            .map(|window| window.is_visible().unwrap_or(false))
+    };
 
     resolve_pet_presence_snapshot(
         get_pet_visibility_reason(manager),
@@ -1137,6 +1174,15 @@ pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
         }
     }
 
+    if nsh_pet_host_requested(manager) {
+        #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+        crate::platform::nsh_pet_surface::show(manager.app_handle())?;
+        set_pet_visibility_reason(manager, PetVisibilityReason::Visible);
+        record_user_visibility_action("show-pet", PetVisibilityReason::Visible);
+        refresh_shell_presence_menu(manager);
+        return Ok(());
+    }
+
     let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) else {
         set_pet_visibility_reason(manager, PetVisibilityReason::Visible);
         sync_native_dcomp_surface_with_pet_visibility(true);
@@ -1163,6 +1209,15 @@ pub(crate) fn hide_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
             record_user_visibility_action("hide-chat-presence", PetVisibilityReason::HiddenByUser);
             return Ok(());
         }
+    }
+
+    if nsh_pet_host_requested(manager) {
+        #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+        crate::platform::nsh_pet_surface::hide(manager.app_handle())?;
+        set_pet_visibility_reason(manager, PetVisibilityReason::HiddenByUser);
+        record_user_visibility_action("hide-pet", PetVisibilityReason::HiddenByUser);
+        refresh_shell_presence_menu(manager);
+        return Ok(());
     }
 
     let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) else {
@@ -1535,7 +1590,20 @@ fn schedule_native_chat_handoff_completion<R: Runtime>(
             && get_pet_visibility_reason(&app) == PetVisibilityReason::Visible
             && (handoff.reveal_retained_window || is_pet_chat_window_open(&app))
         {
-            if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+            if nsh_pet_host_requested(&app) {
+                #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+                let hide_result = crate::platform::nsh_pet_surface::hide(&app);
+                #[cfg(not(all(target_os = "macos", feature = "nsh-pet-host")))]
+                let hide_result: Result<(), String> = Ok(());
+                match hide_result {
+                    Ok(()) => mark_main_pet_hidden_by_chat_handoff(&app),
+                    Err(error) => crate::commands::diagnostics::append_native_diagnostic_event(
+                        "system-presence-chat-handoff-hide",
+                        "warn",
+                        &format!("{handoff_id}:{error}"),
+                    ),
+                }
+            } else if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
                 let hide_result = match release_pet_overlay_input(&app) {
                     Ok(()) => window.hide(),
                     Err(error) => {
@@ -1662,6 +1730,9 @@ pub(crate) fn create_deferred_windows<R: Runtime, M: Manager<R>>(manager: &M) ->
         .cloned()
         .collect();
     for window in &deferred {
+        if window.label == MAIN_WINDOW_LABEL && nsh_pet_host_requested(manager) {
+            continue;
+        }
         let builder = match store {
             Some(store) => {
                 WebviewWindowBuilder::from_config(manager, window)?.data_store_identifier(store)

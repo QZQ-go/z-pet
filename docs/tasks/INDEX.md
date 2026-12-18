@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0214.2](./verifying/ZP-2026-0214.2-nsh-tauri-host-integration.md) | 验证 Tauri 宿主内 NSH 桌宠零 WebView 冷启动与常驻开销 | 2026-12-18 |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
 ## doing
@@ -22,7 +23,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0214](./ready/ZP-2026-0214-nsh-pet-runtime-roadmap.md) | NSH 桌宠原生运行时迁移与宿主集成验证 | 2026-12-18 |
-| [ZP-2026-0214.2](./ready/ZP-2026-0214.2-nsh-tauri-host-integration.md) | 验证 Tauri 宿主内 NSH 桌宠零 WebView 冷启动与常驻开销 | 2026-12-18 |
 
 ## proposed
 
