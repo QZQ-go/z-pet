@@ -10,6 +10,7 @@ const tauriCliPath = path.join("node_modules", "@tauri-apps", "cli", "tauri.js")
 const launch = (args, env = process.env) => execFileSync(process.execPath, ["ops/launch-dev-pet.mjs", ...args, "--dry-run"], { encoding: "utf8", env });
 const supportsPi = (process.platform === "darwin" && process.arch === "arm64")
   || (process.platform === "win32" && process.arch === "x64");
+const supportsNshHost = process.platform === "darwin" && process.arch === "arm64";
 const [nodeMajor, nodeMinor] = process.versions.node.split(".").map(Number);
 const supportsHostNode = nodeMajor === 24 || (nodeMajor === 22 && nodeMinor >= 19);
 const expectUnsupportedHost = (args, env = process.env) => {
@@ -163,7 +164,8 @@ describe("development AI backend selection", () => {
     expect(outsideIsolation.stderr).toContain("requires an isolated macOS Apple Silicon instance");
     const overlayConflict = spawnSync(process.execPath, ["ops/launch-dev-pet.mjs", "webview", "--isolated", "--single-display-overlay", "--nsh-pet-host", "--dry-run"], { encoding: "utf8" });
     expect(overlayConflict.status).toBe(1);
-    expect(overlayConflict.stderr).toContain("cannot be combined with --single-display-overlay");
+    // 启动器先查宿主门槛再查参数互斥：非 Apple Silicon 宿主（如 Linux CI）到不了互斥分支。
+    expect(overlayConflict.stderr).toContain(supportsNshHost ? "cannot be combined with --single-display-overlay" : "requires an isolated macOS Apple Silicon instance");
   });
   it("invokes the local Tauri CLI directly without a shell wrapper", () => {
     const invocation = createTauriDevInvocation();
