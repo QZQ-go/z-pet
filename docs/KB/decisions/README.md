@@ -23,6 +23,7 @@
 - [0013 — 共享工作区、单宠专属绑定与用户 profile 分区](./0013-shared-workspace-and-profile-partitions.md)（accepted，2026-11-28）
 - [0014 — 会话执行生命周期独立化](./0014-conversation-execution-lifecycle.md)（accepted，2026-12-02）
 - [0015 — Pi 托管独立版聊天会话，Tauri 管理宿主生命周期](./0015-pi-session-kernel-and-host-control.md)（accepted，2026-12-04）
+- [0016 — 桌宠体验优先，Agent 能力从属](./0016-desktop-pet-first-agent.md)（accepted，2026-12-19）
 
 ```text
 NNNN-slug.md
