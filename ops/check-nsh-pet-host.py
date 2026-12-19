@@ -169,6 +169,14 @@ def pet_windows(helper, pid):
     return json.loads(sampler.capture(helper, str(pid)))["windows"]
 
 
+def leftover_webkit_processes(attribution, pid):
+    """WebKit processes macOS still assigns to the exited host, from the sampler's table."""
+    return sorted(
+        executable for _, (parent, executable, responsible, _) in attribution.items()
+        if (responsible == pid or parent == pid) and executable.startswith("com.apple.WebKit.")
+    )
+
+
 def case_ledger(binary, output, metrics, helper):
     """Pet only, then every tool window: what the host created, kept and destroyed."""
     host = HostProcess(binary, output, "ledger", host_env(output / "profile"), metrics)
@@ -231,10 +239,7 @@ def case_ledger(binary, output, metrics, helper):
         exit_code = host.quit()
         host.collect()
         time.sleep(3)
-        leftover = sorted(
-            executable for _, (parent, executable, responsible) in metrics.attribution().items()
-            if (responsible == pid or parent == pid) and executable.startswith("com.apple.WebKit.")
-        )
+        leftover = leftover_webkit_processes(metrics.attribution(), pid)
         return {
             "ready": ready,
             "petOnlySeconds": PET_ONLY_SECONDS,

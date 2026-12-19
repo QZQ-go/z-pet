@@ -25,6 +25,24 @@ def action(name, ok=True, **fields):
     return (1.0, TRIAL, {"event": "action", "action": name, "ok": ok, **fields})
 
 
+class HostProcessTableTests(unittest.TestCase):
+    def test_leftover_webkit_processes_are_read_from_the_sampler_process_table(self):
+        # The replay unpacks the sampler's real process table after the host exits.
+        real = checker.sampler.ProcessMetrics().attribution()
+        self.assertTrue(real)
+        self.assertEqual(checker.leftover_webkit_processes(real, -1), [])
+        table = {
+            100: (1, "z-pet", "owner", "/Applications/z-pet.app/Contents/MacOS/z-pet"),
+            101: (1, "com.apple.WebKit.WebContent", 100, "/System/Library/WebKit"),
+            102: (1, "com.apple.WebKit.GPU", "owner", "/System/Library/WebKit"),
+            103: (100, "node", 100, "/Applications/z-pet.app/Contents/Resources/node"),
+        }
+        self.assertEqual(checker.leftover_webkit_processes(table, 100), ["com.apple.WebKit.WebContent"])
+        # A WebKit process assigned to someone else, or a non-WebKit child, does not count.
+        self.assertEqual(checker.leftover_webkit_processes(table, 102), [])
+        self.assertEqual(checker.leftover_webkit_processes(table, 103), [])
+
+
 def ledger_evidence():
     created = [("pet-console", 10_100), ("pet-console", 14_000), ("pet-chat", 16_000), ("pet-quick-input", 18_000)]
     destroyed = [("pet-console", 12_000), ("pet-console", 15_000), ("pet-quick-input", 19_000)]

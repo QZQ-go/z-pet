@@ -102,7 +102,7 @@ Related: ZP-2026-0212, ZP-2026-0213
 - `npm run build` 通过。
 - `npm run docs:check` 通过。
 - `RUSTUP_TOOLCHAIN=1.97.0 cargo test --manifest-path src-tauri/Cargo.toml --locked --features nsh-pet-host --lib -- --test-threads=4` 通过，907 passed、20 ignored；不带 feature 的 `cargo check` 与 `tools/nsh-pet-spike` 的 `cargo check` 通过。
-- `python3 -m unittest ops.test_sample_mac_idle_breathing ops.test_check_nsh_pet_host` 通过，44 项。
+- `python3 -m unittest ops.test_sample_mac_idle_breathing ops.test_check_nsh_pet_host` 通过，45 项。
 - 故障回放 7 个用例在最终 release 包上通过；`npm run dev:pet:agent:nsh` 隔离入口实测通过。
 
 ## 复现
