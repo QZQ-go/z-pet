@@ -135,6 +135,8 @@ export interface PetChatExecutionOwner {
 	cleanupSessionState(sessionId: string): void;
 	resetForSuiteSwitch(): void;
 	setHostedTurns(turns: readonly HostedTurn[]): void;
+	/** Where the view keeps each conversation's hosted turns, newest last, for the work process shown with a reply. */
+	setHostedTurnReader(reader: (conversationId: string) => readonly HostedTurn[] | undefined): void;
 	updateDependencies(next: {
 		conversationStore?: ConversationSessionStore;
 		attachmentStorage?: ChatAttachmentStorageDriver;
@@ -185,6 +187,7 @@ export function createPetChatExecutionOwner(
 	let lastSuiteId = options.companionIdentity?.suiteId;
 	let assistantWorkspacePath: string | undefined;
 	let hostedTurns = new Map<string, HostedTurn>();
+	let hostedTurnReader: ((conversationId: string) => readonly HostedTurn[] | undefined) | undefined;
 
 	function getSessionById(sessionId: string | undefined): PetChatSession | undefined {
 		return sessionId ? sessions.find((session) => session.id === sessionId) : undefined;
@@ -346,6 +349,7 @@ export function createPetChatExecutionOwner(
 			viewHooks?.onAssistantResourceSelected(path);
 		},
 		appTools: appToolsExecutor,
+		hostedTurns: (conversationId) => hostedTurnReader?.(conversationId),
 		hostedRequestId: (taskId) => {
 			const turn = hostedTurns.get(taskId);
 			if (turn?.origin === 'pet-quick-input' && !isSessionBeingViewed(turn.target.conversationId)) return undefined;
@@ -623,6 +627,9 @@ export function createPetChatExecutionOwner(
 		resetForSuiteSwitch,
 		setHostedTurns(turns) {
 			hostedTurns = new Map(turns.flatMap((turn) => turn.taskId ? [[turn.taskId, turn]] : []));
+		},
+		setHostedTurnReader(reader) {
+			hostedTurnReader = reader;
 		},
 		updateDependencies(next) {
 			if ('aiSettingsStore' in next) aiSettingsStore = next.aiSettingsStore;

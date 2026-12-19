@@ -1,5 +1,6 @@
 import { isAiChatErrorKind } from '../ai/ai-chat-events';
 import type { HostedTurn } from './hosted-chat';
+import { hostedReplyText } from './pet-chat-hosted-work-events';
 import { fromPersistedDate, type PetChatMessage, type PetChatSession } from './pet-chat-session-state';
 
 export function hostedStageTurnId(attemptId: string): string {
@@ -43,7 +44,7 @@ export function projectHostedChatSession(session: PetChatSession, turns: readonl
 			...persistedReply,
 			id: turn.target.attemptId,
 			role: 'pet',
-			text: turn.liveReply ?? persistedReply?.text ?? turn.reply ?? '',
+			text: hostedReplyText(turn, persistedReply?.text),
 			createdAt: persistedReply?.createdAt ?? time,
 			includeInAiHistory: turn.state === 'succeeded',
 			errorKind: turn.state === 'failed' ? isAiChatErrorKind(turn.detail) ? turn.detail : 'unknown' : undefined,

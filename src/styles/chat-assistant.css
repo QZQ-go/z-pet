@@ -424,6 +424,25 @@ summary.pet-chat-assistant__record-line:hover { background: var(--pet-ui-surface
   background: var(--pet-ui-danger);
 }
 
+/* Reply text that came between two tool calls: part of the same trace, lighter than a bubble. */
+.pet-chat-assistant__records--ordered > li[data-operation-state="reply"]::before {
+  top: 13px;
+  width: 4px;
+  height: 4px;
+  border-color: var(--pet-ui-text-subtle);
+}
+
+.pet-chat-assistant__fragment {
+  margin: 0;
+  padding: 3px 0 6px;
+  color: var(--pet-ui-text-muted);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
 .pet-chat-assistant__duration {
   flex-shrink: 0;
   margin-left: auto;

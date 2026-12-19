@@ -133,6 +133,7 @@ import {
 	type HostedTurn,
 } from './hosted-chat';
 import { createAiMessage } from './pet-chat-ai-message-projection';
+import { hostedReplyText } from './pet-chat-hosted-work-events';
 import { hostedStageTurnId, isHostedStageTurn, projectHostedChatSession } from './pet-chat-hosted-turns';
 
 export type { PetChatRouteCapability } from './pet-chat-runtime-status';
@@ -872,6 +873,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const conversationStore = options.conversationStore;
   const hostedLatest = new Map<string, HostedTurn>();
   const hostedHistory = new Map<string, HostedTurn[]>();
+  const hostedConversationTurns = new Map<string, readonly HostedTurn[]>();
+  executionOwner.setHostedTurnReader((sessionId) => hostedConversationTurns.get(sessionId));
   const hostedReadReplies = new Set<string>();
   let hostedForkCreationEnabled = false;
   let unsubscribeHosted: (() => void) | undefined;
@@ -1392,6 +1395,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const hosted = hostedChat && identity.suiteId ? await hostedChat.list(identity.suiteId, sessionId) : undefined;
     if (hosted && isCurrentSuiteHistoryIdentity(identity)) {
       hostedHistory.set(sessionId, hosted.turns);
+      mergeHostedTurns(sessionId);
       hostedForkCreationEnabled = hosted.forkCreationEnabled;
     }
     const session = await store.getSession({ sessionId });
@@ -1428,15 +1432,37 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
   }
 
+  /**
+   * What the view shows for one conversation: the history read, with the
+   * newest attempt replaced by whatever the latest snapshot says. A snapshot
+   * only carries the latest attempt, including the work process it records.
+   */
+  function mergeHostedTurns(sessionId: string): void {
+    const latest = hostedLatest.get(sessionId);
+    const history = hostedHistory.get(sessionId) ?? [];
+    if (!latest) {
+      if (hostedConversationTurns.has(sessionId)) hostedConversationTurns.set(sessionId, history);
+      return;
+    }
+    hostedConversationTurns.set(sessionId, [...history.filter((turn) => turn.target.attemptId !== latest.target.attemptId), latest]);
+  }
+
   function applyHostedSnapshot(snapshot: HostedChatSnapshot): void {
     if (readinessDisposed || snapshot.suiteId !== companionIdentity.suiteId) return;
     const previousTurns = new Map(hostedLatest);
     hostedLatest.clear();
     for (const turn of snapshot.turns) hostedLatest.set(turn.target.conversationId, turn);
+    for (const sessionId of new Set([...previousTurns.keys(), ...hostedLatest.keys()])) mergeHostedTurns(sessionId);
     executionOwner.setHostedTurns([...hostedLatest.values()]);
     let rerender = hostedForkCreationEnabled !== snapshot.forkCreationEnabled;
     hostedForkCreationEnabled = snapshot.forkCreationEnabled;
     let refreshAssistant = false;
+    // A step changes when it is named, answered by an operation, or given its result.
+    const workEventsKey = (turn: HostedTurn | undefined) => (turn?.events ?? [])
+      .map((event) => event.kind === 'tool'
+        ? `${event.seq}:${event.name ?? ''}:${event.operationId ?? ''}:${event.outcome ?? ''}:${event.error}`
+        : `${event.seq}:${event.text.length}`)
+      .join('|');
     for (const sessionId of new Set([...previousTurns.keys(), ...hostedLatest.keys()])) {
       const previous = previousTurns.get(sessionId);
       const next = hostedLatest.get(sessionId);
@@ -1474,12 +1500,18 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       }
       const current = getSessionById(sessionId);
       const reply = current?.messages.find((message) => message.id === next?.target.attemptId);
-      const text = next?.liveReply ?? next?.reply;
+      // The reply text before a tool call belongs to the work process; the bubble shows what came after.
+      const text = next && (active ? hostedReplyText(next, reply?.text) : next.reply);
       if (active && current && reply && typeof text === 'string' && reply.text !== text) {
         reply.text = text;
         if (sessionId === activeSessionId) scheduleStreamingMessageRender(current, reply);
       }
       if (next?.taskId !== previous?.taskId || next?.hostRequestId !== previous?.hostRequestId) refreshAssistant = true;
+      // A recorded reply fragment or tool step, or what a step learned, changes what sits before the reply.
+      if (workEventsKey(next) !== workEventsKey(previous)) {
+        rerender = true;
+        refreshAssistant = true;
+      }
       if (newAttempt || next?.state !== previous?.state || next?.taskId !== previous?.taskId || next?.projectionPending !== previous?.projectionPending) {
         rerender = true;
         queueHostedHistoryRead(sessionId);
@@ -1511,7 +1543,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       if (!next || hostedHistoryReads.get(sessionId) !== read || !isCurrentSuiteHistoryIdentity(scope)) return;
       const latest = hostedLatest.get(sessionId);
       const reply = next.messages.find((message) => message.id === latest?.target.attemptId);
-      if (reply && latest?.liveReply !== undefined && latest.liveReply !== null) reply.text = latest.liveReply;
+      if (reply && latest && isHostedTurnActive(latest)) reply.text = hostedReplyText(latest, reply.text);
       replaceSession(next);
       renderHostedUpdate();
       startHostedTitleTask(sessionId);
@@ -2536,8 +2568,10 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 						canRegenerate: !hosted || message.id === latestAttempt?.target.attemptId,
 						busy: Boolean(isSessionThinking() || messageEditing || isCheckingSubmission || historyMutation || pendingConnectionIntent),
 					});
+					// A recorded work process precedes the reply it belongs to, in arrival order.
+					const work = message.role === 'pet' ? assistant.beforeMessageHtml(message.id) : '';
 					const userSuffix = message.role === 'user' ? contextBudgetSlotHtml(activeSession, message) + assistant.activityHtml(message.id) : '';
-					return rendered + userSuffix + renderRegenerationNotice(message.id);
+					return work + rendered + userSuffix + renderRegenerationNotice(message.id);
 			}).join(''),
 				typingMessageHtml: isThinking
 					? `<article class="pet-chat-message pet-chat-message--pet" data-chat-typing aria-label="${escapeHtml(companionName)}正在回复"><div class="pet-chat-message__bubble pet-chat-message__bubble--typing pet-speech-bubble" data-pet-speech-bubble-side="left">${assistant.getStatus() === 'running' ? '正在处理你的任务…' : '正在想怎么回答…'}</div></article>`
@@ -4690,6 +4724,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			executionOwner.resetForSuiteSwitch();
         hostedLatest.clear();
         hostedHistory.clear();
+        hostedConversationTurns.clear();
         hostedHistoryReads.clear();
         dirtyQuickHistory.clear();
         suiteHistoryGeneration += 1;

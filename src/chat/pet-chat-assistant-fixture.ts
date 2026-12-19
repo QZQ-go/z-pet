@@ -3,6 +3,7 @@ import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { mountPetChatApp } from './pet-chat-app';
 import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
 import { createMemoryConversationStore } from './conversation-memory-store';
+import type { HostedChatClient, HostedChatSnapshot, HostedTurn, HostedTurnEvent } from './hosted-chat';
 import petAvatar from '../assets/pet-xiaoz-avatar.webp';
 
 /** Loaded only by an explicit Vite development URL; never executes native/file/model work. */
@@ -16,6 +17,9 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
   // ZP-2026-0193：多会话生命周期状态投影、Tab 指示点与活动会话删除确认视觉验收。
   const multiSessionScenario = scenario === 'multi-session';
   const executionScenario = ['completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details'].includes(scenario ?? '');
+  // ZP-2026-0217：宿主轮次记录的工作过程。`hosted-work` 进行中，`hosted-stopped` 有一步没等到结果，
+  // `hosted-retry` 是失败后重试的两轮，`hosted-plain` 是没有工作过程的陪伴聊天。
+  const hostedScenario = ['hosted-work', 'hosted-stopped', 'hosted-retry', 'hosted-plain'].includes(scenario ?? '');
   const state: AssistantSnapshot = {
     suiteId, workspaceBinding: 'dedicated', workspacePath: '/开发预览/小 Z 的空间',
     files: [{ path: '/开发预览/小 Z 的空间/上周问题清单.md', name: '上周问题清单.md', bytes: 2048, modifiedAt: 1 }],
@@ -48,6 +52,22 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
         operations: [{ id: 'run-ls', tool: 'ls', path: '/开发预览/小 Z 的空间', ok: true, code: 'ok', at: turnTime + 2500, bytes: null, backupPath: null }],
       },
     ];
+  } else if (hostedScenario && scenario !== 'hosted-plain') {
+    state.tasks = [{
+      id: 'preview-hosted-task', suiteId, conversationId: 'preview-conversation', messageId: 'preview-request', attemptId: 'preview-hosted-reply',
+      title: '开发预览 · 查看笔记库', status: scenario === 'hosted-stopped' ? 'interrupted' : 'running', startedAt: turnTime + 8000,
+      finishedAt: scenario === 'hosted-stopped' ? turnTime + 16000 : null,
+      operations: scenario === 'hosted-retry' ? [{ id: 'hosted-read', tool: 'read', path: '/开发预览/Obsidian/设备配置.md', code: 'ok', ok: true, at: turnTime + 9500, bytes: 2048, backupPath: null }]
+        : [{ id: 'hosted-list', tool: 'ls', path: '/开发预览/Obsidian', code: 'ok', ok: true, at: turnTime + 8500, bytes: null, backupPath: null },
+          { id: 'hosted-command', tool: 'bash', path: state.workspacePath, command: "wc -l -- 'Obsidian/设备配置.md'", code: 'started', ok: false, at: turnTime + 11000, bytes: null, backupPath: null }],
+    }];
+    if (scenario === 'hosted-retry') {
+      state.tasks.unshift({
+        id: 'preview-hosted-first-task', suiteId, conversationId: 'preview-conversation', messageId: 'preview-request', attemptId: 'preview-hosted-first',
+        title: '开发预览 · 查看笔记库', status: 'failed', startedAt: turnTime + 1000, finishedAt: turnTime + 4000,
+        operations: [{ id: 'hosted-failed-command', tool: 'bash', path: state.workspacePath, command: "git status --short -- '设备配置.md'", code: 'command-failed', ok: false, exitCode: 128, at: turnTime + 2000, bytes: null, backupPath: null }],
+      });
+    }
   } else state.tasks = [];
   if (scenario === 'workflow' || scenario === 'history' || scenario === 'running') {
     state.tasks[0].operations = [
@@ -74,6 +94,53 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
   let reads = 0;
   let stopFailedOnce = false;
   const unavailable = async () => { throw new Error('Development UI preview does not open files.'); };
+  const hostedTarget = { conversationId: 'preview-conversation', suiteId, attemptId: 'preview-hosted-reply' };
+  const hostedTurn: HostedTurn = {
+    target: hostedTarget, submissionId: 'preview-submit', messageId: 'preview-request', message: '帮我看看 Obsidian 笔记库，里面都有什么？',
+    createdAt: new Date(turnTime + 8000).toISOString(), state: 'running', taskId: 'preview-hosted-task', projectionPending: false,
+  };
+  const hostedSteps: HostedTurnEvent[] = [
+    { kind: 'reply', seq: 1, text: '我先看一下笔记库的目录。', prefix: 0 },
+    { kind: 'tool', seq: 2, toolCallId: 'call-1', name: 'ls', operationId: 'hosted-list', executionId: 'execution-1', outcome: 'succeeded', error: false },
+    { kind: 'reply', seq: 3, text: '笔记分成了三类。我数一下设备配置那篇有多长。', prefix: 2 },
+    { kind: 'tool', seq: 4, toolCallId: 'call-2', name: 'bash', operationId: 'hosted-command', executionId: 'execution-2', outcome: null, error: false },
+  ];
+  const hostedFragments = hostedSteps.flatMap((event) => event.kind === 'reply' ? [event.text] : []).join('\n\n');
+  const hostedPlainReply = '今天也想陪着你。想先聊聊哪一部分？';
+  const hostedTurns: HostedTurn[] = scenario === 'hosted-stopped'
+    ? [{ ...hostedTurn, state: 'interrupted', detail: 'result-unconfirmed', events: hostedSteps }]
+    : scenario === 'hosted-retry'
+      ? [
+        {
+          ...hostedTurn, target: { ...hostedTarget, attemptId: 'preview-hosted-first' }, submissionId: 'preview-submit-first', taskId: 'preview-hosted-first-task',
+          createdAt: new Date(turnTime + 1000).toISOString(), state: 'failed', detail: 'request-timeout',
+          events: [
+            { kind: 'reply', seq: 1, text: '我先确认一下这篇笔记所在目录的状态。', prefix: 0 },
+            { kind: 'tool', seq: 2, toolCallId: 'call-1', name: 'bash', operationId: 'hosted-failed-command', executionId: 'execution-1', outcome: 'failed', error: true },
+          ],
+        },
+        {
+          ...hostedTurn, retryOf: 'preview-hosted-first', liveReply: '这个目录不是仓库，我直接读文件。设备配置一共 86 行。',
+          events: [{ kind: 'tool', seq: 1, toolCallId: 'call-9', name: 'read', operationId: 'hosted-read', executionId: 'execution-3', outcome: 'succeeded', error: false }],
+        },
+      ]
+      : scenario === 'hosted-plain'
+        ? [{ ...hostedTurn, state: 'succeeded', taskId: null, reply: hostedPlainReply, completedAtMs: turnTime + 9000 }]
+        : [{ ...hostedTurn, events: hostedSteps, liveReply: `${hostedFragments}\n\n设备配置一共 86 行，可以直接整理。` }];
+  let hostedSnapshot: HostedChatSnapshot = { revision: 1, suiteId, turns: hostedTurns, forkCreationEnabled: true };
+  const hostedReceivers = new Set<(snapshot: HostedChatSnapshot) => void>();
+  const noTurn = async (): Promise<never> => { throw new Error('Development UI preview does not start turns.'); };
+  const hostedChat: HostedChatClient | undefined = hostedScenario ? {
+    list: async (_suiteId, sessionId) => sessionId === undefined ? hostedSnapshot : { ...hostedSnapshot, turns: hostedSnapshot.turns.filter((turn) => turn.target.conversationId === sessionId) },
+    subscribe: (_suiteId, receive) => { hostedReceivers.add(receive); receive(hostedSnapshot); return () => { hostedReceivers.delete(receive); }; },
+    submit: noTurn, fork: noTurn, stop: async () => {}, delete: async () => {},
+  } : undefined;
+  // The display index keeps the whole reply of an attempt that did not finish; a finished attempt keeps only its last step.
+  const hostedMessages = [
+    { id: 'preview-request', sessionId: 'preview-conversation', role: 'user' as const, content: hostedTurn.message, includeInAiHistory: true, createdAt: new Date(turnTime).toISOString() },
+    ...(scenario === 'hosted-stopped' ? [{ id: 'preview-hosted-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const, content: hostedFragments, includeInAiHistory: false, createdAt: new Date(turnTime + 12000).toISOString(), metadata: { status: 'interrupted' as const, interruptionReason: 'unknown' as const, errorCode: 'result-unconfirmed' } }] : []),
+    ...(scenario === 'hosted-plain' ? [{ id: 'preview-hosted-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const, content: hostedPlainReply, includeInAiHistory: true, createdAt: new Date(turnTime + 9000).toISOString(), metadata: { status: 'completed' as const } }] : []),
+  ];
   const statusHistory = Array.from({ length: 5 }, (_, index) => [
     { id: `status-history-${index}-q`, sessionId: 'preview-conversation', parentId: index ? `status-history-${index - 1}-a` : undefined, role: 'user' as const, content: `早期问题 ${index + 1}：这段历史用于检查阅读位置。`, includeInAiHistory: true, createdAt: new Date(turnTime - (6 - index) * 60000).toISOString() },
     { id: `status-history-${index}-a`, sessionId: 'preview-conversation', parentId: `status-history-${index}-q`, role: 'assistant' as const, content: `早期回复 ${index + 1}：没有裁剪标记的轮次不显示上下文提示。`, includeInAiHistory: true, createdAt: new Date(turnTime - (6 - index) * 60000 + 20000).toISOString() },
@@ -157,8 +224,8 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
     } : {
       activeSessionId: 'preview-conversation',
       sessions: [{
-        id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: dialogueScenario ? 'preview-question' : statusNoticeScenario ? 'status-reply' : scenario === 'history' ? 'history-reply' : executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
-        messages: statusNoticeScenario ? statusNoticeMessages : [
+        id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: hostedScenario ? 'preview-hosted-reply' : dialogueScenario ? 'preview-question' : statusNoticeScenario ? 'status-reply' : scenario === 'history' ? 'history-reply' : executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
+        messages: hostedScenario ? hostedMessages : statusNoticeScenario ? statusNoticeMessages : [
           { id: 'preview-request', sessionId: 'preview-conversation', role: 'user', content: dialogueScenario ? '用参考图做一只风铃镇的星灯桌宠。' : '帮我看看 Obsidian 笔记库，里面都有什么？', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
           ...(dialogueScenario ? [{
             id: 'preview-question', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const,
@@ -175,6 +242,10 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
     }),
     companionStageSnapshot,
     modelLabel: '开发预览 · 无文件操作',
+    ...(hostedChat ? {
+      hostedChat,
+      captureResponderContext: () => ({ suiteId, prepareHosted: noTurn }),
+    } : {}),
     respond: async function* (input) {
       yield { type: 'chat-text-delta', conversationId: input.conversationId!, messageId: input.messageId!, delta: '这是助理界面的开发预览，没有执行文件操作或模型请求。' };
       yield { type: 'chat-completed', conversationId: input.conversationId!, messageId: input.messageId! };

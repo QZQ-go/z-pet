@@ -25,6 +25,35 @@ export interface HostedTurnTarget {
 type ActiveHostedTurnState = 'accepted' | 'running' | 'stopping' | 'stop-failed';
 export type HostedTurnState = ActiveHostedTurnState | 'succeeded' | 'cancelled' | 'failed' | 'interrupted';
 
+export type HostedToolOutcome = 'succeeded' | 'failed' | 'cancelled';
+
+/**
+ * One fact of an attempt's work process, in the order it reached the host
+ * (ZP-2026-0217). The host assigns `seq`; nothing here reorders it. An event
+ * carries no path, argument or tool result: those stay with the assistant
+ * snapshot, addressed by `operationId`.
+ */
+export type HostedTurnEvent =
+	| {
+		kind: 'reply';
+		seq: number;
+		text: string;
+		/** UTF-16 units the step separator takes ahead of `text` in the accumulated reply. */
+		prefix: number;
+	}
+	| {
+		kind: 'tool';
+		seq: number;
+		toolCallId: string;
+		/** The tool's name, once the worker asked for the call. */
+		name?: string | null;
+		operationId?: string | null;
+		executionId?: string | null;
+		/** Absent until Pi committed the result of the call. */
+		outcome?: HostedToolOutcome | null;
+		error: boolean;
+	};
+
 export interface HostedTurn {
 	target: HostedTurnTarget;
 	submissionId: string;
@@ -41,6 +70,8 @@ export interface HostedTurn {
 	origin?: 'pet-chat' | 'pet-quick-input' | null;
 	liveReply?: string | null;
 	reply?: string | null;
+	/** Recorded work process in arrival order. Absent when the attempt has none. */
+	events?: HostedTurnEvent[] | null;
 	completedVersion?: number | null;
 	completedAtMs?: number | null;
 	desktopVisibleAtCompletion?: boolean;

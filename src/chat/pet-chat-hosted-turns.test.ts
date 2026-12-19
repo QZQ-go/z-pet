@@ -7,7 +7,7 @@ import { createPetPreferencesRepositoryService } from '../state/pet-preferences-
 import { createPetPreferencesOperations } from '../state/pet-preferences-service-operations';
 import { createMemoryConversationStore } from './conversation-memory-store';
 import type { ConversationSession } from './conversation-store';
-import type { HostedChatClient, HostedChatSnapshot, HostedChatTurnRequest, HostedTurn } from './hosted-chat';
+import type { HostedChatClient, HostedChatSnapshot, HostedChatTurnRequest, HostedTurn, HostedTurnEvent } from './hosted-chat';
 import { mountPetChatApp, type PetChatAppController } from './pet-chat-app';
 import { projectHostedChatSession } from './pet-chat-hosted-turns';
 import { hydrateConversationSession } from './pet-chat-session-state';
@@ -37,7 +37,7 @@ afterEach(() => {
 	invokeMock.mockReset();
 });
 
-function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraActiveSession?: ConversationSession, forkCreationEnabled = true) {
+function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraActiveSession?: ConversationSession, forkCreationEnabled = true, tasks: AssistantTask[] = []) {
 	const listeners = new Set<(snapshot: HostedChatSnapshot) => void>();
 	let snapshot: HostedChatSnapshot = { revision: 1, suiteId: 'pet', turns: initialTurns, forkCreationEnabled };
 	const submit = vi.fn<HostedChatClient['submit']>();
@@ -67,12 +67,13 @@ function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraAct
 	const legacyRespond = vi.fn();
 	const request = {} as HostedChatTurnRequest;
 	const prepareHosted = vi.fn(async () => request);
-	const assistantClient: AssistantAppToolClient | undefined = task && {
-		snapshot: vi.fn(async () => ({ suiteId: 'pet', workspaceBinding: 'shared' as const, workspacePath: '/work', tasks: task ? [structuredClone(task)] : [], files: [] })),
+	const listed = tasks.length ? tasks : task ? [task] : [];
+	const assistantClient: AssistantAppToolClient | undefined = listed.length > 0 ? {
+		snapshot: vi.fn(async () => ({ suiteId: 'pet', workspaceBinding: 'shared' as const, workspacePath: '/work', tasks: listed.map((item) => structuredClone(item)), files: [] })),
 		stopTask: vi.fn(), deliverInboxPayload: vi.fn(), writeInboxStatus: vi.fn(),
 		resolveAppTool: vi.fn(async () => { if (task) task.hostRequest = null; }),
 		openWorkspace: vi.fn(), openResult: vi.fn(), revealResult: vi.fn(), chooseResource: vi.fn(),
-	};
+	} : undefined;
 	return {
 		submit, stop, fork, legacyRespond, store, assistantClient, request, prepareHosted,
 		publish(turns: HostedTurn[]) {
@@ -302,5 +303,94 @@ describe('full chat hosted turns', () => {
 		expect(rebuilt.root.querySelector(unread)).toBeNull();
 		fixture.publish([{ ...completed, target: { ...completed.target, attemptId: 'next-attempt' } }]);
 		await vi.waitFor(() => expect(rebuilt.root.querySelector(unread)).not.toBeNull());
+	});
+});
+
+describe('hosted work process', () => {
+	const operation = (id: string, command: string, running = false) => ({
+		id, tool: 'bash', path: '/work', command, code: running ? 'started' : 'ok', ok: !running, at: 10, bytes: null, backupPath: null,
+	});
+	const steps: HostedTurnEvent[] = [
+		{ kind: 'reply', seq: 1, text: '我先看看目录。', prefix: 0 },
+		{ kind: 'tool', seq: 2, toolCallId: 'call-1', name: 'bash', operationId: 'operation-1', executionId: 'execution-1', outcome: 'succeeded', error: false },
+		{ kind: 'tool', seq: 3, toolCallId: 'call-2', name: 'bash', operationId: 'operation-2', executionId: 'execution-2', outcome: null, error: false },
+	];
+	const runningTask: AssistantTask = {
+		id: 'task', suiteId: 'pet', conversationId: 'chat', messageId: 'message', attemptId: 'attempt', title: '整理',
+		startedAt: 10, finishedAt: null, status: 'running',
+		operations: [operation('operation-1', 'ls -lh notes.md'), operation('operation-2', 'cat notes.md', true)],
+	};
+	/** What the message area holds, top to bottom: a message by id, or the work process before a reply. */
+	const order = (root: HTMLElement) => [...root.querySelectorAll('[data-chat-messages] > *')].flatMap((node) => {
+		if (node.hasAttribute('data-chat-message')) return [node.getAttribute('data-chat-message-id')];
+		const task = node.querySelector('[data-assistant-task]');
+		return task ? [`work:${task.querySelector('[data-assistant-operation]')?.getAttribute('data-assistant-operation') ?? ''}`] : [];
+	});
+
+	it('shows reply text and tool steps in arrival order and keeps only the last reply in the bubble', async () => {
+		const fixture = harness([{ ...turn, events: steps, liveReply: '我先看看目录。\n\n目录里有三个文件，我再读一下内容。' }], runningTask);
+		const { root } = await fixture.mount();
+		expect([...root.querySelectorAll<HTMLElement>('[data-assistant-step]')].map((node) => `${node.dataset.assistantStep}:${node.dataset.assistantSeq}`))
+			.toEqual(['reply:1', 'tool:2', 'tool:3']);
+		expect(root.querySelector('[data-assistant-step="reply"]')?.textContent).toBe('我先看看目录。');
+		// DOM order is the arrival order: the request, the work, then the reply that follows it.
+		expect(order(root)).toEqual(['message', 'work:operation-1', 'attempt']);
+		expect(root.querySelector('[data-assistant-operation="operation-2"]')?.getAttribute('data-operation-state')).toBe('running');
+		const bubble = root.querySelector('[data-chat-message-id="attempt"] .pet-chat-message__content')!;
+		expect(bubble.textContent?.trim()).toBe('目录里有三个文件，我再读一下内容。');
+	});
+
+	it('never shows a stopped step as running and keeps the order after the window is rebuilt', async () => {
+		const stopped: HostedTurn = { ...turn, state: 'interrupted', detail: 'result-unconfirmed', events: steps };
+		const settled: AssistantTask = { ...runningTask, status: 'interrupted', finishedAt: 30 };
+		const fixture = harness([stopped], settled);
+		const first = await fixture.mount();
+		expect(first.root.querySelector('[data-operation-state="running"]')).toBeNull();
+		expect(first.root.querySelector('[data-assistant-task]')?.getAttribute('data-assistant-task-status')).toBe('interrupted');
+		expect(first.root.querySelector('[data-assistant-operation="operation-2"]')?.getAttribute('data-operation-state')).toBe('stopped');
+		expect(first.root.textContent).toContain('有一步没有留下结果');
+		expect(first.root.textContent).not.toContain('我先看看目录。目录里有三个文件');
+		// The bubble has no reply of its own left to read, so the process does not start folded.
+		expect(first.root.querySelector<HTMLDetailsElement>('[data-assistant-task] details')?.open).toBe(true);
+		const before = order(first.root);
+		first.view.dispose();
+		mounted.pop();
+		const second = await fixture.mount();
+		expect(order(second.root)).toEqual(before);
+		expect(second.root.querySelector('[data-assistant-step="reply"]')?.textContent).toBe('我先看看目录。');
+	});
+
+	it('shows each attempt its own work when a reply is retried', async () => {
+		const failed: HostedTurn = { ...turn, target: { ...turn.target, attemptId: 'first' }, state: 'failed', events: steps.slice(0, 2) };
+		const retry: HostedTurn = {
+			...turn, target: { ...turn.target, attemptId: 'retry' }, retryOf: 'first', submissionId: 'submit-2', taskId: 'task-2',
+			state: 'running', liveReply: '内容如下。', events: [{ kind: 'tool', seq: 1, toolCallId: 'call-9', name: 'read', operationId: 'operation-9', outcome: null, error: false }],
+		};
+		const fixture = harness([failed, retry], undefined, undefined, true, [
+			{ ...runningTask, attemptId: 'first', status: 'failed', finishedAt: 20, operations: [operation('operation-1', 'ls -lh notes.md')] },
+			{ ...runningTask, id: 'task-2', attemptId: 'retry', operations: [{ ...operation('operation-9', 'cat notes.md', true), tool: 'read' }] },
+		]);
+		const { root } = await fixture.mount();
+		expect(order(root)).toEqual(['message', 'work:operation-1', 'first', 'work:operation-9', 'retry']);
+	});
+
+	it('redraws a step as soon as the snapshot names it, answers it or brings its result', async () => {
+		const step: HostedTurnEvent = { kind: 'tool', seq: 1, toolCallId: 'call-1', outcome: null, error: false };
+		const fixture = harness([{ ...turn, events: [step] }], runningTask);
+		const { root } = await fixture.mount();
+		const state = () => root.querySelector('[data-assistant-step="tool"]')?.getAttribute('data-operation-state');
+		expect(state()).toBe('running');
+		// Nothing is added: the same step is reported again with what it learned.
+		fixture.publish([{ ...turn, events: [{ ...step, name: 'bash', operationId: 'operation-1', outcome: 'succeeded' }] }]);
+		// Well before the assistant snapshot is polled again.
+		await vi.waitFor(() => expect(state()).toBe('completed'), { timeout: 400, interval: 10 });
+		expect(root.querySelector('[data-assistant-operation="operation-1"]')).not.toBeNull();
+	});
+
+	it('keeps a chat without tools free of work elements', async () => {
+		const fixture = harness([{ ...turn, liveReply: '今天也想陪着你。' }]);
+		const { root } = await fixture.mount();
+		expect(root.querySelector('[data-assistant-task], [data-assistant-step], [data-chat-assistant-activity]:not(:empty)')).toBeNull();
+		expect(root.querySelector('[data-chat-message-id="attempt"] .pet-chat-message__content')?.textContent).toContain('今天也想陪着你');
 	});
 });

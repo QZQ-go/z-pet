@@ -3,13 +3,23 @@ import { presentAssistantOperation } from '../assistant/assistant-operation-pres
 import type { AssistantAppToolExecutor } from '../assistant/assistant-app-tools';
 import { escapeHtml } from './chat-html';
 import { chatFileRevealLabel } from './pet-chat-file-link-menu';
-import type { PetChatMessage } from './pet-chat-session-state';
+import type { HostedTurn } from './hosted-chat';
+import { hostedToolStepState, hostedWorkEvents, type HostedToolStep, type HostedToolStepState, type HostedWorkEvent } from './pet-chat-hosted-work-events';
+import { fromPersistedDate, type PetChatMessage } from './pet-chat-session-state';
 
 const STATUS_LABELS: Record<AssistantTaskStatus, string> = {
   running: '正在处理', 'waiting-host': '正在处理', completed: '已完成',
   failed: '未完成', cancelled: '已停止', interrupted: '已中断',
 };
 const TOOL_LABELS = ASSISTANT_TOOL_LABELS;
+const STEP_STATUS_LABELS: Record<HostedToolStepState, string> = {
+  running: '执行中', stopped: '已停止', completed: '完成', failed: '失败',
+};
+/** The broker status that matches how the host settled an attempt with no broker record. */
+const HOSTED_TASK_STATUS: Record<HostedTurn['state'], AssistantTaskStatus> = {
+  accepted: 'running', running: 'running', stopping: 'running', 'stop-failed': 'running',
+  succeeded: 'completed', failed: 'failed', cancelled: 'cancelled', interrupted: 'interrupted',
+};
 const CAPABILITY_MESSAGES: Record<string, string> = {
   'pi-disabled': '文件助理已停用；普通聊天仍可用。',
   'unsupported-capability': '当前系统暂不支持文件助理；普通聊天仍可用。',
@@ -74,6 +84,8 @@ export interface PetChatAssistantControllerOptions {
   appTools?: AssistantAppToolExecutor;
   hostedRequestId?: (taskId: string) => string | undefined;
   onWorkspacePath?: (path: string) => void;
+  /** The hosted turns of a conversation, newest last. An attempt with a recorded work process is shown in arrival order. */
+  hostedTurns?: (conversationId: string) => readonly HostedTurn[] | undefined;
 }
 
 /** Owns only assistant slots so polling never replaces the composer or message list. */
@@ -117,6 +129,66 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
   let fileMenuDismissDocument: Document | undefined;
   const disclosures = new Map<string, boolean>();
   const appTools = options.appTools;
+  let hostedList: readonly HostedTurn[] | undefined;
+  let hostedAttempts = new Map<string, HostedTurn>();
+  const hostedEvents = new WeakMap<HostedTurn, HostedWorkEvent[]>();
+
+  /** The attempt a pet reply stands for, when the host recorded its work process. */
+  function syncHostedAttempts(): Map<string, HostedTurn> {
+    if (hostedConversation && conversationId) {
+      const list = options.hostedTurns?.(conversationId);
+      if (list !== hostedList) {
+        hostedList = list;
+        hostedAttempts = new Map((list ?? []).map((turn) => [turn.target.attemptId, turn]));
+      }
+    } else if (hostedList !== undefined) {
+      hostedList = undefined;
+      hostedAttempts = new Map();
+    }
+    return hostedAttempts;
+  }
+
+  function hostedAttempt(attemptId: string): HostedTurn | undefined {
+    return syncHostedAttempts().get(attemptId);
+  }
+
+  function eventsOf(turn: HostedTurn | undefined): HostedWorkEvent[] {
+    if (!turn) return [];
+    let events = hostedEvents.get(turn);
+    if (!events) hostedEvents.set(turn, (events = hostedWorkEvents(turn)));
+    return events;
+  }
+
+  /** The pet replies that answer the user message at `index`, in order. */
+  function repliesAfter(index: number): PetChatMessage[] {
+    const replies: PetChatMessage[] = [];
+    for (let cursor = index + 1; messages && cursor < messages.length && messages[cursor].role === 'pet'; cursor += 1) {
+      replies.push(messages[cursor]);
+    }
+    return replies;
+  }
+
+  /** The broker record of an attempt, or what the host knows of it before the record arrives. */
+  function hostedTask(turn: HostedTurn): AssistantTask {
+    const recorded = turn.taskId
+      ? snapshot?.tasks.find((task) => task.id === turn.taskId
+        && task.suiteId === turn.target.suiteId
+        && (task.attemptId ? task.attemptId === turn.target.attemptId : task.conversationId === turn.target.conversationId))
+      : undefined;
+    if (recorded) return recorded;
+    return {
+      id: turn.target.attemptId,
+      suiteId: turn.target.suiteId,
+      conversationId: turn.target.conversationId,
+      messageId: turn.messageId,
+      attemptId: turn.target.attemptId,
+      title: '',
+      status: HOSTED_TASK_STATUS[turn.state],
+      startedAt: fromPersistedDate(turn.createdAt),
+      finishedAt: null,
+      operations: [],
+    };
+  }
 
   function taskBelongsToConversation(task: AssistantTask, targetConversationId = conversationId): boolean {
     const turn = task.conversationId ? task : requestTurns.get(task.id);
@@ -266,18 +338,39 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     return `<pre class="pet-chat-assistant__command" tabindex="0" data-assistant-focus="${escapeHtml(focusKey)}" aria-label="命令内容"><code>${escapeHtml(command)}</code></pre>`;
   }
 
-  function operationsHtml(operations: readonly AssistantOperation[], status: AssistantTaskStatus): string {
-    return operations.length ? `<ol class="pet-chat-assistant__records" aria-label="执行记录">${operations.map((operation) => {
-      const id = `operation-${operation.id}`;
-      const view = presentAssistantOperation(operation, status);
-      const pending = view.state === 'running';
+  function operationHtml(operation: AssistantOperation, status: AssistantTaskStatus, step?: { state: HostedToolStepState; seq: number }): string {
+    const id = `operation-${operation.id}`;
+    const view = presentAssistantOperation(operation, status);
+    // A recorded step says how its call ended; the broker record alone cannot.
+    const state = step?.state ?? view.state;
+    const pending = state === 'running';
+    const statusLabel = step ? STEP_STATUS_LABELS[state] : view.statusLabel;
       const body = `${view.details.map((detail) => `<p class="pet-chat-assistant__path">${escapeHtml(detail)}</p>`).join('')}${view.command ? commandHtml(view.command, `operation-command-${operation.id}`) : ''}${view.exitCode != null ? `<p class="pet-chat-assistant__path">退出码：${view.exitCode}</p>` : ''}${view.outputPath ? `<div class="pet-chat-assistant__output"><span>命令输出</span>${resultButtons(view.outputPath, operation.id)}</div>` : ''}${view.backupPath ? `<p class="pet-chat-assistant__path">原件备份：${escapeHtml(view.backupPath)}</p>` : ''}`;
-      const line = `<span class="pet-chat-assistant__record-tool">${escapeHtml(view.label)}</span><span class="pet-chat-assistant__record-target" title="${escapeHtml(view.target)}">${escapeHtml(view.target)}</span><span class="pet-chat-assistant__record-status" data-ok="${pending ? 'pending' : view.state === 'stopped' ? 'stopped' : view.state === 'completed'}">${view.statusLabel}</span>`;
+      const line = `<span class="pet-chat-assistant__record-tool">${escapeHtml(view.label)}</span><span class="pet-chat-assistant__record-target" title="${escapeHtml(view.target)}">${escapeHtml(view.target)}</span><span class="pet-chat-assistant__record-status" data-ok="${pending ? 'pending' : state === 'stopped' ? 'stopped' : state === 'completed'}">${statusLabel}</span>`;
       const record = body
         ? `<details class="pet-chat-assistant__record-details" ${disclosureAttributes(id, pending)}><summary class="pet-chat-assistant__record-line" data-assistant-focus="${escapeHtml(id)}">${line}</summary><div class="pet-chat-assistant__record-paths">${body}</div></details>`
         : `<div class="pet-chat-assistant__record-line pet-chat-assistant__record-line--static" data-assistant-focus="${escapeHtml(id)}" tabindex="-1">${line}</div>`;
-      return `<li data-assistant-operation="${escapeHtml(operation.id)}" data-operation-state="${view.state}">${record}${view.notice ? `<p class="pet-chat-assistant__notice pet-chat-assistant__record-notice">${escapeHtml(view.notice)}</p>` : ''}</li>`;
-    }).join('')}</ol>` : '';
+      return `<li data-assistant-operation="${escapeHtml(operation.id)}" data-operation-state="${state}"${step ? ` data-assistant-step="tool" data-assistant-seq="${step.seq}"` : ''}>${record}${view.notice ? `<p class="pet-chat-assistant__notice pet-chat-assistant__record-notice">${escapeHtml(view.notice)}</p>` : ''}</li>`;
+  }
+
+  function operationsHtml(operations: readonly AssistantOperation[], status: AssistantTaskStatus): string {
+    return operations.length ? `<ol class="pet-chat-assistant__records" aria-label="执行记录">${operations.map((operation) => operationHtml(operation, status)).join('')}</ol>` : '';
+  }
+
+  /** One tool call as the host recorded it. Details come only from the broker operation bound to this call. */
+  function toolStepHtml(step: HostedToolStep, task: AssistantTask, turn: HostedTurn): string {
+    const state = hostedToolStepState(step, turn);
+    const operation = step.operationId ? task.operations.find((candidate) => candidate.id === step.operationId) : undefined;
+    if (operation) return operationHtml(operation, task.status, { state, seq: step.seq });
+    return `<li data-assistant-step="tool" data-assistant-seq="${step.seq}" data-operation-state="${state}"><div class="pet-chat-assistant__record-line pet-chat-assistant__record-line--static" tabindex="-1"><span class="pet-chat-assistant__record-tool">${escapeHtml(TOOL_LABELS[step.name ?? ''] ?? '工具操作')}</span><span class="pet-chat-assistant__record-status" data-ok="${state === 'running' ? 'pending' : state === 'stopped' ? 'stopped' : state === 'completed'}">${STEP_STATUS_LABELS[state]}</span></div></li>`;
+  }
+
+  /** The attempt's work process in the order it arrived: reply text and tool calls as they came. */
+  function orderedHtml(events: readonly HostedWorkEvent[], task: AssistantTask, turn: HostedTurn): string {
+    const steps = events.map((event) => event.kind === 'reply'
+      ? `<li data-assistant-step="reply" data-assistant-seq="${event.fragment.seq}" data-operation-state="reply"><p class="pet-chat-assistant__fragment">${escapeHtml(event.fragment.text)}</p></li>`
+      : toolStepHtml(event.step, task, turn));
+    return `<ol class="pet-chat-assistant__records pet-chat-assistant__records--ordered" aria-label="工作过程">${steps.join('')}</ol>`;
   }
 
   function executionIcon(status: AssistantTaskStatus): string {
@@ -288,21 +381,34 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     return `<svg class="pet-chat-assistant__execution-icon" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">${path}</svg>`;
   }
 
-  function executionSummary(task: AssistantTask): string {
-    const tools = [...new Set(task.operations.map((operation) => TOOL_LABELS[operation.tool] ?? '工具操作'))];
-    const summary = tools.length === 1 ? `${tools[0]}${task.operations.length > 1 ? ` · ${task.operations.length} 次` : ''}`
-      : task.operations.length ? `${task.operations.length} 次操作` : task.hostRequest ? TOOL_LABELS[task.hostRequest.tool] ?? '应用操作' : '工具操作';
-    const failures = task.operations.filter(isAssistantOperationFailure).length;
+  function toolSummary(tools: readonly string[], count: number, failures: number, fallback: string): string {
+    const summary = tools.length === 1 ? `${tools[0]}${count > 1 ? ` · ${count} 次` : ''}`
+      : count ? `${count} 次操作` : fallback;
     return failures ? `${summary} · ${failures} 项失败` : summary;
   }
 
-  function taskHtml(task: AssistantTask, readOnly = false): string {
+  function executionSummary(task: AssistantTask, ordered?: { events: readonly HostedWorkEvent[]; turn: HostedTurn }): string {
+    if (ordered && !task.operations.length) {
+      const steps = ordered.events.flatMap((event) => event.kind === 'tool' ? [event.step] : []);
+      const tools = [...new Set(steps.map((step) => TOOL_LABELS[step.name ?? ''] ?? '工具操作'))];
+      return toolSummary(tools, steps.length, steps.filter((step) => hostedToolStepState(step, ordered.turn) === 'failed').length, '工具操作');
+    }
+    const tools = [...new Set(task.operations.map((operation) => TOOL_LABELS[operation.tool] ?? '工具操作'))];
+    return toolSummary(tools, task.operations.length, task.operations.filter(isAssistantOperationFailure).length,
+      task.hostRequest ? TOOL_LABELS[task.hostRequest.tool] ?? '应用操作' : '工具操作');
+  }
+
+  function taskHtml(task: AssistantTask, readOnly = false, ordered?: { events: readonly HostedWorkEvent[]; turn: HostedTurn; replyText: string }): string {
     const id = `task-${task.id}`;
-    const status = isAssistantTaskActive(task) ? 'running' : task.status;
-    const body = `${operationsHtml(task.operations, task.status)}${task.status === 'cancelled' || task.status === 'interrupted' ? '<p class="pet-chat-assistant__notice">已完成的修改与成果保留；不会自动继续。</p>' : ''}`;
-    const heading = `${executionIcon(status)}<span class="pet-chat-assistant__execution-label" role="status">${STATUS_LABELS[status]}</span><span class="pet-chat-assistant__execution-meta">${escapeHtml(executionSummary(task))}</span>${task.finishedAt && task.finishedAt >= task.startedAt ? `<span class="pet-chat-assistant__duration">${formatDuration(task.finishedAt - task.startedAt)}</span>` : ''}`;
+    const active = isAssistantTaskActive(task);
+    const status = active ? 'running' : task.status;
+    const ended = task.status === 'cancelled' || task.status === 'interrupted';
+    // An ended attempt whose reply bubble says nothing beyond its process keeps the process open.
+    const open = active || task.status === 'failed' || Boolean(ordered && !active && !ordered.replyText.trim());
+    const body = `${ordered ? orderedHtml(ordered.events, task, ordered.turn) : operationsHtml(task.operations, task.status)}${ended ? '<p class="pet-chat-assistant__notice">已完成的修改与成果保留；不会自动继续。</p>' : ''}${ordered?.turn.detail === 'result-unconfirmed' ? '<p class="pet-chat-assistant__notice">有一步没有留下结果，继续之前请先核实。</p>' : ''}`;
+    const heading = `${executionIcon(status)}<span class="pet-chat-assistant__execution-label" role="status">${STATUS_LABELS[status]}</span><span class="pet-chat-assistant__execution-meta">${escapeHtml(executionSummary(task, ordered))}</span>${task.finishedAt && task.finishedAt >= task.startedAt ? `<span class="pet-chat-assistant__duration">${formatDuration(task.finishedAt - task.startedAt)}</span>` : ''}`;
     const execution = body
-      ? `<details class="pet-ui-disclosure pet-chat-assistant__execution" ${disclosureAttributes(id, isAssistantTaskActive(task) || task.status === 'failed')}><summary class="pet-ui-disclosure__summary pet-chat-assistant__execution-summary" data-assistant-focus="${escapeHtml(id)}">${heading}</summary><div class="pet-chat-assistant__execution-body">${body}</div></details>`
+      ? `<details class="pet-ui-disclosure pet-chat-assistant__execution" ${disclosureAttributes(id, open)}><summary class="pet-ui-disclosure__summary pet-chat-assistant__execution-summary" data-assistant-focus="${escapeHtml(id)}">${heading}</summary><div class="pet-chat-assistant__execution-body">${body}</div></details>`
       : `<div class="pet-chat-assistant__execution pet-chat-assistant__execution-summary pet-chat-assistant__execution-summary--static" data-assistant-focus="${escapeHtml(id)}" tabindex="-1">${heading}</div>`;
     // 停止统一由 composer 的停止按钮负责（取消回复并停止任务），工作过程不单独放停止。
     return `<section class="pet-chat-assistant__task" data-assistant-task="${escapeHtml(task.id)}" data-assistant-task-status="${status}" aria-label="工作过程">${readOnly ? '<p class="pet-chat-assistant__notice">来源对话的工作记录</p>' : ''}
@@ -315,14 +421,38 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     return seconds < 60 ? `${seconds} 秒` : `${Math.floor(seconds / 60)} 分 ${seconds % 60} 秒`;
   }
 
+  /** A hosted attempt's recorded work process, shown right before its own reply. */
+  function hostedWork(reply: PetChatMessage): string | undefined {
+    const turn = hostedAttempt(reply.id);
+    const events = eventsOf(turn);
+    if (!turn || !events.length) return undefined;
+    const task = hostedTask(turn);
+    // A fork shows the work of the conversation it copied the reply from.
+    return taskHtml(task, Boolean(reply.origin && task.conversationId !== conversationId), { events, turn, replyText: reply.text });
+  }
+
   function activityHtml(messageId?: string): string {
-    const task = messageId ? taskForMessage(messageId) : currentTask();
+    const message = messageId ? messages?.find((candidate) => candidate.id === messageId) : undefined;
+    let card = '';
+    if (message?.role === 'pet') {
+      // Each attempt's process sits before its own reply, so a retry never shows another attempt's work.
+      card = hostedWork(message) ?? '';
+    } else {
+      // Work the host recorded is shown with the attempt's reply, not gathered after the request.
+      const index = message ? messages?.indexOf(message) ?? -1 : -1;
+      const recorded = message?.role === 'user' && index >= 0 && repliesAfter(index).some((reply) => eventsOf(hostedAttempt(reply.id)).length > 0);
+      const task = recorded ? undefined : messageId ? taskForMessage(messageId) : currentTask();
+      if (task) card = taskHtml(task, Boolean(messageId && message?.origin && task.conversationId !== conversationId));
+    }
     // 无消息锚点的独立槽只保留错误恢复和工作过程，不猜测旧任务的回复归属。
-    return `<div class="pet-chat-assistant__activity" data-chat-assistant-activity="${escapeHtml(messageId ?? '')}">${!messageId && error ? `<div class="pet-chat-assistant__error" role="status"><span>${escapeHtml(error)}</span><button class="pet-ui-button pet-ui-button--ghost" data-assistant-retry data-assistant-focus="retry" type="button">重试</button></div>` : ''}${task ? taskHtml(task, Boolean(messageId && messages?.find((message) => message.id === messageId)?.origin && task.conversationId !== conversationId)) : ''}</div>`;
+    return `<div class="pet-chat-assistant__activity" data-chat-assistant-activity="${escapeHtml(messageId ?? '')}">${!messageId && error ? `<div class="pet-chat-assistant__error" role="status"><span>${escapeHtml(error)}</span><button class="pet-ui-button pet-ui-button--ghost" data-assistant-retry data-assistant-focus="retry" type="button">重试</button></div>` : ''}${card}</div>`;
   }
 
   function activityKey(): string {
-    return JSON.stringify([snapshot?.tasks, [...requestTurns], conversationId, messages?.map(({ id, createdAt, metadata, origin }) => [id, createdAt, metadata?.workRequestId, origin]), [...pendingAttempts], pendingAction, error]);
+    const hosted = hostedConversation
+      ? [...syncHostedAttempts().values()].map((turn) => [turn.target.attemptId, turn.state, turn.detail, turn.taskId, turn.events])
+      : null;
+    return JSON.stringify([snapshot?.tasks, [...requestTurns], conversationId, messages?.map(({ id, createdAt, metadata, origin }) => [id, createdAt, metadata?.workRequestId, origin]), [...pendingAttempts], pendingAction, error, hosted]);
   }
 
   function collectConversationStatuses(): Map<string, AssistantTaskStatus> {
@@ -814,7 +944,16 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
     },
     refresh,
     rememberDisclosures,
-    hasWork(messageId: string) { return Boolean(taskForMessage(messageId)); },
+    /** The recorded work process of a hosted attempt, to place right before its reply. */
+    beforeMessageHtml(messageId: string) {
+      const message = messages?.find((candidate) => candidate.id === messageId);
+      return message?.role === 'pet' && eventsOf(hostedAttempt(messageId)).length ? activityHtml(messageId) : '';
+    },
+    hasWork(messageId: string) {
+      const index = messages?.findIndex((message) => message.id === messageId) ?? -1;
+      return Boolean(taskForMessage(messageId))
+        || (index >= 0 && repliesAfter(index).some((reply) => eventsOf(hostedAttempt(reply.id)).length > 0));
+    },
     openChatFileLink(path: string) {
       return action((id) => client!.openResult(id, path, { chatLink: true }), (cause) => fileActionErrorMessage(cause, 'open', true));
     },
@@ -872,6 +1011,8 @@ export function createPetChatAssistantController(options: PetChatAssistantContro
         spaceOpenFailed = false; returnFocusToSpace = false;
         observedWorkTaskIds.clear();
         requestTurns.clear();
+        hostedList = undefined;
+        hostedAttempts = new Map();
         pendingAction = false;
         error = '';
         actionError = false;
