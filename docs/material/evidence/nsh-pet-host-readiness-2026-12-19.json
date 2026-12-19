@@ -1,0 +1,1923 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-19",
+  "timezone": "Asia/Shanghai",
+  "branch": "dev",
+  "task": "ZP-2026-0215",
+  "report": "docs/material/reports/nsh-pet-host-readiness-and-cost-2026-12-19.md",
+  "scope": "Sanitized summaries of isolated macOS trial runs. Raw JSON, stderr logs and isolated profiles stayed under local/qa/zp0215/ on the sampling machine and are not retained in Git.",
+  "environment": {
+    "cpu": "Apple M6",
+    "macOS": "27.2.1",
+    "macOSBuild": "26B131",
+    "power": "Now drawing from 'AC Power'",
+    "displays": [
+      {
+        "_spdisplays_pixels": "3840 x 2160",
+        "_spdisplays_resolution": "1920 x 1080 @ 60.00Hz",
+        "spdisplays_main": "spdisplays_yes"
+      }
+    ]
+  },
+  "bundles": {
+    "nsh-host": {
+      "name": "z-pet NSH Trial.app",
+      "sha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+      "bundleVersion": "0.3.0"
+    },
+    "webkit": {
+      "name": "Z-Pet WebView Small Trial.app",
+      "sha256": "1e54978efe37f8791688c920d1f167005de355111248fb169458d58b2ae22991",
+      "bundleVersion": "0.3.0"
+    },
+    "zp0213": {
+      "name": "Z-Pet WebView Overlay Trial.app",
+      "sha256": "c0e16f8e380c019e8d981e61997e0295285b2237abdf1b3793c16f60ecc0f4c4",
+      "bundleVersion": "0.3.0"
+    }
+  },
+  "measurementSemantics": {
+    "processCpuEnergyProxyNjPerSecond": "proc_pid_rusage RUSAGE_INFO_V6 energy_nj delta divided by duration; process CPU-energy proxy only, not GPU or total-system energy; null if unavailable",
+    "totals": "Host plus every process macOS assigns to the same responsible process, per second; footprint is the sum of physical footprints.",
+    "lifecycle": "Three rotating rounds per arm; 25.0 s per phase after a 10 s warmup, 5 s settled after each tool-window transition; overlay viewport [1920, 967]."
+  },
+  "lifecycle": {
+    "arms": {
+      "nsh-breathing": {
+        "chat-closed": {
+          "cpuMs": {
+            "median": 54.1258894660713,
+            "min": 54.085488200420514,
+            "max": 56.989522648209444,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 96.69124543523756,
+            "min": 96.0470472080566,
+            "max": 100.19687559660926,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 44.978517755948594,
+            "min": 40.74360775459247,
+            "max": 47.83207989790514,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 245372208,
+            "min": 230724744,
+            "max": 272585936,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 87180, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}",
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 87318, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}",
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 87554, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        },
+        "chat-open": {
+          "cpuMs": {
+            "median": 178.90817974919986,
+            "min": 174.20244177161555,
+            "max": 182.3451833179791,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 136.72752852514014,
+            "min": 133.34673809292585,
+            "max": 138.06600052154243,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 41.633572391348935,
+            "min": 39.367736945247884,
+            "max": 42.718865197434326,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 402412728,
+            "min": 380048688,
+            "max": 442815648,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 87180, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}",
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 87318, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}",
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 87554, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        },
+        "console-closed": {
+          "cpuMs": {
+            "median": 19.42940867094368,
+            "min": 17.477635276194462,
+            "max": 22.499235425463624,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 71.0060929348025,
+            "min": 66.5392332582139,
+            "max": 74.48514165640424,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 39.77594334838512,
+            "min": 35.76433893182942,
+            "max": 40.3007554494825,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 94587520,
+            "min": 94538512,
+            "max": 117983968,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 1, \"destroyed\": 1, \"firstToolWindowRequestMs\": 87180, \"live\": 0, \"nativeWebviews\": 0, \"registryLive\": 0}",
+            "{\"created\": 1, \"destroyed\": 1, \"firstToolWindowRequestMs\": 87318, \"live\": 0, \"nativeWebviews\": 0, \"registryLive\": 0}",
+            "{\"created\": 1, \"destroyed\": 1, \"firstToolWindowRequestMs\": 87554, \"live\": 0, \"nativeWebviews\": 0, \"registryLive\": 0}"
+          ]
+        },
+        "console-open": {
+          "cpuMs": {
+            "median": 20.10570785635849,
+            "min": 17.942806564236058,
+            "max": 23.355979836976005,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 74.25978855415353,
+            "min": 69.29942727113098,
+            "max": 77.91336100256869,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 36.89866116044711,
+            "min": 36.15691906895385,
+            "max": 39.647852661851616,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 191828240,
+            "min": 189747472,
+            "max": 193269912,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 1, \"destroyed\": 0, \"firstToolWindowRequestMs\": 87180, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}",
+            "{\"created\": 1, \"destroyed\": 0, \"firstToolWindowRequestMs\": 87318, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}",
+            "{\"created\": 1, \"destroyed\": 0, \"firstToolWindowRequestMs\": 87554, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        },
+        "hidden": {
+          "cpuMs": {
+            "median": 0.03859871131867034,
+            "min": 0.02744063121326467,
+            "max": 0.03970953047848541,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 0.19893723781647568,
+            "min": 0.1596062160844387,
+            "max": 0.23994018691510371,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 0.07980310804221935,
+            "min": 0.07957489512659027,
+            "max": 0.07998006230503457,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 101827952,
+            "min": 89163168,
+            "max": 101959072,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 0, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 0, \"nativeWebviews\": 0, \"registryLive\": 0}"
+          ]
+        },
+        "restored": {
+          "cpuMs": {
+            "median": 19.171242221982567,
+            "min": 16.89423514525573,
+            "max": 22.075678044334545,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 69.88153382730974,
+            "min": 65.00425431355107,
+            "max": 74.03928602128447,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 36.61984266923096,
+            "min": 34.53600259848787,
+            "max": 39.16455794902708,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 90097056,
+            "min": 88425912,
+            "max": 102499696,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 0, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 0, \"nativeWebviews\": 0, \"registryLive\": 0}"
+          ]
+        },
+        "visible-idle": {
+          "cpuMs": {
+            "median": 18.93088274902157,
+            "min": 17.638419942040187,
+            "max": 19.68435952718657,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 70.57527353544256,
+            "min": 65.80419413191721,
+            "max": 70.65522163309642,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 34.43288949742617,
+            "min": 32.96183384008831,
+            "max": 40.03904250714967,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 102024560,
+            "min": 89392520,
+            "max": 102106504,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 0, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 0, \"nativeWebviews\": 0, \"registryLive\": 0}"
+          ]
+        }
+      },
+      "nsh-static": {
+        "visible-idle": {
+          "cpuMs": {
+            "median": 5.394143757275575,
+            "min": 4.924387343353508,
+            "max": 6.333279457656033,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 8.70404745411166,
+            "min": 8.244585465483457,
+            "max": 10.61386362614797,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 4.591584666159821,
+            "min": 4.5803252586019205,
+            "max": 5.346833556029428,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 101942664,
+            "min": 101795184,
+            "max": 101975432,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 0, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 0, \"nativeWebviews\": 0, \"registryLive\": 0}"
+          ]
+        }
+      },
+      "nsh-breathing-nohit": {
+        "visible-idle": {
+          "cpuMs": {
+            "median": 12.64214813573158,
+            "min": 12.470070736788049,
+            "max": 12.95587432596163,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 60.16624751001537,
+            "min": 60.15820524525274,
+            "max": 60.19106912492327,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 33.24009225712577,
+            "min": 30.840182498511187,
+            "max": 34.23566101020768,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 101926280,
+            "min": 101877104,
+            "max": 102008200,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 0, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 0, \"nativeWebviews\": 0, \"registryLive\": 0}"
+          ]
+        }
+      },
+      "nsh-static-nohit": {
+        "visible-idle": {
+          "cpuMs": {
+            "median": 0.1155278320970557,
+            "min": 0.1115071701410603,
+            "max": 0.17504736009921185,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 0.23940835571575037,
+            "min": 0.23901862933822568,
+            "max": 0.2394651478134427,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 0.03990139261929173,
+            "min": 0.03983643822303761,
+            "max": 0.039910857968907115,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 101795184,
+            "min": 101696904,
+            "max": 101811568,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 0, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 0, \"nativeWebviews\": 0, \"registryLive\": 0}"
+          ]
+        }
+      },
+      "raf": {
+        "chat-closed": {
+          "cpuMs": {
+            "median": 260.1038991226192,
+            "min": 255.85180938634062,
+            "max": 265.2489221399834,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 197.16915516087042,
+            "min": 195.23319692081185,
+            "max": 198.05562507404346,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 61.501273795381174,
+            "min": 60.97301312285,
+            "max": 63.61577903960328,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 644226584,
+            "min": 604134432,
+            "max": 674405360,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86084, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86119, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86287, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}"
+          ]
+        },
+        "chat-open": {
+          "cpuMs": {
+            "median": 193.3211167296992,
+            "min": 185.3308429793848,
+            "max": 193.3936542787894,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 161.17743935996555,
+            "min": 152.23174751757372,
+            "max": 165.83895287828747,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 48.19738721983089,
+            "min": 46.79860686598554,
+            "max": 52.60740231997624,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 559143728,
+            "min": 545545272,
+            "max": 619339264,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86084, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86119, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86287, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}"
+          ]
+        },
+        "console-closed": {
+          "cpuMs": {
+            "median": 234.56656031787873,
+            "min": 230.33122002351246,
+            "max": 235.472211498011,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 179.67816078962727,
+            "min": 176.75171120963572,
+            "max": 181.4251256435744,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 58.33363544199143,
+            "min": 58.31663771507932,
+            "max": 59.36257890217161,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 464130920,
+            "min": 462623688,
+            "max": 530535440,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86084, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}",
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86119, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}",
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86287, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        },
+        "console-open": {
+          "cpuMs": {
+            "median": 229.39675398639233,
+            "min": 222.8282367539856,
+            "max": 229.9976036824494,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 182.50239096331134,
+            "min": 179.77096843203185,
+            "max": 182.91763488468052,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 57.73084104892041,
+            "min": 54.50801735769273,
+            "max": 58.47008871883816,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 493934472,
+            "min": 463673224,
+            "max": 551557288,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 2, \"destroyed\": 0, \"firstToolWindowRequestMs\": 86084, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 2, \"destroyed\": 0, \"firstToolWindowRequestMs\": 86119, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 2, \"destroyed\": 0, \"firstToolWindowRequestMs\": 86287, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}"
+          ]
+        },
+        "hidden": {
+          "cpuMs": {
+            "median": 19.666937894415824,
+            "min": 11.989898451795783,
+            "max": 20.683452928590313,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 31.38430142182131,
+            "min": 27.940347877159866,
+            "max": 32.00750123304293,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 11.511902988014365,
+            "min": 11.133043907145366,
+            "max": 11.535421308400734,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 202183240,
+            "min": 200266336,
+            "max": 227971632,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 1, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        },
+        "restored": {
+          "cpuMs": {
+            "median": 238.30354359174152,
+            "min": 236.95860207674565,
+            "max": 242.47497237535802,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 178.35016652678738,
+            "min": 177.7447198199677,
+            "max": 180.32864155417383,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 56.663585177506484,
+            "min": 56.182693208840526,
+            "max": 58.53788164787607,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 463377088,
+            "min": 416027496,
+            "max": 524276536,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 1, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        },
+        "visible-idle": {
+          "cpuMs": {
+            "median": 228.37790383293787,
+            "min": 227.15743328807253,
+            "max": 230.948865557508,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 176.02401354160017,
+            "min": 175.54696703936855,
+            "max": 179.32981478367327,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 57.59468567390174,
+            "min": 55.33210593624971,
+            "max": 59.21970329636814,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 439751192,
+            "min": 429707752,
+            "max": 440980040,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 1, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        }
+      },
+      "raf-frozen": {
+        "visible-idle": {
+          "cpuMs": {
+            "median": 75.54524010902352,
+            "min": 74.27770212005497,
+            "max": 76.47242918169749,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 73.84967792992165,
+            "min": 71.53608050550856,
+            "max": 73.98395776741012,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 30.376989682999287,
+            "min": 28.351255986296866,
+            "max": 32.20212615616659,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 233410760,
+            "min": 190795976,
+            "max": 233787664,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 1, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        }
+      },
+      "waapi": {
+        "chat-closed": {
+          "cpuMs": {
+            "median": 64.05745729682668,
+            "min": 60.99166935063148,
+            "max": 67.38187777877434,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 64.4517345475369,
+            "min": 62.56974116920536,
+            "max": 67.11757244524071,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 24.591177077620856,
+            "min": 23.53357442443292,
+            "max": 24.773760334453115,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 350050496,
+            "min": 348297672,
+            "max": 381671808,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 85958, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86105, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86155, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}"
+          ]
+        },
+        "chat-open": {
+          "cpuMs": {
+            "median": 190.89274509263672,
+            "min": 185.93706968333902,
+            "max": 199.52209475146833,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 152.83018660797728,
+            "min": 151.48792601662913,
+            "max": 153.771415505489,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 48.5624901049369,
+            "min": 43.84651848624583,
+            "max": 49.61914732601126,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 466409880,
+            "min": 425318544,
+            "max": 494737744,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 85958, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86105, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 3, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86155, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}"
+          ]
+        },
+        "console-closed": {
+          "cpuMs": {
+            "median": 32.41633133282587,
+            "min": 30.12083907260054,
+            "max": 33.16033664183656,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 40.71492708218447,
+            "min": 39.3338451043576,
+            "max": 40.75477066433216,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 16.023583002659375,
+            "min": 14.531228201508629,
+            "max": 16.14283241735048,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 179622160,
+            "min": 178393432,
+            "max": 181129464,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 85958, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}",
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86105, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}",
+            "{\"created\": 2, \"destroyed\": 1, \"firstToolWindowRequestMs\": 86155, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        },
+        "console-open": {
+          "cpuMs": {
+            "median": 32.19228113833673,
+            "min": 28.712058226900094,
+            "max": 33.72213210725471,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 43.25962751201102,
+            "min": 41.58981494220197,
+            "max": 44.03925166681645,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 16.02355688174673,
+            "min": 14.830784869446783,
+            "max": 16.180937716495457,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 262182072,
+            "min": 227054824,
+            "max": 274699520,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 2, \"destroyed\": 0, \"firstToolWindowRequestMs\": 85958, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 2, \"destroyed\": 0, \"firstToolWindowRequestMs\": 86105, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}",
+            "{\"created\": 2, \"destroyed\": 0, \"firstToolWindowRequestMs\": 86155, \"live\": 2, \"nativeWebviews\": 2, \"registryLive\": 2}"
+          ]
+        },
+        "hidden": {
+          "cpuMs": {
+            "median": 20.283507156733837,
+            "min": 19.061057772083995,
+            "max": 20.58618484606466,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 28.768814445784674,
+            "min": 26.267779997229233,
+            "max": 28.816888808017843,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 11.470800399308073,
+            "min": 9.845434991374235,
+            "max": 13.047714734773354,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 181702664,
+            "min": 150769744,
+            "max": 181964928,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 1, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        },
+        "restored": {
+          "cpuMs": {
+            "median": 36.672948955711384,
+            "min": 34.39480165709009,
+            "max": 37.41736294230588,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 44.4760690719836,
+            "min": 44.29921103451804,
+            "max": 47.19128872458535,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 17.63674434537469,
+            "min": 13.174338591577241,
+            "max": 17.70290763598632,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 189763760,
+            "min": 164089960,
+            "max": 198807656,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 1, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        },
+        "visible-idle": {
+          "cpuMs": {
+            "median": 36.94886127106776,
+            "min": 34.20282492024017,
+            "max": 40.64269360924633,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 45.7913119969704,
+            "min": 40.90400899480902,
+            "max": 46.1306295501123,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 18.284586656157316,
+            "min": 16.08225914625174,
+            "max": 18.348317992635653,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 158060648,
+            "min": 157651048,
+            "max": 158158904,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 1, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        }
+      },
+      "waapi-frozen": {
+        "visible-idle": {
+          "cpuMs": {
+            "median": 34.907619605311474,
+            "min": 29.458663569940157,
+            "max": 37.305148083986985,
+            "rounds": 3
+          },
+          "interruptWakeups": {
+            "median": 44.92548037997523,
+            "min": 43.54905776282282,
+            "max": 45.37939165327589,
+            "rounds": 3
+          },
+          "packageIdleWakeups": {
+            "median": 18.23235675898199,
+            "min": 18.05887532917056,
+            "max": 19.14069243723412,
+            "rounds": 3
+          },
+          "footprintBytes": {
+            "median": 157208800,
+            "min": 157175888,
+            "max": 158798048,
+            "rounds": 3
+          },
+          "webviews": [
+            "{\"created\": 1, \"destroyed\": 0, \"firstToolWindowRequestMs\": null, \"live\": 1, \"nativeWebviews\": 1, \"registryLive\": 1}"
+          ]
+        }
+      }
+    },
+    "binaries": {
+      "nsh-breathing": [
+        "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30"
+      ],
+      "nsh-static": [
+        "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30"
+      ],
+      "nsh-breathing-nohit": [
+        "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30"
+      ],
+      "nsh-static-nohit": [
+        "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30"
+      ],
+      "raf": [
+        "c0e16f8e380c019e8d981e61997e0295285b2237abdf1b3793c16f60ecc0f4c4"
+      ],
+      "raf-frozen": [
+        "c0e16f8e380c019e8d981e61997e0295285b2237abdf1b3793c16f60ecc0f4c4"
+      ],
+      "waapi": [
+        "1e54978efe37f8791688c920d1f167005de355111248fb169458d58b2ae22991"
+      ],
+      "waapi-frozen": [
+        "1e54978efe37f8791688c920d1f167005de355111248fb169458d58b2ae22991"
+      ]
+    },
+    "pairedDeltas": {
+      "nsh-breathing - raf": {
+        "chat-closed": {
+          "cpuMs": {
+            "perRound": [
+              -203.11437647440977,
+              -201.7663211859201,
+              -211.1230326739121
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              -96.97227956426116,
+              -98.54195148557429,
+              -102.00857786598687
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              -15.783699141698143,
+              -20.22940536825753,
+              -16.52275603943258
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -401819424,
+              -413501840,
+              -358762224
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "chat-open": {
+          "cpuMs": {
+            "perRound": [
+              -14.485474529589538,
+              -2.9856596614057196,
+              -19.11867495808366
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              -23.111438838423112,
+              -32.492214785361625,
+              -15.504218992433579
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              -7.430869920737656,
+              -9.888537122541912,
+              -6.563814828481952
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -116328080,
+              -216926536,
+              -165496584
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "console-closed": {
+          "cpuMs": {
+            "perRound": [
+              -207.83198459804885,
+              -217.99457622181654,
+              -215.13715164693505
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              -102.26656955323148,
+              -114.8858923853605,
+              -108.67206785482477
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              -18.557692093606313,
+              -22.552298783249896,
+              -19.06182345268911
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -344639720,
+              -369543400,
+              -435996928
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "console-open": {
+          "cpuMs": {
+            "perRound": [
+              -199.4722569170096,
+              -212.05479711821334,
+              -209.29104613003383
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              -101.85760742946316,
+              -113.61820761354954,
+              -108.24260240915781
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              -21.573921979966563,
+              -21.57142755839105,
+              -14.860164695841114
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -273925752,
+              -300664560,
+              -359729048
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "hidden": {
+          "cpuMs": {
+            "perRound": [
+              -19.627228363937338,
+              -11.962457820582518,
+              -20.644854217271643
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              -31.808563995226454,
+              -27.780741661075428,
+              -31.144361234906206
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              -11.053469012018775,
+              -11.432099879972146,
+              -11.455441246095699
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -113020072,
+              -126012560,
+              -98438384
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "restored": {
+          "cpuMs": {
+            "perRound": [
+              -216.22786554740696,
+              -220.06436693148993,
+              -223.30373015337545
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              -104.31088050550291,
+              -112.74046550641664,
+              -110.44710772686409
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              -17.018135259813448,
+              -22.127582579018615,
+              -21.918038978645107
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -327601584,
+              -373280032,
+              -421776840
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "visible-idle": {
+          "cpuMs": {
+            "perRound": [
+              -211.26450603032143,
+              -209.51901334603235,
+              -209.4470210839163
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              -108.67459315057685,
+              -109.74277290745134,
+              -105.4487400061576
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              -24.632851833813433,
+              -24.78681379894197,
+              -15.293063429100044
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -351587520,
+              -327601248,
+              -337726632
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        }
+      },
+      "nsh-breathing - waapi": {
+        "chat-closed": {
+          "cpuMs": {
+            "perRound": [
+              -7.067934648617239,
+              -13.296389578353825,
+              -6.865779884560183
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              37.6271344274039,
+              29.57367298999685,
+              31.595312660519696
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              24.29850547347222,
+              16.152430676971612,
+              20.20475742149548
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -109085872,
+              -117572928,
+              -104678288
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "chat-open": {
+          "cpuMs": {
+            "perRound": [
+              -7.028889934139158,
+              -8.547561774657623,
+              -25.319652979852776
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              -13.421925495086697,
+              -20.424677412563142,
+              -16.102658082837138
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              -4.478781540997943,
+              -6.900282128576933,
+              -6.928917713587964
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -51922096,
+              -63997152,
+              -45269856
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "console-closed": {
+          "cpuMs": {
+            "perRound": [
+              -7.621603647136915,
+              -14.938696056631407,
+              -13.730927970892878
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              35.15129655204664,
+              25.784462593881734,
+              30.29116585261803
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              25.24471514687649,
+              19.740755929170046,
+              24.15792303213202
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -60409464,
+              -85034640,
+              -86590952
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "console-open": {
+          "cpuMs": {
+            "perRound": [
+              -5.35607838992409,
+              -15.77932554301865,
+              -12.086573281978243
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              36.32354606036672,
+              26.03979975911996,
+              30.220536887337083
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              21.326134199507067,
+              20.87510427870038,
+              23.46691494535616
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -37307352,
+              -81429608,
+              -70353832
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "hidden": {
+          "cpuMs": {
+            "perRound": [
+              -19.02134824160551,
+              -20.558744214851398,
+              -20.244908445415167
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              -26.068842759412757,
+              -28.657282591933406,
+              -28.52887425886957
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              -9.765860096247645,
+              -11.390997291265855,
+              -12.96773467246832
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -61606576,
+              -80005856,
+              -79874712
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "restored": {
+          "cpuMs": {
+            "perRound": [
+              -12.319123612755547,
+              -19.778713810455653,
+              -18.24612072032331
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              29.74007498676643,
+              20.52818524156747,
+              22.69024510272439
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              25.99021935744984,
+              16.833094962501548,
+              18.98309832385627
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -75664048,
+              -99666704,
+              -96307960
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        },
+        "visible-idle": {
+          "cpuMs": {
+            "perRound": [
+              -17.264501743881194,
+              -23.004273667206142,
+              -15.271942171218598
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              24.863909636126017,
+              19.67356458180491,
+              29.671264540633544
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              14.677247183930994,
+              16.084571504790514,
+              23.956783360897926
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              -68258528,
+              -55954144,
+              -56134344
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        }
+      },
+      "nsh-breathing - nsh-breathing-nohit": {
+        "visible-idle": {
+          "cpuMs": {
+            "perRound": [
+              7.042211391454989,
+              5.168349205252138,
+              5.97500842305994
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              10.46415250817315,
+              5.637946621901847,
+              10.417068290189825
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              -1.2738271701193682,
+              3.5927069989149807,
+              6.7989502500239
+            ],
+            "rounds": 3,
+            "sameSign": false
+          },
+          "footprintBytes": {
+            "perRound": [
+              -12484584,
+              180224,
+              16360
+            ],
+            "rounds": 3,
+            "sameSign": false
+          }
+        }
+      },
+      "nsh-static - nsh-static-nohit": {
+        "visible-idle": {
+          "cpuMs": {
+            "perRound": [
+              5.219096397176363,
+              6.221772287514973,
+              4.808859511256452
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "interruptWakeups": {
+            "perRound": [
+              8.464582306298217,
+              10.374844996809744,
+              8.005177109767706
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "packageIdleWakeups": {
+            "perRound": [
+              4.551673808190913,
+              5.30699711780639,
+              4.540423865982628
+            ],
+            "rounds": 3,
+            "sameSign": true
+          },
+          "footprintBytes": {
+            "perRound": [
+              147480,
+              163864,
+              98280
+            ],
+            "rounds": 3,
+            "sameSign": true
+          }
+        }
+      }
+    },
+    "cases": {
+      "nsh-breathing": {
+        "1": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.67,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {
+            "hide": 0.507,
+            "show": 0.505,
+            "open-console": 0.095,
+            "close-console": 0.041,
+            "open-chat": 0.401,
+            "close-chat": 0.513
+          }
+        },
+        "2": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.714,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {
+            "hide": 0.494,
+            "show": 0.502,
+            "open-console": 0.091,
+            "close-console": 0.035,
+            "open-chat": 0.772,
+            "close-chat": 0.339
+          }
+        },
+        "3": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.683,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {
+            "hide": 0.453,
+            "show": 0.498,
+            "open-console": 0.088,
+            "close-console": 0.038,
+            "open-chat": 0.494,
+            "close-chat": 0.503
+          }
+        }
+      },
+      "nsh-static": {
+        "1": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.696,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        },
+        "2": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.693,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        },
+        "3": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.694,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        }
+      },
+      "nsh-breathing-nohit": {
+        "1": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.686,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        },
+        "2": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.699,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        },
+        "3": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.684,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        }
+      },
+      "nsh-static-nohit": {
+        "1": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.706,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        },
+        "2": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.73,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        },
+        "3": {
+          "binarySha256": "92cb330c791eaf1b370f6f86c37e25673b227e2c97d2617d2e4b6ec489c36f30",
+          "launchToVisibleSeconds": 0.691,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        }
+      },
+      "raf": {
+        "1": {
+          "binarySha256": null,
+          "launchToVisibleSeconds": 0.547,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {
+            "hide": 0.05,
+            "show": 0.048,
+            "open-console": 0.068,
+            "close-console": 0.043,
+            "open-chat": 0.485,
+            "close-chat": 0.037
+          }
+        },
+        "2": {
+          "binarySha256": null,
+          "launchToVisibleSeconds": 0.478,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {
+            "hide": 0.049,
+            "show": 0.056,
+            "open-console": 0.064,
+            "close-console": 0.044,
+            "open-chat": 0.404,
+            "close-chat": 0.045
+          }
+        },
+        "3": {
+          "binarySha256": null,
+          "launchToVisibleSeconds": 0.495,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {
+            "hide": 0.043,
+            "show": 0.046,
+            "open-console": 0.063,
+            "close-console": 0.042,
+            "open-chat": 0.474,
+            "close-chat": 0.039
+          }
+        }
+      },
+      "raf-frozen": {
+        "1": {
+          "binarySha256": null,
+          "launchToVisibleSeconds": 0.497,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        },
+        "2": {
+          "binarySha256": null,
+          "launchToVisibleSeconds": 0.5,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        },
+        "3": {
+          "binarySha256": null,
+          "launchToVisibleSeconds": 0.424,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        }
+      },
+      "waapi": {
+        "1": {
+          "binarySha256": "1e54978efe37f8791688c920d1f167005de355111248fb169458d58b2ae22991",
+          "launchToVisibleSeconds": 0.519,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {
+            "hide": 0.04,
+            "show": 0.042,
+            "open-console": 0.063,
+            "close-console": 0.041,
+            "open-chat": 0.387,
+            "close-chat": 0.035
+          }
+        },
+        "2": {
+          "binarySha256": "1e54978efe37f8791688c920d1f167005de355111248fb169458d58b2ae22991",
+          "launchToVisibleSeconds": 0.472,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {
+            "hide": 0.049,
+            "show": 0.055,
+            "open-console": 0.061,
+            "close-console": 0.038,
+            "open-chat": 0.485,
+            "close-chat": 0.038
+          }
+        },
+        "3": {
+          "binarySha256": "1e54978efe37f8791688c920d1f167005de355111248fb169458d58b2ae22991",
+          "launchToVisibleSeconds": 0.488,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {
+            "hide": 0.05,
+            "show": 0.043,
+            "open-console": 0.061,
+            "close-console": 0.038,
+            "open-chat": 0.488,
+            "close-chat": 0.045
+          }
+        }
+      },
+      "waapi-frozen": {
+        "1": {
+          "binarySha256": "1e54978efe37f8791688c920d1f167005de355111248fb169458d58b2ae22991",
+          "launchToVisibleSeconds": 0.549,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        },
+        "2": {
+          "binarySha256": "1e54978efe37f8791688c920d1f167005de355111248fb169458d58b2ae22991",
+          "launchToVisibleSeconds": 0.499,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        },
+        "3": {
+          "binarySha256": "1e54978efe37f8791688c920d1f167005de355111248fb169458d58b2ae22991",
+          "launchToVisibleSeconds": 0.383,
+          "exitCode": 0,
+          "leftoverProcesses": [],
+          "transitions": {}
+        }
+      }
+    }
+  },
+  "hostFaults": {
+    "cpu": "Apple M6",
+    "macOS": "27.2.1",
+    "macOSBuild": "26B131",
+    "power": "Now drawing from 'AC Power'",
+    "displays": [
+      {
+        "_spdisplays_pixels": "3840 x 2160",
+        "_spdisplays_resolution": "1920 x 1080 @ 60.00Hz",
+        "spdisplays_main": "spdisplays_yes"
+      }
+    ],
+    "runStartedAt": "2026-12-19T08:35:14.611914+00:00",
+    "inputStallExitCode": 86,
+    "latencySemantics": "captureReleasedAfterFaultMs: host time from the injected stall to the applied setIgnoresMouseEvents(true); the window below can receive input from the next pointer event. This harness cannot post pointer events, so real click routing is verified by an operator.",
+    "cases": {
+      "ledger": {
+        "status": "passed",
+        "webviewsBeforeFirstToolWindow": {
+          "created": 0,
+          "destroyed": 0,
+          "live": 0,
+          "registryLive": 0,
+          "nativeWebviews": 0
+        },
+        "petReadyAtMs": 146,
+        "firstToolWindowRequestAtMs": 10326,
+        "petOnlyAuditSeconds": 10,
+        "processRoles": [
+          "helper:SetStoreUpdateService",
+          "host"
+        ],
+        "created": [
+          [
+            "pet-console",
+            10444
+          ],
+          [
+            "pet-console",
+            12837
+          ],
+          [
+            "pet-chat",
+            15200
+          ],
+          [
+            "pet-quick-input",
+            17378
+          ]
+        ],
+        "destroyed": [
+          [
+            "pet-console",
+            12649
+          ],
+          [
+            "pet-console",
+            14022
+          ],
+          [
+            "pet-quick-input",
+            18505
+          ]
+        ],
+        "finalWebviews": {
+          "created": 4,
+          "destroyed": 3,
+          "live": 1,
+          "registryLive": 1,
+          "nativeWebviews": 1
+        },
+        "exitCode": 0
+      },
+      "view-init": {
+        "status": "passed",
+        "outcome": "process-exited",
+        "exitCode": -6,
+        "captureEverEnabled": false,
+        "secondsToExit": 0.27987995790317655
+      },
+      "assets-missing": {
+        "status": "passed",
+        "outcome": "overlay-hidden",
+        "hiddenAfterReadyMs": 5058,
+        "captureEverEnabled": false,
+        "hostStayedUsable": true,
+        "exitCode": 0
+      },
+      "hit-stall": {
+        "status": "passed",
+        "outcome": "released-on-main-thread",
+        "captureReleasedAfterFaultMs": 345,
+        "staleAgeAtReleaseMs": 345,
+        "lowerLayerMouseMovedAfterFaultMs": [],
+        "exitCode": 0
+      },
+      "hit-stall-blocked-600": {
+        "status": "passed",
+        "outcome": "released-on-main-thread",
+        "captureReleasedAfterFaultMs": 715,
+        "staleAgeAtReleaseMs": 715,
+        "lowerLayerMouseMovedAfterFaultMs": [],
+        "exitCode": 0,
+        "mainResumedAfterFaultMs": 714
+      },
+      "hit-stall-blocked-3000": {
+        "status": "passed",
+        "outcome": "fail-stop",
+        "captureHeldUntilProcessExitMs": 1438,
+        "processExitObservedAfterFaultSeconds": 1.6413717083632946,
+        "exitCode": 86
+      },
+      "late-callback": {
+        "status": "passed",
+        "outcome": "ignored-and-unavailable",
+        "lateCallbacksIgnored": 10,
+        "showAfterShutdown": {
+          "action": "show",
+          "atMs": 3880,
+          "error": "NSH pet surface is unavailable",
+          "event": "action",
+          "ok": false
+        },
+        "exitCode": 0
+      }
+    }
+  },
+  "legacyProtocolControl": {
+    "note": "0214.2 breathing protocol (25 s, three rounds) rerun on 2026-12-19 for the retained 2026-12-18 18:10 build and for the pre-fix build of this task.",
+    "retained1218Build": {
+      "binarySha256": "495dfaec8e0a48fd5748275539634f2e6451da0b150ff2ed34ae657b31caae61",
+      "rounds": [
+        {
+          "cpuMs": 24.35,
+          "interruptWakeups": 85.55,
+          "packageIdleWakeups": 47.86,
+          "footprintBytes": 101205384
+        },
+        {
+          "cpuMs": 25.01,
+          "interruptWakeups": 88.01,
+          "packageIdleWakeups": 48.27,
+          "footprintBytes": 101336432
+        },
+        {
+          "cpuMs": 19.56,
+          "interruptWakeups": 78.28,
+          "packageIdleWakeups": 45.87,
+          "footprintBytes": 101287304
+        }
+      ],
+      "median": {
+        "cpuMs": 24.35,
+        "interruptWakeups": 85.55,
+        "packageIdleWakeups": 47.86,
+        "footprintBytes": 101287304
+      }
+    },
+    "prefixBuild": {
+      "binarySha256": "26c65c8056215019493712b702e760b9dfe034d108eaaa17e70070a66b526f0e",
+      "rounds": [
+        {
+          "cpuMs": 20.03,
+          "interruptWakeups": 80.89,
+          "packageIdleWakeups": 29.51,
+          "footprintBytes": 101500296
+        },
+        {
+          "cpuMs": 20.14,
+          "interruptWakeups": 78.64,
+          "packageIdleWakeups": 46.41,
+          "footprintBytes": 101713312
+        },
+        {
+          "cpuMs": 21.14,
+          "interruptWakeups": 80.78,
+          "packageIdleWakeups": 46.32,
+          "footprintBytes": 101205384
+        }
+      ],
+      "median": {
+        "cpuMs": 20.14,
+        "interruptWakeups": 80.78,
+        "packageIdleWakeups": 46.32,
+        "footprintBytes": 101500296
+      }
+    }
+  }
+}

@@ -7,11 +7,11 @@ import { fileURLToPath } from "node:url";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const options = new Set(process.argv.slice(2));
-const unknown = [...options].filter((option) => !["--dry-run", "--arm", "a", "b"].includes(option));
+const unknown = [...options].filter((option) => !["--dry-run", "--arm", "a", "b", "--app-only"].includes(option));
 const armIndex = process.argv.indexOf("--arm");
 const arm = armIndex < 0 ? "both" : process.argv[armIndex + 1];
 if (unknown.length || !["both", "a", "b"].includes(arm)) {
-  throw new Error("Usage: node ops/build-nsh-webview-comparison-macos.mjs [--arm a|b] [--dry-run]");
+  throw new Error("Usage: node ops/build-nsh-webview-comparison-macos.mjs [--arm a|b] [--dry-run] [--app-only]");
 }
 if (process.platform !== "darwin" || process.arch !== "arm64") {
   throw new Error("The isolated macOS comparison builds require Apple Silicon.");
@@ -32,6 +32,9 @@ const cases = [
   },
 ].filter((item) => arm === "both" || item.key === arm);
 
+// The DMG step drives Finder through AppleScript, which needs a GUI session
+// with Automation permission. Sampling only reads the .app bundles.
+const bundles = options.has("--app-only") ? "app" : "app,dmg";
 const commonTemp = mkdtempSync(join(tmpdir(), "z-pet-webview-builds-"));
 function makeConfig(item) {
   const configPath = join(commonTemp, `${item.key}.tauri.conf.json`);
@@ -55,11 +58,11 @@ function build(item) {
       "--features",
       "idle-breathing-experiment",
       "--bundles",
-      "app,dmg",
+      bundles,
       "--config",
       configPath,
     ];
-    console.log(`[webview-build:${item.key}] identifier=${item.identifier} ${item.explanation}`);
+    console.log(`[webview-build:${item.key}] identifier=${item.identifier} bundles=${bundles} ${item.explanation}`);
     if (options.has("--dry-run")) {
       console.log(`[webview-build:${item.key}] ${process.execPath} ${args.join(" ")}`);
       resolveBuild();

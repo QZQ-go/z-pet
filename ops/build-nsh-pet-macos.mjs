@@ -9,7 +9,10 @@ import { applicationSupportDataDir } from "./profile-paths.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const flags = new Set(process.argv.slice(2));
-const unknown = [...flags].filter((flag) => !["--dry-run", "--launch"].includes(flag));
+const unknown = [...flags].filter((flag) => !["--dry-run", "--launch", "--app-only"].includes(flag));
+// The DMG step drives Finder through AppleScript, which needs a GUI session
+// with Automation permission. Sampling only reads the .app bundle.
+const bundles = flags.has("--app-only") ? "app" : "app,dmg";
 if (unknown.length) throw new Error(`Unknown option ${unknown[0]}`);
 if (process.platform !== "darwin" || process.arch !== "arm64") {
   throw new Error("The isolated NSH release build requires macOS Apple Silicon.");
@@ -42,12 +45,12 @@ const args = [
   "--features",
   "nsh-pet-host",
   "--bundles",
-  "app,dmg",
+  bundles,
   "--config",
   configPath,
 ];
 console.log(`[nsh-build] isolated identifier=${identifier}`);
-console.log(`[nsh-build] macOS minimum=14.0, feature=nsh-pet-host, resources=3`);
+console.log(`[nsh-build] macOS minimum=14.0, feature=nsh-pet-host, resources=3, bundles=${bundles}`);
 console.log(`[nsh-build] shared-profile rollback: ZPET_PROFILE_HOME="${profileHome}" ZPET_CREDENTIALS_FILE="${credentialsFile}" npm run dev:pet:agent`);
 if (flags.has("--dry-run")) {
 console.log(`[nsh-build] command: ${process.execPath} ${args.join(" ")}`);

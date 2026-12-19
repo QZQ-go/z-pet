@@ -20,6 +20,8 @@ use handoff::{
 pub const HEAD_TAP_EVENT: &str = "pet-head-tap";
 pub const POSE_COMPONENT: &str = "ZPetPose";
 pub const STATIC_MODE: &str = "nsh-static";
+/// Appended to a mode by the host's diagnostic arm that never polls hit updates.
+pub const NO_HIT_SUFFIX: &str = "-nohit";
 static MOTION_STARTS: AtomicU64 = AtomicU64::new(0);
 pub const OVERLAY_SIZE: (f32, f32) = (320.0, 440.0);
 pub const SMALL_SIZE: (f32, f32) = (392.0, 512.0);
@@ -40,9 +42,16 @@ pub fn stage_size() -> (f32, f32) {
     }
 }
 
+/// Whether `mode` freezes the pose. The hit-poll suffix does not change the motion.
+pub fn is_static_mode(mode: &str) -> bool {
+    mode.strip_suffix(NO_HIT_SUFFIX).unwrap_or(mode) == STATIC_MODE
+}
+
 pub fn static_motion() -> bool {
     static FROZEN: OnceLock<bool> = OnceLock::new();
-    *FROZEN.get_or_init(|| std::env::var("ZPET_IDLE_BREATHING_MODE").as_deref() == Ok(STATIC_MODE))
+    *FROZEN.get_or_init(|| {
+        std::env::var("ZPET_IDLE_BREATHING_MODE").is_ok_and(|mode| is_static_mode(&mode))
+    })
 }
 
 pub fn motion_starts() -> u64 {

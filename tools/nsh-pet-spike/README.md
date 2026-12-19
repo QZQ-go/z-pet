@@ -133,7 +133,9 @@ state.
 ## Sampling
 
 `ZPET_IDLE_BREATHING_MODE=nsh-static` holds the neutral pose without starting
-the idle animation. Any other value, or leaving it unset, keeps breathing.
+the idle animation. Any other value, or leaving it unset, keeps breathing. A
+trailing `-nohit` is ignored by this decision: it only switches off the hit
+poll of the Tauri host (`src-tauri/src/platform/nsh_pet_surface.rs`).
 With `ZPET_IDLE_BREATHING_SAMPLE_MS` set to 1000–300000, the spike prints one
 `ZPET_IDLE_BREATHING {json}` line on stdout 4 s after the idle motion begins
 and another after that interval. This is the line protocol of the WebView

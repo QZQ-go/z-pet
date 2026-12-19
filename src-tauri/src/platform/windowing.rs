@@ -7,8 +7,8 @@ use tauri::{
 };
 
 const MAIN_WINDOW_LABEL: &str = "main";
-const PET_CHAT_WINDOW_LABEL: &str = "pet-chat";
-const PET_CONSOLE_WINDOW_LABEL: &str = "pet-console";
+pub(crate) const PET_CHAT_WINDOW_LABEL: &str = "pet-chat";
+pub(crate) const PET_CONSOLE_WINDOW_LABEL: &str = "pet-console";
 const PET_RESIZE_EDITOR_WINDOW_LABEL: &str = "pet-resize-editor";
 pub(crate) const PET_QUICK_INPUT_WINDOW_LABEL: &str = "pet-quick-input";
 const PET_CONSOLE_NAVIGATE_EVENT: &str = "pet-console:navigate-section";
@@ -868,6 +868,14 @@ fn main_pet_always_on_top_for_console_event(label: &str, event: &WindowEvent) ->
 }
 
 pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
+    #[cfg(all(
+    target_os = "macos",
+    any(feature = "nsh-pet-host", feature = "idle-breathing-experiment")
+))]
+    if matches!(event, WindowEvent::Destroyed) {
+        // 窗口销毁是 Tauri 层可见的 WebView 生命期终点（ZP-2026-0215）。
+        crate::platform::trial_host::record_destroyed(window.label());
+    }
     #[cfg(target_os = "windows")]
     if let WindowEvent::ScaleFactorChanged { scale_factor, .. } = event {
         if let Some(webview) = window.get_webview_window(window.label()) {
@@ -1309,6 +1317,12 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
     kind: ToolWindowKind,
 ) -> Result<(), String> {
     let config = kind.config();
+    // 所有工具窗（聊天、控制台、快捷输入）的请求都经过这里：在此记录请求时刻的 WebView 数。
+    #[cfg(all(
+    target_os = "macos",
+    any(feature = "nsh-pet-host", feature = "idle-breathing-experiment")
+))]
+    crate::platform::trial_host::note_tool_window_request(manager);
 
     if let Some(window) = manager.get_webview_window(config.label) {
         if let Some(handoff_id) = config.handoff_id.as_deref() {

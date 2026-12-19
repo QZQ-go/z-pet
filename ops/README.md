@@ -138,6 +138,29 @@ npm run ops:measure-visible-pet-performance -- --scenario idle --run-powermetric
 
 Use `--dry-run` to generate the report skeleton without collecting counters.
 
+## NSH Pet Host Trials (ZP-2026-0215)
+
+The isolated macOS trial builds (`npm run tauri:build:macos:nsh`, `npm run tauri:build:macos:nsh-comparison`) carry a WebView ledger and a stdin trial control. `npm run dev:pet:agent:nsh` stages the scoped asset layout for unpackaged runs, so the character loads without a release bundle.
+
+```bash
+# lifecycle cost phases: pet only, hidden, restored, console and chat open/closed
+python3 ops/sample-mac-idle-breathing.py --scenario lifecycle --viewport 1920 967 --rounds 3 --seconds 25 \
+  --nsh-host-app "src-tauri/target/release/bundle/macos/z-pet NSH Trial.app" \
+  --zp0213-app "src-tauri/target/release/bundle/macos/Z-Pet WebView Overlay Trial.app" \
+  --app "src-tauri/target/release/bundle/macos/Z-Pet WebView Small Trial.app" \
+  --output-dir local/qa/zp0215/lifecycle
+
+# WebView ledger before the first tool window, plus one process per fault injection
+python3 ops/check-nsh-pet-host.py --nsh-host-app "src-tauri/target/release/bundle/macos/z-pet NSH Trial.app" \
+  --output-dir local/qa/zp0215/host-faults
+
+python3 -m unittest ops.test_sample_mac_idle_breathing ops.test_check_nsh_pet_host
+```
+
+`--lifecycle-arms raf` samples one arm (or a comma-separated subset) instead of every arm the given bundles serve. A phase is measured again when the WebKit process set changes inside it, and an interrupted run continues with the same command plus `--resume`, keeping the cases that finished under the same bundles, geometry and interval length. Lifecycle arms ending in `-nohit` disable the 60 Hz hit poll for cost attribution only; they are not a usable product mode. The fault replay cannot post pointer events, so it stops at the host-applied capture release and leaves real click routing to an operator. Design and results: `docs/material/reports/nsh-pet-host-readiness-and-cost-2026-12-19.md`.
+
+Both scripts account for every process macOS assigns to the same responsible process as the host, except the sampler's own children. Do not start other long-lived processes from the same shell session while sampling (an Agent's `sleep` polling loop is enough to break a sample); wait for the sampler to exit instead. `npm run tauri:build:macos:nsh -- --app-only` and `npm run tauri:build:macos:nsh-comparison -- --app-only` skip the DMG, whose Finder AppleScript needs a GUI session with Automation permission.
+
 ## macOS Idle Profile Matrix
 
 Use this helper when comparing the macOS WebView idle profile variants. It starts the dev desktop pet once per case, waits for the matching z-pet and WebKit processes, samples CPU with `top`, drops the first warmup sample, writes one report per case, then stops the launched process tree.

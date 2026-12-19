@@ -281,8 +281,21 @@ pub fn run() {
                 assistant::hosted::detach_renderer(window.label());
             }
             platform::windowing::handle_window_event(window, event);
+            // NSH-only 模式没有常驻 main 窗口：记住“最后一个 Tauri 窗口刚被销毁”。
+            #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+            if matches!(event, tauri::WindowEvent::Destroyed)
+                && platform::nsh_pet_surface::is_initialized()
+            {
+                platform::nsh_pet_surface::note_window_destroyed(window.app_handle(), window.label());
+            }
         })
         .setup(|app| {
+            // ZP-2026-0215：试验构建先登记 WebView 账本，必须早于本进程任何 WebView 挂载。
+            #[cfg(all(
+    target_os = "macos",
+    any(feature = "nsh-pet-host", feature = "idle-breathing-experiment")
+))]
+            platform::trial_host::install(app.handle());
             #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
             let nsh_pet_host_enabled = platform::nsh_pet_surface::validate(app)
                 .map_err(std::io::Error::other)?;
@@ -467,6 +480,12 @@ pub fn run() {
                 eprintln!("Failed to setup system presence tray: {error}");
             }
             platform::shortcuts::register_configured_shortcuts(app);
+            // 试验采样器通过 stdin 驱动显隐与工具窗（ZP-2026-0215）；默认关闭。
+            #[cfg(all(
+    target_os = "macos",
+    any(feature = "nsh-pet-host", feature = "idle-breathing-experiment")
+))]
+            platform::trial_host::spawn_trial_host_control(app.handle());
             if should_run_chat_transport_smoke() {
                 if let Some(main_window) = app.get_webview_window("main") {
                     main_window.navigate(chat_transport_smoke_url())?;
@@ -726,10 +745,25 @@ pub fn run() {
                     platform::single_instance::show_existing_pet(app);
                 }
             }
-            if matches!(
-                event,
-                tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
-            ) {
+            // 关闭最后一个工具窗不是退出：托盘“退出”与 Cmd+Q 仍照常结束进程。
+            #[cfg(all(target_os = "macos", feature = "nsh-pet-host"))]
+            let exit_prevented = match &event {
+                tauri::RunEvent::ExitRequested { code: None, api, .. }
+                    if platform::nsh_pet_surface::take_last_tool_window_close() =>
+                {
+                    api.prevent_exit();
+                    true
+                }
+                _ => false,
+            };
+            #[cfg(not(all(target_os = "macos", feature = "nsh-pet-host")))]
+            let exit_prevented = false;
+            if !exit_prevented
+                && matches!(
+                    event,
+                    tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
+                )
+            {
                 ai::shutdown_streams();
                 chat_turns::shutdown();
             }

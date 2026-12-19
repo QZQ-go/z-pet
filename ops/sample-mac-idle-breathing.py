@@ -24,7 +24,7 @@ from pathlib import Path
 import plistlib
 from queue import Empty, Queue
 import re
-from statistics import mean
+from statistics import mean, median
 import subprocess
 import sys
 from threading import Thread
@@ -67,6 +67,31 @@ ENGINES = {
 }
 ARM_ORDER = ("nsh-static", "nsh-breathing", "raf", "raf30", "waapi", "frozen")
 ATTEMPTS = 3
+# ZP-2026-0215 lifecycle scenario: one bundle per launch, phases driven through the
+# trial stdin control, with the host's own WebView ledger as the transition signal.
+LIFECYCLE_ARMS = {
+    "nsh-host": ("nsh-breathing", "nsh-static", "nsh-breathing-nohit", "nsh-static-nohit"),
+    "zp0213": ("raf", "raf-frozen"),
+    "webkit": ("waapi", "waapi-frozen"),
+}
+# The WebView experiment accepts four driver names; the static arms only differ
+# by bundle, so the arm name says which one and the environment gets the driver.
+LIFECYCLE_ENV_MODE = {"raf-frozen": "frozen", "waapi-frozen": "frozen"}
+NO_HIT_SUFFIX = "-nohit"
+# A frozen pose or a disabled hit poll cannot change at runtime: one visible interval.
+LIFECYCLE_VISIBLE_ONLY = frozenset({"nsh-static", "nsh-breathing-nohit", "nsh-static-nohit",
+                                    "raf-frozen", "waapi-frozen"})
+# (subject, reference) arms measured under the same protocol; deltas are per round.
+LIFECYCLE_PAIRS = (
+    ("nsh-breathing", "raf"), ("nsh-breathing", "waapi"),
+    ("nsh-breathing", "nsh-breathing-nohit"), ("nsh-static", "nsh-static-nohit"),
+)
+LIFECYCLE_METRICS = ("cpuMs", "interruptWakeups", "packageIdleWakeups", "footprintBytes")
+LIFECYCLE_WARMUP_SECONDS = 10
+OVERLAY_STAGE_SIZE = (320, 440)
+OVERLAY_STAGE_BOTTOM_INSET = 36
+TRIAL_PREFIXES = ("ZPET_IDLE_BREATHING", "ZPET_WEBVIEW_LEDGER", "ZPET_TRIAL", "ZPET_NSH_HOST")
+LEDGER_FIELDS = ("created", "destroyed", "live", "registryLive", "nativeWebviews", "firstToolWindowRequestMs")
 
 
 def expected_renderer(mode):
@@ -116,6 +141,24 @@ class RusageV6(Rusage):
     ]
 
 
+SYSTEM_PATHS = ("/System/", "/usr/", "/bin/")
+
+
+def belongs_to_app(host_pid, pid, parent, path, parents):
+    """The host, anything it spawned and Apple services started on its behalf are the
+    app's. Anything else in the same responsibility scope belongs to whoever launched
+    the host: a terminal, an Agent harness or a helper server that harness started."""
+    if pid == host_pid:
+        return True
+    ancestor, hops = parent, 0
+    while ancestor > 1 and hops < 64:
+        if ancestor == host_pid:
+            return True
+        ancestor = parents.get(ancestor, 0)
+        hops += 1
+    return parent == 1 and path.startswith(SYSTEM_PATHS)
+
+
 class ProcessMetrics:
     def __init__(self):
         self.lib = ctypes.CDLL(None, use_errno=True)
@@ -126,31 +169,46 @@ class ProcessMetrics:
             raise RuntimeError("mach_timebase_info failed")
         self.timebase = timebase[0] / timebase[1]
         self.existing = set()
+        self.foreign = {}
 
     def attribution(self):
-        # pid -> (parent pid, executable name, process macOS holds responsible for it)
+        # pid -> (parent pid, executable name, process macOS holds responsible for it,
+        # executable path)
         rows = {}
         for row in capture("/bin/ps", "-ax", "-o", "pid=,ppid=,comm=").decode().splitlines():
             fields = row.split(maxsplit=2)
             if len(fields) == 3:
                 pid = int(fields[0])
                 responsible = self.lib.responsibility_get_pid_responsible_for_pid(pid)
-                rows[pid] = (int(fields[1]), Path(fields[2]).name, responsible)
+                rows[pid] = (int(fields[1]), Path(fields[2]).name, responsible, fields[2])
         return rows
 
     def before_launch(self):
         self.existing = set(self.attribution())
+        self.foreign = {}
 
-    def select(self, host_pid, webkit):
+    def select(self, host_pid, webkit, allow_multiple=False, require_webcontent=True):
         # Account for every process macOS assigns to this app after launch.
         # WebKit roles stay explicit, other helpers get a stable per-process
         # role, and a native host is rejected if WebKit appears at all.
         attribution = self.attribution()
         owner = attribution[host_pid][2]
+        parents = {pid: row[0] for pid, row in attribution.items()}
         roles = {"host": host_pid}
         process_rows = []
-        for pid, (_, executable, responsible) in attribution.items():
+        webkit_pids = {}
+        for pid, (parent, executable, responsible, path) in attribution.items():
             if pid == host_pid or pid in self.existing or responsible not in (host_pid, owner):
+                continue
+            # The sampler's own probes (ps, iostat, the window helper) share this
+            # responsibility scope; nothing that belongs to the app has it as parent.
+            if parent == os.getpid():
+                continue
+            if not belongs_to_app(host_pid, pid, parent, path, parents):
+                if pid not in self.foreign:
+                    print(f"  ignoring {executable} ({pid}): inside the host's responsibility "
+                          "scope but started by neither the host nor the system", flush=True)
+                self.foreign[pid] = executable
                 continue
             if not executable.startswith("com.apple.WebKit."):
                 process_rows.append((pid, executable))
@@ -160,9 +218,12 @@ class ProcessMetrics:
                 raise ValueError(f"Unexpected WebKit process {executable} for host {host_pid}")
             if not webkit:
                 raise ValueError(f"The native host {host_pid} owns WebKit process {executable}")
-            if role in roles:
+            webkit_pids.setdefault(role, []).append(pid)
+        for role, pids in webkit_pids.items():
+            if len(pids) > 1 and not allow_multiple:
                 raise RuntimeError(f"Multiple WebKit {role} processes assigned to {host_pid}")
-            roles[role] = pid
+            # `WebContent`, then `WebContent:2`... while a closed window's process exits.
+            roles.update(zip([role] + [f"{role}:{index}" for index in range(2, len(pids) + 1)], pids))
         helper_counts = {}
         for _, executable in process_rows:
             name = Path(executable).name
@@ -173,12 +234,15 @@ class ProcessMetrics:
             helper_indices[name] = helper_indices.get(name, 0) + 1
             suffix = f":{helper_indices[name]}" if helper_counts[name] > 1 else ""
             roles[f"helper:{name}{suffix}"] = pid
-        if webkit and "WebContent" not in roles:
+        # After the last WebView closes, WebKit keeps its GPU and Networking
+        # processes for a while: callers that expect that state relax this.
+        if webkit and require_webcontent and "WebContent" not in roles:
             raise RuntimeError(f"WebKit WebContent process not found for {host_pid}")
         return roles
 
     def children(self, host_pid):
-        return sorted(executable for parent, executable, _ in self.attribution().values() if parent == host_pid)
+        return sorted(executable for parent, executable, _, _ in self.attribution().values()
+                      if parent == host_pid)
 
     def snapshot(self, roles):
         rows = {}
@@ -262,6 +326,15 @@ def cursor_inside_window(window):
     return (
         bounds["X"] <= x < bounds["X"] + bounds["Width"]
         and bounds["Y"] <= y < bounds["Y"] + bounds["Height"]
+    )
+
+
+def cursor_inside_stage(window, stage):
+    x, y, width, height = stage
+    bounds, cursor = window["bounds"], window["cursor"]
+    return (
+        bounds["X"] + x <= cursor[0] < bounds["X"] + x + width
+        and bounds["Y"] + y <= cursor[1] < bounds["Y"] + y + height
     )
 
 
@@ -402,8 +475,10 @@ def sample_processes(proc, helper, metrics, mode, seconds, webkit, renderer, ove
     if window_server is not None and final_window_server is not None:
         window_server_rate = (final_window_server - window_server) / (time.monotonic() - initial_time)
     busy_percent = load_busy_percent(load_probe)
-    if metrics.select(proc.pid, webkit) != roles:
-        raise ValueError("Process membership changed during the sample")
+    final_roles = metrics.select(proc.pid, webkit)
+    if final_roles != roles:
+        raise ValueError(
+            f"Process membership changed during the sample: {sorted(roles)} became {sorted(final_roles)}")
     if visible_window(helper, proc.pid, begin["viewport"], stage) != bounds:
         raise Perturbed("The desktop pet window moved during the sample")
     if begin["starts"] != end["starts"]:
@@ -612,12 +687,13 @@ def assert_hidden_driver_stopped(events, mode, hidden_finished_at=None, restored
     return {"hidden": hidden, "restored": restored, "resumed": resumed}
 
 
-def wait_for_window_state(proc, helper, viewport, visible, events, collected, timeout, mode=None):
+def wait_for_window_state(proc, helper, viewport, visible, events, collected, timeout, mode=None,
+                         drain=None):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             raise RuntimeError("Experiment app exited while waiting for a window state")
-        drain_events(events, collected)
+        (drain or drain_events)(events, collected)
         try:
             state = window_state(helper, proc.pid, viewport)
         except ValueError as error:
@@ -635,8 +711,10 @@ def wait_for_window_state(proc, helper, viewport, visible, events, collected, ti
 
 
 def summarize_phase(proc, helper, metrics, roles, mode, phase_name, seconds, visible, viewport,
-                    events, collected, check_cursor=True):
+                    events, collected, check_cursor=True, stage=None, drain=None,
+                    activity=True, retry_perturbations=False, select_multiple=False):
     initial_time, initial_rows = metrics.snapshot(roles)
+    perturbed = Perturbed if retry_perturbations else ValueError
     counters = [{"monotonic": initial_time, "processes": initial_rows}]
     gpu = []
     bounds = None
@@ -645,13 +723,14 @@ def summarize_phase(proc, helper, metrics, roles, mode, phase_name, seconds, vis
     while time.monotonic() < deadline:
         if proc.poll() is not None:
             raise RuntimeError(f"Experiment app exited during {phase_name}")
-        drain_events(events, collected)
+        (drain or drain_events)(events, collected)
         state = window_state(helper, proc.pid, viewport)
         if state["onscreen"] != visible:
-            raise ValueError(f"The desktop pet visibility changed during {phase_name}")
+            raise perturbed(f"The desktop pet visibility changed during {phase_name}")
         bounds = state["bounds"]
-        if visible and check_cursor and cursor_inside_window(state):
-            raise ValueError(f"The pointer entered the desktop pet window during {phase_name}")
+        pointer_on_pet = cursor_inside_stage(state, stage) if stage else cursor_inside_window(state)
+        if visible and check_cursor and pointer_on_pet:
+            raise perturbed(f"The pointer entered the desktop pet window during {phase_name}")
         now = time.monotonic()
         if now - counters[-1]["monotonic"] >= 0.9:
             counter_time, rows = metrics.snapshot(roles)
@@ -659,11 +738,16 @@ def summarize_phase(proc, helper, metrics, roles, mode, phase_name, seconds, vis
             gpu.append({"monotonic": counter_time, "devicePercent": gpu_snapshot()})
         time.sleep(min(0.25, max(0, deadline - now)))
 
-    drain_events(events, collected)
+    (drain or drain_events)(events, collected)
     final_time, final_rows = metrics.snapshot(roles)
     counters.append({"monotonic": final_time, "processes": final_rows})
-    if metrics.select(proc.pid, True) != roles:
-        raise ValueError(f"WebKit process membership changed during {phase_name}")
+    # A native host without WebViews must stay without one for the whole phase.
+    # A native host without WebViews must stay without one for the whole phase.
+    final_roles = metrics.select(proc.pid, True, select_multiple,
+                                 require_webcontent="WebContent" in roles)
+    if final_roles != roles:
+        raise ValueError(
+            f"WebKit process membership changed during {phase_name}: {sorted(roles)} became {sorted(final_roles)}")
     duration = final_time - initial_time
     if abs(duration - seconds) > 0.5:
         raise ValueError(f"{phase_name} duration deviated from target ({duration:.3f}s vs {seconds:.3f}s)")
@@ -690,8 +774,11 @@ def summarize_phase(proc, helper, metrics, roles, mode, phase_name, seconds, vis
         "totalPerSecond": {key: sum(row[key] for row in rates.values()) for key in rates["host"]},
         "gpuDevicePercent": gpu,
         "gpuDevicePercentMean": mean(gpu_values) if gpu_values else None,
-        "activitySegments": activity_segments(collected, initial_time, final_time),
-        "automaticActions": summarize_automatic_actions(collected, initial_time, final_time),
+        "activitySegments": activity_segments(collected, initial_time, final_time) if activity else [],
+        "automaticActions": summarize_automatic_actions(collected, initial_time, final_time) if activity else [],
+        "totalFootprintBytes": sum(row["physFootprint"] for row in final_rows.values()),
+        "processCpuEnergyProxyNjPerSecond": process_energy_rates(initial_rows, final_rows, duration)[0],
+        "totalProcessCpuEnergyProxyNjPerSecond": process_energy_rates(initial_rows, final_rows, duration)[1],
         "rawProcessCounters": counters,
     }
 
@@ -1070,6 +1157,7 @@ def validate_resume_metadata(recorded, current):
     for key in (
         "binarySha256", "bundleVersion", "scenario", "naturalProtocol", "pilotVisibleSeconds",
         "cpu", "macOS", "macOSBuild", "power", "displays", "hostVisibility",
+        "targetSeconds", "lifecycle",
     ):
         if recorded.get(key, False) != current.get(key, False):
             raise ValueError(f"Cannot resume with different {key}. Use the original conditions or a new output directory.")
@@ -1205,26 +1293,493 @@ def run_natural_protocol(binary, output, helper, metrics, args, durations):
             print(pair["note"], flush=True)
 
 
+def overlay_stage(viewport):
+    """Subject rectangle of a work-area overlay: centered, 36 points above the bottom."""
+    width, height = viewport
+    stage_width, stage_height = OVERLAY_STAGE_SIZE
+    return (
+        max((width - stage_width) / 2, 0), max(height - stage_height - OVERLAY_STAGE_BOTTOM_INSET, 0),
+        stage_width, stage_height,
+    )
+
+
+def read_trial_output(stdout, events):
+    # (monotonic, prefix, payload) per trial line; None marks the end of the stream.
+    for line in stdout:
+        for prefix in TRIAL_PREFIXES:
+            if line.startswith(prefix + " "):
+                try:
+                    payload = json.loads(line[len(prefix) + 1:])
+                except json.JSONDecodeError:
+                    continue
+                events.put((time.monotonic(), prefix, payload))
+                break
+    events.put(None)
+
+
+def drain_trial_events(events, collected):
+    while True:
+        try:
+            item = events.get_nowait()
+        except Empty:
+            return
+        if item is None:
+            raise RuntimeError("The host closed stdout before the lifecycle scenario completed")
+        collected.append(item)
+
+
+def wait_for_event(proc, events, collected, start, predicate, timeout, what):
+    deadline = time.monotonic() + timeout
+    while True:
+        for index in range(start, len(collected)):
+            _, kind, payload = collected[index]
+            if predicate(kind, payload):
+                return collected[index]
+        if proc.poll() is not None:
+            raise RuntimeError(f"The host exited while waiting for {what}")
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f"Timed out waiting for {what}")
+        try:
+            item = events.get(timeout=0.25)
+        except Empty:
+            continue
+        if item is None:
+            raise RuntimeError(f"The host closed stdout while waiting for {what}")
+        collected.append(item)
+
+
+def control(proc, events, collected, command, timeout=20):
+    """One trial stdin command; returns once the host confirms it on the main thread."""
+    start = len(collected)
+    proc.stdin.write(f"{command}\n")
+    proc.stdin.flush()
+    _, _, action = wait_for_event(
+        proc, events, collected, start,
+        lambda kind, payload: kind == "ZPET_TRIAL" and payload.get("event") == "action"
+        and payload.get("action") == command,
+        timeout, f"the {command} acknowledgement",
+    )
+    if action.get("ok") is not True:
+        raise ValueError(f"Trial control {command} failed: {action.get('error')}")
+    return action
+
+
+def ledger_checkpoint(proc, events, collected):
+    """The host's own WebView counts right now; also proves the control path is alive."""
+    start = len(collected)
+    control(proc, events, collected, "ledger")
+    _, _, checkpoint = wait_for_event(
+        proc, events, collected, start,
+        lambda kind, payload: kind == "ZPET_WEBVIEW_LEDGER" and payload.get("event") == "checkpoint"
+        and payload.get("reason") == "request",
+        20, "a ledger checkpoint",
+    )
+    return {key: checkpoint.get(key) for key in LEDGER_FIELDS}
+
+
+def lifecycle_env(engine, mode, profile):
+    env = {
+        **os.environ,
+        "ZPET_PROFILE_HOME": str(profile),
+        "ZPET_CREDENTIALS_FILE": str(profile / "credentials.json"),
+        "ZPET_CHAT_DIAGNOSTICS": "off",
+        "ZPET_IDLE_BREATHING_MODE": LIFECYCLE_ENV_MODE.get(mode, mode),
+        "ZPET_TRIAL_HOST_CONTROL": "1",
+        "ZPET_WEBVIEW_LEDGER": "1",
+    }
+    for name in (
+        "ZPET_IDLE_BREATHING_SAMPLE_MS", "ZPET_IDLE_BREATHING_FPS", "ZPET_IDLE_BREATHING_HOST_CONTROL",
+        "Z_PET_PERFORMANCE_POWER_MODE_OVERRIDE", "ZPET_DEV_OPEN_CHAT",
+        "ZPET_NSH_FAULT", "ZPET_NSH_FAULT_DELAY_MS", "ZPET_NSH_FAULT_STALL_MS",
+    ):
+        env.pop(name, None)
+    if engine == "zp0213":
+        env["ZPET_PET_WINDOW_MODE"] = "single-display-overlay"
+    else:
+        env.pop("ZPET_PET_WINDOW_MODE", None)
+    if engine == "nsh-host":
+        env["ZPET_NSH_PET_HOST"] = env["ZPET_NSH_OVERLAY"] = "1"
+    else:
+        env.pop("ZPET_NSH_PET_HOST", None)
+        env.pop("ZPET_NSH_OVERLAY", None)
+    return env
+
+
+def select_host_roles(metrics, host_pid):
+    # Whatever WebKit processes the host owns now: a pet-only NSH host owns
+    # none, a host that just closed its last WebView may still own GPU and Networking.
+    try:
+        return metrics.select(host_pid, True, allow_multiple=True)
+    except RuntimeError as error:
+        if "WebContent process not found" not in str(error):
+            raise
+        return metrics.select(host_pid, True, allow_multiple=True, require_webcontent=False)
+
+
+def wait_for_stable_roles(metrics, host_pid, settle_seconds, timeout=30):
+    # Closing a tool window ends its WebContent process a moment later.
+    deadline, stable_since, previous = time.monotonic() + timeout, time.monotonic(), None
+    while time.monotonic() < deadline:
+        roles = select_host_roles(metrics, host_pid)
+        if roles != previous:
+            stable_since, previous = time.monotonic(), roles
+        if time.monotonic() - stable_since >= settle_seconds:
+            return roles
+        time.sleep(0.5)
+    raise TimeoutError("WebKit process membership did not settle after a tool window closed")
+
+
+def is_membership_drift(error):
+    # WebKit may replace a process right after a window opens; an exited helper
+    # surfaces as a failed rusage read.
+    return "membership changed" in str(error) or isinstance(error, OSError)
+
+
+def measure_with_retry(measure, on_retry):
+    """Measures one interval again when the process set drifted, at most ATTEMPTS times."""
+    for attempt in range(1, ATTEMPTS + 1):
+        try:
+            return measure()
+        except (ValueError, OSError) as error:
+            if attempt == ATTEMPTS or not is_membership_drift(error):
+                raise
+            on_retry(attempt, error)
+
+
+def launch_lifecycle_case(binary, output, helper, metrics, round_number, arm, app, args):
+    profile = output / "profile"
+    env = lifecycle_env(app["name"], arm, profile)
+    viewport = tuple(app.get("overlayViewport") or (392, 512))
+    stage = overlay_stage(viewport) if app.get("overlayViewport") is not None else None
+    seconds, settle = args.seconds, args.settle_seconds
+    stderr = output / f"{round_number}-{arm}.stderr.log"
+    result_path = output / f"{round_number}-{arm}.json"
+    events, collected, phases, transitions = Queue(), [], [], []
+
+    def drain():
+        drain_trial_events(events, collected)
+
+    def pause(duration):
+        deadline = time.monotonic() + duration
+        while time.monotonic() < deadline:
+            if proc.poll() is not None:
+                raise RuntimeError(f"The host exited during the {arm} lifecycle")
+            drain()
+            time.sleep(min(0.25, max(0.0, deadline - time.monotonic())))
+
+    def note_drift(name, attempt, error):
+        with (output / "perturbed.jsonl").open("a") as log:
+            log.write(json.dumps({
+                "round": round_number, "arm": arm, "phase": name, "attempt": attempt,
+                "error": str(error)[:600],
+            }) + "\n")
+        print(f"  {arm} {name} attempt {attempt} drifted: {str(error)[:160]}; measuring again", flush=True)
+        pause(settle)
+
+    pet_roles = lambda: select_host_roles(metrics, host_pid)
+    # A freshly opened or closed tool window is followed by WebKit process churn.
+    tool_roles = lambda: wait_for_stable_roles(metrics, host_pid, settle)
+
+    def measure(name, visible, roles, cursor=True):
+        webviews = ledger_checkpoint(proc, events, collected)
+        phase = measure_with_retry(
+            lambda: summarize_phase(
+                proc, helper, metrics, roles(), None, name, seconds, visible, viewport, events, collected,
+                check_cursor=cursor, stage=stage, drain=drain_trial_events, activity=False,
+                retry_perturbations=True, select_multiple=True,
+            ),
+            lambda attempt, error: note_drift(name, attempt, error),
+        )
+        phase["webviews"] = webviews
+        phases.append(phase)
+
+    def transition(action, visible_after):
+        started = time.monotonic()
+        control(proc, events, collected, action)
+        state = wait_for_window_state(
+            proc, helper, viewport, visible_after, events, collected, args.transition_timeout,
+            drain=drain_trial_events,
+        )
+        transitions.append({
+            "action": action, "secondsToState": state["observedAtMonotonic"] - started,
+        })
+
+    metrics.before_launch()
+    with stderr.open("w") as log, subprocess.Popen(
+        [binary], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        stderr=log, text=True, bufsize=1,
+    ) as proc:
+        host_pid = proc.pid
+        Thread(target=read_trial_output, args=(proc.stdout, events), daemon=True).start()
+        launched_at = time.monotonic()
+        try:
+            wait_for_event(
+                proc, events, collected, 0,
+                lambda kind, payload: kind == "ZPET_WEBVIEW_LEDGER" and payload.get("event") == "installed",
+                args.transition_timeout, "the WebView ledger",
+            )
+            if app["name"] == "nsh-host":
+                _, _, ready = wait_for_event(
+                    proc, events, collected, 0,
+                    lambda kind, payload: kind == "ZPET_NSH_HOST" and payload.get("event") == "ready",
+                    args.transition_timeout, "the native pet ready event",
+                )
+                # A mis-wired environment would otherwise be measured as a valid arm.
+                expected = lifecycle_arm_premise(arm)
+                reported = {key: ready.get(key) for key in expected}
+                if reported != expected:
+                    raise ValueError(f"The {arm} arm started as {reported}, expected {expected}")
+            state = wait_for_window_state(
+                proc, helper, viewport, True, events, collected, args.transition_timeout,
+                drain=drain_trial_events,
+            )
+            launch_to_visible = state["observedAtMonotonic"] - launched_at
+            pause(LIFECYCLE_WARMUP_SECONDS)
+            measure("visible-idle", True, pet_roles)
+            if arm not in LIFECYCLE_VISIBLE_ONLY:
+                transition("hide", False)
+                measure("hidden", False, pet_roles, cursor=False)
+                transition("show", True)
+                measure("restored", True, pet_roles)
+                for tool, pet_visible in (("console", True), ("chat", False)):
+                    transition(f"open-{tool}", pet_visible)
+                    measure(f"{tool}-open", pet_visible, tool_roles, cursor=pet_visible)
+                    transition(f"close-{tool}", True)
+                    measure(f"{tool}-closed", True, tool_roles)
+            ledger_checkpoint(proc, events, collected)
+            drain()
+            host_events = [payload for _, kind, payload in collected if kind == "ZPET_NSH_HOST"]
+            control(proc, events, collected, "quit")
+            exit_code = proc.wait(timeout=20)
+        except BaseException as error:
+            try:
+                drain()
+            except RuntimeError:
+                pass
+            write_json(result_path, {
+                "status": "incomplete", "arm": arm, "engine": app["name"], "phases": phases,
+                "transitions": transitions, "events": collected,
+                "error": f"{type(error).__name__}: {error}",
+            })
+            raise
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+    time.sleep(2)
+    leftover = sorted(
+        executable for _, (parent, executable, responsible, _) in metrics.attribution().items()
+        if (responsible == host_pid or parent == host_pid) and not executable.startswith("z-pet")
+    )
+    result = {
+        "status": "complete",
+        "arm": arm,
+        "engine": app["name"],
+        "viewport": list(viewport),
+        "stage": stage,
+        "binarySha256": app["sha256"],
+        "bundleVersion": app["bundleVersion"],
+        "launchToVisibleSeconds": launch_to_visible,
+        "hostEvents": host_events,
+        "transitions": transitions,
+        "phases": phases,
+        "exitCode": exit_code,
+        "leftoverProcesses": leftover,
+        "foreignProcessesIgnored": sorted(set(metrics.foreign.values())),
+        "events": collected,
+    }
+    write_json(result_path, result)
+    return result
+
+
+def run_lifecycle_arm(app, output, helper, metrics, round_number, arm, args):
+    for attempt in range(1, ATTEMPTS + 1):
+        assert_closed(app["running"], f"Close {app['name']} before each sample")
+        try:
+            return launch_lifecycle_case(app["binary"], output, helper, metrics, round_number, arm, app, args)
+        except Perturbed as error:
+            with (output / "perturbed.jsonl").open("a") as log:
+                log.write(json.dumps({
+                    "round": round_number, "arm": arm, "attempt": attempt, "error": str(error),
+                }) + "\n")
+            if attempt == ATTEMPTS:
+                raise
+            print(f"  {arm} attempt {attempt} perturbed: {error}; sampling it again", flush=True)
+
+
+def lifecycle_totals(phase):
+    return {
+        "cpuMs": phase["totalPerSecond"]["cpuMs"],
+        "interruptWakeups": phase["totalPerSecond"]["interruptWakeups"],
+        "packageIdleWakeups": phase["totalPerSecond"]["packageIdleWakeups"],
+        "footprintBytes": phase["totalFootprintBytes"],
+        "energyProxyNjPerSecond": phase["totalProcessCpuEnergyProxyNjPerSecond"],
+        "webviews": phase.get("webviews"),
+        "seconds": phase["seconds"],
+    }
+
+
+def spread(values):
+    if not values:
+        return None
+    return {"median": median(values), "min": min(values), "max": max(values), "rounds": len(values)}
+
+
+def summarize_lifecycle(output, arms, rounds, recorded_apps=None):
+    rows, binaries = {}, {}
+    for arm in arms:
+        for round_number in range(1, rounds + 1):
+            path = output / f"{round_number}-{arm}.json"
+            if not path.is_file():
+                continue
+            result = json.loads(path.read_text())
+            if result.get("status") == "complete":
+                binaries.setdefault(arm, set()).add(
+                    result.get("binarySha256")
+                    or (recorded_apps or {}).get(result.get("engine"), {}).get("sha256"))
+                rows.setdefault(arm, {})[round_number] = {
+                    phase["name"]: lifecycle_totals(phase) for phase in result["phases"]
+                }
+    summary = {"arms": {}, "binaries": {arm: sorted(values) for arm, values in binaries.items()},
+               "pairedDeltas": {}}
+    for arm, rounds_rows in rows.items():
+        summary["arms"][arm] = {
+            name: {
+                **{metric: spread([ph[name][metric] for ph in rounds_rows.values() if name in ph
+                                   and ph[name][metric] is not None]) for metric in LIFECYCLE_METRICS},
+                "webviews": sorted(
+                    {json.dumps(ph[name]["webviews"], sort_keys=True) for ph in rounds_rows.values() if name in ph}
+                ),
+            }
+            for name in sorted({name for ph in rounds_rows.values() for name in ph})
+        }
+    for subject, reference in LIFECYCLE_PAIRS:
+        if subject not in rows or reference not in rows:
+            continue
+        # Only phases both arms measured in the same round are paired.
+        names = sorted({name for number in sorted(rows[subject]) if number in rows[reference]
+                        for name in rows[subject][number] if name in rows[reference][number]})
+        paired = {}
+        for name in names:
+            deltas = {}
+            for metric in LIFECYCLE_METRICS:
+                values = [
+                    rows[subject][number][name][metric] - rows[reference][number][name][metric]
+                    for number in sorted(rows[subject])
+                    if number in rows[reference] and name in rows[reference][number]
+                    and rows[subject][number][name][metric] is not None
+                    and rows[reference][number][name][metric] is not None
+                ]
+                deltas[metric] = {
+                    "perRound": values, "rounds": len(values),
+                    "sameSign": bool(values) and (all(value > 0 for value in values) or all(value < 0 for value in values)),
+                }
+            paired[name] = deltas
+        summary["pairedDeltas"][f"{subject} - {reference}"] = paired
+    return summary
+
+
+def format_lifecycle_summary(summary):
+    lines = ["arm | phase | cpu ms/s | interrupt/s | pkg-idle/s | footprint MB | webviews created/destroyed/live/native"]
+    for arm, phases in summary["arms"].items():
+        for name, metrics in phases.items():
+            def cell(metric, scale=1.0):
+                value = metrics[metric]
+                return "n/a" if value is None else (
+                    f"{value['median'] * scale:.2f} ({value['min'] * scale:.2f}–{value['max'] * scale:.2f})"
+                )
+            views = sorted({
+                tuple(json.loads(item).get(key) for key in ("created", "destroyed", "live", "nativeWebviews"))
+                for item in metrics["webviews"]
+            })
+            webviews = ", ".join(
+                "/".join("-" if value is None else str(value) for value in view) for view in views
+            ) or "-"
+            lines.append(
+                f"{arm} | {name} | {cell('cpuMs')} | {cell('interruptWakeups')} | "
+                f"{cell('packageIdleWakeups')} | {cell('footprintBytes', 1 / 1048576)} | {webviews}"
+            )
+    for arm, hashes in summary.get("binaries", {}).items():
+        lines.append(f"{arm} | bundle sha256 {', '.join(value or 'unknown' for value in hashes)}")
+    return "\n".join(lines)
+
+
+def lifecycle_arm_premise(arm):
+    """What the host must report at ready for an arm to measure what its name says."""
+    return {"frozen": arm.startswith("nsh-static"), "hitUpdates": not arm.endswith(NO_HIT_SUFFIX)}
+
+
+def complete_lifecycle_case(path, arm, args, app, recorded_apps):
+    """Whether a finished case matches this run's bundle, arm, geometry and interval length.
+
+    A phase records its measured duration, which overshoots the target by a sample.
+    A case written before the bundle hash was recorded trusts the metadata of its run."""
+    if not path.is_file():
+        return False
+    result = json.loads(path.read_text())
+    recorded = result.get("binarySha256") or recorded_apps.get(result.get("engine"), {}).get("sha256")
+    return (recorded == app["sha256"]
+            and result.get("status") == "complete" and result.get("arm") == arm
+            and result.get("viewport") == list(app.get("overlayViewport") or (392, 512))
+            and bool(result.get("phases"))
+            and all(abs(phase["seconds"] - args.seconds) < 2 for phase in result["phases"]))
+
+
+def run_lifecycle_protocol(apps, output, helper, metrics, args, recorded_apps=None):
+    recorded_apps = recorded_apps or {}
+    serves = {arm: engine for engine, app in apps.items() if engine != "nsh" for arm in LIFECYCLE_ARMS[engine]}
+    arms = (args.lifecycle_arms.split(",") if args.lifecycle_arms
+            else [arm for engine in ("nsh-host", "zp0213", "webkit") if engine in apps for arm in LIFECYCLE_ARMS[engine]])
+    if not arms or len(set(arms)) != len(arms) or any(arm not in serves for arm in arms):
+        raise ValueError(f"--lifecycle-arms must list distinct arms the given bundles serve; available: {', '.join(serves)}")
+    groups = ([arm for arm in arms if arm not in LIFECYCLE_VISIBLE_ONLY],
+              [arm for arm in arms if arm in LIFECYCLE_VISIBLE_ONLY])
+    for index in range(args.rounds):
+        for group in groups:
+            rotation = index % len(group) if group else 0
+            for arm in group[rotation:] + group[:rotation]:
+                if args.resume and complete_lifecycle_case(
+                        output / f"{index + 1}-{arm}.json", arm, args, apps[serves[arm]], recorded_apps):
+                    print(f"Round {index + 1}/{args.rounds} {arm} already complete", flush=True)
+                    continue
+                print(f"Round {index + 1}/{args.rounds} {arm}", flush=True)
+                run_lifecycle_arm(apps[serves[arm]], output, helper, metrics, index + 1, arm, args)
+    summary = summarize_lifecycle(output, arms, args.rounds, recorded_apps)
+    write_json(output / "lifecycle-summary.json", summary)
+    print(format_lifecycle_summary(summary), flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    webview = parser.add_mutually_exclusive_group(required=True)
-    webview.add_argument("--app", type=Path, help="Legacy WebView experiment release .app bundle")
-    webview.add_argument("--zp0213-app", type=Path,
-                         help="ZP-2026-0213 WebView release .app bundle (legacy protocol, set --viewport)")
+    # The legacy and natural protocols take one WebView bundle (both serve `raf`);
+    # lifecycle arm names are unique, so all three bundles may rotate together.
+    parser.add_argument("--app", type=Path, help="Legacy WebView experiment release .app bundle")
+    parser.add_argument("--zp0213-app", type=Path,
+                        help="ZP-2026-0213 WebView release .app bundle (legacy and lifecycle protocols, set --viewport)")
     parser.add_argument("--nsh-app", type=Path, help="Packaged NSH pet spike .app bundle (legacy protocol only)")
-    parser.add_argument("--nsh-host-app", type=Path, help="Isolated Tauri + NSH host release .app bundle (legacy protocol only)")
+    parser.add_argument("--nsh-host-app", type=Path,
+                        help="Isolated Tauri + NSH host release .app bundle (legacy and lifecycle protocols)")
     parser.add_argument("--output-dir", type=Path, required=True, help="Directory for JSON, stderr logs and an isolated profile")
     parser.add_argument("--arms", help=f"Comma-separated legacy arms to rotate (default: every arm of the given bundles; any of {', '.join(ARM_ORDER)})")
     parser.add_argument("--seconds", type=float, default=25, help="Legacy duration per arm in seconds (default 25)")
     parser.add_argument("--rounds", type=int, default=3, help="Number of rotating rounds (default 3)")
-    parser.add_argument("--scenario", choices=("legacy", "natural"), default="legacy",
-                        help="Use the original bounded legacy sample or the natural-activity protocol")
+    parser.add_argument("--scenario", choices=("legacy", "natural", "lifecycle"), default="legacy",
+                        help="Use the original bounded legacy sample, the natural-activity protocol, "
+                             "or the ZP-2026-0215 lifecycle phases (pet only, hidden, restored, tool windows)")
+    parser.add_argument("--lifecycle-arms",
+                        help=f"Comma-separated lifecycle arms (default: every arm of the given bundles; any of {', '.join(sorted({arm for arms in LIFECYCLE_ARMS.values() for arm in arms}))})")
+    parser.add_argument("--settle-seconds", type=float, default=5,
+                        help="Settle time after each tool-window transition in the lifecycle scenario (default 5)")
     parser.add_argument("--host-visibility", action="store_true",
                         help="Trigger hide/show through the isolated release host probe")
     parser.add_argument("--metrics-only", action="store_true",
                         help="Collect performance intervals for a separate visual review")
     parser.add_argument("--resume", action="store_true",
-                        help="Resume natural sampling with the original output directory and settings")
+                        help="Keep finished cases and sample the rest with the original output directory and settings")
     parser.add_argument("--pilot-visible-seconds", type=float, default=120,
                         help="Visible natural activity duration for each pilot mode (default 120)")
     parser.add_argument("--visible-seconds", type=float, default=120,
@@ -1240,10 +1795,18 @@ def main():
     args = parser.parse_args()
     if sys.platform != "darwin" or args.rounds < 1:
         parser.error("Requires macOS and at least one round")
-    if (args.resume or args.host_visibility or args.metrics_only) and args.scenario != "natural":
-        parser.error("--resume, --host-visibility and --metrics-only require --scenario natural")
-    if args.scenario != "legacy" and (args.nsh_app is not None or args.nsh_host_app is not None or args.zp0213_app is not None):
-        parser.error("The NSH bundles and ZP-2026-0213 bundle only participate in the legacy protocol")
+    if (args.host_visibility or args.metrics_only) and args.scenario != "natural":
+        parser.error("--host-visibility and --metrics-only require --scenario natural")
+    if args.resume and args.scenario == "legacy":
+        parser.error("--resume requires --scenario natural or lifecycle")
+    if args.scenario == "natural" and (args.nsh_app is not None or args.nsh_host_app is not None or args.zp0213_app is not None):
+        parser.error("The NSH bundles and the ZP-2026-0213 bundle do not participate in the natural protocol")
+    if args.lifecycle_arms is not None and args.scenario != "lifecycle":
+        parser.error("--lifecycle-arms requires --scenario lifecycle")
+    if args.scenario != "lifecycle" and args.app is not None and args.zp0213_app is not None:
+        parser.error("--app and --zp0213-app are mutually exclusive outside --scenario lifecycle")
+    if args.scenario == "lifecycle" and args.nsh_app is not None:
+        parser.error("The standalone NSH spike does not participate in the lifecycle protocol")
     durations = {
         "viewportWidth": args.viewport[0], "viewportHeight": args.viewport[1],
         "warmup": 10, "visible": args.visible_seconds, "hidden": args.hidden_seconds,
@@ -1258,13 +1821,16 @@ def main():
         args.restored_seconds,
     ) < 2:
         parser.error("Natural protocol phases must be at least 2 seconds")
+    if args.scenario == "lifecycle" and args.settle_seconds < 0:
+        parser.error("Lifecycle settle time cannot be negative")
 
     apps = {}
     for engine, path in (("nsh", args.nsh_app), ("nsh-host", args.nsh_host_app), ("webkit", args.app), ("zp0213", args.zp0213_app)):
         if path is not None:
             apps[engine] = load_app(path, engine, parser)
-            if args.zp0213_app or engine == "nsh-host":
-                # Keep both engines in the same mode. --app retains the original small windows.
+            if engine == "nsh-host" or (args.zp0213_app and engine != "webkit"):
+                # The NSH host and the ZP-2026-0213 overlay share the overlay
+                # geometry; --app always keeps its small window.
                 apps[engine]["overlayViewport"] = args.viewport
     serves = {mode: engine for engine, app in apps.items() for mode in ENGINES[engine]["modes"]}
     arms = args.arms.split(",") if args.arms else [mode for mode in ARM_ORDER if mode in serves]
@@ -1275,8 +1841,10 @@ def main():
     for app in apps.values():
         assert_closed(app["running"], "Close the experiment apps before starting a sample")
 
+    if not apps:
+        parser.error("Pass at least one experiment bundle (--app, --zp0213-app, --nsh-app or --nsh-host-app)")
     output = args.output_dir.resolve()
-    webkit_app = apps["zp0213" if args.zp0213_app else "webkit"]
+    webkit_app = apps.get("zp0213") or apps.get("webkit") or apps["nsh-host"]
     metadata = {
         **host_metadata(),
         "runStartedAt": datetime.now(timezone.utc).isoformat(),
@@ -1284,7 +1852,9 @@ def main():
         "bundleVersion": webkit_app["bundleVersion"],
         "scenario": args.scenario,
         "hostVisibility": args.host_visibility,
-        "targetSeconds": args.seconds if args.scenario == "legacy" else None,
+        "targetSeconds": args.seconds if args.scenario != "natural" else None,
+        "lifecycle": ({"viewport": list(args.viewport), "settleSeconds": args.settle_seconds}
+                      if args.scenario == "lifecycle" else None),
         "naturalProtocol": durations if args.scenario == "natural" else None,
         "pilotVisibleSeconds": args.pilot_visible_seconds if args.scenario == "natural" else None,
         "transitionTimeoutSeconds": args.transition_timeout if args.scenario == "natural" else None,
@@ -1304,10 +1874,16 @@ def main():
         if not metadata_path.is_file() or not (output / "profile").is_dir():
             parser.error("--resume requires metadata.json and the original isolated profile")
         try:
-            validate_resume_metadata(json.loads(metadata_path.read_text()), metadata)
+            recorded = json.loads(metadata_path.read_text())
+            validate_resume_metadata(recorded, metadata)
         except (OSError, ValueError) as error:
             parser.error(str(error))
+        # Every case records its own bundle; the metadata follows the bundles of this run.
+        recorded_apps = recorded.get("apps", {})
+        metadata["runStartedAt"] = recorded.get("runStartedAt", metadata["runStartedAt"])
+        write_json(metadata_path, metadata)
     else:
+        recorded_apps = {}
         output.mkdir(parents=True)
         (output / "profile").mkdir()
         write_json(metadata_path, metadata)
@@ -1325,6 +1901,8 @@ def main():
         metrics = ProcessMetrics()
         if args.scenario == "natural":
             run_natural_protocol(webkit_app["binary"], output, helper, metrics, args, durations)
+        elif args.scenario == "lifecycle":
+            run_lifecycle_protocol(apps, output, helper, metrics, args, recorded_apps)
         else:
             run_legacy_protocol(
                 apps, serves, arms, output, helper, metrics, args.rounds, args.seconds,

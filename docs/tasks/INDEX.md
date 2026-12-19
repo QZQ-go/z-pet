@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0215](./verifying/ZP-2026-0215-nsh-readiness-and-cost-check.md) | 补齐 NSH 宿主扩展前的成本与可靠性证据 | 2026-12-19 |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
 ## doing
@@ -22,7 +23,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0214](./ready/ZP-2026-0214-nsh-pet-runtime-roadmap.md) | NSH 桌宠原生运行时迁移与宿主集成验证 | 2026-12-19 |
-| [ZP-2026-0215](./ready/ZP-2026-0215-nsh-readiness-and-cost-check.md) | 补齐 NSH 宿主扩展前的成本与可靠性证据 | 2026-12-19 |
 | [ZP-2026-0217](./ready/ZP-2026-0217-chat-event-stream-and-recovery.md) | 让桌宠工作过程按轮次顺序持久呈现 | 2026-12-19 |
 | [ZP-2026-0218](./ready/ZP-2026-0218-companion-chat-experience.md) | 打磨以桌宠陪伴为中心的聊天窗口体验 | 2026-12-19 |
 | [ZP-2026-0220](./ready/ZP-2026-0220-chat-context-and-session-followup.md) | 补齐长会话上下文与工作结果的可见体验 | 2026-12-19 |

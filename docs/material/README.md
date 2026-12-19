@@ -49,6 +49,7 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 ## 调查报告
 
 - [AI 桌宠聊天缺口复核与改进优先级](./reports/ai-chat-gap-reassessment-2026-12-19.md)：以 `dev` 的 `443c8070` 为代码基线，逐项复核 10 月 BitFun / ZCode 聊天缺口调查；记录后台执行与恢复已落地、工具审批已移除等与旧报告冲突的变化，指出默认桌面路径不压缩会话历史的新缺口，并按桌宠体验优先给出 0217–0220 的拆分建议。维护者已于同日按建议裁决六项取舍，长会话续聊拆为 ZP-2026-0221。
+- [NSH 宿主扩展前的成本与可靠性补测](./reports/nsh-pet-host-readiness-and-cost-2026-12-19.md)：以 `dev` 的 `443c8070` 加 ZP-2026-0215 的实现为基线，在 Apple M6 上用三个隔离 release 包完成三轮分阶段采样、WebView 全程计数和五类原生故障回放，并给出 Windows x64 的源码级工作量；逐项建议继续、缩小或暂缓，不构成迁移决定，是否进入下一阶段由维护者另行判断。
 
 - [桌宠小窗口与透明覆盖层架构调查](./reports/desktop-pet-overlay-windowing-research-2026-12-16.md)。核对本机 Coopanion 窗口、N.E.K.O. 实验版 Tauri 宿主与 Electron 分窗文档，对照 Z-Pet 拖动、缩放、气泡和穿透，估算透明表面大小并提出实机验证方案。
 
