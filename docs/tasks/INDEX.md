@@ -15,6 +15,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0218](./doing/ZP-2026-0218-companion-chat-experience.md) | 打磨以桌宠陪伴为中心的聊天窗口体验 | 2026-12-19 |
 | [ZP-2026-0212](./doing/ZP-2026-0212-single-display-pet-overlay-spike.md) | 验证桌宠单屏工作区覆盖层 | 2026-12-17 |
 
 ## ready
@@ -23,7 +24,6 @@
 | --- | --- | --- |
 | [ZP-2026-0214](./ready/ZP-2026-0214-nsh-pet-runtime-roadmap.md) | NSH 桌宠原生运行时迁移与宿主集成验证 | 2026-12-19 |
 | [ZP-2026-0217](./ready/ZP-2026-0217-chat-event-stream-and-recovery.md) | 让桌宠工作过程按轮次顺序持久呈现 | 2026-12-19 |
-| [ZP-2026-0218](./ready/ZP-2026-0218-companion-chat-experience.md) | 打磨以桌宠陪伴为中心的聊天窗口体验 | 2026-12-19 |
 | [ZP-2026-0220](./ready/ZP-2026-0220-chat-context-and-session-followup.md) | 补齐长会话上下文与工作结果的可见体验 | 2026-12-19 |
 | [ZP-2026-0221](./ready/ZP-2026-0221-hosted-session-compaction.md) | 让宿主路径上的长会话压缩后继续 | 2026-12-19 |
 

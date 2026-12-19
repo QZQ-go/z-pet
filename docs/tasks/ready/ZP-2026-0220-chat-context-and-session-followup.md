@@ -29,4 +29,4 @@ Related: ZP-2026-0118.5, ZP-2026-0194
 
 ## 依赖与边界
 
-依赖 [0216](../done/ZP-2026-0216-chat-gap-refresh.md)、[0221](./ZP-2026-0221-hosted-session-compaction.md)（压缩与提示的事实来源）、[0217](./ZP-2026-0217-chat-event-stream-and-recovery.md) 和 [0218](./ZP-2026-0218-companion-chat-experience.md)。压缩本身由 0221 承接；会话并行策略、任务排队 / 打断、Agent 自主委托和可见模型推理不在范围内。
+依赖 [0216](../done/ZP-2026-0216-chat-gap-refresh.md)、[0221](./ZP-2026-0221-hosted-session-compaction.md)（压缩与提示的事实来源）、[0217](./ZP-2026-0217-chat-event-stream-and-recovery.md) 和 [0218](../doing/ZP-2026-0218-companion-chat-experience.md)。压缩本身由 0221 承接；会话并行策略、任务排队 / 打断、Agent 自主委托和可见模型推理不在范围内。
