@@ -33,6 +33,7 @@ pub(crate) use streaming::{
 pub(crate) use streaming::{cancellation_reason, register_test_stream_for_suite};
 pub(crate) use streaming::{
     run_hosted_pi, HostedActivity, HostedPiRoute, HostedPiTurnContext, HostedSession,
+    HostedToolNote,
 };
 pub(crate) use types::OpenAiPetActionSuggestion;
 

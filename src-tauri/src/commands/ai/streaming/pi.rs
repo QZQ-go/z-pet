@@ -2,7 +2,7 @@ use super::super::{
     pi_transport::{self, TurnToolCapabilities},
     types::{AiModelRequestOptions, AiTextOnlyChatMessage},
 };
-use super::{send, AiStreamEvent, StreamError, StreamEventSink};
+use super::{hosted::HostedToolNote, send, AiStreamEvent, StreamError, StreamEventSink};
 use crate::commands::assistant::TaskGuard;
 use crate::commands::diagnostics::append_native_diagnostic_event_with_payload;
 use serde_json::{json, Value};
@@ -149,6 +149,8 @@ async fn forward_items(
                 name,
                 arguments,
             }) => {
+                let operations_before = task.as_deref().and_then(TaskGuard::operations_len);
+                note_tool_call(channel, &id, Some(&name));
                 let authorization = match task.as_deref_mut() {
                     Some(task) => task.authorize(&name, &arguments, cancel).await,
                     None => Err(json!({"ok":false,"code":"unsupported-capability"})),
@@ -162,6 +164,7 @@ async fn forward_items(
                         if result["code"] == "cancelled" {
                             return Err(StreamError::Cancelled);
                         }
+                        note_tool_operation(channel, task.as_deref(), operations_before, &id);
                         reply(cancel, stream, &id, result, None).await?;
                         continue;
                     }
@@ -212,6 +215,7 @@ async fn forward_items(
                 if result["code"] == "cancelled" {
                     return Err(StreamError::Cancelled);
                 }
+                note_tool_operation(channel, task.as_deref(), operations_before, &id);
                 reply(cancel, stream, &id, result, outcome.image.as_ref()).await?;
                 continue;
             }
@@ -220,7 +224,10 @@ async fn forward_items(
                 name,
                 arguments,
             }) => {
+                let operations_before = task.as_deref().and_then(TaskGuard::operations_len);
+                note_tool_call(channel, &id, Some(&name));
                 let Some(task) = task.as_deref_mut() else {
+                    note_tool_operation(channel, None, operations_before, &id);
                     reply(
                         cancel,
                         stream,
@@ -262,10 +269,13 @@ async fn forward_items(
                 if result["code"] == "cancelled" {
                     return Err(StreamError::Cancelled);
                 }
+                note_tool_operation(channel, Some(&*task), operations_before, &id);
                 reply(cancel, stream, &id, result, None).await?;
                 continue;
             }
             Some(pi_transport::StreamItem::SearchToolCall { id, arguments }) => {
+                let operations_before = task.as_deref().and_then(TaskGuard::operations_len);
+                note_tool_call(channel, &id, Some("web_search"));
                 let authorization = match task.as_deref_mut() {
                     Some(task) => task.authorize_search(&arguments, cancel).await,
                     None => Err(json!({"ok":false,"code":"unsupported-capability"})),
@@ -279,6 +289,7 @@ async fn forward_items(
                         if result["code"] == "cancelled" {
                             return Err(StreamError::Cancelled);
                         }
+                        note_tool_operation(channel, task.as_deref(), operations_before, &id);
                         reply(cancel, stream, &id, result, None).await?;
                         continue;
                     }
@@ -328,10 +339,13 @@ async fn forward_items(
                 if result["code"] == "cancelled" {
                     return Err(StreamError::Cancelled);
                 }
+                note_tool_operation(channel, task.as_deref(), operations_before, &id);
                 reply(cancel, stream, &id, result, None).await?;
                 continue;
             }
             Some(pi_transport::StreamItem::PetActionToolCall { id, suggestion }) => {
+                // The pet's own action suggestion is feedback, not work the user asked for.
+                note_tool_call(channel, &id, None);
                 let accepted = suggestion.is_some();
                 if let Some(intent) = suggestion {
                     send(
@@ -368,6 +382,8 @@ async fn forward_items(
             }) => {
                 // Application tools only exist for owned assistant tasks; the host
                 // chat window executes the app-facing half after native validation.
+                let operations_before = task.as_deref().and_then(TaskGuard::operations_len);
+                note_tool_call(channel, &id, Some(&name));
                 let authorization = match task.as_deref_mut() {
                     Some(task) => task.authorize_app_tool(&name, &arguments, cancel).await,
                     None => Err(json!({"ok":false,"code":"unsupported-capability"})),
@@ -381,6 +397,7 @@ async fn forward_items(
                         if result["code"] == "cancelled" {
                             return Err(StreamError::Cancelled);
                         }
+                        note_tool_operation(channel, task.as_deref(), operations_before, &id);
                         reply(cancel, stream, &id, result, None).await?;
                         continue;
                     }
@@ -406,6 +423,7 @@ async fn forward_items(
                 if result["code"] == "cancelled" {
                     return Err(StreamError::Cancelled);
                 }
+                note_tool_operation(channel, task.as_deref(), operations_before, &id);
                 reply(cancel, stream, &id, result, None).await?;
                 continue;
             }
@@ -481,6 +499,31 @@ fn work_execution(
     .map_err(|_| StreamError::Channel)?;
     trace_execution(id, state, outcome);
     Ok(())
+}
+
+/// Tell the sink that the worker asked for a tool call, before anything is
+/// authorized or run.
+fn note_tool_call(channel: &dyn StreamEventSink, id: &str, name: Option<&str>) {
+    channel.tool_note(HostedToolNote::Call {
+        id: id.into(),
+        name: name.map(str::to_owned),
+    });
+}
+
+/// Tell the sink which broker operation answers a tool call, before the result
+/// goes back to the worker. The broker appends an operation while answering a
+/// call when it records one, so the newest operation since `before` is the one
+/// for this call.
+fn note_tool_operation(
+    channel: &dyn StreamEventSink,
+    task: Option<&TaskGuard>,
+    before: Option<usize>,
+    id: &str,
+) {
+    channel.tool_note(HostedToolNote::Operation {
+        id: id.into(),
+        operation: task.and_then(|task| task.operation_appended(before)),
+    });
 }
 
 async fn reply(

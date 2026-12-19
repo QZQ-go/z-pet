@@ -4,6 +4,8 @@ mod pi_history;
 mod projection;
 mod store;
 #[cfg(test)]
+mod event_tests;
+#[cfg(test)]
 mod tests;
 mod updates;
 
@@ -145,12 +147,37 @@ pub(crate) enum TurnAdmission {
 
 /// One durable Pi session entry, reported by the session worker in file order.
 /// `role` is `None` for the attempt marker that opens a segment.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub(crate) struct TurnCommit {
     pub(crate) file: String,
     pub(crate) id: String,
     pub(crate) parent_id: Option<String>,
     pub(crate) role: Option<String>,
+    /// Tool calls an assistant message declares, in the order Pi runs them.
+    pub(crate) tool_call_ids: Vec<String>,
+    /// The call a tool result answers.
+    pub(crate) tool_call_id: Option<String>,
+    pub(crate) is_error: bool,
+}
+
+/// Reply text that arrived before the entry being recorded.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct ReplyFragment {
+    /// The text the pet showed, without the separator the worker puts between
+    /// the text of two model steps.
+    pub(crate) text: String,
+    /// UTF-16 units that separator takes at the head of the accumulated reply.
+    pub(crate) prefix: usize,
+}
+
+/// What the host observed for the entry it records, beyond the cursor.
+#[derive(Default)]
+pub(crate) struct CommitEvents {
+    pub(crate) fragment: Option<ReplyFragment>,
+    /// The declared step whose result this entry commits.
+    pub(crate) current_call: Option<String>,
+    /// Outcome of the execution the host saw for this tool result.
+    pub(crate) outcome: Option<String>,
 }
 
 /// What a cold start proves about the attempts a previous host left open.
@@ -213,6 +240,40 @@ struct LiveTurn {
     projection_pending: bool,
     result: Option<Result<(), String>>,
     view: updates::LiveView,
+    /// Byte length of `reply` when the last reply fragment was recorded.
+    fragment_end: usize,
+    /// The tool call the worker most recently asked for.
+    current_call: Option<String>,
+    /// Outcome of the execution that answered `current_call`, when one was seen.
+    call_outcome: Option<String>,
+}
+
+/// What the entry being recorded proves about the visible work process. Text
+/// arrives before the assistant entry that closes it, so the reply a step
+/// leaves behind is known when that entry is recorded.
+fn commit_events(live: &mut LiveTurn, commit: &TurnCommit) -> CommitEvents {
+    let mut events = CommitEvents::default();
+    match commit.role.as_deref() {
+        Some("assistant") if !commit.tool_call_ids.is_empty() => {
+            // The worker separates the text of two model steps with one blank
+            // line, which belongs to neither step's own text.
+            let raw = live.reply[live.fragment_end..].to_owned();
+            let (text, prefix) = match raw.strip_prefix("\n\n") {
+                Some(text) if live.fragment_end > 0 => (text.to_owned(), 2),
+                _ => (raw, 0),
+            };
+            if !text.is_empty() {
+                events.fragment = Some(ReplyFragment { text, prefix });
+            }
+            live.fragment_end = live.reply.len();
+        }
+        Some("toolResult") => {
+            events.current_call = live.current_call.take();
+            events.outcome = live.call_outcome.take();
+        }
+        _ => {}
+    }
+    events
 }
 
 struct HostState {
@@ -347,6 +408,9 @@ impl TurnHost {
                     projection_pending: false,
                     result: None,
                     view: updates::LiveView::new(origin),
+                    fragment_end: 0,
+                    current_call: None,
+                    call_outcome: None,
                 },
             );
             host.views.changed(&turn.target);
@@ -409,8 +473,141 @@ impl TurnHost {
 
     /// Record one durable Pi entry. A frame that does not continue the
     /// attempt's chain stops the stream: the file and the cursor must agree.
+    /// What the entry proves about the visible work process is saved with the
+    /// cursor, and shown to the windows.
     fn record_commit(&self, target: &TurnTarget, commit: &TurnCommit) -> Result<(), String> {
-        self.lock()?.store.record_commit(target, commit)
+        let mut host = self.lock()?;
+        let events = host
+            .live
+            .get_mut(target)
+            .map(|live| commit_events(live, commit))
+            .unwrap_or_default();
+        let written = host
+            .store
+            .record_commit_with(target, commit, &events)?;
+        if written {
+            host.views.changed(target);
+        }
+        Ok(())
+    }
+
+    /// The worker asked for a tool call, or the broker answered it with an
+    /// operation. Calls belong to the attempt's declared steps in order; a
+    /// `None` name is an internal call the product does not show as work. A
+    /// note that arrives after the attempt settled changes nothing.
+    fn note_tool(&self, target: &TurnTarget, note: crate::commands::ai::HostedToolNote) {
+        let Ok(mut host) = self.lock() else {
+            return;
+        };
+        if !host.live.contains_key(target) {
+            return;
+        }
+        let changed = match note {
+            crate::commands::ai::HostedToolNote::Call { id, name } => {
+                if let Some(live) = host.live.get_mut(target) {
+                    live.call_outcome = None;
+                }
+                let noted = match host.store.note_tool_call(target, &id, name.as_deref()) {
+                    Ok(noted) => noted,
+                    Err(error) => {
+                        record_event_failure("tool-call", &error);
+                        None
+                    }
+                };
+                // From here on the step is known by the id Pi declared it with.
+                let changed = noted.is_some();
+                if let Some(live) = host.live.get_mut(target) {
+                    live.current_call = noted;
+                }
+                changed
+            }
+            crate::commands::ai::HostedToolNote::Operation { id, operation } => {
+                let declared = host
+                    .live
+                    .get(target)
+                    .and_then(|live| live.current_call.clone());
+                match host.store.note_tool_operation(
+                    target,
+                    declared.as_deref(),
+                    &id,
+                    operation.as_deref(),
+                ) {
+                    Ok(changed) => changed,
+                    Err(error) => {
+                        record_event_failure("tool-operation", &error);
+                        false
+                    }
+                }
+            }
+        };
+        if changed {
+            host.views.changed(target);
+        }
+    }
+
+    /// The host started the execution answering the attempt's current call.
+    /// `host` is already locked: the sink calls this with the state held. How
+    /// an execution ended is kept until Pi commits the result: only that is a
+    /// result the record can show.
+    fn note_execution(
+        &self,
+        host: &mut HostState,
+        target: &TurnTarget,
+        execution_id: &str,
+        outcome: Option<&str>,
+    ) {
+        let Some(live) = host.live.get_mut(target) else {
+            return;
+        };
+        if let Some(outcome) = outcome {
+            live.call_outcome = Some(outcome.to_owned());
+            return;
+        }
+        let call = live.current_call.clone();
+        match host
+            .store
+            .note_execution(target, call.as_deref(), execution_id)
+        {
+            Ok(true) => host.views.changed(target),
+            Ok(false) => {}
+            Err(error) => record_event_failure("execution", &error),
+        }
+    }
+
+    /// The notes a dispatched attempt reports while its stream arrives: the
+    /// executions the host runs, and the tool calls the worker asks for and
+    /// the broker answers.
+    pub(super) fn notes(
+        self: &Arc<Self>,
+        target: &TurnTarget,
+    ) -> (
+        impl Fn(crate::commands::ai::HostedActivity) + Send + Sync,
+        impl Fn(crate::commands::ai::HostedToolNote) + Send + Sync,
+    ) {
+        let activity = {
+            let host = Arc::clone(self);
+            let target = target.clone();
+            move |activity| {
+                let Ok(mut state) = host.lock() else {
+                    return;
+                };
+                match activity {
+                    crate::commands::ai::HostedActivity::ExecutionStarted { execution_id } => {
+                        host.note_execution(&mut state, &target, &execution_id, None)
+                    }
+                    crate::commands::ai::HostedActivity::ExecutionEnded { execution_id, outcome } => {
+                        host.note_execution(&mut state, &target, &execution_id, Some(&outcome))
+                    }
+                    other => state.activity(&target, other),
+                }
+            }
+        };
+        let tool_call = {
+            let host = Arc::clone(self);
+            let target = target.clone();
+            move |note: crate::commands::ai::HostedToolNote| host.note_tool(&target, note)
+        };
+        (activity, tool_call)
     }
 
     fn observe(&self, target: &TurnTarget, delta: String) {
@@ -783,6 +980,21 @@ fn record_projection_failure(stage: &str, error: &str) {
         "warn",
         "hosted chat display index write failed",
         Some("projection-write-failed"),
+        Some(serde_json::json!({ "stage": stage, "detail": error })),
+    );
+}
+
+/// A work event the store did not record. One that arrives after its attempt
+/// settled is expected and changes nothing; any other refusal is evidence.
+fn record_event_failure(stage: &str, error: &str) {
+    if error == "turn-not-running" {
+        return;
+    }
+    append_native_diagnostic_event_with_payload(
+        "chat-turn-event",
+        "warn",
+        "hosted chat work event was not recorded",
+        Some("event-write-failed"),
         Some(serde_json::json!({ "stage": stage, "detail": error })),
     );
 }

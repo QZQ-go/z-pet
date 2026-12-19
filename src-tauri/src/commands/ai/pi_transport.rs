@@ -1367,6 +1367,20 @@ impl SessionCommit {
     pub(super) fn role(&self) -> Option<&str> {
         self.entry.role.as_deref()
     }
+
+    /// Tool calls an assistant message declares, in the order Pi runs them.
+    pub(super) fn tool_call_ids(&self) -> &[String] {
+        self.entry.tool_call_ids.as_deref().unwrap_or(&[])
+    }
+
+    /// The call a tool result answers.
+    pub(super) fn tool_call_id(&self) -> Option<&str> {
+        self.entry.tool_call_id.as_deref()
+    }
+
+    pub(super) fn is_error(&self) -> bool {
+        self.entry.is_error == Some(true)
+    }
 }
 
 #[derive(Debug)]

@@ -114,6 +114,89 @@ async fn natural_language_project_question_lists_then_loads_bundled_guide() {
         .contains("~/.agents/skills"));
 }
 
+/// The sink learns which broker operation answers each tool call, by the id
+/// the task record exposes, before the result returns to the worker.
+#[tokio::test]
+async fn each_tool_call_names_the_operation_the_broker_recorded_for_it() {
+    let root = tempfile::tempdir_in(std::env::temp_dir()).unwrap();
+    let app = root.path().canonicalize().unwrap();
+    let question = "为什么你找不到我的 skill？";
+    let mut guard =
+        assistant::begin_task_at(&app, "guide-pet", "guide-answered", "pet-chat", question)
+            .unwrap();
+    guard.set_test_skills_env(crate::commands::skills::SkillsEnv {
+        root: app.join("skills"),
+        builtin_root: Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("resources/skills")),
+        global_roots: Vec::new(),
+    });
+    let stream = pi_transport::tests::skill_guide_fixture(question).await;
+    let (_sender, mut cancel) = watch::channel(false);
+    #[derive(Default)]
+    struct Notes {
+        /// Tool call id, name, the operation that answers it, and whether that came yet.
+        calls: Mutex<Vec<(String, Option<String>, Option<String>, bool)>>,
+        types: Mutex<Vec<String>>,
+    }
+    impl StreamEventSink for Notes {
+        fn send_event(&self, event: AiStreamEvent) -> Result<(), ()> {
+            self.types.lock().unwrap().push(event.event_type);
+            Ok(())
+        }
+        fn tool_note(&self, note: HostedToolNote) {
+            match note {
+                HostedToolNote::Call { id, name } => {
+                    self.calls.lock().unwrap().push((id, name, None, false));
+                }
+                HostedToolNote::Operation { id, operation } => {
+                    let mut calls = self.calls.lock().unwrap();
+                    let call = calls.iter_mut().rev().find(|call| call.0 == id).unwrap();
+                    assert!(!call.3, "a call is answered once: {id}");
+                    call.2 = operation;
+                    call.3 = true;
+                }
+            }
+        }
+    }
+    let notes = Notes::default();
+    tokio::time::timeout(
+        Duration::from_secs(15),
+        forward_stream(
+            &mut cancel,
+            &notes,
+            "guide-answered",
+            stream,
+            Some(&mut guard),
+        ),
+    )
+    .await
+    .expect("project guide tool-loop timeout")
+    .unwrap();
+    guard.finish("completed");
+    let snapshot = serde_json::to_value(assistant::test_snapshot(&app, "guide-pet")).unwrap();
+    let operations = snapshot["tasks"][0]["operations"].as_array().unwrap();
+    let calls = notes.calls.lock().unwrap();
+    assert_eq!(calls.len(), operations.len());
+    for ((id, name, operation, answered), recorded) in calls.iter().zip(operations) {
+        assert!(!id.is_empty() && *answered);
+        assert_eq!(name.as_deref(), Some(recorded["tool"].as_str().unwrap()));
+        assert_eq!(operation.as_deref(), Some(recorded["id"].as_str().unwrap()));
+    }
+    // Noting a call does not change what the windows observe.
+    assert_eq!(
+        *notes.types.lock().unwrap(),
+        [
+            "chat-execution-started",
+            "chat-execution-ended",
+            "chat-execution-started",
+            "chat-execution-ended",
+            "chat-execution-started",
+            "chat-execution-ended",
+            "text-delta",
+            "completed"
+        ]
+    );
+}
+
 struct Provider {
     base: String,
     requests: Arc<Mutex<Vec<Value>>>,

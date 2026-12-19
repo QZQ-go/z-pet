@@ -288,11 +288,7 @@ async fn execute(
         }
     };
     let observe = |delta: String| host.observe(target, delta);
-    let activity = |activity| {
-        if let Ok(mut state) = host.lock() {
-            state.activity(target, activity);
-        }
-    };
+    let (activity, tool_call) = host.notes(target);
     let mut result = match bound.and_then(|()| host.session_binding(turn, task.workspace_path())) {
         Ok(binding) => {
             ai::run_hosted_pi(
@@ -307,6 +303,7 @@ async fn execute(
                     binding,
                     commit: &commit,
                     activity: Some(&activity),
+                    tool_call: Some(&tool_call),
                 }),
             )
             .await

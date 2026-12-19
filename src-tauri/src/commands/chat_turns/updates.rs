@@ -1,4 +1,4 @@
-use super::{fork, HostState, TurnSnapshot, TurnState, TurnTarget};
+use super::{fork, store, HostState, TurnSnapshot, TurnState, TurnTarget};
 use crate::commands::{
     ai::{HostedActivity, OpenAiPetActionSuggestion},
     assistant::{app_tools::HostRequest, hosted::TaskStatus},
@@ -6,7 +6,7 @@ use crate::commands::{
 };
 use serde::Serialize;
 use std::{
-    collections::VecDeque,
+    collections::{HashMap, VecDeque},
     sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
@@ -145,6 +145,10 @@ impl Views {
         }
     }
 
+    pub(super) fn version(&self) -> u64 {
+        self.version
+    }
+
     pub(super) fn desktop_snapshot_observed(&mut self, suite_id: &str) {
         self.desktop_hints.observed(suite_id);
     }
@@ -239,6 +243,67 @@ pub(crate) struct TurnView {
     completed_at_ms: Option<u64>,
     desktop_visible_at_completion: bool,
     reply: Option<String>,
+    /// The attempt's visible work process in arrival order. Only the full chat
+    /// window reads it for a conversation; it carries no path, argument or
+    /// tool result, which stay with the assistant snapshot.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    events: Vec<EventView>,
+}
+
+/// One fact of an attempt's visible work process (ZP-2026-0217).
+#[derive(Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub(crate) enum EventView {
+    /// Reply text that arrived before the tool calls that follow it. `prefix`
+    /// is the UTF-16 length the step separator takes ahead of `text` in the
+    /// accumulated reply.
+    #[serde(rename_all = "camelCase")]
+    Reply {
+        seq: i64,
+        text: String,
+        prefix: usize,
+    },
+    #[serde(rename_all = "camelCase")]
+    Tool {
+        seq: i64,
+        tool_call_id: String,
+        name: Option<String>,
+        operation_id: Option<String>,
+        execution_id: Option<String>,
+        outcome: Option<String>,
+        error: bool,
+    },
+}
+
+impl From<store::EventRow> for EventView {
+    fn from(row: store::EventRow) -> Self {
+        match row.kind {
+            store::EventKind::Reply => Self::Reply {
+                seq: row.seq,
+                text: row.text,
+                prefix: row.prefix,
+            },
+            store::EventKind::Tool => Self::Tool {
+                seq: row.seq,
+                tool_call_id: row.tool_call_id.unwrap_or_default(),
+                name: row.name,
+                operation_id: row.operation_id,
+                execution_id: row.execution_id,
+                outcome: row.outcome,
+                error: row.error,
+            },
+        }
+    }
+}
+
+fn group_events(rows: Vec<store::EventRow>) -> HashMap<String, Vec<EventView>> {
+    rows.into_iter().fold(HashMap::new(), |mut grouped, row| {
+        grouped
+            .entry(row.attempt_id.clone())
+            .or_default()
+            .push(EventView::from(row));
+        grouped
+    })
 }
 
 #[derive(Serialize)]
@@ -289,6 +354,22 @@ impl HostState {
                 })
                 .chain(self.store.active(Some(suite_id))?)
                 .collect(),
+        };
+        // The full chat window reads a work process with the turns it is given.
+        let mut events = if label == "pet-chat" {
+            let rows = match conversation_id {
+                Some(id) => self.store.events(suite_id, id)?,
+                None => {
+                    let attempts = turns
+                        .iter()
+                        .map(|turn| turn.target.attempt_id.as_str())
+                        .collect::<Vec<_>>();
+                    self.store.events_of(suite_id, &attempts)?
+                }
+            };
+            group_events(rows)
+        } else {
+            HashMap::new()
         };
         let turns = turns
             .into_iter()
@@ -342,6 +423,7 @@ impl HostState {
                     desktop_visible_at_completion: recent
                         .is_some_and(|entry| entry.view.desktop_visible_at_completion),
                     reply: recent.and_then(|entry| entry.view.saved_reply.clone()),
+                    events: events.remove(&turn.target.attempt_id).unwrap_or_default(),
                     turn,
                 }
             })

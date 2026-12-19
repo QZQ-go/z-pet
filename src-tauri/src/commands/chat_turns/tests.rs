@@ -488,6 +488,7 @@ async fn hosted_turn_attempt_records_chat_diagnostics_evidence() {
                         binding,
                         commit: &|_: TurnCommit| Ok(()),
                         activity: None,
+                        tool_call: None,
                     }),
                 )
                 .await
@@ -911,6 +912,7 @@ fn commit_to_session(
                 parent_id: parent.clone(),
                 role: matches!(entry.kind, pi_history::EntryKind::Message(_))
                     .then(|| "message".into()),
+                ..TurnCommit::default()
             },
         )
         .unwrap();
@@ -1654,6 +1656,7 @@ async fn drive(
                 binding,
                 commit: &commit,
                 activity: None,
+                tool_call: None,
             }),
         );
         tokio::pin!(stream);
@@ -2195,6 +2198,21 @@ async fn hosted_fork_validates_target_and_replays_identity_after_reopen() {
         .store
         .set_task(&turn.target, task_id)
         .unwrap();
+    // The fork carries the attempt's work process as it arrived.
+    host.note_tool(
+        &turn.target,
+        ai::HostedToolNote::Call {
+            id: "call-1".into(),
+            name: Some("read".into()),
+        },
+    );
+    host.note_tool(
+        &turn.target,
+        ai::HostedToolNote::Operation {
+            id: "call-1".into(),
+            operation: Some("operation-1".into()),
+        },
+    );
     let input = |suite: &str, request_id: &str| {
         serde_json::from_value::<fork::ForkRequest>(json!({
             "suiteId": suite, "sessionId": "a",
@@ -2278,6 +2296,14 @@ async fn hosted_fork_validates_target_and_replays_identity_after_reopen() {
         turn.target.attempt_id
     );
     assert_eq!(fs::read(&source_path).unwrap(), source_bytes);
+    {
+        let state = host.lock().unwrap();
+        let events = state.store.events("pet", &target_id).unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].name.as_deref(), Some("read"));
+        assert_eq!(events[0].operation_id.as_deref(), Some("operation-1"));
+        assert_eq!(state.store.events("pet", "a").unwrap().len(), 1);
+    }
     drop(host);
     let restarted = TurnHost::open(&root.join("turns.sqlite")).unwrap();
     let replay = restarted

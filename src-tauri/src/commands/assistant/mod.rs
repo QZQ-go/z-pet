@@ -1295,6 +1295,26 @@ impl TaskGuard {
     pub(crate) fn workspace_path(&self) -> &Path {
         &self.workspace
     }
+    /// How many operations the broker has recorded for this task.
+    pub(crate) fn operations_len(&self) -> Option<usize> {
+        let state = self.state.lock().ok()?;
+        Some(
+            state
+                .tasks
+                .iter()
+                .find(|task| task.id == self.id)?
+                .operations
+                .len(),
+        )
+    }
+    /// The operation the broker recorded since `before`, when it recorded one.
+    /// A tool call is answered by the operation appended while answering it.
+    pub(crate) fn operation_appended(&self, before: Option<usize>) -> Option<String> {
+        let before = before?;
+        let state = self.state.lock().ok()?;
+        let operations = &state.tasks.iter().find(|task| task.id == self.id)?.operations;
+        (operations.len() > before).then(|| operations[operations.len() - 1].id.clone())
+    }
     #[cfg(test)]
     pub(crate) fn set_test_skills_env(&mut self, env: crate::commands::skills::SkillsEnv) {
         self.skills_env = Some(env);

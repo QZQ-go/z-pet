@@ -166,17 +166,33 @@ pub(crate) struct HostedSession<'a> {
     /// not followed past a frame that breaks the attempt's chain.
     pub(crate) commit: &'a (dyn Fn(TurnCommit) -> Result<(), String> + Send + Sync),
     pub(crate) activity: Option<&'a (dyn Fn(HostedActivity) + Send + Sync)>,
+    /// Learns of each tool call the worker asks for, and of the operation that answers it.
+    pub(crate) tool_call: Option<&'a (dyn Fn(HostedToolNote) + Send + Sync)>,
 }
 
 pub(crate) enum HostedActivity {
     WorkStarted,
     Reaction(OpenAiPetActionSuggestion),
+    /// A tool execution began; `execution_id` pairs it with its end.
+    ExecutionStarted { execution_id: String },
+    ExecutionEnded { execution_id: String, outcome: String },
+}
+
+/// What the streaming boundary learns about one tool call of an attempt.
+pub(crate) enum HostedToolNote {
+    /// The worker asked for a call. A `None` name is an internal call the
+    /// product does not show as work.
+    Call { id: String, name: Option<String> },
+    /// The call is answered. `operation` is what the broker recorded for it,
+    /// when it records one.
+    Operation { id: String, operation: Option<String> },
 }
 
 struct HostedTextSink<'a> {
     delta: &'a (dyn Fn(String) + Send + Sync),
     commit: Option<&'a (dyn Fn(TurnCommit) -> Result<(), String> + Send + Sync)>,
     activity: Option<&'a (dyn Fn(HostedActivity) + Send + Sync)>,
+    tool_call: Option<&'a (dyn Fn(HostedToolNote) + Send + Sync)>,
 }
 
 impl StreamEventSink for HostedTextSink<'_> {
@@ -190,7 +206,17 @@ impl StreamEventSink for HostedTextSink<'_> {
         }
         if let Some(observe) = self.activity {
             match event.event_type.as_str() {
-                "chat-execution-started" => observe(HostedActivity::WorkStarted),
+                "chat-execution-started" => {
+                    observe(HostedActivity::WorkStarted);
+                    if let Some(execution_id) = event.execution_id {
+                        observe(HostedActivity::ExecutionStarted { execution_id });
+                    }
+                }
+                "chat-execution-ended" => {
+                    if let (Some(execution_id), Some(outcome)) = (event.execution_id, event.outcome) {
+                        observe(HostedActivity::ExecutionEnded { execution_id, outcome });
+                    }
+                }
                 "pet-action-suggestion" => {
                     if let Some(intent) = event.intent {
                         observe(HostedActivity::Reaction(intent));
@@ -202,6 +228,12 @@ impl StreamEventSink for HostedTextSink<'_> {
         Ok(())
     }
 
+    fn tool_note(&self, note: HostedToolNote) {
+        if let Some(observe) = self.tool_call {
+            observe(note);
+        }
+    }
+
     // The worker flushes text before a commit, so every delta is already saved.
     fn session_commit(&self, commit: &SessionCommit) -> Result<(), ()> {
         let sink = self.commit.ok_or(())?;
@@ -210,6 +242,9 @@ impl StreamEventSink for HostedTextSink<'_> {
             id: commit.id().to_owned(),
             parent_id: commit.parent_id().map(str::to_owned),
             role: commit.role().map(str::to_owned),
+            tool_call_ids: commit.tool_call_ids().to_vec(),
+            tool_call_id: commit.tool_call_id().map(str::to_owned),
+            is_error: commit.is_error(),
         })
         .map_err(|_| ())
     }
@@ -283,6 +318,7 @@ pub(crate) async fn run_hosted_pi(
             delta: observe,
             commit: session.as_ref().map(|session| session.commit),
             activity: session.as_ref().and_then(|session| session.activity),
+            tool_call: session.as_ref().and_then(|session| session.tool_call),
         },
         &turn.target.attempt_id,
         route.provider_id.clone(),

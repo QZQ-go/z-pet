@@ -8,10 +8,40 @@ use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 
 mod fork;
 
-use super::{ChatModelSelection, TurnAdmission, TurnCommit, TurnSnapshot, TurnState, TurnSubmission, TurnTarget};
+use super::{
+    ChatModelSelection, CommitEvents, TurnAdmission, TurnCommit, TurnSnapshot, TurnState,
+    TurnSubmission, TurnTarget,
+};
 use crate::commands::chat_database::hosted::{chat_timestamp, HostedAttachmentRecord};
 
 const MAX_USER_MESSAGE_BYTES: usize = 64 * 1024;
+
+/// One recorded fact of an attempt's visible work process (ZP-2026-0217).
+pub(super) enum EventKind {
+    /// Reply text that arrived before the tool calls that follow it.
+    Reply,
+    /// One tool or application call.
+    Tool,
+}
+
+pub(super) struct EventRow {
+    pub(super) attempt_id: String,
+    /// Arrival order within the attempt. The host assigns it; nothing reorders it.
+    pub(super) seq: i64,
+    pub(super) kind: EventKind,
+    pub(super) text: String,
+    pub(super) prefix: usize,
+    pub(super) tool_call_id: Option<String>,
+    /// The tool's name, once the worker asked for the call.
+    pub(super) name: Option<String>,
+    pub(super) execution_id: Option<String>,
+    /// The broker operation that answers the call, when it records one.
+    pub(super) operation_id: Option<String>,
+    /// `None` until the host saw the execution end or Pi committed the result.
+    pub(super) outcome: Option<String>,
+    /// Pi committed a tool result that reports an error.
+    pub(super) error: bool,
+}
 
 /// Pi session files live beside this store, under the conversation root.
 pub(super) const SESSION_DIRECTORY: &str = "pi-sessions";
@@ -51,6 +81,28 @@ CREATE TABLE IF NOT EXISTS turn_attempts (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS one_active_attempt_per_conversation
     ON turn_attempts(conversation_id) WHERE active = 1;
+CREATE TABLE IF NOT EXISTS turn_events (
+    attempt_id TEXT NOT NULL REFERENCES turn_attempts(attempt_id) ON DELETE CASCADE,
+    seq INTEGER NOT NULL,
+    conversation_id TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK (kind IN ('reply', 'tool')),
+    text TEXT NOT NULL DEFAULT '',
+    prefix INTEGER NOT NULL DEFAULT 0,
+    tool_call_id TEXT,
+    call_id TEXT,
+    name TEXT,
+    execution_id TEXT,
+    operation_id TEXT,
+    outcome TEXT CHECK (outcome IS NULL OR outcome IN (
+        'succeeded', 'failed', 'cancelled'
+    )),
+    error INTEGER NOT NULL DEFAULT 0,
+    result_id TEXT,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (attempt_id, seq)
+);
+CREATE INDEX IF NOT EXISTS turn_events_by_conversation
+    ON turn_events(conversation_id, attempt_id, seq);
 ";
 
 /// Columns of stores created before ZP-2026-0195.4. A fresh store gains them
@@ -71,6 +123,7 @@ const COLUMNS: &[(&str, &str)] = &[
     ("turn_attempts", "fork_origins_json TEXT"),
     ("turn_attempts", "first_configuration_id TEXT"),
     ("turn_attempts", "first_model_id TEXT"),
+    ("turn_attempts", "event_seq INTEGER NOT NULL DEFAULT 0"),
 ];
 
 const SNAPSHOTS: &str = "
@@ -376,31 +429,45 @@ impl TurnStore {
         rows.collect::<Result<_, _>>().map_err(database_error)
     }
 
-    /// Record one durable Pi entry in arrival order. The marker opens the
-    /// attempt's segment at its boundary; each later entry advances the cursor.
+    /// Record one durable Pi entry that proves nothing about the work process.
     pub(super) fn record_commit(
         &mut self,
         target: &TurnTarget,
         commit: &TurnCommit,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
+        self.record_commit_with(target, commit, &CommitEvents::default())
+    }
+
+    /// Record one durable Pi entry in arrival order. The marker opens the
+    /// attempt's segment at its boundary; each later entry advances the cursor.
+    /// What the entry proves about the visible work process is written in the
+    /// same transaction, so an event exists exactly when its entry is recorded.
+    /// Returns whether any event was written.
+    pub(super) fn record_commit_with(
+        &mut self,
+        target: &TurnTarget,
+        commit: &TurnCommit,
+        events: &CommitEvents,
+    ) -> Result<bool, String> {
         let transaction = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(database_error)?;
-        let (file, branch_from, marker, leaf): (
+        let (file, branch_from, marker, leaf, mut seq): (
             Option<String>,
             Option<String>,
             Option<String>,
             Option<String>,
+            i64,
         ) = transaction
             .query_row(
-                "SELECT s.pi_session_file, a.pi_branch_from, a.pi_marker, a.pi_leaf
+                "SELECT s.pi_session_file, a.pi_branch_from, a.pi_marker, a.pi_leaf, a.event_seq
                  FROM turn_attempts a
                  JOIN turn_sessions s ON s.conversation_id = a.conversation_id
                  WHERE a.conversation_id = ?1 AND a.attempt_id = ?2 AND a.active = 1
                    AND s.suite_id = ?3",
                 params![target.conversation_id, target.attempt_id, target.suite_id],
-                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?)),
+                |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
             )
             .optional()
             .map_err(database_error)?
@@ -421,6 +488,88 @@ impl TurnStore {
             Some(file) => file,
             None => commit.file.clone(),
         };
+        let attempt = target.attempt_id.as_str();
+        let first = seq;
+        if let Some(fragment) = &events.fragment {
+            seq += 1;
+            transaction
+                .execute(
+                    "INSERT INTO turn_events (attempt_id, seq, conversation_id, kind, text, prefix)
+                     VALUES (?1, ?2, ?3, 'reply', ?4, ?5)",
+                    params![
+                        attempt,
+                        seq,
+                        target.conversation_id,
+                        fragment.text,
+                        fragment.prefix as i64
+                    ],
+                )
+                .map_err(database_error)?;
+        }
+        // Pi runs declared calls one at a time, in this order.
+        if commit.role.as_deref() == Some("assistant") {
+            for id in &commit.tool_call_ids {
+                seq += 1;
+                transaction
+                    .execute(
+                        "INSERT INTO turn_events (attempt_id, seq, conversation_id, kind, tool_call_id)
+                         VALUES (?1, ?2, ?3, 'tool', ?4)",
+                        params![attempt, seq, target.conversation_id, id],
+                    )
+                    .map_err(database_error)?;
+            }
+        }
+        // Pi can name a call differently in its tool result than in the
+        // assistant message that declared it, so an id alone does not pair
+        // them. Pi runs declared calls one at a time, in order: the result
+        // answers the call the host saw last, else the call its id names,
+        // else the earliest step still without a result.
+        if commit.role.as_deref() == Some("toolResult") {
+            if let Some(id) = &commit.tool_call_id {
+                let outcome = match events.outcome.as_deref() {
+                    Some(outcome) => outcome.to_owned(),
+                    None if commit.is_error => "failed".into(),
+                    None => "succeeded".into(),
+                };
+                let close = |step: &str| {
+                    format!(
+                        "UPDATE turn_events SET outcome = ?2, error = ?3, result_id = ?4
+                         WHERE attempt_id = ?1 AND kind = 'tool' AND result_id IS NULL
+                           AND seq = (SELECT MIN(seq) FROM turn_events
+                                      WHERE attempt_id = ?1 AND kind = 'tool'
+                                        AND result_id IS NULL AND {step})"
+                    )
+                };
+                let mut written = 0;
+                if let Some(current) = &events.current_call {
+                    written = transaction
+                        .execute(&close("tool_call_id = ?5"), params![attempt, outcome, commit.is_error, id, current])
+                        .map_err(database_error)?;
+                }
+                if written == 0 {
+                    written = transaction
+                        .execute(&close("(tool_call_id = ?5 OR call_id = ?5)"), params![attempt, outcome, commit.is_error, id, id])
+                        .map_err(database_error)?;
+                }
+                if written == 0 {
+                    written = transaction
+                        .execute(&close("1 = 1"), params![attempt, outcome, commit.is_error, id])
+                        .map_err(database_error)?;
+                }
+                // A result without a declared step still takes its place in order.
+                if written == 0 {
+                    seq += 1;
+                    transaction
+                        .execute(
+                            "INSERT INTO turn_events
+                                (attempt_id, seq, conversation_id, kind, tool_call_id, outcome, error, result_id)
+                             VALUES (?1, ?2, ?3, 'tool', ?4, ?5, ?6, ?4)",
+                            params![attempt, seq, target.conversation_id, id, outcome, commit.is_error],
+                        )
+                        .map_err(database_error)?;
+                }
+            }
+        }
         transaction
             .execute(
                 "UPDATE turn_sessions SET pi_session_file = ?2 WHERE conversation_id = ?1",
@@ -431,18 +580,218 @@ impl TurnStore {
             .execute(
                 &format!(
                     "UPDATE turn_attempts
-                     SET pi_leaf = ?4, pi_marker = COALESCE(pi_marker, ?4)
+                     SET pi_leaf = ?4, pi_marker = COALESCE(pi_marker, ?4), event_seq = ?5
                      WHERE conversation_id = ?1 AND attempt_id = ?2{ACTIVE_ATTEMPT}"
                 ),
                 params![
                     target.conversation_id,
                     target.attempt_id,
                     target.suite_id,
-                    commit.id
+                    commit.id,
+                    seq
                 ],
             )
             .map_err(database_error)?;
-        transaction.commit().map_err(database_error)
+        transaction.commit().map_err(database_error)?;
+        Ok(seq > first)
+    }
+
+    /// The worker asked for a tool call. It belongs to the earliest declared
+    /// step the worker has not asked for yet; an id that names a step exactly
+    /// is preferred, since Pi need not name a call in its result as it did in
+    /// the assistant message. A `None` name is an internal call the product
+    /// does not show as work: its step is kept hidden so its result cannot
+    /// bring it back, whether or not the call was declared. Returns the id the
+    /// step was declared with. Late calls for a settled attempt change nothing.
+    pub(super) fn note_tool_call(
+        &mut self,
+        target: &TurnTarget,
+        call_id: &str,
+        name: Option<&str>,
+    ) -> Result<Option<String>, String> {
+        let transaction = self
+            .connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(database_error)?;
+        let seq: i64 = transaction
+            .query_row(
+                &format!(
+                    "SELECT turn_attempts.event_seq FROM turn_attempts
+                     WHERE turn_attempts.conversation_id = ?1 AND turn_attempts.attempt_id = ?2{ACTIVE_ATTEMPT}"
+                ),
+                params![target.conversation_id, target.attempt_id, target.suite_id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(database_error)?
+            .ok_or("turn-not-running")?;
+        let attempt = target.attempt_id.as_str();
+        let unasked = "attempt_id = ?1 AND kind = 'tool' AND name IS NULL AND hidden = 0";
+        let step = |condition: &str| {
+            format!("SELECT tool_call_id FROM turn_events WHERE {unasked} AND {condition} ORDER BY seq LIMIT 1")
+        };
+        let pick = |condition: &str, parameter: &str| {
+            transaction
+                .query_row(&step(condition), params![attempt, parameter], |row| {
+                    row.get(0)
+                })
+                .optional()
+                .map_err(database_error)
+        };
+        // The last condition only keeps the parameter bound: it takes the earliest unasked step.
+        let declared = pick("tool_call_id = ?2", call_id)?
+            .or(pick("call_id = ?2", call_id)?)
+            .or(pick("?2 IS NOT NULL", call_id)?);
+        let noted = match (declared, name) {
+            (Some(declared), name) => {
+                transaction
+                    .execute(
+                        "UPDATE turn_events SET name = ?2, call_id = ?3, hidden = ?4
+                         WHERE attempt_id = ?1 AND kind = 'tool' AND tool_call_id = ?5",
+                        params![attempt, name, call_id, name.is_none(), declared],
+                    )
+                    .map_err(database_error)?;
+                Some(declared)
+            }
+            // A call nobody declared still takes its place in order.
+            (None, name) => {
+                transaction
+                    .execute(
+                        "INSERT INTO turn_events
+                            (attempt_id, seq, conversation_id, kind, tool_call_id, call_id, name, hidden)
+                         VALUES (?1, ?2, ?3, 'tool', ?4, ?4, ?5, ?6)",
+                        params![attempt, seq + 1, target.conversation_id, call_id, name, name.is_none()],
+                    )
+                    .map_err(database_error)?;
+                transaction
+                    .execute(
+                        "UPDATE turn_attempts SET event_seq = ?2 WHERE attempt_id = ?1",
+                        params![attempt, seq + 1],
+                    )
+                    .map_err(database_error)?;
+                Some(call_id.to_owned())
+            }
+        };
+        transaction.commit().map_err(database_error)?;
+        Ok(noted)
+    }
+
+    /// The broker's operation that answers a call, once the call is answered.
+    /// The step is found by the id it was declared with, or by the id the
+    /// worker used for the call. A step that already holds the result Pi
+    /// committed is left alone. Returns whether a step was changed.
+    pub(super) fn note_tool_operation(
+        &mut self,
+        target: &TurnTarget,
+        declared: Option<&str>,
+        call_id: &str,
+        operation_id: Option<&str>,
+    ) -> Result<bool, String> {
+        let count = self
+            .connection
+            .execute(
+                "UPDATE turn_events SET operation_id = ?2
+                 WHERE attempt_id = ?1 AND kind = 'tool' AND (tool_call_id = ?3 OR call_id = ?4)
+                   AND result_id IS NULL
+                   AND EXISTS (SELECT 1 FROM turn_attempts a
+                               JOIN turn_sessions s ON s.conversation_id = a.conversation_id
+                               WHERE a.attempt_id = turn_events.attempt_id
+                                 AND a.active = 1 AND s.suite_id = ?5)",
+                params![
+                    target.attempt_id,
+                    operation_id,
+                    declared.unwrap_or(call_id),
+                    call_id,
+                    target.suite_id
+                ],
+            )
+            .map_err(database_error)?;
+        Ok(count > 0)
+    }
+
+    /// The host started the execution answering the attempt's current call.
+    /// How the execution ended is not a result: only what Pi commits is.
+    /// Returns whether a step was changed.
+    pub(super) fn note_execution(
+        &mut self,
+        target: &TurnTarget,
+        call_id: Option<&str>,
+        execution_id: &str,
+    ) -> Result<bool, String> {
+        let Some(call_id) = call_id else {
+            return Ok(false);
+        };
+        let count = self
+            .connection
+            .execute(
+                "UPDATE turn_events SET execution_id = ?2
+                 WHERE attempt_id = ?1 AND kind = 'tool' AND tool_call_id = ?4
+                   AND result_id IS NULL
+                   AND EXISTS (SELECT 1 FROM turn_attempts a
+                               JOIN turn_sessions s ON s.conversation_id = a.conversation_id
+                               WHERE a.attempt_id = turn_events.attempt_id
+                                 AND a.active = 1 AND s.suite_id = ?3)",
+                params![target.attempt_id, execution_id, target.suite_id, call_id],
+            )
+            .map_err(database_error)?;
+        Ok(count > 0)
+    }
+
+    /// The visible work process of a conversation's attempts, in arrival order.
+    pub(super) fn events(
+        &self,
+        suite_id: &str,
+        conversation_id: &str,
+    ) -> Result<Vec<EventRow>, String> {
+        let mut statement = self
+            .connection
+            .prepare(
+                "SELECT e.attempt_id, e.seq, e.kind, e.text, e.prefix, e.tool_call_id, e.name,
+                        e.execution_id, e.operation_id, e.outcome, e.error
+                 FROM turn_events e
+                 JOIN turn_attempts a ON a.attempt_id = e.attempt_id
+                 JOIN turn_sessions s ON s.conversation_id = a.conversation_id
+                 WHERE e.conversation_id = ?1 AND s.suite_id = ?2 AND e.hidden = 0
+                 ORDER BY a.sequence, e.seq",
+            )
+            .map_err(database_error)?;
+        let rows = statement
+            .query_map(params![conversation_id, suite_id], read_event)
+            .map_err(database_error)?;
+        rows.collect::<Result<_, _>>().map_err(database_error)
+    }
+
+    /// The visible work process of the listed attempts, in arrival order.
+    pub(super) fn events_of(
+        &self,
+        suite_id: &str,
+        attempt_ids: &[&str],
+    ) -> Result<Vec<EventRow>, String> {
+        if attempt_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let placeholders = vec!["?"; attempt_ids.len()].join(", ");
+        let mut statement = self
+            .connection
+            .prepare(&format!(
+                "SELECT e.attempt_id, e.seq, e.kind, e.text, e.prefix, e.tool_call_id, e.name,
+                        e.execution_id, e.operation_id, e.outcome, e.error
+                 FROM turn_events e
+                 JOIN turn_attempts a ON a.attempt_id = e.attempt_id
+                 JOIN turn_sessions s ON s.conversation_id = a.conversation_id
+                 WHERE e.attempt_id IN ({placeholders}) AND s.suite_id = ? AND e.hidden = 0
+                 ORDER BY a.sequence, e.seq"
+            ))
+            .map_err(database_error)?;
+        let mut parameters = attempt_ids
+            .iter()
+            .map(|id| id as &dyn rusqlite::ToSql)
+            .collect::<Vec<_>>();
+        parameters.push(&suite_id);
+        let rows = statement
+            .query_map(parameters.as_slice(), read_event)
+            .map_err(database_error)?;
+        rows.collect::<Result<_, _>>().map_err(database_error)
     }
 
     /// Settle an attempt a previous host left open. `leaf` is the newest Pi
@@ -681,6 +1030,27 @@ fn get_snapshot(
         .map_err(database_error)
 }
 
+fn read_event(row: &Row<'_>) -> rusqlite::Result<EventRow> {
+    let kind = match row.get::<_, String>(2)?.as_str() {
+        "reply" => EventKind::Reply,
+        "tool" => EventKind::Tool,
+        _ => return Err(rusqlite::Error::InvalidQuery),
+    };
+    Ok(EventRow {
+        attempt_id: row.get(0)?,
+        seq: row.get(1)?,
+        kind,
+        text: row.get(3)?,
+        prefix: row.get::<_, i64>(4)? as usize,
+        tool_call_id: row.get(5)?,
+        name: row.get(6)?,
+        execution_id: row.get(7)?,
+        operation_id: row.get(8)?,
+        outcome: row.get(9)?,
+        error: row.get::<_, i64>(10)? == 1,
+    })
+}
+
 fn read_snapshot(row: &Row<'_>) -> rusqlite::Result<TurnSnapshot> {
     let attachments_json: Option<String> = row.get(18)?;
     let first_configuration_id: Option<String> = row.get(21)?;
@@ -791,6 +1161,7 @@ mod tests {
             id: id.into(),
             parent_id: parent.map(str::to_owned),
             role: role.map(str::to_owned),
+            ..TurnCommit::default()
         }
     }
 

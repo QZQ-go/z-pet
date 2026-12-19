@@ -104,6 +104,23 @@ impl TurnStore {
                     cursor.marker, cursor.leaf,
                     serde_json::to_string(&copy.origins).map_err(|error| error.to_string())?],
             ).map_err(database_error)?;
+            // The fork shows the work process of each copied attempt as it
+            // arrived. Operation ids still answer within the source task.
+            transaction.execute(
+                "INSERT INTO turn_events (attempt_id, seq, conversation_id, kind, text, prefix,
+                    tool_call_id, name, execution_id, operation_id, outcome, error, hidden)
+                 SELECT ?2, e.seq, ?1, e.kind, e.text, e.prefix,
+                    e.tool_call_id, e.name, e.execution_id, e.operation_id, e.outcome, e.error,
+                    e.hidden
+                 FROM turn_events e WHERE e.attempt_id = ?3 ORDER BY e.seq",
+                params![session.id, copy.mapping.attempt_id, copy.source.target.attempt_id],
+            ).map_err(database_error)?;
+            transaction.execute(
+                "UPDATE turn_attempts SET event_seq =
+                     (SELECT event_seq FROM turn_attempts WHERE attempt_id = ?1)
+                 WHERE attempt_id = ?2",
+                params![copy.source.target.attempt_id, copy.mapping.attempt_id],
+            ).map_err(database_error)?;
         }
         set_phase(&transaction, intent, 0, 1)?;
         crate::commands::chat_turns::fork::crash_at("host-transaction");

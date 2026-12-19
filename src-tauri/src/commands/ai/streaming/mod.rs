@@ -16,6 +16,7 @@ use super::types::{
 use crate::commands::assistant::{self, TaskGuard};
 pub(crate) use hosted::{
     run_hosted_pi, HostedActivity, HostedPiRoute, HostedPiTurnContext, HostedSession,
+    HostedToolNote,
 };
 use serde::Serialize;
 use serde_json;
@@ -424,6 +425,8 @@ trait StreamEventSink: Sync {
     fn session_commit(&self, _commit: &super::pi_transport::SessionCommit) -> Result<(), ()> {
         Ok(())
     }
+    // Only hosted turns record the tool calls of an attempt and what answers them.
+    fn tool_note(&self, _note: hosted::HostedToolNote) {}
 }
 
 impl StreamEventSink for Channel<AiStreamEvent> {
