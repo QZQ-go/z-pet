@@ -1,6 +1,6 @@
 # NSH 宿主扩展前的成本与可靠性补测
 
-调查日期 2026-12-19。代码基线为 `dev` 的 `443c8070` 加上 [ZP-2026-0215](../../tasks/verifying/ZP-2026-0215-nsh-readiness-and-cost-check.md) 的实现提交，NSH 固定 `0.9.0`。本文补齐 [ZP-2026-0214.2](../../tasks/done/ZP-2026-0214.2-nsh-tauri-host-integration.md) 缺测的 WebView 全程计数、原生故障恢复和分场景成本，并给出 Windows x64 的源码级工作量。实验继续默认关闭，日常版仍是 WebView 小窗。本文是工程证据，不是已批准的迁移决定。逐轮读数的脱敏摘要见[证据文件](../evidence/nsh-pet-host-readiness-2026-12-19.json)。
+调查日期 2026-12-19。代码基线为 `dev` 的 `443c8070` 加上 [ZP-2026-0215](../../tasks/done/ZP-2026-0215-nsh-readiness-and-cost-check.md) 的实现提交，NSH 固定 `0.9.0`。本文补齐 [ZP-2026-0214.2](../../tasks/done/ZP-2026-0214.2-nsh-tauri-host-integration.md) 缺测的 WebView 全程计数、原生故障恢复和分场景成本，并给出 Windows x64 的源码级工作量。实验继续默认关闭，日常版仍是 WebView 小窗。本文是工程证据，不是已批准的迁移决定。逐轮读数的脱敏摘要见[证据文件](../evidence/nsh-pet-host-readiness-2026-12-19.json)。
 
 ## 结论与建议
 

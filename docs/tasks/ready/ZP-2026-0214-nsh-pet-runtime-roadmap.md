@@ -13,13 +13,13 @@ Related: ZP-2026-0207, ZP-2026-0209, ZP-2026-0212, ZP-2026-0213
 
 ## 当前交接摘要
 
-2026-12-19，首批两项 macOS 隔离实验已收尾。[P0 动作衔接](../done/ZP-2026-0214.1-nsh-action-handoff.md)通过 m6 60 Hz 与 MBP 120 Hz 实机评审。[P1 宿主集成](../done/ZP-2026-0214.2-nsh-tauri-host-integration.md)通过维护者桌面主流程验收。M6 持续呼吸时，NSH 覆盖层比 WebView rAF 覆盖层占用更少 CPU 和内存，比日常 WAAPI 小窗占用更少内存，但 CPU 和两类唤醒更高。
+2026-12-19，首批两项 macOS 隔离实验已收尾。[P0 动作衔接](../done/ZP-2026-0214.1-nsh-action-handoff.md)通过 m6 60 Hz 与 MBP 120 Hz 实机评审。[P1 宿主集成](../done/ZP-2026-0214.2-nsh-tauri-host-integration.md)通过维护者桌面主流程验收。在 P1 首轮 M6 持续呼吸测试中，NSH 覆盖层比 WebView rAF 覆盖层占用更少 CPU 和内存，比日常 WAAPI 小窗占用更少内存，但 CPU 和两类唤醒更高。
 
 [P1 收尾记录](../done/ZP-2026-0214.2-nsh-tauri-host-integration.md#验收范围与缺测)列明冷启动与开窗计数、故障下的输入恢复、安装请求处理和分场景性能的证据缺口，并记录两处开发环境问题。是否扩大迁移由维护者另行决定。日常版继续使用 WebView 小窗。
 
-2026-12-19，维护者确认“桌宠体验优先，Agent 能力附属”的产品定位。[聊天现状复核](../done/ZP-2026-0216-chat-gap-refresh.md)先复查已变化的功能基线；[NSH 补测](../verifying/ZP-2026-0215-nsh-readiness-and-cost-check.md)并行补足投入依据。聊天执行和恢复边界、界面体验、上下文与结果可见性的当前工作依次见 [0217](./ZP-2026-0217-chat-event-stream-and-recovery.md)、[0218](./ZP-2026-0218-companion-chat-experience.md)、[0220](./ZP-2026-0220-chat-context-and-session-followup.md)。[0219 聊天文件资料入口](../deferred/ZP-2026-0219-chat-message-references.md)已暂缓，待产品获得真实热度和稳定受众后再评估。完整 NSH 运行时阶段已拆为 [0214.3](../deferred/ZP-2026-0214.3-nsh-suite-and-runtime.md)，在聊天主线和 NSH 补测后重审。
+2026-12-19，维护者确认“桌宠体验优先，Agent 能力附属”的产品定位。[聊天现状复核](../done/ZP-2026-0216-chat-gap-refresh.md)先复查已变化的功能基线；[NSH 补测](../done/ZP-2026-0215-nsh-readiness-and-cost-check.md)并行补足投入依据。聊天执行和恢复边界、界面体验、上下文与结果可见性的当前工作依次见 [0217](./ZP-2026-0217-chat-event-stream-and-recovery.md)、[0218](./ZP-2026-0218-companion-chat-experience.md)、[0220](./ZP-2026-0220-chat-context-and-session-followup.md)。[0219 聊天文件资料入口](../deferred/ZP-2026-0219-chat-message-references.md)已暂缓，待产品获得真实热度和稳定受众后再评估。完整 NSH 运行时阶段已拆为 [0214.3](../deferred/ZP-2026-0214.3-nsh-suite-and-runtime.md)，仍暂缓，聊天主线完成后重审。
 
-2026-12-19，[NSH 补测](../verifying/ZP-2026-0215-nsh-readiness-and-cost-check.md)完成并移交验收，[报告](../../material/reports/nsh-pet-host-readiness-and-cost-2026-12-19.md)建议按限定范围继续。同日同机三轮：只开桌宠时 NSH 宿主 CPU 约为 WAAPI 小窗的一半、足迹少约 53 MB，隐藏后接近零；interrupt wakeups 约 1.5 倍、package-idle 约 1.9 倍，其中命中轮询只占约 5–7 ms/s。从启动到首个工具窗请求没有创建 WebView，五类原生故障有确定结局；真实点击路由待人工复核，Windows 只有源码评估。
+2026-12-19，[NSH 补测](../done/ZP-2026-0215-nsh-readiness-and-cost-check.md)已通过维护者验收，[报告](../../material/reports/nsh-pet-host-readiness-and-cost-2026-12-19.md)建议按限定范围继续。同日同机三轮：只开桌宠时 NSH 宿主 CPU 约为 WAAPI 小窗的一半、足迹少约 53 MB，隐藏后接近零；interrupt wakeups 约 1.5 倍、package-idle 约 1.9 倍，其中命中轮询只占约 5–7 ms/s。从启动到首个工具窗请求没有创建 WebView，五类原生故障有确定结局；维护者决定跳过人工复核，故障后的真实点击路由未验证，Windows 只有源码评估。
 
 ## 为什么从这里开始
 
@@ -47,8 +47,8 @@ Related: ZP-2026-0207, ZP-2026-0209, ZP-2026-0212, ZP-2026-0213
 | 阶段 | 启动条件 | 独立交付与判断依据 |
 | --- | --- | --- |
 | P0 · [动作衔接](../done/ZP-2026-0214.1-nsh-action-handoff.md) | 已于 2026-12-18 通过 | 可重放的动作序列、边界轨迹、维护者实机评审。覆盖自动返回、连续输入和中断；rAF 并排轮换未执行，维护者单机两侧评审裁决通过。 |
-| P1 · [真实宿主集成](../done/ZP-2026-0214.2-nsh-tauri-host-integration.md) | 2026-12-19 研究验收收尾 | 验证原生常驻、按需开窗、工具窗交接与 WebView 回退，记录同机 release 对照。缺少全程 WebView 创建计数和原生故障注入记录。 |
-| P2 · [真实套组与行为](../deferred/ZP-2026-0214.3-nsh-suite-and-runtime.md) | 聊天主线完成；[NSH 补测](../verifying/ZP-2026-0215-nsh-readiness-and-cost-check.md)建议限定范围继续；维护者重审投入 | 先用相同事件、时钟与随机选择重放 TS 和原生结果，对比模式、动作组、素材身份、时长和返回目标。再接内置与导入套组、切换与重启、自由活动、手动动作、聊天状态与性能档。接管安装和管理执行器，验证请求只完成一次，旧套组回调不污染新角色。 |
+| P1 · [真实宿主集成](../done/ZP-2026-0214.2-nsh-tauri-host-integration.md) | 2026-12-19 研究验收收尾 | 验证原生常驻、按需开窗、工具窗交接与 WebView 回退，记录同机 release 对照。0215 已补齐全程 WebView 创建计数和原生故障注入记录。 |
+| P2 · [真实套组与行为](../deferred/ZP-2026-0214.3-nsh-suite-and-runtime.md) | 聊天主线完成；[NSH 补测](../done/ZP-2026-0215-nsh-readiness-and-cost-check.md)建议限定范围继续；维护者重审投入 | 先用相同事件、时钟与随机选择重放 TS 和原生结果，对比模式、动作组、素材身份、时长和返回目标。再接内置与导入套组、切换与重启、自由活动、手动动作、聊天状态与性能档。接管安装和管理执行器，验证请求只完成一次，旧套组回调不污染新角色。 |
 | P3 · 桌面交互 | 真实套组可驱动原生角色 | 在单屏工作区验证拖动、显隐遮罩、透明缺口、圆形菜单、缩放保存与取消、后台气泡跟随和换侧。记录同屏原生几何写入、下层输入、跨屏抓取点和失联恢复。复跑 0212 第一轮试用。 |
 | P4 · 双平台候选验证 | 功能对齐且可回退 | macOS 14.0+ Apple Silicon 与 Windows x64 分别验证原生接入、安装包启动、混合 DPI、拔屏、休眠恢复和回退。各自对照本平台默认，加入自由活动、真实套组切换、聊天负载和低功耗档。列明缺测与平台差异。 |
 | P5 · 默认路径决策 | 双平台报告和回退演练齐备 | 维护者分别裁决渲染器和窗口模式，记录启用范围、已接受差异与撤回条件。获准后再改默认、验证升级与切回，按[发行检查清单](../../ops/release-checklist.md)单独处理发布。 |

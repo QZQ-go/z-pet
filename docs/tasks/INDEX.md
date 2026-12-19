@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0215](./verifying/ZP-2026-0215-nsh-readiness-and-cost-check.md) | 补齐 NSH 宿主扩展前的成本与可靠性证据 | 2026-12-19 |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
 ## doing

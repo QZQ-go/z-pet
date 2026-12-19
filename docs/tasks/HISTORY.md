@@ -9,6 +9,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0214.2](./done/ZP-2026-0214.2-nsh-tauri-host-integration.md) | 验证 Tauri 宿主内 NSH 桌宠零 WebView 冷启动与常驻开销 | 2026-12-19 |
+| [ZP-2026-0215](./done/ZP-2026-0215-nsh-readiness-and-cost-check.md) | 补齐 NSH 宿主扩展前的成本与可靠性证据 | 2026-12-19 |
 | [ZP-2026-0216](./done/ZP-2026-0216-chat-gap-refresh.md) | 复核 AI 桌宠聊天现状并更新改进优先级 | 2026-12-19 |
 | [ZP-2026-0214.1](./done/ZP-2026-0214.1-nsh-action-handoff.md) | 验证 NSH 桌宠动作衔接与打断恢复 | 2026-12-18 |
 | [ZP-2026-0213](./done/ZP-2026-0213-compare-nsh-and-webview-idle-animation.md) | Compare NSH and WebView idle animation under the same overlay | 2026-12-17 |
