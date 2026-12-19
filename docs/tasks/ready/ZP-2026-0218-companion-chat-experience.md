@@ -11,7 +11,7 @@ Related: ZP-2026-0075, ZP-2026-0134
 
 ## 当前交接摘要
 
-现有完整聊天已包括会话侧栏、桌宠舞台、消息工作区、模型选择和消息输入。长期方向已经确认为桌宠体验优先，Agent 能力附属于陪伴及用户委托。布局复审以 [0216](./ZP-2026-0216-chat-gap-refresh.md) 归纳的当前痛点为依据，[0217](./ZP-2026-0217-chat-event-stream-and-recovery.md) 提供可恢复的工作过程状态。
+现有完整聊天已包括会话侧栏、桌宠舞台、消息工作区、模型选择和消息输入。长期方向已经确认为桌宠体验优先，Agent 能力附属于陪伴及用户委托。布局复审以 [0216](../done/ZP-2026-0216-chat-gap-refresh.md) 归纳的当前痛点为依据，[0217](./ZP-2026-0217-chat-event-stream-and-recovery.md) 提供可恢复的工作过程状态。[复核报告](../../material/reports/ai-chat-gap-reassessment-2026-12-19.md)记录的陪伴表面落差：聊天收起后桌面只区分思考与工作两种姿态，没有阶段文字；完整聊天来源的轮次只有成功才产生气泡，失败与中断只进会话栏；快捷输入的会话去向与回复节奏另有同日 Coopanion 工作稿的观察。本任务对 0217 的依赖是否只保留“工作中”的布局，由维护者决定。
 
 ## 目标与验收
 
@@ -28,4 +28,4 @@ GPT-6.3 Astra 负责核心信息架构、视觉方向和关键状态设计。高
 
 ## 依赖与边界
 
-依赖 [0216](./ZP-2026-0216-chat-gap-refresh.md) 和 [0217](./ZP-2026-0217-chat-event-stream-and-recovery.md)。遵循 [聊天窗口设计规范](../../design/chat-window-ui-design.md) 与 [UI 参考页](../../design/ui-reference-surfaces.md)。不同时改写桌宠人格、聊天执行器或 NSH 的产品方向。
+依赖 [0216](../done/ZP-2026-0216-chat-gap-refresh.md) 和 [0217](./ZP-2026-0217-chat-event-stream-and-recovery.md)。遵循 [聊天窗口设计规范](../../design/chat-window-ui-design.md) 与 [UI 参考页](../../design/ui-reference-surfaces.md)。不同时改写桌宠人格、聊天执行器或 NSH 的产品方向。

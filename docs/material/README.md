@@ -48,6 +48,8 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [AI 桌宠聊天缺口复核与改进优先级](./reports/ai-chat-gap-reassessment-2026-12-19.md)：以 `dev` 的 `443c8070` 为代码基线，逐项复核 10 月 BitFun / ZCode 聊天缺口调查；记录后台执行与恢复已落地、工具审批已移除等与旧报告冲突的变化，指出默认桌面路径不压缩会话历史的新缺口，并按桌宠体验优先给出 0217–0220 的拆分建议。优先级是建议，取舍由维护者裁决。
+
 - [桌宠小窗口与透明覆盖层架构调查](./reports/desktop-pet-overlay-windowing-research-2026-12-16.md)。核对本机 Coopanion 窗口、N.E.K.O. 实验版 Tauri 宿主与 Electron 分窗文档，对照 Z-Pet 拖动、缩放、气泡和穿透，估算透明表面大小并提出实机验证方案。
 
 - [桌宠竞品 Live2D 支持与 Nano Banana 3 跟进](./reports/desktop-pet-live2d-support-followup-2026-12-15.md)。回看 AIRI、N.E.K.O.、Open-LLM-VTuber 等既有桌面伴侣的 Cubism 导入方式，并区分 Nano Banana 3 后的新自有 rig 桌宠和可导出 `.moc3` 的 Agent 制作链。

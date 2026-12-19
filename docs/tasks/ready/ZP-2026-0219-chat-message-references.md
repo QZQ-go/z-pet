@@ -11,7 +11,7 @@ Related: ZP-2026-0199, ZP-2026-0149.1
 
 ## 当前交接摘要
 
-聊天 composer 已支持图片附件和助理工作区文件选择。10 月调查指出，普通消息缺少清楚可见的文本、代码与文档引用。该结论需要按 [0216](./ZP-2026-0216-chat-gap-refresh.md) 复核；产品边界以既有路径策略、助理产品说明和 [0218](./ZP-2026-0218-companion-chat-experience.md) 的 composer 设计为准。
+聊天 composer 已支持图片附件和助理工作区文件选择。10 月调查指出，普通消息缺少清楚可见的文本、代码与文档引用。该结论需要按 [0216](../done/ZP-2026-0216-chat-gap-refresh.md) 复核；产品边界以既有路径策略、助理产品说明和 [0218](./ZP-2026-0218-companion-chat-experience.md) 的 composer 设计为准。[复核报告](../../material/reports/ai-chat-gap-reassessment-2026-12-19.md)的结论：普通消息只能携带图片，选择文本文件或目录只把绝对路径追加进草稿文本，没有拖放或粘贴附件；引入文字引用与 ZP-2026-0118 的共同基线及 0118.3 的非目标相反，是否确认由维护者决定。
 
 ## 目标与验收
 
@@ -28,4 +28,4 @@ Related: ZP-2026-0199, ZP-2026-0149.1
 
 ## 依赖与边界
 
-依赖 [0216](./ZP-2026-0216-chat-gap-refresh.md)、[0218](./ZP-2026-0218-companion-chat-experience.md) 与 [0217](./ZP-2026-0217-chat-event-stream-and-recovery.md) 的稳定轮次身份。实际支持文件类型及对模型的暴露边界须先从产品规范核实。本任务不改变文件授权、系统权限或默认读取范围。
+依赖 [0216](../done/ZP-2026-0216-chat-gap-refresh.md)、[0218](./ZP-2026-0218-companion-chat-experience.md) 与 [0217](./ZP-2026-0217-chat-event-stream-and-recovery.md) 的稳定轮次身份。实际支持文件类型及对模型的暴露边界须先从产品规范核实。本任务不改变文件授权、系统权限或默认读取范围。

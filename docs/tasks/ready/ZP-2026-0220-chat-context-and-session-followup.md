@@ -11,7 +11,7 @@ Related: ZP-2026-0118.5, ZP-2026-0194
 
 ## 当前交接摘要
 
-现有产品已为实际发生的上下文压缩显示轻量轮次提示，收起聊天时宿主继续执行，完成后可通过已有桌面回复气泡查看结果。10 月调查中的 token meter 和会话任务管理建议均需先从 [0216](./ZP-2026-0216-chat-gap-refresh.md) 核对后再定范围。
+现有产品已为实际发生的上下文压缩显示轻量轮次提示，收起聊天时宿主继续执行，完成后可通过已有桌面回复气泡查看结果。10 月调查中的 token meter 和会话任务管理建议均需先从 [0216](../done/ZP-2026-0216-chat-gap-refresh.md) 核对后再定范围。[复核报告](../../material/reports/ai-chat-gap-reassessment-2026-12-19.md)发现默认桌面路径不压缩会话历史：有效历史达到模型窗口后整轮以 `context-over-limit` 失败，同一会话此后无法继续；报告建议把长会话续聊拆成不依赖 0217 的窄切片先行，是否采纳由维护者决定。token 仪表盘与任务收件箱维持不引入。
 
 ## 目标与验收
 
@@ -27,4 +27,4 @@ Related: ZP-2026-0118.5, ZP-2026-0194
 
 ## 依赖与边界
 
-依赖 [0216](./ZP-2026-0216-chat-gap-refresh.md)、[0217](./ZP-2026-0217-chat-event-stream-and-recovery.md) 和 [0218](./ZP-2026-0218-companion-chat-experience.md)。会话并行策略、任务排队 / 打断、Agent 自主委托和可见模型推理不在范围内。
+依赖 [0216](../done/ZP-2026-0216-chat-gap-refresh.md)、[0217](./ZP-2026-0217-chat-event-stream-and-recovery.md) 和 [0218](./ZP-2026-0218-companion-chat-experience.md)。会话并行策略、任务排队 / 打断、Agent 自主委托和可见模型推理不在范围内。

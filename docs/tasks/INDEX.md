@@ -23,7 +23,6 @@
 | --- | --- | --- |
 | [ZP-2026-0214](./ready/ZP-2026-0214-nsh-pet-runtime-roadmap.md) | NSH 桌宠原生运行时迁移与宿主集成验证 | 2026-12-19 |
 | [ZP-2026-0215](./ready/ZP-2026-0215-nsh-readiness-and-cost-check.md) | 补齐 NSH 宿主扩展前的成本与可靠性证据 | 2026-12-19 |
-| [ZP-2026-0216](./ready/ZP-2026-0216-chat-gap-refresh.md) | 复核 AI 桌宠聊天现状并更新改进优先级 | 2026-12-19 |
 | [ZP-2026-0217](./ready/ZP-2026-0217-chat-event-stream-and-recovery.md) | 让桌宠工作过程按轮次顺序持久呈现 | 2026-12-19 |
 | [ZP-2026-0218](./ready/ZP-2026-0218-companion-chat-experience.md) | 打磨以桌宠陪伴为中心的聊天窗口体验 | 2026-12-19 |
 | [ZP-2026-0219](./ready/ZP-2026-0219-chat-message-references.md) | 让用户在聊天消息中提供并检查文字资料 | 2026-12-19 |
