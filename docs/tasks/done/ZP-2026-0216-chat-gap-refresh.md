@@ -40,7 +40,7 @@ Related: ZP-2026-0214, ZP-2026-0193, ZP-2026-0195, ZP-2026-0186
 
 ## 依赖与后续
 
-不等待 NSH 补测，可与 [0215](../done/ZP-2026-0215-nsh-readiness-and-cost-check.md) 并行。结果作为 [0217](../ready/ZP-2026-0217-chat-event-stream-and-recovery.md)、[0218](../doing/ZP-2026-0218-companion-chat-experience.md)、[0219](../deferred/ZP-2026-0219-chat-message-references.md) 和 [0220](../ready/ZP-2026-0220-chat-context-and-session-followup.md) 的拆分依据。
+不等待 NSH 补测，可与 [0215](../done/ZP-2026-0215-nsh-readiness-and-cost-check.md) 并行。结果作为 [0217](../verifying/ZP-2026-0217-chat-event-stream-and-recovery.md)、[0218](../doing/ZP-2026-0218-companion-chat-experience.md)、[0219](../deferred/ZP-2026-0219-chat-message-references.md) 和 [0220](../ready/ZP-2026-0220-chat-context-and-session-followup.md) 的拆分依据。
 
 ## 收尾记录
 

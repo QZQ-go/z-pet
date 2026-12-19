@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0217](./verifying/ZP-2026-0217-chat-event-stream-and-recovery.md) | 让桌宠工作过程按轮次顺序持久呈现 | 2026-12-19 |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
 ## doing
@@ -23,7 +24,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0214](./ready/ZP-2026-0214-nsh-pet-runtime-roadmap.md) | NSH 桌宠原生运行时迁移与宿主集成验证 | 2026-12-19 |
-| [ZP-2026-0217](./ready/ZP-2026-0217-chat-event-stream-and-recovery.md) | 让桌宠工作过程按轮次顺序持久呈现 | 2026-12-19 |
 | [ZP-2026-0220](./ready/ZP-2026-0220-chat-context-and-session-followup.md) | 补齐长会话上下文与工作结果的可见体验 | 2026-12-19 |
 | [ZP-2026-0221](./ready/ZP-2026-0221-hosted-session-compaction.md) | 让宿主路径上的长会话压缩后继续 | 2026-12-19 |
 

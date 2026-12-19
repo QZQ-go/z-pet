@@ -1,7 +1,7 @@
 # 会话执行生命周期架构
 
 > 状态：done
-> Verified: 2026-12-06
+> Verified: 2026-12-19
 > Code-Anchor: src/chat/pet-chat-execution-owner.ts#createPetChatExecutionOwner
 > Code-Anchor: src/chat/pet-chat-app.ts#switchActiveSession
 > Code-Anchor: src/chat/pet-chat-reply-controller.ts#createPetChatReplyController
@@ -12,6 +12,8 @@
 > Code-Anchor: src-tauri/src/commands/chat_event_relay.rs#expected_direction
 > Code-Anchor: src/chat/hosted-chat.ts#createHostedChatClient
 > Code-Anchor: src/chat/hosted-chat.ts#createVisibleInterruptedTurnContext
+> Code-Anchor: src-tauri/src/commands/chat_turns/store.rs#record_commit_with
+> Code-Anchor: src/chat/pet-chat-hosted-work-events.ts#hostedWorkEvents
 > Code-Anchor: src/pet-app/hosted-chat-pet-projection.ts#attachHostedChatPetProjection
 
 ## 目标与依据
@@ -60,6 +62,8 @@
 `conversations/hosted-turns.sqlite` 在一次事务中确定套组与产品会话对应的 Pi ID、写入用户消息和提交 ID，并占用会话的唯一活动槽。重复提交返回原尝试当前状态，收到忙碌回执的入口可以保留草稿。显式重试使用新提交 ID 指定旧尝试，只接受会话的最新尝试，复用用户消息并从原尝试的边界分配新的尝试和原生任务；`editsMessageId` 从被编辑消息的边界分支。宿主确认写入并投影用户消息与流式占位后才派发 Pi。原生任务绑定在派发前落盘，待处理应用请求由 broker 当前快照投影。派发使用随包 `session-worker.mjs`，Pi 会话文件是有效历史的唯一写入方。
 
 `chat_turn_submit` 的可选 `context` 按尝试传递已装配的系统消息 `systemBlocks`、图像部分 `attachments`、附件引用文字 `attachmentText`、技能快照 `skillsSnapshotId`、主路线视觉能力 `modelSupportsImages`、委托图像路线 `imageAnalysis` 及 `modelRequestOptions`。模型选项沿用普通聊天的 `modelContextWindow`、`modelMaxOutputTokens` 及推理配置。图像部分要求主路线有视觉能力，附件引用文字要求委托图像路线。宿主使用已受理用户原文和已绑定 Pi ID 构造请求，并将附件引用文字附在模型侧用户消息末尾。纯附件首发使用空字符串作为用户原文。显式重试复用原消息，调用方按新尝试提供当轮快照。同一提交 ID 的回执重取继续使用已受理轮次。[宿主 Pi 适配器](../../../src-tauri/src/commands/ai/streaming/hosted.rs)
+
+宿主在推进 Pi 游标的同一事务里记录每次尝试的工作过程（ZP-2026-0217）：`hosted-turns.sqlite` 的 `turn_events` 按宿主抵达顺序保存两类事件，工具调用之前已提交的回复片段（`reply`）和每次工具或应用操作（`tool`，带工具名、broker 操作 ID、执行 ID 与结果），`seq` 在尝试内递增。尝试标记、用户消息、最终回复和桌宠动作建议不记事件，普通陪伴聊天因此没有事件。流式边界在授权前报告调用、在回复 worker 之前报告 broker 新增的操作，宿主据此给步骤写上工具名与操作 ID；桌宠动作建议占隐藏步骤。调用与结果由宿主按 Pi 的顺序执行配对，结果只由 Pi 提交的条目写入，已提交结果的步骤不再被迟到的通知改写。`pet-chat` 的快照为列出的尝试附带事件，其他窗口标签不附带；完整聊天按 `seq` 把每次尝试的过程排在它自己的回复之前，气泡只保留最后一段回复，没有已提交结果的步骤随尝试终态显示为已停止或结果未确认。事件只含工具名、结果和操作 ID，界面只在该尝试绑定的任务内按 `operationId` 取详情，沿用既有身份与访问校验。调用、操作或执行通知写入失败时记录低敏诊断事件 `chat-turn-event` / `event-write-failed`。[实施与证据](../../tasks/verifying/ZP-2026-0217-chat-event-stream-and-recovery.md)
 
 普通新消息沿最近一次成功轮次的 Pi 历史继续。若界面最近一轮以中断、失败或取消结束，发送时额外向模型提供该轮可见的原始用户请求、部分助手回复与终态作为有界系统上下文。该上下文不包含旧工具调用或结果，并要求模型重新核实其影响可能尚未确定的外部状态；显式重试仍从原轮次边界启动，原工具交换不会自动重放。当前聊天中的续作使用这份可见上下文，不通过跨会话历史视图重新找回同一请求。
 

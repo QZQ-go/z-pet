@@ -1,7 +1,7 @@
 # Chat Persistence Boundary
 
 > 状态：done
-> Verified: 2026-12-06
+> Verified: 2026-12-19
 > Code-Anchor: src/chat/conversation-persistence-bootstrap.ts#resolveConversationPersistence
 > Code-Anchor: src/chat/pet-chat-bootstrap.ts#mountDefaultPetChatApp
 > Code-Anchor: src/chat/pet-chat-persistence-controller.ts#createPetChatPersistenceController
@@ -11,6 +11,7 @@
 > Code-Anchor: src-tauri/src/commands/chat_database/messages.rs#append_chat_message
 > Code-Anchor: src-tauri/src/commands/chat_database/history_view.rs#execute
 > Code-Anchor: src-tauri/src/commands/chat_turns/projection.rs#repair
+> Code-Anchor: src-tauri/src/commands/chat_turns/store.rs#record_commit_with
 
 ## 存储所有权
 
@@ -51,7 +52,7 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 
 ## 宿主轮次的 Pi 历史与展示索引
 
-[ZP-2026-0195.4](../../tasks/done/ZP-2026-0195.4-session-persistence-and-recovery.md) 起，宿主轮次把跨轮有效历史交给 Pi 会话文件；ZP-2026-0195.7 起它是 macOS Apple Silicon 与 Windows x64 的默认聊天路径。`data/conversations/pi-sessions/<时间>_<piSessionId>.jsonl` 只由宿主派发的尝试经随包 `session-worker.mjs` 写入，是 append-only 树，不原地改写。`hosted-turns.sqlite` 保存受理、原用户消息、尝试、重试与编辑引用，以及指回文件内条目的恢复游标（会话文件、分支起点、标记与叶子）。`chat.sqlite` 在这条路径上是展示与检索索引，由宿主投影器写入：每条消息一行用户行，身份是受理时生成的消息 ID；每次尝试一行助手行，身份是尝试 ID。
+[ZP-2026-0195.4](../../tasks/done/ZP-2026-0195.4-session-persistence-and-recovery.md) 起，宿主轮次把跨轮有效历史交给 Pi 会话文件；ZP-2026-0195.7 起它是 macOS Apple Silicon 与 Windows x64 的默认聊天路径。`data/conversations/pi-sessions/<时间>_<piSessionId>.jsonl` 只由宿主派发的尝试经随包 `session-worker.mjs` 写入，是 append-only 树，不原地改写。`hosted-turns.sqlite` 保存受理、原用户消息、尝试、重试与编辑引用，以及指回文件内条目的恢复游标（会话文件、分支起点、标记与叶子）。[ZP-2026-0217](../../tasks/verifying/ZP-2026-0217-chat-event-stream-and-recovery.md) 起它还在 `turn_events` 保存每次尝试的工作过程事件：工具调用之前已提交的回复片段（`reply`）与每次工具或应用操作（`tool`，带工具名、broker 操作 ID、执行 ID 与结果），`seq` 是宿主的抵达顺序，在尝试内递增。事件与游标同事务写入，只含工具名与结果，不复制路径、参数或工具结果正文；可读操作记录仍只在助理 broker 的任务记录里。创建分支把原尝试的事件复制给分支的尝试。`chat.sqlite` 在这条路径上是展示与检索索引，由宿主投影器写入：每条消息一行用户行，身份是受理时生成的消息 ID；每次尝试一行助手行，身份是尝试 ID。成功的尝试在助手行里只保留 Pi 提交的最后一条助手消息，工具调用之前的回复片段只在 `turn_events` 与 Pi 会话文件里；其他状态的尝试在助手行里保留已收到的整段正文。
 
 旧 `chat.sqlite` 的一次性转换入口为 [`ops/migrate-legacy-conversations.mjs`](../../../ops/migrate-legacy-conversations.mjs)。命令接受 `<export>/data/data/conversations` 与独立 staging 目标。输入必须是 manifest、回执、文件哈希和 SQLite 检查均通过的 profile export，且 schema 为 v10；命令只写 staging 目录，锁与临时复制目录是 staging 上级目录中带同名前缀的临时项，成功运行后清除。只有套组绑定明确、完整线性、无分支且成功的纯文本 user/assistant 对进入 Pi 历史和 `hosted-turns.sqlite`，会话文件命名为 `legacy_<piSessionId>.jsonl`；宿主按 `_<piSessionId>.jsonl` 后缀识别绑定文件，不依赖时间戳前缀。原 `chat.sqlite` 作为展示索引保留在 staging 副本中。附件、动作审计关联、分支、半稿、缺套组和无法映射的消息身份留在旧索引中，回执给出原因。迁入轮次的 usage 保持未知，不补零；迁移不按模型上下文窗口裁剪，过长的迁入历史在宿主路径的下一轮以 `context-over-limit` 失败。切换真实 profile 仍须先停机、保留迁前备份并经迁移维护者审阅，入口不会自行改写日常 profile。[ZP-2026-0195.6 验收](../../tasks/done/ZP-2026-0195.6-conversation-migration.md) · [脱敏演练回执](../../material/reports/conversation-migration-acceptance-2026-12-05.md)
 

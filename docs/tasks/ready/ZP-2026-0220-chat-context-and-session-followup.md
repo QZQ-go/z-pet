@@ -20,7 +20,7 @@ Related: ZP-2026-0118.5, ZP-2026-0194
 - 让用户识别当前会话模型实际收到的上下文范围及确实发生的预算裁剪。提示紧邻产生影响的轮次，避免不断重复的常驻状态面板。
 - 让运行中、已完成、失败或中断的委托任务有明确的所属会话、可见终态和可回到的消息位置。后台完成不能未经操作抢焦点。
 - 长会话定位沿用现有搜索与按套组的会话列表，暂不增加固定 / 收藏。不引入通用 Agent 仪表盘、任务收件箱、会话标签页或无证据的 token / 费用保证。
-- 复用宿主轮次、会话索引和 [0217](./ZP-2026-0217-chat-event-stream-and-recovery.md) 的有序事件。用户看到的结果、工作日志和实际保存记录相符。
+- 复用宿主轮次、会话索引和 [0217](../verifying/ZP-2026-0217-chat-event-stream-and-recovery.md) 的有序事件。用户看到的结果、工作日志和实际保存记录相符。
 - 覆盖长会话、上下文裁剪、异步完成、失败和重开。焦点、阅读位置、当前桌宠身份与会话选择保持清楚。
 
 ## 资源建议
@@ -29,4 +29,4 @@ Related: ZP-2026-0118.5, ZP-2026-0194
 
 ## 依赖与边界
 
-依赖 [0216](../done/ZP-2026-0216-chat-gap-refresh.md)、[0221](./ZP-2026-0221-hosted-session-compaction.md)（压缩与提示的事实来源）、[0217](./ZP-2026-0217-chat-event-stream-and-recovery.md) 和 [0218](../doing/ZP-2026-0218-companion-chat-experience.md)。压缩本身由 0221 承接；会话并行策略、任务排队 / 打断、Agent 自主委托和可见模型推理不在范围内。
+依赖 [0216](../done/ZP-2026-0216-chat-gap-refresh.md)、[0221](./ZP-2026-0221-hosted-session-compaction.md)（压缩与提示的事实来源）、[0217](../verifying/ZP-2026-0217-chat-event-stream-and-recovery.md) 和 [0218](../doing/ZP-2026-0218-companion-chat-experience.md)。压缩本身由 0221 承接；会话并行策略、任务排队 / 打断、Agent 自主委托和可见模型推理不在范围内。

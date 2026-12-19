@@ -11,7 +11,7 @@ Related: ZP-2026-0075, ZP-2026-0134
 
 ## 当前交接摘要
 
-本轮完成了聊天窗口的信息层级审查，保留现有两栏布局。仍需专项验收超长消息，并继续推进桌面阶段提示和快捷输入体验。2026-12-19 维护者确认，只有“工作中”的布局依赖 [0217](../ready/ZP-2026-0217-chat-event-stream-and-recovery.md) 的有序事件流。
+本轮完成了聊天窗口的信息层级审查，保留现有两栏布局。仍需专项验收超长消息，并继续推进桌面阶段提示和快捷输入体验。2026-12-19 维护者确认，只有“工作中”的布局依赖 [0217](../verifying/ZP-2026-0217-chat-event-stream-and-recovery.md) 的有序事件流。
 
 [0216 复核报告](../../material/reports/ai-chat-gap-reassessment-2026-12-19.md)记录了聊天收起后的桌面反馈。桌宠只区分思考和工作两种姿态，还没有阶段文字。从完整聊天窗口发起的轮次只有成功时才会产生桌面回复气泡。失败和中断可在聊天窗口内查看，具体表现见下文。
 
@@ -50,4 +50,4 @@ GPT-6.3 Astra 负责核心信息架构、视觉方向和关键状态设计。高
 
 ## 依赖与边界
 
-依赖 [0216](../done/ZP-2026-0216-chat-gap-refresh.md)。只有“工作中”的布局依赖 [0217](../ready/ZP-2026-0217-chat-event-stream-and-recovery.md) 的有序事件流，信息层级、桌面反馈与快捷输入可以先行。遵循 [聊天窗口设计规范](../../design/chat-window-ui-design.md) 与 [UI 参考页](../../design/ui-reference-surfaces.md)。不同时改写桌宠人格、聊天执行器或 NSH 的产品方向。
+依赖 [0216](../done/ZP-2026-0216-chat-gap-refresh.md)。只有“工作中”的布局依赖 [0217](../verifying/ZP-2026-0217-chat-event-stream-and-recovery.md) 的有序事件流，信息层级、桌面反馈与快捷输入可以先行。遵循 [聊天窗口设计规范](../../design/chat-window-ui-design.md) 与 [UI 参考页](../../design/ui-reference-surfaces.md)。不同时改写桌宠人格、聊天执行器或 NSH 的产品方向。
