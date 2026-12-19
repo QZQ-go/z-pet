@@ -27,6 +27,7 @@
 | [ZP-2026-0218](./ready/ZP-2026-0218-companion-chat-experience.md) | 打磨以桌宠陪伴为中心的聊天窗口体验 | 2026-12-19 |
 | [ZP-2026-0219](./ready/ZP-2026-0219-chat-message-references.md) | 让用户在聊天消息中提供并检查文字资料 | 2026-12-19 |
 | [ZP-2026-0220](./ready/ZP-2026-0220-chat-context-and-session-followup.md) | 补齐长会话上下文与工作结果的可见体验 | 2026-12-19 |
+| [ZP-2026-0221](./ready/ZP-2026-0221-hosted-session-compaction.md) | 让宿主路径上的长会话压缩后继续 | 2026-12-19 |
 
 ## proposed
 
