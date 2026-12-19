@@ -17,7 +17,7 @@ Related: ZP-2026-0207, ZP-2026-0209, ZP-2026-0212, ZP-2026-0213
 
 [P1 收尾记录](../done/ZP-2026-0214.2-nsh-tauri-host-integration.md#验收范围与缺测)列明冷启动与开窗计数、故障下的输入恢复、安装请求处理和分场景性能的证据缺口，并记录两处开发环境问题。是否扩大迁移由维护者另行决定。日常版继续使用 WebView 小窗。
 
-2026-12-19，维护者确认“桌宠体验优先，Agent 能力附属”的产品定位。[聊天现状复核](../done/ZP-2026-0216-chat-gap-refresh.md)先复查已变化的功能基线；[NSH 补测](./ZP-2026-0215-nsh-readiness-and-cost-check.md)并行补足投入依据。聊天执行和恢复边界、界面体验、用户资料和结果可见性的当前工作依次见 [0217](./ZP-2026-0217-chat-event-stream-and-recovery.md)、[0218](./ZP-2026-0218-companion-chat-experience.md)、[0219](./ZP-2026-0219-chat-message-references.md)、[0220](./ZP-2026-0220-chat-context-and-session-followup.md)。完整 NSH 运行时阶段已拆为 [0214.3](../deferred/ZP-2026-0214.3-nsh-suite-and-runtime.md)，在聊天主线和 NSH 补测后重审。
+2026-12-19，维护者确认“桌宠体验优先，Agent 能力附属”的产品定位。[聊天现状复核](../done/ZP-2026-0216-chat-gap-refresh.md)先复查已变化的功能基线；[NSH 补测](./ZP-2026-0215-nsh-readiness-and-cost-check.md)并行补足投入依据。聊天执行和恢复边界、界面体验、上下文与结果可见性的当前工作依次见 [0217](./ZP-2026-0217-chat-event-stream-and-recovery.md)、[0218](./ZP-2026-0218-companion-chat-experience.md)、[0220](./ZP-2026-0220-chat-context-and-session-followup.md)。[0219 聊天文件资料入口](../deferred/ZP-2026-0219-chat-message-references.md)已暂缓，待产品获得真实热度和稳定受众后再评估。完整 NSH 运行时阶段已拆为 [0214.3](../deferred/ZP-2026-0214.3-nsh-suite-and-runtime.md)，在聊天主线和 NSH 补测后重审。
 
 ## 为什么从这里开始
 

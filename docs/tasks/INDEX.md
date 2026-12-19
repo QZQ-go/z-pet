@@ -25,7 +25,6 @@
 | [ZP-2026-0215](./ready/ZP-2026-0215-nsh-readiness-and-cost-check.md) | 补齐 NSH 宿主扩展前的成本与可靠性证据 | 2026-12-19 |
 | [ZP-2026-0217](./ready/ZP-2026-0217-chat-event-stream-and-recovery.md) | 让桌宠工作过程按轮次顺序持久呈现 | 2026-12-19 |
 | [ZP-2026-0218](./ready/ZP-2026-0218-companion-chat-experience.md) | 打磨以桌宠陪伴为中心的聊天窗口体验 | 2026-12-19 |
-| [ZP-2026-0219](./ready/ZP-2026-0219-chat-message-references.md) | 让用户在聊天消息中提供并检查文字资料 | 2026-12-19 |
 | [ZP-2026-0220](./ready/ZP-2026-0220-chat-context-and-session-followup.md) | 补齐长会话上下文与工作结果的可见体验 | 2026-12-19 |
 | [ZP-2026-0221](./ready/ZP-2026-0221-hosted-session-compaction.md) | 让宿主路径上的长会话压缩后继续 | 2026-12-19 |
 
@@ -40,6 +39,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0214.3](./deferred/ZP-2026-0214.3-nsh-suite-and-runtime.md) | 将桌宠套组和核心运行时接入 NSH | 2026-12-19 |
+| [ZP-2026-0219](./deferred/ZP-2026-0219-chat-message-references.md) | 评估聊天中的文件资料引用 | 2026-12-19 |
 | [ZP-2026-0166](./deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-12-07 |
 | [ZP-2026-0185.5](./deferred/ZP-2026-0185.5-runtime-preview-projection-contract.md) | 收敛动作试演的 runtime projection 契约 | 2026-11-29 |
 | [ZP-2026-0175](./deferred/ZP-2026-0175-online-pet-updates.md) | 从官方桌宠仓库检查并在线升级已安装桌宠 | 2026-11-22 |
