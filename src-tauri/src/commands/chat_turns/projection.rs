@@ -151,6 +151,11 @@ fn user_row(turn: &TurnSnapshot) -> HostedMessageProjection {
     } else {
         turn.message.clone()
     };
+    let metadata = if turn.context_compaction {
+        ChatMessageMetadata::default().with_context_budget("summarized")
+    } else {
+        ChatMessageMetadata::default()
+    };
     HostedMessageProjection {
         id: turn.message_id.clone(),
         conversation_id: turn.target.conversation_id.clone(),
@@ -158,7 +163,7 @@ fn user_row(turn: &TurnSnapshot) -> HostedMessageProjection {
         content,
         include_in_ai_history: true,
         created_at: turn.user_created_at.clone(),
-        metadata: ChatMessageMetadata::default(),
+        metadata,
         attachments: turn.attachments.clone(),
         origin: turn
             .fork_origins

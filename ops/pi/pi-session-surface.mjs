@@ -5,4 +5,5 @@
 // the SDK version is pinned and the build manifest hashes every file reached
 // from here.
 export { parseSessionEntries, SessionManager } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js";
+export { prepareCompaction } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/compaction.js";
 export { convertToLlm } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/messages.js";

@@ -239,12 +239,14 @@ impl StreamEventSink for HostedTextSink<'_> {
         let sink = self.commit.ok_or(())?;
         sink(TurnCommit {
             file: commit.file().to_owned(),
+            kind: commit.kind().to_owned(),
             id: commit.id().to_owned(),
             parent_id: commit.parent_id().map(str::to_owned),
             role: commit.role().map(str::to_owned),
             tool_call_ids: commit.tool_call_ids().to_vec(),
             tool_call_id: commit.tool_call_id().map(str::to_owned),
             is_error: commit.is_error(),
+            custom_type: commit.custom_type().map(str::to_owned),
         })
         .map_err(|_| ())
     }

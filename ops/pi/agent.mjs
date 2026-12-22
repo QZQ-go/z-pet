@@ -106,6 +106,47 @@ function resolveOutputBudget(request, contextWindow, modelOutputLimit) {
   return Math.min(budget, modelOutputLimit ?? budget);
 }
 
+
+function contextTextContent(message) {
+  if (typeof message?.content === "string") return message.content;
+  if (!Array.isArray(message?.content)) return "";
+  return message.content.map((part) => {
+    if (part?.type === "text" && typeof part.text === "string") return part.text;
+    if (part?.type === "thinking" && typeof part.thinking === "string") return part.thinking;
+    if (part?.type === "toolCall") return JSON.stringify(part.arguments ?? {});
+    return "";
+  }).join(" ");
+}
+
+function resolveCompactionKeepRecentTokens(messages, targetTokens) {
+  let characters = 0;
+  let cjk = 0;
+  for (const message of messages) {
+    const text = contextTextContent(message);
+    characters += text.length;
+    cjk += [...text].filter((character) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(character)).length;
+  }
+  // Pi 1.5.2's deterministic cut-point estimator charges four characters
+  // per token. Convert our CJK-aware target back to that estimator's units so
+  // Japanese/Chinese history does not retain several times the intended budget.
+  const cjkExpansion = characters > 0 ? 1 + (3 * cjk) / characters : 1;
+  return Math.max(256, Math.min(20_000, Math.floor(targetTokens / cjkExpansion)));
+}
+
+function estimateConservativeContextTokens(messages, convertToLlm = (value) => value) {
+  const effectiveMessages = convertToLlm(messages);
+  const estimate = estimateContextTokens(effectiveMessages);
+  // Pi's generic estimator assumes four characters per token. Chinese prose
+  // often consumes closer to one token per CJK code point. Keep Pi's valid
+  // provider usage intact and adjust only messages added since that usage.
+  const start = estimate.lastUsageIndex === null ? 0 : estimate.lastUsageIndex + 1;
+  let cjk = 0;
+  for (let index = start; index < effectiveMessages.length; index++) {
+    cjk += [...contextTextContent(effectiveMessages[index])].filter((character) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(character)).length;
+  }
+  return { ...estimate, tokens: estimate.tokens + Math.ceil(cjk * 0.75), cjkCharacters: cjk };
+}
+
 function compactToolMetadata(tool) {
   if (tool.name === "skills_load" || tool.name === "skills_read_reference") return tool;
   const parameters = JSON.parse(JSON.stringify(tool.parameters, (key, value) =>
@@ -355,9 +396,9 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   const request = structuredClone(validateRequest(input));
   const requestMessages = request.messages.filter((message) => message.role !== "system");
   if (session && (!Array.isArray(session.messages) || typeof session.appendMessage !== "function"
-    || typeof session.convertToLlm !== "function"
+    || typeof session.prepareMessage !== "function" || typeof session.convertToLlm !== "function" || typeof session.compactIfNeeded !== "function"
     || requestMessages.length !== 1)) throw new Error("invalid-session-turn");
-  const sessionHistory = session?.messages.filter((message) => message.role !== "system");
+  let sessionHistory = session?.messages.filter((message) => message.role !== "system");
   const appendSessionMessage = session?.appendMessage;
   reasoning ??= request.reasoning;
   let status;
@@ -377,6 +418,10 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   let appToolCalls = 0;
   let imageToolCalls = 0;
   let modelTurns = 0;
+  let compactionAttempted = false;
+  let compactionApplied = false;
+  let preflightRejected = false;
+  let lastEstimatedInputTokens;
   let emittedText = false;
   let separateText = false;
   const rawArguments = new Map();
@@ -429,6 +474,11 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   );
   const outputBudget = resolveOutputBudget(request, contextWindow, modelOutputLimit);
   const compactTools = request.appTools && contextWindow <= COMPACT_TOOL_METADATA_WINDOW;
+  const assistantReserve = compactTools ? Math.floor(contextWindow / 8) : MAX_ASSISTANT_CONTEXT_RESERVE;
+  const needsAssistantReserve = hasWorkTools && request.maxOutputTokens === undefined && contextWindow > assistantReserve;
+  const compactionReserve = Math.min(contextWindow - 1, Math.max(
+    2_048, outputBudget + assistantReserve + 1_024, Math.floor(contextWindow / 8),
+  ));
   // Token-sized SSE events carry framing overhead independent of the decoded output.
   const providerResponseLimit = Math.min(
     MAX_PROVIDER_RESPONSE_BYTES, Math.max(MAX_RESPONSE_BYTES, outputBudget * PROVIDER_BYTES_PER_OUTPUT_TOKEN),
@@ -512,6 +562,14 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { ...model.cost, total: 0 } },
     };
   });
+  if (session) {
+    await session.prepareMessage(messages.at(-1));
+    // The prepared user entry is supplied through prompt() below. Keep it in
+    // the durable session while excluding it from Agent's initial baseline so
+    // the loop does not inject the same question twice.
+    const preparedMessages = session.messages.filter((message) => message.role !== "system");
+    sessionHistory = preparedMessages.slice(0, -1);
+  }
   const providerFetch = async (url, init) => {
     let requestInit = init;
     if (catalogEffort === "off" && model.compat?.thinkingFormat === "deepseek" && typeof init?.body === "string") {
@@ -601,9 +659,59 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     ...(request.dailyTools && !compactTools ? [WEB_FETCH_CAPABILITY, IMAGE_MATERIAL_CAPABILITY, PROCESS_CAPABILITY] : []),
     ...(request.petFeedback ? [PET_ACTION_CAPABILITY] : []),
     ...(request.appTools ? (compactTools ? [COMPACT_APP_CAPABILITY] : [APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY]) : [])].join("\n\n");
-  const agent = new Agent({
+  let agent;
+  let observedCompactionVersion = 0;
+  agent = new Agent({
     sessionId: request.piSessionId,
     convertToLlm: session?.convertToLlm,
+    transformContext: session ? async (candidate) => {
+      const currentUser = candidate.findLast((message) => message.role === "user");
+      const requiredSystem = createInitialSystemMessage(systemPrompt, getCurrentTools(candidate));
+      const requiredContext = [requiredSystem, currentUser].filter(Boolean);
+      const requiredTokens = estimateConservativeContextTokens(requiredContext, session.convertToLlm).tokens;
+      if (requiredTokens + outputBudget >= contextWindow) {
+        responseFailureKind = "context-over-limit";
+        preflightRejected = true;
+        diagnose("agent.context_rejected", { reason: "required-context-over-limit", requiredTokens, outputBudget, contextWindow });
+      }
+      if (!preflightRejected && !compactionAttempted) {
+        const estimated = estimateConservativeContextTokens(candidate, session.convertToLlm).tokens;
+        // This preflight runs before Agent converts messages to provider wire
+        // form, so the live loop array can be replaced after compaction. The
+        // margin covers system/tool framing and tokenizer variance, especially
+        // for Chinese text where the generic estimate is optimistic.
+        const compactionSafetyMargin = Math.min(4_096, Math.max(1_024, Math.floor(assistantReserve / 2)));
+        const preflightThreshold = Math.max(1, contextWindow - outputBudget - compactionSafetyMargin);
+        if (estimated >= preflightThreshold) {
+          compactionAttempted = true;
+          const retainedHeadroom = Math.max(0, contextWindow - compactionReserve - 3_000);
+          const keepRecentTokens = resolveCompactionKeepRecentTokens(
+            candidate, Math.floor(Math.min(contextWindow / 4, retainedHeadroom) * 0.75),
+          );
+          const entry = await session.compactIfNeeded({
+            contextWindow, reserveTokens: compactionReserve, keepRecentTokens, maxSummaryChars: 6_000,
+          });
+          if (entry) {
+            compactionApplied = true;
+            diagnose("agent.compaction", { modelTurn: modelTurns + 1 });
+          }
+        }
+      }
+      const version = session.compactionVersion?.() ?? 0;
+      if (compactionApplied || version > observedCompactionVersion) {
+        observedCompactionVersion = version;
+        const persisted = session.messages.filter((message) => message.role !== "system");
+        // Keep the current loop's tool-change system entries. They are
+        // ephemeral and therefore absent from Pi's session projection, but
+        // declare the runtime tool set for this exact model request.
+        const toolChanges = candidate.filter((message) => message.role === "system"
+          && (message.toolsAdded?.length || message.toolsRemoved?.length));
+        const currentIndex = persisted.findLastIndex((message) => message.role === "user");
+        persisted.splice(currentIndex >= 0 ? currentIndex : persisted.length, 0, ...toolChanges);
+        candidate.splice(0, candidate.length, ...persisted);
+      }
+      return candidate;
+    } : undefined,
     initialState: {
       model, messages: sessionHistory ?? messages.slice(0, -1), tools: [
         ...(request.fileTools ? fileTools(async (name, args, toolSignal) => {
@@ -684,7 +792,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       }) : []),
       ].map((tool) => compactTools ? compactToolMetadata(tool) : tool),
     },
-    streamFn: (selected, context, options) => {
+    streamFn: async (selected, context, options) => {
       modelTurns++;
       const declaredTools = getCurrentTools(context.messages);
       const availableTools = declaredTools.filter((tool) =>
@@ -703,12 +811,11 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       const system = createInitialSystemMessage(currentPrompt, availableTools);
       const availableContext = { messages: context.messages.filter((message) => message.role !== "system") };
       if (system) availableContext.messages.unshift(system);
-      // Scale the assistant's headroom with the window. The SDK applies its
-      // own tokenizer safety margin as a separate cap on the same output.
-      const assistantReserve = compactTools ? Math.floor(contextWindow / 8) : MAX_ASSISTANT_CONTEXT_RESERVE;
-      const needsAssistantReserve = hasWorkTools && request.maxOutputTokens === undefined && contextWindow > assistantReserve;
-      const inputTokens = session || needsAssistantReserve ? estimateContextTokens(availableContext).tokens : 0;
-      if (session && inputTokens >= contextWindow) {
+      const inputTokens = session
+        ? estimateConservativeContextTokens(availableContext.messages, session.convertToLlm).tokens
+        : needsAssistantReserve ? estimateContextTokens(availableContext).tokens : 0;
+      lastEstimatedInputTokens = inputTokens;
+      if (session && (preflightRejected || inputTokens >= contextWindow)) {
         responseFailureKind = "context-over-limit";
         throw new Error(responseFailureKind);
       }
@@ -835,6 +942,13 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     if (event.type === "message_end" && event.message.role === "assistant") {
       const usage = event.message.usage;
       const hasUsage = [usage?.input, usage?.output, usage?.cacheRead, usage?.cacheWrite, usage?.totalTokens].some(isPositiveSafeInteger);
+      if (isPositiveSafeInteger(usage?.input)) {
+        diagnose("agent.context_usage", {
+          modelTurn: modelTurns,
+          estimatedInputTokens: lastEstimatedInputTokens,
+          actualInputTokens: usage.input + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0),
+        });
+      }
       diagnose("agent.message_end", {
         modelTurn: modelTurns,
         stopReason: event.message.stopReason,

@@ -4,7 +4,7 @@
 - Date: 2026-12-04
 - Updated: 2026-12-19（确认宿主路径的长会话压缩策略）；2026-12-06（对齐助理工具直接执行的产品决定）
 - Deciders: qzq（本次架构讨论确认）
-- Sources: [实施路线](../../tasks/done/ZP-2026-0195-pi-session-kernel-roadmap.md)、[助理审批退役](../../tasks/done/ZP-2026-0196-retire-routine-assistant-approvals.md)、[原有框架边界](./0001-own-companion-chat-framework.md)、[会话生命周期](./0014-conversation-execution-lifecycle.md)、[聊天缺口复核](../../tasks/done/ZP-2026-0216-chat-gap-refresh.md)、[长会话续聊](../../tasks/ready/ZP-2026-0221-hosted-session-compaction.md)
+- Sources: [实施路线](../../tasks/done/ZP-2026-0195-pi-session-kernel-roadmap.md)、[助理审批退役](../../tasks/done/ZP-2026-0196-retire-routine-assistant-approvals.md)、[原有框架边界](./0001-own-companion-chat-framework.md)、[会话生命周期](./0014-conversation-execution-lifecycle.md)、[聊天缺口复核](../../tasks/done/ZP-2026-0216-chat-gap-refresh.md)、[长会话续聊](../../tasks/done/ZP-2026-0221-hosted-session-compaction.md)
 
 ## Context
 
@@ -13,7 +13,7 @@
 ## Decision
 
 - Z-Pet 独立版为自己发起的产品聊天采用 Pi 作为默认会话内核。Pi 管理供下一轮推理的有效历史、会话重新打开与单轮模型／工具循环。此决定细化 ADR 0001 中产品会话和引擎的分工。
-- 有效历史逼近模型窗口时采用 Pi 内建的会话压缩机制和条目格式，让成熟的 Agent 会话内核负责压缩策略；应用不另行设计摘要算法。压缩条目经会话 worker 写入，会话文件保持单一写入方，完整记录仍留在会话文件。2026-12-19 确认优先复用，实施见 ZP-2026-0221。当前宿主集成能否直接调用 Pi 内建压缩 API，须在实施时核对锁定版本；若不能直接复用，应先评估升级或接入成本，再提出方案。
+- 有效历史逼近模型窗口时采用锁定版 Pi 的历史投影、压缩保留边界和原生条目格式，让会话内核负责分支与恢复语义；压缩条目经会话 worker 写入，会话文件保持单一写入方，完整记录仍留在会话文件。2026-12-19 确认优先复用 Pi 内建机制。Pi 1.5.2 的 `prepareCompaction()` 可由宿主 worker 调用，完整 `compact()` 通过额外模型请求生成摘要。首版不发模型摘要请求；worker 沿用产品现有的确定性有界摘录策略，再写入 Pi 原生条目。实施见 [ZP-2026-0221](../../tasks/done/ZP-2026-0221-hosted-session-compaction.md)。
 - Tauri 代表应用持有活动会话，受理发送、执行按轮停止、协调工具副作用、处理应用退出和恢复。产品会话与 Pi 会话的绑定稳定，任一窗口都可以依其身份重新接入。ADR 0014 定义的会话内串行、跨会话并行、切宠中断及退出后手动重试继续适用。
 - Z-Pet 在发送时确定套组人格、私人记忆、当前问题相关知识、模型和工具策略。宿主基于可信执行事件产生产品状态；聊天窗、快捷入口与 Pet Runtime 消费同一轮的快照和更新。动作模板、气泡和已读状态由 Z-Pet 管理。
 - 会话接入以身份、可观察状态和允许的操作为边界。未来插件可绑定外部宿主已有会话；此次实施范围是独立版桌面聊天。worker 的复用时长、Pi 的具体存储实现、旧数据转换路径由任务中的实验和恢复演练确定。

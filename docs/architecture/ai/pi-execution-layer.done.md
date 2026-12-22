@@ -14,6 +14,10 @@ Pi 1.5.2 的 stream function 接收 `TranscriptContext`：system prompt 与工�
 
 完整聊天和快捷输入在发送边界捕获套组、模型、凭据引用、图像理解路线及相同规则装配的逐轮上下文。Pi 每次调用模型时重新投影本轮的 system 文本和仍有额度的工具。宿主会话接入可使用 `createPetChatAiTurnAssembler` 的 Pi 历史模式，提供系统上下文和当前用户消息，再由 `runTurn` 接受 Pi 的有效历史、消息写入回调及 SDK 的历史转换函数。历史中的旧 system 块和工具声明在运行时过滤，已提交的对话、工具结果与压缩摘要仍由 Pi 历史投影。工具权限由宿主按原生任务和模型路线选择。发起窗口用于投影、诊断与交互路由。模型凭据仍在原生边界读取。 [工具权限](./companion-assistant-workspace.done.md#权限与文件边界) · [合成验收](../../material/reports/pi-turn-context-acceptance-2026-12-04.md)
 
+长会话压缩由 session worker 在追加当前用户条目后、首次模型请求前执行。worker 使用锁定 Pi 1.5.2 的 `prepareCompaction()` 计算原生历史投影和保留边界，以确定性限长摘录填入 Pi 原生 `compaction` 条目。Pi 的完整 `compact()` 会发出摘要专用模型请求；首版遵守 [ADR 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md) 不使用模型摘要的决策，沿用 `createTemporaryAiContextSummary` 的有界摘录策略，不触发额外 provider 请求。摘要不保留工具调用参数和 thinking，工具结果只留下省略标记。Pi 会话文件仍由 worker 单独写入。
+
+`session-commit` 仅传递条目种类、ID 与父 ID；宿主在活动尝试的游标事务中保存“发生过压缩”的布尔事实。冷启动从 Pi JSONL 识别 compaction 条目并补记；重建展示索引根据 turns SQLite 的 durable boolean 恢复用户消息 `contextBudget: summarized`，不会调用模型或工具。该事实也随 `chat_turn_list` 快照提供前端，聊天窗口把既有 `contextBudget: summarized` 标记保存到对应用户消息。worker 使用中文字符额外安全余量与输出预留作触发估算，并记录估算输入与 provider usage 差异供诊断核对。分支与编辑继续由 Pi 的 `firstKeptEntryId` 边界处理，完整原始条目保留在 JSONL 文件中。实施及测试见 [ZP-2026-0221](../../tasks/done/ZP-2026-0221-hosted-session-compaction.md) 与 [ZP-2026-0220](../../tasks/done/ZP-2026-0220-chat-context-and-session-followup.md)。
+
 当前支持 macOS 14.0 及以上的 Apple Silicon 与 Windows x64。[ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md) 规定 macOS 最低版本和芯片范围；Linux 与 Windows ARM64 尚不选择 Pi。SDK 内包含其他供应商不代表 z-pet 已经支持或验证它们。自 ZP-2026-0129（2026-10-22）起，Pi 是全部受支持 AI 路线的唯一默认执行层：普通聊天、标题、图片、连接测试 / probe 与 auth-status 在 Node 与资源自检通过后统一进入 Pi worker，`ZPET_AI_BACKEND` 环境变量与 pi-runtime.json 的 `backend` 回滚开关已删除（旧配置中的 backend 字段被忽略）。某路线出现问题时通过回退整个已验收应用 / worker 版本处理，不再支持按请求切回旧执行器；已开始执行后的失败不会重放到其他执行器。
 
 | 能力 | 执行归属 |

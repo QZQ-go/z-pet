@@ -120,12 +120,12 @@
 
 | 取舍 | 裁决 | 落点 |
 | --- | --- | --- |
-| 宿主路径是否压缩历史 | 压缩；优先复用 Pi 内建压缩机制，不另造摘要算法 | [ZP-2026-0221](../../tasks/ready/ZP-2026-0221-hosted-session-compaction.md)；决策记录见 [ADR 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md) |
-| 是否拆出可以立即开工的窄切片 | 拆出，不依赖 0217 | ZP-2026-0221，位于 ready |
+| 宿主路径是否压缩历史 | 压缩；优先复用 Pi 内建压缩机制，不另造摘要算法 | [ZP-2026-0221](../../tasks/done/ZP-2026-0221-hosted-session-compaction.md)；决策记录见 [ADR 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md) |
+| 是否拆出可以立即开工的窄切片 | 拆出，不依赖 0217 | ZP-2026-0221，当时位于 ready |
 | 0218 对 0217 的依赖 | 只有“工作中”的布局依赖 0217，其余先行 | [ZP-2026-0218](../../tasks/doing/ZP-2026-0218-companion-chat-experience.md) |
 | 是否引入聊天文件资料入口 | 暂不引入；产品获得真实热度和稳定受众后再评估 | [ZP-2026-0219](../../tasks/deferred/ZP-2026-0219-chat-message-references.md) |
 | 桌面阶段提示是否纳入 0218 | 纳入；控制噪音，不暴露路径与工具参数 | ZP-2026-0218 |
-| 会话列表是否增加固定 / 收藏 | 暂不增加；收件箱与标签页不引入 | [ZP-2026-0220](../../tasks/ready/ZP-2026-0220-chat-context-and-session-followup.md) |
+| 会话列表是否增加固定 / 收藏 | 暂不增加；收件箱与标签页不引入 | [ZP-2026-0220](../../tasks/done/ZP-2026-0220-chat-context-and-session-followup.md) |
 
 ## 证据边界
 

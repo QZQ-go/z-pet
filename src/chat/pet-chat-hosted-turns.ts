@@ -35,8 +35,15 @@ export function projectHostedChatSession(session: PetChatSession, turns: readonl
 		}
 		const time = fromPersistedDate(turn.createdAt);
 		if (!turn.retryOf || !visible.some((message) => message.id === turn.messageId)) {
-			visible.push(messages.get(turn.messageId) ?? {
-				id: turn.messageId, role: 'user', text: turn.message, createdAt: time, includeInAiHistory: true,
+			const persistedUser = messages.get(turn.messageId);
+			visible.push({
+				...persistedUser,
+				id: turn.messageId,
+				role: 'user',
+				text: persistedUser?.text ?? turn.message,
+				createdAt: persistedUser?.createdAt ?? time,
+				includeInAiHistory: persistedUser?.includeInAiHistory ?? true,
+				...(turn.contextCompaction === true ? { metadata: { ...persistedUser?.metadata, contextBudget: 'summarized' as const } } : {}),
 			});
 		}
 		const persistedReply = messages.get(turn.target.attemptId);

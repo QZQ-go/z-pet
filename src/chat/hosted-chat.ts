@@ -81,6 +81,8 @@ export interface HostedTurn {
 	worked?: boolean;
 	reaction?: AiTextStreamPetActionSuggestion | null;
 	reactionVersion?: number | null;
+	/** Pi committed a compaction checkpoint during this attempt. */
+	contextCompaction?: true | null;
 }
 
 export function isHostedTurnActive(turn: HostedTurn | undefined): turn is HostedTurn & { state: ActiveHostedTurnState } {

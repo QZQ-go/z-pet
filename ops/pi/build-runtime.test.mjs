@@ -12,6 +12,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { buildRuntime } from "./build-runtime.mjs";
 import { responsesTextStream } from "./responses-fixture.mjs";
 import { PI_SDK_VERSION } from "./sdk-version.mjs";
+import { SessionManager } from "../../node_modules/@earendil-works/pi-coding-agent/dist/core/session-manager.js";
 
 const fixture = `import assert from "node:assert/strict";
 let calls = 0;
@@ -214,6 +215,12 @@ globalThis.fetch = async (_url, init) => {
       chunk({}, "tool_calls"),
     ]), { headers: { "content-type": "text/event-stream" } });
   }
+  if (request.model === "compact-tool-model") {
+    return new Response(sse([
+      chunk({ tool_calls: [{ index: 0, id: "fixture-long-result", type: "function", function: { name: "read", arguments: JSON.stringify({ path: "huge-note.txt" }) } }] }),
+      chunk({}, "tool_calls"),
+    ]), { headers: { "content-type": "text/event-stream" } });
+  }
   return new Response(sse([chunk({ content: request.model === "first-model" ? "first reply" : "retry reply" }), chunk({}, "stop")]),
     { headers: { "content-type": "text/event-stream" } });
 };
@@ -320,7 +327,8 @@ describe("Pi resource distribution", () => {
     const codingAgent = Object.keys(built.bundles.sourceHashes)
       .filter((filename) => filename.includes("node_modules/@earendil-works/pi-coding-agent/")).sort();
     expect(codingAgent.map((filename) => filename.slice(filename.indexOf("dist/")))).toEqual([
-      "dist/config.js", "dist/core/messages.js", "dist/core/session-manager.js",
+      "dist/config.js", "dist/core/compaction/compaction.js", "dist/core/compaction/utils.js",
+      "dist/core/messages.js", "dist/core/session-manager.js", "dist/core/tools/truncate.js",
       "dist/utils/child-process.js", "dist/utils/paths.js", "dist/utils/text.js",
     ]);
     await expectCompleteRuntime(built.directory, built.manifest);
@@ -486,6 +494,183 @@ describe("Pi resource distribution", () => {
     expect(await readFile(path.join(sessions, file), "utf8")).toBe(before);
     expect(await readdir(sessions)).toHaveLength(1);
   }, 60000);
+
+  it("compacts a long session once, preserves the current question, and leaves short turns unchanged", async () => {
+    const sessions = path.join(directory, "compaction-sessions");
+    await mkdir(sessions);
+    await writeFile(path.join(directory, "seen.jsonl"), "");
+    const id = "session-compaction-0123456789abcdef0123456789abcdef";
+    const manager = SessionManager.create(directory, sessions, { id });
+    const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    for (let index = 0; index < 12; index++) {
+      manager.appendMessage({ role: "user", content: `EARLY_CANARY_${index}_${"旧问题内容".repeat(800)}`, timestamp: Date.now() });
+      manager.appendMessage({ role: "assistant", content: [{ type: "text", text: `OLDER_REPLY_${index}_${"旧回答内容".repeat(700)}` }],
+        api: "openai-completions", provider: "openai-compatible", model: "fixture-model", stopReason: "stop", timestamp: Date.now(), usage });
+    }
+    const file = path.basename(manager.getSessionFile());
+    const leaf = manager.getLeafId();
+    const compactQuestion = "请继续这一段长对话，并完整回答这句新的中文问题";
+    const compacted = await runSessionWorker(directory, {
+      version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
+      model: "retry-model", apiKey: "", baseUrl: "https://session.invalid/v1", assistantContext: "",
+      fileTools: false, webSearch: false, petFeedback: false, appTools: false,
+      piSessionId: id, modelContextWindow: 24_000,
+      session: { dir: sessions, cwd: directory, file, id, branchFrom: leaf,
+        attempt: { attemptId: "compact-turn", submissionId: "send-compact", messageId: "user-compact", retryOf: null } },
+      messages: [{ role: "user", content: compactQuestion }],
+    });
+    expect(compacted.code, JSON.stringify(compacted.frames)).toBe(0);
+    expect(compacted.frames.at(-1)).toEqual({ type: "completed" });
+    const compactCommits = compacted.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction");
+    expect(compactCommits).toHaveLength(1);
+    const requestsAfterCompaction = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse);
+    expect(requestsAfterCompaction).toHaveLength(1); // Pi's cut-point helper does not add a summary model request.
+    const compactLines = (await readFile(path.join(sessions, file), "utf8")).split("\n").filter(Boolean).map(JSON.parse);
+    const checkpoint = compactLines.findLast((entry) => entry.type === "compaction");
+    expect(checkpoint?.summary).toContain("Session context summary");
+    const compactInput = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse).at(-1).dialogue;
+    expect(JSON.stringify(compactInput)).toContain(compactQuestion);
+    expect(compactInput.filter((message) => message.role === "user" && message.content === compactQuestion)).toHaveLength(1);
+    expect(JSON.stringify(compactInput)).toContain("Session context summary");
+    expect(JSON.stringify(compactInput).length).toBeLessThan(60_000);
+
+    // A tool result can push the branch over its next context budget. Kill the
+    // worker after the result is durable, then cold-open that exact branch and
+    // verify the next question is retained while the large result is summarized.
+    const afterLeaf = compactLines.at(-1).id;
+    const hugeResult = "TOOL_RESULT_CANARY_" + "工具输出".repeat(3_500);
+    const toolAttempt = await runSessionWorker(directory, {
+      version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
+      model: "compact-tool-model", apiKey: "", baseUrl: "https://session.invalid/v1", assistantContext: "",
+      fileTools: true, webSearch: false, petFeedback: false, appTools: false,
+      piSessionId: id, modelContextWindow: 24_000,
+      session: { dir: sessions, cwd: directory, file, id, branchFrom: afterLeaf,
+        attempt: { attemptId: "tool-overflow", submissionId: "send-tool-overflow", messageId: "user-tool-overflow", retryOf: null } },
+      messages: [{ role: "user", content: "读取一个很大的工具结果" }],
+    }, (frame) => frame.type === "session-commit" && frame.entry.role === "toolResult", {
+      toolResult: () => ({ ok: true, code: "ok", content: hugeResult }),
+    });
+    expect(toolAttempt.signal, `${JSON.stringify(toolAttempt.frames)}\n${toolAttempt.stderr}`).toBe("SIGKILL");
+    expect(toolAttempt.frames.some((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toBe(false);
+    expect((await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean)).toHaveLength(2);
+    const afterToolLines = (await readFile(path.join(sessions, file), "utf8")).split("\n").filter(Boolean).map(JSON.parse);
+    const durableToolResult = afterToolLines.findLast((entry) => entry.type === "message" && entry.message?.role === "toolResult");
+    expect(durableToolResult.message.content[0].text).toContain("TOOL_RESULT_CANARY_");
+    const continuedQuestion = "工具输出很大之后，请继续回答这条新问题";
+    const continuation = await runSessionWorker(directory, {
+      version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
+      model: "retry-model", apiKey: "", baseUrl: "https://session.invalid/v1", assistantContext: "",
+      fileTools: false, webSearch: false, petFeedback: false, appTools: false,
+      piSessionId: id, modelContextWindow: 24_000,
+      session: { dir: sessions, cwd: directory, file, id, branchFrom: durableToolResult.id,
+        attempt: { attemptId: "after-tool-overflow", submissionId: "send-after-tool", messageId: "user-after-tool", retryOf: null } },
+      messages: [{ role: "user", content: continuedQuestion }],
+    });
+    expect(continuation.code, JSON.stringify(continuation.frames)).toBe(0);
+    expect(continuation.frames.at(-1)).toEqual({ type: "completed" });
+    expect(continuation.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toHaveLength(1);
+    const requestsAfterContinuation = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse);
+    expect(requestsAfterContinuation).toHaveLength(3); // One provider request for the continuation, with a local checkpoint.
+    const continuationInput = requestsAfterContinuation.at(-1).dialogue;
+    expect(continuationInput.filter((message) => message.role === "user" && message.content === continuedQuestion)).toHaveLength(1);
+    expect(JSON.stringify(continuationInput)).toContain("Session context summary");
+    expect(JSON.stringify(continuationInput)).not.toContain("TOOL_RESULT_CANARY_");
+
+    const beforeShort = await readFile(path.join(directory, "seen.jsonl"), "utf8");
+    const oversizedId = "session-overlimit-0123456789abcdef0123456789abcdef";
+    const oversizedQuestion = "重要问题".repeat(15_000);
+    const oversized = await runSessionWorker(directory, {
+      version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
+      model: "retry-model", apiKey: "", baseUrl: "https://session.invalid/v1", assistantContext: "",
+      fileTools: false, webSearch: false, petFeedback: false, appTools: false,
+      piSessionId: oversizedId, modelContextWindow: 24_000,
+      session: { dir: sessions, cwd: directory, id: oversizedId, branchFrom: null,
+        attempt: { attemptId: "overlimit-turn", submissionId: "send-overlimit", messageId: "user-overlimit", retryOf: null } },
+      messages: [{ role: "user", content: oversizedQuestion }],
+    });
+    expect(oversized.frames.at(-1)).toEqual({ type: "error", kind: "context-over-limit" });
+    expect(oversized.frames.some((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toBe(false);
+    expect((await readFile(path.join(directory, "seen.jsonl"), "utf8"))).toBe(beforeShort);
+
+    const shortId = "session-short-0123456789abcdef0123456789abcdef";
+    const short = await runSessionWorker(directory, {
+      version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
+      model: "retry-model", apiKey: "", baseUrl: "https://session.invalid/v1", assistantContext: "",
+      fileTools: false, webSearch: false, petFeedback: false, appTools: false,
+      piSessionId: shortId, modelContextWindow: 24_000,
+      session: { dir: sessions, cwd: directory, id: shortId, branchFrom: null,
+        attempt: { attemptId: "short-turn", submissionId: "send-short", messageId: "user-short", retryOf: null } },
+      messages: [{ role: "user", content: "短对话照常回答" }],
+    });
+    expect(short.frames.at(-1)).toEqual({ type: "completed" });
+    expect(short.frames.some((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toBe(false);
+    const newRequests = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).slice(beforeShort.length).trim().split("\n").filter(Boolean);
+    expect(newRequests).toHaveLength(1);
+    expect(JSON.stringify(newRequests)).toContain("短对话照常回答");
+    expect(afterLeaf).not.toBe(leaf);
+
+    // A retry starts from the same older Pi boundary, so an interrupted
+    // checkpoint branch is excluded and the accepted question is not doubled.
+    const firstCompactionIndex = compactLines.findIndex((entry) => entry.type === "compaction");
+    const earlierReplies = compactLines.slice(0, firstCompactionIndex)
+      .filter((entry) => entry.type === "message" && entry.message?.role === "assistant");
+    const branchAnchor = earlierReplies[Math.floor(earlierReplies.length / 2)];
+    expect(branchAnchor?.id).toBeTruthy();
+    const interruptedQuestion = "从较早回复分支开始，随后在压缩提交点中断";
+    const interruptedBranch = await runSessionWorker(directory, {
+      version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
+      model: "retry-model", apiKey: "", baseUrl: "https://session.invalid/v1", assistantContext: "",
+      fileTools: false, webSearch: false, petFeedback: false, appTools: false,
+      piSessionId: id, modelContextWindow: 24_000,
+      session: { dir: sessions, cwd: directory, file, id, branchFrom: branchAnchor.id,
+        attempt: { attemptId: "branch-crash", submissionId: "send-branch-crash", messageId: "user-branch-crash", retryOf: null } },
+      messages: [{ role: "user", content: interruptedQuestion }],
+    }, (frame) => frame.type === "session-commit" && frame.entry.type === "compaction");
+    expect(interruptedBranch.signal).toBe("SIGKILL");
+    expect(interruptedBranch.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toHaveLength(1);
+    expect((await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean)).toHaveLength(4);
+    const retryQuestion = "重试压缩点之前中断的请求，并完整回答";
+    const retriedBranch = await runSessionWorker(directory, {
+      version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
+      model: "retry-model", apiKey: "", baseUrl: "https://session.invalid/v1", assistantContext: "",
+      fileTools: false, webSearch: false, petFeedback: false, appTools: false,
+      piSessionId: id, modelContextWindow: 24_000,
+      session: { dir: sessions, cwd: directory, file, id, branchFrom: branchAnchor.id,
+        attempt: { attemptId: "branch-retry", submissionId: "send-branch-retry", messageId: "user-branch-retry", retryOf: "branch-crash" } },
+      messages: [{ role: "user", content: retryQuestion }],
+    });
+    expect(retriedBranch.code, JSON.stringify(retriedBranch.frames)).toBe(0);
+    expect(retriedBranch.frames.at(-1)).toEqual({ type: "completed" });
+    expect(retriedBranch.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toHaveLength(1);
+    const retryInput = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse).at(-1).dialogue;
+    expect(retryInput.filter((message) => message.role === "user" && message.content === retryQuestion)).toHaveLength(1);
+    expect(JSON.stringify(retryInput)).not.toContain(interruptedQuestion);
+    expect(JSON.stringify(retryInput)).toContain("Session context summary");
+
+    // Editing a user turn before the old checkpoint branches before that user;
+    // its replaced text and the old branch tail are no longer sent.
+    const earlierUsers = compactLines.slice(0, firstCompactionIndex)
+      .filter((entry) => entry.type === "message" && entry.message?.role === "user");
+    const editedEntry = earlierUsers[Math.floor(earlierUsers.length / 2)];
+    const editQuestion = "编辑较早问题后，从新的消息继续回答";
+    const editedBranch = await runSessionWorker(directory, {
+      version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
+      model: "retry-model", apiKey: "", baseUrl: "https://session.invalid/v1", assistantContext: "",
+      fileTools: false, webSearch: false, petFeedback: false, appTools: false,
+      piSessionId: id, modelContextWindow: 24_000,
+      session: { dir: sessions, cwd: directory, file, id, branchFrom: editedEntry.parentId,
+        attempt: { attemptId: "edited-branch", submissionId: "send-edited-branch", messageId: "user-edited-branch", retryOf: null } },
+      messages: [{ role: "user", content: editQuestion }],
+    });
+    expect(editedBranch.code, JSON.stringify(editedBranch.frames)).toBe(0);
+    expect(editedBranch.frames.at(-1)).toEqual({ type: "completed" });
+    expect(editedBranch.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toHaveLength(1);
+    const editInput = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse).at(-1).dialogue;
+    expect(editInput.filter((message) => message.role === "user" && message.content === editQuestion)).toHaveLength(1);
+    expect(JSON.stringify(editInput)).not.toContain(`EARLY_CANARY_${earlierUsers.indexOf(editedEntry)}_`);
+    expect(JSON.stringify(editInput)).toContain("Session context summary");
+  }, 60_000);
 
   it("forks packaged Pi history from either regenerated reply and cold resumes through loopback", async () => {
     const sessions = path.join(directory, "fork-sessions");

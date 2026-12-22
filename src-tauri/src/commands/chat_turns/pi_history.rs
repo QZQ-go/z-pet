@@ -38,6 +38,7 @@ pub(super) struct Message {
 pub(super) enum EntryKind {
     Marker(Marker),
     Message(Message),
+    Compaction,
     Other,
 }
 
@@ -122,6 +123,7 @@ impl PiHistory {
                         }),
                         _ => EntryKind::Other,
                     },
+                    Some("compaction") => EntryKind::Compaction,
                     _ => EntryKind::Other,
                 };
                 Entry {
@@ -247,6 +249,8 @@ pub(super) struct SegmentOutcome {
     /// Assistant tool calls whose result was never committed.
     pub(super) unresolved_tool_calls: usize,
     pub(super) tool_results: usize,
+    /// A native Pi compaction entry is part of this attempt's segment.
+    pub(super) context_compaction: bool,
 }
 
 pub(super) fn classify_segment<'a>(segment: impl IntoIterator<Item = &'a Entry>) -> SegmentOutcome {
@@ -255,6 +259,9 @@ pub(super) fn classify_segment<'a>(segment: impl IntoIterator<Item = &'a Entry>)
     let mut last = None;
     for entry in segment {
         last = Some(entry);
+        if matches!(&entry.kind, EntryKind::Compaction) {
+            outcome.context_compaction = true;
+        }
         let EntryKind::Message(message) = &entry.kind else {
             continue;
         };

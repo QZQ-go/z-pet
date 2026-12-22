@@ -49,6 +49,37 @@ describe("Pi executor", () => {
     expect(() => validateRequest({ ...request, piSessionId: "../../invalid" })).toThrow("invalid-request");
   });
 
+  it("records a conservative Chinese session estimate beside provider input usage", async () => {
+    const diagnostics = [];
+    const usage = { input: 180, output: 12, cacheRead: 0, cacheWrite: 0, totalTokens: 192,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    const messages = [
+      { role: "user", content: "此前问题", timestamp: 1 },
+      { role: "assistant", content: [{ type: "text", text: "此前回答" }], api: "openai-completions",
+        provider: "openai-compatible", model: "deepseek-flash", stopReason: "stop", timestamp: 2, usage },
+    ];
+    const session = {
+      messages,
+      convertToLlm: (value) => value,
+      prepareMessage: async (message) => { session.messages.push(message); },
+      appendMessage: async () => {},
+      compactIfNeeded: async () => undefined,
+      compactionVersion: () => 0,
+    };
+    const usageFrame = 'data: {"choices":[],"usage":{"prompt_tokens":640,"completion_tokens":8,"total_tokens":648}}\n\n';
+    const chineseQuestion = `这段中文对话需要继续保留上下文 ${"用户已经提供的中文细节".repeat(80)}`;
+    const fetchImpl = vi.fn(async () => response(delta("继续回答。") + done.replace("data: [DONE]", `${usageFrame}data: [DONE]`)));
+    const result = await runTurn({ ...input(), messages: [{ role: "system", content: "Persona" }, { role: "user", content: chineseQuestion }],
+      modelContextWindow: 24_000, maxOutputTokens: 2_048 }, () => {}, {
+      session, fetchImpl, diagnostic: (stage, detail) => diagnostics.push({ stage, detail }),
+    });
+    expect(result).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const comparison = diagnostics.find((event) => event.stage === "agent.context_usage")?.detail;
+    expect(comparison).toMatchObject({ estimatedInputTokens: 1_120, actualInputTokens: 640 });
+    expect(comparison.estimatedInputTokens - comparison.actualInputTokens).toBe(480);
+  });
+
   it("captures the provider-facing body, tools and error evidence through a safe diagnostic sink", async () => {
     const lines = [];
     const diagnostic = createDiagnosticWriter({ mode: "detailed", write: (line) => lines.push(line) });

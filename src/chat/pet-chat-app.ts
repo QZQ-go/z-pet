@@ -873,6 +873,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
   const conversationStore = options.conversationStore;
   const hostedLatest = new Map<string, HostedTurn>();
   const hostedHistory = new Map<string, HostedTurn[]>();
+  const pendingHostedCompactionWrites = new Map<string, Set<string>>();
   const hostedConversationTurns = new Map<string, readonly HostedTurn[]>();
   executionOwner.setHostedTurnReader((sessionId) => hostedConversationTurns.get(sessionId));
   const hostedReadReplies = new Set<string>();
@@ -1405,6 +1406,20 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     const liveReplyId = tail && assistant.hasActiveTaskForConversation(sessionId) ? tail.id : undefined;
     const hydrated = hydrateConversationSession(session, liveReplyId);
     const projected = projectHostedChatSession(hydrated, hosted?.turns ?? []);
+    const pendingCompactionMessages = new Set<string>();
+    for (const compactionTurn of hosted?.turns.filter((turn) => turn.contextCompaction === true) ?? []) {
+      const compactedUser = projected.messages.find((message) => message.id === compactionTurn.messageId && message.role === 'user');
+      const persistedCompactedUser = session.messages.find((message) => message.id === compactionTurn.messageId && message.role === 'user');
+      if (compactedUser && persistedCompactedUser?.metadata?.contextBudget !== 'summarized') {
+        compactedUser.metadata = { ...compactedUser.metadata, contextBudget: 'summarized' };
+        if (persistedCompactedUser) pendingCompactionMessages.add(compactedUser.id);
+      }
+    }
+    if (pendingCompactionMessages.size > 0) {
+      const pending = pendingHostedCompactionWrites.get(sessionId) ?? new Set<string>();
+      for (const messageId of pendingCompactionMessages) pending.add(messageId);
+      pendingHostedCompactionWrites.set(sessionId, pending);
+    }
     const firstUser = projected.messages.find((message) => message.role === 'user');
     if (hosted?.turns.length && firstUser) applyFirstUserMessageFallbackTitle(projected, firstUser);
     return resolveSessionAttachmentSources(projected);
@@ -1447,6 +1462,23 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     hostedConversationTurns.set(sessionId, [...history.filter((turn) => turn.target.attemptId !== latest.target.attemptId), latest]);
   }
 
+  /**
+   * Pi owns compaction, while the chat history owns the user-facing marker.
+   * Persist only the enum already used by the context feedback surface. The
+   * low-sensitive compaction facts stay in the hosted turn projection and are
+   * never copied into the model prompt or a durable message body.
+   */
+  function persistHostedContextCompaction(sessionId: string, turn: HostedTurn | undefined): boolean {
+    if (turn?.contextCompaction !== true) return false;
+    const session = getSessionById(sessionId);
+    const message = session?.messages.find((candidate) => candidate.id === turn.messageId && candidate.role === 'user');
+    if (!session || !message || message.metadata?.contextBudget === 'summarized') return false;
+    message.metadata = { ...message.metadata, contextBudget: 'summarized' };
+    persistence.persistMessageContent(session, message, { immediate: true });
+    if (sessionId === activeSessionId) syncContextBudgetFeedback();
+    return true;
+  }
+
   function applyHostedSnapshot(snapshot: HostedChatSnapshot): void {
     if (readinessDisposed || snapshot.suiteId !== companionIdentity.suiteId) return;
     const previousTurns = new Map(hostedLatest);
@@ -1466,6 +1498,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     for (const sessionId of new Set([...previousTurns.keys(), ...hostedLatest.keys()])) {
       const previous = previousTurns.get(sessionId);
       const next = hostedLatest.get(sessionId);
+      const compactionPersisted = persistHostedContextCompaction(sessionId, next);
       const wasActive = isHostedTurnActive(previous);
       const active = isHostedTurnActive(next);
       const previousAttemptId = previous?.target.attemptId;
@@ -1512,7 +1545,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
         rerender = true;
         refreshAssistant = true;
       }
-      if (newAttempt || next?.state !== previous?.state || next?.taskId !== previous?.taskId || next?.projectionPending !== previous?.projectionPending) {
+      const compactionChanged = next?.contextCompaction === true && previous?.contextCompaction !== true;
+      if (newAttempt || next?.state !== previous?.state || next?.taskId !== previous?.taskId || next?.projectionPending !== previous?.projectionPending || compactionChanged || compactionPersisted) {
         rerender = true;
         queueHostedHistoryRead(sessionId);
       }
@@ -1633,6 +1667,16 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
     }
 
     persistence.markSessionPersisted(session.id);
+    const pendingCompactionMessages = pendingHostedCompactionWrites.get(session.id);
+    if (pendingCompactionMessages) {
+      pendingHostedCompactionWrites.delete(session.id);
+      for (const messageId of pendingCompactionMessages) {
+        const message = session.messages.find((candidate) => candidate.id === messageId && candidate.role === 'user');
+        if (message?.metadata?.contextBudget === 'summarized') {
+          persistence.persistMessageContent(session, message, { immediate: true });
+        }
+      }
+    }
   }
 
   async function hydrateSessionOnDemand(sessionId: string): Promise<boolean> {

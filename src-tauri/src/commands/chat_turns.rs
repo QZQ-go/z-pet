@@ -123,6 +123,9 @@ pub(crate) struct TurnSnapshot {
     pub(crate) attachments: Vec<HostedAttachmentRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     first_model_selection: Option<ChatModelSelection>,
+    /// Pi wrote a durable compaction checkpoint during this attempt.
+    #[serde(skip_serializing_if = "is_false")]
+    context_compaction: bool,
     #[serde(skip_serializing)]
     pub(crate) pi_session_file: Option<String>,
     /// Pi entry the attempt's segment starts from; `None` is the session root.
@@ -135,6 +138,10 @@ pub(crate) struct TurnSnapshot {
     fork_origins: Option<fork::ForkOrigins>,
     /// The display index still owes this attempt a write.
     pub(crate) projection_pending: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !value
 }
 
 #[derive(Debug, Serialize)]
@@ -150,6 +157,8 @@ pub(crate) enum TurnAdmission {
 #[derive(Clone, Debug, Default)]
 pub(crate) struct TurnCommit {
     pub(crate) file: String,
+    /// Pi entry kind. Attempt markers and compaction checkpoints have no role.
+    pub(crate) kind: String,
     pub(crate) id: String,
     pub(crate) parent_id: Option<String>,
     pub(crate) role: Option<String>,
@@ -158,6 +167,7 @@ pub(crate) struct TurnCommit {
     /// The call a tool result answers.
     pub(crate) tool_call_id: Option<String>,
     pub(crate) is_error: bool,
+    pub(crate) custom_type: Option<String>,
 }
 
 /// Reply text that arrived before the entry being recorded.
@@ -935,6 +945,9 @@ fn recover(store: &mut TurnStore) -> Result<(RecoveryReceipt, Vec<TurnSettlement
             },
             None => None,
         };
+        let context_compaction = outcome
+            .as_ref()
+            .is_some_and(|outcome| outcome.context_compaction);
         let (detail, leaf) = if unreadable {
             (RESULT_UNCONFIRMED, None)
         } else {
@@ -953,7 +966,13 @@ fn recover(store: &mut TurnStore) -> Result<(RecoveryReceipt, Vec<TurnSettlement
         } else {
             TurnState::Interrupted
         };
-        store.mark_recovered(&turn.target, state, detail, leaf.as_deref())?;
+        store.mark_recovered(
+            &turn.target,
+            state,
+            detail,
+            leaf.as_deref(),
+            context_compaction,
+        )?;
         settlements.push(TurnSettlement {
             target: turn.target.clone(),
             message_id: turn.message_id.clone(),

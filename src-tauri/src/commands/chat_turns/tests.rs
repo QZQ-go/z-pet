@@ -908,10 +908,19 @@ fn commit_to_session(
             &turn.target,
             &TurnCommit {
                 file: file.clone(),
+                kind: match &entry.kind {
+                    pi_history::EntryKind::Marker(_) => "custom",
+                    pi_history::EntryKind::Message(_) => "message",
+                    pi_history::EntryKind::Compaction => "compaction",
+                    pi_history::EntryKind::Other => "custom",
+                }
+                .into(),
                 id: entry.id.clone(),
                 parent_id: parent.clone(),
-                role: matches!(entry.kind, pi_history::EntryKind::Message(_))
+                role: matches!(&entry.kind, pi_history::EntryKind::Message(_))
                     .then(|| "message".into()),
+                custom_type: matches!(&entry.kind, pi_history::EntryKind::Marker(_))
+                    .then(|| pi_history::ATTEMPT_ENTRY.to_owned()),
                 ..TurnCommit::default()
             },
         )
@@ -930,6 +939,19 @@ fn row(
     code: Option<&str>,
     include: bool,
 ) -> chat_database::hosted::HostedRowSummary {
+    row_with_context_budget(id, role, content, status, reason, code, include, None)
+}
+
+fn row_with_context_budget(
+    id: &str,
+    role: &str,
+    content: &str,
+    status: Option<&str>,
+    reason: Option<&str>,
+    code: Option<&str>,
+    include: bool,
+    context_budget: Option<&str>,
+) -> chat_database::hosted::HostedRowSummary {
     chat_database::hosted::HostedRowSummary {
         id: id.into(),
         role: role.into(),
@@ -937,6 +959,7 @@ fn row(
         status: status.map(str::to_owned),
         interruption_reason: reason.map(str::to_owned),
         error_code: code.map(str::to_owned),
+        context_budget: context_budget.map(str::to_owned),
         include_in_ai_history: include,
         attachment_refs: Vec::new(),
     }
@@ -1077,7 +1100,32 @@ fn cold_start_settles_open_attempts_from_what_pi_committed() {
     );
     // Text reached the display index; no reply finished.
     let partial = open_turn(&host, &saying("pet", "partial", "four", "Fourth"));
-    commit_to_session(&host, &root, &partial, &[None, user("Third")]);
+    let partial_file = commit_to_session(&host, &root, &partial, &[None, user("Third")]);
+    // Pi durably wrote its native checkpoint, then the host exited before the
+    // matching session-commit receipt reached hosted-turns.sqlite.
+    let partial_path = root.join(super::store::SESSION_DIRECTORY).join(&partial_file);
+    let mut entries: Vec<Value> = std::fs::read_to_string(&partial_path)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    let parent = entries.last().unwrap()["id"].as_str().unwrap().to_owned();
+    let kept = entries
+        .iter()
+        .find(|entry| entry["message"]["role"] == "user")
+        .unwrap()["id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    entries.push(json!({
+        "id": "cccccccc", "parentId": parent, "type": "compaction",
+        "summary": "[Session context summary]", "firstKeptEntryId": kept, "tokensBefore": 9_000,
+    }));
+    std::fs::write(
+        &partial_path,
+        entries.iter().map(Value::to_string).collect::<Vec<_>>().join("\n") + "\n",
+    )
+    .unwrap();
     host.observe(&partial.target, "Half a rep".into());
     assert!(host.flush(&partial.target).unwrap());
     // Admitted and shown, never dispatched.
@@ -1146,6 +1194,40 @@ fn cold_start_settles_open_attempts_from_what_pi_committed() {
             (TurnState::Interrupted, Some("host-exited".into()))
         );
     }
+    let compacted_turn = attempt(&reopened, "pet", "partial", 0);
+    assert!(compacted_turn.context_compaction);
+    let compacted_user = rows(&root, "partial")
+        .into_iter()
+        .find(|row| row.id == compacted_turn.message_id)
+        .unwrap();
+    assert_eq!(compacted_user.context_budget.as_deref(), Some("summarized"));
+
+    // Rebuild the display index from the durable hosted-turn snapshot. The Pi
+    // file remains the source of recovery and raw history, while the compacted
+    // marker itself is persisted with the attempt so rebuilding does not erase it.
+    rusqlite::Connection::open(root.join("chat.sqlite"))
+        .unwrap()
+        .execute(
+            "UPDATE chat_messages SET context_budget = NULL WHERE id = ?1",
+            [&compacted_turn.message_id],
+        )
+        .unwrap();
+    reopened
+        .lock()
+        .unwrap()
+        .store
+        .set_projection_pending(&compacted_turn.target, true)
+        .unwrap();
+    assert_eq!(reopened.repair(Some("pet"), Some("partial")).unwrap(), 1);
+    assert_eq!(
+        rows(&root, "partial")
+            .into_iter()
+            .find(|row| row.id == compacted_turn.message_id)
+            .unwrap()
+            .context_budget
+            .as_deref(),
+        Some("summarized")
+    );
 
     // The display index shows what each attempt really holds.
     let (none, unknown) = (None::<&str>, Some("unknown"));
@@ -1221,14 +1303,15 @@ fn cold_start_settles_open_attempts_from_what_pi_committed() {
     assert_eq!(
         rows(&root, "partial"),
         vec![
-            row(
+            row_with_context_budget(
                 &partial.message_id,
                 "user",
                 "Fourth",
                 None,
                 none,
                 none,
-                true
+                true,
+                Some("summarized")
             ),
             row(
                 &partial.target.attempt_id,

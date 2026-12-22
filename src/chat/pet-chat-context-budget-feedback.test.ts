@@ -118,10 +118,11 @@ describe('context budget feedback', () => {
     });
     await send(root);
 
-    const notice = root.querySelector('[data-chat-context-budget-notice]')!;
+    const notice = root.querySelector<HTMLElement>('[data-chat-context-budget-notice]')!;
     expect(notice).not.toBeNull();
     expect(root.querySelector('[data-chat-context-budget-summary]')?.textContent).toContain('未发送');
     expect(notice.textContent).toContain('模型没有收到请求');
+    expect(notice.dataset.chatContextBudgetKind).toBe('over-limit');
     await vi.waitFor(async () => expect((await store.getSession({ sessionId: 'session-1' }))?.messages[2]?.metadata?.contextBudget).toBe('over-limit'));
   });
 
@@ -138,6 +139,7 @@ describe('context budget feedback', () => {
     const root = await mount(store, respond);
     await send(root);
     expect(root.querySelector('[data-chat-context-budget-summary]')?.textContent).toContain('压缩');
+    expect(root.querySelector('[data-chat-context-budget-details]')?.textContent).toContain('更早的内容以一段摘要');
     await vi.waitFor(async () => expect((await store.getSession({ sessionId: saved.id }))?.messages[1]?.metadata?.contextBudget).toBe('summarized'));
     const before = root.querySelector('[data-chat-context-budget-summary]')?.textContent;
     controllers.pop()!.dispose();

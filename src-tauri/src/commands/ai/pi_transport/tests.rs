@@ -1053,6 +1053,21 @@ fn operation_frames_reject_extra_fields_terminal_data_and_tool_calls() {
 }
 
 #[test]
+fn hosted_session_commit_accepts_only_a_minimal_compaction_checkpoint() {
+    let commit: SessionCommit = serde_json::from_value(json!({
+        "file": "session_0123456789abcdef0123456789abcdef.jsonl",
+        "entry": { "id": "12345678", "parentId": "87654321", "type": "compaction" }
+    })).unwrap();
+    assert!(valid_commit(&commit));
+
+    let extra = serde_json::from_value::<SessionCommit>(json!({
+        "file": "session_0123456789abcdef0123456789abcdef.jsonl",
+        "entry": { "id": "12345678", "parentId": "87654321", "type": "compaction", "customType": "secret" }
+    })).unwrap();
+    assert!(!valid_commit(&extra));
+}
+
+#[test]
 fn operation_error_terminal_is_allowlisted_and_identity_bound() {
     let output = format!(
         "{}\n{}\n",

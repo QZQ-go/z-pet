@@ -89,6 +89,7 @@ impl Stream {
             tool_call_ids: calls.iter().map(|call| (*call).to_owned()).collect(),
             tool_call_id: call.map(str::to_owned),
             is_error: error,
+            ..TurnCommit::default()
         }
     }
 }

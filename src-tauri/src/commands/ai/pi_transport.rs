@@ -967,6 +967,7 @@ fn valid_commit(commit: &SessionCommit) -> bool {
             ("custom", None) => {
                 commit.entry.custom_type.as_deref() == Some("zpet-attempt") && fields == 1
             }
+            ("compaction", None) => fields == 0,
             ("message", Some(role @ ("user" | "assistant" | "toolResult"))) => match role {
                 "user" => fields == 1,
                 "assistant" => {
@@ -1353,6 +1354,14 @@ pub(super) struct SessionCommit {
 impl SessionCommit {
     pub(super) fn file(&self) -> &str {
         &self.file
+    }
+
+    pub(super) fn kind(&self) -> &str {
+        &self.entry.kind
+    }
+
+    pub(super) fn custom_type(&self) -> Option<&str> {
+        self.entry.custom_type.as_deref()
     }
 
     pub(super) fn id(&self) -> &str {

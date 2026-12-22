@@ -296,6 +296,7 @@ pub(crate) struct HostedRowSummary {
     pub(crate) status: Option<String>,
     pub(crate) interruption_reason: Option<String>,
     pub(crate) error_code: Option<String>,
+    pub(crate) context_budget: Option<String>,
     pub(crate) include_in_ai_history: bool,
     pub(crate) attachment_refs: Vec<String>,
 }
@@ -318,6 +319,7 @@ pub(crate) fn hosted_rows_for_test(
                 status: metadata.status,
                 interruption_reason: metadata.interruption_reason,
                 error_code: metadata.error_code,
+                context_budget: metadata.context_budget,
                 include_in_ai_history: message.include_in_ai_history,
                 attachment_refs: message
                     .attachments
@@ -400,6 +402,11 @@ pub(crate) fn hosted_projection_differences(
                     .as_ref()
                     .and_then(|metadata| metadata.status.as_deref())
                     != projection.metadata.status.as_deref()
+                || row
+                    .metadata
+                    .as_ref()
+                    .and_then(|metadata| metadata.context_budget.as_deref())
+                    != projection.metadata.context_budget.as_deref()
         })
         .map(|(index, (row, projection))| {
             format!(
@@ -633,6 +640,11 @@ pub(crate) fn fork_attachment_directory(root: &Path, id: &str) -> Result<PathBuf
 }
 
 impl ChatMessageMetadata {
+    pub(crate) fn with_context_budget(mut self, budget: &str) -> Self {
+        self.context_budget = Some(budget.to_owned());
+        self
+    }
+
     pub(crate) fn with_work_request_id(mut self, id: Option<String>) -> Self {
         self.work_request_id = id;
         self

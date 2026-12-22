@@ -123,6 +123,7 @@ const COLUMNS: &[(&str, &str)] = &[
     ("turn_attempts", "fork_origins_json TEXT"),
     ("turn_attempts", "first_configuration_id TEXT"),
     ("turn_attempts", "first_model_id TEXT"),
+    ("turn_attempts", "context_compaction INTEGER NOT NULL DEFAULT 0"),
     ("turn_attempts", "event_seq INTEGER NOT NULL DEFAULT 0"),
 ];
 
@@ -131,7 +132,7 @@ SELECT s.suite_id, s.conversation_id, a.attempt_id, s.pi_session_id,
        a.submission_id, m.message_id, m.body, a.state, a.detail, a.retry_attempt_id, a.task_id,
        s.pi_session_file, a.created_at, a.pi_branch_from, a.pi_marker, a.pi_leaf,
        a.projection_pending, m.created_at, m.attachments_json, a.edits_message_id, a.fork_origins_json,
-       a.first_configuration_id, a.first_model_id
+       a.first_configuration_id, a.first_model_id, a.context_compaction
 FROM turn_attempts a
 JOIN turn_sessions s ON s.conversation_id = a.conversation_id
 JOIN turn_user_messages m ON m.conversation_id = a.conversation_id AND m.message_id = a.message_id
@@ -472,7 +473,10 @@ impl TurnStore {
             .optional()
             .map_err(database_error)?
             .ok_or("turn-not-running")?;
-        let opens_segment = commit.role.is_none();
+        let opens_segment = (commit.kind == "custom"
+            && commit.role.is_none()
+            && commit.custom_type.as_deref() == Some(super::pi_history::ATTEMPT_ENTRY))
+            || (commit.kind.is_empty() && commit.role.is_none());
         // The marker opens the segment at its boundary, once. A message
         // continues the chain the marker started.
         let breaks_chain = if opens_segment {
@@ -490,6 +494,7 @@ impl TurnStore {
         };
         let attempt = target.attempt_id.as_str();
         let first = seq;
+        let mut checkpoint_written = false;
         if let Some(fragment) = &events.fragment {
             seq += 1;
             transaction
@@ -576,6 +581,15 @@ impl TurnStore {
                 params![target.conversation_id, file],
             )
             .map_err(database_error)?;
+        if commit.kind == "compaction" {
+            checkpoint_written = transaction
+                .execute(
+                    "UPDATE turn_attempts SET context_compaction = 1
+                     WHERE conversation_id = ?1 AND attempt_id = ?2 AND active = 1",
+                    params![target.conversation_id, target.attempt_id],
+                )
+                .map_err(database_error)? > 0;
+        }
         transaction
             .execute(
                 &format!(
@@ -593,7 +607,7 @@ impl TurnStore {
             )
             .map_err(database_error)?;
         transaction.commit().map_err(database_error)?;
-        Ok(seq > first)
+        Ok(seq > first || checkpoint_written)
     }
 
     /// The worker asked for a tool call. It belongs to the earliest declared
@@ -802,14 +816,16 @@ impl TurnStore {
         state: TurnState,
         detail: &str,
         leaf: Option<&str>,
+        context_compaction: bool,
     ) -> Result<(), String> {
         let count = self.connection.execute(
             &format!(
                 "UPDATE turn_attempts
-                 SET state = ?4, detail = ?5, pi_leaf = COALESCE(?6, pi_leaf), projection_pending = 1
+                 SET state = ?4, detail = ?5, pi_leaf = COALESCE(?6, pi_leaf),
+                     context_compaction = MAX(context_compaction, ?7), projection_pending = 1
                  WHERE conversation_id = ?1 AND attempt_id = ?2{ACTIVE_ATTEMPT}"
             ),
-            params![target.conversation_id, target.attempt_id, target.suite_id, state_code(state), detail, leaf],
+            params![target.conversation_id, target.attempt_id, target.suite_id, state_code(state), detail, leaf, context_compaction],
         ).map_err(database_error)?;
         if count != 1 {
             return Err("turn-state-write-conflict".into());
@@ -1087,6 +1103,7 @@ fn read_snapshot(row: &Row<'_>) -> rusqlite::Result<TurnSnapshot> {
         },
         first_model_selection: first_configuration_id.zip(first_model_id)
             .map(|(configuration_id, model_id)| ChatModelSelection { configuration_id, model_id }),
+        context_compaction: row.get::<_, i64>(23)? == 1,
         pi_session_file: row.get(11)?,
         pi_branch_from: row.get(13)?,
         pi_leaf: row.get(15)?,
@@ -1158,9 +1175,13 @@ mod tests {
     fn commit(id: &str, parent: Option<&str>, role: Option<&str>) -> TurnCommit {
         TurnCommit {
             file: "session-file.jsonl".into(),
+            kind: if role.is_some() { "message" } else { "custom" }.into(),
             id: id.into(),
             parent_id: parent.map(str::to_owned),
             role: role.map(str::to_owned),
+            custom_type: role
+                .is_none()
+                .then(|| super::super::pi_history::ATTEMPT_ENTRY.to_owned()),
             ..TurnCommit::default()
         }
     }
@@ -1189,6 +1210,32 @@ mod tests {
             )
             .unwrap());
         reply
+    }
+
+    #[test]
+    fn compaction_commit_advances_the_active_chain_and_is_durable_on_reopen() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("turns.sqlite");
+        let mut store = TurnStore::open(&path).unwrap();
+        let turn = accepted(store.admit(&submission("pet", "a", "send", "Question")).unwrap());
+        let marker = commit("marker", None, None);
+        store.record_commit(&turn.target, &marker).unwrap();
+        store.record_commit(&turn.target, &commit("user", Some("marker"), Some("user"))).unwrap();
+        store.record_commit(&turn.target, &TurnCommit {
+            file: "session-file.jsonl".into(),
+            kind: "compaction".into(),
+            id: "compact1".into(),
+            parent_id: Some("user".into()),
+            ..TurnCommit::default()
+        }).unwrap();
+        assert!(store.get(&turn.target).unwrap().unwrap().context_compaction);
+        store.record_commit(&turn.target, &commit("reply", Some("compact1"), Some("assistant"))).unwrap();
+        drop(store);
+
+        let reopened = TurnStore::open(&path).unwrap();
+        let restored = reopened.get(&turn.target).unwrap().unwrap();
+        assert!(restored.context_compaction);
+        assert_eq!(restored.pi_leaf.as_deref(), Some("reply"));
     }
 
     #[test]
@@ -1245,7 +1292,7 @@ mod tests {
         assert_eq!(open.len(), 1);
         assert_eq!(open[0].target, first.target);
         reopened
-            .mark_recovered(&first.target, TurnState::Interrupted, "host-exited", None)
+            .mark_recovered(&first.target, TurnState::Interrupted, "host-exited", None, false)
             .unwrap();
         assert!(reopened.active(None).unwrap().is_empty());
         let owed = reopened.unfinished().unwrap();
@@ -1462,7 +1509,7 @@ mod tests {
         // The lock still holds when schema initialization visits an existing database.
         assert!(TurnStore::open(&path).is_err());
         reopened
-            .mark_recovered(&turn.target, TurnState::Interrupted, "host-exited", None)
+            .mark_recovered(&turn.target, TurnState::Interrupted, "host-exited", None, false)
             .unwrap();
         let interrupted = reopened.get(&turn.target).unwrap().unwrap();
         assert_eq!(interrupted.state, TurnState::Interrupted);

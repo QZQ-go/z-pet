@@ -37,7 +37,7 @@ afterEach(() => {
 	invokeMock.mockReset();
 });
 
-function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraActiveSession?: ConversationSession, forkCreationEnabled = true, tasks: AssistantTask[] = []) {
+function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraActiveSession?: ConversationSession, forkCreationEnabled = true, tasks: AssistantTask[] = [], initialSession?: ConversationSession) {
 	const listeners = new Set<(snapshot: HostedChatSnapshot) => void>();
 	let snapshot: HostedChatSnapshot = { revision: 1, suiteId: 'pet', turns: initialTurns, forkCreationEnabled };
 	const submit = vi.fn<HostedChatClient['submit']>();
@@ -53,9 +53,12 @@ function harness(initialTurns: HostedTurn[] = [], task?: AssistantTask, extraAct
 		},
 		submit, stop, fork, delete: vi.fn(),
 	};
+	const sessions = initialSession
+		? [initialSession, ...(extraActiveSession && extraActiveSession.id !== initialSession.id ? [extraActiveSession] : [])]
+		: extraActiveSession ? [session, extraActiveSession] : [session];
 	const store = createMemoryConversationStore({
-		activeSessionId: extraActiveSession?.id ?? session.id,
-		sessions: extraActiveSession ? [session, extraActiveSession] : [session],
+		activeSessionId: initialSession?.id ?? extraActiveSession?.id ?? session.id,
+		sessions,
 	});
 	const aiSettingsStore = createMemoryAiSettingsStore({
 		configurations: [{
@@ -385,6 +388,44 @@ describe('hosted work process', () => {
 		// Well before the assistant snapshot is polled again.
 		await vi.waitFor(() => expect(state()).toBe('completed'), { timeout: 400, interval: 10 });
 		expect(root.querySelector('[data-assistant-operation="operation-1"]')).not.toBeNull();
+	});
+
+	it('projects Pi compaction onto the affected user turn without changing the reply body', () => {
+		const projected = projectHostedChatSession(hydrateConversationSession({
+			...session,
+			messages: [],
+		}), [{ ...turn, state: 'succeeded', reply: '继续完成了。', contextCompaction: true }]);
+		expect(projected.messages[0]?.metadata?.contextBudget).toBe('summarized');
+		expect(projected.messages[0]?.text).toBe('跨窗提问');
+		expect(projected.messages[1]?.text).toBe('继续完成了。');
+	});
+
+	it('persists a compaction notice on its user turn and restores it after reopening', async () => {
+		const compacted: HostedTurn = { ...turn, state: 'succeeded', reply: '接着聊下去了。', contextCompaction: true };
+		const initialSession: ConversationSession = {
+			...session,
+			messages: [{
+				id: turn.messageId, sessionId: session.id, role: 'user', content: turn.message,
+				includeInAiHistory: true, createdAt: date,
+			}],
+		};
+		const fixture = harness([compacted], undefined, undefined, true, [], initialSession);
+		const first = await fixture.mount();
+		await vi.waitFor(() => expect(first.root.querySelector('[data-chat-message-id="message"]')).not.toBeNull());
+		await vi.waitFor(async () => expect((await fixture.store.getSession({ sessionId: session.id }))?.messages[0]?.metadata?.contextBudget).toBe('summarized'));
+		expect(first.root.querySelectorAll('[data-chat-context-budget-notice]')).toHaveLength(1);
+		expect(first.root.querySelector('[data-chat-context-budget-details]')?.textContent).toContain('更早的内容以一段摘要');
+		first.view.dispose();
+		mounted.pop();
+		first.root.remove();
+
+		// The hosted snapshot no longer needs to carry the flag once the ordinary
+		// conversation marker is saved with the user message.
+		fixture.publish([{ ...compacted, contextCompaction: null }]);
+		const reopened = await fixture.mount();
+		expect(reopened.root.querySelectorAll('[data-chat-context-budget-notice]')).toHaveLength(1);
+		expect(reopened.root.querySelector('[data-chat-context-budget-kind="summarized"]')).not.toBeNull();
+		expect((await fixture.store.getSession({ sessionId: session.id }))?.messages[0]?.metadata?.contextBudget).toBe('summarized');
 	});
 
 	it('keeps a chat without tools free of work elements', async () => {
