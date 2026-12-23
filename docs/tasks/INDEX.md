@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0222](./verifying/ZP-2026-0222-pi-native-compaction-model-summary.md) | 启用 Pi 原生 compact() 模型摘要，确定性摘录作失败兜底 | 2026-12-23 |
 | [ZP-2026-0217](./verifying/ZP-2026-0217-chat-event-stream-and-recovery.md) | 让桌宠工作过程按轮次顺序持久呈现 | 2026-12-19 |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 

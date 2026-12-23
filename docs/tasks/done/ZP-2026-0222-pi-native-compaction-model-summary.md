@@ -11,7 +11,7 @@ Related: ZP-2026-0220, ZP-2026-0018, docs/material/reports/session-compaction-be
 
 ## 当前交接摘要
 
-实现、回环测试与文档已完成（2026-12-23），等待维护者用真实 provider 做一次压缩冒烟后关闭。ADR 0015 已按[压缩对标调查](../../material/reports/session-compaction-benchmark-research-2026-12-23.md)修订：一级 Agent 对标与 Pi 自身的完整压缩都额外发会话模型的摘要请求且无回退，z-pet 改用 Pi 1.5.2 原生 `compact()`，并保留 ZP-2026-0221 的确定性有界摘录作为摘要失败的兜底。改动只在 `ops/pi` worker 与回环测试：`session-commit` 协议、Rust 宿主、前端与 Pi 会话文件格式均不变，无 schema 迁移。
+实现、回环测试、文档与真实 provider 压缩冒烟均已完成（2026-12-23），任务关闭。ADR 0015 已按[压缩对标调查](../../material/reports/session-compaction-benchmark-research-2026-12-23.md)修订：一级 Agent 对标与 Pi 自身的完整压缩都额外发会话模型的摘要请求且无回退，z-pet 改用 Pi 1.5.2 原生 `compact()`，并保留 ZP-2026-0221 的确定性有界摘录作为摘要失败的兜底。改动只在 `ops/pi` worker 与回环测试：`session-commit` 协议、Rust 宿主、前端与 Pi 会话文件格式均不变，无 schema 迁移。真实 provider 冒烟见[压缩冒烟](#真实-provider-压缩冒烟2026-12-23)。
 
 独立复核两轮：计划复核提出的阻塞项（Pi 把 abort 当正常返回、keyless 路线必须传 `undefined` apiKey）与应修项（空正文加文件清单、补 length / tool / 网络用例、摘要 token 与时间上限、诊断 purpose）均已处理；代码复核结论为无阻塞，运行时路径逐项确认，其指出的文档不一致与时序建议已在收尾前修正。
 
@@ -51,8 +51,18 @@ Related: ZP-2026-0220, ZP-2026-0018, docs/material/reports/session-compaction-be
 - 已知限制：历史逼近窗口时 pi-ai 会把摘要请求的 `max_tokens` 压到很小，真实模型更可能触顶并回退到确定性摘录；回退本身按设计记录诊断，不影响本轮完成。
 - 回滚方式：移除 `compactIfNeeded` 的 `summarize` 参数即回到 ZP-2026-0221 的纯确定性路径。Pi 会话文件格式不变，已写入的模型摘要条目在回滚后仍由 Pi 内核正常读取。
 
+## 真实 provider 压缩冒烟（2026-12-23）
+
+维护者授权复用日常 profile 中已有的「智谱 GLM Coding Plan（BigModel）」凭据（`https://open.bigmodel.cn/api/coding/paas/v4`），在隔离开发实例（identifier `com.qzq.zpet.agent.53441d718b`，Vite `1421`，工作区 HEAD 即实现提交 `d5dae0d8`）完成冒烟。模型为维护者指定的 `glm-5.3-flash`（先经该端点 `/models` 实查确认存在）。凭据只把 GLM 单条目复制进隔离 profile 的 `credentials.json`（0600），隔离实例不接触其余凭据；AI 设置经外部写入种入该连接，并为模型设 `contextWindowTokens: 40000` 人工缩小窗口，让压缩阈值在小对话内到达。
+
+- 过程：普通短消息一轮确认链路可用；随后分三条约 1 万字符的中文长文累积历史（单条 3 万字符消息会被前端整轮 over-limit 检查拒绝并保留草稿，属既有产品行为，不属本任务缺陷）。第 2 条分片的轮次开始时压缩触发，聊天窗口出现「本轮已压缩较早内容」提示，该轮正常完成完整回复。
+- 诊断证据（请求 `turn-7aadf618ea8e60e3d242716d903e4bc9`，诊断文件 `request-a4b52f553299ffce03aec051`）：`agent.compaction.summarySource = "model"`，`summaryUsage = {"input": 8293, "output": 521}` 为真实模型回报；`provider.request.purpose = "compaction-summary"` 出现两次（对应 Pi 切点分轮的两次摘要请求），摘要请求带自己的输出上限（`max_tokens = 8000`）；无 `compaction.summary_failed`，未走确定性兜底；摘要后主请求 `purpose` 恢复为 `"turn"`。
+- 压缩边界之后的下一轮：追问长文内容，模型答「是风铃镇的守灯人……赶在第一声晚钟前把从桥头到旧钟楼的所有灯点亮」，证明模型摘要写入 Pi 原生条目后在后续轮次真实可用。
+- 已知限制未触发：本次历史未逼近窗口，摘要请求 `max_tokens` 未被 pi-ai 压小，一次成功。失败回退、摘要期间取消、短对话零变化等矩阵项由回环测试覆盖，未在真实 provider 重复。
+- 隔离 profile 保留该 GLM 凭据副本与连接配置供复测；临时观察截图未入库。
+
 ## 验收与收尾
 
 2026-12-23 实现完成并自测。`npx vitest run ops/pi` 23 个文件 715 项通过，其中 `build-runtime` 回环矩阵 21 项含压缩成功、四类失败回退（逐一断言 `compaction.summary_failed` 的原因与 503 状态码）、摘要期间取消与同边界重试；取消用例在并行跑完整 `ops/pi` 套件的负载下重复 5 次全部通过。`summaryModelText` 的六种摘要形状有单元测试覆盖。`npm run build`（含 Pi runtime bundle）通过。全量 `npm test` 与 `npm run docs:check` 结果见提交说明。
 
-独立复核两轮均已完成：计划复核要求修正的阻塞与应修项、代码复核指出的五处文档不一致与取消用例时序均已处理。未做项：真实 provider 的压缩冒烟（需维护者在配置了可用 AI 连接的隔离实例里触发一次压缩并核对 `agent.compaction.summarySource = model`）；「正在整理上下文」提示与摘要来源持久化另立任务。Rust `cargo test --lib` 未重跑：本任务零 Rust 改动。
+独立复核两轮均已完成：计划复核要求修正的阻塞与应修项、代码复核指出的五处文档不一致与取消用例时序均已处理。真实 provider 压缩冒烟已于同日由维护者授权的 Agent 会话按上节证据完成（`summarySource = model`），任务关闭。「正在整理上下文」提示与摘要来源持久化另立任务，当前等待由既有 working presence 覆盖。Rust `cargo test --lib` 未重跑：本任务零 Rust 改动。

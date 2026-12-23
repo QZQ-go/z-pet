@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0222](./done/ZP-2026-0222-pi-native-compaction-model-summary.md) | 启用 Pi 原生 compact() 模型摘要，确定性摘录作失败兜底 | 2026-12-23 |
 | [ZP-2026-0220](./done/ZP-2026-0220-chat-context-and-session-followup.md) | 补齐长会话上下文与工作结果的可见体验 | 2026-12-22 |
 | [ZP-2026-0221](./done/ZP-2026-0221-hosted-session-compaction.md) | 让宿主路径上的长会话压缩后继续 | 2026-12-22 |
 | [ZP-2026-0214.2](./done/ZP-2026-0214.2-nsh-tauri-host-integration.md) | 验证 Tauri 宿主内 NSH 桌宠零 WebView 冷启动与常驻开销 | 2026-12-19 |

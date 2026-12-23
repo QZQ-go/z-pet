@@ -1,6 +1,6 @@
 # 长会话压缩对标调查：桌宠项目与一级 Agent 对标是否额外发摘要请求
 
-2026-12-23 调查。触发问题：[ZP-2026-0221](../../tasks/done/ZP-2026-0221-hosted-session-compaction.md) 按 [ADR 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md) 首版不调用 Pi `compact()`（它会额外发一次模型请求生成摘要），改写确定性有界摘录；维护者指出常用 harness 都会额外发摘要请求，要求核对常对标项目的压缩实现。Z-Pet 核对基线为 `dev` 的 `d7cb4b80`。本文只记录源码证据与对照，不构成产品决定；是否修订 ADR 0015 由维护者裁决。维护者同日据本文第四节的「Pi 原生 `compact()` + 确定性摘录兜底」修订 ADR 0015，实施见 [ZP-2026-0222](../../tasks/verifying/ZP-2026-0222-pi-native-compaction-model-summary.md)。
+2026-12-23 调查。触发问题：[ZP-2026-0221](../../tasks/done/ZP-2026-0221-hosted-session-compaction.md) 按 [ADR 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md) 首版不调用 Pi `compact()`（它会额外发一次模型请求生成摘要），改写确定性有界摘录；维护者指出常用 harness 都会额外发摘要请求，要求核对常对标项目的压缩实现。Z-Pet 核对基线为 `dev` 的 `d7cb4b80`。本文只记录源码证据与对照，不构成产品决定；是否修订 ADR 0015 由维护者裁决。维护者同日据本文第四节的「Pi 原生 `compact()` + 确定性摘录兜底」修订 ADR 0015，实施见 [ZP-2026-0222](../../tasks/done/ZP-2026-0222-pi-native-compaction-model-summary.md)。
 
 取证方式：全部为源码阅读，各仓库克隆到本机 `local/reference/` 并固定到下表提交；未运行任何竞品，未测实际延迟或费用。Coopanion / Cortico、LingChat 的关键代码由主调查者二次核对，其余行号来自分路取证。
 
