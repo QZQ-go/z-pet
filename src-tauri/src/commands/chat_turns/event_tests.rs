@@ -171,6 +171,17 @@ fn version(host: &TurnHost) -> u64 {
 
 /// Write what Pi holds for an attempt, so a later host can settle it.
 fn seed_pi(root: &std::path::Path, turn: &TurnSnapshot, messages: &[serde_json::Value]) {
+    seed_pi_from(root, turn, 0, messages);
+}
+
+/// Entry ids count up from `first`: the stream numbers the frames the host
+/// recorded the same way, so the host's cursor names an entry of the file.
+fn seed_pi_from(
+    root: &std::path::Path,
+    turn: &TurnSnapshot,
+    first: u32,
+    messages: &[serde_json::Value],
+) {
     let directory = root.join(store::SESSION_DIRECTORY);
     std::fs::create_dir_all(&directory).unwrap();
     let file = format!("2026-12-19T00-00-00-000Z_{}.jsonl", turn.pi_session_id);
@@ -192,9 +203,11 @@ fn seed_pi(root: &std::path::Path, turn: &TurnSnapshot, messages: &[serde_json::
             .iter()
             .map(|message| json!({"type": "message", "message": message})),
     );
-    let mut parent = serde_json::Value::Null;
-    for (index, mut entry) in entries.enumerate() {
-        let id = format!("{:08x}", index);
+    let mut parent = json!(turn.pi_branch_from);
+    let mut next = first;
+    for mut entry in entries {
+        let id = format!("{:08x}", next);
+        next += 1;
         entry["id"] = json!(id);
         entry["parentId"] = parent;
         lines.push_str(&format!("{entry}\n"));
@@ -569,6 +582,190 @@ fn a_lost_host_keeps_the_recorded_order_and_settles_unfinished_steps() {
              "outcome": null, "error": false},
         ])
     );
+}
+
+/// The worker writes the session file before it reports an entry. A host that
+/// exits between the two leaves the tail's facts in the file only: a later
+/// host records them the way the live one would have before it settles the
+/// attempt, so the work process and the settlement read the same entries.
+#[test]
+fn a_lost_host_rebuilds_what_pi_wrote_past_the_confirmed_cursor() {
+    let (_directory, root, host) = host();
+    let turn = open_turn(&host, &root, "a", "send");
+    let mut stream = Stream::new(&turn);
+    // The host confirmed the marker, the user message, the first step and
+    // everything about its call but the result Pi commits.
+    open_stream(&host, &turn, &mut stream);
+    say(&host, &turn, "第一步。");
+    commit(
+        &host,
+        &turn,
+        &mut stream,
+        Some("assistant"),
+        &["call-1"],
+        None,
+        false,
+    );
+    ask(&host, &turn, "call-1", Some("read"));
+    let mut state = host.lock().unwrap();
+    host.note_execution(&mut state, &turn.target, "execution-1", None);
+    host.note_execution(&mut state, &turn.target, "execution-1", Some("succeeded"));
+    drop(state);
+    answer(&host, &turn, "call-1", "operation-task-1");
+    // Pi then wrote that result, a second step whose call fails, and a
+    // finished reply. The host exited before any of those commits reached it.
+    let step = |id: &str, text: &str| {
+        json!({
+            "role": "assistant",
+            "stopReason": "toolUse",
+            "content": [
+                {"type": "text", "text": text},
+                {"type": "toolCall", "id": id, "name": "read", "arguments": {"path": "secret-path"}},
+            ],
+        })
+    };
+    seed_pi_from(
+        &root,
+        &turn,
+        1,
+        &[
+            json!({"role": "user", "content": "Request send"}),
+            step("call-1", "第一步。"),
+            json!({
+                "role": "toolResult",
+                "toolCallId": "call-1",
+                "content": [{"type": "text", "text": "secret body"}],
+            }),
+            step("call-2", "第二步。"),
+            json!({
+                "role": "toolResult",
+                "toolCallId": "call-2",
+                "isError": true,
+                "content": [{"type": "text", "text": "secret body"}],
+            }),
+            json!({
+                "role": "assistant",
+                "stopReason": "stop",
+                "content": [{"type": "text", "text": "读完了。"}],
+            }),
+        ],
+    );
+    let before = turns(&host, "a", "pet-chat");
+    assert_eq!(before[0]["events"].as_array().unwrap().len(), 2, "{before}");
+    drop(host);
+
+    let restarted = TurnHost::open(&root.join("turns.sqlite")).unwrap();
+    let recovered = turns(&restarted, "a", "pet-chat");
+    assert_eq!(recovered[0]["state"], "succeeded");
+    assert_eq!(recovered[0]["detail"], RECOVERED_COMMITTED);
+    // The first step keeps what the live host confirmed and gains the result
+    // Pi committed. The rebuilt step shows what the file proves and nothing
+    // the host never learned: no tool name, operation or execution.
+    let events = recovered[0]["events"].clone();
+    assert_eq!(
+        events,
+        json!([
+            {"kind": "reply", "seq": 1, "text": "第一步。", "prefix": 0},
+            {"kind": "tool", "seq": 2, "toolCallId": "call-1", "name": "read",
+             "operationId": "operation-task-1", "executionId": "execution-1",
+             "outcome": "succeeded", "error": false},
+            {"kind": "reply", "seq": 3, "text": "第二步。", "prefix": 2},
+            {"kind": "tool", "seq": 4, "toolCallId": "call-2", "name": null,
+             "operationId": null, "executionId": null, "outcome": "failed", "error": true},
+        ])
+    );
+    assert!(!events.to_string().contains("secret"));
+    assert!(!events.to_string().contains("arguments"));
+    // The cursor names the reply Pi finished with, and the display index
+    // shows that reply for the attempt.
+    let settled = restarted
+        .lock()
+        .unwrap()
+        .store
+        .get(&turn.target)
+        .unwrap()
+        .unwrap();
+    assert_eq!(settled.pi_leaf.as_deref(), Some("00000007"));
+    let connection = rusqlite::Connection::open(root.join("chat.sqlite")).unwrap();
+    let reply = chat_database::hosted::hosted_rows_for_test(&connection, "a")
+        .unwrap()
+        .into_iter()
+        .find(|row| row.id == turn.target.attempt_id)
+        .unwrap();
+    assert_eq!(reply.content, "读完了。");
+
+    // The attempt is settled: a later host rebuilds nothing more.
+    drop(restarted);
+    let again = TurnHost::open(&root.join("turns.sqlite")).unwrap();
+    assert_eq!(turns(&again, "a", "pet-chat"), recovered);
+}
+
+/// Call notes can reach the host after Pi committed the call's result. A step
+/// that holds its result is not renamed, hidden or duplicated by them, the
+/// way the operation and execution notes leave it alone.
+#[test]
+fn a_late_call_note_does_not_rewrite_a_step_that_holds_its_result() {
+    let (_directory, root, host) = host();
+    let turn = open_turn(&host, &root, "a", "send");
+    let mut stream = Stream::new(&turn);
+    open_stream(&host, &turn, &mut stream);
+    commit(
+        &host,
+        &turn,
+        &mut stream,
+        Some("assistant"),
+        &["refused", "done"],
+        None,
+        false,
+    );
+    // `refused` was never asked for: the error result Pi commits is all the
+    // host sees, and nothing names the call.
+    commit(
+        &host,
+        &turn,
+        &mut stream,
+        Some("toolResult"),
+        &[],
+        Some("refused"),
+        true,
+    );
+    run_tool(&host, &turn, &mut stream, "done", "read", "operation-task-1");
+    let recorded = turns(&host, "a", "pet-chat");
+    assert_eq!(
+        recorded[0]["events"],
+        json!([
+            {"kind": "tool", "seq": 1, "toolCallId": "refused", "name": null,
+             "operationId": null, "executionId": null, "outcome": "failed", "error": true},
+            {"kind": "tool", "seq": 2, "toolCallId": "done", "name": "read",
+             "operationId": "operation-task-1", "executionId": "execution-1",
+             "outcome": "succeeded", "error": false},
+        ])
+    );
+
+    // Both call notes arrive late: neither step changes, and neither takes a
+    // hidden step of its own.
+    ask(&host, &turn, "refused", Some("write"));
+    ask(&host, &turn, "done", None);
+    assert_eq!(turns(&host, "a", "pet-chat"), recorded);
+
+    // A call the attempt does not know still takes the next place in order,
+    // which proves the sequence did not move for the late notes.
+    ask(&host, &turn, "extra", Some("edit"));
+    commit(
+        &host,
+        &turn,
+        &mut stream,
+        Some("toolResult"),
+        &[],
+        Some("extra"),
+        false,
+    );
+    let mut shown = recorded[0]["events"].as_array().unwrap().clone();
+    shown.push(json!({
+        "kind": "tool", "seq": 3, "toolCallId": "extra", "name": "edit",
+        "operationId": null, "executionId": null, "outcome": "succeeded", "error": false,
+    }));
+    assert_eq!(turns(&host, "a", "pet-chat")[0]["events"], json!(shown));
 }
 
 /// The bundled session worker, a real tool call and the host's own sink: the

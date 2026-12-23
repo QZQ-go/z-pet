@@ -1403,6 +1403,67 @@ fn cold_start_settles_open_attempts_from_what_pi_committed() {
     );
 }
 
+/// Pi can name a call differently in its tool result than in the assistant
+/// message that declared it. The live host pairs them by the order it saw the
+/// worker ask; a cold start only has the file, so it pairs them the same way
+/// the live store does: by id, else the earliest call still without a result.
+/// An aliased result is not an unknown result.
+#[test]
+fn cold_start_pairs_an_aliased_tool_result_with_the_call_it_answers() {
+    let (_dir, root, host) = host();
+    let chat = root.join("chat.sqlite");
+    for conversation in ["aliased-stopped", "aliased-finished"] {
+        create_hosted_conversation_for_test(&chat, conversation, "pet").unwrap();
+    }
+    // Pi declared `tool-1` and answered it as `call_read|fc_read`.
+    let stopped = open_turn(&host, &saying("pet", "aliased-stopped", "one", "First"));
+    commit_to_session(
+        &host,
+        &root,
+        &stopped,
+        &[None, user("First"), call("tool-1"), result("call_read|fc_read")],
+    );
+    let finished = open_turn(&host, &saying("pet", "aliased-finished", "two", "Second"));
+    commit_to_session(
+        &host,
+        &root,
+        &finished,
+        &[
+            None,
+            user("Second"),
+            call("tool-1"),
+            result("call_read|fc_read"),
+            reply("Done"),
+        ],
+    );
+    // The host is gone without settling either attempt.
+    drop(host);
+
+    let reopened = TurnHost::open(&root.join("turns.sqlite")).unwrap();
+    let receipt = serde_json::to_value(&reopened.lock().unwrap().recovery).unwrap();
+    assert_eq!(
+        receipt,
+        json!({"settled": 2, "committed": 1, "interrupted": 1, "resultUnconfirmed": 0})
+    );
+    let settled = |conversation: &str| {
+        let turn = attempt(&reopened, "pet", conversation, 0);
+        (turn.state, turn.detail)
+    };
+    assert_eq!(
+        settled("aliased-stopped"),
+        (TurnState::Interrupted, Some("host-exited".into()))
+    );
+    assert_eq!(
+        settled("aliased-finished"),
+        (TurnState::Succeeded, Some("recovered-committed".into()))
+    );
+    let reply = rows(&root, "aliased-finished")
+        .into_iter()
+        .find(|row| row.id == finished.target.attempt_id)
+        .expect("the attempt's reply row");
+    assert_eq!(reply.content, "Done");
+}
+
 #[tokio::test]
 async fn display_index_follows_the_turns_and_is_rebuilt_from_the_records() {
     use chat_database::history_view::{execute, Context, Request, PREFIX};

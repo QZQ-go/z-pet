@@ -11,6 +11,8 @@ use std::{
 
 use serde_json::Value;
 
+use super::TurnCommit;
+
 pub(super) const ATTEMPT_ENTRY: &str = "zpet-attempt";
 const MAX_SESSION_FILE_BYTES: u64 = 64 * 1024 * 1024;
 
@@ -33,6 +35,8 @@ pub(super) struct Message {
     pub(super) stop_reason: Option<String>,
     pub(super) tool_call_ids: Vec<String>,
     pub(super) tool_call_id: Option<String>,
+    /// A tool result that reports an error.
+    pub(super) is_error: bool,
 }
 
 pub(super) enum EntryKind {
@@ -44,12 +48,49 @@ pub(super) enum EntryKind {
 
 pub(super) struct Entry {
     pub(super) id: String,
-    parent_id: Option<String>,
+    pub(super) parent_id: Option<String>,
     pub(super) kind: EntryKind,
 }
 
 pub(super) struct PiHistory {
     entries: Vec<Entry>,
+}
+
+impl Entry {
+    /// The entry as the worker reports it when Pi commits it, so a host that
+    /// never received that report can record the entry the same way.
+    pub(super) fn commit(&self, file: &str) -> TurnCommit {
+        let mut commit = TurnCommit {
+            file: file.into(),
+            id: self.id.clone(),
+            parent_id: self.parent_id.clone(),
+            ..TurnCommit::default()
+        };
+        match &self.kind {
+            EntryKind::Marker(_) => {
+                commit.kind = "custom".into();
+                commit.custom_type = Some(ATTEMPT_ENTRY.into());
+            }
+            EntryKind::Compaction => commit.kind = "compaction".into(),
+            EntryKind::Message(message) => {
+                commit.kind = "message".into();
+                match message.role {
+                    Role::User => commit.role = Some("user".into()),
+                    Role::Assistant => {
+                        commit.role = Some("assistant".into());
+                        commit.tool_call_ids = message.tool_call_ids.clone();
+                    }
+                    Role::ToolResult => {
+                        commit.role = Some("toolResult".into());
+                        commit.tool_call_id = message.tool_call_id.clone();
+                        commit.is_error = message.is_error;
+                    }
+                }
+            }
+            EntryKind::Other => commit.kind = "custom".into(),
+        }
+        commit
+    }
 }
 
 impl PiHistory {
@@ -100,6 +141,7 @@ impl PiHistory {
                             stop_reason: None,
                             tool_call_ids: Vec::new(),
                             tool_call_id: None,
+                            is_error: false,
                         }),
                         Some("assistant") => EntryKind::Message(Message {
                             role: Role::Assistant,
@@ -113,6 +155,7 @@ impl PiHistory {
                                 .filter_map(|part| part["id"].as_str().map(str::to_owned))
                                 .collect(),
                             tool_call_id: None,
+                            is_error: false,
                         }),
                         Some("toolResult") => EntryKind::Message(Message {
                             role: Role::ToolResult,
@@ -120,6 +163,7 @@ impl PiHistory {
                             stop_reason: None,
                             tool_call_ids: Vec::new(),
                             tool_call_id: message["toolCallId"].as_str().map(str::to_owned),
+                            is_error: message["isError"].as_bool().unwrap_or(false),
                         }),
                         _ => EntryKind::Other,
                     },
@@ -255,7 +299,8 @@ pub(super) struct SegmentOutcome {
 
 pub(super) fn classify_segment<'a>(segment: impl IntoIterator<Item = &'a Entry>) -> SegmentOutcome {
     let mut outcome = SegmentOutcome::default();
-    let mut open_calls = HashSet::new();
+    // Declared calls Pi has not answered yet, in the order Pi runs them.
+    let mut open_calls: Vec<String> = Vec::new();
     let mut last = None;
     for entry in segment {
         last = Some(entry);
@@ -269,8 +314,17 @@ pub(super) fn classify_segment<'a>(segment: impl IntoIterator<Item = &'a Entry>)
             Role::Assistant => open_calls.extend(message.tool_call_ids.iter().cloned()),
             Role::ToolResult => {
                 outcome.tool_results += 1;
+                // Pi can name a call differently in its result than in the
+                // assistant message that declared it, and it runs declared
+                // calls one at a time, in order. A result therefore answers
+                // the call its id names, else the earliest call still without
+                // a result: the same pairing the live host applies.
                 if let Some(id) = &message.tool_call_id {
-                    open_calls.remove(id);
+                    if let Some(position) = open_calls.iter().position(|open| open == id) {
+                        open_calls.remove(position);
+                    } else if !open_calls.is_empty() {
+                        open_calls.remove(0);
+                    }
                 }
             }
             Role::User => {}
@@ -292,4 +346,140 @@ pub(super) fn classify_segment<'a>(segment: impl IntoIterator<Item = &'a Entry>)
         }
     }
     outcome
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn entry(id: &str, parent: Option<&str>, kind: &str, extra: Value) -> Value {
+        let mut entry = json!({"id": id, "parentId": parent, "type": kind});
+        for (key, value) in extra.as_object().unwrap() {
+            entry[key] = value.clone();
+        }
+        entry
+    }
+
+    fn marker(id: &str, parent: Option<&str>) -> Value {
+        entry(
+            id,
+            parent,
+            "custom",
+            json!({
+                "customType": ATTEMPT_ENTRY,
+                "data": {"attemptId": "turn-1", "submissionId": "send", "messageId": "user-1"},
+            }),
+        )
+    }
+
+    fn message(id: &str, parent: &str, message: Value) -> Value {
+        entry(id, Some(parent), "message", json!({"message": message}))
+    }
+
+    fn history(entries: &[Value]) -> PiHistory {
+        let directory = tempfile::tempdir().unwrap();
+        let text = entries
+            .iter()
+            .map(Value::to_string)
+            .collect::<Vec<_>>()
+            .join("\n");
+        std::fs::write(directory.path().join("session.jsonl"), text).unwrap();
+        PiHistory::read(directory.path(), "session.jsonl")
+            .unwrap()
+            .unwrap()
+    }
+
+    fn step(id: &str, parent: &str, calls: &[&str], text: &str) -> Value {
+        let mut content = vec![json!({"type": "text", "text": text})];
+        content.extend(
+            calls
+                .iter()
+                .map(|call| json!({"type": "toolCall", "id": call, "name": "read"})),
+        );
+        message(
+            id,
+            parent,
+            json!({"role": "assistant", "stopReason": "toolUse", "content": content}),
+        )
+    }
+
+    fn result(id: &str, parent: &str, call: &str, is_error: bool) -> Value {
+        message(
+            id,
+            parent,
+            json!({
+                "role": "toolResult",
+                "toolCallId": call,
+                "isError": is_error,
+                "content": [{"type": "text", "text": "body"}],
+            }),
+        )
+    }
+
+    fn segment(history: &PiHistory) -> SegmentOutcome {
+        classify_segment(history.segment("turn-1", "send", "user-1").unwrap())
+    }
+
+    #[test]
+    fn an_aliased_result_answers_the_earliest_call_still_without_a_result() {
+        // Pi declared `tool-1` and `tool-2` and answered the first as
+        // `call_read|fc_read`: nothing is left open.
+        let outcome = segment(&history(&[
+            marker("m", None),
+            message("u", "m", json!({"role": "user", "content": "First"})),
+            step("a1", "u", &["tool-1", "tool-2"], ""),
+            result("r1", "a1", "call_read|fc_read", false),
+            result("r2", "r1", "tool-2", false),
+        ]));
+        assert_eq!(outcome.unresolved_tool_calls, 0);
+        assert_eq!(outcome.tool_results, 2);
+        assert_eq!(outcome.leaf.as_deref(), Some("r2"));
+
+        // A result for one of two calls leaves the other open, whichever id
+        // the result carries.
+        let outcome = segment(&history(&[
+            marker("m", None),
+            step("a1", "m", &["tool-1", "tool-2"], ""),
+            result("r1", "a1", "call_read|fc_read", false),
+        ]));
+        assert_eq!(outcome.unresolved_tool_calls, 1);
+    }
+
+    #[test]
+    fn entries_report_themselves_as_the_worker_commits_them() {
+        let history = history(&[
+            marker("m", None),
+            message("u", "m", json!({"role": "user", "content": "First"})),
+            step("a1", "u", &["tool-1"], "先看看。"),
+            result("r1", "a1", "call_read|fc_read", true),
+            entry("c1", Some("r1"), "compaction", json!({"summary": "s"})),
+            entry("o1", Some("c1"), "model_change", json!({"provider": "p"})),
+        ]);
+        let segment = history.segment("turn-1", "send", "user-1").unwrap();
+        let commits: Vec<TurnCommit> = segment
+            .iter()
+            .map(|entry| entry.commit("s.jsonl"))
+            .collect();
+        assert_eq!(commits[0].kind, "custom");
+        assert_eq!(commits[0].role, None);
+        assert_eq!(commits[0].custom_type.as_deref(), Some(ATTEMPT_ENTRY));
+        assert_eq!(commits[0].parent_id, None);
+        assert_eq!(commits[1].role.as_deref(), Some("user"));
+        assert_eq!(commits[2].role.as_deref(), Some("assistant"));
+        assert_eq!(commits[2].tool_call_ids, ["tool-1"]);
+        assert_eq!(commits[2].parent_id.as_deref(), Some("u"));
+        assert_eq!(commits[3].role.as_deref(), Some("toolResult"));
+        assert_eq!(
+            commits[3].tool_call_id.as_deref(),
+            Some("call_read|fc_read")
+        );
+        assert!(commits[3].is_error);
+        assert_eq!(commits[4].kind, "compaction");
+        assert_eq!(commits[5].kind, "custom");
+        assert_eq!(commits[5].custom_type, None);
+        for commit in &commits {
+            assert_eq!(commit.file, "s.jsonl");
+        }
+    }
 }

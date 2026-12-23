@@ -914,7 +914,9 @@ struct TurnSettlement {
 /// Settle the attempts a previous host left open, from what Pi committed.
 /// Nothing is dispatched again: an attempt either holds a finished reply, or
 /// it is interrupted, and it is interrupted with an unknown result when a tool
-/// call has no committed result or the session file cannot be read.
+/// call has no committed result or the session file cannot be read. What Pi
+/// wrote past the cursor the host confirmed is recorded first, so the attempt's
+/// work process and its settlement account for the same entries.
 fn recover(store: &mut TurnStore) -> Result<(RecoveryReceipt, Vec<TurnSettlement>), String> {
     let mut receipt = RecoveryReceipt::default();
     let mut settlements = Vec::new();
@@ -930,13 +932,17 @@ fn recover(store: &mut TurnStore) -> Result<(RecoveryReceipt, Vec<TurnSettlement
         let mut unreadable = false;
         let outcome = match file.as_deref() {
             Some(file) => match pi_history::PiHistory::read(sessions, file) {
-                Ok(Some(history)) => history
-                    .segment(
+                Ok(Some(history)) => {
+                    let segment = history.segment(
                         &turn.target.attempt_id,
                         &turn.submission_id,
                         &turn.message_id,
-                    )
-                    .map(pi_history::classify_segment),
+                    );
+                    if let Some(segment) = segment {
+                        replay_tail(store, &turn, segment, file);
+                    }
+                    segment.map(pi_history::classify_segment)
+                }
                 Ok(None) => None,
                 Err(_) => {
                     unreadable = true;
@@ -991,6 +997,65 @@ fn recover(store: &mut TurnStore) -> Result<(RecoveryReceipt, Vec<TurnSettlement
         }
     }
     Ok((receipt, settlements))
+}
+
+/// Record the entries Pi durably wrote past the cursor the host confirmed.
+/// The worker writes the session file before it reports an entry, so a host
+/// that exits between the two leaves those facts in the file only. They are
+/// recorded here the way the live host would have, through the same cursor
+/// and pairing, so the work process covers every entry the settlement reads.
+/// What only the live host could learn stays unknown: a rebuilt step has no
+/// tool name, operation or execution, and its outcome is what Pi committed.
+/// A tail that cannot be continued is left as it was; the attempt still settles.
+fn replay_tail(store: &mut TurnStore, turn: &TurnSnapshot, segment: &[pi_history::Entry], file: &str) {
+    let start = match &turn.pi_leaf {
+        None => 0,
+        Some(leaf) => match segment.iter().position(|entry| &entry.id == leaf) {
+            Some(position) => position + 1,
+            None => return,
+        },
+    };
+    let mut preceded = segment[..start].iter().any(|entry| reply_text(entry).is_some());
+    for entry in &segment[start..] {
+        let mut events = CommitEvents::default();
+        // The text of a step that goes on to call tools is a reply fragment.
+        // The worker separates the text of two model steps with one blank
+        // line, which belongs to neither step's own text.
+        if calls_tools(entry) {
+            if let Some(text) = reply_text(entry) {
+                events.fragment = Some(ReplyFragment {
+                    text: text.to_owned(),
+                    prefix: if preceded { 2 } else { 0 },
+                });
+            }
+        }
+        if let Err(error) = store.record_commit_with(&turn.target, &entry.commit(file), &events) {
+            record_event_failure("recovery", &error);
+            return;
+        }
+        preceded |= reply_text(entry).is_some();
+    }
+}
+
+/// The reply text an assistant entry holds, when it holds any.
+fn reply_text(entry: &pi_history::Entry) -> Option<&str> {
+    match &entry.kind {
+        pi_history::EntryKind::Message(message)
+            if message.role == pi_history::Role::Assistant && !message.text.is_empty() =>
+        {
+            Some(message.text.as_str())
+        }
+        _ => None,
+    }
+}
+
+/// Whether the entry is an assistant step that declares tool calls.
+fn calls_tools(entry: &pi_history::Entry) -> bool {
+    matches!(
+        &entry.kind,
+        pi_history::EntryKind::Message(message)
+            if message.role == pi_history::Role::Assistant && !message.tool_call_ids.is_empty()
+    )
 }
 
 fn record_projection_failure(stage: &str, error: &str) {

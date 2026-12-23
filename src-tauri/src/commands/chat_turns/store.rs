@@ -615,8 +615,11 @@ impl TurnStore {
     /// is preferred, since Pi need not name a call in its result as it did in
     /// the assistant message. A `None` name is an internal call the product
     /// does not show as work: its step is kept hidden so its result cannot
-    /// bring it back, whether or not the call was declared. Returns the id the
-    /// step was declared with. Late calls for a settled attempt change nothing.
+    /// bring it back, whether or not the call was declared. A step that
+    /// already holds the result Pi committed is left alone, whatever the note
+    /// says: the attempt already knows the call, so no step is added either.
+    /// Returns the id the step was declared with. Late calls for a settled
+    /// attempt change nothing.
     pub(super) fn note_tool_call(
         &mut self,
         target: &TurnTarget,
@@ -640,7 +643,8 @@ impl TurnStore {
             .map_err(database_error)?
             .ok_or("turn-not-running")?;
         let attempt = target.attempt_id.as_str();
-        let unasked = "attempt_id = ?1 AND kind = 'tool' AND name IS NULL AND hidden = 0";
+        let unasked = "attempt_id = ?1 AND kind = 'tool' AND name IS NULL AND hidden = 0
+                       AND result_id IS NULL";
         let step = |condition: &str| {
             format!("SELECT tool_call_id FROM turn_events WHERE {unasked} AND {condition} ORDER BY seq LIMIT 1")
         };
@@ -661,29 +665,47 @@ impl TurnStore {
                 transaction
                     .execute(
                         "UPDATE turn_events SET name = ?2, call_id = ?3, hidden = ?4
-                         WHERE attempt_id = ?1 AND kind = 'tool' AND tool_call_id = ?5",
+                         WHERE attempt_id = ?1 AND kind = 'tool' AND tool_call_id = ?5
+                           AND result_id IS NULL",
                         params![attempt, name, call_id, name.is_none(), declared],
                     )
                     .map_err(database_error)?;
                 Some(declared)
             }
-            // A call nobody declared still takes its place in order.
+            // A call nobody declared still takes its place in order, unless the
+            // attempt already knows its id under another name or with its
+            // result committed.
             (None, name) => {
-                transaction
-                    .execute(
-                        "INSERT INTO turn_events
-                            (attempt_id, seq, conversation_id, kind, tool_call_id, call_id, name, hidden)
-                         VALUES (?1, ?2, ?3, 'tool', ?4, ?4, ?5, ?6)",
-                        params![attempt, seq + 1, target.conversation_id, call_id, name, name.is_none()],
+                let known: Option<String> = transaction
+                    .query_row(
+                        "SELECT tool_call_id FROM turn_events
+                         WHERE attempt_id = ?1 AND kind = 'tool'
+                           AND (tool_call_id = ?2 OR call_id = ?2)
+                         ORDER BY seq LIMIT 1",
+                        params![attempt, call_id],
+                        |row| row.get(0),
                     )
+                    .optional()
                     .map_err(database_error)?;
-                transaction
-                    .execute(
-                        "UPDATE turn_attempts SET event_seq = ?2 WHERE attempt_id = ?1",
-                        params![attempt, seq + 1],
-                    )
-                    .map_err(database_error)?;
-                Some(call_id.to_owned())
+                if let Some(known) = known {
+                    Some(known)
+                } else {
+                    transaction
+                        .execute(
+                            "INSERT INTO turn_events
+                                (attempt_id, seq, conversation_id, kind, tool_call_id, call_id, name, hidden)
+                             VALUES (?1, ?2, ?3, 'tool', ?4, ?4, ?5, ?6)",
+                            params![attempt, seq + 1, target.conversation_id, call_id, name, name.is_none()],
+                        )
+                        .map_err(database_error)?;
+                    transaction
+                        .execute(
+                            "UPDATE turn_attempts SET event_seq = ?2 WHERE attempt_id = ?1",
+                            params![attempt, seq + 1],
+                        )
+                        .map_err(database_error)?;
+                    Some(call_id.to_owned())
+                }
             }
         };
         transaction.commit().map_err(database_error)?;
