@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { boundedResponse, MAX_MODEL_TURNS, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, PROTOCOL_VERSION, runTurn, validatePetActionArguments, validateRequest } from "./agent.mjs";
+import { boundedResponse, MAX_MODEL_TURNS, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, PROTOCOL_VERSION, runTurn, summaryModelText, validatePetActionArguments, validateRequest } from "./agent.mjs";
 import { validateAppToolArguments } from "./app-tools.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
 import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
@@ -1337,5 +1337,25 @@ describe("Pi app tool loop", () => {
     const executeTool = vi.fn(async () => ({ ok: false, code: "user-declined" }));
     expect((await runTurn(appInput(), () => {}, { fetchImpl, executeTool })).type).toBe("completed");
     expect(executeTool).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("compaction summary text", () => {
+  const files = { readFiles: ["/pet-space/notes.md"], modifiedFiles: [] };
+  it("keeps the model text and drops Pi's file-operation suffix", () => {
+    expect(summaryModelText("## Goal\nShip it.\n\n<read-files>\n/pet-space/notes.md\n</read-files>", files)).toBe("## Goal\nShip it.");
+    expect(summaryModelText("## Goal\nShip it.", undefined)).toBe("## Goal\nShip it.");
+  });
+  it("reduces a split-turn checkpoint to its model parts", () => {
+    const summary = "Earlier work.\n\n---\n\n**Turn Context (split turn):**\n\nCurrent question.";
+    expect(summaryModelText(summary, undefined)).toBe("Earlier work.\n\nCurrent question.");
+    expect(summaryModelText("\n\n---\n\n**Turn Context (split turn):**\n\nCurrent question.", undefined)).toBe("Current question.");
+    expect(summaryModelText("Earlier work.\n\n---\n\n**Turn Context (split turn):**", undefined)).toBe("Earlier work.");
+  });
+  it("treats a file list or an empty scaffold without model text as no checkpoint", () => {
+    expect(summaryModelText("\n\n<read-files>\n/pet-space/notes.md\n</read-files>", files)).toBe("");
+    expect(summaryModelText("\n\n---\n\n**Turn Context (split turn):**\n\n", undefined)).toBe("");
+    expect(summaryModelText("", undefined)).toBe("");
+    expect(summaryModelText(undefined, undefined)).toBe("");
   });
 });

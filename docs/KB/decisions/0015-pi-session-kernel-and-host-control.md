@@ -4,7 +4,7 @@
 - Date: 2026-12-04
 - Updated: 2026-12-23（启用 Pi 原生 `compact()` 模型摘要，确定性摘录改为失败兜底）；2026-12-19（确认宿主路径的长会话压缩策略）；2026-12-06（对齐助理工具直接执行的产品决定）
 - Deciders: qzq（2026-12-04 架构讨论确认；2026-12-23 按压缩对标调查修订）
-- Sources: [实施路线](../../tasks/done/ZP-2026-0195-pi-session-kernel-roadmap.md)、[助理审批退役](../../tasks/done/ZP-2026-0196-retire-routine-assistant-approvals.md)、[原有框架边界](./0001-own-companion-chat-framework.md)、[会话生命周期](./0014-conversation-execution-lifecycle.md)、[聊天缺口复核](../../tasks/done/ZP-2026-0216-chat-gap-refresh.md)、[长会话续聊](../../tasks/done/ZP-2026-0221-hosted-session-compaction.md)、[压缩对标调查](../../material/reports/session-compaction-benchmark-research-2026-12-23.md)、[模型摘要与兜底](../../tasks/doing/ZP-2026-0222-pi-native-compaction-model-summary.md)
+- Sources: [实施路线](../../tasks/done/ZP-2026-0195-pi-session-kernel-roadmap.md)、[助理审批退役](../../tasks/done/ZP-2026-0196-retire-routine-assistant-approvals.md)、[原有框架边界](./0001-own-companion-chat-framework.md)、[会话生命周期](./0014-conversation-execution-lifecycle.md)、[聊天缺口复核](../../tasks/done/ZP-2026-0216-chat-gap-refresh.md)、[长会话续聊](../../tasks/done/ZP-2026-0221-hosted-session-compaction.md)、[压缩对标调查](../../material/reports/session-compaction-benchmark-research-2026-12-23.md)、[模型摘要与兜底](../../tasks/verifying/ZP-2026-0222-pi-native-compaction-model-summary.md)
 
 ## Context
 
@@ -13,19 +13,19 @@
 ## Decision
 
 - Z-Pet 独立版为自己发起的产品聊天采用 Pi 作为默认会话内核。Pi 管理供下一轮推理的有效历史、会话重新打开与单轮模型／工具循环。此决定细化 ADR 0001 中产品会话和引擎的分工。
-- 有效历史逼近模型窗口时采用锁定版 Pi 的历史投影、压缩保留边界和原生条目格式，让会话内核负责分支与恢复语义；压缩条目经会话 worker 写入，会话文件保持单一写入方，完整记录仍留在会话文件。2026-12-19 确认优先复用 Pi 内建机制。2026-12-23 修订：worker 直接调用 Pi 1.5.2 的 `compact()`，由当前会话模型与连接凭据额外发一次摘要请求生成结构化 checkpoint；切点落在轮次中间时 Pi 会再发一次 turn-prefix 摘要请求。摘要请求失败、返回空、触发 token 上限或试图调用工具时，worker 回退到 ZP-2026-0221 的确定性有界摘录并写入同一个 Pi 原生 `compaction` 条目，压缩不因摘要失败而丢失。宿主取消或 worker 期限到达发生在摘要期间时不写压缩条目。摘要请求不携带工具声明与桌宠 persona 前缀，不计入模型轮次与工具预算；`session-commit` 协议与宿主、前端不变。依据见 [压缩对标调查](../../material/reports/session-compaction-benchmark-research-2026-12-23.md)，实施见 [ZP-2026-0222](../../tasks/doing/ZP-2026-0222-pi-native-compaction-model-summary.md)。
+- 有效历史逼近模型窗口时采用锁定版 Pi 的历史投影、压缩保留边界和原生条目格式，让会话内核负责分支与恢复语义；压缩条目经会话 worker 写入，会话文件保持单一写入方，完整记录仍留在会话文件。2026-12-19 确认优先复用 Pi 内建机制。2026-12-23 修订：worker 直接调用 Pi 1.5.2 的 `compact()`，由当前会话模型与连接凭据额外发一次摘要请求生成结构化 checkpoint；切点落在轮次中间时 Pi 会再发一次 turn-prefix 摘要请求。摘要请求失败、返回空、触发 token 上限或试图调用工具时，worker 回退到 ZP-2026-0221 的确定性有界摘录并写入同一个 Pi 原生 `compaction` 条目，压缩不因摘要失败而丢失。宿主取消或 worker 期限到达发生在摘要期间时不写压缩条目。摘要请求不携带工具声明与桌宠 persona 前缀，不计入模型轮次与工具预算；`session-commit` 协议与宿主、前端不变。依据见 [压缩对标调查](../../material/reports/session-compaction-benchmark-research-2026-12-23.md)，实施见 [ZP-2026-0222](../../tasks/verifying/ZP-2026-0222-pi-native-compaction-model-summary.md)。
 - Tauri 代表应用持有活动会话，受理发送、执行按轮停止、协调工具副作用、处理应用退出和恢复。产品会话与 Pi 会话的绑定稳定，任一窗口都可以依其身份重新接入。ADR 0014 定义的会话内串行、跨会话并行、切宠中断及退出后手动重试继续适用。
 - Z-Pet 在发送时确定套组人格、私人记忆、当前问题相关知识、模型和工具策略。宿主基于可信执行事件产生产品状态；聊天窗、快捷入口与 Pet Runtime 消费同一轮的快照和更新。动作模板、气泡和已读状态由 Z-Pet 管理。
 - 会话接入以身份、可观察状态和允许的操作为边界。未来插件可绑定外部宿主已有会话；此次实施范围是独立版桌面聊天。worker 的复用时长、Pi 的具体存储实现、旧数据转换路径由任务中的实验和恢复演练确定。
 
 ## Consequences
 
-Pi 的已提交历史与宿主记录的用户受理、未完成正文、工具审计有不同的提交时机，必须能在任一写入点强退后确定结果。展示和检索可以建立索引；重建索引或重接窗口不得触发模型或工具。已接受的架构方向在本记录生效，实际默认路径及迁移状态以实施路线和验收证据为准。压缩发生在哪一轮需要对用户可见一次；分支、重试、编辑与冷启动结算必须能读取含压缩条目的会话文件。模型摘要让压缩那一轮多一次（分轮时两次）provider 请求与等待，费用按会话模型计，worker 活动期限覆盖该请求；摘要失败回退的确定性摘录比模型摘要薄，诊断以 `agent.compaction.summarySource` 区分 `model` 与 `deterministic`，供后续核对回退频率。摘要来源与「正在整理上下文」的持久化用户提示不在本次修订范围。
+Pi 的已提交历史与宿主记录的用户受理、未完成正文、工具审计有不同的提交时机，必须能在任一写入点强退后确定结果。展示和检索可以建立索引；重建索引或重接窗口不得触发模型或工具。已接受的架构方向在本记录生效，实际默认路径及迁移状态以实施路线和验收证据为准。压缩发生在哪一轮需要对用户可见一次；分支、重试、编辑与冷启动结算必须能读取含压缩条目的会话文件。模型摘要让压缩那一轮多一次（分轮时两次）provider 请求与等待，费用按会话模型计，worker 活动期限覆盖该请求；摘要失败回退的确定性摘录比模型摘要薄，诊断以 `agent.compaction.summarySource` 区分 `model` 与 `deterministic`，供后续核对回退频率。摘要正文持久化在 Pi 会话文件的 `compaction` 条目中，与会话原文受同一 profile 存储、备份与导出边界约束，不经提交帧或展示索引复制。摘要来源与「正在整理上下文」的持久化用户提示不在本次修订范围。
 
 ## Alternatives
 
 继续按入口持有执行会保留跨窗停止与恢复的缺口。只把生命周期上移 Tauri 并永久自建全部模型历史也是可行路径，但将继续承担会话上下文恢复和分支语义的维护。选择 Pi 内核后，保留会话身份、工具执行边界和产品历史承诺是切换默认的条件。
 
 - **超限即失败，不压缩。** 不选。长对话和工具密集的委托会话在一次失败后无法继续，界面也无法给出有效的恢复办法。
-- **由模型生成压缩摘要。** 2026-12-19 首版未选：每次多一次请求和等待。2026-12-23 按[压缩对标调查](../../material/reports/session-compaction-benchmark-research-2026-12-23.md)修订为当前决定：一级 Agent 对标 OpenBitFun / OpenCode / OpenClaw / ZCode 与 Pi 自身的完整压缩都额外发一次会话模型的摘要请求，且都没有摘要失败回退；z-pet 保留确定性摘录作兜底，是该组实现里唯一不让压缩因摘要失败而丢失的路径。
+- **由模型生成压缩摘要。** 2026-12-19 首版未选：每次多一次请求和等待。2026-12-23 按[压缩对标调查](../../material/reports/session-compaction-benchmark-research-2026-12-23.md)修订为当前决定：一级 Agent 对标 OpenBitFun / OpenCode / OpenClaw / ZCode 与 Pi 自身的完整压缩都额外发一次摘要请求（默认会话模型，仅 OpenCode 允许单独配置摘要模型），且都没有摘要失败回退；z-pet 保留确定性摘录作兜底，是该组实现里唯一不让压缩因摘要失败而丢失的路径。
 - **Coopanion 式零请求交接。** 不选。它在软阈值时提醒模型把要留的内容写进工作区文件，再由程序确定性渲染交接笔记并清空全部旧消息。z-pet 的展示、检索与分支语义建立在 Pi 原生 `firstKeptEntryId` 边界上，清空旧消息会改变既有承诺；「提前一轮提醒模型保存状态」可在不改压缩机制的前提下另行评估。

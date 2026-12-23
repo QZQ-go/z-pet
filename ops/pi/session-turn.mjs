@@ -120,7 +120,7 @@ export async function runSessionTurn(request, emit, options = {}) {
       session.messages = manager.buildSessionContext().messages;
       await commit(entry);
     },
-    compactIfNeeded: async ({ contextWindow, reserveTokens, keepRecentTokens, maxSummaryChars } = {}) => {
+    compactIfNeeded: async ({ contextWindow, reserveTokens, keepRecentTokens, maxSummaryChars, summarize, signal } = {}) => {
       // The worker must have durably admitted the current user message before
       // it creates a checkpoint. This keeps an oversized question in the
       // retained suffix and gives recovery a complete user turn.
@@ -130,10 +130,10 @@ export async function runSessionTurn(request, emit, options = {}) {
       const reserve = Number.isSafeInteger(reserveTokens) && reserveTokens > 0 ? reserveTokens : 16_384;
       const keep = Number.isSafeInteger(keepRecentTokens) && keepRecentTokens > 0
         ? keepRecentTokens : Math.min(20_000, Math.max(2_048, Math.floor(window / 4)));
-      // Pi owns the canonical branch projection and cut point. Its exported
-      // `compact()` always invokes a summary model, which ADR 0015 excludes in
-      // the first release, so the checkpoint uses the accepted bounded excerpt
-      // strategy and still writes Pi's native compaction entry.
+      // Pi owns the canonical branch projection and cut point. The checkpoint
+      // text comes from Pi's `compact()` when the caller supplies a summarizer
+      // (ADR 0015, 2026-12-23); any summary failure falls back to the bounded
+      // deterministic excerpt so the long session still continues.
       const preparation = prepareCompaction(manager.getBranch(), {
         enabled: true, reserveTokens: reserve, keepRecentTokens: keep,
       });
@@ -143,13 +143,31 @@ export async function runSessionTurn(request, emit, options = {}) {
         ...preparation.messagesToSummarize,
         ...preparation.turnPrefixMessages,
       ];
-      const summary = createDeterministicCompactionSummary(summaryMessages, maxSummaryChars);
-      const id = manager.appendCompaction(summary, preparation.firstKeptEntryId, preparation.tokensBefore);
+      let summary;
+      let usage;
+      let details;
+      let summarySource = "deterministic";
+      if (typeof summarize === "function") {
+        const outcome = await summarize(preparation);
+        // A cancelled turn never commits a checkpoint, whatever the summary did.
+        if (signal?.aborted) return undefined;
+        const text = outcome?.ok && typeof outcome.summary === "string" ? outcome.summary.trim() : "";
+        if (text) {
+          summary = text;
+          usage = outcome.usage;
+          details = outcome.details;
+          summarySource = "model";
+        } else {
+          diagnose("compaction.summary_failed", outcome?.diagnostic ?? { reason: "exception" });
+        }
+      }
+      summary ??= createDeterministicCompactionSummary(summaryMessages, maxSummaryChars);
+      const id = manager.appendCompaction(summary, preparation.firstKeptEntryId, preparation.tokensBefore, details, false, usage);
       const entry = manager.getEntry(id);
       session.messages = manager.buildSessionContext().messages;
       compactionVersion += 1;
       await commit(entry);
-      return entry;
+      return { entry, summarySource, usage };
     },
     compactionVersion: () => compactionVersion,
   };

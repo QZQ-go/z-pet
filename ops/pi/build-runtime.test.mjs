@@ -201,13 +201,31 @@ const sessionFixture = `import fs from "node:fs";
 const seen = process.env.ZPET_SESSION_SEEN;
 const sse = (frames) => frames.map((frame) => "data: " + JSON.stringify(frame) + "\\n\\n").join("") + "data: [DONE]\\n\\n";
 const chunk = (delta, finish_reason = null) => ({ choices: [{ delta, finish_reason }] });
+const text = (content) => typeof content === "string" ? content : Array.isArray(content) ? content.map((part) => part?.text ?? "").join("") : "";
 globalThis.fetch = async (_url, init) => {
   const request = JSON.parse(init.body);
   const dialogue = request.messages.filter((message) => message.role !== "system");
-  fs.appendFileSync(seen, JSON.stringify({ model: request.model, dialogue }) + "\\n");
+  // Pi's compaction summary request: its own system prompt, no tools, and the
+  // serialized conversation as the only user message.
+  const summary = request.messages[0]?.role === "system" && text(request.messages[0].content).startsWith("You are a context summarization assistant");
+  fs.appendFileSync(seen, JSON.stringify({ model: request.model, summary, tools: request.tools?.length ?? 0, system: request.messages.filter((message) => message.role === "system").map((message) => text(message.content).slice(0, 48)), dialogue }) + "\\n");
   if (dialogue.at(-1).role === "tool") {
     // The final reply never arrives; the host kills this worker first.
     return new Promise(() => {});
+  }
+  if (summary) {
+    if (request.model === "summary-hangs-model") return new Promise(() => {});
+    if (request.model === "summary-fails-model") return new Response("summary unavailable", { status: 503 });
+    if (request.model === "summary-network-error-model") throw new TypeError("fetch failed");
+    if (request.model === "summary-length-model") return new Response(sse([chunk({ content: "TRUNCATED_SUM" }), chunk({}, "length")]),
+      { headers: { "content-type": "text/event-stream" } });
+    if (request.model === "summary-tool-model") return new Response(sse([
+      chunk({ tool_calls: [{ index: 0, id: "summary-call", type: "function", function: { name: "read", arguments: "{}" } }] }),
+      chunk({}, "tool_calls"),
+    ]), { headers: { "content-type": "text/event-stream" } });
+    return new Response(sse([chunk({ content: "FIXTURE_MODEL_SUMMARY" }), chunk({}, "stop"),
+      { choices: [], usage: { prompt_tokens: 1234, completion_tokens: 56, total_tokens: 1290 } }]),
+      { headers: { "content-type": "text/event-stream" } });
   }
   if (request.model === "tool-model") {
     return new Response(sse([
@@ -228,23 +246,45 @@ globalThis.fetch = async (_url, init) => {
 
 // One packaged session worker process. `killAfter` ends it with SIGKILL once a
 // frame arrives, which models a host that exits between two durable writes.
+// `signalAfter` instead delivers a graceful host signal, which models the user
+// pressing stop while the worker is busy: either some milliseconds after a
+// frame, or once the fixture has recorded a request matching `whenSeen`, so the
+// signal lands while that request is in flight regardless of machine load.
 function runSessionWorker(directory, request, killAfter = () => false, {
   loopback = false, toolResult = () => ({ ok: true, code: "ok", content: "note body" }),
+  signalAfter = null, detailed = false,
 } = {}) {
   return new Promise((resolve, reject) => {
     const loader = loopback ? [] : ["--import", pathToFileURL(path.join(directory, "session-fixture.mjs")).href];
     const child = spawn(process.execPath, [...loader, path.join(directory, "pi", "session-worker.mjs")], {
       cwd: directory, env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "",
-        ZPET_SESSION_SEEN: path.join(directory, "seen.jsonl"), ...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR } : {}) },
+        ZPET_SESSION_SEEN: path.join(directory, "seen.jsonl"), ...(detailed ? { ZPET_CHAT_DIAGNOSTICS: "detailed" } : {}),
+        ...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR } : {}) },
       windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
     });
     const frames = [];
     let stderr = "";
     let buffer = "";
+    let signalled = false;
     const timeout = setTimeout(() => { child.kill("SIGKILL"); reject(new Error("Session worker timed out")); }, 15000);
     child.on("error", (error) => { clearTimeout(timeout); reject(error); });
     child.stdin.on("error", () => {});
     child.stderr.on("data", (bytes) => { stderr += bytes; });
+    const signalOnce = () => {
+      if (signalled) return;
+      signalled = true;
+      setTimeout(() => child.kill(signalAfter.signal ?? "SIGTERM"), signalAfter.delayMs ?? 300);
+    };
+    let seenPoll;
+    if (signalAfter?.whenSeen) {
+      seenPoll = setInterval(async () => {
+        try {
+          const recorded = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse);
+          if (recorded.some(signalAfter.whenSeen)) signalOnce();
+        } catch { /* The fixture has not written the request log yet. */ }
+      }, 50);
+      seenPoll.unref?.();
+    }
     child.stdout.on("data", (bytes) => {
       buffer += bytes;
       for (;;) {
@@ -256,12 +296,14 @@ function runSessionWorker(directory, request, killAfter = () => false, {
         if (frame.event.type === "tool-call") child.stdin.write(`${JSON.stringify({
           version: PROTOCOL_VERSION, type: "tool-result", id: frame.event.id, result: toolResult(frame.event),
         })}\n`);
+        if (signalAfter?.after && signalAfter.after(frame.event)) signalOnce();
         if (killAfter(frame.event)) child.kill("SIGKILL");
       }
     });
     child.stdin.write(`${JSON.stringify(request)}\n`);
     child.on("close", (code, signal) => {
       clearTimeout(timeout);
+      clearInterval(seenPoll);
       resolve({ code, signal, frames, stderr });
     });
   });
@@ -323,13 +365,14 @@ describe("Pi resource distribution", () => {
     ]);
     await expectCompleteRuntime(built.directory, built.manifest);
     // The narrow session surface must stay narrow: the package root would ship
-    // the coding agent's TUI, MCP and Codemode as well.
+    // the coding agent's TUI, MCP and Codemode as well. `compact()` pulls in the
+    // usage combiner it needs for a split-turn summary; nothing else follows.
     const codingAgent = Object.keys(built.bundles.sourceHashes)
       .filter((filename) => filename.includes("node_modules/@earendil-works/pi-coding-agent/")).sort();
     expect(codingAgent.map((filename) => filename.slice(filename.indexOf("dist/")))).toEqual([
       "dist/config.js", "dist/core/compaction/compaction.js", "dist/core/compaction/utils.js",
       "dist/core/messages.js", "dist/core/session-manager.js", "dist/core/tools/truncate.js",
-      "dist/utils/child-process.js", "dist/utils/paths.js", "dist/utils/text.js",
+      "dist/core/usage-totals.js", "dist/utils/child-process.js", "dist/utils/paths.js", "dist/utils/text.js",
     ]);
     await expectCompleteRuntime(built.directory, built.manifest);
     for (const pkg of built.manifest.packages) {
@@ -518,21 +561,37 @@ describe("Pi resource distribution", () => {
       piSessionId: id, modelContextWindow: 24_000,
       session: { dir: sessions, cwd: directory, file, id, branchFrom: leaf,
         attempt: { attemptId: "compact-turn", submissionId: "send-compact", messageId: "user-compact", retryOf: null } },
-      messages: [{ role: "user", content: compactQuestion }],
+      messages: [{ role: "system", content: "PERSONA_CANARY" }, { role: "user", content: compactQuestion }],
     });
     expect(compacted.code, JSON.stringify(compacted.frames)).toBe(0);
     expect(compacted.frames.at(-1)).toEqual({ type: "completed" });
     const compactCommits = compacted.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction");
     expect(compactCommits).toHaveLength(1);
     const requestsAfterCompaction = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse);
-    expect(requestsAfterCompaction).toHaveLength(1); // Pi's cut-point helper does not add a summary model request.
+    // Pi's `compact()` summarizes before the reply. The cut point lands inside
+    // the last kept turn, so the history and that turn's prefix are two summary
+    // requests ahead of the single provider request for the answer. Summaries
+    // carry Pi's summarization system prompt, no tools and no pet persona.
+    expect(requestsAfterCompaction.map((entry) => entry.summary)).toEqual([true, true, false]);
+    expect(requestsAfterCompaction[0].system).toHaveLength(1);
+    expect(requestsAfterCompaction[0].system[0].startsWith("You are a context summarization assistant")).toBe(true);
+    expect(requestsAfterCompaction[0].tools).toBe(0);
+    expect(JSON.stringify(requestsAfterCompaction[0].dialogue)).toContain("EARLY_CANARY_0_");
+    expect(JSON.stringify(requestsAfterCompaction[1].dialogue)).toContain("EARLY_CANARY_11_");
+    expect(JSON.stringify(requestsAfterCompaction.at(-1).system)).toContain("PERSONA_CANARY");
+    expect(JSON.stringify(requestsAfterCompaction.at(-1).system)).not.toContain("context summarization assistant");
     const compactLines = (await readFile(path.join(sessions, file), "utf8")).split("\n").filter(Boolean).map(JSON.parse);
     const checkpoint = compactLines.findLast((entry) => entry.type === "compaction");
-    expect(checkpoint?.summary).toContain("Session context summary");
-    const compactInput = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse).at(-1).dialogue;
+    expect(checkpoint?.summary).toContain("FIXTURE_MODEL_SUMMARY");
+    expect(checkpoint?.summary).not.toContain("Session context summary");
+    // Pi combines the usage of both summary requests into the checkpoint.
+    expect(checkpoint?.usage.input).toBe(2 * 1234);
+    expect(checkpoint?.usage.output).toBe(2 * 56);
+    const compactInput = requestsAfterCompaction.at(-1).dialogue;
     expect(JSON.stringify(compactInput)).toContain(compactQuestion);
     expect(compactInput.filter((message) => message.role === "user" && message.content === compactQuestion)).toHaveLength(1);
-    expect(JSON.stringify(compactInput)).toContain("Session context summary");
+    expect(JSON.stringify(compactInput)).toContain("FIXTURE_MODEL_SUMMARY");
+    expect(JSON.stringify(compactInput)).not.toContain("EARLY_CANARY_0_");
     expect(JSON.stringify(compactInput).length).toBeLessThan(60_000);
 
     // A tool result can push the branch over its next context budget. Kill the
@@ -553,7 +612,7 @@ describe("Pi resource distribution", () => {
     });
     expect(toolAttempt.signal, `${JSON.stringify(toolAttempt.frames)}\n${toolAttempt.stderr}`).toBe("SIGKILL");
     expect(toolAttempt.frames.some((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toBe(false);
-    expect((await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean)).toHaveLength(2);
+    expect((await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean)).toHaveLength(4);
     const afterToolLines = (await readFile(path.join(sessions, file), "utf8")).split("\n").filter(Boolean).map(JSON.parse);
     const durableToolResult = afterToolLines.findLast((entry) => entry.type === "message" && entry.message?.role === "toolResult");
     expect(durableToolResult.message.content[0].text).toContain("TOOL_RESULT_CANARY_");
@@ -571,10 +630,15 @@ describe("Pi resource distribution", () => {
     expect(continuation.frames.at(-1)).toEqual({ type: "completed" });
     expect(continuation.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toHaveLength(1);
     const requestsAfterContinuation = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse);
-    expect(requestsAfterContinuation).toHaveLength(3); // One provider request for the continuation, with a local checkpoint.
+    // The tool attempt made the fourth request; the continuation summarizes the
+    // oversized result away (one or more summary requests) before its single reply.
+    expect(requestsAfterContinuation.slice(0, 4).map((entry) => entry.summary)).toEqual([true, true, false, false]);
+    expect(requestsAfterContinuation.slice(4, -1).length).toBeGreaterThanOrEqual(1);
+    expect(requestsAfterContinuation.slice(4, -1).every((entry) => entry.summary)).toBe(true);
+    expect(requestsAfterContinuation.at(-1).summary).toBe(false);
     const continuationInput = requestsAfterContinuation.at(-1).dialogue;
     expect(continuationInput.filter((message) => message.role === "user" && message.content === continuedQuestion)).toHaveLength(1);
-    expect(JSON.stringify(continuationInput)).toContain("Session context summary");
+    expect(JSON.stringify(continuationInput)).toContain("FIXTURE_MODEL_SUMMARY");
     expect(JSON.stringify(continuationInput)).not.toContain("TOOL_RESULT_CANARY_");
 
     const beforeShort = await readFile(path.join(directory, "seen.jsonl"), "utf8");
@@ -618,6 +682,7 @@ describe("Pi resource distribution", () => {
     const branchAnchor = earlierReplies[Math.floor(earlierReplies.length / 2)];
     expect(branchAnchor?.id).toBeTruthy();
     const interruptedQuestion = "从较早回复分支开始，随后在压缩提交点中断";
+    const seenBeforeInterrupted = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).length;
     const interruptedBranch = await runSessionWorker(directory, {
       version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
       model: "retry-model", apiKey: "", baseUrl: "https://session.invalid/v1", assistantContext: "",
@@ -629,7 +694,11 @@ describe("Pi resource distribution", () => {
     }, (frame) => frame.type === "session-commit" && frame.entry.type === "compaction");
     expect(interruptedBranch.signal).toBe("SIGKILL");
     expect(interruptedBranch.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toHaveLength(1);
-    expect((await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean)).toHaveLength(4);
+    // Only summary requests happened before the checkpoint commit; the reply
+    // request never started.
+    const interruptedRequests = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse).slice(seenBeforeInterrupted);
+    expect(interruptedRequests.length).toBeGreaterThanOrEqual(1);
+    expect(interruptedRequests.every((entry) => entry.summary)).toBe(true);
     const retryQuestion = "重试压缩点之前中断的请求，并完整回答";
     const retriedBranch = await runSessionWorker(directory, {
       version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
@@ -646,7 +715,7 @@ describe("Pi resource distribution", () => {
     const retryInput = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse).at(-1).dialogue;
     expect(retryInput.filter((message) => message.role === "user" && message.content === retryQuestion)).toHaveLength(1);
     expect(JSON.stringify(retryInput)).not.toContain(interruptedQuestion);
-    expect(JSON.stringify(retryInput)).toContain("Session context summary");
+    expect(JSON.stringify(retryInput)).toContain("FIXTURE_MODEL_SUMMARY");
 
     // Editing a user turn before the old checkpoint branches before that user;
     // its replaced text and the old branch tail are no longer sent.
@@ -669,8 +738,100 @@ describe("Pi resource distribution", () => {
     const editInput = (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse).at(-1).dialogue;
     expect(editInput.filter((message) => message.role === "user" && message.content === editQuestion)).toHaveLength(1);
     expect(JSON.stringify(editInput)).not.toContain(`EARLY_CANARY_${earlierUsers.indexOf(editedEntry)}_`);
-    expect(JSON.stringify(editInput)).toContain("Session context summary");
+    expect(JSON.stringify(editInput)).toContain("FIXTURE_MODEL_SUMMARY");
   }, 60_000);
+
+  it("falls back to the deterministic excerpt when the compaction summary fails, and never checkpoints a cancelled summary", async () => {
+    const sessions = path.join(directory, "fallback-sessions");
+    await mkdir(sessions);
+    await writeFile(path.join(directory, "seen.jsonl"), "");
+    const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    const seed = (id) => {
+      const manager = SessionManager.create(directory, sessions, { id });
+      for (let index = 0; index < 12; index++) {
+        manager.appendMessage({ role: "user", content: `EARLY_CANARY_${index}_${"旧问题内容".repeat(800)}`, timestamp: Date.now() });
+        manager.appendMessage({ role: "assistant", content: [{ type: "text", text: `OLDER_REPLY_${index}_${"旧回答内容".repeat(700)}` }],
+          api: "openai-completions", provider: "openai-compatible", model: "fixture-model", stopReason: "stop", timestamp: Date.now(), usage });
+      }
+      return { manager, file: path.basename(manager.getSessionFile()) };
+    };
+    const request = (model, id, file, branchFrom, attemptId, messageId, question) => ({
+      version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
+      model, apiKey: "", baseUrl: "https://session.invalid/v1", assistantContext: "",
+      fileTools: false, webSearch: false, petFeedback: false, appTools: false,
+      piSessionId: id, modelContextWindow: 24_000,
+      session: { dir: sessions, cwd: directory, file, id, branchFrom,
+        attempt: { attemptId, submissionId: `send-${attemptId}`, messageId, retryOf: null } },
+      messages: [{ role: "user", content: question }],
+    });
+    const seen = async () => (await readFile(path.join(directory, "seen.jsonl"), "utf8")).split("\n").filter(Boolean).map(JSON.parse);
+    const entries = async (file) => (await readFile(path.join(sessions, file), "utf8")).split("\n").filter(Boolean).map(JSON.parse);
+
+    // Every kind of summary failure must not lose the compaction: a refused
+    // request (503), a network error, a summary cut off by the token cap and a
+    // summary that tries to call a tool all fall back to the bounded excerpt,
+    // the diagnostic names the kind, and the turn still completes with the new
+    // question intact.
+    for (const [index, [model, reason]] of [
+      ["summary-fails-model", "provider-error"], ["summary-network-error-model", "provider-error"],
+      ["summary-length-model", "token-cap"], ["summary-tool-model", "tool-call"],
+    ].entries()) {
+      const id = `session-fallback-${index}-0123456789abcdef0123456789abcdef`;
+      const failing = seed(id);
+      await writeFile(path.join(directory, "seen.jsonl"), "");
+      const question = `摘要失败时也要继续回答这句新问题 ${index}`;
+      const fallback = await runSessionWorker(directory, request(model, id,
+        failing.file, failing.manager.getLeafId(), `fallback-turn-${index}`, `user-fallback-${index}`, question), () => false, { detailed: true });
+      expect(fallback.code, `${model}: ${JSON.stringify(fallback.frames)}`).toBe(0);
+      expect(fallback.frames.at(-1)).toEqual({ type: "completed" });
+      expect(fallback.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toHaveLength(1);
+      const fallbackRequests = await seen();
+      expect(fallbackRequests.length).toBeGreaterThanOrEqual(2);
+      expect(fallbackRequests.slice(0, -1).every((entry) => entry.summary && entry.model === model)).toBe(true);
+      expect(fallbackRequests.at(-1).summary).toBe(false);
+      const fallbackCheckpoint = (await entries(failing.file)).findLast((entry) => entry.type === "compaction");
+      expect(fallbackCheckpoint.summary, model).toContain("Session context summary");
+      expect(fallbackCheckpoint.summary).not.toContain("FIXTURE_MODEL_SUMMARY");
+      expect(fallbackCheckpoint.summary).not.toContain("TRUNCATED_SUM");
+      expect(JSON.stringify(fallbackRequests.at(-1).dialogue)).toContain("Session context summary");
+      expect(JSON.stringify(fallbackRequests.at(-1).dialogue)).toContain(question);
+      const summaryFailures = fallback.stderr.split("\n").filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } })
+        .filter((event) => event?.stage === "compaction.summary_failed");
+      expect(summaryFailures.map((event) => event.detail.reason), model).toEqual([reason]);
+      if (reason === "provider-error" && model === "summary-fails-model") expect(summaryFailures[0].detail.status).toBe(503);
+    }
+
+    // The host stopping while the summary is in flight leaves the branch
+    // without a checkpoint: nothing is committed and the worker exits cancelled.
+    const hanging = seed("session-summary-hangs-0123456789abcdef0123456789");
+    const hangingLeaf = hanging.manager.getLeafId();
+    await writeFile(path.join(directory, "seen.jsonl"), "");
+    const cancelled = await runSessionWorker(directory, request("summary-hangs-model", "session-summary-hangs-0123456789abcdef0123456789",
+      hanging.file, hangingLeaf, "cancel-turn", "user-cancel", "摘要期间被停止的请求"), () => false, {
+      signalAfter: { whenSeen: (entry) => entry.summary, delayMs: 50 },
+    });
+    expect(cancelled.code, `${JSON.stringify(cancelled.frames)}\n${cancelled.stderr}`).toBe(1);
+    expect(cancelled.frames.some((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toBe(false);
+    expect(cancelled.frames.some((frame) => frame.type === "completed")).toBe(false);
+    const cancelledRequests = await seen();
+    expect(cancelledRequests).toHaveLength(1);
+    expect(cancelledRequests[0].summary).toBe(true);
+    const cancelledLines = await entries(hanging.file);
+    expect(cancelledLines.filter((entry) => entry.type === "compaction")).toHaveLength(0);
+    expect(cancelledLines.some((entry) => entry.type === "message" && entry.message?.role === "user")).toBe(true);
+    // The interrupted attempt stays on its own branch; a retry from the same
+    // boundary summarizes afresh and answers once.
+    const resumed = await runSessionWorker(directory, request("summary-fails-model", "session-summary-hangs-0123456789abcdef0123456789",
+      hanging.file, hangingLeaf, "cancel-retry", "user-cancel-retry", "停止后重试，并完整回答"));
+    expect(resumed.code, JSON.stringify(resumed.frames)).toBe(0);
+    expect(resumed.frames.at(-1)).toEqual({ type: "completed" });
+    expect(resumed.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toHaveLength(1);
+    const resumedInput = (await seen()).at(-1).dialogue;
+    expect(resumedInput.filter((message) => message.role === "user" && message.content === "停止后重试，并完整回答")).toHaveLength(1);
+    expect(JSON.stringify(resumedInput)).not.toContain("摘要期间被停止的请求");
+    expect(JSON.stringify(resumedInput)).toContain("Session context summary");
+  }, 60000);
 
   it("forks packaged Pi history from either regenerated reply and cold resumes through loopback", async () => {
     const sessions = path.join(directory, "fork-sessions");
