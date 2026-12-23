@@ -218,7 +218,7 @@
 - 没有已提交结果的步骤随尝试终态显示为“已停止”，不显示为执行中；结果未确认时在过程内说明“有一步没有留下结果，继续之前请先核实。”。
 - 没有工具调用的陪伴聊天没有事件，也没有任何工作元素。事件只带工具名与结果，路径、命令和输出仍取自该尝试绑定的任务记录；不显示思维链、原始 provider payload 或内部调用。
 
-窗口隐藏、销毁、重开和切换会话都从同一份带版本的快照重建，顺序不变。可读样例是 DEV 夹具 `?view=chat&assistantFixture=` 后接 `hosted-work`、`hosted-stopped`、`hosted-retry` 或 `hosted-plain`。投影实现位于 `src/chat/pet-chat-hosted-work-events.ts`，实施与证据见 [ZP-2026-0217](../tasks/verifying/ZP-2026-0217-chat-event-stream-and-recovery.md)。
+窗口隐藏、销毁、重开和切换会话都从同一份带版本的快照重建，顺序不变。可读样例是 DEV 夹具 `?view=chat&assistantFixture=` 后接 `hosted-work`、`hosted-stopped`、`hosted-retry` 或 `hosted-plain`。投影实现位于 `src/chat/pet-chat-hosted-work-events.ts`，实施与证据见 [ZP-2026-0217](../tasks/done/ZP-2026-0217-chat-event-stream-and-recovery.md)。
 
 composer 停止按钮取消当前回复及关联任务，包括在执行的命令。收起聊天保留会话和当前分支，重开显示最新回复和工作记录。宿主轮次跨窗口销毁与重载继续执行，重建后恢复同一会话的历史和状态。离线演示在窗口内存中保存进度。[完整聊天窗口生命周期](../architecture/host-shell-windowing.done.md)
 

@@ -13,7 +13,7 @@ Related: ZP-2026-0118.5, ZP-2026-0194
 
 可见性切片已落地：宿主快照报告确实提交的 compaction checkpoint，界面将一次性提示映射到对应用户消息并保存既有 `contextBudget: summarized` 值。提示说明当前消息、必要规则、较近聊天和较早摘录的范围，不展示摘要正文或 token 数。修复了初次历史装载时提前写 metadata 会导致初始会话未替换的顺序问题，并增加真实挂载、持久化和重开回归。
 
-收起窗口后的异步执行、轮次归属、工作事件次序、失败 / 中断终态及重开恢复由 [0217](../verifying/ZP-2026-0217-chat-event-stream-and-recovery.md) 和 [0218](../doing/ZP-2026-0218-companion-chat-experience.md) 的既有实现与测试承接。本任务沿用现有气泡与工作时间线，不引入任务收件箱、会话标签页或常驻 token 面板。压缩内核和原始历史事实由 [0221](./ZP-2026-0221-hosted-session-compaction.md) 承接。三档窗口与键盘行为已视觉检查，全量前端测试、构建、文档检查和 Rust 测试均通过。
+收起窗口后的异步执行、轮次归属、工作事件次序、失败 / 中断终态及重开恢复由 [0217](../done/ZP-2026-0217-chat-event-stream-and-recovery.md) 和 [0218](../doing/ZP-2026-0218-companion-chat-experience.md) 的既有实现与测试承接。本任务沿用现有气泡与工作时间线，不引入任务收件箱、会话标签页或常驻 token 面板。压缩内核和原始历史事实由 [0221](./ZP-2026-0221-hosted-session-compaction.md) 承接。三档窗口与键盘行为已视觉检查，全量前端测试、构建、文档检查和 Rust 测试均通过。
 
 2026-12-19 维护者确认：会话列表暂不增加固定 / 收藏，长会话定位沿用现有搜索与按套组的列表；token 仪表盘、任务收件箱与会话标签页不引入。
 
@@ -22,7 +22,7 @@ Related: ZP-2026-0118.5, ZP-2026-0194
 - 让用户识别当前会话模型实际收到的上下文范围及确实发生的预算裁剪。提示紧邻产生影响的轮次，避免不断重复的常驻状态面板。
 - 让运行中、已完成、失败或中断的委托任务有明确的所属会话、可见终态和可回到的消息位置。后台完成不能未经操作抢焦点。
 - 长会话定位沿用现有搜索与按套组的会话列表，暂不增加固定 / 收藏。不引入通用 Agent 仪表盘、任务收件箱、会话标签页或无证据的 token / 费用保证。
-- 复用宿主轮次、会话索引和 [0217](../verifying/ZP-2026-0217-chat-event-stream-and-recovery.md) 的有序事件。用户看到的结果、工作日志和实际保存记录相符。
+- 复用宿主轮次、会话索引和 [0217](../done/ZP-2026-0217-chat-event-stream-and-recovery.md) 的有序事件。用户看到的结果、工作日志和实际保存记录相符。
 - 覆盖长会话、上下文裁剪、异步完成、失败和重开。焦点、阅读位置、当前桌宠身份与会话选择保持清楚。
 
 ## 资源建议
@@ -31,7 +31,7 @@ Related: ZP-2026-0118.5, ZP-2026-0194
 
 ## 依赖与边界
 
-依赖 [0216](../done/ZP-2026-0216-chat-gap-refresh.md)、[0221](./ZP-2026-0221-hosted-session-compaction.md)（压缩与提示的事实来源）、[0217](../verifying/ZP-2026-0217-chat-event-stream-and-recovery.md) 和 [0218](../doing/ZP-2026-0218-companion-chat-experience.md)。压缩本身由 0221 承接；会话并行策略、任务排队 / 打断、Agent 自主委托和可见模型推理不在范围内。
+依赖 [0216](../done/ZP-2026-0216-chat-gap-refresh.md)、[0221](./ZP-2026-0221-hosted-session-compaction.md)（压缩与提示的事实来源）、[0217](../done/ZP-2026-0217-chat-event-stream-and-recovery.md) 和 [0218](../doing/ZP-2026-0218-companion-chat-experience.md)。压缩本身由 0221 承接；会话并行策略、任务排队 / 打断、Agent 自主委托和可见模型推理不在范围内。
 
 ## 本次实现与验收入口
 
