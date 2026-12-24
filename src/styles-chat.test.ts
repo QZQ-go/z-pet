@@ -379,7 +379,9 @@ describe('chat styles contract', () => {
     ]);
     expectRuleContains('.pet-chat-message__content', [
       /display:\s*grid;/,
+      /grid-template-columns:\s*minmax\(0, 1fr\);/,
       /gap:\s*6px;/,
+      /overflow-wrap:\s*anywhere;/,
       /user-select:\s*text;/,
       /-webkit-user-select:\s*text;/,
     ]);

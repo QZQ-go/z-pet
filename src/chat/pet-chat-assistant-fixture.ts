@@ -20,6 +20,9 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
   // ZP-2026-0217：宿主轮次记录的工作过程。`hosted-work` 进行中，`hosted-stopped` 有一步没等到结果，
   // `hosted-retry` 是失败后重试的两轮，`hosted-plain` 是没有工作过程的陪伴聊天。
   const hostedScenario = ['hosted-work', 'hosted-stopped', 'hosted-retry', 'hosted-plain'].includes(scenario ?? '');
+  // ZP-2026-0218：超长消息专项验收。`long-message` 是一条很长的用户消息和一条跨多屏的助理回复，
+  // 覆盖长段落、标题、列表、引用、宽代码块、宽表格、无空格长链接、摘要哈希与长路径。
+  const longMessageScenario = scenario === 'long-message';
   const state: AssistantSnapshot = {
     suiteId, workspaceBinding: 'dedicated', workspacePath: '/开发预览/小 Z 的空间',
     files: [{ path: '/开发预览/小 Z 的空间/上周问题清单.md', name: '上周问题清单.md', bytes: 2048, modifiedAt: 1 }],
@@ -141,6 +144,63 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
     ...(scenario === 'hosted-stopped' ? [{ id: 'preview-hosted-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const, content: hostedFragments, includeInAiHistory: false, createdAt: new Date(turnTime + 12000).toISOString(), metadata: { status: 'interrupted' as const, interruptionReason: 'unknown' as const, errorCode: 'result-unconfirmed' } }] : []),
     ...(scenario === 'hosted-plain' ? [{ id: 'preview-hosted-reply', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const, content: hostedPlainReply, includeInAiHistory: true, createdAt: new Date(turnTime + 9000).toISOString(), metadata: { status: 'completed' as const } }] : []),
   ];
+  const longDiagnosticsPath = '/Users/demo/Library/Application Support/z-pet/data/diagnostics/chat/2026/12/19/request-0218-long-message-acceptance-with-a-very-long-file-name-that-should-wrap-inside-the-bubble.log';
+  const longUserMessage = `帮我把下面这段从周报里复制出来的内容整理成一份可以直接发给小组的复盘清单，保留时间、负责人和结论，去掉重复的描述，并把最后那个构建问题单独列出来。原文如下：周一上午产品例会确认了陪伴聊天窗口的信息层级，决定保留两栏布局，左侧只放新建和搜索，桌宠舞台和聊天记录用文字 Tab 切换，不再在侧栏里堆二级入口；周二下午和设计过了一遍 560×420 的小窗口，发现输入区在折叠侧栏之后底边距窗口底部只剩 8px，但还能聚焦，暂不调整；周三开始做事件流的有序化，负责人把每一步工具调用的到达顺序记进轮次记录，冷启动时补齐未确认的尾部；周四联调发现失败和中断的轮次在聊天窗口里看不到操作按钮，原因是操作栏默认隐藏，需要 hover 或 focus 才出现，无障碍树里有「重试」；周五回归时又发现长消息在窄窗口里会把消息列撑宽，具体表现是长路径和长链接不换行，整个消息区出现横向滚动，相关日志在 ${longDiagnosticsPath}，对应的复盘文档链接是 https://www.example.com/watch?v=aB3xK9pQ2mZs&list=PLxK9mQ2vN8bT4cR7wY1zE5uI3oP6aS0d&index=42&t=1234s ，你先看一遍，有不清楚的地方再问我。`;
+  const longAssistantReply = `整理好了。下面是按时间排列的复盘清单，最后一节是单独列出来的构建问题。
+
+## 本周结论
+
+整体来看，这一周的主线是把陪伴聊天窗口的信息层级收拢：保留两栏布局，左侧只放新建和搜索，桌宠舞台与聊天记录用文字 Tab 切换，普通对话只显示消息，真正出现工具操作之后工作过程才跟随所属轮次进入消息区。这条决定让主聊天工作区拿到了更多横向空间，也让“工作中”的状态有了稳定的落点；唯一仍然开放的是超长消息在窄窗口下的表现，它需要单独验收，不在本周结论里。
+
+## 按时间排列的记录
+
+- **周一 · 产品例会**：确认聊天窗口保留两栏布局，左侧 rail 不再堆二级入口；舞台不可见时顶栏显示角色名作为身份兜底。
+- **周二 · 小窗口走查**：在 560×420 下折叠侧栏后，输入区底边距窗口底部 8px，输入框可以聚焦；当前不改，继续观察。
+- **周三 · 事件流有序化**：负责人把每一步工具调用的到达顺序记进轮次记录，冷启动时补齐未确认的尾部，避免迟到的调用覆盖已标注的步骤。
+- **周四 · 失败与中断**：失败和中断的轮次在窗口内显示「本轮失败」或「本轮中断（切换桌宠）」，操作栏默认隐藏，hover 或 focus 才出现，无障碍树里保留「重试」。
+- **周五 · 回归**：超长消息在窄窗口里会把消息列撑宽，长路径和长链接不换行，整个消息区出现横向滚动；记录见本节末尾的日志路径。
+
+## 需要跟进的事项
+
+1. 超长消息：长段落、宽代码块、宽表格和无空格长链接在三档窗口下都不能撑破消息列，代码块和表格在自身内部横向滚动。
+2. 桌面阶段提示：聊天收起后桌宠处只显示由真实事件生成的少量阶段文字，不取模型自述，不显示路径、工具参数、终端输出或文件正文。
+3. 快捷输入：多行文本在输入区内滚动，发送、关闭和恢复入口始终可操作。
+
+> 维护者确认：只有“工作中”的布局依赖 0217 的有序事件流；信息层级、桌面反馈与快捷输入可以先行。
+
+## 构建问题单独说明
+
+周五回归时失败的命令和路径如下，长行只在代码块内部横向滚动，不影响消息列：
+
+\`\`\`bash
+cd "/Users/demo/Library/Application Support/z-pet/data/workspace/projects/companion-chat-window/acceptance/long-message" \\
+  && ZPET_CHAT_DIAGNOSTICS=on npm run ops:chat-diagnostics -- --request 0218-long-message-acceptance-request-id-with-a-very-long-name --details --json > "/Users/demo/Library/Application Support/z-pet/data/diagnostics/chat/2026/12/19/long-message-acceptance.json"
+\`\`\`
+
+对应产物校验：\`sha256:9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\`，复核链接 https://www.example.com/watch?v=aB3xK9pQ2mZs&list=PLxK9mQ2vN8bT4cR7wY1zE5uI3oP6aS0d&index=42&t=1234s 没有空格也没有连字符，用来检查气泡是否允许在任意位置断行。
+
+| 时间 | 负责人 | 事项 | 结论 | 跟进 |
+| --- | --- | --- | --- | --- |
+| 周一 | 产品 | 聊天窗口信息层级 | 保留两栏布局，左侧只放新建和搜索 | 无 |
+| 周二 | 设计 | 560×420 小窗口走查 | 输入区底边距 8px，可聚焦 | 继续观察 |
+| 周三 | 桌面 | 事件流有序化 | 按到达顺序记录，冷启动补齐尾部 | 无 |
+| 周四 | 桌面 | 失败与中断展示 | 操作栏 hover / focus 出现，保留「重试」 | 无 |
+| 周五 | 桌面 | 超长消息回归 | 长路径与长链接不换行，出现横向滚动 | 本周单独验收 |
+
+日志文件在 \`${longDiagnosticsPath}\`，排查命令是 \`npm run ops:chat-diagnostics -- --latest\`。还有其他需要的地方随时叫我。`;
+  const longFollowupReply = `完整的命令再贴一次，直接复制就行：
+
+\`\`\`bash
+npm run ops:chat-diagnostics -- --request 0218-long-message-acceptance-request-id-with-a-very-long-name --details
+\`\`\`
+
+如果只看最近一次失败，用 \`npm run ops:chat-diagnostics -- --latest\`；需要机器可读结果时加 \`--json\`。`;
+  const longMessages = [
+    { id: 'long-request', sessionId: 'preview-conversation', role: 'user' as const, content: longUserMessage, includeInAiHistory: true, createdAt: new Date(turnTime - 180000).toISOString() },
+    { id: 'long-reply', sessionId: 'preview-conversation', parentId: 'long-request', role: 'assistant' as const, content: longAssistantReply, includeInAiHistory: true, createdAt: new Date(turnTime - 120000).toISOString(), metadata: { status: 'completed' as const } },
+    { id: 'long-followup', sessionId: 'preview-conversation', parentId: 'long-reply', role: 'user' as const, content: '第二段里那个构建失败的命令，再完整贴一次给我。', includeInAiHistory: true, createdAt: new Date(turnTime - 60000).toISOString() },
+    { id: 'long-followup-reply', sessionId: 'preview-conversation', parentId: 'long-followup', role: 'assistant' as const, content: longFollowupReply, includeInAiHistory: true, createdAt: new Date(turnTime).toISOString(), metadata: { status: 'completed' as const } },
+  ];
   const statusHistory = Array.from({ length: 5 }, (_, index) => [
     { id: `status-history-${index}-q`, sessionId: 'preview-conversation', parentId: index ? `status-history-${index - 1}-a` : undefined, role: 'user' as const, content: `早期问题 ${index + 1}：这段历史用于检查阅读位置。`, includeInAiHistory: true, createdAt: new Date(turnTime - (6 - index) * 60000).toISOString() },
     { id: `status-history-${index}-a`, sessionId: 'preview-conversation', parentId: `status-history-${index}-q`, role: 'assistant' as const, content: `早期回复 ${index + 1}：没有裁剪标记的轮次不显示上下文提示。`, includeInAiHistory: true, createdAt: new Date(turnTime - (6 - index) * 60000 + 20000).toISOString() },
@@ -224,8 +284,8 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
     } : {
       activeSessionId: 'preview-conversation',
       sessions: [{
-        id: 'preview-conversation', suiteId, title: '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: hostedScenario ? 'preview-hosted-reply' : dialogueScenario ? 'preview-question' : statusNoticeScenario ? 'status-reply' : scenario === 'history' ? 'history-reply' : executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
-        messages: hostedScenario ? hostedMessages : statusNoticeScenario ? statusNoticeMessages : [
+        id: 'preview-conversation', suiteId, title: longMessageScenario ? '本周复盘清单（超长消息验收）' : '看看我的笔记库', titleSource: 'user-renamed', createdAt: '2026-09-18T07:30:00Z', updatedAt: '2026-09-18T07:30:00Z', currentMessageId: longMessageScenario ? 'long-followup-reply' : hostedScenario ? 'preview-hosted-reply' : dialogueScenario ? 'preview-question' : statusNoticeScenario ? 'status-reply' : scenario === 'history' ? 'history-reply' : executionScenario && scenario !== 'running' ? 'preview-reply' : 'preview-request',
+        messages: longMessageScenario ? longMessages : hostedScenario ? hostedMessages : statusNoticeScenario ? statusNoticeMessages : [
           { id: 'preview-request', sessionId: 'preview-conversation', role: 'user', content: dialogueScenario ? '用参考图做一只风铃镇的星灯桌宠。' : '帮我看看 Obsidian 笔记库，里面都有什么？', includeInAiHistory: true, createdAt: '2026-09-18T07:30:00Z' },
           ...(dialogueScenario ? [{
             id: 'preview-question', sessionId: 'preview-conversation', parentId: 'preview-request', role: 'assistant' as const,
