@@ -30,7 +30,9 @@ function fixture() {
 describe('character context research/authoring boundary', () => {
   it('accepts current Skill metadata/template and runtime sources', async () => {
     expect(await checkCharacterContextBoundary(repoRoot)).toEqual([]);
-  });
+    // This one reads every production source file in the real repo, so it is
+    // slower than the fixture cases below and needs headroom on a loaded machine.
+  }, 30_000);
 
   it.each([
     ['src/state/preferences.ts', 'export interface Suite { characterContext: unknown }'],
