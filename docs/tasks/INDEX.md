@@ -11,12 +11,6 @@
 | --- | --- | --- |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
-## ready
-
-| ID | 任务 | 更新 |
-| --- | --- | --- |
-| [ZP-2026-0214](./ready/ZP-2026-0214-nsh-pet-runtime-roadmap.md) | NSH 桌宠原生运行时迁移与宿主集成验证 | 2026-12-19 |
-
 ## proposed
 
 | ID | 任务 | 更新 |
@@ -27,7 +21,8 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0214.3](./deferred/ZP-2026-0214.3-nsh-suite-and-runtime.md) | 将桌宠套组和核心运行时接入 NSH | 2026-12-19 |
+| [ZP-2026-0214](./deferred/ZP-2026-0214-nsh-pet-runtime-roadmap.md) | NSH 桌宠原生运行时迁移与宿主集成验证 | 2026-12-24 |
+| [ZP-2026-0214.3](./deferred/ZP-2026-0214.3-nsh-suite-and-runtime.md) | 将桌宠套组和核心运行时接入 NSH | 2026-12-24 |
 | [ZP-2026-0219](./deferred/ZP-2026-0219-chat-message-references.md) | 评估聊天中的文件资料引用 | 2026-12-19 |
 | [ZP-2026-0166](./deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) | GitHub 发行镜像与双源更新接入 | 2026-12-07 |
 | [ZP-2026-0185.5](./deferred/ZP-2026-0185.5-runtime-preview-projection-contract.md) | 收敛动作试演的 runtime projection 契约 | 2026-11-29 |
