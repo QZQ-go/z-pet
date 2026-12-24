@@ -11,6 +11,12 @@
 | --- | --- | --- |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
+## ready
+
+| ID | 任务 | 更新 |
+| --- | --- | --- |
+| [ZP-2026-0224](./ready/ZP-2026-0224-companion-and-work-chat.md) | 完整聊天双入口与每只桌宠按日延续的陪伴主线 | 2026-12-24 |
+
 ## proposed
 
 | ID | 任务 | 更新 |

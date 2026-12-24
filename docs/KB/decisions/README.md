@@ -25,6 +25,7 @@
 - [0015 — Pi 托管独立版聊天会话，Tauri 管理宿主生命周期](./0015-pi-session-kernel-and-host-control.md)（accepted，2026-12-04）
 - [0016 — 桌宠体验优先，Agent 能力从属](./0016-desktop-pet-first-agent.md)（accepted，2026-12-19）
 - [0017 — 单屏工作区覆盖层沿用 WebView，暂缓 NSH 迁移](./0017-webview-single-display-overlay.md)（accepted，2026-12-24）
+- [0018 — 每只桌宠一条陪伴主线，工作对话独立管理](./0018-companion-and-work-chat.md)（accepted，2026-12-24）
 
 ```text
 NNNN-slug.md
