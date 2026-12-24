@@ -90,7 +90,8 @@ expectedRequests.set(forceQuit.ask, 1);
 expectedRequests.set('active-delete', 2);
 expectedRequests.set('app-tool', 2);
 expectedRequests.set('background-a', 1);
-expectedRequests.set('work-b', 2);
+expectedRequests.set('work-b', 3);
+const startCommand = Promise.withResolvers();
 const capabilityScenario = createCapabilityScenario(expectedRequests);
 if (externalLinks) expectedRequests.set(externalFileLinks.request, 1);
 let skillReceipts = 0;
@@ -148,18 +149,25 @@ function failedChecks() {
   checks['quick window handoff executed once on the original turn'] = handoff?.operations === 1
     && handoff?.sameAttempt && handoff?.reopened;
   checks['quick handoff fits the window and accepts keyboard focus'] = quickViewport?.focused
-    && quickViewport?.contained && quickViewport.scrollWidth <= quickViewport.width;
+    && quickViewport?.contained && quickViewport.destinationVisible && quickViewport.scrollWidth <= quickViewport.width;
   checks['one application tool operation'] = receipts.get('app-tool-receipt')?.operations === 1;
+  checks['plain streaming turn stays quiet on the desktop'] = receipts.get('plain-desktop')?.quiet;
+  const activity = receipts.get('desktop-activity');
+  checks['desktop shows only the active category without taking focus or moving'] = activity?.stable
+    && activity.focusUnchanged && activity.passive && activity.labelsMatch && activity.withinWindow;
   checks['overlapping poses and reply bubble'] = overlap?.worked && overlap?.workingPose
     && overlap?.focusUnchanged && overlap?.b === 'running' && overlap?.bubble === true;
   const bubbleLayout = overlap?.bubbleLayout;
   checks['long reply bubble is clamped to three lines and fits beside the pet'] = bubbleLayout?.lineClamp === '3'
     && bubbleLayout.visibleLines === 3 && bubbleLayout.withinWindow && bubbleLayout.positionedBesidePet;
+  checks['long reply replaces the activity and offers full text'] = bubbleLayout?.fullReplyVisible
+    && bubbleLayout.activityAbsent;
   const bubbleOpen = receipts.get('bubble-open-target');
   checks['long reply bubble opens its exact saved message'] = bubbleOpen?.sessionSelected
     && bubbleOpen.messageRendered && bubbleOpen.replyVisible;
   checks['opening the saved reply collapses the desktop bubble'] = receipts.get('bubble-dismissed-on-open')?.collapsed;
   checks['working pose released after stop'] = receipts.get('reverse-cross-window-stop')?.workingPoseReleased;
+  checks['stop replaces desktop activity with a cancellation'] = receipts.get('reverse-cross-window-stop')?.cancelled;
   const petSwitch = receipts.get('pet-switch');
   checks['pet switch moves chat to the new suite and keeps the old one'] = petSwitch?.chatFollowedSuite
     && petSwitch?.turnInNewSuite && petSwitch?.oldSuiteIntact && petSwitch?.switchedBack;
@@ -253,6 +261,11 @@ async function handle(req, res) {
       console.log('[outcome]', JSON.stringify(outcome));
       stop();
     }
+    return;
+  }
+  if (url.pathname === '/start-command') {
+    startCommand.resolve();
+    res.end();
     return;
   }
   if (url.pathname === '/release') {
@@ -382,9 +395,15 @@ async function handle(req, res) {
     // Tool work keeps the desktop in its working pose while the stream is held.
     const path = join(profile, 'workspace', 'AGENTS.md');
     if (toolResults.length === 0) return tool('read', { path });
-    if (toolResults.length !== 1 || result(0).content?.trim() !== readFileSync(path, 'utf8').trim()) {
+    if (toolResults.length > (turn === 'work-b' ? 2 : 1) || result(0).content?.trim() !== readFileSync(path, 'utf8').trim()) {
       throw new Error('Working turn did not receive the workspace file');
     }
+    if (turn === 'work-b' && toolResults.length === 1) {
+      // Release this tool only after the desktop has measured the first phase.
+      await startCommand.promise;
+      return tool('bash', { command: windows ? 'Start-Sleep -Seconds 3' : 'sleep 3' });
+    }
+    if (turn === 'work-b' && result(1).exitCode !== 0) throw new Error('Activity command failed');
   }
   send({ role: 'assistant', content: 'begin ' + turn });
   if (turn === 'cross-stop') {

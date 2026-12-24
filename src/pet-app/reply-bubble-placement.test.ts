@@ -4,6 +4,7 @@ import { createReplyBubblePlacement, resolveBubblePosition, resolveBubbleSide } 
 import { fitPetOverlayInWindow } from "./control-surface-menu";
 import { resolvePetLayoutContract } from "./layout";
 import { createWindowControllerSpy } from "./test-helpers";
+import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 
 const { readPetSpeechAnchor } = vi.hoisted(() => ({ readPetSpeechAnchor: vi.fn() }));
 vi.mock("./pet-speech-anchor", () => ({ readPetSpeechAnchor }));
@@ -100,6 +101,27 @@ describe("pet speech bubble placement", () => {
 		placement.setBubble(null);
 		await vi.advanceTimersByTimeAsync(32);
 		expect(layout).toEqual(resolvePetLayoutContract(0.5, false));
+	});
+
+	it("waits for the incoming cheek instead of flashing the frame fallback during a flip", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+		const root = document.createElement("div");
+		root.innerHTML = '<div class="pet-card pet-card--flipping"></div>';
+		readPetSpeechAnchor.mockReturnValue(null);
+		const placement = createReplyBubblePlacement(root, createWindowControllerSpy(), {
+			blocked: () => false, applyLayout: async () => {}, currentLayout: () => resolvePetLayoutContract(1, false), petScale: () => 1,
+		});
+		const bubble = document.createElement("div");
+		placement.setBubble(bubble);
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+		expect(bubble.style.visibility).toBe("hidden");
+		readPetSpeechAnchor.mockReturnValue({ left: 100, right: 192, y: 120 });
+		root.firstElementChild!.classList.remove("pet-card--flipping");
+		await vi.advanceTimersByTimeAsync(40);
+		expect(bubble.style.left).toBe("210px");
+		expect(bubble.style.visibility).toBe("");
+		placement.setBubble(null);
 	});
 
 	it("shows a reply when no sprite is measurable and restores idle layout on dismissal", async () => {

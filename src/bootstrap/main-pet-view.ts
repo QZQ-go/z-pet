@@ -46,16 +46,15 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	if (!preferencesService) return;
 	const mountedPreferences = preferencesService;
 
-	// ZP-2026-0076 Wave 3: desktop reply bubble consumes settled quick turns
-	// and opens the full chat window at the persisted message. ZP-2026-0194:
-	// settled full chat turns share it while the chat window stays collapsed.
+	// One host subscription drives the pet's pose, activity and settled replies.
 	const detachReplyBubble = attachDesktopReplyBubbleSurface({
 		preferencesService: mountedPreferences,
-		listenHosted: hostedChat ? (onSettled) => attachHostedChatPetProjection({
+		listenHosted: hostedChat ? (onSettled, onActivity) => attachHostedChatPetProjection({
 			client: hostedChat,
 			preferencesService: mountedPreferences,
 			runtime: chatActionRuntime,
 			onSettled,
+			onActivity,
 		}) : undefined,
 		quickReplyExpressionLifecycle,
 		onPetVisibilityChanged(listener) {

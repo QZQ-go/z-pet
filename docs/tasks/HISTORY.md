@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0218](./done/ZP-2026-0218-companion-chat-experience.md) | 打磨以桌宠陪伴为中心的聊天窗口体验 | 2026-12-24 |
 | [ZP-2026-0217](./done/ZP-2026-0217-chat-event-stream-and-recovery.md) | 让桌宠工作过程按轮次顺序持久呈现 | 2026-12-23 |
 | [ZP-2026-0222](./done/ZP-2026-0222-pi-native-compaction-model-summary.md) | 启用 Pi 原生 compact() 模型摘要，确定性摘录作失败兜底 | 2026-12-23 |
 | [ZP-2026-0220](./done/ZP-2026-0220-chat-context-and-session-followup.md) | 补齐长会话上下文与工作结果的可见体验 | 2026-12-22 |

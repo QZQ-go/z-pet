@@ -27,6 +27,11 @@ export type HostedTurnState = ActiveHostedTurnState | 'succeeded' | 'cancelled' 
 
 export type HostedToolOutcome = 'succeeded' | 'failed' | 'cancelled';
 
+/** Safe categories from actual executions. The main window never receives the work log. */
+export const HOSTED_DESKTOP_PHASES = [
+	'reading', 'searching', 'writing', 'command', 'working', 'organizing', 'attention', 'stopping',
+] as const;
+
 /**
  * One fact of an attempt's work process, in the order it reached the host
  * (ZP-2026-0217). The host assigns `seq`; nothing here reorders it. An event
@@ -79,6 +84,7 @@ export interface HostedTurn {
 	hostRequest?: AssistantHostRequest | null;
 	requiresChatWindow?: boolean;
 	worked?: boolean;
+	desktopPhase?: typeof HOSTED_DESKTOP_PHASES[number];
 	reaction?: AiTextStreamPetActionSuggestion | null;
 	reactionVersion?: number | null;
 	/** Pi committed a compaction checkpoint during this attempt. */

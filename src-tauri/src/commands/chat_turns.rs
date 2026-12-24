@@ -495,7 +495,11 @@ impl TurnHost {
         let written = host
             .store
             .record_commit_with(target, commit, &events)?;
-        if written {
+        // A result normally updates an existing step rather than appending
+        // one. Wake the desktop even if no further text or call arrives.
+        let phase_changed = commit.role.as_deref() == Some("toolResult")
+            && host.live.get_mut(target).is_some_and(|live| live.view.tool_result());
+        if written || phase_changed {
             host.views.changed(target);
         }
         Ok(())
@@ -516,6 +520,7 @@ impl TurnHost {
             crate::commands::ai::HostedToolNote::Call { id, name } => {
                 if let Some(live) = host.live.get_mut(target) {
                     live.call_outcome = None;
+                    live.view.tool_requested(name.as_deref());
                 }
                 let noted = match host.store.note_tool_call(target, &id, name.as_deref()) {
                     Ok(noted) => noted,

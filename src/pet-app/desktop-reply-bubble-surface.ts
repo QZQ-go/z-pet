@@ -10,7 +10,8 @@ import {
 } from "../shell/pet-visibility-reason";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS } from "../state/pet-preferences-types";
-import type { HostedPetTurnSettledListener } from "./hosted-chat-pet-projection";
+import type { HostedPetActivityListener, HostedPetTurnSettledListener } from "./hosted-chat-pet-projection";
+import { createDesktopPetActivity } from "./desktop-pet-activity";
 import type { PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 import { isSingleDisplayPetOverlayMode } from "./window-mode";
 import { createPetOverlayDemoReplyPayload } from "./pet-overlay-demo-reply";
@@ -32,7 +33,7 @@ export interface AttachDesktopReplyBubbleSurfaceOptions {
 	openChat?: (target: { sessionId: string; messageId: string | undefined }) => void;
 	onBubbleVisibilityChange?: (host: HTMLElement | null) => void;
 	onInteractiveOverlayChange?: (element: HTMLElement | null) => void;
-	listenHosted?: (handler: HostedPetTurnSettledListener) => () => void;
+	listenHosted?: (onSettled: HostedPetTurnSettledListener, onActivity: HostedPetActivityListener) => () => void;
 	/** Reads the desktop presence right before a bubble is shown. */
 	readPresenceSnapshot?: () => Promise<PetPresenceSnapshot | null>;
 	/** Subscribes to main window visibility and dismisses the bubble when the pet is hidden. */
@@ -59,6 +60,7 @@ export function attachDesktopReplyBubbleSurface({
 	ownerDocument = document,
 }: AttachDesktopReplyBubbleSurfaceOptions): () => void {
 	let detached = false;
+	let pointerInside = false;
 	// Presence reads may resolve out of order.
 	let latestReply = 0;
 	let desktopVisibilityEpoch = 0;
@@ -68,10 +70,24 @@ export function attachDesktopReplyBubbleSurface({
 	host.setAttribute("data-pet-reply-bubble-host", "");
 	host.setAttribute("role", "status");
 	host.setAttribute("aria-live", "polite");
+	host.setAttribute("aria-atomic", "true");
 	host.hidden = true;
 
+	const activity = createDesktopPetActivity({
+		host, isDesktopShowing,
+		hasReply: () => Boolean(controller.getActive()),
+		onVisibilityChange(element) {
+			// Native click-through uses overlay geometry independently of CSS.
+			if (element) onInteractiveOverlayChange?.(null);
+			onBubbleVisibilityChange?.(element);
+		},
+	});
+
 	function show(bubble: PetDesktopReplyBubble): void {
+		activity.yieldToReply();
 		renderBubble(host, bubble);
+		onInteractiveOverlayChange?.(host);
+		syncReading();
 		if (bubble.origin === "quick-input") quickReplyExpressionLifecycle?.onBubbleShown(bubble);
 		onBubbleVisibilityChange?.(host);
 	}
@@ -87,8 +103,11 @@ export function attachDesktopReplyBubbleSurface({
 				onBubbleDismissed: (bubble, reason) => {
 					if (bubble.origin === "quick-input") quickReplyExpressionLifecycle?.onBubbleDismissed(bubble);
 					if (reason === "superseded") return;
+					pointerInside = false;
+					host.removeAttribute("data-pet-overlay-hover");
 					renderBubble(host, undefined);
 					onBubbleVisibilityChange?.(null);
+					activity.resume();
 				},
 				onOpenChat: (target) => openChat?.(target),
 			});
@@ -122,17 +141,36 @@ export function attachDesktopReplyBubbleSurface({
 		if (suiteLibrary.activeSuiteId === activeSuiteId) return;
 		activeSuiteId = suiteLibrary.activeSuiteId;
 		desktopVisibilityEpoch++;
+		activity.update(undefined);
 		controller.dismiss();
 		quickReplyExpressionLifecycle?.onSuiteChanged(activeSuiteId);
 	});
 
 	const unsubscribePetVisibility = onPetVisibilityChanged?.((visible) => {
+		activity.setVisible(visible);
 		// A hidden desktop must not replay this reminder when the pet returns.
 		if (!visible) {
 			desktopVisibilityEpoch++;
 			controller.dismiss();
 		}
 	});
+
+	// macOS may report a hit on an unfocused WebView only via cursor polling.
+	function syncReading(): void {
+		if (!controller.getActive()) return;
+		const reading = pointerInside || host.hasAttribute("data-pet-overlay-hover")
+			|| (ownerDocument.hasFocus() && host.contains(ownerDocument.activeElement));
+		controller.setReading(reading);
+		if (reading) host.removeAttribute("data-pet-revealing");
+	}
+	host.addEventListener("pointerenter", () => { pointerInside = true; syncReading(); });
+	host.addEventListener("pointerleave", () => { pointerInside = false; syncReading(); });
+	host.addEventListener("focusin", syncReading);
+	host.addEventListener("focusout", () => queueMicrotask(syncReading));
+	ownerDocument.defaultView?.addEventListener("focus", syncReading);
+	ownerDocument.defaultView?.addEventListener("blur", syncReading);
+	const hover = new MutationObserver(syncReading);
+	hover.observe(host, { attributes: true, attributeFilter: ["data-pet-overlay-hover"] });
 
 	host.addEventListener("keydown", (event) => {
 		if (event.key === "Escape") {
@@ -150,16 +188,17 @@ export function attachDesktopReplyBubbleSurface({
 			return;
 		}
 		if (!(event.target instanceof Element) || !event.target.closest("[data-pet-reply-bubble-open]")) return;
-		openChat?.({ sessionId: bubble.sessionId, messageId: bubble.assistantMessageId ?? bubble.userMessageId });
+		controller.openActive();
 		controller.dismiss();
 	});
 
-	async function isDesktopShowing(): Promise<boolean> {
+	async function isDesktopShowing(): Promise<boolean | undefined> {
 		try {
 			const snapshot = await readPresenceSnapshot();
-			return snapshot?.mainWindowVisible === true && !snapshot.chatWindowOpen;
+			if (snapshot?.mainWindowVisible == null) return undefined;
+			return snapshot.mainWindowVisible && !snapshot.chatWindowOpen && snapshot.visibilityReason === "visible";
 		} catch {
-			return false;
+			return undefined;
 		}
 	}
 
@@ -173,6 +212,8 @@ export function attachDesktopReplyBubbleSurface({
 		if (origin === "quick-input" && quickReplyExpressionLifecycle && !quickReplyExpressionLifecycle.canOfferBubble(payload)) return;
 		presentReaction();
 		controller.offer(payload, origin);
+	}, (next) => {
+		if (!detached && (!next || next.suiteId === activeSuiteId)) activity.update(next);
 	});
 
 	ownerDocument.body.appendChild(host);
@@ -180,6 +221,10 @@ export function attachDesktopReplyBubbleSurface({
 
 	return () => {
 		detached = true;
+		hover.disconnect();
+		ownerDocument.defaultView?.removeEventListener("focus", syncReading);
+		ownerDocument.defaultView?.removeEventListener("blur", syncReading);
+		activity.update(undefined);
 		unsubscribePreferences();
 		if (overlayDemoEnabled) window.removeEventListener("keydown", handleOverlayDemoKeyDown);
 		unsubscribePetVisibility?.();
@@ -213,6 +258,7 @@ function createCloseIcon(ownerDocument: Document): SVGSVGElement {
 }
 
 function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefined): void {
+	host.removeAttribute("data-pet-revealing");
 	if (!bubble) {
 		host.hidden = true;
 		host.replaceChildren();
@@ -224,19 +270,33 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 	host.dataset.petReplyBubbleOutcome = bubble.outcome;
 	const text = host.ownerDocument.createElement("span");
 	text.className = "pet-reply-bubble__text";
-	text.textContent = bubble.summary || "打开聊天查看完整内容。";
 	const open = host.ownerDocument.createElement("button");
 	open.type = "button";
 	open.className = "pet-reply-bubble__open";
 	open.dataset.petReplyBubbleOpen = "true";
-	open.setAttribute("aria-description", "打开聊天查看这条回复");
+	open.setAttribute("aria-description", "打开聊天并定位到这条消息");
 	if (bubble.outcome !== "completed") {
 		const status = host.ownerDocument.createElement("span");
 		status.className = "pet-reply-bubble__status";
 		status.textContent = bubble.statusLabel;
 		open.append(status);
+		text.textContent = bubble.outcome === "failed" ? "打开聊天查看原因或重试" : "打开聊天查看记录";
+	} else if (bubble.summary) {
+		open.setAttribute("aria-label", bubble.summary);
+		text.setAttribute("aria-hidden", "true");
+		renderSpeech(host, text, bubble.summary);
+	} else {
+		text.textContent = "打开聊天查看完整内容。";
 	}
 	open.append(text);
+	if (bubble.outcome === "completed" && bubble.summary) {
+		const more = host.ownerDocument.createElement("span");
+		more.dataset.petReplyBubbleMore = bubble.truncated ? "truncated" : "auto";
+		more.textContent = "查看完整回复";
+		more.setAttribute("aria-hidden", "true");
+		more.hidden = !bubble.truncated;
+		open.append(more);
+	}
 	const close = host.ownerDocument.createElement("button");
 	close.type = "button";
 	close.className = "pet-reply-bubble__close";
@@ -248,4 +308,28 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 	actions.dataset.petOverlayHitExtend = "true";
 	actions.append(close);
 	host.replaceChildren(open, actions);
+}
+
+/** Lay out and announce the entire preview once. Only the ink fades in. */
+function renderSpeech(host: HTMLElement, text: HTMLElement, summary: string): void {
+	const motion = host.ownerDocument.defaultView?.matchMedia?.("(prefers-reduced-motion: no-preference)");
+	if (!motion?.matches) {
+		text.textContent = summary;
+		return;
+	}
+	let elapsed = 0;
+	const beats = Array.from(new Intl.Segmenter().segment(summary), ({ segment }) => {
+		const start = elapsed;
+		elapsed += /[。！？!?…]/u.test(segment) ? 140 : /[，、,；：]/u.test(segment) ? 85 : 38;
+		return { segment, start };
+	});
+	// Keep most of even the shortest configured lifetime available for reading.
+	const speed = Math.min(1, 1400 / elapsed);
+	for (const { segment, start } of beats) {
+		const glyph = text.ownerDocument.createElement("span");
+		glyph.textContent = segment;
+		glyph.style.animationDelay = Math.round(start * speed) + "ms";
+		text.append(glyph);
+	}
+	host.setAttribute("data-pet-revealing", "");
 }

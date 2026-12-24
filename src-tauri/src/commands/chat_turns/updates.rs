@@ -19,11 +19,43 @@ const RECENT_ATTEMPTS: usize = 32;
 const EVENT: &str = "z-pet://chat/hosted-turns-changed";
 const DESKTOP_HINT_RETRY_DELAY: Duration = Duration::from_millis(1500);
 
+/// Only this vocabulary crosses into the main window. A tool request
+/// identifies the category, but only the start of execution makes it visible.
+#[derive(Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum DesktopPhase {
+    Reading,
+    Searching,
+    Writing,
+    Command,
+    Working,
+    Organizing,
+    Attention,
+    Stopping,
+}
+
+impl DesktopPhase {
+    fn for_tool(name: &str) -> Self {
+        match name {
+            "read" | "read_text_file" | "view_image" | "analyze_image" | "ls"
+            | "list_directory" | "skills_load" | "skills_read_reference" | "web_fetch" => {
+                Self::Reading
+            }
+            "grep" | "find" | "search_text" | "web_search" => Self::Searching,
+            "write" | "edit" | "create_text_file" | "update_text_file" => Self::Writing,
+            "bash" | "exec_start" | "write_stdin" | "skill_run" => Self::Command,
+            _ => Self::Working,
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct LiveView {
     origin: Option<String>,
     pub(super) published_reply_len: usize,
     worked: bool,
+    requested_phase: Option<DesktopPhase>,
+    running_phase: Option<DesktopPhase>,
     reaction: Option<OpenAiPetActionSuggestion>,
     reaction_version: Option<u64>,
     pub(super) saved_reply: Option<String>,
@@ -39,11 +71,43 @@ impl LiveView {
         }
     }
 
+    pub(super) fn tool_requested(&mut self, name: Option<&str>) {
+        self.requested_phase = name.map(DesktopPhase::for_tool);
+    }
+
+    pub(super) fn tool_result(&mut self) -> bool {
+        let was_visible = self.running_phase.is_some() || self.waiting_for_chat();
+        self.requested_phase = None;
+        self.running_phase = None;
+        was_visible
+    }
+
+    fn waiting_for_chat(&self) -> bool {
+        self.running_phase.is_none()
+            && self.requested_phase.is_some()
+            && pending_host_request(self.task.as_ref()).is_some()
+    }
+
+    fn desktop_phase(&self, state: TurnState) -> Option<DesktopPhase> {
+        let waiting = self.waiting_for_chat();
+        if !self.worked && !waiting {
+            return None;
+        }
+        match state {
+            TurnState::Stopping => Some(DesktopPhase::Stopping),
+            TurnState::StopFailed => Some(DesktopPhase::Attention),
+            TurnState::Running if waiting => Some(DesktopPhase::Attention),
+            TurnState::Running => Some(self.running_phase.unwrap_or(DesktopPhase::Organizing)),
+            _ => None,
+        }
+    }
+
     fn apply(&mut self, activity: HostedActivity, version: u64) -> bool {
         match activity {
-            HostedActivity::WorkStarted if !self.worked => {
+            HostedActivity::WorkStarted => {
                 self.worked = true;
-                true
+                let phase = self.requested_phase.unwrap_or(DesktopPhase::Working);
+                self.running_phase.replace(phase) != Some(phase)
             }
             HostedActivity::Reaction(reaction) if self.reaction.is_none() => {
                 self.reaction = Some(reaction);
@@ -237,6 +301,8 @@ pub(crate) struct TurnView {
     requires_chat_window: bool,
     live_reply: Option<String>,
     worked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    desktop_phase: Option<DesktopPhase>,
     reaction: Option<OpenAiPetActionSuggestion>,
     reaction_version: Option<u64>,
     completed_version: Option<u64>,
@@ -416,13 +482,18 @@ impl HostState {
                         None
                     },
                     worked: ephemeral.is_some_and(|view| view.worked),
+                    desktop_phase: live
+                        .filter(|_| label == "main")
+                        .and_then(|live| live.view.desktop_phase(turn.state)),
                     reaction: ephemeral.and_then(|view| view.reaction.clone()),
                     reaction_version: ephemeral.and_then(|view| view.reaction_version),
                     completed_version: recent.map(|entry| entry.version),
                     completed_at_ms: recent.map(|entry| entry.completed_at_ms),
                     desktop_visible_at_completion: recent
                         .is_some_and(|entry| entry.view.desktop_visible_at_completion),
-                    reply: recent.and_then(|entry| entry.view.saved_reply.clone()),
+                    reply: recent
+                        .filter(|_| label != "main" || turn.state == TurnState::Succeeded)
+                        .and_then(|entry| entry.view.saved_reply.clone()),
                     events: events.remove(&turn.target.attempt_id).unwrap_or_default(),
                     turn,
                 }

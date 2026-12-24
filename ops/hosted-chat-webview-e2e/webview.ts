@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getDefaultAiPersistenceBootstrap } from '/src/ai/ai-persistence-bootstrap';
 import { openPetChatWindow } from '/src/shell/pet-chat-window';
 import { getHostedChatClient } from '/src/chat/hosted-chat';
+import { readPetSpeechAnchor } from '/src/pet-app/pet-speech-anchor';
 import { defaultAiChatTraceStore } from '/src/chat/pet-chat-observability';
 import { bootstrapPetPreferences } from '/src/state/pet-preferences-bootstrap';
 import { externalFileLinks, forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
@@ -35,6 +36,13 @@ async function until(fn, msg, ms = 20000) {
   throw new Error(msg);
 }
 const button = (selector) => document.querySelector(selector);
+const desktopBubble = '[data-pet-reply-bubble-host]';
+const activitySelector = desktopBubble + '[data-pet-activity]';
+function visibleBubble(selector) {
+  const host = document.querySelector<HTMLElement>(selector);
+  return host && !host.hidden && host.dataset.petReplyBubbleSide && host.offsetWidth
+    && getComputedStyle(host).visibility === 'visible' ? host : undefined;
+}
 async function click(selector, predicate = () => true) {
   const el = await until(() => {
     const btn = button(selector);
@@ -138,8 +146,12 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         await tell('main', 'skill-policy-updated', ack.externalDiscovery);
       } else if (data.action === 'quick-submit') {
         await type('[data-quick-input-text]', data.text.request);
-        await click(data.text.newSession ? '[data-quick-input-new]' : '[data-quick-input-submit]');
+        await click(data.text.newSession ? '[data-quick-input-new]:not([hidden])' : '[data-quick-input-submit]');
       } else if (data.action === 'quick-open-handoff') {
+        const selected = await until(() => {
+          const destination = button('[data-quick-input-target]');
+          return destination?.textContent && button('[data-quick-input-new]:not([hidden])') && destination;
+        }, 'quick input shows the selected conversation');
         const status = await until(() => {
           const element = button('[data-quick-input-status]');
           return element?.textContent.includes('请在聊天窗口继续') && element;
@@ -149,10 +161,13 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         if (!action) throw new Error('Quick input has no action to open the pending conversation');
         action.focus();
         const bounds = action.getBoundingClientRect();
+        const title = selected.getBoundingClientRect();
         await report('quick-handoff-viewport', {
           width: innerWidth, height: innerHeight, dpr: devicePixelRatio, scrollWidth: document.documentElement.scrollWidth,
           focused: document.activeElement === action,
           contained: bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight,
+          destinationVisible: title.width > 0 && title.left >= 0 && title.bottom <= innerHeight
+            && title.right <= button('[data-quick-input-new]').getBoundingClientRect().left,
         });
         action.click();
       } else if (data.action === 'handoff-verified') {
@@ -310,6 +325,11 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         await tell('main', 'setup-offered');
       } else if (data.action === 'retry-draft') {
         if (button('[data-quick-input-text]')?.value !== data.text) throw new Error('quick input lost the blocked draft');
+        const sessionId = await invoke('chat_get_active_session_id');
+        const session = sessionId && await invoke('chat_get_session', { input: { sessionId } });
+        await until(() => document.visibilityState === 'visible'
+          && button('[data-quick-input-target]')?.textContent === (session?.title || '新对话'),
+          'quick input reopened on the active conversation');
         await click('[data-quick-input-submit]');
       } else if (data.action === 'submit') {
         await type(composer, data.text);
@@ -324,7 +344,7 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         try {
           check();
           await type(quick ? '[data-quick-input-text]' : composer, request);
-          await click(quick ? '[data-quick-input-new]' : '[data-chat-send]');
+          await click(quick ? '[data-quick-input-new]:not([hidden])' : '[data-chat-send]');
           const task = await until(async () => {
             const snapshot = await invoke('assistant_snapshot', { suiteId: suite });
             return snapshot.tasks.find(task => task.title === request && task.status === 'completed');
@@ -613,11 +633,26 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
     await report('offline-demo', { feedback: demo.feedback, memoryOnly: true, draftPreserved: true });
     await destroyWindow('pet-chat');
     await report('configured');
+    await quick.show();
+    await quick.setFocus();
     await tell('pet-quick-input', 'retry-draft', 'cross-stop');
     const cross = await turn(client, t => t.origin === 'pet-quick-input' && t.state === 'running', 'quick submission');
     await report('quick-retried-after-setup');
     await quick.destroy();
     await until(async () => !(await appWin('pet-quick-input')), 'quick was destroyed');
+    const desktopRestored = () => until(async () => {
+      const p = await invoke('read_pet_presence_snapshot');
+      return p.mainWindowVisible && !p.chatWindowOpen;
+    }, 'desktop restored');
+    await desktopRestored();
+    // Watch a held ordinary reply for longer than the initial activity delay.
+    const plainHost = await until(() => button(desktopBubble), 'desktop bubble host');
+    let quiet = !button(activitySelector);
+    const observer = new MutationObserver(() => { quiet = false; });
+    observer.observe(plainHost, { attributeFilter: ['data-pet-activity'] });
+    await new Promise(resolve => setTimeout(resolve, 1000));
+    observer.disconnect();
+    await report('plain-desktop', { quiet: quiet && !cross.worked && !cross.desktopPhase && !button(activitySelector) });
     await openChat({ focusTarget: { sessionId: cross.target.conversationId } });
     await tell('pet-chat', 'stop', { sessionId: cross.target.conversationId });
     await turn(client, t => t.target.attemptId === cross.target.attemptId && t.state === 'cancelled', 'cross stop');
@@ -748,11 +783,45 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
       'B working');
     await (await appWin('pet-chat')).destroy();
     await until(async () => !(await appWin('pet-chat')), 'chat destroyed before A release');
-    await until(async () => { const p = await invoke('read_pet_presence_snapshot'); return p.mainWindowVisible && !p.chatWindowOpen; }, 'desktop restored');
+    await desktopRestored();
     const main = getCurrentWindow();
     await main.show();
     const focus = await main.isFocused();
     await until(() => button('.pet-card--working'), 'desktop enters working pose');
+    const subjectPosition = async () => {
+      const origin = await main.outerPosition();
+      const frame = button('[data-pet-subject-frame]').getBoundingClientRect();
+      return [origin.x / devicePixelRatio + frame.x, origin.y / devicePixelRatio + frame.y];
+    };
+    const pinned = await subjectPosition();
+    const readActivity = async (phase, text) => {
+      const host = await until(() => visibleBubble(desktopBubble + '[data-pet-activity="' + phase + '"]'),
+        'B desktop phase: ' + phase);
+      const current = (await client.list(suite)).turns.find(t => t.target.attemptId === b.target.attemptId);
+      const rect = host.getBoundingClientRect();
+      const frame = button('[data-pet-subject-frame]').getBoundingClientRect();
+      return {
+        phase,
+        matches: current?.desktopPhase === phase && current.state === 'running' && host.textContent.trim() === text,
+        passive: getComputedStyle(host).pointerEvents === 'none' && !host.querySelector('button, [tabindex]'),
+        withinWindow: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight,
+        geometry: [rect.x - frame.x, rect.y - frame.y, rect.width, rect.height],
+        subjectPinned: (await subjectPosition()).every((v, i) => Math.abs(v - pinned[i]) <= 1),
+        focusUnchanged: focus === await main.isFocused(),
+      };
+    };
+    const first = await readActivity('organizing', '正在整理结果');
+    await fetch('/hosted-qa/start-command');
+    const command = await readActivity('command', '正在运行命令');
+    const phases = [first, command, await readActivity('organizing', '正在整理结果')];
+    await report('desktop-activity', {
+      phases, viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
+      stable: phases.every(p => p.subjectPinned && p.geometry.every((value, i) => Math.abs(first.geometry[i] - value) <= 1)),
+      focusUnchanged: phases.every(p => p.focusUnchanged),
+      labelsMatch: phases.every(p => p.matches),
+      passive: phases.every(p => p.passive),
+      withinWindow: phases.every(p => p.withinWindow),
+    });
     await release('background-a');
     const settledA = await turn(client, t => t.target.attemptId === a.target.attemptId && t.state === 'succeeded' && !t.projectionPending,
       'A complete');
@@ -760,25 +829,39 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
       throw new Error('Background A did not save its final reply while the desktop was visible');
     }
     const bubble = await until(() => button('[data-pet-reply-bubble-open]')?.textContent?.includes('background-a'), 'A desktop bubble');
-    const bubbleHost = document.querySelector<HTMLElement>('[data-pet-reply-bubble-host]');
+    const bubbleHost = await until(() => visibleBubble(desktopBubble + '[data-pet-reply-bubble-outcome="completed"]'),
+      'reply bubble positioned by the pet');
+    const more = await until(() => {
+      const el = bubbleHost.querySelector('[data-pet-reply-bubble-open] [data-pet-reply-bubble-more]');
+      return el && el.getBoundingClientRect().width && el;
+    }, 'full reply entry in the desktop bubble');
     const bubbleText = bubbleHost?.querySelector<HTMLElement>('.pet-reply-bubble__text');
     const subjectFrame = document.querySelector<HTMLElement>('[data-pet-subject-frame]');
     if (!bubbleHost || !bubbleText || !subjectFrame) throw new Error('Reply bubble layout elements are missing');
-    await until(() => bubbleHost.dataset.petReplyBubbleSide, 'reply bubble positioned by the pet');
     const bubbleRect = bubbleHost.getBoundingClientRect();
+    const moreRect = more.getBoundingClientRect();
     const subjectRect = subjectFrame.getBoundingClientRect();
     const textRect = bubbleText.getBoundingClientRect();
     const lineHeight = Number.parseFloat(getComputedStyle(bubbleText).lineHeight);
     const side = bubbleHost.dataset.petReplyBubbleSide;
-    const petGap = side === 'right' ? bubbleRect.left - subjectRect.right : subjectRect.left - bubbleRect.right;
+    // The working sprite has transparent side margins inside its frame.
+    // Measure the gap to the cheek and ensure the frame itself stayed pinned.
+    const face = readPetSpeechAnchor(target);
+    if (!face) throw new Error('Working portrait was not ready when the reply appeared');
+    const petGap = side === 'right' ? bubbleRect.left - face.right : face.left - bubbleRect.right;
     const bubbleLayout = {
       url: location.href,
       viewport: { width: innerWidth, height: innerHeight, dpr: devicePixelRatio },
       lineClamp: getComputedStyle(bubbleText).webkitLineClamp,
       visibleLines: Math.round(textRect.height / lineHeight),
+      fullReplyVisible: more.textContent.includes('查看完整回复') && moreRect.top >= textRect.bottom - 1
+        && moreRect.bottom <= bubbleRect.bottom && moreRect.left >= bubbleRect.left && moreRect.right <= bubbleRect.right,
+      activityAbsent: !button(activitySelector),
       withinWindow: bubbleRect.left >= 0 && bubbleRect.top >= 0
         && bubbleRect.right <= window.innerWidth && bubbleRect.bottom <= window.innerHeight,
-      positionedBesidePet: ['left', 'right'].includes(side ?? '') && petGap >= 0 && petGap <= 48,
+      positionedBesidePet: ['left', 'right'].includes(side ?? '') && Math.abs(petGap - 18) < 4
+        && face.y > bubbleRect.top && face.y < bubbleRect.bottom
+        && (await subjectPosition()).every((v, i) => Math.abs(v - pinned[i]) <= 1),
       side,
       petGap,
       bubble: { x: bubbleRect.x, y: bubbleRect.y, width: bubbleRect.width, height: bubbleRect.height },
@@ -803,13 +886,17 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
     await tell('pet-chat', 'verify-bubble-target', { sessionId: aSession, reply: '这轮整理已完成。' });
     await until(() => bubbleOpenVerified, 'long reply bubble selected its saved answer');
     await destroyWindow('pet-chat');
+    await desktopRestored();
+    await until(() => visibleBubble(desktopBubble + '[data-pet-activity="organizing"]'), 'B activity restored after A closes');
     quickMounted = false;
     const reverse = await openQuick();
     await until(() => quickMounted, 'rebuilt quick input listening');
     await tell('pet-quick-input', 'quick-stop');
     await turn(client, t => t.target.attemptId === b.target.attemptId && t.state === 'cancelled', 'B stopped from quick input');
     await until(() => !button('.pet-card--working'), 'desktop released B working pose');
-    await report('reverse-cross-window-stop', { workingPoseReleased: true });
+    await until(() => visibleBubble(desktopBubble + '[data-pet-reply-bubble-outcome="cancelled"]'),
+      'B stop replaces the working phase with the cancellation');
+    await report('reverse-cross-window-stop', { workingPoseReleased: true, cancelled: !button(activitySelector) });
     await reverse.destroy();
     // 上一段在 A 释放前销毁了聊天窗；下面的场景需要一个打开的聊天窗。
     await openChat({ focusTarget: { sessionId: original.sessionId } });

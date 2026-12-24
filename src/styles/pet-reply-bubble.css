@@ -146,3 +146,107 @@
 @media (hover: none) {
   .pet-reply-bubble__actions { opacity: 1; }
 }
+
+.pet-reply-bubble-host[data-pet-activity] {
+  --pet-reply-fill: var(--pet-ui-surface-raised);
+  --pet-speech-bubble-radius: 15px;
+  width: 130px;
+  pointer-events: none;
+}
+
+.pet-reply-bubble__activity {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.pet-reply-bubble__activity svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--pet-ui-accent);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.pet-reply-bubble-host[data-pet-activity="attention"] svg {
+  stroke: var(--pet-ui-status-warning);
+}
+
+.pet-reply-bubble__open [data-pet-reply-bubble-more]:not([hidden]) {
+  display: flex;
+  align-items: center;
+  justify-content: end;
+  gap: 5px;
+  margin-top: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--pet-ui-accent);
+}
+
+.pet-reply-bubble__open [data-pet-reply-bubble-more]::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-top: 1.5px solid currentColor;
+  border-right: 1.5px solid currentColor;
+  transform: rotate(45deg);
+}
+
+.pet-reply-bubble__open:is(:hover, :focus-visible) [data-pet-reply-bubble-more] {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pet-reply-bubble-host[data-pet-revealing] .pet-reply-bubble__text > span {
+    animation: pet-reveal-ink 85ms ease-out backwards;
+  }
+
+  .pet-reply-bubble-host[data-pet-activity="searching"] svg {
+    animation: pet-search 1.8s ease-in-out infinite;
+  }
+
+  .pet-reply-bubble-host[data-pet-activity="working"] svg {
+    animation: pet-work 4s linear infinite;
+  }
+
+  .pet-reply-bubble-host[data-pet-activity="command"] svg,
+  .pet-reply-bubble-host[data-pet-activity="writing"] svg,
+  .pet-reply-bubble-host[data-pet-activity="organizing"] svg,
+  .pet-reply-bubble-host[data-pet-activity="reading"] svg {
+    animation: pet-activity-pulse 1.8s ease-in-out infinite;
+  }
+}
+
+@keyframes pet-reveal-ink {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes pet-activity-pulse {
+  50% { opacity: 0.58; }
+}
+
+@keyframes pet-search {
+  25% { transform: translate(1px, -1px); }
+  50% { transform: translate(2px, 0); }
+  75% { transform: translate(1px, 1px); }
+}
+
+@keyframes pet-work {
+  to { transform: rotate(360deg); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-reply-bubble__actions, .pet-reply-bubble__close {
+    transition: none;
+  }
+}

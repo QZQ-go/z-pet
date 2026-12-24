@@ -1,4 +1,5 @@
 import type { PetWindowController } from "../shell/pet-window";
+import { PET_FLIP_TRANSITION_CLASS, PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import { fitPetOverlayInWindow, type ContextMenuWorkArea } from "./control-surface-menu";
 import { resolvePetLayoutContract, type PetLayoutContract } from "./layout";
 import { readPetSpeechAnchor } from "./pet-speech-anchor";
@@ -52,8 +53,22 @@ function measureSnugBubbleWidth(bubble: HTMLElement): number | undefined {
 	range.selectNodeContents(text);
 	const rects = range.getClientRects();
 	let maxLine = 0;
+	// Animated text has one inline span per grapheme. Its range can have
+	// several (even overlapping) rectangles on a single line.
+	let top = -Infinity;
+	let left = Infinity;
+	let right = -Infinity;
+	const lineHeight = Number.parseFloat(getComputedStyle(text).lineHeight);
 	for (let index = 0; index < rects.length; index += 1) {
-		maxLine = Math.max(maxLine, rects[index].width);
+		const rect = rects[index];
+		if (rect.top - top > lineHeight / 2) {
+			top = rect.top;
+			left = Infinity;
+			right = -Infinity;
+		}
+		left = Math.min(left, rect.left);
+		right = Math.max(right, rect.right);
+		maxLine = Math.max(maxLine, right - left);
 	}
 	range.detach();
 	if (!(maxLine > 0)) return undefined;
@@ -63,6 +78,18 @@ function measureSnugBubbleWidth(bubble: HTMLElement): number | undefined {
 	const padding = (Number.isFinite(paddingLeft) ? paddingLeft : 0)
 		+ (Number.isFinite(paddingRight) ? paddingRight : 0);
 	return Math.ceil(maxLine + padding) + 1;
+}
+
+function updateFullReplyHint(bubble: HTMLElement): void {
+	const hint = bubble.querySelector<HTMLElement>('[data-pet-reply-bubble-more="auto"]');
+	const text = bubble.querySelector<HTMLElement>(".pet-reply-bubble__text");
+	if (!hint || !text) return;
+	// WebKit can report the clamped height as scrollHeight. Measure at the
+	// final width without the clamp before fitting the native window.
+	const height = text.offsetHeight;
+	text.style.webkitLineClamp = "unset";
+	hint.hidden = text.offsetHeight <= height;
+	text.style.removeProperty("-webkit-line-clamp");
 }
 
 export interface ReplyBubbleLayoutHost {
@@ -79,7 +106,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 	let running = false;
 	let frame = 0;
 	let retry = 0;
-	let shownAt = 0;
+	let fallbackAt = 0;
 	let revision = 0;
 	let constrainedWidth: number | undefined;
 	let scaleChangePending = false;
@@ -118,7 +145,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			// Leave the last valid placement alone during a flip. A missing sprite
 			// must still allow the first reply to be read and opened.
 			if (bubble.style.visibility !== "hidden" && !scaleChangePending) return;
-			if (Date.now() - shownAt < 360) {
+			if (Date.now() < fallbackAt) {
 				retryLater();
 				return;
 			}
@@ -152,6 +179,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		if (snugWidth !== undefined && snugWidth < bubble.getBoundingClientRect().width - 1) {
 			bubble.style.width = snugWidth + "px";
 		}
+		updateFullReplyHint(bubble);
 		const { width, height } = bubble.getBoundingClientRect();
 		const position = resolveBubblePosition(anchor, work, side, width, height, ACTION_ROW_RESERVE_PX);
 		let point: { x: number; y: number } = position;
@@ -230,7 +258,10 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		constrainedWidth = undefined;
 		if (next) {
 			next.style.visibility = "hidden";
-			shownAt = Date.now();
+			// The portrait cannot be sampled during a flip. Give the incoming
+			// face its normal sampling budget before using the whole frame.
+			const flipping = root.querySelector("." + PET_FLIP_TRANSITION_CLASS);
+			fallbackAt = Date.now() + (flipping ? PET_FLIP_TRANSITION_MS : 0) + 360;
 			root.addEventListener("pet-speech-anchor-change", schedule);
 			root.addEventListener("load", schedule, true);
 			window.addEventListener("resize", schedule);

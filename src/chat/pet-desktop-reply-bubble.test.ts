@@ -53,6 +53,12 @@ describe("summarizeReplyBubbleText", () => {
 		expect(summarizeReplyBubbleText(undefined)).toBeUndefined();
 		expect(summarizeReplyBubbleText("   \n  ")).toBeUndefined();
 	});
+
+	it("preserves a whole grapheme at the preview boundary", () => {
+		const end = "好".repeat(119) + "👩🏽‍💻";
+		expect(summarizeReplyBubbleText(end)).toBe(end);
+		expect(summarizeReplyBubbleText(end + "！")).toBe(end + "…");
+	});
 });
 
 describe("createPetDesktopReplyBubbleController", () => {

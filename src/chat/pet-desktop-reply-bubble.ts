@@ -1,3 +1,4 @@
+/// <reference lib="es2022.intl" />
 /**
  * ZP-2026-0076 Wave 3: desktop reply bubble controller.
  *
@@ -39,6 +40,7 @@ export interface PetDesktopReplyBubble {
 	outcome: PetReplyOutcome;
 	statusLabel: string;
 	summary: string;
+	truncated?: boolean;
 	suiteId: string | undefined;
 	settledAt: number;
 	expiresAt: number;
@@ -62,6 +64,7 @@ export interface PetDesktopReplyBubbleController {
 	/** Returns the bubble when the settled event produced a new one, otherwise undefined (duplicate). */
 	offer(payload: PetDesktopReplyBubblePayload, origin?: PetDesktopReplyBubbleOrigin): PetDesktopReplyBubble | undefined;
 	dismiss(): void;
+	setReading(reading: boolean): void;
 	openActive(): void;
 	getActive(): PetDesktopReplyBubble | undefined;
 	dispose(): void;
@@ -76,7 +79,7 @@ function bubbleKey(payload: PetDesktopReplyBubblePayload): string {
  * Strip common Markdown structure so the bubble stays a readable one-liner:
  * code fences, inline code, images, links, headings and list markers.
  */
-export function summarizeReplyBubbleText(raw: string | undefined): string | undefined {
+function replyPreview(raw: string | undefined) {
 	if (!raw) {
 		return undefined;
 	}
@@ -93,9 +96,18 @@ export function summarizeReplyBubbleText(raw: string | undefined): string | unde
 		.replace(/\s+/g, ' ')
 		.trim();
 	if (!normalized) return undefined;
-	return normalized.length > PET_REPLY_BUBBLE_SUMMARY_MAX_LENGTH
-		? `${normalized.slice(0, PET_REPLY_BUBBLE_SUMMARY_MAX_LENGTH)}…`
-		: normalized;
+	const segments = new Intl.Segmenter().segment(normalized);
+	let count = 0;
+	for (const { index } of segments) {
+		if (++count > PET_REPLY_BUBBLE_SUMMARY_MAX_LENGTH) {
+			return { summary: normalized.slice(0, index) + '…', truncated: true };
+		}
+	}
+	return { summary: normalized, truncated: false };
+}
+
+export function summarizeReplyBubbleText(raw: string | undefined): string | undefined {
+	return replyPreview(raw)?.summary;
 }
 
 export function createPetDesktopReplyBubbleController({
@@ -113,6 +125,7 @@ export function createPetDesktopReplyBubbleController({
 	const shownKeys: string[] = [];
 	let active: PetDesktopReplyBubble | undefined;
 	let expiryHandle: unknown;
+	let pausedAt: number | undefined;
 	let disposed = false;
 
 	function clearExpiry(): void {
@@ -126,8 +139,17 @@ export function createPetDesktopReplyBubbleController({
 		const bubble = active;
 		if (!bubble) return;
 		clearExpiry();
+		pausedAt = undefined;
 		active = undefined;
 		onBubbleDismissed?.(bubble, reason);
+	}
+
+	function scheduleExpiry(bubble: PetDesktopReplyBubble): void {
+		expiryHandle = scheduleTimeout(() => {
+			if (active !== bubble || pausedAt !== undefined) return;
+			expiryHandle = undefined;
+			dismissActive('expired');
+		}, Math.max(0, bubble.expiresAt - now()));
 	}
 
 	function offer(payload: PetDesktopReplyBubblePayload, origin: PetDesktopReplyBubbleOrigin = 'quick-input'): PetDesktopReplyBubble | undefined {
@@ -145,7 +167,7 @@ export function createPetDesktopReplyBubbleController({
 			shownKeys.splice(0, shownKeys.length - shownHistoryLimit);
 		}
 
-		const summary = summarizeReplyBubbleText(payload.summaryText);
+		const preview = payload.outcome === 'completed' ? replyPreview(payload.summaryText) : undefined;
 		const hadActive = Boolean(active);
 		if (active) {
 			dismissActive('superseded');
@@ -157,7 +179,8 @@ export function createPetDesktopReplyBubbleController({
 			assistantMessageId: payload.assistantMessageId,
 			outcome: payload.outcome,
 			statusLabel: OUTCOME_STATUS_LABELS[payload.outcome],
-			summary: summary ?? '',
+			summary: preview?.summary ?? '',
+			truncated: preview?.truncated ?? false,
 			suiteId: payload.suiteId,
 			settledAt: payload.settledAt,
 			expiresAt: payload.settledAt + resolveTtlMs(),
@@ -165,12 +188,7 @@ export function createPetDesktopReplyBubbleController({
 		};
 		active = bubble;
 
-		const remainingMs = Math.max(0, bubble.expiresAt - now());
-		clearExpiry();
-		expiryHandle = scheduleTimeout(() => {
-			expiryHandle = undefined;
-			dismissActive('expired');
-		}, remainingMs);
+		scheduleExpiry(bubble);
 
 		if (hadActive) {
 			onBubbleReplaced?.(bubble);
@@ -190,6 +208,17 @@ export function createPetDesktopReplyBubbleController({
 	return {
 		offer,
 		dismiss: () => dismissActive('dismissed'),
+		setReading(reading) {
+			if (!active || reading === (pausedAt !== undefined)) return;
+			if (pausedAt === undefined) {
+				pausedAt = now();
+				clearExpiry();
+			} else {
+				active.expiresAt += Math.max(0, now() - pausedAt);
+				pausedAt = undefined;
+				scheduleExpiry(active);
+			}
+		},
 		openActive() {
 			const bubble = active;
 			if (!bubble) return;

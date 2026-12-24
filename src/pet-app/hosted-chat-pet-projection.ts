@@ -1,5 +1,6 @@
 import { createEmojiEmotionPetActionIntent, extractEmojiEmotionSignal } from "../ai/emoji-emotion-router";
 import {
+	HOSTED_DESKTOP_PHASES,
 	isHostedTurnActive,
 	type HostedChatClient,
 	type HostedTurn,
@@ -17,9 +18,19 @@ export type HostedPetTurnSettledListener = (
 	presentReaction: () => void,
 ) => void;
 
+export type HostedPetActivityPhase = typeof HOSTED_DESKTOP_PHASES[number];
+
+export interface HostedPetActivity {
+	suiteId: string;
+	sessionId: string;
+	attemptId: string;
+	phase: HostedPetActivityPhase;
+}
+
+export type HostedPetActivityListener = (activity: HostedPetActivity | undefined) => void;
+
 function getOutcome(turn: HostedTurn): PetDesktopReplyBubblePayload["outcome"] | undefined {
 	if (turn.state === "succeeded") return "completed";
-	if (turn.origin !== "pet-quick-input") return undefined;
 	if (turn.state === "failed") return "failed";
 	if (turn.state === "cancelled") return "cancelled";
 	return undefined;
@@ -30,17 +41,40 @@ export function attachHostedChatPetProjection({
 	preferencesService,
 	runtime,
 	onSettled,
+	onActivity,
 }: {
 	client: HostedChatClient;
 	preferencesService: Pick<PetPreferencesRepositoryService, "getSnapshot" | "subscribe">;
 	runtime?: PetChatActionRuntimeBridge;
 	onSettled: HostedPetTurnSettledListener;
+	onActivity?: HostedPetActivityListener;
 }): () => void {
 	const presence = new Map<string, StartedPresence>();
 	let suiteId: string | undefined;
 	let unsubscribeTurns: (() => void) | undefined;
 	let latestQuickAttempt: HostedTurn | undefined;
 	let subscriptionGeneration = 0;
+	let activity: HostedPetActivity | undefined;
+
+	function reconcileActivity(activeTurns: readonly HostedTurn[]): void {
+		if (!onActivity) return;
+		// Stick with the same attempt across concurrent updates unless another
+		// needs attention. Only the host's closed vocabulary can reach the pet.
+		const candidates = activeTurns.filter(({ desktopPhase }) =>
+			desktopPhase && HOSTED_DESKTOP_PHASES.includes(desktopPhase));
+		const waiting = candidates.filter(({ desktopPhase }) => desktopPhase === "attention");
+		const visible = waiting.length ? waiting : candidates;
+		const turn = visible.find(({ target }) => target.attemptId === activity?.attemptId) ?? visible[visible.length - 1];
+		const next = turn?.desktopPhase && {
+			suiteId: turn.target.suiteId,
+			sessionId: turn.target.conversationId,
+			attemptId: turn.target.attemptId,
+			phase: turn.desktopPhase,
+		};
+		if (next?.attemptId === activity?.attemptId && next?.phase === activity?.phase) return;
+		activity = next;
+		onActivity(next);
+	}
 
 	function startQuickExpression(turn: HostedTurn): void {
 		if (turn.origin !== "pet-quick-input") return;
@@ -90,6 +124,7 @@ export function attachHostedChatPetProjection({
 		}
 		presence.clear();
 		for (const [id, signal] of active) presence.set(id, signal);
+		reconcileActivity(activeTurns);
 	}
 
 	function offerSettled(turn: HostedTurn): void {
@@ -121,7 +156,7 @@ export function attachHostedChatPetProjection({
 			userMessageId: turn.messageId,
 			assistantMessageId: attemptId,
 			suiteId,
-			summaryText: turn.reply ?? undefined,
+			summaryText: outcome === "completed" ? turn.reply ?? undefined : undefined,
 			settledAt: turn.completedAtMs,
 			outcome,
 		}, isQuick ? "quick-input" : "full-chat", presentReaction);

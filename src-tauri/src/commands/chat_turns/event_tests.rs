@@ -217,6 +217,95 @@ fn seed_pi_from(
 }
 
 #[test]
+fn desktop_phases_follow_execution_and_commit_without_sharing_the_work_log() {
+    let (_directory, root, host) = host();
+    let turn = open_turn(&host, &root, "a", "send");
+    let mut stream = Stream::new(&turn);
+    open_stream(&host, &turn, &mut stream);
+    let desktop = || turns(&host, "a", "main")[0].clone();
+    say(&host, &turn, "正在运行命令 /private/example");
+    assert!(desktop().get("desktopPhase").is_none());
+    ask(&host, &turn, "pet-action", None);
+    commit(&host, &turn, &mut stream, Some("toolResult"), &[], Some("pet-action"), false);
+    assert!(desktop().get("desktopPhase").is_none());
+    // Authorization alone does not count as work.
+    ask(&host, &turn, "denied", Some("bash"));
+    assert!(desktop().get("desktopPhase").is_none());
+    commit(&host, &turn, &mut stream, Some("toolResult"), &[], Some("denied"), true);
+    assert!(desktop().get("desktopPhase").is_none());
+
+    for (tool, phase) in [
+        ("read", "reading"),
+        ("skills_read_reference", "reading"),
+        ("grep", "searching"),
+        ("web_search", "searching"),
+        ("edit", "writing"),
+        ("bash", "command"),
+        ("exec_start", "command"),
+        ("/private/unknown", "working"),
+    ] {
+        let id = format!("call-{tool}");
+        ask(&host, &turn, &id, Some(tool));
+        host.lock().unwrap().activity(&turn.target, ai::HostedActivity::WorkStarted);
+        let shown = desktop();
+        assert_eq!(shown["desktopPhase"], phase);
+        assert!(shown.get("events").is_none());
+        assert!(shown["liveReply"].is_null());
+        assert!(!shown.to_string().contains("/private/"));
+        for label in ["pet-chat", "pet-quick-input"] {
+            assert!(turns(&host, "a", label)[0].get("desktopPhase").is_none());
+        }
+        let before = version(&host);
+        commit(&host, &turn, &mut stream, Some("toolResult"), &[], Some(&id), false);
+        assert!(version(&host) > before);
+        assert_eq!(desktop()["desktopPhase"], "organizing");
+    }
+    host.request_stop(&turn.target, StopReason::User).unwrap();
+    assert_eq!(desktop()["desktopPhase"], "stopping");
+    host.complete(&turn.target, Err("cancelled".into())).unwrap();
+    assert!(desktop().get("desktopPhase").is_none());
+}
+
+#[tokio::test]
+async fn desktop_reports_an_unclaimed_request_and_an_unsuccessful_stop() {
+    let (_directory, root, host) = host();
+    let turn = open_turn(&host, &root, "a", "send");
+    let desktop = || turns(&host, "a", "main")[0].clone();
+    ask(&host, &turn, "run", Some("skill_run"));
+    host.lock().unwrap().publish(
+        &turn.target,
+        Some(crate::commands::assistant::hosted::TaskStatus {
+            status: "running".into(),
+            host_request: Some(serde_json::from_value(json!({
+                "id": "request", "taskId": "task", "tool": "skill_run",
+                "payloadPath": "/private/note", "createdAt": 1
+            })).unwrap()),
+        }),
+    );
+    assert_eq!(desktop()["desktopPhase"], "attention");
+    assert!(desktop()["hostRequest"].is_null());
+    assert!(desktop()["hostRequestId"].is_null());
+
+    host.lock().unwrap().activity(&turn.target, ai::HostedActivity::WorkStarted);
+    assert_eq!(desktop()["desktopPhase"], "command");
+    host.request_stop(&turn.target, StopReason::User).unwrap();
+    assert!(host.wait_stopped(&turn.target, Duration::ZERO).await.is_err());
+    assert_eq!(desktop()["desktopPhase"], "attention");
+    host.request_stop(&turn.target, StopReason::User).unwrap();
+    assert_eq!(desktop()["desktopPhase"], "stopping");
+}
+
+#[tokio::test]
+async fn desktop_does_not_preview_partial_text_on_failure() {
+    let (_directory, root, host) = host();
+    let turn = open_turn(&host, &root, "a", "send");
+    say(&host, &turn, "unfinished");
+    host.finish(&turn, Err("worker-crashed".into())).await.unwrap();
+    assert_eq!(turns(&host, "a", "pet-chat")[0]["reply"], "unfinished");
+    assert!(turns(&host, "a", "main")[0]["reply"].is_null());
+}
+
+#[test]
 fn events_follow_arrival_order_and_carry_only_the_visible_facts() {
     let (_directory, root, host) = host();
     let turn = open_turn(&host, &root, "a", "send");
@@ -924,4 +1013,5 @@ async fn a_real_tool_turn_is_recorded_in_the_order_it_arrived() {
         .find(|row| row.id == target.attempt_id)
         .unwrap();
     assert_eq!(reply.content, "读完了。");
+    assert_eq!(turns(&host, "a", "main")[0]["reply"], "读完了。");
 }

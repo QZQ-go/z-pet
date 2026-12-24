@@ -54,9 +54,10 @@ flowchart TD
 | `src/chat/pet-chat-presence-feedback-router.ts`、`pet-chat-action-runtime-adapter.ts` | 按 round identity 和 active execution ID 归约 `working > thinking > expression > idle`；完整聊天为每会话维护 router 与 presentation；通过 trigger binding 明确 play / stop，不使用 toggle |
 | `src/chat/pet-chat-feedback-presentation.ts` | 每会话串行安排 working 与工具后 thinking 的翻面和 700 ms 稳定画面预算，再派发表情。取消、失败、换轮、切宠和页面卸载清理呈现与等待，文本和工具可独立推进 |
 | `src/chat/pet-chat-execution-owner.ts`、`src/chat/pet-chat-reply-controller.ts` | 视图之间复用会话、草稿、状态和桌宠反馈；窗口内回复控制器用于桌面离线演示、浏览器预览与注入 responder 的测试。桌面模型轮次由应用进程继续执行，可跨窗口重建 |
-| `src/chat/hosted-chat.ts`、`src/pet-app/hosted-chat-pet-projection.ts` | 两个桌面聊天入口通过宿主 client 提交与停止轮次。主窗读取宿主快照，将当前套组的活动轮次投影为思考与工作姿态，将已完成轮次投影为桌面回复气泡 |
-| `src/chat/pet-desktop-reply-bubble.ts` | 桌面气泡控制器记录来源，按会话和消息去重、清洗 Markdown 摘要，并按高级设置的时长偏好 3–15 秒（默认 5 秒）过期。气泡仅保存在内存，只消费已落盘的轮次终态 |
-| `src/bootstrap/quick-input-view.ts`、`src/pet-app/desktop-reply-bubble-surface.ts` | 快捷浮层支持 Enter、Esc 和按钮交互，待处理的窗口操作可从「查看详情」进入原会话。主窗气泡接入透明层命中测试，使用 `openPetChatWindow({ focusTarget })` 定位到会话与消息；聊天窗口支持 `focusSessionId` 与 `focusMessageId` 参数和 `locate-message` 事件 |
+| `src/chat/hosted-chat.ts`、`src/pet-app/hosted-chat-pet-projection.ts` | 两个桌面聊天入口通过宿主 client 提交与停止轮次。主窗读取宿主快照，将当前套组的活动轮次投影为思考与工作姿态，选出当前工作阶段，通知桌面展示成功、失败或取消结果 |
+| `src/chat/pet-desktop-reply-bubble.ts` | 桌面气泡控制器记录来源，按会话和消息去重、清洗 Markdown 摘要，并按通用设置的时长偏好 3–15 秒（默认 5 秒）过期，阅读时暂停。气泡仅保存在内存，只消费已落盘的轮次终态 |
+| `src/bootstrap/quick-input-view.ts`、`src/pet-app/desktop-reply-bubble-surface.ts` | 快捷浮层在唤起和发送时核对目标对话，支持 Enter、Esc 和按钮交互，待处理的窗口操作可从「查看详情」进入原会话。主窗气泡接入透明层命中测试，使用 `openPetChatWindow({ focusTarget })` 定位到会话与消息；聊天窗口支持 `focusSessionId` 与 `focusMessageId` 参数和 `locate-message` 事件 |
+| `src/pet-app/desktop-pet-activity.ts` | 合并短时间内的多次阶段变化，检查桌面可见性，与终态预览共用气泡位置。阶段提示不参与窗口命中测试 |
 | `src/pet-app/quick-reply-expression-lifecycle.ts`、`src/pet-app/chat-action-bridge.ts` | 将快捷输入的气泡和动作建议按套组、会话与用户消息配对。单次或循环动作通过回复专属 `presenceLeaseId` 保持，气泡关闭、替换、到期、套组切换、下一轮开始和卸载时释放对应 lease |
 | `src/pet-app/pet-speech-anchor.ts`、`src/pet-app/reply-bubble-placement.ts` | 主窗根据可见立绘定位脸侧，按工作区空间布局气泡并临时扩展透明窗口。位置随角色动作、拖动与比例更新，回复状态继续由聊天控制器管理。见[桌宠 UI](../../design/desktop-pet-ui-design.md#9-快捷回复气泡) |
 | `src/chat/conversation-store.ts` | 会话、可见消息、分支、附件、标题和脱敏动作建议摘要的 typed 存储边界 |

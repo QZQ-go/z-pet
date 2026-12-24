@@ -87,6 +87,7 @@
 }
 
 .quick-input-surface__footer,
+.quick-input-surface__target,
 .quick-input-surface__actions,
 .quick-input-surface__status {
 	display: flex;
@@ -96,11 +97,26 @@
 
 .quick-input-surface__footer {
 	justify-content: space-between;
-	padding: 8px 12px;
-	border-top: 1px solid var(--pet-ui-border);
-	border-radius: 0 0 17px 17px;
-	background: var(--pet-ui-surface-scene);
+	padding: 6px 12px 11px 17px;
 	cursor: grab;
+}
+
+.quick-input-surface__target {
+	min-width: 0;
+	color: var(--pet-ui-content-secondary);
+	font-size: 12px;
+	line-height: 1.5;
+}
+
+.quick-input-surface__target svg {
+	flex: none;
+	color: var(--pet-ui-accent);
+}
+
+.quick-input-surface__target span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }
 
 .quick-input-surface__hint,
@@ -110,11 +126,12 @@
 }
 
 .quick-input-surface__hint {
-	padding-left: 5px;
+	padding-right: 6px;
 	pointer-events: none;
 }
 
 .quick-input-surface__actions {
+	flex: none;
 	margin-left: auto;
 	--pet-ui-button-min-height: 30px;
 	--pet-ui-button-padding: 5px 13px;
@@ -123,7 +140,15 @@
 }
 
 .quick-input-surface__new {
-	--pet-ui-button-bg: var(--pet-ui-surface-inset);
+	--pet-ui-button-padding: 5px 9px;
+	--pet-ui-button-bg: transparent;
+	--pet-ui-button-border: transparent;
+	--pet-ui-button-color: var(--pet-ui-content-secondary);
+}
+
+.quick-input-surface__new[hidden],
+.quick-input-surface__hint:has(+ .quick-input-surface__new:not([hidden])) {
+	display: none;
 }
 
 .quick-input-surface__return {

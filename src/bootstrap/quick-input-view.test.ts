@@ -262,6 +262,8 @@ describe("hosted quick input", () => {
 		await store.appendMessage({ sessionId: old.id, content: "旧消息", role: "user" });
 		const { client, list, submit } = createAcceptingHostedChat();
 		const h = await mountView({ hostedChat: client, conversationStore: store });
+		await vi.waitFor(() => expect(h.root.querySelector("[data-quick-input-target]")?.textContent).toBe("新对话"));
+		expect(h.root.querySelector<HTMLButtonElement>("[data-quick-input-new]")!.hidden).toBe(true);
 		h.controller.getInput()!.value = " 发给当前桌宠 ";
 		await h.controller.submitCurrentDraft();
 		expect(list).toHaveBeenCalledWith("suite-a", "legacy");
@@ -275,6 +277,61 @@ describe("hosted quick input", () => {
 		expect(h.hidden).toHaveLength(1);
 		h.controller.dispose();
 		h.root.remove();
+	});
+
+	it("keeps the draft if the target changes before Enter and sends only after showing the new title", async () => {
+		const store = createMemoryConversationStore();
+		const first = await store.createSession({ suiteId: "suite-a", title: "花园计划" });
+		const next = await store.createSession({ suiteId: "suite-a", title: "读书笔记" });
+		await store.setActiveSession({ sessionId: first.id });
+		const h = await mountView({ conversationStore: store });
+		try {
+			const title = h.root.querySelector<HTMLElement>("[data-quick-input-target]")!;
+			const draft = h.controller.getInput()!;
+			await vi.waitFor(() => expect(title.textContent).toBe(first.title));
+			expect(draft.getAttribute("aria-describedby")).toContain(title.id);
+			expect(h.root.querySelector("[data-quick-input-submit]")?.getAttribute("aria-describedby")).toBe(title.id);
+			draft.value = "帮我继续整理";
+			await store.setActiveSession({ sessionId: next.id });
+			await h.controller.submitCurrentDraft();
+			expect(h.submit).not.toHaveBeenCalled();
+			expect(h.hidden).toHaveLength(0);
+			expect(draft.value).toBe("帮我继续整理");
+			expect(h.controller.getStatusText()).toContain("发送目标已变更");
+			expect(title.textContent).toBe(next.title);
+			await h.controller.submitCurrentDraft();
+			expect(h.submit.mock.calls.map(([turn]) => turn.conversationId)).toEqual([next.id]);
+		} finally {
+			h.controller.dispose();
+			h.root.remove();
+		}
+	});
+
+	it("ignores a delayed title after a newer reveal and excludes sessions of other companions", async () => {
+		const store = createMemoryConversationStore();
+		const first = await store.createSession({ suiteId: "suite-a", title: "过期标题" });
+		const other = await store.createSession({ suiteId: "suite-b", title: "另一只桌宠的对话" });
+		let release!: () => void;
+		const pending = new Promise<void>(resolve => { release = resolve; });
+		vi.spyOn(store, "getSession").mockImplementationOnce(async () => {
+			await pending;
+			return first;
+		});
+		const h = await mountView({ conversationStore: store });
+		try {
+			const title = h.root.querySelector<HTMLElement>("[data-quick-input-target]")!;
+			await vi.waitFor(() => expect(store.getSession).toHaveBeenCalledWith({ sessionId: first.id }));
+			await store.setActiveSession({ sessionId: other.id });
+			window.dispatchEvent(new Event("focus"));
+			await vi.waitFor(() => expect(title.textContent).toBe("新对话"));
+			release();
+			await new Promise(resolve => setTimeout(resolve, 0));
+			expect(title.textContent).toBe("新对话");
+			expect(title.title).toBe("新对话");
+		} finally {
+			h.controller.dispose();
+			h.root.remove();
+		}
 	});
 });
 
@@ -456,6 +513,10 @@ describe("mountQuickInputView", () => {
 		const originalId = harness.submit.mock.calls[0]![0].conversationId;
 
 		const newChat = harness.root.querySelector<HTMLButtonElement>("[data-quick-input-new]")!;
+		const title = harness.root.querySelector<HTMLElement>("[data-quick-input-target]")!;
+		window.dispatchEvent(new Event("focus"));
+		await vi.waitFor(() => expect(title.textContent).toBe("原来的话题"));
+		expect(newChat.hidden).toBe(false);
 		input.value = "换个话题";
 		newChat.click();
 		newChat.click();
@@ -465,6 +526,8 @@ describe("mountQuickInputView", () => {
 		expect(newId).not.toBe(originalId);
 		expect(input.value).toBe("");
 
+		window.dispatchEvent(new Event("focus"));
+		await vi.waitFor(() => expect(title.textContent).toBe("换个话题"));
 		input.value = "接着说";
 		pressKey(input, "Enter");
 		await vi.waitFor(() => expect(harness.hidden).toHaveLength(3));

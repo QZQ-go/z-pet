@@ -17,7 +17,7 @@ import {
 } from "../chat/hosted-chat";
 import { captureHostedChatTurnContext } from "../chat/pet-chat-hosted-turn-context";
 import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "../chat/conversation-tauri-sqlite-store";
-import type { ConversationSessionStore } from "../chat/conversation-store";
+import type { ConversationSession, ConversationSessionStore } from "../chat/conversation-store";
 import { resolveCurrentAiSettings } from "../chat/pet-chat-ai-routing-state";
 import { deriveFallbackSessionTitleFromFirstUserMessage } from "../chat/pet-chat-session-state";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
@@ -141,6 +141,20 @@ function resolveSuiteIdentity(
 	};
 }
 
+// Preview and submission must agree about legacy history and other companions.
+async function readQuickInputTarget(
+	store: ConversationSessionStore,
+	client: HostedChatClient,
+	suiteId: string,
+	newSession = false,
+) {
+	const activeId = await store.getActiveSessionId();
+	const session = !newSession && activeId ? await store.getSession({ sessionId: activeId }) : undefined;
+	const snapshot = session?.suiteId === suiteId ? await client.list(suiteId, session.id) : undefined;
+	const resumable = session?.suiteId === suiteId && (!session.messages.length || (snapshot?.turns.length ?? 0) > 0);
+	return { activeId, session: resumable ? session : undefined, turns: snapshot?.turns };
+}
+
 /**
  * The quick input submits to the host. Hiding or disposing the window after
  * admission leaves the host running the turn.
@@ -192,7 +206,7 @@ export async function mountQuickInputView(
 		<div class="quick-input-surface" data-quick-input-surface>
 			<div class="quick-input-surface__composer" data-tauri-drag-region>
 				<textarea id="quick-input-text" class="pet-ui-borderless-textarea quick-input-surface__textarea" data-quick-input-text
-					rows="2" placeholder="${EMPTY_PLACEHOLDER}"></textarea>
+					rows="2" placeholder="${EMPTY_PLACEHOLDER}" aria-describedby="quick-input-target quick-input-hint"></textarea>
 				<div class="quick-input-surface__portrait" data-tauri-drag-region="deep">
 					<span data-quick-input-initial aria-hidden="true"></span>
 					<img data-quick-input-avatar alt="" draggable="false" hidden>
@@ -201,15 +215,22 @@ export async function mountQuickInputView(
 			</div>
 			<div class="quick-input-surface__status" data-quick-input-status role="status" aria-live="polite"></div>
 			<div class="quick-input-surface__footer" data-tauri-drag-region>
-				<span class="quick-input-surface__hint">Shift+Enter 换行</span>
+				<div class="quick-input-surface__target" data-tauri-drag-region="deep">
+					<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
+						<path d="M20.5 11.5c0 4.5-3.8 8-8.5 8-1.4 0-2.8-.3-4-.9l-4.5 1.8 1.3-4.5a7.6 7.6 0 0 1-1.3-4.4c0-4.5 3.8-8 8.5-8s8.5 3.5 8.5 8Z"/>
+					</svg>
+					<span id="quick-input-target" data-quick-input-target aria-live="polite"></span>
+				</div>
 				<div class="quick-input-surface__actions">
-					<button class="pet-ui-button pet-ui-button--ghost quick-input-surface__new" type="button" data-quick-input-new title="在新聊天中发送这条消息">新建会话发送</button>
-					<button class="pet-ui-button pet-ui-button--primary quick-input-surface__submit" type="button" data-quick-input-submit title="发送 (Enter)">发送<span class="quick-input-surface__return" aria-hidden="true">↵</span></button>
+					<span class="quick-input-surface__hint" id="quick-input-hint">Shift+Enter 换行</span>
+					<button class="pet-ui-button pet-ui-button--ghost quick-input-surface__new" type="button" data-quick-input-new hidden>在新对话发送</button>
+					<button class="pet-ui-button pet-ui-button--primary quick-input-surface__submit" type="button" data-quick-input-submit aria-describedby="quick-input-target" title="Enter 发送，Shift+Enter 换行">发送<span class="quick-input-surface__return" aria-hidden="true">↵</span></button>
 				</div>
 			</div>
 		</div>
 	`;
 	const input = root.querySelector<HTMLTextAreaElement>("[data-quick-input-text]")!;
+	const targetElement = root.querySelector<HTMLElement>("[data-quick-input-target]")!;
 	const statusElement = root.querySelector<HTMLElement>("[data-quick-input-status]")!;
 	const avatar = root.querySelector<HTMLImageElement>("[data-quick-input-avatar]")!;
 	const initial = root.querySelector<HTMLElement>("[data-quick-input-initial]")!;
@@ -250,7 +271,9 @@ export async function mountQuickInputView(
 	let unsubscribeHostedTurns: (() => void) | undefined;
 	let hostedStatusKey: string | undefined;
 	let hostedTurns: readonly HostedTurn[] = [];
-	let selectedHostedSessionId: string | undefined;
+	// null means a fresh conversation, undefined means the target isn't known yet.
+	let selectedHostedSessionId: string | null | undefined;
+	let selectionRevision = 0;
 	const stoppingAttempts = new Set<string>();
 	const stopErrors = new Set<string>();
 
@@ -336,22 +359,31 @@ export async function mountQuickInputView(
 		renderHostedTurn(active.find(turn => turn.target.conversationId === selectedHostedSessionId) ?? active[active.length - 1]);
 	}
 
+	function renderTarget(session?: ConversationSession, pending?: string): void {
+		selectedHostedSessionId = pending ? undefined : session?.id ?? null;
+		const label = pending ?? (session?.title.trim() || "新对话");
+		if (targetElement.textContent !== label) targetElement.textContent = label;
+		targetElement.title = label;
+		newChatButton.hidden = !session;
+	}
+
 	async function refreshHostedSelection(): Promise<void> {
-		if (!hostedChat || !conversationStore) return;
+		const revision = ++selectionRevision;
 		const suiteId = currentIdentity.suiteId;
-		const sessionId = await conversationStore.getActiveSessionId().catch(() => undefined);
-		if (disposed || suiteId !== currentIdentity.suiteId) return;
-		selectedHostedSessionId = sessionId;
+		if (!hostedChat || !conversationStore || !suiteId) return;
+		const target = await readQuickInputTarget(conversationStore, hostedChat, suiteId).catch(() => undefined);
+		if (disposed || revision !== selectionRevision || suiteId !== currentIdentity.suiteId) return;
+		renderTarget(target?.session, target ? undefined : "暂时无法读取对话");
 		renderHostedSelection();
 	}
 
 	function subscribeToHostedTurns(): void {
 		unsubscribeHostedTurns?.();
 		hostedTurns = [];
-		selectedHostedSessionId = undefined;
+		const suiteId = currentIdentity.suiteId;
+		renderTarget(undefined, hostedChat && conversationStore && suiteId ? "正在读取对话…" : undefined);
 		stopErrors.clear();
 		renderHostedSelection();
-		const suiteId = currentIdentity.suiteId;
 		if (!hostedChat || !suiteId) return;
 		unsubscribeHostedTurns = hostedChat.subscribe(suiteId, (snapshot) => {
 			if (disposed || snapshot.suiteId !== currentIdentity.suiteId) return;
@@ -455,21 +487,26 @@ export async function mountQuickInputView(
 		newSession: boolean,
 		suiteId: string,
 		preferences: PetPreferences | null | undefined,
+		expectedTarget: string | null | undefined,
 	): Promise<QuickInputSubmission | undefined> {
-		const activeId = await store.getActiveSessionId();
-		const activeSession = !newSession && activeId ? await store.getSession({ sessionId: activeId }) : undefined;
-		const activeSnapshot = activeSession?.suiteId === suiteId
-			? await client.list(suiteId, activeSession.id)
-			: undefined;
-		const useActive = activeSession?.suiteId === suiteId && (
-			activeSession.messages.length === 0 || (activeSnapshot?.turns.length ?? 0) > 0
-		);
+		const { activeId, session, turns } = await readQuickInputTarget(store, client, suiteId, newSession);
 		if (disposed || suiteId !== currentIdentity.suiteId) {
 			return "blocked";
 		}
-		const conversationId = useActive ? activeSession.id : `session-${crypto.randomUUID()}`;
+		if (!newSession) {
+			// A reveal can finish while settings are loading. Respect the title the
+			// user saw, and invalidate any preview that is still in flight.
+			const shownTarget = expectedTarget === undefined ? selectedHostedSessionId : expectedTarget;
+			++selectionRevision;
+			renderTarget(session);
+			if (shownTarget !== undefined && selectedHostedSessionId !== shownTarget) {
+				setStatus("发送目标已变更，请确认后再发送。");
+				return undefined;
+			}
+		}
+		const conversationId = session?.id ?? `session-${crypto.randomUUID()}`;
 		const settingsStore = aiSettingsStore;
-		const pinnedSelection = useActive ? activeSession.modelSelection : undefined;
+		const pinnedSelection = session?.modelSelection;
 		const readCredential = options.readCredentialStatus ?? (isAssistantDesktopAvailable() ? readAiCredentialStatus : undefined);
 		const settingsVersion = () => pinnedSelection
 			? JSON.stringify(resolveCurrentAiSettings(settingsStore, pinnedSelection))
@@ -508,15 +545,14 @@ export async function mountQuickInputView(
 			aiSettings: settings, aiSettingsStore: settingsStore, suiteId, preferences, installedAssetRegistry,
 		});
 		const submissionId = `quick-${crypto.randomUUID()}`;
-		const turns = activeSnapshot?.turns;
-		const previousTurn = useActive && turns?.length ? turns[turns.length - 1] : undefined;
+		const previousTurn = session && turns?.length ? turns[turns.length - 1] : undefined;
 		const continuationContext = createVisibleInterruptedTurnContext(previousTurn);
 		const request = await context.prepareHosted(
 			{ messages: [{ role: "user", content: text }], conversationId, messageId: submissionId }, text,
 			continuationContext,
 		);
 		if (!isCurrent()) return "blocked";
-		if (!useActive) await store.createSession({ id: conversationId, suiteId, titleSource: "default" });
+		if (!session) await store.createSession({ id: conversationId, suiteId, titleSource: "default" });
 		if (!isCurrent()) return "blocked";
 		const admission = await client.submit({ suiteId, conversationId, submissionId, message: text,
 			...(firstModelSelection ? { firstModelSelection } : {}),
@@ -526,7 +562,7 @@ export async function mountQuickInputView(
 			renderHostedTurn(turn);
 			return "busy";
 		}
-		const mayActivate = !useActive && suiteId === currentIdentity.suiteId
+		const mayActivate = !session && suiteId === currentIdentity.suiteId
 			&& await store.getActiveSessionId().catch(() => undefined) === activeId;
 		await Promise.allSettled([
 			...(mayActivate ? [store.setActiveSession({ sessionId: conversationId })] : []),
@@ -558,6 +594,7 @@ export async function mountQuickInputView(
 		input.setAttribute("aria-busy", "true");
 		let submission: QuickInputSubmission | undefined;
 		let suiteId: string | undefined;
+		const expectedTarget = selectedHostedSessionId;
 		try {
 			const preferences = suiteIdOverride === undefined ? preferencesService?.getSnapshot() : undefined;
 			if (preferences) applyPreferencesSnapshot(preferences);
@@ -579,7 +616,7 @@ export async function mountQuickInputView(
 				return;
 			}
 			submission = suiteId
-				? await submitHostedDraft(conversationStore, hostedChat, text.trim(), newSession, suiteId, preferences)
+				? await submitHostedDraft(conversationStore, hostedChat, text.trim(), newSession, suiteId, preferences, expectedTarget)
 				: "blocked";
 		} catch {
 			submission = "blocked";
@@ -594,6 +631,8 @@ export async function mountQuickInputView(
 		if (submission === "submitted") {
 			if (suiteId !== currentIdentity.suiteId) return;
 			if (input.value === text) input.value = "";
+			++selectionRevision;
+			renderTarget(undefined, "正在读取对话…");
 			setStatus("");
 			hideWindow();
 			return;

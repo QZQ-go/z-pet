@@ -6,7 +6,7 @@ import type { PetDesktopReplyBubblePayload } from "../chat/pet-desktop-reply-bub
 import type { PetPresenceSnapshot } from "../shell/pet-visibility-reason";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { PetPreferences } from "../state/pet-preferences";
-import type { HostedPetTurnSettledListener } from "./hosted-chat-pet-projection";
+import type { HostedPetActivityListener, HostedPetTurnSettledListener } from "./hosted-chat-pet-projection";
 import { createPetQuickReplyExpressionLifecycle, type PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 
 const payload: PetDesktopReplyBubblePayload = {
@@ -67,6 +67,7 @@ function harness(options: {
 	onInteractiveOverlayChange?: (element: HTMLElement | null) => void;
 } = {}) {
 	let receiveHosted: HostedPetTurnSettledListener | undefined;
+	let activity: HostedPetActivityListener;
 	const unsubscribeHosted = vi.fn(() => { receiveHosted = undefined; });
 	let petVisibility: ((visible: boolean) => void) | undefined;
 	const unsubscribePetVisibility = vi.fn();
@@ -76,8 +77,9 @@ function harness(options: {
 	const detach = attachDesktopReplyBubbleSurface({
 		preferencesService: options.preferencesService ?? createPreferencesFixture(),
 		quickReplyExpressionLifecycle: options.quickReplyExpressionLifecycle,
-		listenHosted: (handler) => {
+		listenHosted: (handler, onActivity) => {
 			receiveHosted = handler;
+			activity = onActivity;
 			return unsubscribeHosted;
 		},
 		readPresenceSnapshot,
@@ -96,6 +98,7 @@ function harness(options: {
 		receiveQuick: (value: PetDesktopReplyBubblePayload) => receiveHosted?.(value, "quick-input", () => {}),
 		receiveChatTurn: (value: PetDesktopReplyBubblePayload) => receiveHosted?.(value, "full-chat", () => {}),
 		receiveHosted: (...args: Parameters<HostedPetTurnSettledListener>) => receiveHosted?.(...args),
+		activity: (value: Parameters<HostedPetActivityListener>[0]) => activity(value),
 		setPetVisible: (visible: boolean) => petVisibility?.(visible),
 	};
 }
@@ -146,7 +149,8 @@ describe("desktop reply bubble surface", () => {
 		const current = reply();
 		await h.receiveQuick(current);
 		expect(host().querySelector(".pet-reply-bubble__status")).toBeNull();
-		expect(host().querySelector("[data-pet-reply-bubble-open]")?.textContent).toBe(current.summaryText);
+		expect(bubbleText()).toBe(current.summaryText);
+		expect(host().querySelector<HTMLElement>("[data-pet-reply-bubble-more]")?.hidden).toBe(true);
 
 		await h.receiveQuick({ ...current, assistantMessageId: "failed-2", outcome: "failed" });
 		expect(host().querySelector(".pet-reply-bubble__status")?.textContent).toBe("没答上来");
@@ -453,5 +457,167 @@ describe("desktop reply bubble surface: hosted turns", () => {
 		expect(h.unsubscribePetVisibility).toHaveBeenCalledOnce();
 		expect(h.unsubscribeHosted).toHaveBeenCalledOnce();
 		expect(host()).toBeNull();
+	});
+});
+
+describe("desktop activity and reading", () => {
+	const attempt = { suiteId: "suite-a", sessionId: "b", attemptId: "other" };
+	it("hides a stale label when a presence read fails and retries once", async () => {
+		vi.useFakeTimers();
+		const h = harness();
+		try {
+			h.activity({ ...attempt, phase: "reading" });
+			await vi.advanceTimersByTimeAsync(200);
+			expect(host().dataset.petActivity).toBe("reading");
+			h.readPresenceSnapshot.mockRejectedValueOnce(new Error("snapshot unavailable"));
+			h.activity({ ...attempt, phase: "command" });
+			await vi.advanceTimersByTimeAsync(650);
+			expect(host().hidden).toBe(true);
+			await vi.advanceTimersByTimeAsync(350);
+			expect(host().dataset.petActivity).toBe("command");
+			h.readPresenceSnapshot.mockResolvedValue(null);
+			h.activity({ ...attempt, phase: "organizing" });
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(host().hidden).toBe(true);
+			expect(h.readPresenceSnapshot).toHaveBeenCalledTimes(5);
+		} finally {
+			h.detach();
+			vi.useRealTimers();
+		}
+	});
+
+	it("resumes expiry on window blur even if the button remains the active element", async () => {
+		vi.useFakeTimers();
+		const h = harness();
+		const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+		try {
+			await h.receiveChatTurn(reply());
+			host().querySelector("button")!.focus();
+			await vi.advanceTimersByTimeAsync(6000);
+			expect(host().hidden).toBe(false);
+			focus.mockReturnValue(false);
+			window.dispatchEvent(new Event("blur"));
+			expect(host().contains(document.activeElement)).toBe(true);
+			await vi.advanceTimersByTimeAsync(5000);
+			expect(host().hidden).toBe(true);
+		} finally {
+			focus.mockRestore();
+			h.detach();
+			vi.useRealTimers();
+		}
+	});
+
+	it("coalesces phases in place, yields to a concurrent reply and resumes only current work", async () => {
+		vi.useFakeTimers();
+		const hit = vi.fn();
+		const h = harness({ onInteractiveOverlayChange: hit });
+		try {
+			h.activity({ ...attempt, phase: "reading" });
+			await vi.advanceTimersByTimeAsync(100);
+			h.activity({ ...attempt, phase: "searching" });
+			expect(host().hidden).toBe(true);
+			await vi.advanceTimersByTimeAsync(100);
+			expect(host().textContent).toBe("正在搜索");
+			expect(hit).toHaveBeenLastCalledWith(null);
+			expect(host().querySelector("button")).toBeNull();
+			h.activity({ ...attempt, phase: "writing" });
+			h.activity({ ...attempt, phase: "command" });
+			await vi.advanceTimersByTimeAsync(400);
+			expect(host().textContent).toBe("正在搜索");
+			await vi.advanceTimersByTimeAsync(300);
+			expect(host().textContent).toBe("正在运行命令");
+			expect(h.onBubbleVisibilityChange).toHaveBeenCalledOnce();
+			await h.receiveQuick(reply());
+			expect(hit).toHaveBeenLastCalledWith(host());
+			h.activity({ ...attempt, phase: "organizing" });
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(bubbleText()).toBe(payload.summaryText);
+			host().querySelector<HTMLButtonElement>("[data-pet-reply-bubble-close]")!.click();
+			await vi.advanceTimersByTimeAsync(200);
+			expect(host().textContent).toBe("正在整理结果");
+			h.activity({ ...attempt, phase: "reading" });
+			h.activity(undefined);
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(host().hidden).toBe(true);
+		} finally {
+			h.detach();
+			vi.useRealTimers();
+		}
+	});
+
+	it("rechecks an ongoing phase after chat closes and drops stale presence reads on a suite switch", async () => {
+		vi.useFakeTimers();
+		const preferencesService = createPreferencesFixture();
+		let resolve!: (snapshot: PetPresenceSnapshot) => void;
+		const h = harness({ preferencesService, readPresenceSnapshot: () => new Promise(done => { resolve = done; }) });
+		try {
+			h.activity({ ...attempt, phase: "reading" });
+			await vi.advanceTimersByTimeAsync(200);
+			resolve(desktopSnapshot({ chatWindowOpen: true }));
+			await vi.advanceTimersByTimeAsync(0);
+			expect(host().hidden).toBe(true);
+			h.setPetVisible(true);
+			await vi.advanceTimersByTimeAsync(200);
+			resolve(desktopSnapshot());
+			await vi.advanceTimersByTimeAsync(0);
+			expect(host().dataset.petActivity).toBe("reading");
+			h.activity({ ...attempt, phase: "stopping" });
+			await vi.advanceTimersByTimeAsync(1);
+			preferencesService.publish("suite-b");
+			resolve(desktopSnapshot());
+			await vi.advanceTimersByTimeAsync(1000);
+			expect(host().hidden).toBe(true);
+			expect(host().dataset.petActivity).toBeUndefined();
+		} finally {
+			h.detach();
+			vi.useRealTimers();
+		}
+	});
+
+	it("keeps the whole spoken line accessible and pauses expiry across native hover and keyboard focus", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal("matchMedia", () => ({ matches: true }));
+		const h = harness();
+		try {
+			const line = "好呀，👨‍👩‍👧‍👦！";
+			await h.receiveChatTurn(reply({ summaryText: line }));
+			const open = host().querySelector<HTMLButtonElement>("[data-pet-reply-bubble-open]")!;
+			expect(open.getAttribute("aria-label")).toBe(line);
+			expect(open.querySelectorAll(".pet-reply-bubble__text > span")).toHaveLength(5);
+			await vi.advanceTimersByTimeAsync(300);
+			host().setAttribute("data-pet-overlay-hover", "");
+			await vi.advanceTimersByTimeAsync(7000);
+			expect(host().hidden).toBe(false);
+			expect(host().hasAttribute("data-pet-revealing")).toBe(false);
+			open.focus();
+			host().removeAttribute("data-pet-overlay-hover");
+			await vi.advanceTimersByTimeAsync(7000);
+			expect(host().hidden).toBe(false);
+			open.blur();
+			await vi.advanceTimersByTimeAsync(4699);
+			expect(host().hidden).toBe(false);
+			await vi.advanceTimersByTimeAsync(1);
+			expect(host().hidden).toBe(true);
+		} finally {
+			h.detach();
+			vi.unstubAllGlobals();
+			vi.useRealTimers();
+		}
+	});
+
+	it("opens a truncated answer directly and keeps unsuccessful text out of the preview", async () => {
+		const h = harness();
+		try {
+			await h.receiveChatTurn(reply({ summaryText: "长".repeat(140) }));
+			const more = host().querySelector<HTMLElement>("[data-pet-reply-bubble-more]")!;
+			expect(more.hidden).toBe(false);
+			more.click();
+			expect(h.openChat).toHaveBeenCalledWith({ sessionId: payload.sessionId, messageId: payload.assistantMessageId });
+			await h.receiveChatTurn(reply({ assistantMessageId: "failure", outcome: "failed", summaryText: "private" }));
+			expect(host().textContent).not.toContain("private");
+			expect(host().textContent).toContain("重试");
+		} finally {
+			h.detach();
+		}
 	});
 });

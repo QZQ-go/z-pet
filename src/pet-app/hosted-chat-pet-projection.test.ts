@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import type { HostedChatClient, HostedChatSnapshot, HostedTurn } from "../chat/hosted-chat";
 import { PET_PRESENCE_HEARTBEAT_INTERVAL_MS } from "../runtime/pet-runtime-contract";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
-import { attachHostedChatPetProjection } from "./hosted-chat-pet-projection";
+import { attachHostedChatPetProjection, type HostedPetActivityListener } from "./hosted-chat-pet-projection";
 
 function harness(initialSuite = "suite-a") {
 	const listeners: Array<(snapshot: HostedChatSnapshot) => void> = [];
@@ -15,6 +15,7 @@ function harness(initialSuite = "suite-a") {
 		beginHostedQuickExpression: vi.fn(),
 	};
 	const onSettled = vi.fn((_payload: unknown, _origin: unknown, presentReaction: () => void) => presentReaction());
+	const onActivity = vi.fn<HostedPetActivityListener>();
 	const dispose = attachHostedChatPetProjection({
 		client: {
 			subscribe(_suite, receive) {
@@ -31,9 +32,10 @@ function harness(initialSuite = "suite-a") {
 		},
 		runtime,
 		onSettled,
+		onActivity,
 	});
 	return {
-		runtime, onSettled, dispose,
+		runtime, onSettled, onActivity, dispose,
 		update(suiteId: string, revision: number, turns: HostedTurn[], listener = listeners.length - 1) {
 			listeners[listener]?.({ suiteId, revision, turns, forkCreationEnabled: true });
 		},
@@ -60,6 +62,64 @@ function turn(attemptId: string, fields: Partial<HostedTurn> = {}, suiteId = "su
 afterEach(() => vi.useRealTimers());
 
 describe("hosted desktop pet projection", () => {
+	it("ignores self-reported work, coalesces identical phases and clears on suite changes or disposal", () => {
+		const h = harness();
+		h.update("suite-a", 1, [turn("a", { liveReply: "正在读文件 /private/note" })]);
+		h.update("suite-a", 2, [turn("a", { desktopPhase: "/private/note" as HostedTurn["desktopPhase"] })]);
+		expect(h.onActivity).not.toHaveBeenCalled();
+		const reading = turn("a", { worked: true, desktopPhase: "reading", detail: "/private/note" });
+		h.update("suite-a", 3, [reading]);
+		h.update("suite-a", 4, [reading]);
+		h.update("suite-a", 3, [turn("a", { desktopPhase: "command" })]);
+		expect(h.onActivity).toHaveBeenCalledExactlyOnceWith({
+			suiteId: "suite-a", sessionId: "session-a", attemptId: "a", phase: "reading",
+		});
+		h.update("suite-a", 5, [{ ...reading, desktopPhase: "organizing" }]);
+		h.switchSuite("suite-b");
+		h.update("suite-a", 6, [reading], 0);
+		h.update("suite-b", 7, [reading, turn("b", { desktopPhase: "command" }, "suite-b")]);
+		h.dispose();
+		expect(h.onActivity.mock.calls.map(([value]) => value?.phase)).toEqual([
+			"reading", "organizing", undefined, "command", undefined,
+		]);
+	});
+
+	it("keeps concurrent work stable, prioritizes a pending handoff, then resumes the remaining attempt", () => {
+		const h = harness();
+		const a = turn("a", { worked: true, desktopPhase: "writing" });
+		const b = turn("b", { worked: true, desktopPhase: "searching" });
+		h.update("suite-a", 1, [a]);
+		h.update("suite-a", 2, [a, b]);
+		h.update("suite-a", 3, [b, a]);
+		h.update("suite-a", 4, [{ ...b, desktopPhase: "attention" }, a]);
+		h.update("suite-a", 5, [a, { ...b, state: "cancelled" }]);
+		h.update("suite-a", 6, [{ ...a, state: "stopping", desktopPhase: "stopping" }]);
+		h.update("suite-a", 7, [{ ...a, state: "succeeded" }]);
+		expect(h.onActivity.mock.calls.map(([value]) => value?.phase)).toEqual([
+			"writing", "attention", "writing", "stopping", undefined,
+		]);
+		h.dispose();
+	});
+
+	it.each(["failed", "cancelled"] as const)("sends a %s outcome from full chat without partial text", (state) => {
+		vi.useFakeTimers();
+		const h = harness();
+		h.update("suite-a", 1, [turn("a", { desktopPhase: "command" })]);
+		const settled = turn("a", {
+			state, worked: true, completedVersion: 2, completedAtMs: Date.now(),
+			desktopVisibleAtCompletion: true, reply: "partial /private/content", detail: "command output",
+		});
+		h.update("suite-a", 2, [settled]);
+		h.update("suite-a", 3, [settled]);
+		expect(h.onActivity).toHaveBeenLastCalledWith(undefined);
+		expect(h.onSettled).toHaveBeenCalledExactlyOnceWith({
+			assistantMessageId: "a", sessionId: "session-a", userMessageId: "message-a",
+			suiteId: "suite-a", settledAt: Date.now(), outcome: state, summaryText: undefined,
+		}, "full-chat", expect.any(Function));
+		expect(h.runtime.projectHostedAction).not.toHaveBeenCalled();
+		h.dispose();
+	});
+
 	it("reconstructs working from a snapshot, holds it between tool calls, and releases only the completed attempt", () => {
 		vi.useFakeTimers();
 		const h = harness();
