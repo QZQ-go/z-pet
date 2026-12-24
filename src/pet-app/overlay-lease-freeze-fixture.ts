@@ -1,0 +1,19 @@
+/**
+ * ZP-2026-0212 开发夹具：到达 `VITE_ZPET_OVERLAY_LEASE_FREEZE_MS` 后冻结覆盖层穿透租约的
+ * 所有续期，让页面在不重载、不崩溃的前提下模拟"停止响应"，用来在真实桌面上测宿主
+ * 看门狗的到期恢复。只在 Vite dev 下生效；返回的谓词在冻结后恒为 false。
+ */
+export function startOverlayLeaseFreezeFixture(onFrozen: () => void): () => boolean {
+	if (!import.meta.env.DEV) return () => true;
+	const raw = import.meta.env.VITE_ZPET_OVERLAY_LEASE_FREEZE_MS;
+	if (!raw) return () => true;
+	const delayMs = Number(raw);
+	if (!Number.isFinite(delayMs) || delayMs <= 0) return () => true;
+
+	let frozen = false;
+	window.setTimeout(() => {
+		frozen = true;
+		onFrozen();
+	}, delayMs);
+	return () => !frozen;
+}

@@ -28,6 +28,7 @@ import { getActiveSuite } from "./state/pet-preferences-service-state";
 import { setPetSpeechAvatarSource } from "./pet-app/pet-speech-anchor";
 import { createPetAppVisualGeometryController, resolveInstalledAssetGeometryMetadata } from "./pet-app/visual-geometry";
 import { startOverlayIdleRendererExperiment } from "./pet-app/overlay-idle-animation-experiment";
+import { startOverlayLeaseFreezeFixture } from "./pet-app/overlay-lease-freeze-fixture";
 import { resolveMainPetIdleAnimationRenderer } from "./pet-app/idle-renderer-selection";
 import { applyPetScaleStyle } from "./pet-app/scale-style";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
@@ -1216,13 +1217,22 @@ export async function mountPetApp(
 		let crossDisplaySyncAt = 0;
 		let geometryRefreshRunning = false;
 		let overlayGeometryQueue = Promise.resolve();
+		const leaseRenewalAllowed = startOverlayLeaseFreezeFixture(() => {
+			recordRendererDiagnostic({
+				surface: "main",
+				category: "pet-overlay-lease-frozen",
+				severity: "warn",
+				message: "pet overlay lease renewal frozen by the dev lease-freeze fixture",
+				payload: { freezeAfterMs: Number(import.meta.env.VITE_ZPET_OVERLAY_LEASE_FREEZE_MS) },
+			});
+		});
 		windowController.setInteractive = async (interactive) => {
 			requestedInteractive = interactive;
-			if (!overlayWorkArea) return;
+			if (!overlayWorkArea || !leaseRenewalAllowed()) return;
 			await renewPetOverlayInputLease(overlayWorkArea.sessionId, interactive);
 		};
 		const renewLease = (): void => {
-			if (document.visibilityState === "hidden" || !overlayWorkArea) return;
+			if (!leaseRenewalAllowed() || document.visibilityState === "hidden" || !overlayWorkArea) return;
 			void renewPetOverlayInputLease(overlayWorkArea.sessionId, requestedInteractive).catch((error) => {
 				recordRendererDiagnostic({
 					surface: "main",
