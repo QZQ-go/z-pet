@@ -11,12 +11,6 @@
 | --- | --- | --- |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
-## doing
-
-| ID | 任务 | 更新 |
-| --- | --- | --- |
-| [ZP-2026-0212](./doing/ZP-2026-0212-single-display-pet-overlay-spike.md) | 验证桌宠单屏工作区覆盖层 | 2026-12-17 |
-
 ## ready
 
 | ID | 任务 | 更新 |

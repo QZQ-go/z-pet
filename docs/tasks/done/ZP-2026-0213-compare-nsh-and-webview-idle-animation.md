@@ -12,7 +12,7 @@ Children: -
 External-Issue: -
 Severity: -
 Depends-On: ZP-2026-0212
-Related: docs/tasks/doing/ZP-2026-0212-single-display-pet-overlay-spike.md
+Related: docs/tasks/done/ZP-2026-0212-single-display-pet-overlay-spike.md
 
 # Compare NSH and WebView idle animation under the same overlay
 

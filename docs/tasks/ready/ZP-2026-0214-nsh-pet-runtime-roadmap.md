@@ -26,7 +26,7 @@ Related: ZP-2026-0207, ZP-2026-0209, ZP-2026-0212, ZP-2026-0213
 | 已有证据 | 可以沿用的结论 | 下一步还要证明什么 |
 | --- | --- | --- |
 | [0207 原生窗口](../done/ZP-2026-0207-nsh-native-pet-window-spike.md) | macOS 独立原型已能完成透明轮廓穿透、拖动、翻牌和呼吸。M6 上进程 CPU 低于 WAAPI 小窗，但中断唤醒更多。 | 加入宿主后要重测唤醒、合成和隐藏成本。 |
-| [0212 单屏覆盖层](../doing/ZP-2026-0212-single-display-pet-overlay-spike.md) | 可复用角色局部定位、脚底缩放、气泡跟随和交还输入的验收场景。macOS 同 DPR 跨屏已有人工记录。 | 保留 WebView 覆盖层作对照，本任务不继续调优它。原生穿透、故障恢复和混合 DPI 需另验，0212 的缺测项仍归原任务。 |
+| [0212 单屏覆盖层](../done/ZP-2026-0212-single-display-pet-overlay-spike.md) | 可复用角色局部定位、脚底缩放、气泡跟随和交还输入的验收场景。macOS 同 DPR 跨屏已有人工记录。 | 保留 WebView 覆盖层作对照，本任务不继续调优它。原生穿透、故障恢复和混合 DPI 需另验，0212 已按单屏原型范围收尾，缺测项见原任务记录。 |
 | [0213 同屏对照](../done/ZP-2026-0213-compare-nsh-and-webview-idle-animation.md) | M5 Pro、120 Hz 下，NSH 60 和 rAF 60 的观感与交互并列第一。三轮中位数分别为 14.9 / 193.2 ms CPU 每秒、87.3 / 304.3 MiB。NSH 动作衔接落后。 | 独立原型只跑小 Z，采样时强制穿透。上述差值不能外推到完整产品、Windows 或整机耗电。 |
 
 平台沿用 [ADR 0005](../../KB/decisions/0005-macos-apple-silicon-only.md) 的 macOS 14.0+ Apple Silicon，以及 Windows x64。此前[调研](../../material/reports/nsh-z-pet-architecture-research-2026-12-09.md)中的 macOS 13.5 兼容问题已由系统下限调整解决。
