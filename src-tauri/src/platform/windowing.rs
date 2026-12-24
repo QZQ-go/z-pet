@@ -1,5 +1,6 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use tauri::{
@@ -32,11 +33,17 @@ const PET_OVERLAY_WATCHDOG_INTERVAL: Duration = Duration::from_millis(100);
 #[derive(Default)]
 pub(crate) struct PetOverlayState {
     state: Mutex<PetOverlayRuntimeState>,
+    // 以下三项在窗口事件回调里更新。回调会在 `sync_pet_overlay_work_area` 持锁调用
+    // `set_size` / `set_position` 时被同步触发（WM_SIZE / WM_WINDOWPOSCHANGED），
+    // 所以绝不能再拿 `state` 这把非重入锁，否则宿主主线程自锁、看门狗随之失效。
+    requested: AtomicBool,
+    native_moves: AtomicU64,
+    native_resizes: AtomicU64,
+    scale_changes: AtomicU64,
 }
 
 #[derive(Default)]
 struct PetOverlayRuntimeState {
-    requested: bool,
     available: bool,
     initial_frame_ready: bool,
     session_id: u64,
@@ -44,6 +51,36 @@ struct PetOverlayRuntimeState {
     interactive: bool,
     monitor_position: Option<(i32, i32)>,
     work_area_signature: Option<PetOverlayWorkAreaSignature>,
+    lease_expiries: u64,
+}
+
+/// 看门狗收回输入那一轮的事实：距最后一次续期的时长，以及累计到期次数。
+/// `since_renewal` 为 `None` 表示页面从未续期却持有交互态。
+struct OverlayLeaseExpiry {
+    since_renewal: Option<Duration>,
+    count: u64,
+}
+
+impl PetOverlayRuntimeState {
+    /// 看门狗每轮的唯一裁决：只有持有交互租约、且续期已超过
+    /// `PET_OVERLAY_INPUT_LEASE`（或从未续期）的页面才被收回输入。返回
+    /// `None` 表示本轮无需处理。
+    fn expire_input_lease(&mut self, now: Instant, requested: bool) -> Option<OverlayLeaseExpiry> {
+        if !requested || !self.available || !self.interactive {
+            return None;
+        }
+        let since_renewal = self.last_renewal.map(|last| now.saturating_duration_since(last));
+        if since_renewal.is_some_and(|since| since <= PET_OVERLAY_INPUT_LEASE) {
+            return None;
+        }
+        self.interactive = false;
+        self.last_renewal = None;
+        self.lease_expiries += 1;
+        Some(OverlayLeaseExpiry {
+            since_renewal,
+            count: self.lease_expiries,
+        })
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -70,10 +107,7 @@ fn overlay_work_area_signature(monitor: &tauri::Monitor) -> PetOverlayWorkAreaSi
 
 impl PetOverlayState {
     fn requested(&self) -> bool {
-        self.state
-            .lock()
-            .expect("pet overlay state lock should not be poisoned")
-            .requested
+        self.requested.load(Ordering::Acquire)
     }
 
     fn available(&self) -> bool {
@@ -148,14 +182,14 @@ pub(crate) fn handle_page_load<R: Runtime>(
 fn reset_pet_overlay_page_session<R: Runtime>(webview: &tauri::Webview<R>) {
     let app = webview.app_handle();
     let state = app.state::<PetOverlayState>();
+    if !state.requested() {
+        return;
+    }
     let session_id = {
         let mut state = state
             .state
             .lock()
             .expect("pet overlay state lock should not be poisoned");
-        if !state.requested {
-            return;
-        }
         state.session_id = state.session_id.wrapping_add(1).max(1);
         state.last_renewal = None;
         state.interactive = false;
@@ -410,11 +444,12 @@ pub(crate) fn init_pet_overlay_state<R: Runtime>(manager: &impl Manager<R>) {
     let requested = single_display_overlay_enabled(&manager.config().identifier);
     manager.manage(PetOverlayState {
         state: Mutex::new(PetOverlayRuntimeState {
-            requested,
             available: false,
             session_id: u64::from(requested),
             ..PetOverlayRuntimeState::default()
         }),
+        requested: AtomicBool::new(requested),
+        ..PetOverlayState::default()
     });
 }
 
@@ -480,36 +515,48 @@ fn spawn_pet_overlay_input_watchdog<R: Runtime>(app: tauri::AppHandle<R>) {
         .spawn(move || loop {
             std::thread::sleep(PET_OVERLAY_WATCHDOG_INTERVAL);
             let state = app.state::<PetOverlayState>();
-            let expired = {
+            let requested = state.requested();
+            let expiry = {
                 let mut overlay = state
                     .state
                     .lock()
                     .expect("pet overlay state lock should not be poisoned");
-                if !overlay.requested || !overlay.available || !overlay.interactive {
-                    false
-                } else if overlay
-                    .last_renewal
-                    .is_some_and(|last| last.elapsed() <= PET_OVERLAY_INPUT_LEASE)
-                {
-                    false
-                } else {
-                    overlay.interactive = false;
-                    overlay.last_renewal = None;
-                    true
-                }
+                overlay.expire_input_lease(Instant::now(), requested)
             };
-            if expired {
-                if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
-                    if window.set_ignore_cursor_events(true).is_err() {
-                        let _ = window.hide();
-                        if let Ok(mut overlay) = state.state.lock() {
-                            overlay.available = false;
-                            overlay.interactive = false;
-                            overlay.last_renewal = None;
-                        }
+            let Some(expiry) = expiry else {
+                continue;
+            };
+            let mut click_through_restored = true;
+            if let Some(window) = app.get_webview_window(MAIN_WINDOW_LABEL) {
+                if window.set_ignore_cursor_events(true).is_err() {
+                    click_through_restored = false;
+                    let _ = window.hide();
+                    if let Ok(mut overlay) = state.state.lock() {
+                        overlay.available = false;
+                        overlay.interactive = false;
+                        overlay.last_renewal = None;
                     }
                 }
             }
+            // 到期路径必须留证据：恢复时间以宿主时钟为准，记录距最后一次续期
+            // 的实际时长，而不是假定恰好等于租约上限。
+            crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+                "pet-overlay-lease-expired",
+                if click_through_restored { "info" } else { "error" },
+                if click_through_restored {
+                    "pet overlay input lease expired; click-through restored"
+                } else {
+                    "pet overlay input lease expired; restoring click-through failed, overlay hidden"
+                },
+                None,
+                Some(json!({
+                    "leaseMs": PET_OVERLAY_INPUT_LEASE.as_millis() as u64,
+                    "watchdogIntervalMs": PET_OVERLAY_WATCHDOG_INTERVAL.as_millis() as u64,
+                    "sinceLastRenewalMs": expiry.since_renewal.map(|since| since.as_millis() as u64),
+                    "clickThroughRestored": click_through_restored,
+                    "expiries": expiry.count,
+                })),
+            );
         });
     if let Err(error) = spawned {
         if let Some(window) = failure_app.get_webview_window(MAIN_WINDOW_LABEL) {
@@ -725,9 +772,9 @@ pub(crate) fn sync_pet_overlay_work_area<R: Runtime>(
     if overlay.session_id != expected_session_id {
         return Err("Pet overlay page session has expired".to_string());
     }
-    if overlay.monitor_position != Some((position.x, position.y))
-        || overlay.work_area_signature != Some(signature)
-    {
+    let monitor_changed = overlay.monitor_position != Some((position.x, position.y));
+    let work_area_changed = overlay.work_area_signature != Some(signature);
+    if monitor_changed || work_area_changed {
         if let Err(error) = (|| {
             window.set_size(tauri::LogicalSize::new(width, height))?;
             window.set_position(tauri::LogicalPosition::new(x, y))?;
@@ -743,7 +790,29 @@ pub(crate) fn sync_pet_overlay_work_area<R: Runtime>(
     }
     overlay.monitor_position = Some((position.x, position.y));
     overlay.work_area_signature = Some(signature);
-    Ok(overlay_work_area_for_monitor(overlay.session_id, monitor))
+    drop(overlay);
+    if monitor_changed || work_area_changed {
+        // 只在换屏或工作区 / DPI 变化时写原生几何。每次写入都留证据，用来核对
+        // 同屏稳定操作期间的写入次数应为零。
+        crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+            "pet-overlay-geometry-write",
+            "info",
+            "pet overlay native geometry rewritten",
+            Some(match (monitor_changed, work_area_changed) {
+                (true, true) => "monitor-and-work-area",
+                (true, false) => "monitor",
+                _ => "work-area",
+            }),
+            Some(json!({
+                "sessionId": expected_session_id,
+                "monitorPosition": { "x": position.x, "y": position.y },
+                "origin": { "x": x, "y": y },
+                "size": { "width": width, "height": height },
+                "scaleFactor": scale,
+            })),
+        );
+    }
+    Ok(overlay_work_area_for_monitor(expected_session_id, monitor))
 }
 
 fn fail_closed_pet_overlay<R: Runtime>(state: &PetOverlayState, window: &tauri::WebviewWindow<R>) {
@@ -803,8 +872,20 @@ pub(crate) fn renew_pet_overlay_input_lease<R: Runtime>(
         let _ = window.hide();
         return Err(error.to_string());
     }
+    let became_interactive = interactive && !overlay.interactive;
     overlay.last_renewal = Some(Instant::now());
     overlay.interactive = interactive;
+    drop(overlay);
+    if became_interactive {
+        // 只在切入交互态时记录，给到期事件配一个"页面何时开始持有输入"的宿主时间点。
+        crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+            "pet-overlay-lease-acquired",
+            "info",
+            "pet overlay input lease acquired",
+            None,
+            Some(json!({ "sessionId": session_id })),
+        );
+    }
     Ok(())
 }
 
@@ -846,6 +927,90 @@ pub(crate) fn with_current_overlay_session<R: Runtime, T>(
     operation()
 }
 
+/// 覆盖层主窗口的原生几何事件种类；小窗模式与工具窗不产生。
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum OverlayNativeGeometryEvent {
+    Moved,
+    Resized,
+    ScaleChanged,
+}
+
+impl OverlayNativeGeometryEvent {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Moved => "moved",
+            Self::Resized => "resized",
+            Self::ScaleChanged => "scale-changed",
+        }
+    }
+}
+
+fn overlay_native_geometry_event_kind(
+    label: &str,
+    event: &WindowEvent,
+) -> Option<OverlayNativeGeometryEvent> {
+    if label != MAIN_WINDOW_LABEL {
+        return None;
+    }
+    match event {
+        WindowEvent::Moved(_) => Some(OverlayNativeGeometryEvent::Moved),
+        WindowEvent::Resized(_) => Some(OverlayNativeGeometryEvent::Resized),
+        WindowEvent::ScaleFactorChanged { .. } => Some(OverlayNativeGeometryEvent::ScaleChanged),
+        _ => None,
+    }
+}
+
+/// 覆盖层模式下主窗口每一次原生几何变化都计数并落盘：同屏拖动、缩放、菜单和
+/// 气泡期间这些计数不应增长，增长即说明有非预期的原生写入。
+///
+/// 这里会在 `sync_pet_overlay_work_area` 持锁写几何时被同步触发，所以只能碰
+/// `PetOverlayState` 上的原子量，不能拿 `state` 互斥锁（非重入，会自锁主线程）。
+fn record_overlay_native_geometry_event<R: Runtime>(
+    manager: &impl Manager<R>,
+    kind: OverlayNativeGeometryEvent,
+    event: &WindowEvent,
+) {
+    let Some(state) = manager.try_state::<PetOverlayState>() else {
+        return;
+    };
+    if !state.requested() {
+        return;
+    }
+    let mut physical = serde_json::Map::new();
+    let counter = match event {
+        WindowEvent::Moved(position) => {
+            physical.insert("x".to_string(), json!(position.x));
+            physical.insert("y".to_string(), json!(position.y));
+            &state.native_moves
+        }
+        WindowEvent::Resized(size) => {
+            physical.insert("width".to_string(), json!(size.width));
+            physical.insert("height".to_string(), json!(size.height));
+            &state.native_resizes
+        }
+        WindowEvent::ScaleFactorChanged { scale_factor, .. } => {
+            physical.insert("scaleFactor".to_string(), json!(scale_factor));
+            &state.scale_changes
+        }
+        _ => return,
+    };
+    let index = counter.fetch_add(1, Ordering::AcqRel) + 1;
+    crate::commands::diagnostics::append_native_diagnostic_event_with_payload(
+        "pet-overlay-native-geometry",
+        "info",
+        "pet overlay main window geometry changed natively",
+        None,
+        Some(json!({
+            "kind": kind.as_str(),
+            "index": index,
+            "moves": state.native_moves.load(Ordering::Acquire),
+            "resizes": state.native_resizes.load(Ordering::Acquire),
+            "scaleChanges": state.scale_changes.load(Ordering::Acquire),
+            "physical": physical,
+        })),
+    );
+}
+
 fn set_main_pet_always_on_top<R: Runtime>(manager: &impl Manager<R>, always_on_top: bool) {
     if let Some(main_window) = manager.get_webview_window(MAIN_WINDOW_LABEL) {
         let _ = main_window.set_always_on_top(always_on_top);
@@ -881,6 +1046,10 @@ pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: 
         if let Some(webview) = window.get_webview_window(window.label()) {
             super::windows_webview::apply_pet_canvas_scale(webview.as_ref(), *scale_factor);
         }
+    }
+
+    if let Some(kind) = overlay_native_geometry_event_kind(window.label(), event) {
+        record_overlay_native_geometry_event(window.app_handle(), kind, event);
     }
 
     if let Some(always_on_top) = main_pet_always_on_top_for_console_event(window.label(), event) {
@@ -1010,13 +1179,13 @@ fn release_pet_overlay_input<R: Runtime>(manager: &impl Manager<R>) -> Result<()
     let Some(state) = manager.try_state::<PetOverlayState>() else {
         return Ok(());
     };
+    if !state.requested() {
+        return Ok(());
+    }
     let mut overlay = state
         .state
         .lock()
         .expect("pet overlay state lock should not be poisoned");
-    if !overlay.requested {
-        return Ok(());
-    }
     let Some(window) = manager.get_webview_window(MAIN_WINDOW_LABEL) else {
         overlay.interactive = false;
         overlay.last_renewal = None;
@@ -1926,6 +2095,95 @@ mod tests {
             true,
             None,
         ));
+    }
+
+    #[test]
+    fn watchdog_expires_only_an_interactive_lease_that_stopped_renewing() {
+        let now = Instant::now();
+        let mut state = PetOverlayRuntimeState {
+            available: true,
+            interactive: true,
+            last_renewal: Some(now - Duration::from_millis(1_400)),
+            ..PetOverlayRuntimeState::default()
+        };
+        // 仍在租约内：不收回。
+        assert!(state.expire_input_lease(now, true).is_none());
+        assert!(state.interactive);
+        // 超过租约：收回，并报告距最后一次续期的实际时长与累计次数。
+        let expiry = state
+            .expire_input_lease(now + Duration::from_millis(200), true)
+            .expect("lease should expire once the page stopped renewing");
+        assert_eq!(expiry.since_renewal, Some(Duration::from_millis(1_600)));
+        assert_eq!(expiry.count, 1);
+        assert!(!state.interactive);
+        assert!(state.last_renewal.is_none());
+        // 已收回后不会重复到期。
+        assert!(state
+            .expire_input_lease(now + Duration::from_secs(5), true)
+            .is_none());
+    }
+
+    #[test]
+    fn watchdog_ignores_pages_without_an_interactive_lease() {
+        let now = Instant::now();
+        let mut state = PetOverlayRuntimeState {
+            available: true,
+            interactive: false,
+            last_renewal: Some(now - Duration::from_secs(10)),
+            ..PetOverlayRuntimeState::default()
+        };
+        assert!(state.expire_input_lease(now, true).is_none());
+        state.interactive = true;
+        state.available = false;
+        assert!(state.expire_input_lease(now, true).is_none());
+        state.available = true;
+        assert!(state.expire_input_lease(now, false).is_none());
+        // 从未续期却持有交互态：同样收回，只是没有可报告的时长。
+        state.last_renewal = None;
+        let expiry = state
+            .expire_input_lease(now, true)
+            .expect("an interactive lease without any renewal must still expire");
+        assert_eq!(expiry.since_renewal, None);
+        assert_eq!(expiry.count, 1);
+    }
+
+    #[test]
+    fn overlay_native_geometry_events_only_come_from_the_main_window() {
+        use OverlayNativeGeometryEvent::{Moved, Resized};
+        // `ScaleFactorChanged` 是 non_exhaustive 变体，crate 外不能构造；
+        // 这里只覆盖可构造的两种几何事件与两种反例。
+        let moved = WindowEvent::Moved(tauri::PhysicalPosition::new(1, 2));
+        let resized = WindowEvent::Resized(tauri::PhysicalSize::new(3, 4));
+        assert_eq!(
+            overlay_native_geometry_event_kind(MAIN_WINDOW_LABEL, &moved),
+            Some(Moved)
+        );
+        assert_eq!(
+            overlay_native_geometry_event_kind(MAIN_WINDOW_LABEL, &resized),
+            Some(Resized)
+        );
+        assert_eq!(
+            overlay_native_geometry_event_kind(PET_CHAT_WINDOW_LABEL, &moved),
+            None
+        );
+        assert_eq!(
+            overlay_native_geometry_event_kind(MAIN_WINDOW_LABEL, &WindowEvent::Focused(true)),
+            None
+        );
+    }
+
+    #[test]
+    fn native_geometry_counters_do_not_depend_on_the_runtime_lock() {
+        // 回归（2026-12-24 实机）：几何事件回调在 `sync_pet_overlay_work_area`
+        // 持锁写几何时被 WM_SIZE 同步触发，计数若再拿同一把非重入锁会自锁主线程，
+        // 看门狗的 `set_ignore_cursor_events` 随之永远排不上。这里锁住运行时状态，
+        // 验证 `requested` 与计数器仍可独立读写。
+        let state = PetOverlayState::default();
+        let _held = state.state.lock().expect("runtime lock should be free");
+        assert!(!state.requested());
+        assert_eq!(state.native_moves.fetch_add(1, Ordering::AcqRel), 0);
+        assert_eq!(state.native_moves.load(Ordering::Acquire), 1);
+        assert_eq!(state.native_resizes.load(Ordering::Acquire), 0);
     }
 
     #[test]
