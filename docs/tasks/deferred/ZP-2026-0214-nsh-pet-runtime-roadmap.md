@@ -13,7 +13,7 @@ Related: ZP-2026-0207, ZP-2026-0209, ZP-2026-0212, ZP-2026-0213
 
 ## 当前交接摘要
 
-2026-12-24，维护者决定沿用 WebView 推进单屏工作区覆盖层，暂缓 NSH 迁移。P0、P1 和 0215 已收尾，[P2](./ZP-2026-0214.3-nsh-suite-and-runtime.md) 及后续阶段暂停。WebView 覆盖层的默认启用时机独立于本任务，日常版仍使用小窗。依据见 [ADR 0017](../../KB/decisions/0017-webview-single-display-overlay.md)。
+2026-12-24，维护者决定沿用 WebView 推进单屏工作区覆盖层，暂缓 NSH 迁移。P0、P1 和 0215 已收尾，[P2](./ZP-2026-0214.3-nsh-suite-and-runtime.md) 及后续阶段暂停。WebView 覆盖层默认启用由 [ZP-2026-0223](../done/ZP-2026-0223-default-webview-overlay.md) 独立承接。依据见 [ADR 0017](../../KB/decisions/0017-webview-single-display-overlay.md)。
 
 **重启条件**　产品获得真实使用反馈后，结合用户遇到的性能问题和双平台迁移成本，由维护者重新评估投入。聊天主线完成或单项性能对照通过均不自动启动 P2。
 

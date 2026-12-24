@@ -327,7 +327,7 @@ mod tests {
     }
 
     #[test]
-    fn pet_overlay_experiment_commands_are_main_window_only() {
+    fn pet_overlay_commands_are_main_window_only() {
         for command in [
             "get_pet_overlay_work_area",
             "sync_pet_overlay_work_area",

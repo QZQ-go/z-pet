@@ -3,8 +3,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startOverlayLeaseFreezeFixture } from "./overlay-lease-freeze-fixture";
 
 describe("overlay lease freeze fixture", () => {
-	beforeEach(() => { vi.useFakeTimers(); });
-	afterEach(() => vi.unstubAllEnvs());
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.stubGlobal("__zpetPetWindowMode", "single-display-overlay");
+		vi.stubGlobal("__zpetPetOverlayDevFixtures", true);
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
+	});
 
 	it("never freezes without a positive delay", () => {
 		for (const value of ["", "0", "-5", "not-a-number"]) {

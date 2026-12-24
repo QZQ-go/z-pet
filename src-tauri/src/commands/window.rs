@@ -128,32 +128,60 @@ pub(crate) fn read_pet_overlay_placement(
     crate::platform::windowing::with_current_overlay_session(
         window.app_handle(),
         session_id,
-        || {
-            let path = pet_overlay_placement_path(&window.app_handle())?;
-            if !path.exists() {
-                return Ok(None);
-            }
-            let result = fs::read_to_string(path)
-                .map_err(|error| error.to_string())
-                .and_then(|content| {
-                    serde_json::from_str::<PetOverlayPlacement>(&content)
-                        .map_err(|error| error.to_string())
-                })
-                .and_then(sanitize_overlay_placement);
-            match result {
-                Ok(placement) => Ok(Some(placement)),
-                Err(error) => {
-                    record_window_command_diagnostic(
-                        "read_pet_overlay_placement",
-                        Instant::now(),
-                        &error,
-                        None,
-                    );
-                    Ok(None)
-                }
-            }
-        },
+        || Ok(load_pet_overlay_placement(window.app_handle())),
     )
+}
+
+impl PetOverlayPlacement {
+    pub(crate) fn matches(&self, monitor: &tauri::Monitor) -> bool {
+        self.monitor_name.as_ref() == monitor.name()
+            && self.monitor_position.x == f64::from(monitor.position().x)
+            && self.monitor_position.y == f64::from(monitor.position().y)
+    }
+}
+
+pub(crate) fn load_pet_overlay_placement<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+) -> Option<PetOverlayPlacement> {
+    let started = Instant::now();
+    let result = crate::profile::app_support::local_data_dir(app)
+        .and_then(|root| read_overlay_placement_from(&root));
+    match result {
+        Ok(placement) => placement,
+        Err(error) => {
+            record_window_command_diagnostic("read_pet_overlay_placement", started, &error, None);
+            None
+        }
+    }
+}
+
+fn read_overlay_placement_from(root: &Path) -> Result<Option<PetOverlayPlacement>, String> {
+    let path = root.join(PET_OVERLAY_PLACEMENT_FILE);
+    if path.exists() {
+        let content = fs::read_to_string(path).map_err(|error| error.to_string())?;
+        let placement = serde_json::from_str(&content).map_err(|error| error.to_string())?;
+        return sanitize_overlay_placement(placement).map(Some);
+    }
+    // On first use only, translate the previous small window's subject origin
+    // into work-area logical pixels. Never rewrite either file during restore.
+    let state = read_pet_window_state_file(&root.join(PET_WINDOW_STATE_FILE))?;
+    let (Some(position), Some(saved)) = (state.position, state.placement) else {
+        return Ok(None);
+    };
+    let monitor = saved.monitor;
+    let offset = saved.layout.subject_frame_offset;
+    sanitize_overlay_placement(PetOverlayPlacement {
+        monitor_name: monitor.name,
+        monitor_position: PetWindowPosition {
+            x: monitor.bounds.x,
+            y: monitor.bounds.y,
+        },
+        anchor: PetWindowPosition {
+            x: (position.x - monitor.work_area.x) / monitor.scale_factor + offset.x,
+            y: (position.y - monitor.work_area.y) / monitor.scale_factor + offset.y,
+        },
+    })
+    .map(Some)
 }
 
 #[tauri::command]
@@ -700,6 +728,41 @@ mod tests {
         let root = std::env::temp_dir().join(unique_name);
         fs::create_dir_all(&root).expect("test root should be created");
         root
+    }
+
+    #[test]
+    fn overlay_prefers_its_own_anchor_and_only_reads_the_small_window_as_a_fallback() {
+        let root = create_test_root();
+        assert!(read_overlay_placement_from(&root).unwrap().is_none());
+        let small = root.join(PET_WINDOW_STATE_FILE);
+        let overlay = root.join(PET_OVERLAY_PLACEMENT_FILE);
+        let original = r#"{
+            "position":{"x":-1400,"y":240},
+            "placement":{
+                "version":1,
+                "monitor":{"name":"Left","bounds":{"x":-2000,"y":0,"width":2000,"height":1600},
+                    "workArea":{"x":-2000,"y":40,"width":2000,"height":1560},"scaleFactor":2},
+                "relativeAnchor":{"x":0.496,"y":0.738},
+                "layout":{"windowSize":{"width":392,"height":512},
+                    "subjectFrameOffset":{"x":36,"y":36},"subjectFrameSize":{"width":320,"height":440}}
+            }
+        }"#;
+        fs::write(&small, original).unwrap();
+        let mut saved = read_overlay_placement_from(&root).unwrap().unwrap();
+        assert_eq!(saved.monitor_name.as_deref(), Some("Left"));
+        assert_eq!(saved.monitor_position.x, -2000.0);
+        assert_eq!(saved.anchor, PetWindowPosition { x: 336.0, y: 136.0 });
+        assert!(!overlay.exists());
+        saved.anchor.x = 80.0;
+        fs::write(&overlay, serde_json::to_string(&saved).unwrap()).unwrap();
+        assert_eq!(
+            read_overlay_placement_from(&root).unwrap().unwrap().anchor,
+            saved.anchor
+        );
+        fs::write(&overlay, "broken").unwrap();
+        assert!(read_overlay_placement_from(&root).is_err());
+        assert_eq!(fs::read_to_string(small).unwrap(), original);
+        fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

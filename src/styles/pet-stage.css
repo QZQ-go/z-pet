@@ -12,6 +12,12 @@
 [data-pet-window-mode="single-display-overlay"] .pet-shell {
   display: block;
   padding: 0;
+  overflow: clip;
+}
+
+[data-pet-window-mode="single-display-overlay"] .pet-resize-actions {
+  max-width: calc(100vw - 12px);
+  transform: none;
 }
 
 [data-pet-window-mode="single-display-overlay"] .pet-stage {

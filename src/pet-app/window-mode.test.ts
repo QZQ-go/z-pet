@@ -1,32 +1,30 @@
 // @vitest-environment jsdom
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+	canUsePetOverlayDevFixtures,
 	isSingleDisplayPetOverlayMode,
 	resolvePetOverlayViewportPoint,
 } from "./window-mode";
 
 describe("pet window mode", () => {
-	const originalMode = window.__zpetPetWindowMode;
-	const originalOverlayExperiment = window.__zpetPetOverlayExperiment;
 	afterEach(() => {
-		if (originalMode === undefined) delete window.__zpetPetWindowMode;
-		else window.__zpetPetWindowMode = originalMode;
-		if (originalOverlayExperiment === undefined) delete window.__zpetPetOverlayExperiment;
-		else window.__zpetPetOverlayExperiment = originalOverlayExperiment;
+		vi.unstubAllGlobals();
+		vi.unstubAllEnvs();
 	});
 
-	it("only enables the explicitly injected overlay mode", () => {
-		window.__zpetPetWindowMode = "small-window";
+	it.each([true, false])("follows the native mode in dev and release (dev=%s)", (dev) => {
+		vi.stubEnv("DEV", dev);
 		expect(isSingleDisplayPetOverlayMode()).toBe(false);
-		window.__zpetPetWindowMode = "single-display-overlay";
-		expect(isSingleDisplayPetOverlayMode()).toBe(import.meta.env.DEV);
-	});
-
-	it("accepts the explicit isolated release overlay marker", () => {
-		window.__zpetPetWindowMode = "single-display-overlay";
-		window.__zpetPetOverlayExperiment = true;
+		vi.stubGlobal("__zpetPetWindowMode", "small-window");
+		expect(isSingleDisplayPetOverlayMode()).toBe(false);
+		vi.stubGlobal("__zpetPetWindowMode", "single-display-overlay");
 		expect(isSingleDisplayPetOverlayMode()).toBe(true);
+		expect(canUsePetOverlayDevFixtures()).toBe(false);
+		vi.stubGlobal("__zpetPetOverlayDevFixtures", true);
+		expect(canUsePetOverlayDevFixtures()).toBe(dev);
+		vi.stubGlobal("__zpetPetWindowMode", "small-window");
+		expect(canUsePetOverlayDevFixtures()).toBe(false);
 	});
 
 	it("converts global physical cursor coordinates into overlay logical viewport coordinates", () => {

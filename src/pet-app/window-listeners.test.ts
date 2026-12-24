@@ -55,13 +55,13 @@ describe("pet window listeners", () => {
 		expect(runtime.invalidateCursorWindowGeometry).toHaveBeenCalledTimes(subscribed ? 3 : 2);
 	});
 
-	it("can leave cursor polling to the overlay hit-test loop", () => {
+	it("leaves cursor polling and native geometry to the overlay during resize editing", async () => {
 		const windowController = createWindowControllerSpy();
 		const setInterval = vi.spyOn(window, "setInterval");
 		attachPetWindowListeners({
 			windowController,
 			runtime: createRuntimeSpy(),
-			controlSurface: { isResizeEditing: () => false } as PetControlSurface,
+			controlSurface: { isResizeEditing: () => true } as PetControlSurface,
 			maxPetScale: 1,
 			shouldDeferNativeResizeCorrection: false,
 			getCurrentEffectivePetScale: () => 1,
@@ -69,9 +69,13 @@ describe("pet window listeners", () => {
 			setLastAppliedWindowLayout: vi.fn(),
 			applyPetScale: vi.fn(),
 			refreshVisualBounds: vi.fn(),
-			enableCursorPolling: false,
+			overlayWindow: true,
 		});
 		expect(setInterval).not.toHaveBeenCalled();
+		await windowController.triggerMove({ x: 0, y: 24 });
+		await windowController.triggerResize({ width: 1440, height: 876 });
+		expect(windowController.syncWindowSizeCalls).toEqual([]);
+		expect(windowController.saveWindowOuterPositionCalls).toEqual([]);
 	});
 
 	it("does not persist temporary menu frame positions as the next launch position", async () => {

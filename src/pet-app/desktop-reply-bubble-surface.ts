@@ -13,7 +13,7 @@ import { DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS } from "../state/pet-preferen
 import type { HostedPetActivityListener, HostedPetTurnSettledListener } from "./hosted-chat-pet-projection";
 import { createDesktopPetActivity } from "./desktop-pet-activity";
 import type { PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
-import { isSingleDisplayPetOverlayMode } from "./window-mode";
+import { canUsePetOverlayDevFixtures } from "./window-mode";
 import { createPetOverlayDemoReplyPayload } from "./pet-overlay-demo-reply";
 
 /**
@@ -114,7 +114,7 @@ export function attachDesktopReplyBubbleSurface({
 	const unbindBubbleDismiss = quickReplyExpressionLifecycle?.bindBubbleDismiss(() => controller.dismiss());
 	let activeSuiteId = preferencesService.getSnapshot()?.suiteLibrary.activeSuiteId;
 	let overlayDemoSequence = 0;
-	const overlayDemoEnabled = import.meta.env.DEV && isSingleDisplayPetOverlayMode();
+	const overlayDemoEnabled = canUsePetOverlayDevFixtures();
 	const showOverlayDemoReply = (): void => {
 		controller.offer(
 			createPetOverlayDemoReplyPayload(Date.now(), activeSuiteId, ++overlayDemoSequence),

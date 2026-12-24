@@ -1,6 +1,8 @@
+import { isSingleDisplayPetOverlayMode } from "./window-mode";
 import { isTauriRuntime } from "./runtime-environment";
 
 export type PetResizeStrategy =
+	| "overlay-corner-handles"
 	| "isolated-resize-editor"
 	| "main-window-corner-handles-experiment";
 
@@ -61,6 +63,8 @@ function normalizeResizeStrategyOverride(
 }
 
 export function resolvePetResizeStrategy(): PetResizeStrategy {
+	if (isSingleDisplayPetOverlayMode()) return "overlay-corner-handles";
+
 	const explicitStrategy = normalizeResizeStrategyOverride(
 		readResizeStrategyOverride(),
 	);

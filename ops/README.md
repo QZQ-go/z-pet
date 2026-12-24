@@ -94,7 +94,10 @@ See [Gitea platform checks](gitea-runner/README.md) for the macOS compile and Wi
 Use this helper to launch the desktop pet dev instance with an explicit, mutually exclusive renderer mode instead of hand-assembled env vars. It refuses to start when port 1420 is already listening (another branch's instance or an orphaned vite process). The launcher invokes the local Tauri CLI directly instead of adding an npm shell wrapper, so Ctrl+C and terminal close propagate through the Tauri/Cargo process tree without leaving a debug pet behind.
 
 ```bash
-npm run dev:pet              # webview renderer (default)
+npm run dev:pet              # WebView single-display work-area overlay (default)
+npm run dev:pet:small        # WebView small-window fallback
+npm run dev:pet:agent        # isolated profile, same overlay default
+npm run dev:pet:agent:small  # isolated small-window fallback
 npm run dev:pet:dcomp        # dcomp companion diagnostic window (host stays visible)
 npm run dev:pet:dcomp:solid  # dcomp solid-color visibility smoke
 npm run dev:pet:dcomp:flip   # dcomp 3d flip smoke

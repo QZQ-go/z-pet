@@ -42,7 +42,7 @@ interface AttachPetWindowListenersOptions {
 	getCurrentEffectivePetScale: () => number;
 	getCurrentMode: () => PetMode;
 	setLastAppliedWindowLayout: (layout: LogicalSizeValue | null) => void;
-	enableCursorPolling?: boolean;
+	overlayWindow?: boolean;
 	applyPetScale: (
 		scale: number,
 		options?: {
@@ -66,17 +66,21 @@ export function attachPetWindowListeners({
 	getCurrentEffectivePetScale,
 	getCurrentMode,
 	setLastAppliedWindowLayout,
-	enableCursorPolling = true,
+	overlayWindow = false,
 	applyPetScale,
 	refreshVisualBounds,
 	shouldPersistWindowPosition = () => true,
 	onWindowGeometryChange,
 	onVisibilityChanged,
 }: AttachPetWindowListenersOptions): void {
-	void windowController.onFocusChanged(() => {});
+	void windowController.onFocusChanged((focused) => {
+		if (overlayWindow && !focused) controlSurface.cancelOverlayGesture();
+	});
 	void windowController.onVisibilityChanged?.((visible) => {
 		if (!visible) controlSurface.closeContextMenu?.();
 		runtime.setRenderingActive(visible);
+		// Deactivation invalidates pending hit tests, including queued writes.
+		if (overlayWindow && !visible) controlSurface.cancelOverlayGesture();
 		onVisibilityChanged?.(visible);
 	});
 	let moveSequence = 0;
@@ -87,7 +91,7 @@ export function attachPetWindowListeners({
 		// Menu frames are temporary; only user positioning should be persisted.
 		// 窗口位置事实源是 Host Shell 的 pet-window-state.json；
 		// preferences 中的旧字段只作为只读 legacy 迁移来源，不再回写。
-		if (!shouldPersistWindowPosition() || controlSurface.isContextMenuLayoutActive?.() || controlSurface.isReplyBubbleWindowTransitioning?.()) return;
+		if (overlayWindow || !shouldPersistWindowPosition() || controlSurface.isContextMenuLayoutActive?.() || controlSurface.isReplyBubbleWindowTransitioning?.()) return;
 		const version = controlSurface.getReplyBubbleLayoutVersion?.() ?? 0;
 		if (version > 0) {
 			// A move notification from a previous frame can arrive after restoration.
@@ -118,7 +122,8 @@ export function attachPetWindowListeners({
 	});
 	const resized = windowController.onResized?.((size) => {
 		runtime.invalidateCursorWindowGeometry();
-		if (!controlSurface.isResizeEditing()) {
+		// A work-area resize is never a pet-scale edit.
+		if (overlayWindow || !controlSurface.isResizeEditing()) {
 			return;
 		}
 
@@ -203,7 +208,7 @@ export function attachPetWindowListeners({
 	// 跨窗口 preferences 同步由 repository service 的 revision 订阅承接；
 	// 本层不再监听 PREFERENCES_KEY storage 事件。
 
-	if (enableCursorPolling) {
+	if (!overlayWindow) {
 		window.setInterval(() => {
 			void runtime.syncInteractivityFromCursor();
 		}, CURSOR_POLL_INTERVAL_MS);

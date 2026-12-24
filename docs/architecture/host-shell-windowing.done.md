@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-19
-> 更新触发：ZP-2026-0214.2 Tauri 内嵌 NSH 原生桌宠宿主
+> 最后更新：2026-12-24
+> 更新触发：ZP-2026-0223 默认单屏工作区覆盖层
 
 ## 职责
 
@@ -57,7 +57,19 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - `width: 360`
 - `height: 480`
 
-主桌宠窗口默认隐藏启动。`pet-window-state.json` 同时保存绝对物理坐标 `position` 和可选 `placement` 元数据（v1）：所在显示器名称、屏幕范围、工作区、DPI scale factor、主体框底部中心在工作区内的相对位置，以及前端提供的窗口 / 主体逻辑布局。
+#### 默认覆盖层与小窗回退
+
+[ADR 0017](../KB/decisions/0017-webview-single-display-overlay.md) 与 [ZP-2026-0223](../tasks/done/ZP-2026-0223-default-webview-overlay.md) 确定 macOS Apple Silicon、Windows x64 的主 WebView 默认使用单屏工作区覆盖层。窗口按 `create: false` 延迟创建。`platform/windowing.rs` 在创建 `main` 前决定模式，向页面注入 `__zpetPetWindowMode`。窗口铺满角色所在显示器的可用工作区，禁用原生边框缩放。宿主先启用整窗穿透，再显示窗口。浏览器预览和工具窗口没有该模式标记。
+
+- 日常开发用 `npm run dev:pet`，隔离开发用 `npm run dev:pet:agent`。原 `dev:pet:agent:overlay` 仍可显式选择覆盖层。退出当前实例后，分别用 `npm run dev:pet:small`、`npm run dev:pet:agent:small` 启动小窗。直接启动可执行文件时设 `ZPET_PET_WINDOW_MODE=small-window` 回退，去掉变量重启即可恢复默认。DComp 伴随窗保留小窗宿主，NSH 独立试验不创建主 WebView，性能对照包沿用各自试验臂。
+- `pet-overlay-placement.json` 记录显示器名称、物理原点和角色舞台在工作区内的逻辑坐标。没有该文件时，若小窗记录包含有效布局，读取其主体框原点换算落点。两个文件独立写入。优先恢复名称、原点匹配的显示器，否则回主屏。无匹配落点时角色在工作区下方居中。启动时无法取得有效工作区则使用小窗。
+- `get_pet_overlay_work_area` / `sync_pet_overlay_work_area` 返回工作区逻辑坐标和比例，拖动跨屏按全局指针选屏。仅显示器、工作区或 DPI 变化时重写宿主矩形。同屏拖动、菜单、气泡和四角缩放使用页面内坐标，原生尺寸变化不触发小窗缩放纠正。
+- 覆盖层命令限 `main` 当前页面会话。`renew_pet_overlay_input_lease` 在命中或手势期间开启交互。只有最近 500 ms 内有有效指针采样才按 500 ms 续租。宿主每 100 ms 检查，距最后一次续租超过 1.5 s 恢复穿透。重载使旧会话失效，失焦或隐藏取消手势，隐藏及聊天交接先恢复穿透。原生穿透切换失败时隐藏覆盖层，仍可从系统入口退出后用小窗重启。
+- 宿主只为非默认 identifier 的 debug 覆盖层注入开发夹具标记。Vite 开发页面凭此提供固定回复（Alt+Shift+R）、`VITE_ZPET_OVERLAY_IDLE_AB=1` 和 `VITE_ZPET_OVERLAY_LEASE_FREEZE_MS`，日常开发与 release 不启用这些夹具。
+
+#### 小窗定位与尺寸
+
+小窗默认隐藏启动。`pet-window-state.json` 同时保存绝对物理坐标 `position` 和可选 `placement` 元数据（v1）：所在显示器名称、屏幕范围、工作区、DPI scale factor、主体框底部中心在工作区内的相对位置，以及前端提供的窗口 / 主体逻辑布局。
 
 恢复由 `src-tauri/src/commands/window/placement.rs` 统一计算：
 
@@ -72,13 +84,15 @@ macOS 中窗口坐标使用窗口当前 DPI，而各显示器范围使用各自 
 
 移动时即通过 `write_pet_window_state` 原子替换文件，不依赖退出回调。`npm run tauri dev` 重启和同一应用标识的普通启动使用同一个 app local data 文件；macOS 对应 `~/Library/Application Support/com.qzq.zpet/pet-window-state.json`。首次成功恢复旧坐标后补全 placement；回退到新环境后重新保存该环境的信息。实现与验收见 [ZP-2026-0056](../tasks/done/ZP-2026-0056-pet-window-hybrid-restore.md)。
 
-`tauri.conf.json` 里的桌宠主窗口标为 `create: false`：窗口属性仍是事实来源，但由 `platform::windowing::create_deferred_windows` 在 setup 最前面按配置建立，隔离实例借此附加按 identifier 派生的 WebView 数据存储标识（ZP-2026-0181，见[用户 profile 存储](./state/user-profile-storage.done.md)）；新增配置窗口时保持这一约定。`tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；无原生扩窗能力的右键菜单 fallback 使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
+`tauri.conf.json` 里的桌宠主窗口标为 `create: false`：窗口属性仍是事实来源，但由 `platform::windowing::create_deferred_windows` 在 setup 最前面按配置建立，隔离实例借此附加按 identifier 派生的 WebView 数据存储标识（ZP-2026-0181，见[用户 profile 存储](./state/user-profile-storage.done.md)）；新增配置窗口时保持这一约定。`tauri.conf.json` 中的 `360 × 480` 是隐藏启动尺寸，不是运行时主桌宠窗口尺寸事实。小窗运行时尺寸由前端 `src/pet-app/layout.ts` 的 layout contract 决定：scale 1 idle 默认使用 `36px` 四边 safe inset，窗口为 `392 × 512`；无原生扩窗能力的右键菜单 fallback 使用 `interactive-overlay`，保留 `72px` safe inset，窗口为 `464 × 584`；主窗口 resize chrome 使用 `resize-editing`，在 `72px` safe inset 外继续预留底部 resize control allowance。Host Shell 只执行前端传入的尺寸同步、锚点保持和位置保存，不自行推导这些模式。
 
-主桌宠右键快捷控件的放置合同由 `src/pet-app/control-surface-menu.ts` 提供。它读取当前 sprite 可见边界，在轮廓左右布置动作圆钮；受显示器工作区限制时换侧或收纳控件，并将按钮与阴影范围合并为临时窗口画布。窗口同步保持主体框的屏幕锚点，显示控件前等待原生写入与 WebView viewport 确认。关闭时恢复普通合同，期间的临时 move 事件不保存为启动位置。菜单会话内的 frame 写入按顺序执行，防止较早的打开请求覆盖后来的关闭恢复。其屏幕坐标、DPI 和扩窗基础契约承接 [ZP-2026-0025](../tasks/done/ZP-2026-0025-context-menu-window-placement.md)，新版控件的实现与验收范围见 [ZP-2026-0211](../tasks/done/ZP-2026-0211-desktop-pet-context-controls.md)。
+小窗右键快捷控件的放置合同由 `src/pet-app/control-surface-menu.ts` 提供。它读取当前 sprite 可见边界，在轮廓左右布置动作圆钮；受显示器工作区限制时换侧或收纳控件，并将按钮与阴影范围合并为临时窗口画布。窗口同步保持主体框的屏幕锚点，显示控件前等待原生写入与 WebView viewport 确认。关闭时恢复普通合同，期间的临时 move 事件不保存为启动位置。菜单会话内的 frame 写入按顺序执行，防止较早的打开请求覆盖后来的关闭恢复。其屏幕坐标、DPI 和扩窗基础契约承接 [ZP-2026-0025](../tasks/done/ZP-2026-0025-context-menu-window-placement.md)，新版控件的实现与验收范围见 [ZP-2026-0211](../tasks/done/ZP-2026-0211-desktop-pet-context-controls.md)。
 
 Windows 的 `main` 与 `pet-resize-editor` 是按原生逻辑像素布局的画布，必须满足 `CSS px × Tauri scaleFactor = physical px`。`src-tauri/src/platform/windows_webview.rs` 在页面开始加载时关闭这两个 WebView 的自动 rasterization scale 检测，按窗口 DPI 设置 `RasterizationScale`、把页面 zoom 设为 1；后续由原生 `ScaleFactorChanged` 事件更新。原因是 WebView2 的自动比例还包含 Windows 文本大小，例如 150% 显示缩放与 110% 文本大小会得到 DPR 1.65，导致鼠标命中偏移和菜单扩窗尺寸确认失败。禁用 zoom 快捷键或只重置页面 zoom 不能修复这种偏差。此策略仅适用于上述画布，控制台和聊天等文字表面继续消费系统辅助功能缩放；系统设置、用户 petScale 与 macOS 路径不变。接口依据：[Microsoft ICoreWebView2Controller3](https://learn.microsoft.com/en-us/microsoft-edge/webview2/reference/win32/icorewebview2controller3)。
 
-需要和已安装日常版并行时，`npm run dev:pet:agent` / `npm run dev:pet:agent:dcomp` 通过临时 Tauri config 覆盖 `identifier`、`devUrl` 和 `beforeDevCommand`：identifier 按 profile 与 checkout 路径生成，因而单实例锁、WebView profile 和 AppLocalData 独立；Vite 端口从 1421 起选择空闲值。单屏工作区覆盖层 spike 使用 `npm run dev:pet:agent:overlay` 显式启动，注入 `ZPET_PET_WINDOW_MODE=single-display-overlay`，只允许在隔离入口中使用；宿主还要求 debug 构建和非默认 identifier。`main` 初始 frame 使用主显示器可用工作区。`get_pet_overlay_work_area` / `sync_pet_overlay_work_area` 提供当前工作区逻辑坐标和 scale，后者只在工作区几何签名变化时写 frame；拖动跨屏时按全局光标选目标屏。`renew_pet_overlay_input_lease` 使用 session id 拒绝旧页面请求，页面每 500 ms 续租，宿主超时为 1.5 秒；重载、隐藏、聊天 handoff 和退出会先恢复穿透。overlay 落点存于隔离 AppLocalData 的 `pet-overlay-placement.json`，与小窗 `pet-window-state.json` 分开。`npm run dev:pet:agent` 仍是小窗对照和关闭实验后的回退入口。此实验不改变日常安装版或默认开发启动的窗口模式，实机验收矩阵见 [ZP-2026-0212](../tasks/done/ZP-2026-0212-single-display-pet-overlay-spike.md)。普通与隔离的 `dev:pet` 启动器都直接调用本地 Tauri CLI，不再套 npm shell，避免 Ctrl+C 或终端关闭时留下脱链的 Cargo / debug 宠物进程。AI 凭据仍由 `$HOME/.zpet/credentials.json` 这条独立路径读取，若测试必须隔离凭据需再注入专用 HOME。
+#### 隔离开发与试验入口
+
+`npm run dev:pet:agent` 系列通过临时 Tauri config 覆盖 `identifier`、`devUrl` 和 `beforeDevCommand`。identifier 按 profile 与 checkout 路径生成，单实例锁、WebView 数据、AppLocalData、用户 profile 和凭据默认隔离，Vite 端口从 1421 起选择空闲值。普通与隔离入口都直接调用本地 Tauri CLI，避免 Ctrl+C 或终端关闭时留下脱链的 Cargo 或桌宠进程。隔离规则见[用户 profile 存储](./state/user-profile-storage.done.md)。
 
 macOS 的 NSH 宿主试验同样是显式隔离路径。`npm run dev:pet:agent:nsh` 仅面向 Apple Silicon，传入 `nsh-pet-host` Cargo feature 和隔离 `com.qzq.zpet.nsh.*` identifier，并设置 `ZPET_NSH_PET_HOST=1`。feature 默认关闭，日常运行继续使用 Tauri `main` WebView；release 验证用 `npm run tauri:build:macos:nsh`，WebView 小窗 / 覆盖层对照包用 `npm run tauri:build:macos:nsh-comparison`。`src-tauri/src/lib.rs` 在隔离校验和用户 profile 登记后初始化原生视图，`src-tauri/src/platform/nsh_pet_surface.rs` 把 NSH `AppView` 放进透明 AppKit `NSPanel`，继续由 Tauri 的主事件循环承载且不创建 `main` WebView。原生桌宠的位置、透明命中、拖动、点击穿透、显隐及退出回收由该模块提供；`src-tauri/src/platform/windowing.rs` 把托盘显隐、同实例激活和聊天 handoff 的主宠物显隐路由到此 surface，控制台、聊天与快捷输入仍按原标签在首次请求时创建 WebView。安装与套组管理启动对账仍要求 `main` WebView，因此 NSH-only 模式跳过这些执行器，并拒绝消费二次实例安装唤醒；套组渲染、后台聊天动作和任务气泡仍未迁入原生 surface。
 
@@ -147,11 +161,11 @@ AI 设置的固定路径读写命令由应用 IPC 策略授权，使用方为 `m
 - 显示隐藏启动的主窗口
 - 通过 `read_pet_window_state` / `write_pet_window_state` 读取和写入 shell 层主窗口坐标状态
 
-WebView 主桌宠仍通过整窗 `setIgnoreCursorEvents` 切换交互性，不是原生逐像素窗口。2026-09-26 起 runtime 以当前可见素材 alpha 和实时几何决定命中：读取失败保守穿透、pointermove 即时刷新、100ms native watchdog 在窗口穿透后负责重新捕获主体，所有异步原生写入按请求代次防止旧状态覆盖。同步 DOM click guard 只阻止透明点触发反馈，不能把已截获的系统点击重放给后层窗口；详细契约见 [Pet Runtime](./runtime/pet-runtime.done.md#webview-透明像素命中与输入同步)。此轮不改变 DComp 原生表面或 `.zpet` 资产格式。
+WebView 主桌宠仍通过整窗 `setIgnoreCursorEvents` 切换交互性，不是原生逐像素窗口。2026-09-26 起 runtime 以当前可见素材 alpha 和实时几何决定命中：读取失败保守穿透、pointermove 即时刷新、全局光标轮询在穿透后重新捕获主体（覆盖层 25 ms，小窗 100 ms），所有异步原生写入按请求代次防止旧状态覆盖。同步 DOM click guard 只阻止透明点触发反馈，不能把已截获的系统点击重放给后层窗口；详细契约见 [Pet Runtime](./runtime/pet-runtime.done.md#webview-透明像素命中与输入同步)。此轮不改变 DComp 原生表面或 `.zpet` 资产格式。
 
 主窗口 resize / scale factor change 回调只表达宿主窗口观察到的运行时事实。它们可以触发当前 effective scale 重新应用、resize 草稿预览更新、视觉几何刷新或窗口尺寸纠偏，但不能把观察到的窗口尺寸或屏幕约束值直接持久化为 `PetPreferences.petScale`。桌宠大小配置的保存资格属于 App State / Preferences 的 configured scale 写入入口，只有用户明确保存 resize 或控制台明确保存大小设置时才写入。
 
-主窗口尺寸同步还必须保留前端传入的 layout mode 语义。普通 idle 尺寸收缩是长期透明合成面积优化；打开右键菜单、本地 settings panel 或 resize chrome 时可以临时扩窗，避免 Web 浮层被透明窗口边界裁切。scale factor change、native resize echo 和离屏 fallback 都应使用对应模式的 layout contract 计算锚点，而不是假设单一全局 safe inset。
+小窗尺寸同步须保留前端传入的 layout mode 语义。普通 idle 尺寸收缩是长期透明合成面积优化；打开右键菜单、本地 settings panel 或 resize chrome 时可以临时扩窗，避免 Web 浮层被透明窗口边界裁切。scale factor change、native resize echo 和离屏 fallback 都应使用对应模式的 layout contract 计算锚点，而不是假设单一全局 safe inset。
 
 `src/shell/pet-console-window.ts`、`src/shell/pet-chat-window.ts` 和 `src/shell/pet-gallery-preview-window.ts` 负责创建或聚焦独立窗口。它们应只处理窗口 label、URL、尺寸、装饰、聚焦与浏览器 fallback，不应承接对应窗口内部的业务状态。聊天窗口存在前端 helper 与 Rust 系统级入口两条创建链路；`src/shell/pet-chat-window.ts` 与 `src-tauri/src/platform/windowing.rs` 中 `ToolWindowKind::Chat` 的 label、入口 URL、默认尺寸、最小 / 最大尺寸、overlay titlebar 与交通灯位置必须保持等价。
 
@@ -193,7 +207,7 @@ Tauri 2.10.3 / Tao 0.34.8 的无装饰窗口仍走原生边缘 resize、标题�
 
 常驻入口必须能够在主窗口隐藏、被聊天 companion stage handoff 隐藏、或尚未完成首屏显示时工作。因此托盘 / 菜单栏动作优先在 Rust setup 附近注册，并走 Rust native window helper 创建或聚焦 `main`、`pet-chat` 与 `pet-console`。不要让 recovery surface 依赖一个可能正不可见、未加载或已销毁的 WebView 来转发事件。
 
-Windows DComp 原生桌宠表面当前是 dev 限定的伴随诊断窗（spike）：仅 dev 构建 + Windows 平台经 `VITE_ZPET_NATIVE_SURFACE_SPIKE=dcomp` 或 `?nativePetSurface=dcomp` 开启，生产构建不启用；WebView 主窗口保持可见，继续承载运行时、菜单、聊天与控制台语义，DComp 表面只负责原生可见像素与直接输入。`src-tauri/src/platform/windowing.rs` 的 `show_main_pet_window` / `hide_main_pet_window` 与聊天 handoff 隐藏路径都会同步该原生窗口可见性（`sync_native_pet_dcomp_surface_with_pet_visibility`）；`is_native_pet_dcomp_surface_open()` 守卫保证 spike 未开启或非 Windows 平台下为空操作，托盘、全局快捷键与聊天 handoff 因此不会只隐藏 WebView 主窗口而留下原生窗口。右键固定打开 / 聚焦 `pet-console`；resize 继续走独立 resize editor，不在 native surface 内嵌完整编辑 UI。相关命令收口在 `src-tauri/src/commands/native_pet_surface.rs`（open / close / show / hide / zorder / snapshot，以及仅 debug build 且 `ZPET_DCOMP_DEVICE_LOSS_SMOKE=1` 时可用的设备丢失注入），表面实现位于 `src-tauri/src/platform/native_pet_dcomp_surface.rs`（DirectComposition visual、source / target surface 翻牌、基于物理像素 alpha 的命中测试、DPI 感知坐标换算与 `GetMessagePos` 幂等拖拽定位）。
+Windows DComp 原生桌宠表面当前是 dev 限定的伴随诊断窗（spike）：仅 Windows 小窗 dev 构建经 `VITE_ZPET_NATIVE_SURFACE_SPIKE=dcomp` 或 `?nativePetSurface=dcomp` 开启，生产构建不启用；WebView 主窗口保持可见，继续承载运行时、菜单、聊天与控制台语义，DComp 表面只负责原生可见像素与直接输入。`src-tauri/src/platform/windowing.rs` 的 `show_main_pet_window` / `hide_main_pet_window` 与聊天 handoff 隐藏路径都会同步该原生窗口可见性（`sync_native_pet_dcomp_surface_with_pet_visibility`）；`is_native_pet_dcomp_surface_open()` 守卫保证 spike 未开启或非 Windows 平台下为空操作，托盘、全局快捷键与聊天 handoff 因此不会只隐藏 WebView 主窗口而留下原生窗口。右键固定打开 / 聚焦 `pet-console`；resize 继续走独立 resize editor，不在 native surface 内嵌完整编辑 UI。相关命令收口在 `src-tauri/src/commands/native_pet_surface.rs`（open / close / show / hide / zorder / snapshot，以及仅 debug build 且 `ZPET_DCOMP_DEVICE_LOSS_SMOKE=1` 时可用的设备丢失注入），表面实现位于 `src-tauri/src/platform/native_pet_dcomp_surface.rs`（DirectComposition visual、source / target surface 翻牌、基于物理像素 alpha 的命中测试、DPI 感知坐标换算与 `GetMessagePos` 幂等拖拽定位）。
 
 隐藏 / 显示当前桌宠 Presence 时，Host Shell 需要保存最小可见性意图：`visible`、`hidden-by-user`、`hidden-by-chat-handoff`。用户通过系统级入口显式隐藏时写入 `hidden-by-user`；用户显式显示时按当前 active presence 处理。聊天 handoff 只能写入和恢复 `hidden-by-chat-handoff`，不得覆盖用户显式隐藏。
 
@@ -221,7 +235,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - `read_pet_visibility_reason` / `write_pet_visibility_reason` / `mark_pet_hidden_by_chat_handoff` / `clear_pet_chat_handoff_visibility_reason`：读写 shell 层主桌宠可见性意图，供系统级入口与聊天 handoff 共享
 - `read_pet_presence_snapshot`：读取 shell 层低敏 presence fact，供前端诊断、未来 unified presence controller 和系统入口语义对齐使用
 
-此外，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标交给 native resolver 兼容并补全 placement，但启动恢复优先以 shell 状态为准；旧坐标没有原屏幕与 DPI 元数据，跨混合缩放屏幕的首次升级只能尽力恢复。
+小窗模式下，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标交给 native resolver 兼容并补全 placement，但启动恢复优先以 shell 状态为准；旧坐标没有原屏幕与 DPI 元数据，跨混合缩放屏幕的首次升级只能尽力恢复。
 
 Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：当前 active presence 可见时显示 `隐藏桌宠`，当前 active presence 被用户隐藏 / 折叠时显示 `显示桌宠`，主窗口对象不可用且聊天态也不可用时保留对应找回 / 隐藏语义但置灰。`open-chat` 固定显示为 `打开聊天窗口`，如果 `pet-chat` 已存在则显示并聚焦既有窗口，不切换成关闭聊天。macOS 通过 Carbon 独占注册全局快捷键，Windows 通过 Tauri v2 `global-shortcut` Rust 插件注册。两个平台均在 visibility state 与 tray setup 建立后注册；注册失败时保留宿主状态并照常启动。
 

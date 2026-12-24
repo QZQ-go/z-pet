@@ -8,6 +8,7 @@ import {
 import type { PetWindowController } from '../shell/pet-window';
 import type { PetVisualCalibration } from '../asset-store/pet-visual-scaling';
 import type { MountedPetAppElements } from "./mounted-elements";
+import { resolveOverlayResizeLayout } from "./overlay-resize-layout";
 import { resolvePetResizeStrategy } from "./resize-strategy";
 import { isSingleDisplayPetOverlayMode } from "./window-mode";
 import { isMacOSTauriRuntime, isTauriRuntime } from "./runtime-environment";
@@ -131,6 +132,7 @@ export interface PetControlSurface {
   isResizeInteractiveAt(pointer: { x: number; y: number; cursorInsidePet: boolean }): boolean;
   syncResizePreviewScale(scale: number): void;
   syncPointerProtection(pointer: { x: number; y: number; cursorInsidePet: boolean }): void;
+  cancelOverlayGesture(): void;
   rebaseOverlayDrag(point: { x: number; y: number }): boolean;
 }
 
@@ -428,6 +430,27 @@ export function createPetControlSurface({
       formatDebugRect('cancel', cancelResizeAction),
       formatDebugRawRect('control-column', getResizeControlColumnRect()),
     ].join('\n');
+  }
+
+  function positionOverlayResizeControls(): void {
+    if (!isResizeEditing || !appliedLayout) return;
+    const panel = getResizeControlsPanel();
+    const frame = resizeOverlay.querySelector<HTMLElement>('.pet-visual-frame');
+    if (!panel || !frame || !panel.offsetWidth) return;
+    const bounds = resizeOverlay.getBoundingClientRect();
+    const padding = parseFloat(getComputedStyle(frame).getPropertyValue('--pet-resize-frame-padding'));
+    const layout = resolveOverlayResizeLayout(
+      readMenuVisualBounds(card, appliedLayout, getActiveScale()),
+      { width: window.innerWidth, height: window.innerHeight },
+      { width: panel.offsetWidth, height: panel.offsetHeight },
+      Number.isFinite(padding) ? padding : 0,
+    );
+    frame.style.left = `${layout.frame.left - bounds.left}px`;
+    frame.style.top = `${layout.frame.top - bounds.top}px`;
+    frame.style.right = `${bounds.right - layout.frame.right}px`;
+    frame.style.bottom = `${bounds.bottom - layout.frame.bottom}px`;
+    panel.style.left = `${layout.toolbar.x - bounds.left}px`;
+    panel.style.top = `${layout.toolbar.y - bounds.top}px`;
   }
 
   function isResizeChromeVisible(): boolean {
@@ -848,7 +871,7 @@ export function createPetControlSurface({
   }
 
 	function handleResizeAction(): void {
-	    if (!isOverlayWindow && openResizeEditor && resolvePetResizeStrategy() === "isolated-resize-editor") {
+	    if (openResizeEditor && resolvePetResizeStrategy() === "isolated-resize-editor") {
       clearDocumentSelection();
       closeContextMenu({ refreshRestCycle: false });
 	      void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
@@ -878,7 +901,8 @@ export function createPetControlSurface({
     event.preventDefault();
     event.stopPropagation();
     cancelResizePointerRelease();
-    isResizePointerSessionActive = true;
+    // Keyboard focus alone must not capture clicks across the entire work area.
+    isResizePointerSessionActive = !isOverlayWindow;
 
     resizeScaleLabelValue.textContent = formatResizeScaleLabel(draftPetScale, effectiveMaxPetScale);
     setResizeScaleInputEditing(true);
@@ -1407,6 +1431,17 @@ export function createPetControlSurface({
       bindContextMenuAction(closeWindowAction, handleCloseWindow);
       bindContextMenuAction(labAction, handleLabAction);
       contextMenu.addEventListener('keydown', handleContextMenuKeyDown);
+      if (isOverlayWindow && stage) {
+        // Stage anchor, calibrated sprite bounds and preview scale are CSS
+        // properties. Observe the stage only, never our own child writes.
+        const observer = new MutationObserver(positionOverlayResizeControls);
+        observer.observe(stage, { attributes: true, attributeFilter: ['style'] });
+        window.addEventListener('resize', positionOverlayResizeControls);
+        const panel = getResizeControlsPanel();
+        if (panel && typeof ResizeObserver !== 'undefined') {
+          new ResizeObserver(positionOverlayResizeControls).observe(panel);
+        }
+      }
       if (browserPreview) {
         window.addEventListener('resize', syncBrowserViewport);
         // Calibration can arrive after mount, even before the first menu.
@@ -1453,15 +1488,21 @@ export function createPetControlSurface({
       suppressNextClick = false;
       return true;
     },
+    cancelOverlayGesture(): void {
+      if (!isOverlayWindow) return;
+      if (dragStartPosition || manualResizeSession) resetDragTracking();
+      cancelResizePointerRelease();
+      activeResizeCorner = null;
+      isResizePointerSessionActive = false;
+      void dispatchRuntimeCommand({ type: 'set-interactive', interactive: false });
+    },
     hasActivePointerGesture(): boolean {
       return dragStartPosition !== null
         || dragTriggered
         || activeResizeCorner !== null
         || manualResizeSession !== null
         || isResizePointerSessionActive
-        || isResizeScaleInputEditing
-        || isResizeExitSettling
-        || isResizeExitClosing
+        || (!isOverlayWindow && (isResizeScaleInputEditing || isResizeExitSettling || isResizeExitClosing))
         || Boolean(canExpandMenuWindow && menuWindowTransition);
     },
     isContextMenuOpen(): boolean {

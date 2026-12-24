@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-24
-> 更新触发：移除主窗口内嵌设置面板残留路径；主桌宠和 resize editor 共用套组基准 idle 的可见高度校准几何
+> 最后更新：2026-12-24
+> 更新触发：ZP-2026-0223 覆盖层默认同窗编辑和工作区边缘避让
 
 ## 职责
 
@@ -40,7 +40,8 @@
 - `src/shell/pet-lab-window.ts`：实验室入口兼容 helper，当前无用户可见入口调用；历史 Lab route 不再作为产品导航目标
 - `src/shell/pet-chat-window.ts`：打开或复用 AI 聊天窗口
 - `src/shell/pet-gallery-preview-window.ts`：打开或复用图库预览窗口
-- `src/pet-app/resize-strategy.ts`：桌宠 resize 的策略事实来源，默认把 Tauri runtime 统一到独立 resize editor，并通过显式 override 保留主窗口四角拉伸实验
+- `src/pet-app/resize-strategy.ts`：根据宿主窗口模式选择同窗四角编辑或独立编辑器
+- `src/pet-app/overlay-resize-layout.ts`：在单屏工作区内放置四角手柄和缩放工具条
 - `src/shell/pet-resize-editor-window.ts`：独立 resize editor 的 Tauri 窗口壳层与 handoff helper
 - `src/shell/pet-resize-editor-geometry.ts`：独立 resize editor 打开前的安全位置计算，负责在进入独立编辑器前把贴近屏幕边缘的主桌宠临时推回可容纳预览与底部控件的 work area
 - `src/resize-editor/app.ts`：独立 resize editor 的装配入口，承接 slider / corner-handle mode 渲染、保存 / 取消事件、点击穿透命中和 handoff 事件接线
@@ -64,12 +65,12 @@
 - 按 action model 顺序将可访问图标按钮接入既有动作路由；菜单打开后提供键盘焦点浏览，Escape 关闭后把焦点还给桌宠，并阻止重复点击再次调用动作
 - 桌面态菜单仅将圆形控件纳入独立 overlay 命中区域，菜单宿主外框与按钮间隙不扩大该命中范围；最终输入仍由 runtime 的 alpha 判定和 Tauri ignore-cursor 状态共同决定
 - 浏览器 fallback 在短 viewport 下仅为显示适配当前桌宠画布，不改写用户保存的缩放值；窗口宽度变化时重排菜单按钮
-- 让缩放编辑围绕居中的 `subject frame` 展开，并把保存/取消浮层锚定在该主体框架下方
-- 为主桌宠窗口选择当前 layout mode：无浮层时使用 `idle` 收缩透明窗口面积；无原生扩窗能力时，右键控件使用 `interactive-overlay` 保留安全画布边距；主窗口 resize chrome 或 resize exit settling 时使用 `resize-editing`，为角点和底部控件预留空间
-- 主窗口四角拉伸实验态允许主窗口扩成透明编辑画布，但控制面必须只把桌宠主体、角点、比例标签和保存 / 取消所在控制面板报告为可交互区域；控制面板命中使用窄列合并区域和少量容错，抵抗 DPI / DOMRect 细小偏移；透明留白应交还给运行时窗口点击穿透逻辑，避免挡住下层应用
+- 覆盖层缩放以脚底中心为锚点。工具条优先在角色下方，空间不足时翻到上方或移到侧面，四角手柄限制在工作区内
+- 为回退小窗选择当前 layout mode：无浮层时使用 `idle` 收缩透明窗口面积；无原生扩窗能力时，右键控件使用 `interactive-overlay` 保留安全画布边距；主窗口 resize chrome 或 resize exit settling 时使用 `resize-editing`，为角点和底部控件预留空间
+- 同窗编辑时控制面只把桌宠主体、角点、比例标签和保存 / 取消所在控制面板报告为可交互区域；控制面板命中使用窄列合并区域和少量容错，抵抗 DPI / DOMRect 细小偏移；透明留白应交还给运行时窗口点击穿透逻辑，避免挡住下层应用
 - 缩放控件按下后应短暂锁住可交互状态，直到 mouseup 后的 click 可以完成派发，再恢复按命中区域决定是否点击穿透
-- 主窗口四角拉伸实验态使用 `draftPetScale` 表示用户保存前的临时草稿，进入 resize 时从 `configuredPetScale` 在当前用户可编辑范围内的投影初始化；编辑态窗口布局跟随当前草稿 scale，角点拖拽按对角锚点保持图片向拖拽方向生长；只有保存动作才通过 configured scale 写入入口更新 `PetPreferences.petScale`
-- Tauri 运行时默认缩放入口不进入主窗口角点编辑态，而是打开独立 `pet-resize-editor` 窗口；打开前如果当前桌宠位置会让预览或底部控件贴近屏幕可用区域边缘，主窗口会先临时移动到安全位置；该独立编辑器承接 slider 预览、底部中心对齐和最终 scale 提交，主窗口负责发起 handoff，并在取消 / 打开失败时恢复原位置，在保存时按编辑器返回的最终底部中心落位
+- 同窗四角拉伸使用 `draftPetScale` 表示用户保存前的临时草稿，进入 resize 时从 `configuredPetScale` 在当前用户可编辑范围内的投影初始化；覆盖层在页面内预览草稿，取消时恢复原落点和比例；只有保存动作才通过 configured scale 写入入口更新 `PetPreferences.petScale`
+- 回退小窗默认打开独立 `pet-resize-editor` 窗口；打开前如果当前桌宠位置会让预览或底部控件贴近屏幕可用区域边缘，主窗口会先临时移动到安全位置；该独立编辑器承接 slider 预览、底部中心对齐和最终 scale 提交，主窗口负责发起 handoff，并在取消 / 打开失败时恢复原位置，在保存时按编辑器返回的最终底部中心落位
 - 独立编辑器预览使用当前套组 idle 的 alpha bounds 推导校准倍率；窗口宽高包络、slider 可用上限、预览坐标、保存返回的底部中心和主窗口最终定位都消费同一校准几何。基准 geometry pending / failed 时使用旧 contain 布局，不将未校准预览保存为校准坐标
 - 分发隐藏桌宠、关闭窗口、打开控制台等动作
 - 主窗口角点编辑和独立缩放编辑器完成缩放时，存储失败不撤销已经显示的本次缩放，也不阻断编辑退出、原生窗口显示或位置恢复。偏好 service 仍保留最后一次成功配置；主窗口以 `pet-host-preferences-save-failed` 诊断明确记录本次缩放尚未保存，不发布保存成功。旧窗口位置兼容字段写入失败同样不能阻断 Host Shell 的原生位置保存或恢复；这些边界只捕获 `PetPreferencesPersistenceError`，其他异常保持可见。
@@ -78,15 +79,16 @@
 
 ### Resize 平台策略
 
-resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。产品默认主路径是跨平台统一的独立 `pet-resize-editor`；主窗口四角拉伸代码保留为实验路径，不作为默认用户体验承诺。
+resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。覆盖层固定使用同窗四角编辑。小窗保留独立编辑器和实验 override。
 
 | 运行环境 | 当前策略 | 用户交互 | 关键约束 |
 | --- | --- | --- | --- |
-| Tauri runtime（macOS / Windows） | `isolated-resize-editor` | 打开独立 `pet-resize-editor`，用 slider / 百分比预览并提交最终 scale | 主桌宠窗口不进入角点编辑态，不在拖拽中高频同步主窗口尺寸 |
+| WebView 单屏覆盖层（macOS / Windows 默认） | `overlay-corner-handles` | 原地四角缩放、百分比输入、保存或取消 | 不移动或缩放系统窗口，不打开独立编辑器 |
+| 回退小窗 | `isolated-resize-editor` | 打开独立 `pet-resize-editor`，用 slider / 百分比预览并提交最终 scale | 主桌宠窗口不进入角点编辑态，不在拖拽中高频同步主窗口尺寸 |
 | 显式实验 override | `main-window-corner-handles-experiment` | 在主桌宠窗口内显示四角拉伸框，拖动角点调整草稿 scale | 仅用于开发验证或未来恢复评估；编辑态窗口跟随草稿 scale，按拖拽角点的对角锚点保持图片向拖拽方向生长 |
 | 浏览器开发 fallback | `main-window-corner-handles-experiment` | 复用主窗口角点拉伸链路 | 无 Tauri 独立窗口能力时保持本地浏览器调试可用 |
 
-实验 override 可通过 URL `?resizeStrategy=main-window-corner-handles-experiment` 或 localStorage `z-pet:resize-strategy=main-window-corner-handles-experiment` 启用；旧值 `main-window-corner-handles` 仍兼容映射到该实验策略。
+小窗实验 override 可通过 URL `?resizeStrategy=main-window-corner-handles-experiment` 或 localStorage `z-pet:resize-strategy=main-window-corner-handles-experiment` 启用；旧值 `main-window-corner-handles` 仍兼容映射到该实验策略。
 
 ### 聊天态桌宠 Presence
 
@@ -177,7 +179,7 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 
 当前控制面已经形成三个稳定入口层级：桌宠本体轻量控制、独立控制台和系统级 recovery surface。
 
-- 桌宠本体轻量控制继续负责菜单和编辑态切换，也继续维护“以主体居中为前提”的交互约束：桌面态拖拽命中范围要收敛到 `.pet-card`，缩放时默认保持主体中心稳定，只有显式角点拖拽才切到对应锚点；聊天态只复用本体菜单和触摸入口，不获得桌面拖拽 / resize 能力。
+- 桌宠本体控制负责菜单和编辑态切换。桌面拖拽从 `.pet-card` 起手，覆盖层在页面内移动角色，缩放时保持脚底中心稳定；聊天态只复用本体菜单和触摸入口，不获得桌面拖拽 / resize 能力。
 - 桌面 resize 的 label 和 slider 起点必须来自用户保存的 configured scale 在当前用户可编辑范围内的投影；主窗口用户可调范围当前收敛在 `50%` 到 `100%`。屏幕可用高度、最大编辑画布、历史大于 `100%` 的配置值和 native resize echo 只能影响当前 effective 显示、草稿预览或窗口纠偏，不能在保存前写回 preferences。
 - 桌面 resize 即使扩展出透明编辑画布，也不应把整块画布都视为交互区；运行时通过全局 cursor polling 得到窗口内坐标后，应向控制面询问该点是否命中主体、resize 角点或底部 resize 控制面板窄列，再决定 `setIgnoreCursorEvents` 的交互状态。底部控制面板窄列可以保留有限的横向和纵向容错，避免保存 / 取消按钮因坐标或 DOMRect 偏移变成系统级点击穿透。
 - 独立控制台继续承担更重、更持久的 authoring 职责，应被视为默认的长期 authoring 表面。
@@ -224,7 +226,7 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 - 桌宠套组相关入口是否仍只表达用户意图，而没有在控制面内部拥有套组事实
 - 控制面是否仍不处理 AI 密钥、token 或账号凭据
 - 主窗口拖拽是否仍只允许从 `.pet-card` 起手
-- 缩放默认同步是否仍保持主体中心稳定，只有角点拖拽才改用角点锚定
+- 覆盖层缩放是否保持脚底中心稳定，边缘保存和取消操作是否可达
 - 缩放编辑透明画布的空白区域是否仍能点击穿透，且 slider、比例标签、角点和保存 / 取消所在控制面板窄列是否仍能恢复交互
 - 缩放按钮或输入在 mousedown 到 click 派发完成之间是否仍保持短暂交互锁，避免过早点击穿透吞掉 click
 - 新增控制入口时，是否仍保持“控制入口 / 偏好设置边界 / 运行时”三者分离

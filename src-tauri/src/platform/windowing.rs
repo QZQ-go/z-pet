@@ -25,7 +25,7 @@ const PET_PRESENCE_COMMAND_EVENT: &str = "z-pet://presence/command";
 const PET_VISIBILITY_CHANGED_EVENT: &str = "z-pet://presence/visibility-changed";
 pub(crate) const PET_WINDOW_MODE_ENV: &str = "ZPET_PET_WINDOW_MODE";
 pub(crate) const SINGLE_DISPLAY_OVERLAY_MODE: &str = "single-display-overlay";
-const DEFAULT_APPLICATION_IDENTIFIER: &str = "com.qzq.zpet";
+const SMALL_WINDOW_MODE: &str = "small-window";
 const ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER: &str = "com.qzq.zpet.zp0213.webview";
 const PET_OVERLAY_INPUT_LEASE: Duration = Duration::from_millis(1_500);
 const PET_OVERLAY_WATCHDOG_INTERVAL: Duration = Duration::from_millis(100);
@@ -118,29 +118,20 @@ impl PetOverlayState {
     }
 }
 
-pub(crate) fn single_display_overlay_enabled(identifier: &str) -> bool {
-    let release_experiment_identifier = cfg!(all(
-        target_os = "macos",
-        feature = "idle-breathing-experiment"
-    ))
-    .then_some(ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER);
-    single_display_overlay_enabled_for(
-        identifier,
-        std::env::var(PET_WINDOW_MODE_ENV).as_deref() == Ok(SINGLE_DISPLAY_OVERLAY_MODE),
-        cfg!(debug_assertions),
-        release_experiment_identifier,
-    )
-}
-
 fn single_display_overlay_enabled_for(
     identifier: &str,
-    requested: bool,
-    debug_build: bool,
-    release_experiment_identifier: Option<&str>,
+    mode: Option<&str>,
+    supported_webview: bool,
 ) -> bool {
-    requested
-        && identifier != DEFAULT_APPLICATION_IDENTIFIER
-        && (debug_build || release_experiment_identifier == Some(identifier))
+    if !supported_webview {
+        return false;
+    }
+    // The benchmark harness clears the variable for its small-window control.
+    if is_idle_breathing_experiment_identifier(identifier) {
+        return identifier == ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER
+            && mode == Some(SINGLE_DISPLAY_OVERLAY_MODE);
+    }
+    matches!(mode, None | Some("" | SINGLE_DISPLAY_OVERLAY_MODE))
 }
 
 const PET_CHAT_WINDOW_DEFAULT_WIDTH: u32 = 1040;
@@ -441,7 +432,18 @@ pub(crate) fn init_visibility_state<R: Runtime>(manager: &impl Manager<R>) {
 }
 
 pub(crate) fn init_pet_overlay_state<R: Runtime>(manager: &impl Manager<R>) {
-    let requested = single_display_overlay_enabled(&manager.config().identifier);
+    let dcomp_trial = cfg!(debug_assertions)
+        && std::env::var("VITE_ZPET_NATIVE_SURFACE_SPIKE").as_deref() == Ok("dcomp");
+    let supported_webview = cfg!(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "windows", target_arch = "x86_64")
+    )) && !nsh_pet_host_requested(manager)
+        && !dcomp_trial;
+    let requested = single_display_overlay_enabled_for(
+        &manager.config().identifier,
+        std::env::var(PET_WINDOW_MODE_ENV).ok().as_deref(),
+        supported_webview,
+    );
     manager.manage(PetOverlayState {
         state: Mutex::new(PetOverlayRuntimeState {
             available: false,
@@ -571,6 +573,22 @@ fn spawn_pet_overlay_input_watchdog<R: Runtime>(app: tauri::AppHandle<R>) {
     }
 }
 
+fn initial_overlay_monitor<R: Runtime>(app: &tauri::AppHandle<R>) -> Option<tauri::Monitor> {
+    let saved = crate::commands::window::load_pet_overlay_placement(app);
+    let matched = saved.and_then(|placement| {
+        app.available_monitors()
+            .ok()?
+            .into_iter()
+            .find(|monitor| placement.matches(monitor))
+    });
+    matched
+        .or_else(|| app.primary_monitor().ok().flatten())
+        .filter(|monitor| {
+            let size = monitor.work_area().size;
+            size.width > 0 && size.height > 0
+        })
+}
+
 pub(crate) fn prepare_deferred_main_window<'a, R: Runtime, M: Manager<R>>(
     manager: &'a M,
     window: &'a tauri::utils::config::WindowConfig,
@@ -579,30 +597,25 @@ pub(crate) fn prepare_deferred_main_window<'a, R: Runtime, M: Manager<R>>(
     if window.label != MAIN_WINDOW_LABEL {
         return builder;
     }
-    let enabled = single_display_overlay_enabled(&manager.config().identifier);
-    let mut builder = builder.initialization_script(format!(
-        "window.__zpetPetWindowMode = {:?};",
-        if enabled {
-            SINGLE_DISPLAY_OVERLAY_MODE
-        } else {
-            "small-window"
-        }
-    ));
-    if enabled
-        && cfg!(all(
-            target_os = "macos",
-            feature = "idle-breathing-experiment"
-        ))
-        && manager.config().identifier == ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER
-    {
-        builder = builder.initialization_script("window.__zpetPetOverlayExperiment = true;");
-    }
-    if !enabled {
-        return builder;
-    }
-    let Some(monitor) = manager.app_handle().primary_monitor().ok().flatten() else {
-        return builder;
+    let state = manager.state::<PetOverlayState>();
+    let monitor = if state.requested() {
+        initial_overlay_monitor(manager.app_handle())
+    } else {
+        None
     };
+    // Without a usable work area, leave the normal small-window reveal path intact.
+    let Some(monitor) = monitor else {
+        state.requested.store(false, Ordering::Release);
+        return builder.initialization_script(format!(
+            "window.__zpetPetWindowMode = {SMALL_WINDOW_MODE:?};"
+        ));
+    };
+    let mut builder = builder.initialization_script(format!(
+        "window.__zpetPetWindowMode = {SINGLE_DISPLAY_OVERLAY_MODE:?};"
+    ));
+    if cfg!(debug_assertions) && manager.config().identifier != crate::profile::DEFAULT_IDENTIFIER {
+        builder = builder.initialization_script("window.__zpetPetOverlayDevFixtures = true;");
+    }
     let work_area = monitor.work_area();
     let scale = monitor.scale_factor().max(0.01);
     let (x, y, width, height) = crate::commands::window::pet_overlay_logical_work_area(
@@ -610,7 +623,7 @@ pub(crate) fn prepare_deferred_main_window<'a, R: Runtime, M: Manager<R>>(
         work_area.size,
         scale,
     );
-    if let Some(state) = manager.try_state::<PetOverlayState>() {
+    {
         let mut overlay = state
             .state
             .lock()
@@ -619,7 +632,10 @@ pub(crate) fn prepare_deferred_main_window<'a, R: Runtime, M: Manager<R>>(
         overlay.work_area_signature = Some(overlay_work_area_signature(&monitor));
         overlay.initial_frame_ready = true;
     }
-    builder.position(x, y).inner_size(width, height)
+    builder
+        .resizable(false)
+        .position(x, y)
+        .inner_size(width, height)
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -1334,7 +1350,7 @@ pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
             .is_some_and(|state| !state.available())
     {
         return Err(
-            "The pet overlay is unavailable. Restart without the overlay experiment to recover."
+            "The pet overlay is unavailable. Restart with ZPET_PET_WINDOW_MODE=small-window to recover."
                 .to_string(),
         );
     }
@@ -1934,7 +1950,6 @@ pub(crate) fn create_deferred_windows<R: Runtime, M: Manager<R>>(manager: &M) ->
     Ok(())
 }
 
-#[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
 const IDLE_BREATHING_EXPERIMENT_IDENTIFIER: &str = "com.qzq.zpet.idle-breathing-experiment";
 
 #[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
@@ -1972,7 +1987,6 @@ fn configure_idle_breathing_experiment<'a, R: Runtime, M: Manager<R>>(
     ))
 }
 
-#[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
 fn is_idle_breathing_experiment_identifier(identifier: &str) -> bool {
     identifier == IDLE_BREATHING_EXPERIMENT_IDENTIFIER
         || identifier == ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER
@@ -2064,37 +2078,34 @@ mod tests {
     };
 
     #[test]
-    fn release_overlay_is_limited_to_the_isolated_webview_experiment_identifier() {
-        assert!(single_display_overlay_enabled_for(
+    fn daily_and_isolated_webviews_default_to_overlay_and_allow_small_window_recovery() {
+        for id in [
+            crate::profile::DEFAULT_IDENTIFIER,
+            "com.qzq.zpet.agent.test",
+        ] {
+            for mode in [None, Some(""), Some(SINGLE_DISPLAY_OVERLAY_MODE)] {
+                assert!(single_display_overlay_enabled_for(id, mode, true));
+                assert!(!single_display_overlay_enabled_for(id, mode, false));
+            }
+            for mode in [SMALL_WINDOW_MODE, "unknown"] {
+                assert!(!single_display_overlay_enabled_for(id, Some(mode), true));
+            }
+        }
+    }
+
+    #[test]
+    fn benchmark_control_only_uses_overlay_in_the_explicit_comparison_arm() {
+        for id in [
+            IDLE_BREATHING_EXPERIMENT_IDENTIFIER,
             ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER,
-            true,
-            false,
-            Some(ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER),
-        ));
-        assert!(!single_display_overlay_enabled_for(
-            "com.qzq.zpet.other-experiment",
-            true,
-            false,
-            Some(ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER),
-        ));
-        assert!(!single_display_overlay_enabled_for(
-            DEFAULT_APPLICATION_IDENTIFIER,
-            true,
-            true,
-            Some(ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER),
-        ));
-        assert!(!single_display_overlay_enabled_for(
-            ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER,
-            false,
-            false,
-            Some(ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER),
-        ));
-        assert!(single_display_overlay_enabled_for(
-            "com.qzq.zpet.dev-experiment",
-            true,
-            true,
-            None,
-        ));
+        ] {
+            assert!(!single_display_overlay_enabled_for(id, None, true));
+            assert!(!single_display_overlay_enabled_for(id, Some(""), true));
+            assert_eq!(
+                single_display_overlay_enabled_for(id, Some(SINGLE_DISPLAY_OVERLAY_MODE), true),
+                id == ZP0213_WEBVIEW_EXPERIMENT_IDENTIFIER,
+            );
+        }
     }
 
     #[test]

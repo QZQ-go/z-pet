@@ -110,17 +110,60 @@ describe("pet-app control surface", () => {
 		closePetResizeEditorWindowMock.mockClear();
 	});
 
-	it("keeps a visible reply beside the face throughout an overlay drag and after switching sides", async () => {
+	function stubOverlayHost() {
 		vi.stubGlobal("__zpetPetWindowMode", "single-display-overlay");
 		vi.stubGlobal("__zpetPetOverlaySessionId", 1);
 		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
 		const monitor = { monitorName: "test", monitorPosition: { x: 0, y: 0 } };
-		vi.spyOn(overlay, "getPetOverlayWorkArea").mockResolvedValue({
+		const area = {
 			...monitor, sessionId: 1, origin: { x: 0, y: 0 },
 			size: { width: window.innerWidth, height: window.innerHeight }, scaleFactor: 1,
-		});
+		};
+		vi.spyOn(overlay, "getPetOverlayWorkArea").mockResolvedValue(area);
+		vi.spyOn(overlay, "syncPetOverlayWorkArea").mockResolvedValue(area);
 		vi.spyOn(overlay, "readPetOverlayPlacement").mockResolvedValue(null);
-		vi.spyOn(overlay, "renewPetOverlayInputLease").mockResolvedValue();
+		const lease = vi.spyOn(overlay, "renewPetOverlayInputLease").mockResolvedValue();
+		return { lease, monitor };
+	}
+
+	it("renews only with fresh hit tests and releases a lost press on hide or blur", async () => {
+		const { lease } = stubOverlayHost();
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const hitTester = createHitTesterSpy();
+		hitTester.responses.idle = true;
+		windowController.cursorPosition = { x: 500, y: 400 };
+		await mountPetApp(root, {
+			hitTester, appearance: createTestAppearance(), storage: createStorageStub(), windowController,
+		});
+		await vi.advanceTimersByTimeAsync(550);
+		expect(lease).toHaveBeenLastCalledWith(1, true);
+		expect(lease.mock.calls.filter(([, active]) => active)).toHaveLength(2);
+		const poll = vi.spyOn(windowController, "getCursorPosition").mockImplementation(() => new Promise(() => {}));
+		await vi.advanceTimersByTimeAsync(600);
+		lease.mockClear();
+		await vi.advanceTimersByTimeAsync(1600);
+		expect(lease).not.toHaveBeenCalled();
+		poll.mockRestore();
+
+		const press = () => root.querySelector(".pet-card")!.dispatchEvent(new MouseEvent("mousedown", {
+			bubbles: true, clientX: 500, clientY: 400,
+		}));
+		press();
+		await windowController.triggerFocusChange(false);
+		await flushMicrotasks(8);
+		expect(lease).toHaveBeenLastCalledWith(1, false);
+		press();
+		await flushMicrotasks(8);
+		expect(lease).toHaveBeenLastCalledWith(1, true);
+		await windowController.triggerVisibilityChange(false);
+		await flushMicrotasks(8);
+		expect(lease).toHaveBeenLastCalledWith(1, false);
+		expect(windowController.setInteractiveCalls).toEqual([]);
+	});
+
+	it("keeps a visible reply beside the face throughout an overlay drag and after switching sides", async () => {
+		const { monitor } = stubOverlayHost();
 		const save = vi.spyOn(overlay, "writePetOverlayPlacement").mockResolvedValue();
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();

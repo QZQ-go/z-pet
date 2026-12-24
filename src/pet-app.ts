@@ -244,6 +244,7 @@ export async function mountPetApp(
 	const overlayWindow = isSingleDisplayPetOverlayMode();
 	if (overlayWindow) {
 		root.dataset.petWindowMode = "single-display-overlay";
+		mountedElements.stage.removeAttribute("data-tauri-drag-region");
 	}
 	setPetSpeechAvatarSource(root, getActiveSuite(initialPreferences)?.avatar, installedAssetRegistry);
 	mountedElements.stage.dataset.os = performanceProfile.platform;
@@ -308,7 +309,7 @@ export async function mountPetApp(
 					surface: "main",
 					category: "pet-overlay-placement-save-failed",
 					severity: "warn",
-					message: "failed to save isolated pet overlay placement",
+					message: "failed to save pet overlay placement",
 					error,
 				}));
 			},
@@ -978,7 +979,7 @@ export async function mountPetApp(
 		},
 
 		onAnimationProjectionChanged(projection) {
-			if (!isDcompNativePetSurfaceSpikeMode()) {
+			if (overlayWindow || !isDcompNativePetSurfaceSpikeMode()) {
 				return;
 			}
 			window.dispatchEvent(
@@ -1211,8 +1212,12 @@ export async function mountPetApp(
 	controlSurface.attach();
 	visualGeometryController.applyDefaultVisualGeometry();
 	refreshVisualBounds(currentMode);
+	let hostWindowVisible = true;
 	if (overlayWindow && overlayWorkArea) {
+		const overlayVisible = () => hostWindowVisible && document.visibilityState !== "hidden";
+		const renewalIntervalMs = 500;
 		let requestedInteractive = false;
+		let lastCursorSampleAt = -Infinity;
 		let cursorPollRunning = false;
 		let crossDisplaySyncAt = 0;
 		let geometryRefreshRunning = false;
@@ -1232,8 +1237,10 @@ export async function mountPetApp(
 			await renewPetOverlayInputLease(overlayWorkArea.sessionId, interactive);
 		};
 		const renewLease = (): void => {
-			if (!leaseRenewalAllowed() || document.visibilityState === "hidden" || !overlayWorkArea) return;
-			void renewPetOverlayInputLease(overlayWorkArea.sessionId, requestedInteractive).catch((error) => {
+			// A running timer alone is not proof that hit testing is still responsive.
+			if (!requestedInteractive || !leaseRenewalAllowed() || !overlayVisible() || !overlayWorkArea) return;
+			if (performance.now() - lastCursorSampleAt > renewalIntervalMs) return;
+			void renewPetOverlayInputLease(overlayWorkArea.sessionId, true).catch((error) => {
 				recordRendererDiagnostic({
 					surface: "main",
 					category: "pet-overlay-input-lease-failed",
@@ -1292,12 +1299,15 @@ export async function mountPetApp(
 			return operation;
 		};
 		const pollCursor = async (): Promise<void> => {
-			if (cursorPollRunning || document.visibilityState === "hidden" || !overlayWorkArea) return;
+			if (cursorPollRunning || !overlayVisible() || !overlayWorkArea) return;
 			cursorPollRunning = true;
 			try {
 				const cursor = await windowController.getCursorPosition();
 				let point = resolvePetOverlayViewportPoint(cursor, overlayWorkArea);
-				if (!point) return;
+				if (!point) {
+					if (requestedInteractive) await dispatchRuntimeCommand({ type: "set-interactive", interactive: false });
+					return;
+				}
 				const cursorOutsideOverlay = point.x < 0 || point.y < 0
 					|| point.x >= window.innerWidth || point.y >= window.innerHeight;
 				if (cursorOutsideOverlay && controlSurface.hasActivePointerGesture()
@@ -1306,14 +1316,20 @@ export async function mountPetApp(
 					const refreshed = await refreshOverlayWorkArea(true, cursor);
 					point = refreshed.point;
 				}
-				if (point) await runtime.syncInteractivityFromCursor(point);
+				if (point && overlayVisible()) {
+					await runtime.syncInteractivityFromCursor(point);
+					lastCursorSampleAt = performance.now();
+				}
+			} catch {
+				// No valid cursor sample. Let the host expire the previous lease.
+				lastCursorSampleAt = -Infinity;
 			} finally {
 				cursorPollRunning = false;
 			}
 		};
-		const leaseTimer = window.setInterval(renewLease, 500);
+		const leaseTimer = window.setInterval(renewLease, renewalIntervalMs);
 		const geometryTimer = window.setInterval(() => {
-			if (geometryRefreshRunning || document.visibilityState === "hidden") return;
+			if (geometryRefreshRunning || !overlayVisible()) return;
 			geometryRefreshRunning = true;
 			void refreshOverlayWorkArea(false)
 				.catch((error) => recordRendererDiagnostic({
@@ -1333,8 +1349,8 @@ export async function mountPetApp(
 		);
 		const handleVisibilityChange = (): void => {
 			if (document.visibilityState === "hidden" && overlayWorkArea) {
-				requestedInteractive = false;
-				void renewPetOverlayInputLease(overlayWorkArea.sessionId, false);
+				lastCursorSampleAt = -Infinity;
+				controlSurface.cancelOverlayGesture();
 				return;
 			}
 			void pollCursor();
@@ -1362,17 +1378,18 @@ export async function mountPetApp(
 		getCurrentEffectivePetScale: () => currentEffectivePetScale,
 		getCurrentMode: () => currentMode,
 		setLastAppliedWindowLayout: windowLayoutSync.setLastAppliedWindowLayout,
-		enableCursorPolling: !overlayWindow,
-		shouldPersistWindowPosition: () => !overlayWindow && windowLayoutSync.isWindowPositionReady(),
+		overlayWindow,
+		shouldPersistWindowPosition: () => windowLayoutSync.isWindowPositionReady(),
 		applyPetScale,
 		refreshVisualBounds,
 		onVisibilityChanged(visible) {
+			hostWindowVisible = visible;
 			recordIdleAnimationVisibility(visible);
 			onPetVisibilityChanged?.(visible);
 		},
 	});
 
-	if (isDcompNativePetSurfaceSpikeMode()) {
+	if (!overlayWindow && isDcompNativePetSurfaceSpikeMode()) {
 		// DComp 直连挂载：不再经由 layered adapter/controller（该链路已随
 		// layered 路线搁置而移除），spike 自带定位、开窗、交互接线与清理。
 			void attachNativePetSurfaceSpike({

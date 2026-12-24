@@ -3,15 +3,19 @@ export type PetWindowMode = "small-window" | "single-display-overlay";
 declare global {
 	interface Window {
 		__zpetPetWindowMode?: PetWindowMode;
-		__zpetPetOverlayExperiment?: boolean;
+		__zpetPetOverlayDevFixtures?: boolean;
 		__zpetPetOverlaySessionId?: number;
 	}
 }
 
-/** The host injects this only for the isolated development and release experiments. */
+/** Only the native main window receives a mode. Browser previews stay local. */
 export function isSingleDisplayPetOverlayMode(): boolean {
-	return window.__zpetPetWindowMode === "single-display-overlay"
-		&& (import.meta.env.DEV || window.__zpetPetOverlayExperiment === true);
+	return window.__zpetPetWindowMode === "single-display-overlay";
+}
+
+export function canUsePetOverlayDevFixtures(): boolean {
+	return import.meta.env.DEV && isSingleDisplayPetOverlayMode()
+		&& window.__zpetPetOverlayDevFixtures === true;
 }
 
 export function resolvePetOverlayViewportPoint(

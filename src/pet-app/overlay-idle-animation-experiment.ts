@@ -1,10 +1,12 @@
-/** Only the isolated overlay calls this. The two arms retain the same motion curve and input path. */
+import { canUsePetOverlayDevFixtures } from "./window-mode";
+
+/** The two arms retain the same motion curve and input path. */
 export function startOverlayIdleRendererExperiment(
 	setRenderer: (renderer: "raf" | "waapi") => void,
 	root: HTMLElement,
 	interactiveOverlays: Set<HTMLElement>,
 ): () => void {
-	if (!import.meta.env.DEV || import.meta.env.VITE_ZPET_OVERLAY_IDLE_AB !== "1") return () => {};
+	if (!canUsePetOverlayDevFixtures() || import.meta.env.VITE_ZPET_OVERLAY_IDLE_AB !== "1") return () => {};
 
 	const button = document.createElement("button");
 	button.type = "button";

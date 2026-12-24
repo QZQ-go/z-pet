@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-24（ADR 0017 单屏覆盖层与渲染器选型）
+> 最后更新：2026-12-24（ZP-2026-0223 默认 WebView 单屏工作区覆盖层）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
 > Verified: 2026-12-17
 > Code-Anchor: `src/runtime/pet-runtime.ts#dispatchClickAtPoint`
@@ -126,7 +126,7 @@ route projection 对单路由、多目标 pool、缺失 / inactive group、idle 
 
 ### 桌宠可见主体缩放
 
-用户的 `petScale` 乘以套组基准 idle alpha bounds 推导出的视觉变换；校准目标是 400 逻辑像素可见高度，底部中心固定。运行时只校准一次套组基准，动作槽位复用同一倍率，不按每帧 alpha 高度归一化。校准后的可见宽 / 高包络与固定 subject frame 分开计算，窗口布局、屏幕可用上限、主桌宠与独立缩放编辑器使用相同包络。窗口先扩到包络范围，再应用图片变换；图片的二维平移和缩放由 `pet-hit-test-geometry.ts` 逆变换回源图坐标。
+用户的 `petScale` 乘以套组基准 idle alpha bounds 推导出的视觉变换；校准目标是 400 逻辑像素可见高度，底部中心固定。运行时只校准一次套组基准，动作槽位复用同一倍率，不按每帧 alpha 高度归一化。校准后的可见宽 / 高包络与固定 subject frame 分开计算，窗口布局、屏幕可用上限、主桌宠与独立缩放编辑器使用相同包络。小窗先扩到包络范围，覆盖层直接在工作区内应用图片变换；图片的二维平移和缩放由 `pet-hit-test-geometry.ts` 逆变换回源图坐标。
 
 基准 alpha geometry 不可用时不应用视觉变换和校准包络，继续使用旧的 `object-fit: contain` 布局。几何 pending 时保留确定性旧布局，校准和窗口包络完成同步后再恢复几何框与 hit-test 对齐。套组切换重新从新 idle 素材推导校准，不能沿用上一套组的倍率。
 
@@ -140,15 +140,15 @@ ZP-2026-0207 验证了 macOS 上用 NSH 0.9.0 原生窗口承载内置小 Z 空�
 
 ZP-2026-0208 在同一 M6、60 Hz、默认性能档下开启小 Z 自由活动，三对隔离 release 样本的可见 CPU 均值从 195.41 降至 35.21 ms/s。隐藏时 WAAPI 动画取消，显示后只恢复一个实例，隐藏段两种驱动的 CPU 均值均约 16.7 ms/s。真实桌宠右键隐藏、菜单栏状态项恢复与连续翻面观感均通过维护者实机复核，任务结论支持将 WAAPI 用作 macOS 主桌宠默认性能档的驱动。[ZP-2026-0208 实测和复现步骤](../../tasks/done/ZP-2026-0208-macos-waapi-idle-motion-validation.md)
 
-ZP-2026-0209 在主桌宠装配层为 macOS 默认档选择 WAAPI。`src/runtime/pet-idle-animation-driver.ts` 在可见动作层创建 Web Animation。可见层缺失、API 不可用或创建抛错时启动单个 rAF 循环。页面或宿主隐藏、动作接管和卸载会清理驱动，WAAPI 路线也在翻面期间停止，落面后从当前可见层接回。低功耗、其他平台和未启用 WAAPI 策略的舞台沿用 rAF。运行中切档时先停止原驱动并清理位姿，再按新档位启动。本机诊断在 macOS 主窗默认档的显隐边界记录驱动和动画实例数。[ZP-2026-0209 实现与普通 release 复验记录](../../tasks/done/ZP-2026-0209-macos-waapi-idle-motion-adoption.md)
+ZP-2026-0209 在主桌宠装配层为 macOS 小窗默认档选择 WAAPI。`src/runtime/pet-idle-animation-driver.ts` 在可见动作层创建 Web Animation。可见层缺失、API 不可用或创建抛错时启动单个 rAF 循环。页面或宿主隐藏、动作接管和卸载会清理驱动，WAAPI 路线也在翻面期间停止，落面后从当前可见层接回。低功耗、其他平台和未启用 WAAPI 策略的舞台沿用 rAF。运行中切档时先停止原驱动并清理位姿，再按新档位启动。本机诊断在 macOS 主窗默认档的显隐边界记录驱动和动画实例数。[ZP-2026-0209 实现与普通 release 复验记录](../../tasks/done/ZP-2026-0209-macos-waapi-idle-motion-adoption.md)
 
-按 [ADR 0017](../../KB/decisions/0017-webview-single-display-overlay.md)，现阶段沿用 WebView 推进单屏工作区覆盖层，暂缓 NSH 迁移。小窗与覆盖层在 `src/pet-app.ts` 共用 `createMountedPetRuntime`，复用套组、动作编排和聊天反馈。覆盖层在页面内更新角色锚点，同屏拖动无需移动系统窗口。
+按 [ADR 0017](../../KB/decisions/0017-webview-single-display-overlay.md)，macOS 和 Windows 默认使用 WebView 单屏工作区覆盖层，保留[小窗回退](../host-shell-windowing.done.md#默认覆盖层与小窗回退)，暂缓 NSH 迁移。小窗与覆盖层在 `src/pet-app.ts` 共用 `createMountedPetRuntime`，复用套组、动作编排和聊天反馈。覆盖层在页面内更新角色锚点，同屏拖动无需移动系统窗口。
 
-ZP-2026-0212 的隔离单屏 overlay 在 macOS 上默认采用已有 rAF 驱动；该例外位于 `src/pet-app/idle-renderer-selection.ts`，不改变日常小窗口、低功耗档或其他平台的选择。仅隔离 overlay 开发实例设置 `VITE_ZPET_OVERLAY_IDLE_AB=1` 时显示驱动 A/B 控件，允许把 rAF 切回 WAAPI 复核。取舍依据和运行入口见 [ZP-2026-0212](../../tasks/done/ZP-2026-0212-single-display-pet-overlay-spike.md)。
+`src/pet-app/idle-renderer-selection.ts` 为覆盖层沿用 0212 验收的 rAF 驱动。macOS 小窗默认性能档仍使用 WAAPI，低功耗档和 Windows 沿用 rAF。仅隔离 overlay 开发实例设置 `VITE_ZPET_OVERLAY_IDLE_AB=1` 时显示驱动 A/B 控件，允许把 rAF 切回 WAAPI 复核。取舍依据和运行入口见 [ZP-2026-0212](../../tasks/done/ZP-2026-0212-single-display-pet-overlay-spike.md)。
 
 ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60 Hz、WebView WAAPI、rAF 60 与 rAF 30 四条静息路径。三轮 25 秒资源采样中 NSH 的进程 CPU 能耗代理与足迹最低（14.9 ms/s、87.3 MiB，对照 WAAPI 102.3 ms/s / 138.0 MiB、rAF 60 193.2 ms/s / 304.3 MiB）；320 × 440 舞台逐帧探针显示 WAAPI 换帧率最高（92.7/s）但间隔不规则，rAF 60 只送出约 39.6/s，NSH 以 60.1/s 最稳。维护者主观与交互评审同序：感知顺畅度跟随换帧间隔的规律性而非帧率本身，NSH 与 rAF 60 观感、交互同为第一梯队，WAAPI 最卡，rAF 30 次之；NSH 的缺口是动作衔接不如 WebView 丝滑。长期渲染方向由维护者裁决，2026-12-17 决定暂不选定，本结论留作后续依据。[ZP-2026-0213 对照实验](../../tasks/done/ZP-2026-0213-compare-nsh-and-webview-idle-animation.md)
 
-2026-12-18，维护者决定启动 [ZP-2026-0214 NSH 桌宠原生运行时迁移与宿主集成验证](../../tasks/deferred/ZP-2026-0214-nsh-pet-runtime-roadmap.md)。[动作衔接](../../tasks/done/ZP-2026-0214.1-nsh-action-handoff.md)通过实机评审。[宿主集成实验](../../tasks/done/ZP-2026-0214.2-nsh-tauri-host-integration.md)复用了小 Z 的动作逻辑，跳过主 WebView，控制台、快捷输入和聊天仍按需创建。M6 上持续呼吸时，原生覆盖层的进程 CPU 和内存均低于 WebView rAF 覆盖层，相对 WAAPI 小窗则内存较低、CPU 和唤醒较高。实验尚未接入真实套组和完整行为调度。日常版仍使用 WebView 小窗。
+2026-12-18，维护者决定启动 [ZP-2026-0214 NSH 桌宠原生运行时迁移与宿主集成验证](../../tasks/deferred/ZP-2026-0214-nsh-pet-runtime-roadmap.md)。[动作衔接](../../tasks/done/ZP-2026-0214.1-nsh-action-handoff.md)通过实机评审。[宿主集成实验](../../tasks/done/ZP-2026-0214.2-nsh-tauri-host-integration.md)复用了小 Z 的动作逻辑，跳过主 WebView，控制台、快捷输入和聊天仍按需创建。M6 上持续呼吸时，原生覆盖层的进程 CPU 和内存均低于 WebView rAF 覆盖层，相对 WAAPI 小窗则内存较低、CPU 和唤醒较高。原型未接入真实套组和完整行为调度。2026-12-24，维护者暂停 NSH 迁移。
 
 套组的 `idleMotionStyle` 只影响无 applied action 时的基础动效。`vertical` 将平台性能 profile 的旋转幅度设为零，保留同 profile 的位移、缩放、周期与帧率。字段缺省时使用呼吸轻摆。主桌宠通过套组快照更新该选项，聊天舞台与套组预览各自消费所展示套组的选项。
 
@@ -160,7 +160,7 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 
 alpha 图片在设置 `src` 前使用 anonymous CORS。decode、加载超时、尺寸未就绪、Canvas context / draw / getImageData 与 SecurityError 分别诊断，失败不回退为整卡矩形。临时失败以 1 秒到 30 秒退避重试，稳定不支持等待显式失效；appearance 更新、图片 load、页面恢复可见或 shell rendering-active 恢复会使失败可立即重试。成功 raster 继续缓存。持久诊断只记录素材身份指纹、来源种类和失败阶段，不保存原始 URL、本机路径或浏览器错误正文；可选内存 observer 接收原始 snapshot 供调试。
 
-运行时保留 100ms native cursor watchdog，并用 `pointermove` 即时刷新。每轮采样、异步解码与串行原生写入队列都检查请求代次；可见素材 revision 改变时重新采样，detach / 隐藏使在途结果失效。待解码状态先按同步缓存结果释放旧 interactive 状态。菜单、拖拽、resize 和独立 overlay 仍按各自控制面命中规则参与交互。
+小窗每 100 ms 轮询原生指针。覆盖层可见时每 25 ms 在工作区坐标中采样，宿主另行管理交互租约。两种模式都用 `pointermove` 即时刷新。每轮采样、异步解码与串行原生写入队列都检查请求代次；可见素材 revision 改变时重新采样，detach / 隐藏使在途结果失效。待解码状态先按同步缓存结果释放旧 interactive 状态。菜单、拖拽、resize 和独立 overlay 仍按各自控制面命中规则参与交互。
 
 2026-12-16（ZP-2026-0211）主桌宠桌面态右键入口将 `.pet-context-menu` 作为透明命中宿主，将各圆形 `button[data-action]` 的圆形几何单独注册到 overlay hit test。菜单打开期间，`applyCursorInteractivity()` 仍由当前 sprite alpha 命中或圆形控件命中决定整窗交互状态，菜单状态本身不强制整窗可交互；透明宿主、按钮间隙和圆角外部不计入 overlay 命中。`src/pet-app/runtime.ts` 同步每个按钮的指针悬停属性，原有 alpha 主体检测、指针 watchdog 及菜单离开关闭计时、拖拽手势继续保留。Tauri 的 ignore-cursor 写入仍是最终系统交互边界。聊天态 companion stage 沿用其窗口内列表菜单与自身交互 adapter。实现入口见 [ZP-2026-0211](../../tasks/done/ZP-2026-0211-desktop-pet-context-controls.md)。
 

@@ -62,7 +62,14 @@ describe("pet resize strategy", () => {
 		delete (window as Window & { __TAURI_INTERNALS__?: unknown }).__TAURI_INTERNALS__;
 	});
 
-	it("uses the isolated resize editor for Windows Tauri runtime", () => {
+	it("keeps overlay editing in the main window even with a stored small-window override", () => {
+		enableTauriRuntime();
+		vi.stubGlobal("__zpetPetWindowMode", "single-display-overlay");
+		window.localStorage.setItem(PET_RESIZE_STRATEGY_OVERRIDE_STORAGE_KEY, "slider");
+		expect(resolvePetResizeStrategy()).toBe("overlay-corner-handles");
+	});
+
+	it("uses the isolated resize editor for the Windows small window", () => {
 		enableTauriRuntime();
 		mockNavigatorPlatform({
 			platform: "Win32",
@@ -72,7 +79,7 @@ describe("pet resize strategy", () => {
 		expect(resolvePetResizeStrategy()).toBe("isolated-resize-editor");
 	});
 
-	it("uses the isolated resize editor for macOS Tauri runtime by default", () => {
+	it("uses the isolated resize editor for the macOS small window", () => {
 		enableTauriRuntime();
 		mockNavigatorPlatform({
 			platform: "MacIntel",

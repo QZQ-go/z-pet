@@ -4,10 +4,15 @@ import { startOverlayIdleRendererExperiment } from "./overlay-idle-animation-exp
 import { createInteractiveOverlayHitTest } from "./runtime";
 
 describe("overlay idle renderer experiment", () => {
-	beforeEach(() => { vi.useFakeTimers(); });
+	beforeEach(() => {
+		vi.useFakeTimers();
+		vi.stubGlobal("__zpetPetWindowMode", "single-display-overlay");
+		vi.stubGlobal("__zpetPetOverlayDevFixtures", true);
+	});
 	afterEach(() => {
 		vi.useRealTimers();
 		vi.unstubAllEnvs();
+		vi.unstubAllGlobals();
 	});
 
 	it("keeps the window clean without the explicit experimental switch", () => {

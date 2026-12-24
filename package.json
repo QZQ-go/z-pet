@@ -7,7 +7,9 @@
   "scripts": {
     "dev": "vite",
     "dev:pet": "node ops/launch-dev-pet.mjs webview",
+    "dev:pet:small": "node ops/launch-dev-pet.mjs webview --small-window",
     "dev:pet:agent": "node ops/launch-dev-pet.mjs webview --isolated",
+    "dev:pet:agent:small": "node ops/launch-dev-pet.mjs webview --isolated --small-window",
     "dev:pet:agent:nsh": "node ops/launch-dev-pet.mjs webview --isolated --nsh-pet-host",
     "dev:pet:agent:overlay": "node ops/launch-dev-pet.mjs webview --isolated --single-display-overlay",
     "dev:pet:dcomp": "node ops/launch-dev-pet.mjs dcomp",
