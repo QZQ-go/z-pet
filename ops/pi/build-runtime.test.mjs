@@ -197,12 +197,36 @@ function runCatalogWorker(directory, request, entrypoint = "model-catalog-worker
   });
 }
 
-const sessionFixture = `import fs from "node:fs";
+// Shared by the fetch fixture and the loopback guard. A run that names a crash
+// commit must not outlive it: once that durable commit's frame is on stdout,
+// nothing later in the worker process reaches the provider. The parent still
+// sends SIGKILL when it reads the frame, but it may be scheduled late; parking
+// fetch here keeps the request log and the durable state independent of that
+// latency. A request sent before the commit frame is still logged and served, so
+// a worker that starts its reply before the checkpoint stays detectable.
+const crashGuard = `const crashAt = process.env.ZPET_SESSION_CRASH_AT ? JSON.parse(process.env.ZPET_SESSION_CRASH_AT) : null;
+let crashed = false;
+if (crashAt) {
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = (chunk, ...rest) => {
+    for (const line of String(chunk).split("\\n")) {
+      try {
+        const frame = JSON.parse(line).event;
+        if (frame?.type === "session-commit" && Object.entries(crashAt).every(([key, value]) => frame.entry?.[key] === value)) crashed = true;
+      } catch { /* Not a complete frame. */ }
+    }
+    return write(chunk, ...rest);
+  };
+}
+`;
+const sessionFixture = crashGuard + `import fs from "node:fs";
 const seen = process.env.ZPET_SESSION_SEEN;
 const sse = (frames) => frames.map((frame) => "data: " + JSON.stringify(frame) + "\\n\\n").join("") + "data: [DONE]\\n\\n";
 const chunk = (delta, finish_reason = null) => ({ choices: [{ delta, finish_reason }] });
 const text = (content) => typeof content === "string" ? content : Array.isArray(content) ? content.map((part) => part?.text ?? "").join("") : "";
 globalThis.fetch = async (_url, init) => {
+  // Past the crash point the provider never hears from this worker again.
+  if (crashed) return new Promise(() => {});
   const request = JSON.parse(init.body);
   const dialogue = request.messages.filter((message) => message.role !== "system");
   // Pi's compaction summary request: its own system prompt, no tools, and the
@@ -243,22 +267,39 @@ globalThis.fetch = async (_url, init) => {
     { headers: { "content-type": "text/event-stream" } });
 };
 `;
+// Loopback runs talk to a real local server, so only the crash point is guarded.
+const loopbackCrashGuard = crashGuard + `const upstream = globalThis.fetch;
+globalThis.fetch = (input, init) => (crashed ? new Promise(() => {}) : upstream(input, init));
+`;
 
-// One packaged session worker process. `killAfter` ends it with SIGKILL once a
-// frame arrives, which models a host that exits between two durable writes.
-// `signalAfter` instead delivers a graceful host signal, which models the user
-// pressing stop while the worker is busy: either some milliseconds after a
+// One packaged session worker process. `crashAfter` names a durable commit by its
+// frame entry fields (for example `{ type: "compaction" }` or `{ role: "toolResult" }`)
+// and models a host that exits right after that write: the worker parks fetch once
+// that commit frame is on stdout and the parent sends SIGKILL when it reads the
+// frame, so a late kill cannot let the worker start another request or durable
+// write. `signalAfter` instead delivers a graceful host signal, which models the
+// user pressing stop while the worker is busy: either some milliseconds after a
 // frame, or once the fixture has recorded a request matching `whenSeen`, so the
 // signal lands while that request is in flight regardless of machine load.
-function runSessionWorker(directory, request, killAfter = () => false, {
+function runSessionWorker(directory, request, crashAfter = null, {
   loopback = false, toolResult = () => ({ ok: true, code: "ok", content: "note body" }),
   signalAfter = null, detailed = false,
 } = {}) {
+  if (crashAfter !== null && typeof crashAfter !== "object") {
+    throw new TypeError("crashAfter must describe the commit frame's entry fields, for example { role: \"toolResult\" }");
+  }
+  const crashKeys = Object.entries(crashAfter ?? {});
+  const isCrashPoint = (frame) => crashKeys.length > 0 && frame.type === "session-commit"
+    && crashKeys.every(([key, value]) => frame.entry?.[key] === value);
   return new Promise((resolve, reject) => {
-    const loader = loopback ? [] : ["--import", pathToFileURL(path.join(directory, "session-fixture.mjs")).href];
+    const imports = loopback
+      ? (crashAfter ? [path.join(directory, "crash-guard.mjs")] : [])
+      : [path.join(directory, "session-fixture.mjs")];
+    const loader = imports.flatMap((file) => ["--import", pathToFileURL(file).href]);
     const child = spawn(process.execPath, [...loader, path.join(directory, "pi", "session-worker.mjs")], {
       cwd: directory, env: { PATH: path.dirname(process.execPath), HOME: directory, NODE_PATH: "", NODE_OPTIONS: "",
-        ZPET_SESSION_SEEN: path.join(directory, "seen.jsonl"), ...(detailed ? { ZPET_CHAT_DIAGNOSTICS: "detailed" } : {}),
+        ZPET_SESSION_SEEN: path.join(directory, "seen.jsonl"), ...(crashAfter ? { ZPET_SESSION_CRASH_AT: JSON.stringify(crashAfter) } : {}),
+        ...(detailed ? { ZPET_CHAT_DIAGNOSTICS: "detailed" } : {}),
         ...(process.platform === "win32" ? { SystemRoot: process.env.SystemRoot, WINDIR: process.env.WINDIR } : {}) },
       windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
     });
@@ -297,7 +338,7 @@ function runSessionWorker(directory, request, killAfter = () => false, {
           version: PROTOCOL_VERSION, type: "tool-result", id: frame.event.id, result: toolResult(frame.event),
         })}\n`);
         if (signalAfter?.after && signalAfter.after(frame.event)) signalOnce();
-        if (killAfter(frame.event)) child.kill("SIGKILL");
+        if (isCrashPoint(frame.event)) child.kill("SIGKILL");
       }
     });
     child.stdin.write(`${JSON.stringify(request)}\n`);
@@ -318,6 +359,7 @@ describe("Pi resource distribution", () => {
     await writeFile(path.join(directory, "fixture.mjs"), fixture);
     await writeFile(path.join(directory, "build-fixture.mjs"), buildFixture);
     await writeFile(path.join(directory, "session-fixture.mjs"), sessionFixture);
+    await writeFile(path.join(directory, "crash-guard.mjs"), loopbackCrashGuard);
     await writeFile(path.join(directory, "responses-fixture.mjs"), `
       import assert from "node:assert/strict";
       globalThis.fetch = async (url, init) => {
@@ -488,7 +530,7 @@ describe("Pi resource distribution", () => {
     // The second turn reads the first turn from disk, runs one tool and is
     // killed after the tool result is durable but before the final reply.
     const interrupted = await runSessionWorker(directory, request("tool-model", { dir: sessions, id, cwd: directory, file, branchFrom: firstLeaf, attempt: attempt("turn-2", "user-2") }),
-      (frame) => frame.type === "session-commit" && frame.entry.role === "toolResult");
+      { role: "toolResult" });
     expect(interrupted.signal).toBe("SIGKILL");
     expect(interrupted.frames.map((frame) => frame.type + (frame.entry ? `:${frame.entry.role ?? frame.entry.type}` : frame.name ? `:${frame.name}` : ""))).toEqual([
       "ready", "session-commit:custom", "session-commit:user", "session-commit:assistant", "tool-call:read", "session-commit:toolResult",
@@ -607,7 +649,7 @@ describe("Pi resource distribution", () => {
       session: { dir: sessions, cwd: directory, file, id, branchFrom: afterLeaf,
         attempt: { attemptId: "tool-overflow", submissionId: "send-tool-overflow", messageId: "user-tool-overflow", retryOf: null } },
       messages: [{ role: "user", content: "读取一个很大的工具结果" }],
-    }, (frame) => frame.type === "session-commit" && frame.entry.role === "toolResult", {
+    }, { role: "toolResult" }, {
       toolResult: () => ({ ok: true, code: "ok", content: hugeResult }),
     });
     expect(toolAttempt.signal, `${JSON.stringify(toolAttempt.frames)}\n${toolAttempt.stderr}`).toBe("SIGKILL");
@@ -691,7 +733,7 @@ describe("Pi resource distribution", () => {
       session: { dir: sessions, cwd: directory, file, id, branchFrom: branchAnchor.id,
         attempt: { attemptId: "branch-crash", submissionId: "send-branch-crash", messageId: "user-branch-crash", retryOf: null } },
       messages: [{ role: "user", content: interruptedQuestion }],
-    }, (frame) => frame.type === "session-commit" && frame.entry.type === "compaction");
+    }, { type: "compaction" });
     expect(interruptedBranch.signal).toBe("SIGKILL");
     expect(interruptedBranch.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toHaveLength(1);
     // Only summary requests happened before the checkpoint commit; the reply
@@ -782,7 +824,7 @@ describe("Pi resource distribution", () => {
       await writeFile(path.join(directory, "seen.jsonl"), "");
       const question = `摘要失败时也要继续回答这句新问题 ${index}`;
       const fallback = await runSessionWorker(directory, request(model, id,
-        failing.file, failing.manager.getLeafId(), `fallback-turn-${index}`, `user-fallback-${index}`, question), () => false, { detailed: true });
+        failing.file, failing.manager.getLeafId(), `fallback-turn-${index}`, `user-fallback-${index}`, question), null, { detailed: true });
       expect(fallback.code, `${model}: ${JSON.stringify(fallback.frames)}`).toBe(0);
       expect(fallback.frames.at(-1)).toEqual({ type: "completed" });
       expect(fallback.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toHaveLength(1);
@@ -808,7 +850,7 @@ describe("Pi resource distribution", () => {
     const hangingLeaf = hanging.manager.getLeafId();
     await writeFile(path.join(directory, "seen.jsonl"), "");
     const cancelled = await runSessionWorker(directory, request("summary-hangs-model", "session-summary-hangs-0123456789abcdef0123456789",
-      hanging.file, hangingLeaf, "cancel-turn", "user-cancel", "摘要期间被停止的请求"), () => false, {
+      hanging.file, hangingLeaf, "cancel-turn", "user-cancel", "摘要期间被停止的请求"), null, {
       signalAfter: { whenSeen: (entry) => entry.summary, delayMs: 50 },
     });
     expect(cancelled.code, `${JSON.stringify(cancelled.frames)}\n${cancelled.stderr}`).toBe(1);
@@ -872,13 +914,13 @@ describe("Pi resource distribution", () => {
       const baseUrl = `http://127.0.0.1:${server.address().port}/v1`;
       const attempt = (attemptId, messageId, retryOf = null) => ({ attemptId, submissionId: `send-${attemptId}`, messageId, retryOf });
       let file;
-      const run = (session, content, killAfter) => runSessionWorker(directory, {
+      const run = (session, content, crashAfter) => runSessionWorker(directory, {
         version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
         model: "loopback", apiKey: "", baseUrl, assistantContext: "Full pet-chat; suite fixture.",
         fileTools: true, webSearch: false, petFeedback: false, appTools: false, imageAnalysis: true,
         piSessionId: session.id, session: { dir: sessions, cwd: directory, ...session },
         messages: [{ role: "user", content }],
-      }, killAfter, {
+      }, crashAfter, {
         loopback: true,
         toolResult(call) { toolCalls.push(call); return imageResult; },
       });
@@ -893,7 +935,7 @@ describe("Pi resource distribution", () => {
       const tail = await run({ id, file, branchFrom: leaf(regen).entry.id, attempt: attempt("reply-tail", "user-tail") }, "source tail question");
       expect(tail.frames.at(-1)).toEqual({ type: "completed" });
       const half = await run({ id, file, branchFrom: leaf(tail).entry.id, attempt: attempt("reply-half", "user-half") }, "interrupted question",
-        (frame) => frame.type === "session-commit" && frame.entry.role === "user");
+        { role: "user" });
       expect(half.signal).toBe("SIGKILL");
 
       // Simulate an interrupted JSONL write after the last complete entry.
