@@ -139,11 +139,10 @@ pub(crate) fn chat_turn_submit(
                     return Err("app-quiescing".into());
                 }
                 require_active_suite(&profile, &input.suite_id)?;
-                if let Some(companion) = &input.companion {
+                if input.companion.is_some() {
                     return chat_database::hosted::reserve_companion(
                         &input.conversation_id,
                         &input.suite_id,
-                        &companion.day,
                     )
                     .map(Some);
                 }

@@ -33,7 +33,10 @@ pub(super) struct Projection {
     user: HostedMessageProjection,
     reply: HostedMessageProjection,
     first_model_selection: Option<(String, ChatModelSelection)>,
-    companion: Option<(String, super::CompanionSubmission)>,
+    /// `(suite, opened day, model)` when the attempt's session is the suite's
+    /// main chat. A conversation demoted by the ZP-2026-0225 migration keeps
+    /// its companion submission on record but projects as an ordinary one.
+    companion: Option<(String, String, ChatModelSelection)>,
 }
 
 impl Projection {
@@ -54,12 +57,16 @@ impl Projection {
             reply: reply_row(turn, state, detail, text),
             first_model_selection: turn.first_model_selection.clone()
                 .map(|selection| (turn.target.suite_id.clone(), selection)),
-            companion: turn
-                .companion
-                .clone()
-                .map(|value| (turn.target.suite_id.clone(), value)),
+            companion: main_chat_projection(turn),
         }
     }
+}
+
+/// The main-chat row an attempt's session still needs, when it needs one.
+fn main_chat_projection(turn: &TurnSnapshot) -> Option<(String, String, ChatModelSelection)> {
+    let day = turn.companion_day.clone()?;
+    let model = turn.companion.as_ref()?.model_selection.clone();
+    Some((turn.target.suite_id.clone(), day, model))
 }
 
 /// Status the reply row carries for an attempt in this state.
@@ -296,14 +303,14 @@ impl Index {
     /// Write one attempt's rows. The user message is written once; the reply
     /// row is created when it is missing and updated afterwards.
     pub(super) fn project(&mut self, projection: &Projection) -> Result<(), String> {
-        if let Some((suite, companion)) = &projection.companion {
+        if let Some((suite, day, model)) = &projection.companion {
             project_companion_session(
                 &self.connection,
                 &projection.user.conversation_id,
                 suite,
-                &companion.day,
+                day,
                 &projection.user.created_at,
-                &companion.model_selection,
+                model,
             )?;
         }
         if let Some((suite_id, selection)) = projection.first_model_selection.as_ref() {
@@ -358,15 +365,21 @@ impl Index {
             return Ok(());
         };
         let conversation_id = &first.target.conversation_id;
-        if let Some(companion) = turns.last().and_then(|turn| turn.companion.as_ref()) {
-            project_companion_session(
-                &self.connection,
-                conversation_id,
-                &first.target.suite_id,
-                &companion.day,
-                &first.user_created_at,
-                &companion.model_selection,
-            )?;
+        // The session's own binding decides whether it is the main chat; the
+        // newest attempt that still carries a companion submission names the model.
+        if let Some(day) = first.companion_day.as_deref() {
+            if let Some((_, _, model)) =
+                turns.iter().rev().find_map(|turn| main_chat_projection(turn))
+            {
+                project_companion_session(
+                    &self.connection,
+                    conversation_id,
+                    &first.target.suite_id,
+                    day,
+                    &first.user_created_at,
+                    &model,
+                )?;
+            }
         }
         if let Some(selection) = turns.iter().find_map(|turn| turn.first_model_selection.as_ref()) {
             set_hosted_session_model_if_unset(

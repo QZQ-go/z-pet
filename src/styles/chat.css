@@ -22,6 +22,26 @@
   --pet-ui-icon-button-radius: 6px;
 }
 
+/* Collapsed sidebar: the toggle carries the list's most urgent status (ZP-2026-0225). */
+.pet-chat-titlebar-toolbar__toggle[data-chat-sidebar-toggle-status] {
+  position: relative;
+}
+
+.pet-chat-titlebar-toolbar__toggle[data-chat-sidebar-toggle-status]::after {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--pet-ui-radius-pill);
+  background: var(--pet-ui-accent);
+  content: "";
+}
+
+.pet-chat-titlebar-toolbar__toggle[data-chat-sidebar-toggle-status="handoff"]::after {
+  background: var(--pet-ui-status-warning);
+}
+
 .pet-chat-titlebar-toolbar__button svg {
   display: block;
   width: var(--pet-chat-titlebar-icon-size);
@@ -771,66 +791,12 @@
   white-space: nowrap;
 }
 
-@media (min-width: 721px) {
-  .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-workspace:has(.pet-chat-mode) {
-    padding-top: 40px;
-  }
+/* The companion name and the active independent conversation's title sit together. */
+.pet-chat-header:has(.pet-chat-work-title) {
+  gap: 10px;
 }
 
-.pet-chat-header:has(.pet-chat-mode) {
-  gap: 14px;
-}
-
-/* Only the visible items sit above the drag region. Keep the rest draggable. */
-.pet-chat-header:has(.pet-chat-mode) > :not(.pet-chat-window-controls) {
-  position: relative;
-  z-index: 3;
-}
-
-.pet-chat-title:not(.pet-chat-title--fallback) {
-  flex: none;
-  max-width: min(40%, 14em);
-  color: var(--pet-ui-content-primary);
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.pet-chat-mode {
-  --pet-ui-segmented-control-bg: color-mix(in srgb, var(--pet-ui-text) 7%, var(--pet-ui-bg));
-  --pet-ui-segmented-control-border: transparent;
-  --pet-ui-segmented-control-padding: 2px;
-  --pet-ui-segmented-control-radius: 9px;
-  --pet-ui-segmented-control-item-padding: 0;
-  --pet-ui-segmented-control-item-min-height: 26px;
-  --pet-ui-segmented-control-item-font-size: 13px;
-  flex: none;
-}
-
-.pet-chat-mode [data-chat-mode] {
-  position: relative;
-  width: 57px;
-  font-weight: 500;
-}
-
-.pet-chat-mode [aria-checked="true"] {
-  background: color-mix(in srgb, var(--pet-ui-surface), var(--pet-ui-on-action) 11%);
-  color: var(--pet-ui-action-selected-text);
-  font-weight: 600;
-  box-shadow: var(--pet-ui-shadow-surface);
-}
-
-.pet-chat-mode [data-chat-mode-status]::after {
-  position: absolute;
-  top: 4px;
-  right: 5px;
-  width: 5px;
-  height: 5px;
-  border-radius: var(--pet-ui-radius-pill);
-  background: var(--pet-ui-accent);
-  content: "";
-}
-
-/* Without a mode switch, the visible stage already supplies identity.
+/* The visible stage already supplies identity.
    Use the stage's existing readiness/fit attributes so resize and async mounts
    update this fallback without rebuilding the composer or maintaining new state. */
 .pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-sidebar-collapsed="false"][data-chat-companion-presence-folded="false"][data-chat-rail-stage-view="stage"]:has([data-chat-companion-stage][data-chat-companion-stage-enabled="true"][data-companion-stage-status="ready"]:not([data-chat-companion-stage-mode="hidden"])) .pet-chat-title--fallback,
@@ -1886,7 +1852,8 @@
   }
 }
 
-/* The single-mode browser preview keeps window actions in the content header. */
+/* The browser fallback keeps these actions in the content header. Desktop
+   platform chrome lifts the same controls without replacing their bindings. */
 .pet-chat-window-controls {
   position: static;
   top: auto;
@@ -1900,9 +1867,18 @@
   display: none;
 }
 
+.pet-chat-header > .pet-chat-window-controls:not(.pet-chat-titlebar-toolbar--presence) {
+  order: 1;
+}
+
+.pet-chat-header > .pet-chat-title,
+.pet-chat-header > .pet-chat-work-title {
+  order: 2;
+}
+
 .pet-chat-header > .pet-chat-titlebar-toolbar--presence {
   margin-left: auto;
-  order: 1;
+  order: 3;
 }
 
 .pet-chat-shell[data-chat-sidebar-collapsed="false"] [data-chat-titlebar-new-session] {
@@ -1918,18 +1894,6 @@
 
 #app[data-os="mac"] .pet-chat-window-controls.pet-chat-titlebar-toolbar--presence {
   right: var(--pet-chat-titlebar-toolbar-right);
-  left: auto;
-}
-
-#app[data-os="browser"] .pet-chat-header:has(.pet-chat-mode) .pet-chat-window-controls {
-  position: fixed;
-  top: 4px;
-  left: 12px;
-  z-index: 6;
-}
-
-#app[data-os="browser"] .pet-chat-header:has(.pet-chat-mode) .pet-chat-titlebar-toolbar--presence {
-  right: 12px;
   left: auto;
 }
 

@@ -646,8 +646,9 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
       if (params.get('changeDay')) {
         await openPetChatWindow();
         await chatReply('Image accepted on the same day.', undefined, { sessionId: state.companionId });
+        // One main chat per suite (ZP-2026-0225): the new local day continues the same conversation.
         const fresh = await chatReply('New day accepted.', 'new-day-followup');
-        if (!fresh.sessionId || fresh.sessionId === state.companionId) throw new Error('No fresh day after relaunch');
+        if (!fresh.sessionId || fresh.sessionId !== state.companionId) throw new Error('Main chat did not continue after relaunch');
         await report('new-day');
       }
       await report('complete');

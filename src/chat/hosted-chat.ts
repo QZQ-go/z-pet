@@ -141,7 +141,8 @@ export interface HostedChatSnapshot {
 }
 
 export interface HostedChatSubmission {
-	companion?: { day: string; modelVersion: number; modelSelection: AiModelSelection };
+	/** The host binds the main chat by suite (ZP-2026-0225); the window sends no day. */
+	companion?: { modelVersion: number; modelSelection: AiModelSelection };
 	suiteId: string;
 	conversationId: string;
 	submissionId: string;
@@ -277,7 +278,7 @@ export function createHostedChatClient(
 		}>('chat_turn_list', { suiteId, conversationId, ...(attemptIds && { attemptIds }) });
 		return { revision: version, suiteId, turns, forkCreationEnabled };
 	};
-	// Kept only as long as the WebView's drafts. A day change must not
+	// Kept only as long as the WebView's drafts. A rebound main chat must not
 	// detach an unconfirmed companion send from the original submission.
 	const unconfirmed = new Map<string, HostedChatSubmission>();
 	async function reconcileReceipt(key: string, input: HostedChatSubmission) {
@@ -285,7 +286,7 @@ export function createHostedChatClient(
 		try {
 			snapshot = await list(input.suiteId, input.conversationId);
 		} catch (error) {
-			// Quick input cannot list an unbound or already deleted day.
+			// Quick input cannot list an unbound or already deleted main chat.
 			if (!input.companion || !String(error).includes('companion-target-changed')) {
 				unconfirmed.set(key, input);
 				throw new Error(RECEIPT_PENDING);
@@ -403,8 +404,8 @@ export function createHostedChatClient(
 				return await invoke<Awaited<ReturnType<HostedChatClient['submit']>>>('chat_turn_submit', { input, ...request });
 			} catch (error) {
 				// Explicit conflicts are known rejections. In particular the
-				// caller may reassemble an unaccepted send for the next day.
-				if (/companion-(day|target)-changed|hosted-model-selection-changed/.test(String(error))) throw error;
+				// caller may reassemble an unaccepted send for the rebound main chat.
+				if (/companion-target-changed|hosted-model-selection-changed/.test(String(error))) throw error;
 				const turn = await reconcileReceipt(key, input);
 				if (turn) return { status: 'replay', turn };
 				throw error;

@@ -151,10 +151,15 @@ pub(super) struct TurnStore {
     connection: Connection,
     sessions: PathBuf,
     chat_database: PathBuf,
-    candidates: std::collections::HashMap<String, (String, String)>,
+    /// Candidate main-chat IDs this host issued for suites without a binding.
+    candidates: std::collections::HashMap<String, String>,
     #[cfg(test)]
     pub(super) test_day: Option<String>,
 }
+
+/// Store layout versions. 1: additive columns (ZP-2026-0195.4). 2: one main chat
+/// per suite replaces the per-day companion binding (ZP-2026-0225).
+pub(super) const STORE_VERSION: i64 = 2;
 
 impl TurnStore {
     pub(super) fn open(path: &Path) -> Result<Self, String> {
@@ -190,7 +195,7 @@ impl TurnStore {
         let version: i64 = transaction
             .pragma_query_value(None, "user_version", |row| row.get(0))
             .map_err(database_error)?;
-        if version > 1 {
+        if version > STORE_VERSION {
             return Err("hosted-store-newer-version".into());
         }
         transaction.execute_batch(SCHEMA).map_err(database_error)?;
@@ -198,12 +203,15 @@ impl TurnStore {
             .execute_batch(fork::SCHEMA)
             .map_err(database_error)?;
         add_missing_columns(&transaction)?;
+        if version < 2 {
+            companion::migrate_to_main_chat(&transaction)?;
+        }
         transaction
             .execute_batch(companion::SCHEMA)
             .map_err(database_error)?;
-        if version == 0 {
+        if version < STORE_VERSION {
             transaction
-                .pragma_update(None, "user_version", 1)
+                .pragma_update(None, "user_version", STORE_VERSION)
                 .map_err(database_error)?;
         }
         transaction.commit().map_err(database_error)?;
@@ -217,6 +225,8 @@ impl TurnStore {
         })
     }
 
+    /// The local day a main chat is stamped with when it is first opened. Time
+    /// alone never changes a binding: this is read once per new conversation.
     fn today(&self) -> String {
         #[cfg(test)]
         if let Some(day) = &self.test_day {
@@ -239,7 +249,8 @@ impl TurnStore {
         let edit = input.edits_message_id.as_deref();
         let with_attachments = has_attachments(input);
         validate_payload(input)?;
-        let today = input.companion.as_ref().map(|_| self.today());
+        // The local day a new main chat is stamped with; a bound one keeps its own.
+        let opened_day = input.companion.as_ref().map(|_| self.today());
 
         let transaction = self
             .connection
@@ -270,13 +281,12 @@ impl TurnStore {
         if binding.as_ref().is_some_and(|(_, _, deleting)| *deleting) {
             return Err("hosted-delete-pending".into());
         }
-        if let (Some(companion), Some(today)) = (&input.companion, today) {
+        if let Some(companion) = &input.companion {
             if let Some(busy) = companion::admit(
                 &transaction,
                 input,
                 companion,
-                self.candidates.get(&input.suite_id),
-                &today,
+                self.candidates.get(&input.suite_id).map(String::as_str),
                 binding.is_some(),
             )? {
                 return Ok(TurnAdmission::Busy(busy));
@@ -363,7 +373,7 @@ impl TurnStore {
                     .execute(
                         "INSERT INTO turn_sessions (conversation_id, suite_id, pi_session_id, companion_day)
                          VALUES (?1, ?2, 'session-' || lower(hex(randomblob(16))), ?3)",
-                        params![input.conversation_id, input.suite_id, input.companion.as_ref().map(|value| &value.day)],
+                        params![input.conversation_id, input.suite_id, opened_day],
                     )
                     .map_err(database_error)?;
                 None

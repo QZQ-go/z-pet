@@ -43,18 +43,19 @@ pub(crate) fn open_hosted_index(path: &Path) -> Result<Connection, String> {
     Ok(connection)
 }
 
-/// Reserve the display identity before admitting a companion send. Only the
-/// host may bind a missing row. A conflicting ID or day must never be adopted.
-pub(crate) fn reserve_companion(id: &str, suite: &str, day: &str) -> Result<Connection, String> {
+/// Reserve the display identity before admitting a main-chat send (ZP-2026-0225).
+/// Only the host may bind a missing row. Another conversation already bound as
+/// the suite's main chat, or an existing row of another kind, is never adopted.
+pub(crate) fn reserve_companion(id: &str, suite: &str) -> Result<Connection, String> {
     let connection = super::connection::open_chat_database_connection()?;
     connection
         .execute_batch("BEGIN IMMEDIATE")
         .map_err(|error| error.to_string())?;
     let conflict: bool = connection.query_row(
         "SELECT EXISTS (SELECT 1 FROM chat_sessions
-            WHERE (id = ?1 OR (suite_id = ?2 AND companion_day = ?3))
-              AND (id != ?1 OR suite_id IS NOT ?2 OR companion_day IS NOT ?3 OR linear_history != 1))",
-        params![id, suite, day], |row| row.get(0),
+            WHERE (suite_id = ?2 AND companion_day IS NOT NULL AND id != ?1)
+               OR (id = ?1 AND (suite_id IS NOT ?2 OR companion_day IS NULL OR linear_history != 1)))",
+        params![id, suite], |row| row.get(0),
     ).map_err(|error| error.to_string())?;
     if conflict {
         return Err("companion-target-changed".into());
@@ -62,8 +63,11 @@ pub(crate) fn reserve_companion(id: &str, suite: &str, day: &str) -> Result<Conn
     Ok(connection)
 }
 
-/// No activation or title generation on the companion side. Resuming an
-/// interrupted first projection is idempotent and cannot replace a work row.
+/// No activation or title generation on the main-chat side. Resuming an
+/// interrupted first projection is idempotent and cannot replace an ordinary row.
+/// The host has decided this conversation is the suite's main chat; a row the
+/// ZP-2026-0225 migration kept because this newer conversation had not been
+/// projected yet is demoted here, so both stores name the same main chat.
 pub(crate) fn project_companion_session(
     connection: &Connection,
     id: &str,
@@ -72,10 +76,20 @@ pub(crate) fn project_companion_session(
     created_at: &str,
     model: &ChatModelSelection,
 ) -> Result<(), String> {
+    connection
+        .execute(
+            "UPDATE chat_sessions
+             SET companion_day = NULL,
+                 title = CASE WHEN title = '主聊天' OR title GLOB '????-??-??'
+                              THEN companion_day || ' 的聊天' ELSE title END
+             WHERE suite_id = ?2 AND companion_day IS NOT NULL AND id != ?1",
+            params![id, suite],
+        )
+        .map_err(|error| error.to_string())?;
     let changed = connection.execute(
         "INSERT INTO chat_sessions (id, suite_id, companion_day, title, title_source,
             created_at, updated_at, selected_configuration_id, selected_model_id, linear_history, history_revision)
-         VALUES (?1, ?2, ?3, ?3, 'user-renamed', ?4, ?4, ?5, ?6, 1, 0)
+         VALUES (?1, ?2, ?3, '主聊天', 'user-renamed', ?4, ?4, ?5, ?6, 1, 0)
          ON CONFLICT(id) DO UPDATE SET
             selected_configuration_id = excluded.selected_configuration_id,
             selected_model_id = excluded.selected_model_id

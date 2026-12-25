@@ -82,6 +82,7 @@ export type ConversationSessionTitleSource =
 	| 'user-renamed';
 
 export type ConversationSession = {
+	/** Marks the suite's main chat (ZP-2026-0225); the value is the local day it was first opened, not a shard key or date filter. */
 	companionDay?: string;
 	linearHistory?: boolean;
 	historyRevision?: number;
@@ -152,9 +153,8 @@ export type ConversationActionEvent = {
 export type ConversationKind = 'companion' | 'work';
 
 export type ListSessionsInput = {
+	/** `companion` lists the suites' main chats (sessions carrying a `companionDay` marker); `work` lists independent conversations. */
 	kind?: ConversationKind;
-	/** Exclusive date cursor for companion records, newest first. */
-	beforeDay?: string;
 	limit?: number;
 	offset?: number;
 	/** When set, only sessions of this suite (plus unassigned legacy sessions) are listed. */

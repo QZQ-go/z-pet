@@ -19,7 +19,7 @@ function mockSnapshotCommand(readVersion: () => number) {
 }
 
 describe('hosted chat snapshots', () => {
-	it('reconciles a lost receipt on the original day without another submission', async () => {
+	it('reconciles a lost receipt on the original conversation without another submission', async () => {
 		const target = { suiteId: 'pet', conversationId: 'old', attemptId: 'original' };
 		const turn = { target, submissionId: 'key' };
 		const invoke = vi.fn().mockRejectedValueOnce(new Error('receipt lost')).mockResolvedValueOnce({
@@ -32,16 +32,16 @@ describe('hosted chat snapshots', () => {
 		expect(invoke.mock.calls[1][1]).toEqual({ suiteId: 'pet', conversationId: 'old' });
 	});
 
-	it('checks an unresolved companion submission on its original day before sending again', async () => {
+	it('checks an unresolved companion submission against its original main chat before sending again', async () => {
 		const target = { suiteId: 'pet', conversationId: 'yesterday', attemptId: 'attempt' };
 		const turn = { target, submissionId: 'first' };
 		const invoke = vi.fn().mockRejectedValueOnce(new Error('lost'))
 			.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('still offline'))
 			.mockResolvedValueOnce({ version: 5, turns: [turn] });
 		const client = createHostedChatClient(invoke);
-		const companion = { day: '2026-12-24', modelVersion: 1, modelSelection: { configurationId: 'a', modelId: 'm' } };
+		const companion = { modelVersion: 1, modelSelection: { configurationId: 'a', modelId: 'm' } };
 		const first = { suiteId: 'pet', conversationId: 'yesterday', submissionId: 'first', message: 'do once', companion };
-		const next = { ...first, conversationId: 'today', submissionId: 'next', companion: { ...companion, day: '2026-12-25' } };
+		const next = { ...first, conversationId: 'today', submissionId: 'next' };
 		const request = {} as HostedChatTurnRequest;
 		await expect(client.submit(first, request)).rejects.toThrow(RECEIPT_PENDING);
 		await expect(client.submit(next, request)).rejects.toThrow(RECEIPT_PENDING);

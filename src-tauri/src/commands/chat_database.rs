@@ -59,7 +59,9 @@ pub(crate) struct ChatDatabaseStatus {
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 enum ChatKind {
+    /// The suite's one main chat (ZP-2026-0225); it continues across days.
     Companion,
+    /// Conversations the user started separately.
     Work,
 }
 
@@ -67,7 +69,6 @@ enum ChatKind {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatListSessionsInput {
     kind: Option<ChatKind>,
-    before_day: Option<String>,
     limit: Option<i64>,
     offset: Option<i64>,
     include_archived: Option<bool>,

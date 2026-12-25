@@ -196,11 +196,12 @@ export function runConversationSessionStoreContractTests(
 	});
 }
 
-test('preserves suite, calendar and message cursors across memory and browser snapshots', async () => {
+test('preserves suite, main-chat and message cursors across memory and browser snapshots', async () => {
+	// `companionDay` only marks the main chat (ZP-2026-0225): the older marker sorts first because it was updated later.
 	const seed = ['2026-12-22', '2026-12-24', '2026-12-24', undefined].map((companionDay, index) => ({
 		id: String(index), title: 'title', titleSource: 'default' as const,
 		companionDay, suiteId: index === 2 ? 'other' : 'pet',
-		createdAt: '2026-12-22T01:02:03Z', updatedAt: '2026-12-25T01:02:03Z',
+		createdAt: '2026-12-22T01:02:03Z', updatedAt: `2026-12-${25 - index}T01:02:03Z`,
 		messages: Array.from({ length: 6 }, (_, sequence) => ({
 			id: `m${index}-${sequence}`, sequence, sessionId: String(index), role: 'user' as const,
 			content: 'needle', includeInAiHistory: true, createdAt: '2026-12-22T01:02:03Z',
@@ -212,8 +213,7 @@ test('preserves suite, calendar and message cursors across memory and browser sn
 	]) {
 		await store.setActiveSession({ sessionId: '3' });
 		const filter = { suiteId: 'pet', kind: 'companion' } as const;
-		expect((await store.listSessions(filter)).map((session) => session.id)).toEqual(['1', '0']);
-		expect((await store.listSessions({ ...filter, beforeDay: '2026-12-24' })).map((session) => session.id)).toEqual(['0']);
+		expect((await store.listSessions(filter)).map((session) => session.id)).toEqual(['0', '1']);
 		expect((await store.listSessions({ ...filter, kind: 'work' })).map((session) => session.id)).toEqual(['3']);
 		const page = await store.getSession({ sessionId: '1', messageLimit: 2, beforeSequence: 4 });
 		expect(page?.messages.map((message) => message.sequence)).toEqual([2, 3]);
@@ -691,9 +691,10 @@ describe('conversation store contracts', () => {
 	test('declares the initial SQLite schema used by the future native store', () => {
 		const migrationSql = getChatDatabaseMigrationStatements().join('\n');
 
-		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(11);
-		expect(getChatDatabaseMigrationStatements()).toHaveLength(11);
-		expect(migrationSql).toContain('idx_chat_companion_day');
+		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(12);
+		expect(getChatDatabaseMigrationStatements()).toHaveLength(12);
+		expect(migrationSql).toContain('DROP INDEX IF EXISTS idx_chat_companion_day');
+		expect(migrationSql).toContain('idx_chat_main_chat_per_suite');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_meta');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_sessions');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_messages');

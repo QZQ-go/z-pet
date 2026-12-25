@@ -65,7 +65,6 @@ fn revision(
          WHERE s.suite_id = ?1 AND s.archived_at IS NULL AND s.linear_history = 1
            AND (?2 IS NULL OR s.id = ?2)
            AND (?4 IS NULL OR (s.companion_day IS NOT NULL) = ?4)
-           AND (?5 IS NULL OR s.companion_day = ?5)
          ORDER BY s.id LIMIT ?3",
     ).map_err(database_error)?;
     let mut rows = statement
@@ -74,7 +73,6 @@ fn revision(
             session,
             (MAX_REVISION_SESSIONS + 1) as i64,
             request.kind.map(|k| k == "companion"),
-            request.day.map(|d| d.to_string())
         ])
         .map_err(database_error)?;
     let mut hash = Sha256::new();
@@ -145,9 +143,15 @@ pub(super) fn execute(
 ) -> Result<Value, String> {
     live(cancelled, deadline)?;
     let mut request = request.clone();
-    if matches!(request.target, Target::Sessions) && request.day.is_none() {
-        request.from = Some(request.from.unwrap_or(context.today));
-        request.to = Some(request.to.unwrap_or(request.from.unwrap()));
+    // `day` names one local date of the main chat (ZP-2026-0225): the main chat
+    // is one session, so the day narrows its messages like a one-day range.
+    if let Some(day) = request.day {
+        request.from = Some(day);
+        request.to = Some(day);
+    }
+    if matches!(request.target, Target::Sessions) && request.from.is_none() {
+        request.from = Some(context.today);
+        request.to = Some(request.to.unwrap_or(context.today));
     }
     let session = match &request.target {
         Target::Sessions => None,
@@ -254,7 +258,6 @@ fn list(
          FROM chat_sessions s JOIN chat_messages m ON m.session_id = s.id
          WHERE s.suite_id = ?1 AND s.archived_at IS NULL AND s.linear_history = 1
            AND (?6 IS NULL OR (s.companion_day IS NOT NULL) = ?6)
-           AND (?7 IS NULL OR s.companion_day = ?7)
            AND m.include_in_ai_history = 1 AND (m.status IS NULL OR m.status = 'completed') AND m.sequence >= 0
            AND m.sequence <= (SELECT tail.sequence FROM chat_messages tail WHERE tail.session_id = s.id AND tail.id = s.current_message_id)
          GROUP BY s.id HAVING first_time IS NOT NULL
@@ -268,7 +271,6 @@ fn list(
             (request.limit + 1) as i64,
             offset as i64,
             request.kind.map(|k| k == "companion"),
-            request.day.map(|d| d.to_string())
         ])
         .map_err(database_error)?;
     let path = request.path(current_revision, request.page, 0);
@@ -305,7 +307,7 @@ fn list(
             &mut entry,
             row.get::<_, Option<String>>(9)
                 .map_err(database_error)?
-                .as_deref(),
+                .is_some(),
         );
         if let Some(origin) = row.get::<_, Option<String>>(6).map_err(database_error)? {
             entry["forkedFrom"] = json!({"sessionId": origin, "messageId": row.get::<_, Option<String>>(7).map_err(database_error)?});
@@ -366,19 +368,17 @@ fn message_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Message> {
     })
 }
 
-fn set_source(value: &mut Value, day: Option<&str>) {
-    if let Some(day) = day {
-        value["kind"] = json!("companion");
-        value["day"] = json!(day);
-    } else {
-        value["kind"] = json!("work");
-    }
+/// A non-null `companion_day` marks the suite's main chat. The day itself is
+/// when that main chat was first opened, not a date to locate messages by, so
+/// results carry the kind alone; message times place them on a day.
+fn set_source(value: &mut Value, main_chat: bool) {
+    value["kind"] = json!(if main_chat { "companion" } else { "work" });
 }
 
 fn metadata(message: &Message, context: &Context) -> Value {
     let mut result = json!({ "messageId": message.id, "sessionId": message.session,
         "role": message.role, "createdAt": context.local_time(&message.time) });
-    set_source(&mut result, message.companion_day.as_deref());
+    set_source(&mut result, message.companion_day.is_some());
     if let Some(origin) = &message.origin_session {
         result["origin"] = json!({ "sessionId": origin, "messageId": message.origin_message });
     }
@@ -615,7 +615,6 @@ fn search(
            AND (?3 IS NULL OR m.origin_session_id IS NULL)
            AND (?2 IS NOT NULL OR m.origin_session_id IS NULL)
            AND (?7 IS NULL OR (s.companion_day IS NOT NULL) = ?7)
-           AND (?8 IS NULL OR s.companion_day = ?8)
          ORDER BY julianday(m.created_at), s.id, m.sequence, m.id LIMIT ?5 OFFSET ?6",
     ).map_err(database_error)?;
     let mut rows = statement
@@ -627,7 +626,6 @@ fn search(
             (MAX_SCAN_MESSAGES + 1) as i64,
             request.page as i64,
             request.kind.map(|k| k == "companion"),
-            request.day.map(|d| d.to_string())
         ])
         .map_err(database_error)?;
     let path = request.path(current_revision, request.page, request.chunk);

@@ -17,11 +17,12 @@ fn resolve(host: &TurnHost, suite: &str) -> CompanionTarget {
     host.lock().unwrap().store.companion_target(suite).unwrap()
 }
 
+/// A main-chat send as the window builds it: no day (ZP-2026-0225).
 fn draft(host: &TurnHost, suite: &str, id: &str) -> TurnSubmission {
     let target = resolve(host, suite);
     TurnSubmission {
         companion: Some(CompanionSubmission {
-            day: target.companion_day,
+            day: None,
             model_version: target.model_version,
             model_selection: target.model_selection.unwrap_or_else(|| model("account-a")),
         }),
@@ -34,7 +35,7 @@ fn rejected(host: &TurnHost, input: &TurnSubmission) -> String {
 }
 
 #[test]
-fn windows_race_at_midnight_then_share_the_day_and_keep_work_independent() {
+fn windows_race_to_open_one_main_chat_that_continues_across_days_and_keeps_work_independent() {
     let (_directory, root, host) = host();
     today(&host, "2026-12-24");
     let chat = root.join("chat.sqlite");
@@ -77,6 +78,7 @@ fn windows_race_at_midnight_then_share_the_day_and_keep_work_independent() {
     )
     .unwrap();
     assert_eq!(quick["turns"].as_array().unwrap().len(), 1);
+    // The day the main chat was opened stays on every later attempt.
     assert_eq!(quick["turns"][0]["companionDay"], "2026-12-24");
     assert_eq!(
         quick["turns"][0]["target"]["attemptId"],
@@ -94,10 +96,15 @@ fn windows_race_at_midnight_then_share_the_day_and_keep_work_independent() {
     let prepared = draft(&host, "pet", "late");
     today(&host, "2026-12-25");
     let next = resolve(&host, "pet");
+    assert_eq!(next.conversation_id, original.conversation_id);
+    assert!(next.exists);
+    assert_eq!(next.companion_day, "2026-12-24");
     assert_eq!(next.active_target.as_ref(), Some(&first.target));
     assert_eq!(next.model_selection, Some(model("account-a")));
-    assert!(!next.exists);
-    assert_eq!(rejected(&host, &prepared), "companion-day-changed");
+    // A draft prepared before midnight is still a message of this main chat.
+    assert!(
+        matches!(host.admit(&prepared, || Ok(())).unwrap(), (TurnAdmission::Busy(turn), None) if turn.target == first.target)
+    );
     let tomorrow = draft(&host, "pet", "tomorrow");
     assert!(
         matches!(host.admit(&tomorrow, || Ok(())).unwrap(), (TurnAdmission::Busy(turn), None) if turn.target == first.target)
@@ -109,16 +116,17 @@ fn windows_race_at_midnight_then_share_the_day_and_keep_work_independent() {
     host.request_stop(&first.target, StopReason::User).unwrap();
     host.complete(&first.target, Err("stop".into())).unwrap();
     assert_eq!(state(&host, &work_target), TurnState::Accepted);
+    // The next day continues the same conversation and the same Pi session.
     let next_turn = open_turn(&host, &tomorrow);
-    assert_ne!(next_turn.pi_session_id, first.pi_session_id);
-    assert_ne!(next_turn.target.conversation_id, original.conversation_id);
+    assert_eq!(next_turn.pi_session_id, first.pi_session_id);
+    assert_eq!(next_turn.target.conversation_id, original.conversation_id);
+    assert_eq!(next_turn.companion_day.as_deref(), Some("2026-12-24"));
     assert!(next_turn.pi_branch_from.is_none());
-    today(&host, "2026-12-24");
-    assert_eq!(
-        resolve(&host, "pet").conversation_id,
-        original.conversation_id
-    );
-    assert_eq!(resolve(&host, "pet").active_target, Some(next_turn.target));
+    today(&host, "2027-01-01");
+    let later = resolve(&host, "pet");
+    assert_eq!(later.conversation_id, original.conversation_id);
+    assert!(later.exists);
+    assert_eq!(later.active_target, Some(next_turn.target));
 }
 
 #[test]
@@ -157,11 +165,25 @@ fn companion_identity_is_checked_for_model_edits_retries_and_forks() {
     assert!(ipc::validate_window_submission("pet-quick-input", &retry).is_err());
     let mut edit = draft(&host, "pet", "edit");
     edit.edits_message_id = Some(first.message_id.clone());
+    // Midnight changes nothing for a main chat: a retry or an edit drafted the
+    // day before still addresses the same binding.
     today(&host, "2026-03-09");
-    assert_eq!(rejected(&host, &retry), "companion-day-changed");
-    assert_eq!(rejected(&host, &edit), "companion-day-changed");
-    retry.companion.as_mut().unwrap().day = "2026-03-09".into();
-    assert_eq!(rejected(&host, &retry), "companion-target-changed");
+    // Attempts recorded before ZP-2026-0225 carry a day; it is read back, never sent.
+    let legacy = serde_json::from_value::<CompanionSubmission>(json!({
+        "day": "2026-03-08",
+        "modelSelection": {"configurationId": "account-b", "modelId": "fixture-model"},
+        "modelVersion": 1,
+    }))
+    .unwrap();
+    assert_eq!(legacy.day.as_deref(), Some("2026-03-08"));
+    let current = draft(&host, "pet", "wire").companion.unwrap();
+    assert_eq!(current.day, None);
+    let wire = serde_json::to_value(&current).unwrap();
+    assert!(wire.get("day").is_none());
+    assert_eq!(
+        serde_json::from_value::<CompanionSubmission>(wire).unwrap(),
+        current
+    );
     let fork = serde_json::from_value(json!({
         "suiteId": "pet", "sessionId": first.target.conversation_id,
         "attemptId": first.target.attempt_id, "requestId": "fork-test"
@@ -173,10 +195,9 @@ fn companion_identity_is_checked_for_model_edits_retries_and_forks() {
             .unwrap(),
         "companion-fork-unavailable"
     );
-    today(&host, "2026-03-08");
-    retry.companion.as_mut().unwrap().day = "2026-03-08".into();
     let retried = open_turn(&host, &retry);
     assert_eq!(retried.message_id, first.message_id);
+    assert_eq!(retried.companion_day.as_deref(), Some("2026-03-08"));
     host.complete(&retried.target, Err("fixture".into()))
         .unwrap();
     let edited = open_turn(&host, &edit);
@@ -204,7 +225,7 @@ fn companion_identity_is_checked_for_model_edits_retries_and_forks() {
 }
 
 #[test]
-fn crash_before_projection_and_during_delete_never_redelivers_or_revives_the_day() {
+fn crash_before_projection_and_during_delete_never_redelivers_or_revives_the_main_chat() {
     let (_directory, root, original) = host();
     let path = root.join("turns.sqlite");
     let input = draft(&original, "pet", "initial");
@@ -268,6 +289,117 @@ fn crash_before_projection_and_during_delete_never_redelivers_or_revives_the_day
     );
 }
 
+/// Stores written before ZP-2026-0225 bound one companion conversation per
+/// day. The newest day continues as the suite's main chat; earlier days keep
+/// their records as ordinary conversations, and the display index follows.
+#[test]
+fn per_day_bindings_migrate_to_one_main_chat_per_suite() {
+    let (_directory, root, host) = host();
+    let path = root.join("turns.sqlite");
+    let chat = root.join("chat.sqlite");
+    today(&host, "2026-12-24");
+    let older = draft(&host, "pet", "older");
+    let older_turn = open_turn(&host, &older);
+    host.complete(&older_turn.target, Err("fixture".into()))
+        .unwrap();
+    today(&host, "2026-12-25");
+    // The current store refuses a second main chat for one suite, so the newer
+    // day is written under another suite and re-suited into the old shape.
+    let newer = draft(&host, "pet2", "newer");
+    let newer_turn = open_turn(&host, &newer);
+    host.complete(&newer_turn.target, Err("fixture".into()))
+        .unwrap();
+    // The newer day's display rows are still pending, as after an interrupted
+    // projection: the repair after the migration rebuilds them.
+    host.lock()
+        .unwrap()
+        .store
+        .set_projection_pending(&newer_turn.target, true)
+        .unwrap();
+    drop(host);
+    {
+        let turns = rusqlite::Connection::open(&path).unwrap();
+        turns
+            .execute_batch("DROP INDEX one_companion_session_per_suite")
+            .unwrap();
+        turns
+            .execute(
+                "UPDATE turn_sessions SET suite_id = 'pet', companion_day = '2026-12-25'
+                 WHERE conversation_id = ?1",
+                [newer.conversation_id.as_str()],
+            )
+            .unwrap();
+        turns.pragma_update(None, "user_version", 1).unwrap();
+        let index = rusqlite::Connection::open(&chat).unwrap();
+        index
+            .execute_batch("DROP INDEX idx_chat_main_chat_per_suite")
+            .unwrap();
+        index
+            .execute(
+                "UPDATE chat_sessions SET suite_id = 'pet' WHERE id = ?1",
+                [newer.conversation_id.as_str()],
+            )
+            .unwrap();
+    }
+    let migrated = TurnHost::open(&path).unwrap();
+    let main = resolve(&migrated, "pet");
+    assert!(main.exists);
+    assert_eq!(main.conversation_id, newer.conversation_id);
+    assert_eq!(main.companion_day, "2026-12-25");
+    assert!(!resolve(&migrated, "pet2").exists);
+    drop(migrated);
+    let turns = rusqlite::Connection::open(&path).unwrap();
+    assert_eq!(
+        turns
+            .pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))
+            .unwrap(),
+        store::STORE_VERSION
+    );
+    let (day, submission): (Option<String>, Option<String>) = turns
+        .query_row(
+            "SELECT s.companion_day,
+                    (SELECT a.companion_json FROM turn_attempts a WHERE a.conversation_id = s.conversation_id)
+             FROM turn_sessions s WHERE s.conversation_id = ?1",
+            [older.conversation_id.as_str()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(day, None);
+    assert_eq!(submission, None);
+    let index = rusqlite::Connection::open(&chat).unwrap();
+    let (day, title): (Option<String>, String) = index
+        .query_row(
+            "SELECT companion_day, title FROM chat_sessions WHERE id = ?1",
+            [older.conversation_id.as_str()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(day, None);
+    assert_eq!(title, "2026-12-24 的聊天");
+    let (day, title): (Option<String>, String) = index
+        .query_row(
+            "SELECT companion_day, title FROM chat_sessions WHERE id = ?1",
+            [newer.conversation_id.as_str()],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(day.as_deref(), Some("2026-12-25"));
+    assert_eq!(title, "主聊天");
+    // The demoted conversation reads as an ordinary one and cannot be rebound.
+    let migrated = TurnHost::open(&path).unwrap();
+    let mut stale = draft(&migrated, "pet", "stale");
+    stale.conversation_id = older.conversation_id;
+    assert_eq!(rejected(&migrated, &stale), "companion-target-changed");
+    // A later day appends to the kept main chat, and reopening changes nothing.
+    today(&migrated, "2026-12-26");
+    let next = open_turn(&migrated, &draft(&migrated, "pet", "next"));
+    assert_eq!(next.target.conversation_id, newer.conversation_id);
+    assert_eq!(next.companion_day.as_deref(), Some("2026-12-25"));
+    drop(migrated);
+    let again = TurnHost::open(&path).unwrap();
+    assert_eq!(resolve(&again, "pet").conversation_id, newer.conversation_id);
+}
+
 #[test]
 fn unsupported_versions_block_new_hosted_writes_in_either_database() {
     let (_directory, root, initial) = host();
@@ -297,7 +429,7 @@ fn unsupported_versions_block_new_hosted_writes_in_either_database() {
     all(target_os = "windows", target_arch = "x86_64"),
 ))]
 #[tokio::test]
-async fn bundled_pi_shares_one_day_but_the_next_request_starts_fresh() {
+async fn bundled_pi_keeps_one_main_chat_session_across_days() {
     use crate::commands::ai::{
         loopback_tests::{serve_requests, sse_headers},
         responses_stream,
@@ -353,8 +485,9 @@ async fn bundled_pi_shares_one_day_but_the_next_request_starts_fresh() {
         "companion requests = {}. JSON input byte lengths = {sizes:?}",
         requests.len()
     );
+    // One main chat, one Pi session: the next day continues the same context.
     assert_eq!(pi[0], pi[1]);
-    assert_ne!(pi[0], pi[2]);
+    assert_eq!(pi[0], pi[2]);
     assert!(requests[1].to_string().contains("DAY_ONE_ONLY"));
     assert!(requests[1].to_string().contains("DAY_ONE_REPLY"));
     for text in [
@@ -363,9 +496,9 @@ async fn bundled_pi_shares_one_day_but_the_next_request_starts_fresh() {
         "SAME_DAY_ONLY",
         "SAME_DAY_REPLY",
     ] {
-        assert!(!requests[2].to_string().contains(text));
+        assert!(requests[2].to_string().contains(text));
     }
-    assert!(sizes[2] < sizes[1]);
+    assert!(sizes[2] > sizes[1]);
     assert!(server.request.try_recv().is_err());
     server.finish().await;
 }

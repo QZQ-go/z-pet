@@ -78,7 +78,8 @@ impl Fixture {
     }
 
     fn call(&self, name: &str, args: Value) -> Value {
-        let request = Request::parse(name, &args).unwrap();
+        let request = Request::parse(name, &args)
+            .unwrap_or_else(|error| panic!("{name} {args}: {error}"));
         execute(&self.path, "pet", &request, &self.context, &|| false)
     }
 
@@ -656,7 +657,7 @@ fn dated_branch_locators_exclude_copies_but_message_locators_report_source_ident
 }
 
 #[test]
-fn companion_day_includes_cross_midnight_replies_and_binds_every_locator_to_its_scope() {
+fn companion_day_reads_one_local_date_of_the_main_chat_and_binds_every_locator_to_its_scope() {
     let mut fixture = Fixture::new();
     for (id, suite) in [
         ("work", Some("pet")),
@@ -693,24 +694,24 @@ fn companion_day_includes_cross_midnight_replies_and_binds_every_locator_to_its_
     let entries = list["entries"].as_array().unwrap();
     assert_eq!(entries.len(), 1);
     assert_eq!(entries[0]["kind"], "companion");
-    assert_eq!(entries[0]["day"], "2026-10-09");
+    // The main chat is one session: results name its kind, never a shard day.
+    assert!(entries[0].get("day").is_none());
     assert_eq!(entries[0]["sessionId"], "daily");
     assert_eq!(entries[0]["firstMessageAt"], "2026-10-09T23:59:59+08:00");
     let session = first_path(&list, "entries");
+    // A day narrows the main chat's messages by their local time.
     let fragment = fixture.call("read", json!({"path":session}));
-    assert_eq!(fragment["totalLines"], 2);
-    let search = fixture.call("grep", json!({"path":scope,"pattern":"fact","limit":1}));
-    let next = continuation_path(&search, "matches").unwrap();
-    let page = fixture.call("read", json!({"path":next}));
-    assert_eq!(page["matches"][0]["messageId"], "a-daily");
-    assert_eq!(page["matches"][0]["kind"], "companion");
-    let message = first_path(&page, "matches");
+    assert_eq!(fragment["totalLines"], 1);
+    let search = fixture.call("grep", json!({"path":scope,"pattern":"fact"}));
+    let matches = search["matches"].as_array().unwrap();
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0]["messageId"], "u-daily");
+    assert_eq!(matches[0]["kind"], "companion");
+    assert!(matches[0].get("day").is_none());
+    let message = first_path(&search, "matches");
     let answer = fixture.call("read", json!({"path":message}));
-    assert!(answer["content"]
-        .as_str()
-        .unwrap()
-        .contains("fact reply daily"));
-    for path in [session, next, message] {
+    assert!(answer["content"].as_str().unwrap().contains("fact daily"));
+    for path in [session, message] {
         assert!(path.contains("kind=companion&day=2026-10-09"));
         for changed in [
             path.replace("2026-10-09", "2026-10-10"),
@@ -722,19 +723,31 @@ fn companion_day_includes_cross_midnight_replies_and_binds_every_locator_to_its_
             );
         }
     }
+    // The reply that finished after midnight belongs to the next day.
+    let next_day = fixture.call(
+        "grep",
+        json!({"path":"zpet-history:/sessions?kind=companion&day=2026-10-10","pattern":"fact"}),
+    );
+    let matches = next_day["matches"].as_array().unwrap();
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0]["messageId"], "a-daily");
+    // A time range reads the same main chat across both days.
     let by_time = fixture.call(
         "grep",
-        json!({"path":"zpet-history:/sessions?kind=companion&from=2026-10-09","pattern":"fact"}),
+        json!({"path":"zpet-history:/sessions?kind=companion&from=2026-10-09&to=2026-10-10","pattern":"fact"}),
     );
-    assert_eq!(by_time["matches"].as_array().unwrap().len(), 1);
-    assert_eq!(by_time["matches"][0]["messageId"], "u-daily");
+    let matches = by_time["matches"].as_array().unwrap();
+    assert_eq!(matches.len(), 2);
+    assert_eq!(matches[0]["messageId"], "u-daily");
+    assert_eq!(matches[1]["messageId"], "a-daily");
     let work = fixture.call(
         "grep",
         json!({"path":"zpet-history:/sessions?kind=work","pattern":"fact"}),
     );
-    assert_eq!(work["matches"].as_array().unwrap().len(), 1);
-    assert_eq!(work["matches"][0]["kind"], "work");
-    assert_eq!(work["matches"][0]["messageId"], "a-work");
+    let matches = work["matches"].as_array().unwrap();
+    assert_eq!(matches.len(), 1);
+    assert_eq!(matches[0]["kind"], "work");
+    assert_eq!(matches[0]["messageId"], "a-work");
     assert_eq!(std::fs::read(&fixture.path).unwrap(), before);
 }
 

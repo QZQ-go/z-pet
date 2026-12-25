@@ -1,11 +1,15 @@
-//! A suite owns one companion model and at most one conversation per local day.
-//! The unbound ID lives only in this host, so browsing cannot create a session.
+//! A suite owns one companion model and one main chat (ZP-2026-0225).
+//! `companion_day` is no longer a shard key: a non-null value only marks the
+//! suite's main chat and records the local day it was first opened. The main
+//! chat continues across days in one Pi session. The unbound ID lives only in
+//! this host, so browsing cannot create a session.
 use super::*;
 use crate::commands::chat_turns::{CompanionSubmission, CompanionTarget};
 
 pub(super) const SCHEMA: &str = "
-CREATE UNIQUE INDEX IF NOT EXISTS one_companion_session_per_day
-    ON turn_sessions(suite_id, companion_day) WHERE companion_day IS NOT NULL;
+DROP INDEX IF EXISTS one_companion_session_per_day;
+CREATE UNIQUE INDEX IF NOT EXISTS one_companion_session_per_suite
+    ON turn_sessions(suite_id) WHERE companion_day IS NOT NULL;
 CREATE TABLE IF NOT EXISTS companion_models (
     suite_id TEXT PRIMARY KEY NOT NULL,
     configuration_id TEXT NOT NULL,
@@ -13,6 +17,43 @@ CREATE TABLE IF NOT EXISTS companion_models (
     version INTEGER NOT NULL CHECK(version > 0)
 );
 ";
+
+/// Stores written before ZP-2026-0225 kept one companion conversation per local
+/// day. The newest day continues as the suite's main chat; earlier days keep
+/// their records as ordinary conversations. Runs before the per-suite unique
+/// index is created, so a suite with several days cannot fail the open.
+pub(super) fn migrate_to_main_chat(transaction: &Connection) -> Result<(), String> {
+    let demoted: Vec<String> = {
+        let mut statement = transaction
+            .prepare(
+                "SELECT s.conversation_id FROM turn_sessions s
+                 WHERE s.companion_day IS NOT NULL AND s.conversation_id != (
+                     SELECT keep.conversation_id FROM turn_sessions keep
+                     WHERE keep.suite_id = s.suite_id AND keep.companion_day IS NOT NULL
+                     ORDER BY keep.companion_day DESC, keep.rowid DESC LIMIT 1)",
+            )
+            .map_err(database_error)?;
+        let rows = statement
+            .query_map([], |row| row.get::<_, String>(0))
+            .map_err(database_error)?;
+        rows.collect::<Result<_, _>>().map_err(database_error)?
+    };
+    for id in &demoted {
+        transaction
+            .execute(
+                "UPDATE turn_attempts SET companion_json = NULL WHERE conversation_id = ?1",
+                [id],
+            )
+            .map_err(database_error)?;
+        transaction
+            .execute(
+                "UPDATE turn_sessions SET companion_day = NULL WHERE conversation_id = ?1",
+                [id],
+            )
+            .map_err(database_error)?;
+    }
+    Ok(())
+}
 
 fn model(
     connection: &Connection,
@@ -73,13 +114,15 @@ fn save_model(
     Ok(())
 }
 
-fn binding(connection: &Connection, suite: &str, day: &str) -> Result<Option<String>, String> {
+/// The suite's main chat and the local day it was first opened.
+fn binding(connection: &Connection, suite: &str) -> Result<Option<(String, String)>, String> {
     connection.query_row(
-        "SELECT conversation_id, deleting FROM turn_sessions WHERE suite_id = ?1 AND companion_day = ?2",
-        params![suite, day],
-        |row| Ok((row.get::<_,String>(0)?, row.get::<_,bool>(1)?)),
-    ).optional().map_err(database_error)?.map(|(id, deleting)| {
-        if deleting { Err("hosted-delete-pending".into()) } else { Ok(id) }
+        "SELECT conversation_id, companion_day, deleting FROM turn_sessions
+         WHERE suite_id = ?1 AND companion_day IS NOT NULL",
+        params![suite],
+        |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?, row.get::<_, bool>(2)?)),
+    ).optional().map_err(database_error)?.map(|(id, day, deleting)| {
+        if deleting { Err("hosted-delete-pending".into()) } else { Ok((id, day)) }
     }).transpose()
 }
 
@@ -107,23 +150,25 @@ impl TurnStore {
         &mut self,
         suite: &str,
     ) -> Result<CompanionTarget, String> {
-        let day = self.today();
-        let current = binding(&self.connection, suite, &day)?;
-        let exists = current.is_some();
-        let conversation_id = if let Some(id) = current {
-            id
-        } else if let Some((_, id)) = self.candidates.get(suite).filter(|(date, _)| date == &day) {
-            id.clone()
-        } else {
-            let id = format!("companion-{}", self.fork_identity()?);
-            self.candidates
-                .insert(suite.to_owned(), (day.clone(), id.clone()));
-            id
+        let ((conversation_id, companion_day), exists) = match binding(&self.connection, suite)? {
+            Some(bound) => (bound, true),
+            None => {
+                let id = match self.candidates.get(suite) {
+                    Some(id) => id.clone(),
+                    None => {
+                        let id = format!("companion-{}", self.fork_identity()?);
+                        self.candidates.insert(suite.to_owned(), id.clone());
+                        id
+                    }
+                };
+                // The day an unbound main chat would be stamped with today.
+                ((id, self.today()), false)
+            }
         };
         let (model_selection, model_version) = model(&self.connection, suite)?;
         Ok(CompanionTarget {
             suite_id: suite.to_owned(),
-            companion_day: day,
+            companion_day,
             conversation_id,
             exists,
             model_selection,
@@ -144,25 +189,19 @@ impl TurnStore {
 }
 
 /// Called under both the host lock and the admission transaction. Any refused
-/// attempt also rolls back its proposed model and day.
+/// attempt also rolls back its proposed model. The main chat is bound by suite:
+/// the first accepted message creates it, and later days keep the same binding.
 pub(super) fn admit(
     connection: &Connection,
     input: &TurnSubmission,
     companion: &CompanionSubmission,
-    candidate: Option<&(String, String)>,
-    today: &str,
+    candidate: Option<&str>,
     bound: bool,
 ) -> Result<Option<TurnSnapshot>, String> {
-    if companion.day != today {
-        return Err("companion-day-changed".into());
-    }
     let suite = &input.suite_id;
-    let matches = match binding(connection, suite, today)? {
-        Some(id) => id == input.conversation_id,
-        None => {
-            !bound
-                && candidate.is_some_and(|(day, id)| day == today && id == &input.conversation_id)
-        }
+    let matches = match binding(connection, suite)? {
+        Some((id, _)) => id == input.conversation_id,
+        None => !bound && candidate == Some(input.conversation_id.as_str()),
     };
     if !matches {
         return Err("companion-target-changed".into());

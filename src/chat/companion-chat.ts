@@ -1,8 +1,10 @@
 import type { AiModelSelection } from '../ai/ai-settings-store';
 import type { CompanionTarget, HostedChatClient } from './hosted-chat';
 
-/** A new local day may have a different binding. Replacing today's binding
- * or changing accounts requires the user to review the draft first. */
+/** The main chat is bound per suite; a new local day does not change the binding
+ * (ZP-2026-0225). A rebound or deleted main chat, or changed accounts, requires
+ * the user to review the draft first. Two unbound targets may differ in their
+ * host-issued candidate id: the caller then adopts the newer candidate. */
 export async function resolveCompanionForSend(
 	client: HostedChatClient,
 	previous: CompanionTarget,
@@ -14,9 +16,9 @@ export async function resolveCompanionForSend(
 		current.modelSelection.configurationId !== selection.configurationId
 		|| current.modelSelection.modelId !== selection.modelId
 	))) throw new Error('hosted-model-selection-changed');
-	if (current.companionDay === previous.companionDay && (
-		previous.exists !== current.exists || (previous.exists && current.conversationId !== previous.conversationId)
-	)) throw new Error('companion-target-changed');
+	if (previous.exists !== current.exists || (current.exists && current.conversationId !== previous.conversationId)) {
+		throw new Error('companion-target-changed');
+	}
 	return current;
 }
 
@@ -24,6 +26,6 @@ export function companionSubmission(target: CompanionTarget, modelSelection: AiM
 	return {
 		suiteId: target.suiteId,
 		conversationId: target.conversationId,
-		companion: { day: target.companionDay, modelVersion: target.modelVersion, modelSelection },
+		companion: { modelVersion: target.modelVersion, modelSelection },
 	};
 }

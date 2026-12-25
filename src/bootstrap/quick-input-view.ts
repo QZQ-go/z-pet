@@ -509,42 +509,36 @@ export async function mountQuickInputView(
 		}
 		const selection = { configurationId: settings.id, modelId: settings.modelId };
 		const submissionId = `quick-${crypto.randomUUID()}`;
-		// Rebuild the whole snapshot if the host crossed midnight during
-		// preparation. Never carry yesterday's interrupted text into today.
-		for (let pass = 0; pass < 2; pass++) {
-			const current = await resolveCompanionForSend(client, target, selection);
-			if (!isCurrent()) return "blocked";
-			if (current.activeTarget) {
-				const active = current.activeTarget;
-				const turn = hostedTurns.find(t => t.target.attemptId === active.attemptId)
-					?? (await client.list(suiteId, active.conversationId)).turns.find(t => t.target.attemptId === active.attemptId);
-				if (isCurrent() && turn?.companionDay && isHostedTurnActive(turn)) renderHostedTurn(turn);
-				return "busy";
-			}
-			const { conversationId } = current;
-			const turns = current.exists ? (await client.list(suiteId, conversationId)).turns : [];
-			const previous = turns[turns.length - 1];
-			if (!isCurrent()) return "blocked";
-			const context = captureHostedChatTurnContext({
-				aiSettings: settings, aiSettingsStore: settingsStore, suiteId, preferences, installedAssetRegistry,
-			});
-			const request = await context.prepareHosted(
-				{ messages: [{ role: "user", content: text }], conversationId, messageId: submissionId }, text,
-				previous?.companionDay === current.companionDay ? createVisibleInterruptedTurnContext(previous) : undefined,
-			);
-			if (!isCurrent()) return "blocked";
-			try {
-				const admission = await client.submit({
-					...companionSubmission(current, selection), submissionId, message: text,
-				}, request);
-				if (admission.status !== "busy") return "submitted";
-				if (isCurrent() && admission.turn.companionDay) renderHostedTurn(admission.turn);
-				return "busy";
-			} catch (error) {
-				if (!String(error).includes("companion-day-changed") || pass > 0) throw error;
-			}
+		// ZP-2026-0225：主聊天按套组绑定，在同一会话里跨日延续。`companionDay` 只是
+		// 「这是本宠主聊天」的标记（值为主聊天首次打开的本地日期），不是日期筛选；
+		// 目标会话里上一轮若未完成，其可见文本随本次请求一并交给宿主。
+		const current = await resolveCompanionForSend(client, target, selection);
+		if (!isCurrent()) return "blocked";
+		if (current.activeTarget) {
+			const active = current.activeTarget;
+			const turn = hostedTurns.find(t => t.target.attemptId === active.attemptId)
+				?? (await client.list(suiteId, active.conversationId)).turns.find(t => t.target.attemptId === active.attemptId);
+			if (isCurrent() && turn?.companionDay && isHostedTurnActive(turn)) renderHostedTurn(turn);
+			return "busy";
 		}
-		return "blocked";
+		const { conversationId } = current;
+		const turns = current.exists ? (await client.list(suiteId, conversationId)).turns : [];
+		const previous = turns[turns.length - 1];
+		if (!isCurrent()) return "blocked";
+		const context = captureHostedChatTurnContext({
+			aiSettings: settings, aiSettingsStore: settingsStore, suiteId, preferences, installedAssetRegistry,
+		});
+		const request = await context.prepareHosted(
+			{ messages: [{ role: "user", content: text }], conversationId, messageId: submissionId }, text,
+			previous && previous.target.conversationId === conversationId ? createVisibleInterruptedTurnContext(previous) : undefined,
+		);
+		if (!isCurrent()) return "blocked";
+		const admission = await client.submit({
+			...companionSubmission(current, selection), submissionId, message: text,
+		}, request);
+		if (admission.status !== "busy") return "submitted";
+		if (isCurrent() && admission.turn.companionDay) renderHostedTurn(admission.turn);
+		return "busy";
 	}
 
 	async function submitCurrentDraft(): Promise<void> {
@@ -595,7 +589,7 @@ export async function mountQuickInputView(
 				setStatus(RECEIPT_PENDING, undefined, "blocked");
 				return;
 			}
-			if (/companion-(target|day)-changed|hosted-model-selection-changed/.test(String(error))) {
+			if (/companion-target-changed|hosted-model-selection-changed/.test(String(error))) {
 				preview = undefined;
 				void refreshHostedSelection();
 				showCompanionModelPicker("陪伴记录或模型已变更，请确认后再发送");

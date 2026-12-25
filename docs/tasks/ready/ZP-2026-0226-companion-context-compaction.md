@@ -13,7 +13,7 @@ Related: ZP-2026-0225, ZP-2026-0227, ZP-2026-0222, ZP-2026-0221, ZP-2026-0220, Z
 
 方案已确认，尚未实施。让从不新建对话的人也能长期和同一只桌宠聊天。由程序根据有效历史量触发整理，当前会话模型总结较早的内容，Pi 保留近期原话。日常交流中，桌宠可以顺手记下用户明确给出的长期偏好和约定。需要核对旧事时再查原文。
 
-[0225](./ZP-2026-0225-unified-chat-history.md) 负责聊天入口、跨日接续、旧记录与删除范围。本任务负责主聊天每轮带入哪些内容。可以先用现有主聊天身份开发和回环验证，跨日接续与 0225 联验。依据见 [ADR 0018](../../KB/decisions/0018-companion-and-work-chat.md) 和 [ADR 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md)。
+[0225](../verifying/ZP-2026-0225-unified-chat-history.md) 已实现统一聊天入口、主聊天按套组绑定并跨日接续、旧记录迁移与删除范围。本任务负责主聊天每轮带入哪些内容：容量触发与陪伴摘要。可以直接用 0225 已落地的主聊天身份开发和回环验证，长对话整理后原文仍可定位一项与 0225 联验。依据见 [ADR 0018](../../KB/decisions/0018-companion-and-work-chat.md) 和 [ADR 0015](../../KB/decisions/0015-pi-session-kernel-and-host-control.md)。
 
 ## 用户体验
 
@@ -25,7 +25,7 @@ Related: ZP-2026-0225, ZP-2026-0227, ZP-2026-0222, ZP-2026-0221, ZP-2026-0220, Z
 
 ### 1. 区分主聊天并记录基线
 
-- 在[宿主会话绑定](../../../src-tauri/src/commands/chat_turns.rs)中根据已受理的会话归属识别主聊天，经 [PiSessionBinding](../../../src-tauri/src/commands/ai/pi_transport.rs) 传给 [worker](../../../ops/pi/agent.mjs)。同步字段校验与序列化测试。当前按日字段随 0225 调整，归属判断集中在宿主，避免 worker 依赖日期、标题或窗口来源。
+- 宿主已按套组绑定唯一主聊天（`turn_sessions.companion_day` 非空即主聊天标记，由 0225 完成）。本任务在[宿主会话绑定](../../../src-tauri/src/commands/chat_turns.rs)中据此识别主聊天，经 [PiSessionBinding](../../../src-tauri/src/commands/ai/pi_transport.rs) 传给 [worker](../../../ops/pi/agent.mjs)；这一步尚未实施，需同步字段校验与序列化测试。归属判断集中在宿主，避免 worker 依赖日期、标题或窗口来源。
 - 先用相同的合成数据记录改动前的短聊、长中文对话和大型工具结果后续问。区分系统与工具定义、当前问题、可整理历史和输出预留。前端字符预算不代表 Pi 实际发送的历史量，以回环请求和可用的模型用量记录为准。
 
 ### 2. 按容量触发已有压缩并保留近期原文

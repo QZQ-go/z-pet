@@ -14,6 +14,8 @@ use super::{
     ChatUpdateSessionTitleResult,
 };
 
+/// Sessions by update time. `kind` selects the suite's main chat (`companion`)
+/// or everything else; the main chat is one row per suite, never one per day.
 pub(super) fn list_chat_sessions(
     connection: &Connection,
     input: &ChatListSessionsInput,
@@ -29,8 +31,7 @@ pub(super) fn list_chat_sessions(
                WHERE (?1 = 1 OR archived_at IS NULL)
                  AND (?4 IS NULL OR suite_id = ?4 OR suite_id IS NULL)
                  AND (?5 IS NULL OR (companion_day IS NOT NULL) = ?5)
-                 AND (?6 IS NULL OR companion_day < ?6)
-               ORDER BY CASE WHEN ?5 = 1 THEN companion_day ELSE updated_at END DESC, id
+               ORDER BY updated_at DESC, id
                LIMIT ?2 OFFSET ?3
              ) SELECT
                s.id,
@@ -56,7 +57,7 @@ pub(super) fn list_chat_sessions(
                s.selected_model_id,
                s.linear_history, s.history_revision, s.forked_from_session_id, s.forked_from_message_id, s.companion_day
              FROM page AS s
-             ORDER BY CASE WHEN ?5 = 1 THEN companion_day ELSE updated_at END DESC, id",
+             ORDER BY s.updated_at DESC, s.id",
         )
         .map_err(|error| error.to_string())?;
     let rows = statement
@@ -67,7 +68,6 @@ pub(super) fn list_chat_sessions(
                 offset,
                 suite_id,
                 input.kind.map(|kind| kind == super::ChatKind::Companion),
-                input.before_day
             ],
             read_chat_session_summary,
         )

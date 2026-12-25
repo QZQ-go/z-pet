@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-12-25（陪伴日期与工作对话查询）
+> 最后更新：2026-12-25（主聊天标记与按消息日期筛选）
 
 ## 所有权与入口
 
@@ -167,8 +167,8 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 
 | 逻辑路径 / 工具 | 契约 |
 | --- | --- |
-| `zpet-history:/` 或 `zpet-history:/sessions` 的 `ls` | 默认任务本地今天；`?from=YYYY-MM-DD&to=YYYY-MM-DD` 为含首尾的本地日期范围。返回类型、陪伴日期（如适用）、ID、标题、当地时间、有效消息数、hasUserMessageInRange 与 session 定位；有范围内用户消息的会话优先，按首条有效用户消息和稳定 ID 升序，assistant-only 续话随后 |
-| `/sessions?kind=work` 或 `/sessions?kind=companion` | 可选类型，缺省查两类。可配合 `from`、`to` 限定消息发生时间。陪伴可改用 `?kind=companion&day=YYYY-MM-DD`，按存储日期取该日片段，包含跨午夜完成的回复，拒绝与 `from`、`to` 混用 |
+| `zpet-history:/` 或 `zpet-history:/sessions` 的 `ls` | 默认任务本地今天；`?from=YYYY-MM-DD&to=YYYY-MM-DD` 为含首尾的本地日期范围。返回类型（`kind`）、ID、标题、当地时间、有效消息数、hasUserMessageInRange 与 session 定位；有范围内用户消息的会话优先，按首条有效用户消息和稳定 ID 升序，assistant-only 续话随后 |
+| `/sessions?kind=work` 或 `/sessions?kind=companion` | 可选类型，缺省查两类：`companion` 只指本宠唯一的主聊天，`work` 指独立对话。可配合 `from`、`to` 限定消息发生时间。`?kind=companion&day=YYYY-MM-DD` 按消息本地日期筛选主聊天内的消息（宿主换算为单日 `from`/`to`，结果只带 `kind`，定位路径保留 `day`），拒绝与 `from`、`to` 混用 |
 | 日期范围或返回 session 定位的 `grep` | 支持 regex / literal / ignoreCase，pattern 最多 512 UTF-8 字节；context 仅 0，不支持 glob。只返消息 ID、时间、角色、有限命中摘录、命中 line 与 message 定位 |
 | `/sessions/<percent-id>?revision=<64hex>` 的 `read` | 最多 6 条有效消息的定位摘录，每条最多 240 源字符并标记 excerptTruncated；沿用 1-based offset / limit |
 | `/sessions/<percent-id>/messages/<percent-id>?revision=<64hex>` 的 `read` | 首逻辑行是来源 metadata，正文每行最多 400 Unicode 源字符；用命中 line 作 offset 或用 nextOffset 局部续读超长消息 |

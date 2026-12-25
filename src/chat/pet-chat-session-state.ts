@@ -26,6 +26,7 @@ export interface PetChatMessage {
 }
 
 export interface PetChatSession {
+	/** Marks the suite's main chat (ZP-2026-0225); the value is the local day it was first opened. */
 	companionDay?: string;
 	id: string;
 	suiteId?: string;
@@ -205,7 +206,7 @@ export function createMessagePersistenceMetadata(
 }
 
 export function getSessionTitle(session: PetChatSession, activeSessionId: string): string {
-	if (session.companionDay) return session.companionDay;
+	if (session.companionDay) return '主聊天';
 	const customTitle = session.title?.trim();
 	if (customTitle) {
 		return customTitle;

@@ -244,7 +244,6 @@ mod sessions {
             &connection,
             &ChatListSessionsInput {
                 kind: None,
-                before_day: None,
                 limit: None,
                 offset: None,
                 include_archived: None,
@@ -507,7 +506,6 @@ mod messages {
             &connection,
             &ChatListSessionsInput {
                 kind: None,
-                before_day: None,
                 limit: None,
                 offset: None,
                 include_archived: None,
@@ -1309,7 +1307,6 @@ mod messages {
             &connection,
             &ChatListSessionsInput {
                 kind: None,
-                before_day: None,
                 limit: None,
                 offset: None,
                 include_archived: None,
@@ -1330,7 +1327,6 @@ mod messages {
             &connection,
             &ChatListSessionsInput {
                 kind: None,
-                before_day: None,
                 limit: None,
                 offset: None,
                 include_archived: None,
@@ -1644,7 +1640,6 @@ fn session_model_selection_migrates_and_survives_reopen_without_resolving_connec
         &connection,
         &ChatListSessionsInput {
             kind: None,
-            before_day: None,
             limit: None,
             offset: None,
             include_archived: None,

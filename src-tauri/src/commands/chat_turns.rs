@@ -66,14 +66,21 @@ pub(crate) struct TurnSubmission {
     companion: Option<CompanionSubmission>,
 }
 
+/// What a main-chat send carries besides the message (ZP-2026-0225). The host
+/// binds the main chat by suite, so the window sends no day; `day` only reads
+/// attempts recorded before the per-day binding was replaced.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CompanionSubmission {
-    day: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    day: Option<String>,
     model_selection: ChatModelSelection,
     model_version: i64,
 }
 
+/// The suite's main chat as the window should address it. `companion_day` is
+/// the local day the main chat was first opened, or the day an unbound one
+/// would be stamped with; it marks the main chat and is not a shard key.
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct CompanionTarget {
@@ -146,6 +153,8 @@ pub(crate) struct TurnSnapshot {
     pub(crate) attachments: Vec<HostedAttachmentRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     first_model_selection: Option<ChatModelSelection>,
+    /// Set when the attempt belongs to the suite's main chat; the value is the
+    /// local day that main chat was first opened (ZP-2026-0225).
     #[serde(skip_serializing_if = "Option::is_none")]
     companion_day: Option<String>,
     #[serde(skip_serializing)]
@@ -913,7 +922,7 @@ impl TurnHost {
             }
             visited.push(conversation.clone());
             // Serialize a cold repair with deletion and admission. A stale repair
-            // must never recreate a day removed while the index was loading.
+            // must never recreate a conversation removed while the index was loading.
             let mut host = self.lock()?;
             if host
                 .store

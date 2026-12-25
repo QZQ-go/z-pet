@@ -192,7 +192,6 @@ fn linear_sequence_and_attempt_identity_survive_reopen() {
         &connection,
         &ChatListSessionsInput {
             kind: None,
-            before_day: None,
             limit: None,
             offset: None,
             include_archived: None,

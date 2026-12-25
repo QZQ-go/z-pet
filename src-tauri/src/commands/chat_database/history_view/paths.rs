@@ -387,13 +387,16 @@ impl Request {
             parameters.push(format!("kind={kind}"));
         }
         if let Some(day) = self.day {
+            // The day is the one-day range it stands for; the range itself is
+            // never spelled out beside it.
             parameters.push(format!("day={day}"));
-        }
-        if let Some(from) = self.from {
-            parameters.push(format!("from={from}"));
-        }
-        if let Some(to) = self.to {
-            parameters.push(format!("to={to}"));
+        } else {
+            if let Some(from) = self.from {
+                parameters.push(format!("from={from}"));
+            }
+            if let Some(to) = self.to {
+                parameters.push(format!("to={to}"));
+            }
         }
         if page > 0 {
             parameters.push(format!("page={page}"));

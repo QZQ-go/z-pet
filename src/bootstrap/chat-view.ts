@@ -83,7 +83,7 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		} else if ("target" in intent) {
 			void mountedChatController.locateMessage(intent.target);
 		} else {
-			// Prevent typing into the previous work composer during an async switch.
+			// Prevent typing into the previous conversation's composer during an async switch.
 			if (intent.focus) root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.blur();
 			void mountedChatController.openCompanion?.(intent);
 		}
@@ -273,7 +273,6 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		},
 		initialFocusTarget: usedNavigation && "target" in usedNavigation ? usedNavigation.target
 			: usedNavigation || usedInitialConnectionIntent ? undefined : initialFocusTarget,
-		initialMode: handoffId || selectModel ? "companion" : undefined,
 		initialConnectionIntent: usedInitialConnectionIntent,
 		readPendingConnectionIntent: () => pendingConnectionIntent,
 		requestDemoMode,

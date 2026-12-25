@@ -333,31 +333,57 @@ function mountDualChatPreview(
   const modelSelection = { configurationId: aiSettingsStore.getConfigurations()[0].id, modelId: 'preview-model' };
   const sessions: ConversationSession[] = [];
   const turns: HostedTurn[] = [];
-  const add = (id: string, title: string, message: string, reply: string, day?: string) => {
-    const createdAt = `${day ?? '2026-12-24'}T07:30:00Z`;
-    const attemptId = id + '-reply';
-    const messageId = id + '-question';
+  // 独立对话：没有 companionDay，在侧栏里按更新时间排在主聊天之后。
+  const addIndependent = (id: string, title: string, createdAt: string, message: string, reply: string) => {
+    const attemptId = `${id}-reply`;
+    const messageId = `${id}-question`;
     sessions.push({
-      id, suiteId, companionDay: day, modelSelection, title, titleSource: day ? 'default' : 'user-renamed', createdAt, updatedAt: createdAt, currentMessageId: attemptId,
+      id, suiteId, modelSelection, title, titleSource: 'user-renamed', createdAt, updatedAt: createdAt, currentMessageId: attemptId,
       messages: [
         { id: messageId, sessionId: id, role: 'user', content: message, includeInAiHistory: true, createdAt },
-        { id: attemptId, sessionId: id, role: 'assistant', content: reply, includeInAiHistory: true, createdAt },
+        { id: attemptId, sessionId: id, parentId: messageId, role: 'assistant', content: reply, includeInAiHistory: true, createdAt },
       ],
     });
     turns.push({
       target: { suiteId, conversationId: id, attemptId }, submissionId: messageId, messageId, message, reply,
-      state: 'succeeded', createdAt, projectionPending: false, companionDay: day, completedAtMs: Date.parse(createdAt),
+      state: 'succeeded', createdAt, projectionPending: false, completedAtMs: Date.parse(createdAt),
     });
+  };
+  // ZP-2026-0225：每只桌宠只有一条主聊天，按套组绑定并跨日延续。companionDay 只是「主聊天」
+  // 的标记（值为主聊天首次打开的本地日期），不是日期筛选；三天的消息都在同一会话里，
+  // 每条轮次记录也带同一标记，时间线按消息本地日期插入日期分隔。
+  const addMainChat = () => {
+    const firstOpenedDay = '2026-12-24';
+    const exchanges = [
+      { id: 'main-d1', createdAt: '2026-12-23T07:30:00Z', question: '下周想去杭州走两天，住在哪里比较方便？', reply: '可以住在龙翔桥附近，去西湖和北山街都是步行距离，晚上也方便回来。' },
+      { id: 'main-d2', createdAt: '2026-12-24T12:10:00Z', question: '明天去杭州，想走一条轻松的路线。', reply: '从北山街慢慢往西走，到曲院风荷找个位置歇一歇。下午还有精力的话，可以去植物园。' },
+      { id: 'main-d3', createdAt: '2026-12-25T01:20:00Z', question: '昨天那条路线，午饭在哪里吃？', reply: '走到曲院风荷正好是中午。可以去旁边的青芝坞吃饭，下午再顺路去植物园。' },
+    ];
+    sessions.push({
+      id: 'main', suiteId, companionDay: firstOpenedDay, modelSelection, title: '主聊天', titleSource: 'user-renamed',
+      createdAt: exchanges[0].createdAt, updatedAt: exchanges[exchanges.length - 1].createdAt, currentMessageId: 'main-d3-a',
+      messages: exchanges.flatMap(({ id, createdAt, question, reply }) => [
+        { id: `${id}-q`, sessionId: 'main', role: 'user' as const, content: question, includeInAiHistory: true, createdAt },
+        { id: `${id}-a`, sessionId: 'main', parentId: `${id}-q`, role: 'assistant' as const, content: reply, includeInAiHistory: true, createdAt },
+      ]),
+    });
+    for (const { id, createdAt, question, reply } of exchanges) {
+      turns.push({
+        target: { suiteId, conversationId: 'main', attemptId: `${id}-a` }, companionDay: firstOpenedDay,
+        submissionId: `${id}-q`, messageId: `${id}-q`, message: question, reply,
+        state: 'succeeded', createdAt, projectionPending: false, completedAtMs: Date.parse(createdAt),
+      });
+    }
   };
   const empty = url.searchParams.has('empty');
   if (!empty) {
-    add('work', '整理照片', '帮我按日期整理旅行照片。', '已经分好日期，接下来可以一起挑出要冲印的几张。');
-    add('today', '2026-12-25', '昨天那条路线，午饭在哪里吃？', '走到曲院风荷正好是中午。可以去旁边的青芝坞吃饭，下午再顺路去植物园。', '2026-12-25');
-    add('yesterday', '2026-12-24', '明天去杭州，想走一条轻松的路线。', '从北山街慢慢往西走，到曲院风荷找个位置歇一歇。下午还有精力的话，可以去植物园。', '2026-12-24');
+    addMainChat();
+    addIndependent('work', '整理照片', '2026-12-25T09:10:00Z', '帮我按日期整理旅行照片。', '已经分好日期，接下来可以一起挑出要冲印的几张。');
+    addIndependent('notes', '整理本周笔记', '2026-12-24T12:40:00Z', '把这周的笔记按主题整理一下。', '已经分成工作记录、技术笔记和生活灵感三类，先从哪一类开始？');
   }
-  const store = createMemoryConversationStore({ activeSessionId: 'work', sessions });
+  const store = createMemoryConversationStore({ activeSessionId: empty ? undefined : 'main', sessions });
   let target: CompanionTarget = {
-    suiteId, companionDay: '2026-12-25', conversationId: 'today', exists: !empty, activeTarget: null, modelVersion: 1,
+    suiteId, companionDay: '2026-12-24', conversationId: 'main', exists: !empty, activeTarget: null, modelVersion: 1,
     modelSelection: url.searchParams.has('invalidModel') ? { ...modelSelection, configurationId: 'removed' } : modelSelection,
   };
   let failOnce = scenario === 'companion-failed';
@@ -366,7 +392,8 @@ function mountDualChatPreview(
   mountPetChatApp(root, {
     companionIdentity: { suiteId, avatarSrc: petAvatar, name: url.searchParams.has('longName') ? '风铃镇灯塔旁守护每一盏灯的猫娘小Z' : '小Z' },
     companionStageSnapshot, assistantClient, aiSettingsStore, conversationStore: store,
-    initialMode: scenario === 'work' ? 'work' : 'companion',
+    // ZP-2026-0225：不再有日常 / 工作切换。默认打开主聊天；`work` 场景定位到一条独立对话。
+    ...(scenario === 'work' && !empty ? { initialFocusTarget: { suiteId, sessionId: 'work' } } : {}),
     hostedChat: {
       resolveCompanion: async () => {
         if (failOnce) { failOnce = false; throw new Error('fixture load failed'); }

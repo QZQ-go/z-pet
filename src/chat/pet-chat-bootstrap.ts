@@ -70,7 +70,6 @@ export interface MountDefaultPetChatAppOptions {
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
 	/** Locate this session / message after mount (quick input bubble entry). */
 	initialFocusTarget?: PetChatLocateTarget;
-	initialMode?: 'companion' | 'work';
 	/**
 	 * ZP-2026-0086：请求离线演示模式（无配置体验路径）。
 	 * 仅当持久化 ready 且没有任何已启用聊天模型时生效；已配置用户忽略。
@@ -349,7 +348,6 @@ export async function mountDefaultPetChatApp(
 			petPreferencesRepositoryService: preferencesService ?? undefined,
 			installedAssetRegistry: options.installedAssetRegistry,
 			initialFocusTarget: options.initialFocusTarget,
-			initialMode: latestConnectionIntent ? 'work' : generation === 1 ? options.initialMode : undefined,
 			initialConnectionIntent: latestConnectionIntent,
 			initialConnectionIntentResult: latestConnectionIntent
 				? connectionIntentResults.get(latestConnectionIntent.intentId)

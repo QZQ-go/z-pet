@@ -53,7 +53,7 @@ export async function startHistoryFixture(mode) {
         case 4: {
           const entries = previous.entries.filter((entry) => entry.sessionId);
           if (entries.length !== (companion ? 1 : 5) || entries[0].sessionId !== prefix + "session-1") throw new Error("fixture-session-order");
-          if (companion && entries[0].day !== "2026-10-10") throw new Error("fixture-companion-day");
+          if (companion && (entries[0].kind !== "companion" || "day" in entries[0])) throw new Error("fixture-companion-kind");
           if (webview && entries.some((entry) => entry.kind !== "work")) throw new Error("fixture-kind");
           selectedSession = entries[0].path;
           name = "grep"; args = { path: selectedSession, pattern: "计划", literal: true, context: 0 };

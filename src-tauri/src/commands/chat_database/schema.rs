@@ -1,9 +1,9 @@
 use rusqlite::{Connection, OptionalExtension};
 
-pub(super) const CHAT_DATABASE_SCHEMA_VERSION: i64 = 11;
+pub(super) const CHAT_DATABASE_SCHEMA_VERSION: i64 = 12;
 pub(super) const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 
-pub(super) const CHAT_DATABASE_MIGRATIONS: [&str; 11] = [
+pub(super) const CHAT_DATABASE_MIGRATIONS: [&str; 12] = [
     r#"
 CREATE TABLE IF NOT EXISTS chat_meta (
   key TEXT PRIMARY KEY,
@@ -150,6 +150,23 @@ INSERT INTO chat_meta (key, value, updated_at)
 SELECT 'work_session_id:' || suite_id, id, datetime('now') FROM chat_sessions
 WHERE id = (SELECT value FROM chat_meta WHERE key = 'active_session_id')
   AND suite_id IS NOT NULL AND archived_at IS NULL;
+"#,
+    r#"
+-- ZP-2026-0225: one main chat per suite replaces the per-day companion binding.
+-- The newest companion day continues as the main chat; earlier days keep their
+-- records as ordinary conversations, findable by the day in their title.
+UPDATE chat_sessions
+SET companion_day = NULL,
+    title = CASE WHEN title GLOB '????-??-??' THEN title || ' 的聊天' ELSE title END
+WHERE companion_day IS NOT NULL
+  AND id != (SELECT keep.id FROM chat_sessions keep
+             WHERE keep.suite_id = chat_sessions.suite_id AND keep.companion_day IS NOT NULL
+             ORDER BY keep.companion_day DESC, keep.rowid DESC LIMIT 1);
+UPDATE chat_sessions SET title = '主聊天'
+WHERE companion_day IS NOT NULL AND title GLOB '????-??-??';
+DROP INDEX IF EXISTS idx_chat_companion_day;
+CREATE UNIQUE INDEX idx_chat_main_chat_per_suite ON chat_sessions(suite_id)
+  WHERE companion_day IS NOT NULL;
 "#,
 ];
 

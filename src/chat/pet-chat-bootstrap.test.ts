@@ -626,13 +626,15 @@ describe('pet chat bootstrap', () => {
       root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
       await vi.waitFor(() => expect(submissions).toHaveLength(1));
       expect(await conversationStore.getActiveSessionId()).toBeUndefined();
+      // ZP-2026-0225：主聊天跨日延续，提交不再携带按日分片的 `day`。
       expect(submissions[0]).toMatchObject({
         input: {
           conversationId: 'today', message: '保留的草稿可以直接发送',
-          companion: { day: '2026-12-25', modelSelection: { configurationId: original.id, modelId: replacement.modelId } },
+          companion: { modelVersion: 0, modelSelection: { configurationId: original.id, modelId: replacement.modelId } },
         },
         route: { modelId: replacement.modelId, credentialRef: original.credentialRef },
       });
+      expect((submissions[0] as { input: { companion: Record<string, unknown> } }).input.companion).not.toHaveProperty('day');
       expect(aiSettingsStore.getLastUsedModel()).toBeNull();
     } finally {
       mounted.controller?.dispose();
@@ -663,7 +665,8 @@ describe('pet chat bootstrap', () => {
     const root = document.createElement('div');
     const mounted = await mountDefaultPetChatApp(root, {
       aiSettingsStore: settings,
-      initialMode: "work",
+      // ZP-2026-0225：不再有日常 / 工作模式；挂载后定位到这条独立对话。
+      initialFocusTarget: { suiteId: DEFAULT_PET_SUITE_ID, sessionId: 'interrupted-chat' },
       conversationStore,
       petPreferencesRepositoryService: preferences,
     });
@@ -731,7 +734,7 @@ describe('pet chat bootstrap', () => {
     const chatRoot = document.createElement('div');
     const quickRoot = document.createElement('div');
     const { controller: chat } = await mountDefaultPetChatApp(chatRoot, {
-      aiSettingsStore: settings, initialMode: 'companion', conversationStore: store, petPreferencesRepositoryService: preferences,
+      aiSettingsStore: settings, conversationStore: store, petPreferencesRepositoryService: preferences,
     });
     const quick = await mountQuickInputView(quickRoot, {
       aiSettingsStore: settings, preferencesService: preferences, hideWindow: vi.fn(),
@@ -852,7 +855,8 @@ describe('pet chat bootstrap', () => {
     await preferences.mount();
     const aiSettingsStore = createMemoryAiSettingsStore();
     aiSettingsStore.saveConfiguration({ providerId: 'openai', serviceName: 'Test', modelId: 'model', modelIds: ['model'] });
-    const mountOptions = { initialMode: 'work' as const, aiSettingsStore, petPreferencesRepositoryService: preferences, readCredentialStatus: async () => 'available' as const };
+    // ZP-2026-0225：默认打开主聊天；两次挂载都定位到这条宿主写入的独立对话。
+    const mountOptions = { initialFocusTarget: { sessionId: 'current' }, aiSettingsStore, petPreferencesRepositoryService: preferences, readCredentialStatus: async () => 'available' as const };
     const first = await mountDefaultPetChatApp(root, mountOptions);
     await vi.waitFor(() => expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('New SQLite message'));
     first.controller?.dispose();

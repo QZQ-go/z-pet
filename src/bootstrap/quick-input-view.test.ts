@@ -321,22 +321,31 @@ describe("hosted quick input", () => {
 		h.controller.dispose();
 	});
 
-	it("reassembles a new day without the previous day's interrupted context", async () => {
+	it("keeps the main chat's interrupted context across days and sends no day in the companion payload", async () => {
+		// ZP-2026-0225：主聊天按套组绑定、跨日延续。companionDay 只是主聊天标记，
+		// 不再是日期筛选，也不再随提交发送；同一会话里上一轮未完成的可见文本要带给下一轮。
 		const { client, current, submit } = createAcceptingHostedChat([{
-			target: { suiteId: "suite-a", conversationId: "today", attemptId: "a" },
-			companionDay: "2026-12-25", state: "interrupted", message: "昨日独特文本",
-			submissionId: "old", messageId: "old", projectionPending: false, createdAt: "2026-12-25",
+			target: { suiteId: "suite-a", conversationId: "main", attemptId: "a" },
+			companionDay: "2026-12-24", state: "interrupted", message: "前一天没完成的请求",
+			liveReply: "已经查到一半，还没整理完。",
+			submissionId: "old", messageId: "old", projectionPending: false, createdAt: "2026-12-24T07:30:00Z",
 		}]);
+		Object.assign(current, { companionDay: "2026-12-24", conversationId: "main" });
+		const selected = createTestAiSettingsStore().getConfigurations()[0];
 		const h = await mountView({ hostedChat: client });
-		submit.mockImplementationOnce(async () => {
-			Object.assign(current, { companionDay: "2026-12-26", conversationId: "next", exists: false });
-			throw new Error("companion-day-changed");
-		});
 		h.controller.getInput()!.value = "接着说";
 		await h.controller.submitCurrentDraft();
-		expect(submit.mock.calls[0][1].context.systemBlocks.join("")).toContain("昨日独特文本");
-		expect(submit.mock.calls[1][1].context.systemBlocks.join("")).not.toContain("昨日独特文本");
-		expect(submit.mock.calls[1][0]).toMatchObject({ conversationId: "next", companion: { day: "2026-12-26" } });
+		expect(submit).toHaveBeenCalledOnce();
+		const [payload, request] = submit.mock.calls[0]!;
+		expect(payload.conversationId).toBe("main");
+		expect(payload.companion).toEqual({
+			modelVersion: 0, modelSelection: { configurationId: selected.id, modelId: selected.modelId },
+		});
+		expect(payload.companion).not.toHaveProperty("day");
+		const prompt = request.context.systemBlocks.join("\n");
+		expect(prompt).toContain(JSON.stringify("前一天没完成的请求"));
+		expect(prompt).toContain(JSON.stringify("已经查到一半，还没整理完。"));
+		expect(prompt).toContain("工具调用和结果没有提供");
 		expect(h.hidden).toHaveLength(1);
 		h.controller.dispose();
 	});
@@ -498,7 +507,7 @@ describe("mountQuickInputView", () => {
 		}
 	});
 
-	it("ignores IME confirmation and keeps the same day on repeated reveals", async () => {
+	it("ignores IME confirmation and keeps the same main chat on repeated reveals", async () => {
 		const h = await mountView();
 		const input = h.controller.getInput()!;
 		input.value = "原来的话题";

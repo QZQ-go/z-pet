@@ -759,10 +759,9 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			return cloneSession(fork);
 		},
 		async listSessions(input = {}) {
+			// Main chats (`companionDay` marker) sort by updatedAt like every other session (ZP-2026-0225).
 			const visible = getOrderedSessions().filter((session) =>
-				isSessionVisibleForSuite(session, readString(input.suiteId) || undefined, input.kind)
-				&& (!input.beforeDay || session.companionDay && session.companionDay < input.beforeDay));
-			if (input.kind === 'companion') visible.sort((a, b) => b.companionDay!.localeCompare(a.companionDay!));
+				isSessionVisibleForSuite(session, readString(input.suiteId) || undefined, input.kind));
 			return applyLimitOffset(visible, input).map(summarizeSession);
 		},
 		async getSession(input: GetSessionInput) {

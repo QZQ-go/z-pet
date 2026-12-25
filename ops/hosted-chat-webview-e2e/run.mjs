@@ -144,7 +144,7 @@ function failedChecks() {
         && viewport.questionVisible && viewport.composerWithinWindow && viewport.composerFocused),
   };
   checks['work draft survives companion navigation'] = receipts.has('work-draft-kept');
-  if (!windows) checks['new day after relaunch'] = receipts.has('new-day');
+  if (!windows) checks['main chat continues across the relaunch day change'] = receipts.has('new-day');
   if (nativeShortcut) checks['macOS shortcut opened quick input'] = receipts.has('native-shortcut-opened');
   checks['cross-window streaming'] = receipts.has('cross-stream-continued');
   checks['Skill catalog refresh and bidirectional conversation continuity'] = receipts.has('shared-chat-capabilities');
@@ -335,8 +335,10 @@ async function handle(req, res) {
     return reply('Image accepted on the same day.');
   }
   if (turn === 'new-day-followup') {
-    if (raw.includes('direct-quick-tools') || raw.includes('image-followup')
-      || raw.includes(forceQuit.followUp)) throw new Error('Old context on new day');
+    // One main chat per suite (ZP-2026-0225): the new local day continues the same
+    // conversation, so the earlier quick-input context stays while the interrupted
+    // work conversation's follow-up never crosses into it.
+    if (!raw.includes('image-followup') || raw.includes(forceQuit.followUp)) throw new Error('Main chat context lost or crossed on the new day');
     return reply('New day accepted.');
   }
   if (capabilityScenario.handle({ turn, body, toolResults, tools, result, tool, reply })) return;
