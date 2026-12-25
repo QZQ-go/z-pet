@@ -15,7 +15,8 @@ export interface PetChatLayoutModel {
   isThinking: boolean;
   canStopCurrentReply?: boolean;
   shouldShowSessionSearch: boolean;
-  modeMenuHtml?: string;
+  modeSwitchHtml?: string;
+  workTitle?: string;
   isCompanion?: boolean;
   sessionSearchQuery: string;
   searchSummary: string | undefined;
@@ -174,7 +175,6 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             </svg>
             <span class="pet-chat-window-controls__label" aria-hidden="true">新对话</span>
           </button>`}
-          ${model.modeMenuHtml ?? ""}
         </div>
         ${includesCompanionPresenceControl ? `
         <div class="pet-chat-window-controls pet-chat-titlebar-toolbar pet-chat-titlebar-toolbar--presence" data-chat-presence-toolbar data-chat-window-controls data-tauri-drag-region="false" aria-label="桌宠舞台工具">
@@ -186,7 +186,9 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             <span class="pet-chat-window-controls__label" aria-hidden="true">舞台</span>
           </button>
         </div>` : ""}
-        ${model.modeMenuHtml ? "" : `<h1 class="pet-chat-title" data-chat-companion-name title="${escapeHtml(model.companionName)}">${escapeHtml(model.companionName)}</h1>`}
+        <h1 class="pet-chat-title${model.modeSwitchHtml ? '' : ' pet-chat-title--fallback'}" data-chat-companion-name title="${escapeHtml(model.companionName)}">${escapeHtml(model.companionName)}</h1>
+        ${model.modeSwitchHtml ?? ""}
+        ${model.workTitle ? `<span class="pet-chat-work-title" data-chat-work-title title="${escapeHtml(model.workTitle)}">${escapeHtml(model.workTitle)}</span>` : ""}
       </header>
       ${model.assistantToolbarHtml ?? ''}
       </div>

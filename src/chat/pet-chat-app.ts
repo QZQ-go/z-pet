@@ -137,7 +137,7 @@ import {
 	COMPANION_MESSAGES_PER_PAGE as messagePageSize, dateDivider, firstVisibleMessage, prependDayPage,
 	readCompanionDates, restoreVisibleMessage,
 } from './pet-chat-companion-timeline';
-import { bindChatModeMenu, renderChatModeMenu, type ChatMode, type ChatModeIndicators } from './pet-chat-modes';
+import { bindChatModeSwitch, renderChatModeSwitch, type ChatMode, type ChatModeIndicators } from './pet-chat-modes';
 import { resolveCompanionForSend, companionSubmission } from './companion-chat';
 import type { CompanionTarget } from './hosted-chat';
 import { createAiMessage } from './pet-chat-ai-message-projection';
@@ -1636,6 +1636,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
       }
       if (next?.taskId !== previous?.taskId || next?.hostRequestId !== previous?.hostRequestId) refreshAssistant = true;
       // A recorded reply fragment or tool step, or what a step learned, changes what sits before the reply.
+      if (next?.requiresChatWindow !== previous?.requiresChatWindow) rerender = true;
       if (workEventsKey(next) !== workEventsKey(previous)) {
         rerender = true;
         refreshAssistant = true;
@@ -2060,7 +2061,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	async function navigate(targetMode: ChatMode, input: {
-		focus?: boolean; selectModel?: boolean; latest?: boolean; locate?: PetChatLocateTarget; menu?: boolean;
+		focus?: boolean; selectModel?: boolean; latest?: boolean; locate?: PetChatLocateTarget;
 	} = {}): Promise<void> {
 		const revision = ++navigationRevision;
 		const scope = captureSuiteHistoryIdentity();
@@ -2131,7 +2132,6 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 			else scrollMessagesToLatest();
 			if (input.selectModel) toggleRoutingMenu('model');
 			else if (input.focus) root.querySelector<HTMLElement>('[data-chat-input]')?.focus({ preventScroll: true });
-			else if (input.menu) root.querySelector<HTMLElement>('[data-chat-mode-trigger]')?.focus({ preventScroll: true });
 			syncReadingState();
 		} catch {
 			if (!current()) return;
@@ -2224,8 +2224,8 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 	}
 
 	function bindDualControls(signal: AbortSignal) {
-		bindChatModeMenu(root, signal, async (next) => {
-			if (next !== mode) await navigate(next, { menu: true });
+		bindChatModeSwitch(root, signal, (next) => {
+			if (next !== mode) void navigate(next);
 			else navigationRevision += 1;
 		});
 		root.querySelector('[data-chat-latest]')?.addEventListener('click', () => void openCompanion());
@@ -3006,7 +3006,9 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 				const layoutHtml = renderPetChatLayout({
 					variant: layoutVariant,
-					modeMenuHtml: dual ? renderChatModeMenu(mode, companionName, modeIndicators()) : undefined,
+					modeSwitchHtml: dual ? renderChatModeSwitch(mode, companionName, modeIndicators()) : undefined,
+					workTitle: dual && mode === 'work' && hasSessionContent(activeSession)
+						? getSessionTitle(activeSession, activeSessionId) : undefined,
 					isCompanion: mode === 'companion',
 					isSidebarCollapsed,
 					isCompanionPresenceFolded,
@@ -3108,7 +3110,12 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 
 		persistentLayoutBindings?.abort();
     persistentLayoutBindings = new AbortController();
-		if (dual) bindDualControls(persistentLayoutBindings.signal);
+		if (dual) {
+			bindDualControls(persistentLayoutBindings.signal);
+			if (previousActiveElement?.matches('[data-chat-mode]')) {
+				root.querySelector<HTMLElement>('[data-chat-mode][aria-checked="true"]')?.focus({ preventScroll: true });
+			}
+		}
 		bindHistory();
 		sessionManagement.bindDialogs();
 		bindMessageActions();

@@ -155,7 +155,7 @@ export async function mountAssistantFixture(root: HTMLElement, companionStageSna
 
 ## 按时间排列的记录
 
-- **周一 · 产品例会**：确认聊天窗口保留两栏布局，左侧 rail 不再堆二级入口；舞台不可见时顶栏显示角色名作为身份兜底。
+- **周一 · 产品例会**：确认聊天窗口保留两栏布局，左侧显示舞台或聊天记录，消息区顶部显示角色名和「日常 / 工作」切换。
 - **周二 · 小窗口走查**：在 560×420 下折叠侧栏后，输入区底边距窗口底部 8px，输入框可以聚焦；当前不改，继续观察。
 - **周三 · 事件流有序化**：负责人把每一步工具调用的到达顺序记进轮次记录，冷启动时补齐未确认的尾部，避免迟到的调用覆盖已标注的步骤。
 - **周四 · 失败与中断**：失败和中断的轮次在窗口内显示「本轮失败」或「本轮中断（切换桌宠）」，操作栏默认隐藏，hover 或 focus 才出现，无障碍树里保留「重试」。
@@ -338,7 +338,7 @@ function mountDualChatPreview(
     const attemptId = id + '-reply';
     const messageId = id + '-question';
     sessions.push({
-      id, suiteId, companionDay: day, modelSelection, title, titleSource: 'default', createdAt, updatedAt: createdAt, currentMessageId: attemptId,
+      id, suiteId, companionDay: day, modelSelection, title, titleSource: day ? 'default' : 'user-renamed', createdAt, updatedAt: createdAt, currentMessageId: attemptId,
       messages: [
         { id: messageId, sessionId: id, role: 'user', content: message, includeInAiHistory: true, createdAt },
         { id: attemptId, sessionId: id, role: 'assistant', content: reply, includeInAiHistory: true, createdAt },

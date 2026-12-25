@@ -84,9 +84,8 @@ async function setup(days = [row('today', date), row('yesterday', '2026-12-24')]
 	};
 	const click = (selector: string) => root.querySelector<HTMLButtonElement>(selector)!.click();
 	const mode = async (next: 'work' | 'companion') => {
-		click('[data-chat-mode-trigger]');
 		click(`[data-chat-mode="${next}"]`);
-		await vi.waitFor(() => expect(root.querySelector('[data-chat-mode-trigger]')?.textContent).toContain(next === 'work' ? '让小Z干活' : '和小Z聊天'));
+		await vi.waitFor(() => expect(root.querySelector(`[data-chat-mode="${next}"][aria-checked="true"]`)).not.toBeNull());
 	};
 	return { root, view, target, store, remove, create, read, list, update, search, prepareHosted, resolve, submit, stop, save, input, write, click, mode };
 }
@@ -100,6 +99,47 @@ afterEach(() => {
 });
 
 describe('companion timeline and independent work conversations', () => {
+	it('switches from the chat header by arrow key and keeps focus on the selected mode', async () => {
+		const f = await setup(undefined, [turn('work')]);
+		const control = (mode: 'companion' | 'work') =>
+			f.root.querySelector<HTMLButtonElement>(`[data-chat-header] [role="radiogroup"] [role="radio"][data-chat-mode="${mode}"]`)!;
+		const title = () => f.root.querySelector('[data-chat-header] [data-chat-work-title]')?.textContent;
+		expect(f.root.querySelector('[data-chat-header] [data-chat-companion-name]')?.textContent).toBe('小Z');
+		expect(title()).toBeUndefined();
+		expect(control('companion').textContent?.trim()).toBe('日常');
+		expect(control('work').textContent?.trim()).toBe('工作');
+		expect(control('work').title).toContain('小Z');
+		expect(control('work').hasAttribute('data-chat-mode-status')).toBe(true);
+		expect(control('work').getAttribute('aria-label')).toContain('进行中');
+		expect(control('work').tabIndex).toBe(-1);
+
+		control('companion').focus();
+		control('companion').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		await vi.waitFor(() => expect(control('work').getAttribute('aria-checked')).toBe('true'));
+		expect(document.activeElement).toBe(control('work'));
+		expect(control('work').tabIndex).toBe(0);
+		expect(control('work').hasAttribute('data-chat-mode-status')).toBe(false);
+		expect(title()).toBeTruthy();
+		expect(f.root.querySelector('[data-chat-session-row][aria-current="page"]')?.textContent).toContain(title());
+
+		control('work').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }));
+		await vi.waitFor(() => expect(control('companion').getAttribute('aria-checked')).toBe('true'));
+		expect(document.activeElement).toBe(control('companion'));
+		expect(title()).toBeUndefined();
+		expect(f.stop).not.toHaveBeenCalled();
+		expect(f.submit).not.toHaveBeenCalled();
+	});
+
+	it('clears the previous work title when starting a new conversation with the sidebar folded', async () => {
+		const f = await setup();
+		await f.mode('work');
+		expect(f.root.querySelector('[data-chat-work-title]')?.textContent).toBe('照片整理');
+		f.click('[data-chat-sidebar-toggle]');
+		f.click('[data-chat-titlebar-new-session]');
+		expect(f.root.querySelector('[data-chat-work-title]')).toBeNull();
+		expect(f.root.querySelector('[data-chat-mode="work"][aria-checked="true"]')).not.toBeNull();
+	});
+
 	it('does not create a day on open, keeps both drafts and routes a shortcut to the companion composer', async () => {
 		const f = await setup([]);
 		expect(f.root.querySelector('[data-chat-new-session], [data-chat-titlebar-new-session]')).toBeNull();
@@ -280,7 +320,7 @@ describe('companion timeline and independent work conversations', () => {
 		finish(f.target);
 		await stale;
 		await f.view.locateMessage({ suiteId: 'other', sessionId: 'today' });
-		expect(f.root.querySelector('[data-chat-mode-trigger]')?.textContent).toContain('让小Z干活');
+		expect(f.root.querySelector('[data-chat-mode="work"][aria-checked="true"]')).not.toBeNull();
 		expect(f.root.textContent).toContain('消息已不可用');
 		expect(f.submit).not.toHaveBeenCalled();
 	});

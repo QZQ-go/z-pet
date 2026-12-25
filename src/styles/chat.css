@@ -758,7 +758,8 @@
   background: transparent;
 }
 
-.pet-chat-title {
+.pet-chat-title,
+.pet-chat-work-title {
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -770,11 +771,70 @@
   white-space: nowrap;
 }
 
-/* Keep the heading accessible; the visible stage already supplies identity.
+@media (min-width: 721px) {
+  .pet-chat-shell[data-chat-sidebar-collapsed="true"] .pet-chat-workspace:has(.pet-chat-mode) {
+    padding-top: 40px;
+  }
+}
+
+.pet-chat-header:has(.pet-chat-mode) {
+  gap: 14px;
+}
+
+/* Only the visible items sit above the drag region. Keep the rest draggable. */
+.pet-chat-header:has(.pet-chat-mode) > :not(.pet-chat-window-controls) {
+  position: relative;
+  z-index: 3;
+}
+
+.pet-chat-title:not(.pet-chat-title--fallback) {
+  flex: none;
+  max-width: min(40%, 14em);
+  color: var(--pet-ui-content-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.pet-chat-mode {
+  --pet-ui-segmented-control-bg: color-mix(in srgb, var(--pet-ui-text) 7%, var(--pet-ui-bg));
+  --pet-ui-segmented-control-border: transparent;
+  --pet-ui-segmented-control-padding: 2px;
+  --pet-ui-segmented-control-radius: 9px;
+  --pet-ui-segmented-control-item-padding: 0;
+  --pet-ui-segmented-control-item-min-height: 26px;
+  --pet-ui-segmented-control-item-font-size: 13px;
+  flex: none;
+}
+
+.pet-chat-mode [data-chat-mode] {
+  position: relative;
+  width: 57px;
+  font-weight: 500;
+}
+
+.pet-chat-mode [aria-checked="true"] {
+  background: color-mix(in srgb, var(--pet-ui-surface), var(--pet-ui-on-action) 11%);
+  color: var(--pet-ui-action-selected-text);
+  font-weight: 600;
+  box-shadow: var(--pet-ui-shadow-surface);
+}
+
+.pet-chat-mode [data-chat-mode-status]::after {
+  position: absolute;
+  top: 4px;
+  right: 5px;
+  width: 5px;
+  height: 5px;
+  border-radius: var(--pet-ui-radius-pill);
+  background: var(--pet-ui-accent);
+  content: "";
+}
+
+/* Without a mode switch, the visible stage already supplies identity.
    Use the stage's existing readiness/fit attributes so resize and async mounts
    update this fallback without rebuilding the composer or maintaining new state. */
-.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-sidebar-collapsed="false"][data-chat-companion-presence-folded="false"][data-chat-rail-stage-view="stage"]:has([data-chat-companion-stage][data-chat-companion-stage-enabled="true"][data-companion-stage-status="ready"]:not([data-chat-companion-stage-mode="hidden"])) .pet-chat-title,
-.pet-chat-shell[data-chat-layout-variant="classic"][data-chat-companion-presence-folded="false"]:has([data-chat-companion-stage][data-chat-companion-stage-enabled="true"][data-companion-stage-status="ready"]) .pet-chat-title {
+.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-sidebar-collapsed="false"][data-chat-companion-presence-folded="false"][data-chat-rail-stage-view="stage"]:has([data-chat-companion-stage][data-chat-companion-stage-enabled="true"][data-companion-stage-status="ready"]:not([data-chat-companion-stage-mode="hidden"])) .pet-chat-title--fallback,
+.pet-chat-shell[data-chat-layout-variant="classic"][data-chat-companion-presence-folded="false"]:has([data-chat-companion-stage][data-chat-companion-stage-enabled="true"][data-companion-stage-status="ready"]) .pet-chat-title--fallback {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1826,8 +1886,7 @@
   }
 }
 
-/* The browser fallback keeps these actions in the content header. Desktop
-   platform chrome lifts the same controls without replacing their bindings. */
+/* The single-mode browser preview keeps window actions in the content header. */
 .pet-chat-window-controls {
   position: static;
   top: auto;
@@ -1843,18 +1902,11 @@
 
 .pet-chat-header > .pet-chat-titlebar-toolbar--presence {
   margin-left: auto;
-}
-
-.pet-chat-header > .pet-chat-window-controls:not(.pet-chat-titlebar-toolbar--presence) {
   order: 1;
 }
 
-.pet-chat-header > .pet-chat-title {
-  order: 2;
-}
-
-.pet-chat-header > .pet-chat-titlebar-toolbar--presence {
-  order: 3;
+.pet-chat-shell[data-chat-sidebar-collapsed="false"] [data-chat-titlebar-new-session] {
+  display: none;
 }
 
 #app[data-os="mac"] .pet-chat-window-controls {
@@ -1866,6 +1918,18 @@
 
 #app[data-os="mac"] .pet-chat-window-controls.pet-chat-titlebar-toolbar--presence {
   right: var(--pet-chat-titlebar-toolbar-right);
+  left: auto;
+}
+
+#app[data-os="browser"] .pet-chat-header:has(.pet-chat-mode) .pet-chat-window-controls {
+  position: fixed;
+  top: 4px;
+  left: 12px;
+  z-index: 6;
+}
+
+#app[data-os="browser"] .pet-chat-header:has(.pet-chat-mode) .pet-chat-titlebar-toolbar--presence {
+  right: 12px;
   left: auto;
 }
 
@@ -1899,90 +1963,8 @@
   }
 }
 
-.pet-chat-mode {
-  position: relative;
-  min-width: 0;
-}
-
-.pet-chat-mode__trigger {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  max-width: min(34vw, 230px);
-  height: 28px;
-  padding: 0 6px;
-  border: none;
-  border-radius: 7px;
-  background: transparent;
-  color: var(--pet-ui-content-primary);
-  font: 600 14px/1.35 var(--pet-ui-font-display);
-  cursor: pointer;
-}
-
-.pet-chat-mode__trigger:hover,
-.pet-chat-mode__trigger[aria-expanded="true"] {
-  background: var(--pet-ui-surface-hover);
-}
-
-.pet-chat-mode__trigger span,
-.pet-chat-mode__menu strong {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.pet-chat-mode svg,
-.pet-chat-mode__menu em {
-  flex: none;
-}
-
-.pet-chat-mode__trigger i {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--pet-ui-accent);
-}
-
-.pet-chat-mode__menu[hidden],
 .pet-chat-return-latest[hidden] {
   display: none;
-}
-
-.pet-chat-mode__menu {
-  position: absolute;
-  z-index: 12;
-  inset: calc(100% + 5px) auto auto 0;
-  width: 264px;
-  max-width: calc(100vw - 170px);
-}
-
-.pet-chat-mode__menu .pet-ui-menu__item {
-  display: flex;
-  gap: 8px;
-  padding: 9px 10px;
-  height: auto;
-  text-align: left;
-}
-
-.pet-chat-mode__menu .pet-ui-menu__item > span {
-  flex: 1;
-  min-width: 0;
-}
-
-.pet-chat-mode__menu small {
-  display: block;
-  margin-top: 3px;
-  color: var(--pet-ui-text-muted);
-  font: 400 12px/1.5 var(--pet-ui-font-body);
-}
-
-.pet-chat-mode__menu svg,
-.pet-chat-mode__menu em {
-  color: var(--pet-ui-accent);
-  font-style: normal;
-  font-size: 12px;
 }
 
 .pet-chat-day {
@@ -2018,10 +2000,4 @@
   bottom: calc(100% + 8px);
   background: var(--pet-ui-surface);
   box-shadow: var(--pet-ui-shadow-floating);
-}
-
-/* The browser heading overlaps the native drag inset at desktop sizes. */
-#app[data-os="browser"] .pet-chat-window-controls:has([data-chat-mode-trigger]) {
-  position: relative;
-  z-index: 4;
 }

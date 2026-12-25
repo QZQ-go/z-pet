@@ -73,7 +73,7 @@ async function send(text) {
 }
 async function newSession() {
   const previous = activeId();
-  await click('[data-chat-titlebar-new-session]');
+  await click(query('[data-chat-sidebar-collapsed="true"]') ? '[data-chat-titlebar-new-session]' : '[data-chat-new-session]');
   return until(() => activeId() && activeId() !== previous && activeId(), 'new session');
 }
 const forkInput = (sessionId, attemptId, requestId, suiteId = suite) => ({ input: { sessionId, attemptId, requestId, suiteId } });
@@ -338,7 +338,6 @@ async function run() {
   }
   await until(async () => (await control('ready')).ready, 'window handoff ready');
   if (stage === 'seed' || stage === 'seed-crash') {
-    await click('[data-chat-mode-trigger]');
     await click('[data-chat-mode="work"]');
     await until(() => query('[data-chat-mode="work"][aria-checked="true"]'), 'enter work mode');
     await until(() => activeId() && query(composer), 'work composer ready');

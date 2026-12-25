@@ -173,7 +173,6 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         if (button(composer).value || button('[data-chat-attachment-drafts] img') || await appWin('pet-quick-input')) {
           throw new Error('Work draft, file or extra quick window exposed on shortcut');
         }
-        await click('[data-chat-mode-trigger]');
         await click('[data-chat-mode="work"]');
         await until(() => chatSessionId() === previous && button(composer).value === draft
           && button('[data-chat-attachment-drafts] img'), 'work draft restored');
@@ -547,11 +546,10 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
       } else if (data.action === 'new') {
         const previous = chatSessionId();
         if (button('[data-chat-mode="companion"][aria-checked="true"]')) {
-          await click('[data-chat-mode-trigger]');
           await click('[data-chat-mode="work"]');
           await until(() => button('[data-chat-mode="work"][aria-checked="true"]'), 'work selected');
         }
-        await click('[data-chat-titlebar-new-session]');
+        await click(button('[data-chat-sidebar-collapsed="true"]') ? '[data-chat-titlebar-new-session]' : '[data-chat-new-session]');
         const next = await until(() => {
           const id = chatSessionId();
           return id && (!data.text || id !== previous) && !button('[data-chat-message="user"]') && id;
