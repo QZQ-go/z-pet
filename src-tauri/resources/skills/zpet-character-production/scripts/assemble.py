@@ -400,8 +400,6 @@ def _safe_image_path(value: object, label: str, root: Path, project: Path | None
         if candidate.resolve(strict=True).parent != directory.resolve(strict=True):
             raise AdapterError("image-path-out-of-scope")
     except OSError as exc:
-        import traceback, sys
-        traceback.print_exc(file=sys.stderr)
         raise AdapterError("image-not-found") from exc
     if info.st_size <= 0:
         raise AdapterError("invalid-image")
