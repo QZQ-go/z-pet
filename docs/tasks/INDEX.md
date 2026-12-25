@@ -17,6 +17,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0226](./ready/ZP-2026-0226-companion-context-compaction.md) | 主聊天按容量整理上下文，保留近期原话与长期约定 | 2026-12-25 |
+| [ZP-2026-0228](./ready/ZP-2026-0228-quick-reply-speech-bubbles.md) | 快捷对话让桌宠分段说完，气泡随文字长大 | 2026-12-25 |
 
 ## proposed
 
