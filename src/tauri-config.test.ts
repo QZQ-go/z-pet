@@ -3,7 +3,7 @@ import tauriConfig from '../src-tauri/tauri.conf.json';
 import tauriWindowsConfig from '../src-tauri/tauri.windows.conf.json';
 import packageMetadata from '../package.json';
 import { resolvePetWindowLayout } from './pet-app/layout';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 interface TauriWindowConfig {
@@ -13,6 +13,8 @@ interface TauriWindowConfig {
   transparent: boolean;
   alwaysOnTop: boolean;
   acceptFirstMouse: boolean;
+  /** 关闭 Tauri 原生 drag-drop handler，页内 HTML5 拖放（模型池排序）才能收到 drop。 */
+  dragDropEnabled: boolean;
   resizable: boolean;
   shadow: boolean;
   visible: boolean;
@@ -49,6 +51,7 @@ describe('tauri window config', () => {
       transparent: true,
       alwaysOnTop: true,
       acceptFirstMouse: true,
+      dragDropEnabled: false,
       resizable: true,
       shadow: false,
       visible: false,
@@ -58,6 +61,37 @@ describe('tauri window config', () => {
 
     expect(config.bundle.active).toBe(true);
     expect(config.bundle.targets).toEqual(['app', 'dmg', 'nsis']);
+  });
+
+  it('keeps every webview free of the native drag-drop handler so in-page HTML5 drag and drop works', () => {
+    // Tauri 默认的 drag-drop handler 接管 WebView 的整段拖放会话（回调无条件返回 true），
+    // 页内拖放只剩 dragstart 而收不到 drop；模型池排序依赖 HTML5 拖放，宿主与前端都不消费
+    // tauri://drag-* 事件。主窗口走配置，托盘 / 命令建的工具窗口走 Rust builder，页面自建的
+    // 工具窗口走 `new WebviewWindow` 选项；同一个控制台 / 聊天窗口可能由任一路径创建，必须同时关闭。
+    const windowingSource = readFileSync(resolve('src-tauri/src/platform/windowing.rs'), 'utf8');
+    const buildToolWindow = windowingSource.slice(
+      windowingSource.indexOf('fn build_tool_window<'),
+      windowingSource.indexOf('pub(crate) fn create_deferred_windows<'),
+    );
+
+    expect(buildToolWindow).toContain('.disable_drag_drop_handler()');
+    expect(windowingSource.match(/WebviewWindowBuilder::new\(/g)).toHaveLength(1);
+
+    const pageBuiltWindows = readdirSync(resolve('src/shell'))
+      .filter((file) => file.endsWith('.ts') && !file.endsWith('.test.ts'))
+      .map((file) => ({ file, source: readFileSync(resolve('src/shell', file), 'utf8') }))
+      .filter(({ source }) => source.includes('new WebviewWindow('));
+    expect(pageBuiltWindows.map(({ file }) => file)).toEqual(
+      expect.arrayContaining(['pet-console-window.ts', 'pet-chat-window.ts']),
+    );
+    for (const { file, source } of pageBuiltWindows) {
+      expect(source, `${file} 必须关闭原生 drag-drop handler`).toContain('...HTML5_DRAG_DROP_WEBVIEW_OPTIONS');
+    }
+    expect(readFileSync(resolve('src/shell/window-chrome-policy.ts'), 'utf8')).toMatch(
+      /export const HTML5_DRAG_DROP_WEBVIEW_OPTIONS = \{ dragDropEnabled: false \} as const;/,
+    );
+
+    expect(readFileSync(resolve('src/main.ts'), 'utf8')).toContain('installExternalFileDropGuard()');
   });
 
   it('keeps the hidden startup size distinct from the effective runtime layout', () => {

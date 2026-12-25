@@ -118,6 +118,7 @@ describe('pet-console-window', () => {
       decorations: true,
       titleBarStyle: 'overlay',
       hiddenTitle: true,
+      dragDropEnabled: false,
       transparent: false,
       trafficLightPosition: expect.objectContaining({
         x: 16,

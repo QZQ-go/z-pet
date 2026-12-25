@@ -1,6 +1,6 @@
 import { LogicalSize } from '@tauri-apps/api/dpi';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { resolveNativeToolWindowChrome } from './window-chrome-policy';
+import { HTML5_DRAG_DROP_WEBVIEW_OPTIONS, resolveNativeToolWindowChrome } from './window-chrome-policy';
 
 export const PET_GALLERY_PREVIEW_WINDOW_LABEL = 'pet-gallery-preview';
 export const PET_GALLERY_PREVIEW_STORAGE_KEY = 'z-pet.gallery-preview';
@@ -207,6 +207,7 @@ export async function openPetGalleryPreviewWindow(
 			center: true,
 			resizable: true,
 			...resolveNativeToolWindowChrome({ macTitleBar: 'native' }),
+			...HTML5_DRAG_DROP_WEBVIEW_OPTIONS,
 			transparent: false,
 			focus: true,
 		});

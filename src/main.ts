@@ -5,6 +5,7 @@ import {
 	warmNativeRuntimeContext,
 } from "./diagnostics/local-diagnostics";
 import { resolvePlatformOs } from "./pet-app/runtime-environment";
+import { installExternalFileDropGuard } from "./shell/external-file-drop-guard";
 import { mountWindowsWindowChrome } from "./shell/windows-window-chrome";
 
 const app = document.querySelector<HTMLDivElement>("#app");
@@ -119,6 +120,8 @@ void (async () => {
 		app.dataset.os = "windows";
 	}
 	mountWindowsWindowChrome({ root: app, view: view === "console-smoke" ? "console" : view });
+	// 宿主关闭了 Tauri 原生 drag-drop handler 让页内 HTML5 拖放可用；外部文件拖入改在这里兜底。
+	installExternalFileDropGuard();
 	installRendererDiagnostics({
 		surface: resolveDiagnosticSurfaceFromView(view),
 	});

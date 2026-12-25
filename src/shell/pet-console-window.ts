@@ -5,7 +5,7 @@ import {
 	PET_CONSOLE_NAVIGATE_EVENT,
 	type PetConsoleNavigateEventPayload,
 } from "./pet-console-navigation";
-import { resolveNativeToolWindowChrome } from "./window-chrome-policy";
+import { HTML5_DRAG_DROP_WEBVIEW_OPTIONS, resolveNativeToolWindowChrome } from "./window-chrome-policy";
 
 export const PET_CONSOLE_WINDOW_LABEL = 'pet-console';
 
@@ -145,6 +145,7 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
       center: true,
       resizable: true,
       ...resolveNativeToolWindowChrome(),
+      ...HTML5_DRAG_DROP_WEBVIEW_OPTIONS,
       transparent: false,
       focus: true,
     });

@@ -10,7 +10,7 @@ import {
 	type PetChatHandoffController,
 	type PetChatHandoffChatWindow,
 } from "./pet-chat-handoff";
-import { resolveNativeToolWindowChrome } from "./window-chrome-policy";
+import { HTML5_DRAG_DROP_WEBVIEW_OPTIONS, resolveNativeToolWindowChrome } from "./window-chrome-policy";
 import { createWindowHandoffId } from "./window-handoff-id";
 export {
 	PET_CHAT_WINDOW_HIDDEN_EVENT,
@@ -386,6 +386,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
       center: true,
       resizable: true,
       ...resolveNativeToolWindowChrome(),
+      ...HTML5_DRAG_DROP_WEBVIEW_OPTIONS,
       transparent: false,
       focus: true,
       backgroundThrottling: 'disabled' as import('@tauri-apps/api/window').BackgroundThrottlingPolicy,

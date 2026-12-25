@@ -3,6 +3,7 @@ import { currentMonitor, monitorFromPoint, type Monitor } from "@tauri-apps/api/
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import { emitPetResizeEditorEvent, PET_RESIZE_EDITOR_INIT_EVENT } from "../resize-editor/events";
 import type { PhysicalPoint } from "./pet-window";
+import { HTML5_DRAG_DROP_WEBVIEW_OPTIONS } from "./window-chrome-policy";
 
 export const PET_RESIZE_EDITOR_WINDOW_LABEL = "pet-resize-editor";
 export { PET_RESIZE_EDITOR_INIT_EVENT } from "../resize-editor/events";
@@ -233,6 +234,7 @@ export async function openPetResizeEditorWindow({
 			y: Math.round(overlay.originPhysicalPx.y / overlay.scaleFactor),
 			width: overlay.sizeLogicalPx.width,
 			height: overlay.sizeLogicalPx.height,
+			...HTML5_DRAG_DROP_WEBVIEW_OPTIONS,
 			resizable: false,
 			decorations: false,
 			transparent: true,

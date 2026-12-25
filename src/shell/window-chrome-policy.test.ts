@@ -1,11 +1,15 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it } from "vitest";
-import { resolveNativeToolWindowChrome, resolveWindowChromeOs } from "./window-chrome-policy";
+import { HTML5_DRAG_DROP_WEBVIEW_OPTIONS, resolveNativeToolWindowChrome, resolveWindowChromeOs } from "./window-chrome-policy";
 
 describe("window chrome policy", () => {
   beforeEach(() => {
     document.body.innerHTML = '<div id="app" data-os="other"></div>';
+  });
+
+  it("opts page-built windows out of the native drag-drop handler so HTML5 drag and drop works", () => {
+    expect(HTML5_DRAG_DROP_WEBVIEW_OPTIONS).toEqual({ dragDropEnabled: false });
   });
 
   it("uses macOS overlay chrome only for macOS", () => {

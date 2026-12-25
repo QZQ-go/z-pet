@@ -21,6 +21,7 @@
         "transparent": true,
         "alwaysOnTop": true,
         "acceptFirstMouse": true,
+        "dragDropEnabled": false,
         "resizable": true,
         "visible": false,
         "shadow": false,

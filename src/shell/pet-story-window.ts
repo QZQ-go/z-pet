@@ -1,7 +1,7 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { PET_STORY_FEATURE_ENABLED } from '../story/pet-story-feature';
-import { resolveNativeToolWindowChrome } from './window-chrome-policy';
+import { HTML5_DRAG_DROP_WEBVIEW_OPTIONS, resolveNativeToolWindowChrome } from './window-chrome-policy';
 
 export const PET_STORY_WINDOW_LABEL = 'pet-story';
 
@@ -36,6 +36,7 @@ export function openPetStoryWindow(): Promise<void> {
       width: 1180, height: 760, minWidth: 760, minHeight: 560,
       center: true, resizable: true,
       ...resolveNativeToolWindowChrome(),
+      ...HTML5_DRAG_DROP_WEBVIEW_OPTIONS,
       transparent: false, visible: false, focus: false,
     });
     await new Promise<void>((resolve, reject) => {

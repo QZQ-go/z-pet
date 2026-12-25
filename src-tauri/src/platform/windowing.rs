@@ -1887,6 +1887,11 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
     manager: &'a M,
     config: &ToolWindowConfig,
 ) -> WebviewWindowBuilder<'a, R, M> {
+    // Tauri 默认启用的原生 drag-drop handler 会接管 WebView 的整段拖放会话（其回调无条件返回
+    // true，wry 因此不再回退到 WKWebView / WebView2 的原生处理），页内 HTML5 拖放只剩下
+    // dragstart 而收不到 drop，模型池排序等交互在桌面壳里失效。前端不消费 tauri://drag-*
+    // 事件，外部文件拖入改由 `src/shell/external-file-drop-guard.ts` 兜底；主窗口的同一事实
+    // 写在 `tauri.conf.json` 的 `dragDropEnabled: false`，两处必须同时保持。
     let builder = WebviewWindowBuilder::new(manager, config.label, tool_window_url(config))
         .title(config.title)
         .inner_size(config.default_width as f64, config.default_height as f64)
@@ -1898,7 +1903,8 @@ fn build_tool_window<'a, R: Runtime, M: Manager<R>>(
         .shadow(config.shadow)
         .always_on_top(config.always_on_top)
         .skip_taskbar(config.skip_taskbar)
-        .focused(config.focus);
+        .focused(config.focus)
+        .disable_drag_drop_handler();
 
     let builder = if config.label == PET_CHAT_WINDOW_LABEL {
         builder.background_throttling(tauri::utils::config::BackgroundThrottlingPolicy::Disabled)

@@ -2,7 +2,7 @@ import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { currentMonitor, getCurrentWindow } from '@tauri-apps/api/window';
 import type { AssistantSpaceOwnership } from '../assistant/assistant-space-client';
 import type { AssistantWorkspaceBinding } from '../assistant/assistant-client';
-import { resolveNativeToolWindowChrome } from './window-chrome-policy';
+import { HTML5_DRAG_DROP_WEBVIEW_OPTIONS, resolveNativeToolWindowChrome } from './window-chrome-policy';
 
 export const PET_ASSISTANT_SPACE_WINDOW_LABEL = 'pet-assistant-space';
 export const PET_ASSISTANT_SPACE_IDENTITY_STORAGE_KEY = 'z-pet.assistant-space.identity';
@@ -138,6 +138,7 @@ async function openNativeWindow(options: OpenPetAssistantSpaceWindowOptions): Pr
     minHeight: MIN_HEIGHT,
     resizable: true,
     ...resolveNativeToolWindowChrome(),
+    ...HTML5_DRAG_DROP_WEBVIEW_OPTIONS,
     transparent: false,
     focus: true,
   });
