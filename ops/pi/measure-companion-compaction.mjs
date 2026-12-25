@@ -8,7 +8,7 @@
 //   node ops/pi/measure-companion-compaction.mjs [--modes independent,companion] [--json <path>] [--keep]
 //
 // The loopback fixture answers every request with fixed text and reports no
-// usage for ordinary turns, so provider usage is unknown here: the numbers
+// usage, so provider usage is unknown here: the numbers
 // are request counts and wire sizes, not tokens or cost. Each scenario seeds
 // a Pi session with Chinese prose whose canaries let the report tell which
 // raw turns the final request still carried.
@@ -188,6 +188,7 @@ for (const mode of modes) {
         summaryPrevious: seen.filter((entry) => entry.summary).map((entry) => entry.previousSummary ? "update" : "initial"),
         turnPrefix: seen.some((entry) => entry.turnPrefix),
         compactions, wallMs: result.wallMs,
+        requestBytes: seen.reduce((bytes, entry) => bytes + entry.bytes, 0),
         turnBytes: turn?.bytes, turnChars: turn?.chars, turnRoles: turn?.roles, unpaired: turn?.unpaired,
         canaries: turn?.canaries ?? [], toolCanary: turn?.canaries.includes("CANARY_TOOL") ?? false,
         compaction: compactionDiagnostics.map((detail) => ({ summarySource: detail.summarySource, trigger: detail.trigger, historyTokens: detail.historyTokens, estimatedTokens: detail.estimatedTokens, requiredTokens: detail.requiredTokens, keepRecentTokens: detail.keepRecentTokens })),
@@ -200,11 +201,11 @@ for (const mode of modes) {
   }
 }
 
-const columns = ["场景", "模式", "终态", "请求", "摘要请求", "整理条目", "摘要类型", "主请求字节", "主请求历史字符", "原文 CANARY 数", "工具原文", "未配对", "耗时 ms"];
+const columns = ["场景", "模式", "终态", "请求", "摘要请求", "整理条目", "摘要类型", "请求总字节", "主请求字节", "主请求对话字符", "原文 CANARY 数", "工具原文", "未配对", "耗时 ms"];
 console.log(`\n| ${columns.join(" | ")} |`);
 console.log(`| ${columns.map(() => "---").join(" | ")} |`);
 for (const row of rows) {
-  console.log(`| ${row.scenario} | ${row.mode} | ${row.terminal}${row.error ? ` (${row.error}${row.failure ? `: ${JSON.stringify(row.failure)}` : ""})` : ""}${row.rejection ? ` (${row.rejection.reason})` : ""} | ${row.requests} | ${row.summaries} | ${row.compactions} | ${row.summaryPrevious.join(",") || "-"} | ${row.turnBytes ?? "-"} | ${row.turnChars ?? "-"} | ${row.canaries.length} | ${row.toolCanary ? "有" : "无"} | ${row.unpaired ?? "-"} | ${row.wallMs} |`);
+  console.log(`| ${row.scenario} | ${row.mode} | ${row.terminal}${row.error ? ` (${row.error}${row.failure ? `: ${JSON.stringify(row.failure)}` : ""})` : ""}${row.rejection ? ` (${row.rejection.reason})` : ""} | ${row.requests} | ${row.summaries} | ${row.compactions} | ${row.summaryPrevious.join(",") || "-"} | ${row.requestBytes} | ${row.turnBytes ?? "-"} | ${row.turnChars ?? "-"} | ${row.canaries.length} | ${row.toolCanary ? "有" : "无"} | ${row.unpaired ?? "-"} | ${row.wallMs} |`);
 }
 console.log("\n主请求角色序列与 CANARY 清单：");
 for (const row of rows.filter((row) => row.turnRoles)) console.log(`- ${row.scenario} / ${row.mode}: ${row.turnRoles} · ${row.canaries.join(" ") || "-"}${row.skipped ? " · compaction.skipped" : ""}`);
@@ -222,7 +223,16 @@ if (args.includes("--debug")) {
     if (row.toolMessages?.length) console.log(`[debug] tool messages: ${row.toolMessages.join(" | ")}`);
   }
 }
-const report = { protocolVersion: PROTOCOL_VERSION, modes, generatedAt: new Date().toISOString(), rows };
+// D through F6 share the same session. Count all requests, including the
+// summaries, so a smaller final prompt cannot hide the cost of getting there.
+const sequences = modes.map((mode) => {
+  const sequence = rows.filter((row) => row.mode === mode && /^(D|E|F\d+) /.test(row.scenario));
+  const sum = (key) => sequence.reduce((total, row) => total + row[key], 0);
+  return { mode, requests: sum("requests"), summaries: sum("summaries"), requestBytes: sum("requestBytes"), wallMs: sum("wallMs") };
+});
+console.log("\nD–F6 连续回放（含摘要请求，模型用量与缓存未知）", sequences);
+const report = { protocolVersion: PROTOCOL_VERSION, modes, generatedAt: new Date().toISOString(), rows, sequences };
 if (jsonPath) await writeFile(jsonPath, `${JSON.stringify(report, null, 2)}\n`);
 if (!args.includes("--keep")) await rm(root, { recursive: true, force: true });
 else console.log(`\nkept ${root}`);
+if (rows.some((row) => row.code !== 0 || row.terminal !== "completed" || row.unpaired !== 0)) process.exitCode = 1;

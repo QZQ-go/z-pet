@@ -1397,11 +1397,10 @@ describe("main-chat compaction trigger", () => {
     const compactIfNeeded = vi.fn(async () => ({ entry: { id: "checkpoint" }, summarySource: "model", usage: { input: 900, output: 40 } }));
     const { result, diagnostics } = await run(request(binding(true)), history(10), compactIfNeeded);
     expect(result).toEqual({ type: "completed" });
-    // About 42K effective history tokens: far below the 128K window trigger,
-    // above the 32K main-chat budget. The raw tail targets 8K tokens, which the
-    // cut-point estimator receives in its four-characters-per-token units.
+    // The raw 8K tail converts to 2,000 cut-point units for CJK prose.
+    // Pi also counts the new question (3 units) backwards from the leaf.
     expect(compactIfNeeded).toHaveBeenCalledTimes(1);
-    expect(compactIfNeeded.mock.calls[0][0]).toMatchObject({ contextWindow: 128_128, keepRecentTokens: 2_000,
+    expect(compactIfNeeded.mock.calls[0][0]).toMatchObject({ contextWindow: 128_128, keepRecentTokens: 2_003,
       customInstructions: COMPANION_SUMMARY_INSTRUCTIONS, maxSummaryChars: 6_000 });
     expect(typeof compactIfNeeded.mock.calls[0][0].summarize).toBe("function");
     const compaction = diagnostics.find((event) => event.stage === "agent.compaction").detail;
@@ -1409,7 +1408,7 @@ describe("main-chat compaction trigger", () => {
       summaryUsage: { input: 900, output: 40 } });
     // The fixed prompt and the current question are accounted for apart from the history.
     expect(compaction.requiredTokens).toBeLessThan(50);
-    expect(compaction.keepRecentTokens).toBe(2_000);
+    expect(compaction.keepRecentTokens).toBe(2_003);
     expect(compaction.historyTokens).toBeGreaterThan(32_000);
     expect(compaction.historyTokens).toBeLessThan(50_000);
     expect(compaction.historyTokens).toBe(compaction.estimatedTokens - compaction.requiredTokens);
@@ -1427,6 +1426,43 @@ describe("main-chat compaction trigger", () => {
       expect(result, label).toEqual({ type: "completed" });
       expect(compactIfNeeded, label).not.toHaveBeenCalled();
       expect(diagnostics.some((event) => event.stage === "agent.compaction" || event.stage === "agent.context_rejected"), label).toBe(false);
+    }
+  });
+
+  it("counts current instructions once and keeps prior request usage out of the main-chat history budget", async () => {
+    const system = { role: "system", content: "SYSTEM_RULE ".repeat(4_300) };
+    const prompt = [system, { role: "user", content: "继续" }];
+    const previousUsage = (turns, input) => {
+      const messages = history(turns);
+      messages.at(-1).usage = { ...zero, totalTokens: input + 8, input, output: 8 };
+      return messages;
+    };
+    for (const [label, historyMessages, messages, expected] of [
+      ["large current prompt", history(10), prompt, true],
+      ["a prior model reported lower usage", previousUsage(10, 31_000), prompt, true],
+      ["large previous prompt", previousUsage(1, 45_000), prompt.slice(1), false],
+    ]) {
+      const compactIfNeeded = vi.fn(async () => ({ entry: { id: "checkpoint" }, summarySource: "model" }));
+      const { result, diagnostics } = await run(request(binding(true), { messages }), historyMessages, compactIfNeeded);
+      expect(result, label).toEqual({ type: "completed" });
+      expect(compactIfNeeded, label).toHaveBeenCalledTimes(expected ? 1 : 0);
+      if (expected) {
+        const compaction = diagnostics.find((event) => event.stage === "agent.compaction").detail;
+        expect(compaction.trigger).toBe("companion-budget");
+        expect(compaction.historyTokens).toBeGreaterThan(32_000);
+        expect(compaction.requiredTokens).toBeGreaterThan(14_000);
+      }
+    }
+  });
+
+  it("includes the actual system prompt in the model window preflight", async () => {
+    for (const main of [true, false]) {
+      const compactIfNeeded = vi.fn(async () => ({ entry: { id: "checkpoint" }, summarySource: "model" }));
+      const largePrompt = request(binding(main), { modelContextWindow: 24_000, maxOutputTokens: 2_048,
+        messages: [{ role: "system", content: "系统".repeat(4_000) }, { role: "user", content: "继续" }] });
+      const { diagnostics } = await run(largePrompt, history(3), compactIfNeeded);
+      expect(compactIfNeeded).toHaveBeenCalledTimes(1);
+      expect(diagnostics.find((event) => event.stage === "agent.compaction").detail.trigger).toBe("window");
     }
   });
 

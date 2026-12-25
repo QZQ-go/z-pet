@@ -1,3 +1,4 @@
+import { escapeHtml } from './chat-html';
 import type { ConversationSessionStore, MessageSearchResult } from './conversation-store';
 import {
 	getSessionSearchText,
@@ -41,6 +42,20 @@ export interface CommitPetChatSessionSearchOptions {
 export interface GetSessionSearchOrderedSessionsInput {
 	orderedSessions: readonly PetChatSession[];
 	activeSessionId: string;
+}
+
+/** Keep the match in view even when it occurs deep in a long reply. */
+export function renderMessageSearchPreview(content: string, query: string): string {
+	const needle = normalizeSessionSearch(query);
+	const index = content.toLocaleLowerCase().indexOf(needle);
+	if (!needle || index < 0) return escapeHtml(content.slice(0, 40));
+	const start = Math.max(0, index - 10);
+	const end = Math.max(start + 44, index + needle.length);
+	const before = content.slice(start, index);
+	const match = content.slice(index, index + needle.length);
+	const after = content.slice(index + needle.length, end);
+	return (start ? '…' : '') + escapeHtml(before) + `<mark>${escapeHtml(match)}</mark>`
+		+ escapeHtml(after) + (end < content.length ? '…' : '');
 }
 
 export function createPetChatSessionSearchController({

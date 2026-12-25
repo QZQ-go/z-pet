@@ -265,6 +265,47 @@ fn companion_identity_is_checked_for_model_edits_retries_and_forks() {
 }
 
 #[test]
+fn stale_main_chat_edits_cannot_roll_back_a_later_send_from_another_window() {
+    let (_directory, root, host) = host();
+    today(&host, "2026-12-24");
+    let first = open_turn(&host, &draft(&host, "pet", "first"));
+    host.complete(&first.target, Err("fixture".into())).unwrap();
+    let mut edit = draft(&host, "pet", "edit");
+    edit.edits_message_id = Some(first.message_id.clone());
+
+    // The full chat still has an editor open when quick input sends a new
+    // message. By the time the edit arrives, that newer attempt has settled.
+    today(&host, "2026-12-25");
+    let quick = draft(&host, "pet", "quick");
+    let (TurnAdmission::Accepted(latest), _) = host
+        .admit_from(&quick, "pet-quick-input", || Ok(()))
+        .unwrap()
+    else {
+        panic!("quick input was not accepted");
+    };
+    host.project_opening(&latest).unwrap();
+    host.complete(&latest.target, Err("fixture".into()))
+        .unwrap();
+    assert_eq!(
+        rejected(&host, &edit),
+        "Only the latest main chat message can be edited"
+    );
+    assert_eq!(rows(&root, &quick.conversation_id).len(), 4);
+    assert!(resolve(&host, "pet").active_target.is_none());
+
+    edit.edits_message_id = Some(latest.message_id);
+    let edited = open_turn(&host, &edit);
+    host.complete(&edited.target, Err("fixture".into()))
+        .unwrap();
+    // A lost receipt for the accepted edit is still replayable, even though
+    // its original message is no longer the tail.
+    assert!(matches!(
+        host.admit(&edit, || panic!("must replay")).unwrap(),
+        (TurnAdmission::Replay(turn), None) if turn.target == edited.target
+    ));
+}
+
+#[test]
 fn crash_before_projection_and_during_delete_never_redelivers_or_revives_the_main_chat() {
     let (_directory, root, original) = host();
     let path = root.join("turns.sqlite");
@@ -541,4 +582,100 @@ async fn bundled_pi_keeps_one_main_chat_session_across_days() {
     assert!(sizes[2] > sizes[1]);
     assert!(server.request.try_recv().is_err());
     server.finish().await;
+}
+
+#[cfg(any(
+    all(target_os = "macos", target_arch = "aarch64"),
+    all(target_os = "windows", target_arch = "x86_64"),
+))]
+#[tokio::test]
+async fn main_chat_compaction_marks_a_retry_and_keeps_searchable_originals_after_restart() {
+    use crate::commands::ai::{
+        loopback_tests::{serve_requests, sse_headers},
+        responses_stream,
+    };
+    use chat_database::history_view::{execute, Context, Request, PREFIX};
+    use std::io::Write;
+    let (_directory, root, host) = host();
+    let profile = root.join("profile");
+    let server = serve_requests(4, |index, socket| {
+        sse_headers(socket);
+        let text = ["first reply", "second reply", "TRIP_SUMMARY", "final reply"][index];
+        socket
+            .write_all(responses_stream(text, true).as_bytes())
+            .unwrap();
+    });
+    let route = serde_json::from_value(json!({
+        "providerId": "openai-compatible", "modelId": "fixture-model",
+        "apiFormat": "openai-responses", "credentialPolicy": "none",
+        "baseUrl": server.url,
+    }))
+    .unwrap();
+    let mut first = draft(&host, "pet", "first");
+    first.message = Some(format!("杭州第一版 {}", "行程".repeat(9000)));
+    let (original, _, result) = drive(&host, &profile, &route, &first, None, true).await;
+    result.unwrap().unwrap();
+    let mut second = draft(&host, "pet", "second");
+    second.message = Some(format!("改选第二版 {}", "资料".repeat(9000)));
+    let (_, _, result) = drive(&host, &profile, &route, &second, None, true).await;
+    result.unwrap().unwrap();
+
+    // The prompt was saved before dispatch failed. Only its retry gets as far
+    // as the checkpoint, with no chat window available to write the notice.
+    let prompt = open_turn(&host, &draft(&host, "pet", "third"));
+    host.finish(&prompt, Err("fixture".into())).await.unwrap();
+    let mut retry = draft(&host, "pet", "retry");
+    retry.message = None;
+    retry.retry_attempt_id = Some(prompt.target.attempt_id);
+    let (retried, _, result) = drive(&host, &profile, &route, &retry, None, true).await;
+    result.unwrap().unwrap();
+    let requests: Vec<_> = server
+        .request
+        .try_iter()
+        .map(|(_, body)| body.to_string())
+        .collect();
+    assert_eq!(requests.len(), 4);
+    assert!(requests[2].contains("杭州第一版"));
+    assert!(requests[3].contains("TRIP_SUMMARY"));
+    assert!(!requests[3].contains("杭州第一版"));
+    assert!(requests[3].contains("改选第二版"));
+    server.finish().await;
+
+    let assert_notice = || {
+        let notices = rows(&root, &first.conversation_id)
+            .into_iter()
+            .filter(|row| row.context_budget.as_deref() == Some("summarized"))
+            .map(|row| row.id)
+            .collect::<Vec<_>>();
+        assert_eq!(notices, [prompt.message_id.as_str()]);
+    };
+    assert_notice();
+    host.lock()
+        .unwrap()
+        .store
+        .set_projection_pending(&retried.target, true)
+        .unwrap();
+    drop(host);
+    let _reopened = TurnHost::open(&root.join("turns.sqlite")).unwrap();
+    assert_notice();
+
+    let chat = root.join("chat.sqlite");
+    let timestamp = chrono::DateTime::parse_from_rfc3339(&original.user_created_at).unwrap();
+    let context = Context::at(timestamp);
+    let scope = format!(
+        "{PREFIX}sessions?kind=companion&day={}",
+        timestamp.date_naive()
+    );
+    let search = Request::parse("grep", &json!({"path":scope,"pattern":"杭州第一版"})).unwrap();
+    let hits = execute(&chat, "pet", &search, &context, &|| false);
+    assert_eq!(hits["matches"][0]["messageId"], original.message_id);
+    let read = Request::parse("read", &json!({"path": hits["matches"][0]["path"]})).unwrap();
+    let result = execute(&chat, "pet", &read, &context, &|| false);
+    assert!(result["content"].as_str().unwrap().contains("杭州第一版"));
+    let other = execute(&chat, "other", &search, &context, &|| false);
+    assert_eq!(other["matches"], json!([]));
+    assert_eq!(
+        execute(&chat, "other", &read, &context, &|| false)["code"],
+        "history-expired"
+    );
 }

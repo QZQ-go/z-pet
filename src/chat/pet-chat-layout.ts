@@ -4,7 +4,7 @@ export type PetChatLayoutVariant = "classic" | "rail-stage";
 
 export type PetChatLayoutHistoryLoadStatus = "idle" | "loading" | "ready" | "failed";
 
-export type PetChatSessionRowStatus = "running" | "failed" | "interrupted" | "unread";
+export type PetChatSessionRowStatus = "handoff" | "running" | "failed" | "interrupted" | "unread";
 
 /** What the collapsed sidebar's toggle shows while the list is out of view (ZP-2026-0225). */
 export type PetChatSidebarToggleStatus = "handoff" | "running" | "unread";
@@ -83,7 +83,9 @@ function renderHistoryControls(model: PetChatLayoutModel): string {
   return `
     <div class="pet-chat-sidebar__actions" data-chat-sidebar-actions aria-label="对话功能">
       <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button" aria-label="新建对话">
-        <span class="pet-chat-sidebar__action-icon" aria-hidden="true">+</span>
+        <span class="pet-chat-sidebar__action-icon" aria-hidden="true">
+          <svg viewBox="0 0 20 20" width="18" height="18" focusable="false"><path d="M10 3.5v13M3.5 10h13" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        </span>
         <span class="pet-chat-sidebar__action-label">新建对话</span>
       </button>
       <button class="pet-ui-sidebar-action pet-chat-sidebar__action" data-chat-search-toggle type="button" aria-expanded="${model.shouldShowSessionSearch ? "true" : "false"}" aria-label="搜索对话">
@@ -99,7 +101,8 @@ function renderHistoryControls(model: PetChatLayoutModel): string {
   `.trim();
 }
 
-const HISTORY_TAB_STATUS_ARIA: Record<PetChatSessionRowStatus, string> = {
+export const HISTORY_TAB_STATUS_ARIA: Record<PetChatSessionRowStatus, string> = {
+  handoff: "聊天记录（有对话待接手）",
   running: "聊天记录（有进行中对话）",
   failed: "聊天记录（有失败对话）",
   interrupted: "聊天记录（有已中断对话）",
@@ -133,6 +136,9 @@ function renderSessionSearchDialog(model: PetChatLayoutModel): string {
           <span id="pet-chat-session-search-title">搜索对话</span>
           <input class="pet-chat-session-search__input pet-ui-search-input" data-chat-session-search type="text" value="${escapeHtml(model.sessionSearchQuery)}" placeholder="搜索对话或消息" autocomplete="off" />
         </label>
+        <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-session-search__close" data-chat-session-search-close type="button" aria-label="关闭搜索" title="关闭搜索">
+          <svg viewBox="0 0 20 20" width="16" height="16" aria-hidden="true" focusable="false"><path d="m5 5 10 10M15 5 5 15" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+        </button>
         <div class="pet-chat-session-search__meta">
           <p class="pet-chat-session-search__label">${model.sessionSearchQuery ? "搜索结果" : "近期对话"}</p>
           ${model.searchSummary ? `<p class="pet-chat-session-search__summary" data-chat-session-search-summary>${escapeHtml(model.searchSummary)}</p>` : ""}
@@ -159,12 +165,15 @@ function renderHistorySection(model: PetChatLayoutModel, options: {
       <nav class="pet-chat-history__list" data-chat-session-list aria-label="最近会话">
         ${model.visibleSessionsHtml || `<p class="pet-ui-compact-empty pet-chat-history__empty" data-chat-session-empty>${escapeHtml(model.sessionEmptyText)}</p>`}
       </nav>
-      <p class="pet-chat-history__summary" data-chat-history-summary>${escapeHtml(model.historySummary)}</p>
+      ${model.historySummary ? `<p class="pet-chat-history__summary" data-chat-history-summary>${escapeHtml(model.historySummary)}</p>` : ""}
     </section>
   `.trim();
 }
 
 function renderChatWorkspace(model: PetChatLayoutModel): string {
+  const toggleLabel = model.isSidebarCollapsed
+    ? model.sidebarToggleStatus ? PET_CHAT_SIDEBAR_TOGGLE_STATUS_ARIA[model.sidebarToggleStatus] : "展开对话栏"
+    : "折叠对话栏";
   const includesCompanionPresenceControl = (model.variant ?? "classic") === "classic";
 
   return `
@@ -172,14 +181,14 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
       <div class="pet-chat-workspace__heading">
       <header class="pet-chat-header" data-chat-header data-tauri-drag-region="false">
         <div class="pet-chat-window-controls pet-chat-titlebar-toolbar" data-chat-titlebar-toolbar data-chat-window-controls data-tauri-drag-region="false" aria-label="窗口工具">
-          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__toggle" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${model.isSidebarCollapsed && model.sidebarToggleStatus ? PET_CHAT_SIDEBAR_TOGGLE_STATUS_ARIA[model.sidebarToggleStatus] : model.isSidebarCollapsed ? "展开对话栏" : "折叠对话栏"}"${model.isSidebarCollapsed && model.sidebarToggleStatus ? ` data-chat-sidebar-toggle-status="${model.sidebarToggleStatus}"` : ""}>
+          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button pet-chat-titlebar-toolbar__toggle" data-chat-sidebar-toggle data-tauri-drag-region="false" type="button" aria-label="${toggleLabel}" title="${toggleLabel}" aria-expanded="${!model.isSidebarCollapsed}"${model.isSidebarCollapsed && model.sidebarToggleStatus ? ` data-chat-sidebar-toggle-status="${model.sidebarToggleStatus}"` : ""}>
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
               <rect x="3.5" y="4" width="13" height="12" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.5"/>
               <path d="M8 4.6v10.8" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
             </svg>
             <span class="pet-chat-window-controls__label" aria-hidden="true">侧栏</span>
           </button>
-          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button" aria-label="新建对话">
+          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session title="新建对话" data-tauri-drag-region="false" type="button" aria-label="新建对话">
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
               <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
@@ -196,7 +205,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             <span class="pet-chat-window-controls__label" aria-hidden="true">舞台</span>
           </button>
         </div>` : ""}
-        <h1 class="pet-chat-title pet-chat-title--fallback" data-chat-companion-name title="${escapeHtml(model.companionName)}">${escapeHtml(model.companionName)}</h1>
+        <h1 class="pet-chat-title" data-chat-companion-name title="${escapeHtml(model.companionName)}">${escapeHtml(model.companionName)}</h1>
         ${model.sessionTitle ? `<span class="pet-chat-work-title" data-chat-work-title title="${escapeHtml(model.sessionTitle)}">${escapeHtml(model.sessionTitle)}</span>` : ""}
       </header>
       ${model.assistantToolbarHtml ?? ''}

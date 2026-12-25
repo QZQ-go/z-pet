@@ -9,7 +9,7 @@ import { homedir, tmpdir } from 'node:os';
 import { createServer as createVite } from 'vite';
 import { createE2eCapabilityOverlay } from '../e2e-capability-overlay.mjs';
 import { prepareDevResources } from '../prepare-dev-resources.mjs';
-import { externalFileLinks, forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
+import { externalFileLinks, forceQuit, scriptConversation, suiteSwitch, trip } from './conversation-fixture.mjs';
 import { capabilityFixture, createCapabilityScenario } from './capabilities-fixture.mjs';
 import { createExternalFileLinksFixture } from './external-file-links-fixture.mjs';
 
@@ -79,6 +79,7 @@ const shell = windows ? {
 const directReplies = new Map([[suiteSwitch.ask, suiteSwitch.reply], [forceQuit.followUp, forceQuit.reply]]);
 const requests = new Map();
 const expectedRequests = new Map([
+  [trip.decision, 1], ['trip-notes', 1], [trip.question, 1], [trip.lookup, 3],
   ['direct-file-tools', 5],
   ['direct-quick-tools', 4],
   ...[...scriptReplies.keys()].map(turn => [turn, 1]),
@@ -144,6 +145,8 @@ function failedChecks() {
         && viewport.questionVisible && viewport.composerWithinWindow && viewport.composerFocused),
   };
   checks['work draft survives companion navigation'] = receipts.has('work-draft-kept');
+  checks['main chat summarized once and original remained searchable'] = receipts.has('trip-located')
+    && [1, 2].includes(requests.get('trip-summary'));
   if (!windows) checks['main chat continues across the relaunch day change'] = receipts.has('new-day');
   if (nativeShortcut) checks['macOS shortcut opened quick input'] = receipts.has('native-shortcut-opened');
   checks['cross-window streaming'] = receipts.has('cross-stream-continued');
@@ -301,16 +304,22 @@ async function handle(req, res) {
     return;
   }
   if (url.pathname !== '/v1/chat/completions') { res.writeHead(404).end(); return; }
+  // Large CJK requests can straddle a chunk boundary inside a code point.
+  req.setEncoding('utf8');
   let raw = '';
   for await (const chunk of req) raw += chunk;
   const body = JSON.parse(raw);
   const input = body.messages.filter(x => x.role === 'user').at(-1).content;
-  const turn = typeof input === 'string' ? input : input.map(p => p.text).join('');
+  const text = typeof input === 'string' ? input : input.map(p => p.text).join('');
+  const summary = body.messages[0].role === 'system'
+    && typeof body.messages[0].content === 'string'
+    && body.messages[0].content.startsWith('You are a context summarization assistant');
+  const turn = summary ? 'trip-summary' : text === trip.notes ? 'trip-notes' : text;
   const toolResults = body.messages.slice(body.messages.lastIndexOf(body.messages.findLast(x => x.role === 'user')) + 1)
     .filter(message => message.role === 'tool');
   const tools = body.tools?.map(x => x.function.name) ?? [];
   const count = (requests.get(turn) ?? 0) + 1;
-  if (count > (expectedRequests.get(turn) ?? 0)) throw new Error('Unexpected model request: ' + turn);
+  if (count > (summary ? 2 : expectedRequests.get(turn) ?? 0)) throw new Error('Unexpected model request: ' + turn.slice(0, 120));
   requests.set(turn, count);
   console.log(new Date().toISOString().slice(11, 23), '[request]', turn, count, toolResults.length, tools.length);
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
@@ -327,6 +336,30 @@ async function handle(req, res) {
     end('tool_calls');
   };
   const result = index => JSON.parse(toolResults[index].content);
+  if (turn === trip.decision) return reply(trip.accepted);
+  if (turn === 'trip-notes') return reply('按地点归类的沿途照片'.repeat(2000) + trip.recent);
+  if (summary) {
+    if (!requests.has('trip-notes') || requests.has(trip.question) || tools.length
+      || !raw.includes('用户最新的决定和纠正')) throw new Error('Unexpected main chat summary');
+    return reply(raw.includes(trip.decision) ? trip.summary : '用户要求整理照片。');
+  }
+  if (turn === trip.question) {
+    if (!raw.includes(trip.summary) || !raw.includes(trip.recent) || raw.includes(trip.decision)
+      || raw.split(trip.question).length !== 2) throw new Error('Wrong effective main chat after compaction');
+    return reply(trip.reply);
+  }
+  if (turn === trip.lookup) {
+    if (!toolResults.length) return tool('grep', {
+      path: 'zpet-history:/sessions?kind=companion', pattern: '第一版去西湖', literal: true,
+    });
+    if (toolResults.length === 1) {
+      const hit = result(0).matches?.find(item => item.content.includes(trip.decision));
+      if (!hit?.path) throw new Error('History search lost the original plan');
+      return tool('read', { path: hit.path, offset: hit.line, limit: 1 });
+    }
+    if (!result(1).content?.includes(trip.decision)) throw new Error('Original plan could not be read');
+    return reply(trip.quote);
+  }
   if (externalLinks && turn === externalFileLinks.request && toolResults.length === 0) return reply(externalLinks.reply);
   if (turn === 'image-followup') {
     if (!input.some(part => part.type === 'image_url') || !raw.includes('direct-quick-tools')) {

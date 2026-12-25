@@ -29,8 +29,9 @@
 
 .pet-chat-titlebar-toolbar__toggle[data-chat-sidebar-toggle-status]::after {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  bottom: 2px;
+  left: 2px;
+  box-shadow: 0 0 0 1.5px var(--pet-ui-bg);
   width: 6px;
   height: 6px;
   border-radius: var(--pet-ui-radius-pill);
@@ -38,6 +39,9 @@
   content: "";
 }
 
+/* The collapsed toggle is rotated 180 degrees. Its dot stays at the
+   upper right, with a cutout so it never merges with the sidebar glyph. */
+.pet-chat-rail-tab__dot[data-chat-history-tab-status="handoff"],
 .pet-chat-titlebar-toolbar__toggle[data-chat-sidebar-toggle-status="handoff"]::after {
   background: var(--pet-ui-status-warning);
 }
@@ -120,7 +124,9 @@
 }
 
 .pet-chat-rail-tab__dot {
-  flex: 0 0 auto;
+  position: absolute;
+  top: 7px;
+  left: calc(100% + 4px);
   width: 6px;
   height: 6px;
   border-radius: var(--pet-ui-radius-pill);
@@ -426,6 +432,19 @@
   --pet-ui-sidebar-row-radius: 8px;
 }
 
+.pet-chat-history__icon {
+  flex: 0 0 auto;
+  color: var(--pet-ui-text-muted);
+}
+
+.pet-chat-history__row[aria-current="page"] .pet-chat-history__icon {
+  color: var(--pet-ui-accent);
+}
+
+.pet-chat-history__row[aria-current="page"] strong {
+  color: var(--pet-ui-action-selected-text);
+}
+
 .pet-chat-history__summary,
 .pet-chat-history__search-summary {
   margin: 0;
@@ -607,6 +626,11 @@
   background: var(--pet-ui-action-selected-bg);
 }
 
+.pet-chat-history__status[data-chat-session-status-badge="handoff"] {
+  color: var(--pet-ui-status-warning);
+  background: color-mix(in srgb, var(--pet-ui-status-warning) 10%, var(--pet-ui-surface));
+}
+
 .pet-chat-history__status[data-chat-session-status-badge="failed"] {
   color: var(--pet-ui-status-danger);
   background: var(--pet-ui-status-danger-soft);
@@ -699,6 +723,13 @@
   -webkit-backdrop-filter: blur(24px) saturate(150%);
 }
 
+.pet-chat-session-search__close {
+  position: absolute;
+  top: 11px;
+  right: 12px;
+  --pet-ui-icon-button-size: 28px;
+}
+
 .pet-chat-session-search__field {
   display: grid;
   gap: 9px;
@@ -737,6 +768,8 @@
 
 .pet-chat-session-search__list {
   display: flex;
+  padding: 4px;
+  margin: -4px;
   flex-direction: column;
   gap: 4px;
   min-height: 0;
@@ -749,17 +782,43 @@
   --pet-ui-sidebar-row-radius: 10px;
 }
 
+.pet-chat-session-search .pet-chat-history__row[data-chat-search-message-id] {
+  --pet-ui-sidebar-row-min-height: 58px;
+  gap: 10px;
+}
+
+.pet-chat-session-search [data-chat-search-message-id] .pet-chat-history__icon {
+  align-self: flex-start;
+  margin-top: 10px;
+}
+
 .pet-chat-session-search .pet-chat-history__row-copy {
   display: grid;
-  gap: 2px;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 5px 12px;
+}
+
+.pet-chat-session-search__summary,
+.pet-chat-session-search time {
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-chat-session-search mark {
+  color: var(--pet-ui-action-selected-text);
+  background: var(--pet-ui-action-selected-bg);
+  font-weight: 600;
+  border-radius: 3px;
 }
 
 .pet-chat-session-search .pet-chat-history__row-copy small {
+  grid-column: 1 / -1;
   min-width: 0;
   overflow: hidden;
-  color: var(--pet-ui-text-subtle);
-  font-size: 12px;
-  line-height: 1.25;
+  color: var(--pet-ui-text-muted);
+  font-size: 13px;
+  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -773,6 +832,7 @@
   align-items: center;
   min-width: 0;
   min-height: 28px;
+  gap: 10px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -791,24 +851,17 @@
   white-space: nowrap;
 }
 
-/* The companion name and the active independent conversation's title sit together. */
-.pet-chat-header:has(.pet-chat-work-title) {
-  gap: 10px;
+/* The pet is the addressee. A second label identifies an independent
+   conversation even when its draft has no messages yet. */
+.pet-chat-title {
+  color: var(--pet-ui-text);
+  font-weight: 600;
+  font-size: 14px;
 }
 
-/* The visible stage already supplies identity.
-   Use the stage's existing readiness/fit attributes so resize and async mounts
-   update this fallback without rebuilding the composer or maintaining new state. */
-.pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-sidebar-collapsed="false"][data-chat-companion-presence-folded="false"][data-chat-rail-stage-view="stage"]:has([data-chat-companion-stage][data-chat-companion-stage-enabled="true"][data-companion-stage-status="ready"]:not([data-chat-companion-stage-mode="hidden"])) .pet-chat-title--fallback,
-.pet-chat-shell[data-chat-layout-variant="classic"][data-chat-companion-presence-folded="false"]:has([data-chat-companion-stage][data-chat-companion-stage-enabled="true"][data-companion-stage-status="ready"]) .pet-chat-title--fallback {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  margin: -1px;
-  padding: 0;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
+.pet-chat-work-title {
+  padding-left: 10px;
+  border-left: 1px solid var(--pet-ui-border-strong);
 }
 
 /* 桌面壳在 base.css 关闭了全局文本选择；消息区是阅读表面，单独放开，
@@ -875,6 +928,15 @@
      尾巴挂在直边下段、尖端落在底角附近，避开底角圆角弧线。 */
   --pet-speech-bubble-tail-top: calc(100% - var(--pet-speech-bubble-radius) - 16px);
   --pet-speech-bubble-tail-shift: none;
+}
+
+.pet-chat-message[data-chat-located] .pet-chat-message__bubble {
+  animation: pet-chat-locate 2.4s ease-out;
+}
+
+@keyframes pet-chat-locate {
+  0%, 58% { filter: drop-shadow(0 0 1px var(--pet-ui-accent)) drop-shadow(0 0 5px var(--pet-ui-focus-field-outline)); }
+  100% { filter: drop-shadow(0 0 1px var(--pet-speech-bubble-outline)) drop-shadow(0 0 5px transparent); }
 }
 
 /* 编辑态（表单）不出尾。 */
@@ -1074,6 +1136,17 @@
 
 .pet-chat-message--user .pet-chat-message__actions {
   justify-self: end;
+}
+
+/* Use the space below a bubble for hover actions. Adjacent dates and notices
+   stay clear of the controls without reserving a second full row of space. */
+.pet-chat-message + .pet-chat-day,
+.pet-chat-context-budget-slot:not(:empty) {
+  margin-top: -6px;
+}
+
+.pet-chat-context-budget-slot:empty + [data-chat-assistant-activity]:empty + .pet-chat-message--pet {
+  margin-top: -8px;
 }
 
 .pet-chat-message:hover .pet-chat-message__actions,
@@ -1326,7 +1399,7 @@
 .pet-chat-context-budget {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: 4px;
   min-width: 0;
   min-height: 24px;
@@ -1346,6 +1419,7 @@
 
 .pet-chat-context-budget summary {
   display: flex;
+  justify-content: flex-end;
   align-items: center;
   gap: 6px;
   min-height: 24px;
@@ -1366,6 +1440,8 @@
 
 /* 行内展开区：与用户轮次同宽，窄窗口自然换行，不覆盖用户消息或回复。 */
 .pet-chat-context-budget__detail {
+  max-width: 36ch;
+  line-height: 1.65;
   margin-top: 2px;
   padding: 8px 10px;
   border: 1px solid var(--pet-ui-border);
@@ -1694,11 +1770,11 @@
     padding: 0 2px 4px 0;
   }
 
-  .pet-chat-history__item {
+  .pet-chat-history__list .pet-chat-history__item {
     flex: 0 0 min(228px, 76vw);
   }
 
-  .pet-chat-history__row {
+  .pet-chat-history__list .pet-chat-history__row {
     min-height: 66px;
   }
 
@@ -1828,6 +1904,22 @@
 }
 
 @media (max-width: 720px) and (max-height: 560px) {
+  /* The short window uses a drawer, not the horizontal rail above the chat. */
+  .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-history__list {
+    flex-direction: column;
+    overflow: hidden auto;
+    gap: 4px;
+    padding-right: 0;
+  }
+
+  .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-history__item {
+    flex: 0 0 auto;
+  }
+
+  .pet-chat-shell[data-chat-layout-variant="rail-stage"] .pet-chat-history__row {
+    min-height: var(--pet-ui-sidebar-row-min-height);
+  }
+
   .pet-chat-shell[data-chat-layout-variant="rail-stage"][data-chat-rail-stage-view="stage"] .pet-chat-rail-tabs {
     align-self: stretch;
     margin-inline: 12px;
@@ -1935,10 +2027,14 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin: 8px auto;
+  margin: 2px auto;
   color: var(--pet-ui-text-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+}
+
+.pet-chat-day:first-child {
+  margin-top: 0;
 }
 
 .pet-chat-day::before,

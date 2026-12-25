@@ -353,7 +353,7 @@ function mountDualChatPreview(
   // 的标记（值为主聊天首次打开的本地日期），不是日期筛选；三天的消息都在同一会话里，
   // 每条轮次记录也带同一标记，时间线按消息本地日期插入日期分隔。
   const addMainChat = () => {
-    const firstOpenedDay = '2026-12-24';
+    const firstOpenedDay = '2026-12-23';
     const exchanges = [
       { id: 'main-d1', createdAt: '2026-12-23T07:30:00Z', question: '下周想去杭州走两天，住在哪里比较方便？', reply: '可以住在龙翔桥附近，去西湖和北山街都是步行距离，晚上也方便回来。' },
       { id: 'main-d2', createdAt: '2026-12-24T12:10:00Z', question: '明天去杭州，想走一条轻松的路线。', reply: '从北山街慢慢往西走，到曲院风荷找个位置歇一歇。下午还有精力的话，可以去植物园。' },
@@ -371,6 +371,7 @@ function mountDualChatPreview(
       turns.push({
         target: { suiteId, conversationId: 'main', attemptId: `${id}-a` }, companionDay: firstOpenedDay,
         submissionId: `${id}-q`, messageId: `${id}-q`, message: question, reply,
+        contextCompaction: id === 'main-d3' && url.searchParams.has('summarized') ? true : null,
         state: 'succeeded', createdAt, projectionPending: false, completedAtMs: Date.parse(createdAt),
       });
     }
@@ -378,12 +379,12 @@ function mountDualChatPreview(
   const empty = url.searchParams.has('empty');
   if (!empty) {
     addMainChat();
-    addIndependent('work', '整理照片', '2026-12-25T09:10:00Z', '帮我按日期整理旅行照片。', '已经分好日期，接下来可以一起挑出要冲印的几张。');
+    addIndependent('work', '整理照片', '2026-12-25T09:10:00Z', '帮我按日期整理杭州的旅行照片。', '已经分好日期，接下来可以一起挑出要冲印的几张。');
     addIndependent('notes', '整理本周笔记', '2026-12-24T12:40:00Z', '把这周的笔记按主题整理一下。', '已经分成工作记录、技术笔记和生活灵感三类，先从哪一类开始？');
   }
   const store = createMemoryConversationStore({ activeSessionId: empty ? undefined : 'main', sessions });
   let target: CompanionTarget = {
-    suiteId, companionDay: '2026-12-24', conversationId: 'main', exists: !empty, activeTarget: null, modelVersion: 1,
+    suiteId, companionDay: '2026-12-23', conversationId: 'main', exists: !empty, activeTarget: null, modelVersion: 1,
     modelSelection: url.searchParams.has('invalidModel') ? { ...modelSelection, configurationId: 'removed' } : modelSelection,
   };
   let failOnce = scenario === 'companion-failed';

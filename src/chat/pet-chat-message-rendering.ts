@@ -183,15 +183,15 @@ export function canForkChatReply(message: PetChatRenderableMessage): boolean {
 export function renderMessage(
   message: PetChatRenderableMessage,
   companionIdentity: ResolvedPetChatCompanionIdentity,
-  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean; canEdit?: boolean; canRetry?: boolean; canFork?: boolean; canRegenerate?: boolean; afterBubbleHtml?: string } = {},
+  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean; hideRewrite?: boolean; canRetry?: boolean; canFork?: boolean; canRegenerate?: boolean; afterBubbleHtml?: string } = {},
 ): string {
   if (message.metadata?.status === 'streaming' && !message.text.trim()) return '';
   const escapedMessageId = escapeHtml(message.id);
   const editing = !options.readOnly && options.editing?.messageId === message.id ? options.editing : undefined;
   const attributes = `data-chat-message-id="${escapedMessageId}"`;
   const mutationDisabled = options.busy || options.readOnly;
-  const actionButton = message.role === 'user'
-    ? renderMessageAction('编辑消息', 'edit', `data-chat-edit-message ${attributes}`, mutationDisabled || options.canEdit === false)
+  const actionButton = options.hideRewrite ? '' : message.role === 'user'
+    ? renderMessageAction('编辑消息', 'edit', `data-chat-edit-message ${attributes}`, mutationDisabled)
     : isRecoverableChatMessage(message)
       ? renderMessageAction('重试', 'retry', `data-chat-retry-message ${attributes}`, mutationDisabled || options.canRetry === false)
       : message.includeInAiHistory

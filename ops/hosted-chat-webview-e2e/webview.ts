@@ -10,7 +10,7 @@ import { getHostedChatClient } from '/src/chat/hosted-chat';
 import { readPetSpeechAnchor } from '/src/pet-app/pet-speech-anchor';
 import { defaultAiChatTraceStore } from '/src/chat/pet-chat-observability';
 import { bootstrapPetPreferences } from '/src/state/pet-preferences-bootstrap';
-import { externalFileLinks, forceQuit, scriptConversation, suiteSwitch } from './conversation-fixture.mjs';
+import { externalFileLinks, forceQuit, scriptConversation, suiteSwitch, trip } from './conversation-fixture.mjs';
 import { capabilityFixture } from './capabilities-fixture.mjs';
 
 const label = getCurrentWebviewWindow().label;
@@ -173,7 +173,10 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         if (button(composer).value || button('[data-chat-attachment-drafts] img') || await appWin('pet-quick-input')) {
           throw new Error('Work draft, file or extra quick window exposed on shortcut');
         }
-        await click('[data-chat-mode="work"]');
+        if (button('[data-chat-sidebar-collapsed="true"]')) await click('[data-chat-sidebar-toggle]');
+        if (button('[data-chat-rail-stage-view="stage"]')) await click('#pet-chat-rail-tab-history');
+        await click(`[data-chat-session-list] [data-chat-session-row][data-chat-session-id="${previous}"]`,
+          row => row.getClientRects().length > 0);
         await until(() => chatSessionId() === previous && button(composer).value === draft
           && button('[data-chat-attachment-drafts] img'), 'work draft restored');
         await report('work-draft-kept', { native: Boolean(shortcutToken) });
@@ -501,6 +504,30 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         const petPackageRevealed = await fetch('/hosted-qa/observe-pet-package-reveal', { method: 'POST' });
         if (!petPackageRevealed.ok) throw new Error('Pet package was not selected in the file manager: ' + notice());
         await report('complete');
+      } else if (data.action === 'locate-trip') {
+        const notices = document.querySelectorAll('[data-chat-context-budget-kind="summarized"]');
+        if (notices.length) throw new Error('Ordinary follow-up repeated the compaction notice');
+        if (button('[data-chat-sidebar-collapsed="true"]')) await click('[data-chat-sidebar-toggle]');
+        await click('[data-chat-search-toggle]');
+        await type('[data-chat-session-search]', '青岚归档');
+        const rows = await until(() => {
+          const hits = [...document.querySelectorAll<HTMLElement>('[data-chat-search-message-id]')];
+          return hits.some(hit => hit.dataset.chatSessionId !== data.text)
+            && hits.filter(hit => hit.dataset.chatSessionId === data.text).length >= 2 && hits;
+        }, 'dated search hits in the main and separate chats');
+        const match = rows.find(row => row.dataset.chatSessionId === data.text && row.textContent.includes('杭州'));
+        if (!match || rows.some(row => !row.querySelector('time[datetime]'))) throw new Error('Missing dated original');
+        match.click();
+        await until(() => {
+          const original = button(`article[data-chat-message-id="${match.dataset.chatSearchMessageId}"]`);
+          const bounds = button(messages).getBoundingClientRect();
+          const rect = original?.getBoundingClientRect();
+          return !button('[data-chat-session-search-dialog]') && original?.textContent.includes(trip.decision)
+            && rect.top >= bounds.top && rect.bottom <= bounds.bottom
+            && !original.querySelector('[data-chat-edit-message]');
+        }, 'search opens the exact earlier, read-only message after compaction');
+        await report('trip-located', { hits: rows.length, repeatedNotices: notices.length });
+        await report('complete');
       } else if (data.action === 'chat-reply') {
         if (data.text.sessionId) {
           await until(() => chatSessionId() === data.text.sessionId, 'expected chat session: ' + data.text.sessionId);
@@ -529,6 +556,10 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         },
           'expected complete assistant reply: ' + data.text.reply);
         if (button(retiredControls)) throw new Error('Retired controls or waiting status are visible');
+        if (data.text.reply === trip.reply) {
+          await until(() => document.querySelectorAll('[data-chat-context-budget-kind="summarized"]').length === 1,
+            'single main chat compaction notice');
+        }
         if (data.text.user === 'app-tool') {
           const client = await getHostedChatClient();
           const app = await turn(client, t => t.message === data.text.user && t.state === 'succeeded' && t.worked && !t.projectionPending,
@@ -545,10 +576,6 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         await tell('main', 'chat-reply-observed', { sessionId, reply: data.text.reply });
       } else if (data.action === 'new') {
         const previous = chatSessionId();
-        if (button('[data-chat-mode="companion"][aria-checked="true"]')) {
-          await click('[data-chat-mode="work"]');
-          await until(() => button('[data-chat-mode="work"][aria-checked="true"]'), 'work selected');
-        }
         await click(button('[data-chat-sidebar-collapsed="true"]') ? '[data-chat-titlebar-new-session]' : '[data-chat-new-session]');
         const next = await until(() => {
           const id = chatSessionId();
@@ -643,15 +670,23 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         partialKept: chatChecked,
         followUpInSameConversation: followed.conversationId === state.sessionId,
       });
+      await openPetChatWindow();
+      const mainChat = { sessionId: state.companionId };
+      await chatReply('Image accepted on the same day.', undefined, mainChat);
       if (params.get('changeDay')) {
-        await openPetChatWindow();
-        await chatReply('Image accepted on the same day.', undefined, { sessionId: state.companionId });
         // One main chat per suite (ZP-2026-0225): the new local day continues the same conversation.
         const fresh = await chatReply('New day accepted.', 'new-day-followup');
         if (!fresh.sessionId || fresh.sessionId !== state.companionId) throw new Error('Main chat did not continue after relaunch');
         await report('new-day');
       }
-      await report('complete');
+      await chatReply(trip.accepted, trip.decision, mainChat);
+      await chatReply(trip.recent, trip.notes, mainChat);
+      await chatReply(trip.reply, trip.question, mainChat);
+      await destroyWindow('pet-chat');
+      await openChat();
+      await chatReply(trip.reply, undefined, mainChat);
+      await chatReply(trip.quote, trip.lookup, mainChat);
+      await tell('pet-chat', 'locate-trip', state.companionId);
       return;
     }
     const p = await getDefaultAiPersistenceBootstrap().whenSettled();

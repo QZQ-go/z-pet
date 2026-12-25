@@ -238,6 +238,9 @@ globalThis.fetch = async (_url, init) => {
     return new Promise(() => {});
   }
   if (summary) {
+    if (request.model === "trip-model") return new Response(sse([
+      chunk({ content: "用户改选杭州第二版，全程两天。住宿未定，今天心情低落。" }), chunk({}, "stop"),
+    ]), { headers: { "content-type": "text/event-stream" } });
     if (request.model === "summary-hangs-model") return new Promise(() => {});
     if (request.model === "summary-fails-model") return new Response("summary unavailable", { status: 503 });
     if (request.model === "summary-network-error-model") throw new TypeError("fetch failed");
@@ -927,6 +930,29 @@ describe("Pi resource distribution", () => {
     const secondCheckpoint = (await entries(second.file)).findLast((entry) => entry.type === "compaction");
     expect(secondCheckpoint.summary).toContain("FIXTURE_MODEL_SUMMARY");
     expect(secondCheckpoint.summary).not.toContain("Session context summary");
+
+    // A long new question has its own budget. Follow the corrected choice
+    // through a controlled checkpoint while keeping recent wording verbatim.
+    const tripTurns = proseTurns(12);
+    tripTurns[0].content = "杭州第一版三天，第二版两天，先选第一版。";
+    tripTurns[2].content = "改选第二版，住宿还没定。我今天有点难过。";
+    const trip = seed("trip", tripTurns);
+    const longQuestion = "继续上次的计划，参考这份资料。" + "行程材料".repeat(2_500);
+    await writeFile(seenPath, "");
+    const tripResult = await runSessionWorker(directory, { ...request(trip.id, trip.file, trip.leaf,
+      "trip-turn", "user-trip", longQuestion, true), model: "trip-model" });
+    expect(tripResult.frames.at(-1)).toEqual({ type: "completed" });
+    expect(compactions(tripResult)).toHaveLength(1);
+    const tripRequests = await seen();
+    const summaries = tripRequests.slice(0, -1);
+    expect(summaries.every((entry) => entry.summary && entry.tools === 0)).toBe(true);
+    expect(JSON.stringify(summaries)).toContain(tripTurns[0].content);
+    expect(JSON.stringify(summaries)).toContain(tripTurns[2].content);
+    expect(JSON.stringify(summaries)).not.toContain(longQuestion);
+    const tripInput = tripRequests.at(-1).dialogue;
+    expect(JSON.stringify(tripInput)).toContain("用户改选杭州第二版，全程两天。住宿未定");
+    expect(tripInput.some((message) => message.content === tripTurns.at(-2).content)).toBe(true);
+    expect(tripInput.filter((message) => message.role === "user" && message.content === longQuestion)).toHaveLength(1);
   }, 60_000);
 
   it("falls back to the deterministic excerpt when the compaction summary fails, and never checkpoints a cancelled summary", async () => {

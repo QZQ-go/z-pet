@@ -15,7 +15,7 @@ import { openAIResponsesApi } from "@earendil-works/pi-ai/api/openai-responses.l
 import { anthropicMessagesApi } from "@earendil-works/pi-ai/api/anthropic-messages.lazy";
 import { googleGenerativeAIApi } from "@earendil-works/pi-ai/api/google-generative-ai.lazy";
 import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
-import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
+import { estimateContextTokens, estimateMessageTokens } from "@earendil-works/pi-ai/utils/estimate";
 import { diagnosticBody, diagnosticEndpoint, diagnosticResponseHeaders, diagnosticResponsePreview } from "./diagnostics.mjs";
 import { readBundledCatalogData, resolveCatalogModelMetadata } from "./model-catalog-runtime.mjs";
 import { createConnectionApiKeyAuth, createConnectionCredentialStore } from "./connection-auth.mjs";
@@ -23,7 +23,7 @@ import { isAbsolute } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { piBaseUrlForRoute, providerIdForPreset, resolveModelRoute } from "./model-resolver.mjs";
 import { PROTOCOL_VERSION } from "./protocol-versions.mjs";
-import { compact, formatFileOperations } from "./pi-session-surface.mjs";
+import { compact, estimateCompactionTokens, formatFileOperations } from "./pi-session-surface.mjs";
 import {
   applyManualReasoningMapping, CATALOG_CHAT_TOGGLE_FORMATS, isValidReasoningProfile, resolveManualReasoningMapping,
 } from "./reasoning-request.mjs";
@@ -148,13 +148,21 @@ function contextTextContent(message) {
   }).join(" ");
 }
 
+function countCjk(text) {
+  let count = 0;
+  for (const character of text) {
+    if (/[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(character)) count++;
+  }
+  return count;
+}
+
 function resolveCompactionKeepRecentTokens(messages, targetTokens) {
   let characters = 0;
   let cjk = 0;
   for (const message of messages) {
     const text = contextTextContent(message);
     characters += text.length;
-    cjk += [...text].filter((character) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(character)).length;
+    cjk += countCjk(text);
   }
   // Pi 1.5.2's deterministic cut-point estimator charges four characters
   // per token. Convert our CJK-aware target back to that estimator's units so
@@ -163,16 +171,28 @@ function resolveCompactionKeepRecentTokens(messages, targetTokens) {
   return Math.max(256, Math.min(20_000, Math.floor(targetTokens / cjkExpansion)));
 }
 
+function estimateProjectedHistoryTokens(messages) {
+  // A previous provider total includes that turn's system prompt and tools.
+  // Neither belongs in the raw history budget, and either can change on send.
+  let tokens = 0;
+  let cjk = 0;
+  for (const message of messages) {
+    tokens += estimateMessageTokens(message);
+    cjk += countCjk(contextTextContent(message));
+  }
+  return tokens + Math.ceil(cjk * 0.75);
+}
+
 function estimateConservativeContextTokens(messages, convertToLlm = (value) => value) {
   const effectiveMessages = convertToLlm(messages);
   const estimate = estimateContextTokens(effectiveMessages);
-  // Pi's generic estimator assumes four characters per token. Chinese prose
+  // Pi's generic estimator assumes 3.5 characters per token. Chinese prose
   // often consumes closer to one token per CJK code point. Keep Pi's valid
   // provider usage intact and adjust only messages added since that usage.
   const start = estimate.lastUsageIndex === null ? 0 : estimate.lastUsageIndex + 1;
   let cjk = 0;
   for (let index = start; index < effectiveMessages.length; index++) {
-    cjk += [...contextTextContent(effectiveMessages[index])].filter((character) => /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u.test(character)).length;
+    cjk += countCjk(contextTextContent(effectiveMessages[index]));
   }
   return { ...estimate, tokens: estimate.tokens + Math.ceil(cjk * 0.75), cjkCharacters: cjk };
 }
@@ -450,7 +470,6 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   let appToolCalls = 0;
   let imageToolCalls = 0;
   let modelTurns = 0;
-  let compactionAttempted = false;
   let compactionApplied = false;
   let preflightRejected = false;
   let lastEstimatedInputTokens;
@@ -788,8 +807,15 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         preflightRejected = true;
         diagnose("agent.context_rejected", { reason: "required-context-over-limit", requiredTokens, outputBudget, contextWindow });
       }
-      if (!preflightRejected && !compactionAttempted) {
-        const estimated = estimateConservativeContextTokens(candidate, session.convertToLlm).tokens;
+      if (!preflightRejected && modelTurns === 0) {
+        // Agent's candidate includes tool declarations but not our system
+        // prompt. Rebuild the same projection streamFn will actually send.
+        const projectedHistory = session.convertToLlm(sessionHistory);
+        const historyTokens = estimateProjectedHistoryTokens(projectedHistory);
+        // Preserve Pi's usage-based guard (including CJK after its last
+        // usage sample) if it puts the request closer to the model limit.
+        const estimated = Math.max(requiredTokens + historyTokens,
+          estimateConservativeContextTokens([requiredSystem, ...projectedHistory, currentUser].filter(Boolean)).tokens);
         // This preflight runs before Agent converts messages to provider wire
         // form, so the live loop array can be replaced after compaction. The
         // margin covers system/tool framing and tokenizer variance, especially
@@ -802,16 +828,19 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         // is summarized while the window still has ample room. Whichever fires
         // first compacts once; on a small window the window trigger still wins.
         const windowTrigger = estimated >= preflightThreshold;
-        const historyTokens = Math.max(0, estimated - requiredTokens);
         const companionTrigger = companion && historyTokens >= COMPANION_HISTORY_BUDGET_TOKENS;
         if (windowTrigger || companionTrigger) {
-          compactionAttempted = true;
           const retainedHeadroom = Math.max(0, contextWindow - compactionReserve - 3_000);
           const windowKeepRecent = Math.floor(Math.min(contextWindow / 4, retainedHeadroom) * 0.75);
           // The companion budget keeps a smaller raw tail than the window path,
           // still bounded by what the window path would keep for this model.
-          const keepRecentTokens = resolveCompactionKeepRecentTokens(candidate,
-            companionTrigger && !windowTrigger ? Math.min(COMPANION_KEEP_RECENT_TOKENS, windowKeepRecent) : windowKeepRecent);
+          // Pi counts backwards from the new question. In capacity mode
+          // reserve it separately so a long question cannot displace the
+          // entire recent conversation while the window still has room.
+          const keepRecentTokens = companionTrigger && !windowTrigger
+            ? estimateCompactionTokens(currentUser) + resolveCompactionKeepRecentTokens(sessionHistory,
+              Math.min(COMPANION_KEEP_RECENT_TOKENS, windowKeepRecent))
+            : resolveCompactionKeepRecentTokens(candidate, windowKeepRecent);
           const compaction = await session.compactIfNeeded({
             contextWindow, reserveTokens: compactionReserve, keepRecentTokens, maxSummaryChars: 6_000,
             summarize: summarizeCompaction, signal,

@@ -22,6 +22,20 @@ export const forceQuit = {
   reply: 'The conversation continues after the forced exit.',
 };
 
+// One large exchange crosses the history budget on the following send. Keep
+// the searchable original short so the WebView can verify its scroll position.
+export const trip = {
+  decision: '青岚归档里杭州第一版去西湖，第二版去西溪。选第二版，更正为两天，住宿未定。今天有点累。',
+  accepted: '收到，先留着两版路线。',
+  notes: '整理相册记录。' + '沿途随手拍下的照片'.repeat(2000),
+  recent: '照片已经按拍摄地点排好。',
+  question: '接着讨论选好的路线。',
+  summary: '用户选了杭州第二版西溪，改为两天，住宿未定。',
+  reply: '西溪两天，住宿还没定。',
+  lookup: '帮我查一下当初第一版原话。',
+  quote: '第一版去西湖。',
+};
+
 export const externalFileLinks = {
   request: 'external-file-links',
   allowed: '验收外部文件',

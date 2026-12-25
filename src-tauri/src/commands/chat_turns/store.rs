@@ -318,6 +318,19 @@ impl TurnStore {
             }
         }
 
+        // A second window may have advanced the conversation since the user
+        // opened the editor. Check the tail inside the admission transaction.
+        let latest_attempt = || {
+            transaction
+                .query_row(
+                    "SELECT attempt_id, message_id FROM turn_attempts
+                     WHERE conversation_id = ?1 ORDER BY sequence DESC LIMIT 1",
+                    [&input.conversation_id],
+                    |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)),
+                )
+                .optional()
+                .map_err(database_error)
+        };
         let (message_id, branch_from, created_at) = if let Some(retry_id) = retry {
             let original = get_snapshot(
                 &transaction,
@@ -333,16 +346,7 @@ impl TurnStore {
             }
             // A retry continues from its own attempt's boundary and leaves the
             // earlier segment in the file, so it can only replace the newest attempt.
-            let latest: Option<String> = transaction
-                .query_row(
-                    "SELECT attempt_id FROM turn_attempts
-                     WHERE conversation_id = ?1 ORDER BY sequence DESC LIMIT 1",
-                    [&input.conversation_id],
-                    |row| row.get(0),
-                )
-                .optional()
-                .map_err(database_error)?;
-            if latest.as_deref() != Some(retry_id) {
+            if latest_attempt()?.is_none_or(|(id, _)| id != retry_id) {
                 return Err("Only the latest chat attempt can be retried".into());
             }
             if !with_attachments && original.message.trim().is_empty() {
@@ -354,6 +358,11 @@ impl TurnStore {
                 chat_timestamp(),
             )
         } else if let Some(edited) = edit {
+            // Retries reuse the same user message. Independent conversations
+            // still allow reopening an earlier point in their history.
+            if input.companion.is_some() && latest_attempt()?.is_none_or(|(_, id)| id != edited) {
+                return Err("Only the latest main chat message can be edited".into());
+            }
             // The edited message reopens where its own first attempt began.
             let branch_from: Option<Option<String>> = transaction
                 .query_row(

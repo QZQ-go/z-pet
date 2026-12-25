@@ -12,7 +12,7 @@
 
 ## Decision
 
-2026-12-25，维护者确认主聊天可在逼近模型窗口前按有效历史容量触发同一套 Pi 压缩，使用当前会话模型并补充适合陪伴的摘要要求。保留全局窗口保护、独立对话的原有策略和以下写入与恢复边界。产品依据见 [ADR 0018](./0018-companion-and-work-chat.md)，实施与回环验收见 [0226](../../tasks/verifying/ZP-2026-0226-companion-context-compaction.md)。
+2026-12-25，维护者确认主聊天可在逼近模型窗口前按有效历史容量触发同一套 Pi 压缩，使用当前会话模型并补充适合陪伴的摘要要求。保留全局窗口保护、独立对话的原有策略和以下写入与恢复边界。产品依据见 [ADR 0018](./0018-companion-and-work-chat.md)，实施与回环验收见 [0226](../../tasks/done/ZP-2026-0226-companion-context-compaction.md)。
 
 - Z-Pet 独立版为自己发起的产品聊天采用 Pi 作为默认会话内核。Pi 管理供下一轮推理的有效历史、会话重新打开与单轮模型／工具循环。此决定细化 ADR 0001 中产品会话和引擎的分工。
 - 有效历史逼近模型窗口时采用锁定版 Pi 的历史投影、压缩保留边界和原生条目格式，让会话内核负责分支与恢复语义；压缩条目经会话 worker 写入，会话文件保持单一写入方，完整记录仍留在会话文件。2026-12-19 确认优先复用 Pi 内建机制。2026-12-23 修订：worker 直接调用 Pi 1.5.2 的 `compact()`，由当前会话模型与连接凭据额外发一次摘要请求生成结构化 checkpoint；切点落在轮次中间时 Pi 会再发一次 turn-prefix 摘要请求。摘要请求失败、返回空、触发 token 上限或试图调用工具时，worker 回退到 ZP-2026-0221 的确定性有界摘录并写入同一个 Pi 原生 `compaction` 条目，压缩不因摘要失败而丢失。宿主取消或 worker 期限到达发生在摘要期间时不写压缩条目。摘要请求不携带工具声明与桌宠 persona 前缀，不计入模型轮次与工具预算；`session-commit` 协议与宿主、前端不变。依据见 [压缩对标调查](../../material/reports/session-compaction-benchmark-research-2026-12-23.md)，实施见 [ZP-2026-0222](../../tasks/done/ZP-2026-0222-pi-native-compaction-model-summary.md)。

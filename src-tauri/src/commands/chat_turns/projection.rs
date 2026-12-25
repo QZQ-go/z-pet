@@ -34,8 +34,8 @@ pub(super) struct Projection {
     reply: HostedMessageProjection,
     first_model_selection: Option<(String, ChatModelSelection)>,
     /// `(suite, opened day, model)` when the attempt's session is the suite's
-    /// main chat. A conversation demoted by the ZP-2026-0225 migration keeps
-    /// its companion submission on record but projects as an ordinary one.
+    /// main chat. The ZP-2026-0225 migration clears both companion fields
+    /// on demoted conversations so they project as ordinary ones.
     companion: Option<(String, String, ChatModelSelection)>,
 }
 
@@ -53,7 +53,7 @@ impl Projection {
         text: &str,
     ) -> Self {
         Self {
-            user: user_row(turn),
+            user: user_row(turn, turn.context_compaction),
             reply: reply_row(turn, state, detail, text),
             first_model_selection: turn.first_model_selection.clone()
                 .map(|selection| (turn.target.suite_id.clone(), selection)),
@@ -148,7 +148,7 @@ pub(super) fn reply_text(
         .unwrap_or_default()
 }
 
-fn user_row(turn: &TurnSnapshot) -> HostedMessageProjection {
+fn user_row(turn: &TurnSnapshot, compacted: bool) -> HostedMessageProjection {
     // A message sent with only attachments is shown by their names.
     let content = if turn.message.trim().is_empty() && !turn.attachments.is_empty() {
         turn.attachments
@@ -159,7 +159,7 @@ fn user_row(turn: &TurnSnapshot) -> HostedMessageProjection {
     } else {
         turn.message.clone()
     };
-    let metadata = if turn.context_compaction {
+    let metadata = if compacted {
         ChatMessageMetadata::default().with_context_budget("summarized")
     } else {
         ChatMessageMetadata::default()
@@ -214,10 +214,17 @@ fn expected_rows(
 ) -> Result<Vec<HostedMessageProjection>, String> {
     let mut histories: HashMap<String, Option<PiHistory>> = HashMap::new();
     let mut messages = HashSet::new();
+    // A single user row spans all its attempts. A checkpoint from a later
+    // retry must survive a cold rebuild of the display index.
+    let compacted: HashSet<_> = turns
+        .iter()
+        .filter(|turn| turn.context_compaction)
+        .map(|turn| turn.message_id.as_str())
+        .collect();
     let mut rows = Vec::with_capacity(turns.len() * 2);
     for turn in turns {
         if messages.insert(turn.message_id.as_str()) {
-            rows.push(user_row(turn));
+            rows.push(user_row(turn, compacted.contains(turn.message_id.as_str())));
         }
         let history = match turn.pi_session_file.as_deref() {
             Some(file) => match histories.get(file) {

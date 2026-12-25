@@ -138,7 +138,7 @@ async function seed(client) {
   await ensureSettled(client, sessionId, a.id);
   const user = firstUser(await getSession(sessionId));
   assertNoFork('user', user.id, 'first user message exposes no fork');
-  check(query(article('pet', a.id) + ' ' + forkSelector), 'first completed reply is eligible');
+  await until(() => query(article('pet', a.id) + ' ' + forkSelector), 'first completed reply is eligible');
   await click(article('user', user.id) + ' [data-chat-edit-message]');
   check(!query('[data-chat-message-editor] [data-chat-edit-fork]'), 'editor has no fork operation');
   await click('[data-chat-edit-cancel]');
@@ -338,9 +338,7 @@ async function run() {
   }
   await until(async () => (await control('ready')).ready, 'window handoff ready');
   if (stage === 'seed' || stage === 'seed-crash') {
-    await click('[data-chat-mode="work"]');
-    await until(() => query('[data-chat-mode="work"][aria-checked="true"]'), 'enter work mode');
-    await until(() => activeId() && query(composer), 'work composer ready');
+    await until(() => query('[data-chat-history-load-status="ready"]') && activeId() && query(composer), 'main chat ready');
   } else {
     await until(async () => activeId() && query(composer) && activeId() === await invoke('chat_get_active_session_id', { suiteId: suite }),
       'production chat persisted');
@@ -348,7 +346,10 @@ async function run() {
   await new Promise(resolve => setTimeout(resolve, 1200));
   const client = await getHostedChatClient();
   check(Boolean(client), 'hosted chat is the enabled chat path');
-  if (stage === 'seed') await seed(client);
+  if (stage === 'seed') {
+    await newSession();
+    await seed(client);
+  }
   if (stage === 'recovered') {
     const { sessionId, interrupted } = state.source;
     await ensureSettled(client, sessionId, interrupted, 'interrupted');

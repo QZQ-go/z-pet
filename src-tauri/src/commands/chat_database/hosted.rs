@@ -254,9 +254,8 @@ pub(crate) fn validate_hosted_attachments(
     Ok(())
 }
 
-/// Append a hosted message once, at the tail of the linear conversation. An
-/// existing row is returned untouched, so a retry that reuses the user message
-/// never rewrites its text or attachments.
+/// Append a hosted message once, at the tail of the linear conversation.
+/// A retry can mark a checkpoint but never rewrites text or attachments.
 pub(crate) fn project_hosted_message(
     connection: &mut Connection,
     projection: &HostedMessageProjection,
@@ -268,10 +267,27 @@ pub(crate) fn project_hosted_message(
         .transaction_with_behavior(TransactionBehavior::Immediate)
         .map_err(|error| error.to_string())?;
     let message = match get_chat_message(&transaction, &projection.id)? {
-        Some(existing) => {
+        Some(mut existing) => {
             if existing.session_id != projection.conversation_id || existing.role != projection.role
             {
                 return Err("Hosted message identity belongs to another conversation".into());
+            }
+            // The opening projection precedes Pi's checkpoint. Persist that
+            // fact at settlement even if the chat window has been closed.
+            if existing.role == "user"
+                && projection.metadata.context_budget.as_deref() == Some("summarized")
+            {
+                transaction
+                    .execute(
+                        "UPDATE chat_messages SET context_budget = 'summarized'
+                         WHERE id = ?1 AND context_budget IS NOT 'summarized'",
+                        [&existing.id],
+                    )
+                    .map_err(|error| error.to_string())?;
+                existing
+                    .metadata
+                    .get_or_insert_with(Default::default)
+                    .context_budget = Some("summarized".into());
             }
             existing
         }
