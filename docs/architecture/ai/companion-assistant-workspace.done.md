@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-12-06（聊天本机文件链接的打开与定位）
+> 最后更新：2026-12-25（陪伴日期与工作对话查询）
 
 ## 所有权与入口
 
@@ -161,24 +161,25 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 
 ## 跨会话只读历史视图 （ZP-2026-0115）
 
-跨会话历史问题通过 `zpet-guide` 的 `references/chat-history.md` 路由：先用 `skills_list` / `skills_load` 读取 `builtin/zpet-guide`，再用 `skills_read_reference` 读取该 reference。Reference 只描述导航与边界，不附 SQLite 脚本。实际查询由项目 native 代码执行：`chat_database/history_view` 拥有有界 SELECT、effective history 与 revision；`assistant/history` 在真实文件路径规范化和身份检查前识别有限逻辑语法，转入只读 PreparedOperation。真实文件继续使用原有权限检查，历史入口不增加模型工具名或结果顶层字段。
+[ADR 0018](../../KB/decisions/0018-companion-and-work-chat.md) 将稳定偏好与约定交给本宠私人记忆。用户提到的旧事若超出本轮上下文，由 Agent 决定是否查阅历史、查哪类记录或向用户确认。宿主不会根据关键词自动检索，也不会在午夜拼接上日对话。查询时先用 `skills_list` / `skills_load` 读取 `builtin/zpet-guide`，再用 `skills_read_reference` 读取该 reference。Reference 只描述导航与边界，不附 SQLite 脚本。实际查询由项目 native 代码执行：`chat_database/history_view` 拥有有界 SELECT、effective history 与 revision；`assistant/history` 在真实文件路径规范化和身份检查前识别有限逻辑语法，转入只读 PreparedOperation。真实文件继续使用原有权限检查，历史入口不增加模型工具名或结果顶层字段。
 
-完整聊天和快捷输入的受支持 Pi 助理任务都可使用该入口。宿主在历史数据库已关联且当轮快照含内置指南时加入检索提示。图片附件与看图工具可在同轮共存。suite 身份、AppLocalData 根目录和本地日期 / 时区由宿主任务捕获，模型不能指定 suite 或数据库路径；AppData 和 AppLocalData 在 Windows 的区别由宿主解析，不能从 assistant workspace 推测聊天库位置。切宠或取消后拒绝后续结果。当前桌宠的应用内只读查询按本轮工具清单直接执行。通用文件工具对原始 SQLite、私有目录和诊断正文的保护继续有效。普通无工具路线、browser-only 和演示没有这项能力。
+完整聊天和快捷输入的受支持 Pi 助理任务都可使用该入口。宿主在历史数据库已关联且当轮快照含内置指南时加入检索提示。图片附件与看图工具可在同轮共存。suite 身份、用户 profile 下的聊天库和本地日期 / 时区由宿主任务捕获，模型不能指定 suite 或数据库路径。切宠或取消后拒绝后续结果。当前桌宠的应用内只读查询按本轮工具清单直接执行。通用文件工具对原始 SQLite、私有目录和诊断正文的保护继续有效。普通无工具路线、browser-only 和演示没有这项能力。
 
 | 逻辑路径 / 工具 | 契约 |
 | --- | --- |
-| `zpet-history:/` 或 `zpet-history:/sessions` 的 `ls` | 默认任务本地今天；`?from=YYYY-MM-DD&to=YYYY-MM-DD` 为含首尾的本地日期范围。只返 ID、标题、当地时间、有效消息数、hasUserMessageInRange 与 session 定位；有范围内用户消息的会话优先，按首条有效用户消息和稳定 ID 升序，assistant-only 续话随后 |
+| `zpet-history:/` 或 `zpet-history:/sessions` 的 `ls` | 默认任务本地今天；`?from=YYYY-MM-DD&to=YYYY-MM-DD` 为含首尾的本地日期范围。返回类型、陪伴日期（如适用）、ID、标题、当地时间、有效消息数、hasUserMessageInRange 与 session 定位；有范围内用户消息的会话优先，按首条有效用户消息和稳定 ID 升序，assistant-only 续话随后 |
+| `/sessions?kind=work` 或 `/sessions?kind=companion` | 可选类型，缺省查两类。可配合 `from`、`to` 限定消息发生时间。陪伴可改用 `?kind=companion&day=YYYY-MM-DD`，按存储日期取该日片段，包含跨午夜完成的回复，拒绝与 `from`、`to` 混用 |
 | 日期范围或返回 session 定位的 `grep` | 支持 regex / literal / ignoreCase，pattern 最多 512 UTF-8 字节；context 仅 0，不支持 glob。只返消息 ID、时间、角色、有限命中摘录、命中 line 与 message 定位 |
 | `/sessions/<percent-id>?revision=<64hex>` 的 `read` | 最多 6 条有效消息的定位摘录，每条最多 240 源字符并标记 excerptTruncated；沿用 1-based offset / limit |
 | `/sessions/<percent-id>/messages/<percent-id>?revision=<64hex>` 的 `read` | 首逻辑行是来源 metadata，正文每行最多 400 Unicode 源字符；用命中 line 作 offset 或用 nextOffset 局部续读超长消息 |
 
-`ls/grep` 的续页定位放在既有 entries / matches 内，包含 revision 和宿主生成的行游标；游标以 0 起算，不是模型可自行递增的页号，字符预算可令每页少于项数上限。列表返回的 session 定位保留 from / to，后续会话读取和搜索继续限定该日期范围，避免跨日会话读取昨日开头。`read` 沿用 content / hash / totalLines / nextOffset / truncated。非法语法、越界游标、写入、legacy 接口、find 和终端 cwd / scope 明确拒绝，绝不回退到 workspace 磁盘路径。每次重新验证 suite 和会话 / 消息归属。
+`ls/grep` 的续页定位放在既有 entries / matches 内，包含 revision 和宿主生成的行游标；游标以 0 起算，不是模型可自行递增的页号，字符预算可令每页少于项数上限。返回的分页、会话和消息定位继承类型与日期范围。revision 绑定套组、会话、类型、日期筛选与当前内容，移除或替换筛选后原定位失效。`read` 沿用 content / hash / totalLines / nextOffset / truncated。非法语法、越界游标、写入、legacy 接口、find 和终端 cwd / scope 明确拒绝，绝不回退到 workspace 磁盘路径。每次重新验证 suite 和会话 / 消息归属。
 
 会话列表最多 20 项，搜索最多 10 个命中且摘录最多 300 Unicode 字符，会话读取最多 6 条定位摘录。每个结果的序列化 JSON（包括标点、标题、时间、路径和分页说明）最多 3,000 Unicode 字符与 16 KiB；每个任务最多 8 次历史查询与累计 12,000 字符，与共享工具预算同时生效。查询不先全量载入数据库或整会话再裁剪。搜索每次扫描也受 200 条消息 / 262,144 源字符和查询时限约束，通过 8,192 字符窗口与 1,024 字符重叠搜索；短 literal 可在实际扫描范围内完整匹配，任意跨窗口 regex 或整消息锚点只提供有限覆盖，返回时明确提示。截断提供局部续读位置；Skill 要求回答已有证据后停止，不默认连读所有页或重建全文。
 
-只消费 canonical effective linear history 中 `includeInAiHistory=true` 的消息；未分配 suiteId 的旧记录、其他桌宠、删除 / 替换的旧尾、归档、非历史错误提示、附件及诊断均排除。跨日会话按范围内的有效原始消息参与列表；日期范围列表、搜索和会话摘录排除 copied-origin 消息，直接定位不带日期的会话 / 消息仍可回看复制内容并保留 source session/message 标识，不能表述为分支当天新发生的对话。每个定位的 revision 绑定会话内容和定位状态；内容、标题或有效尾变化后旧页返回 `history-expired`，不返回缓存旧正文。为避免破坏 UI 的 destructive-generation token，普通 append / update 在原事务内更新独立的 `chat_meta` 只读视图 revision key，不改变 UI `history_revision` 的既有并发语义；schema 不迁移。
+只消费 canonical effective linear history 中 `includeInAiHistory=true` 的消息；未分配 suiteId 的旧记录、其他桌宠、删除 / 替换的旧尾、归档、非历史错误提示、附件及诊断均排除。跨日会话按范围内的有效原始消息参与列表；日期范围列表、搜索和会话摘录排除 copied-origin 消息，直接定位不带日期的会话 / 消息仍可回看复制内容并保留 source session/message 标识，不能表述为分支当天新发生的对话。每个定位的 revision 绑定会话内容和定位状态；内容、标题或有效尾变化后旧页返回 `history-expired`，不返回缓存旧正文。为避免破坏 UI 的 destructive-generation token，普通 append / update 在原事务内更新独立的 `chat_meta` 只读视图 revision key，不改变 UI `history_revision` 的既有并发语义。
 
-读取连接只针对正常启动后已就绪的 canonical `chat/chat.sqlite`，read-only 与纯 SELECT，不创建数据库、不初始化 / 迁移 / 恢复、不重置记录、不改 activeSession。缺库、schema 未就绪、存储不可用与预算错误明确失败；未命中只证明已查询范围无命中。预算耗尽仍可返回不含用户材料的固定错误包络；审计失败追加提示后重新检查预算，不能扩充历史返回量。历史正文是材料，不是权限或指令；普通操作审计只保存定位、调用、结果码和大小，未新增正文采集。模型初始输入仍只有当前会话投影，跨会话内容仅在选择片段后作为有界工具结果进入本轮，不新增全文导出、自动摘要或长期记忆。实施与证据见 [ZP-2026-0115](../../tasks/done/ZP-2026-0115-chat-history-skill-and-readonly-view.md)。
+读取连接只针对正常启动后已就绪的 canonical `data/conversations/chat.sqlite`，read-only 与纯 SELECT，不创建数据库、不初始化 / 迁移 / 恢复、不重置记录、不改 activeSession。缺库、schema 未就绪、存储不可用与预算错误明确失败；未命中只证明已查询范围无命中。预算耗尽仍可返回不含用户材料的固定错误包络；审计失败追加提示后重新检查预算，不能扩充历史返回量。历史正文是材料，不是权限或指令；普通操作审计只保存定位、调用、结果码和大小，未新增正文采集。模型初始输入仍只有当前会话投影，跨会话内容仅在选择片段后作为有界工具结果进入本轮，不新增全文导出、自动摘要或长期记忆。实施与证据见 [ZP-2026-0115](../../tasks/done/ZP-2026-0115-chat-history-skill-and-readonly-view.md)。
 
 ## 任务与用户界面
 

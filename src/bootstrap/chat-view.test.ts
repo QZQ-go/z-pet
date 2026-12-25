@@ -137,7 +137,7 @@ describe("chat view connection handoff", () => {
 		listeners.get(PET_CHAT_CONNECTION_INTENT_EVENT)?.({ payload: { intentId: "intent-a", configurationId: "account-a", modelId: " " } });
 		expect(applyIntentMock).toHaveBeenCalledTimes(1);
 		window.dispatchEvent(new Event("beforeunload"));
-		expect(unlistenMock).toHaveBeenCalledOnce();
+		expect(unlistenMock).toHaveBeenCalledTimes(3);
 		expect(disposeMock).toHaveBeenCalledOnce();
 	});
 
@@ -147,6 +147,51 @@ describe("chat view connection handoff", () => {
 			initialConnectionIntent: undefined,
 		}));
 		expect(applyIntentMock).not.toHaveBeenCalled();
+	});
+
+	it("buffers the last navigation during bootstrap and routes a shortcut away from a work draft", async () => {
+		const root = document.createElement("div");
+		root.innerHTML = '<textarea data-chat-input>工作草稿</textarea>';
+		document.body.appendChild(root);
+		const locateMessage = vi.fn();
+		const openCompanion = vi.fn();
+		let release!: () => void;
+		const wait = new Promise<void>(resolve => { release = resolve; });
+		mountChatMock.mockImplementationOnce(async () => {
+			await wait;
+			return { controller: { locateMessage, openCompanion, setWindowHidden: setWindowHiddenMock, dispose: disposeMock } };
+		});
+		const mounting = mountChatView(root);
+		await vi.waitFor(() => expect(mountChatMock).toHaveBeenCalledOnce());
+		const open = listeners.get("z-pet://chat/focus-composer")!;
+		const locate = listeners.get("z-pet://chat/locate-message")!;
+		const target = { sessionId: "work", messageId: "reply", suiteId: "pet" };
+		open({ payload: { requestId: "home", focus: false } });
+		locate({ payload: { requestId: "bubble", ...target } });
+		release();
+		await mounting;
+		open({ payload: { requestId: "home", focus: false } });
+		locate({ payload: { requestId: "bubble", ...target } });
+		expect(locateMessage).toHaveBeenCalledExactlyOnceWith(target);
+		expect(openCompanion).not.toHaveBeenCalled();
+		const work = root.querySelector("textarea")!;
+		work.focus();
+		open({ payload: null });
+		expect(openCompanion).toHaveBeenCalledExactlyOnceWith({ focus: true, selectModel: false });
+		expect(document.activeElement).not.toBe(work);
+		expect(work.value).toBe("工作草稿");
+		open({ payload: { focus: false, selectModel: true } });
+		expect(openCompanion).toHaveBeenLastCalledWith({ focus: false, selectModel: true });
+		root.remove();
+	});
+
+	it("consumes a cold bubble target once, including the original suite", async () => {
+		window.history.replaceState({}, "", "/?view=chat&handoffId=request&focusSuiteId=pet&focusSessionId=old&focusMessageId=reply");
+		await mountChatView(document.createElement("div"));
+		expect(mountChatMock).toHaveBeenCalledWith(expect.any(HTMLElement), expect.objectContaining({
+			initialFocusTarget: { suiteId: "pet", sessionId: "old", messageId: "reply" },
+		}));
+		expect(window.location.search).toBe("?view=chat");
 	});
 
 	it("applies the latest native visibility event to the same controller", async () => {

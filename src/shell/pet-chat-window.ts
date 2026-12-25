@@ -46,6 +46,7 @@ const PET_CHAT_WINDOW_TARGET_ASPECT_RATIO = 1.625;
 const PET_CHAT_WINDOW_AVAILABLE_HEIGHT_RATIO = 0.9;
 
 export interface PetChatFocusTarget {
+	suiteId?: string;
 	sessionId: string;
 	messageId?: string;
 }
@@ -55,6 +56,7 @@ export interface OpenPetChatWindowOptions {
 	createHandoffId?: () => string;
 	/** Locate this session / message after the chat window opens (ZP-2026-0076). */
 	focusTarget?: PetChatFocusTarget;
+	selectCompanionModel?: boolean;
 	/** ZP-2026-0086：以离线演示模式打开聊天窗口；已配置用户自动忽略。 */
 	demoMode?: boolean;
 	/** Explicitly start a chat from this saved connection. */
@@ -84,6 +86,7 @@ function buildPetChatUrl(
 	focusTarget?: PetChatFocusTarget,
 	demoMode?: boolean,
 	connectionIntent?: PetChatConnectionIntent,
+	selectCompanionModel?: boolean,
 ): string {
   const chatUrl = new URL(window.location.href);
   chatUrl.searchParams.set('view', 'chat');
@@ -91,6 +94,8 @@ function buildPetChatUrl(
 	for (const parameter of [
 		'handoffId',
 		'focusSessionId',
+		'focusSuiteId',
+		'selectCompanionModel',
 		'focusMessageId',
 		'demo',
 		PET_CHAT_CONNECTION_INTENT_ID_QUERY_PARAM,
@@ -102,7 +107,9 @@ function buildPetChatUrl(
 	if (handoffId) {
 		chatUrl.searchParams.set('handoffId', handoffId);
 	}
+	if (selectCompanionModel) chatUrl.searchParams.set('selectCompanionModel', '1');
 	if (focusTarget?.sessionId) {
+		if (focusTarget.suiteId) chatUrl.searchParams.set('focusSuiteId', focusTarget.suiteId);
 		chatUrl.searchParams.set('focusSessionId', focusTarget.sessionId);
 		if (focusTarget.messageId) {
 			chatUrl.searchParams.set('focusMessageId', focusTarget.messageId);
@@ -139,6 +146,7 @@ let latestConnectionIntent: PetChatConnectionIntent | undefined;
 interface PendingChatWindowCreation {
 	whenCreated: Promise<WebviewWindow>;
 }
+let latestOpenRequest: string | undefined;
 let pendingChatWindowCreation: PendingChatWindowCreation | undefined;
 
 async function waitForPendingChatWindowCreation(creation: PendingChatWindowCreation): Promise<WebviewWindow> {
@@ -312,6 +320,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
 		createHandoffId: options.createHandoffId ?? defaultCreateHandoffId,
 	};
 	const handoffId = handoffOptions.createHandoffId();
+	latestOpenRequest = handoffId;
 	const connectionIntent = options.connectionIntent
 		? parsePetChatConnectionIntent(options.connectionIntent)
 		: options.configurationId?.trim()
@@ -342,12 +351,15 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
 			// composer as soon as the explicit connection entry is received.
 			const connectionDelivery = deliverConnectionIntent(existingWindow as ConnectionIntentWindow, connectionIntent);
 			void connectionDelivery.catch(() => {});
-      if (options.focusTarget?.sessionId) {
-        await existingWindow.emit(PET_CHAT_LOCATE_MESSAGE_EVENT, {
-          sessionId: options.focusTarget.sessionId,
-          messageId: options.focusTarget.messageId,
-        });
-      }
+			if (latestOpenRequest === handoffId && !connectionIntent && !options.demoMode) {
+				if (options.focusTarget?.sessionId) {
+					await existingWindow.emit(PET_CHAT_LOCATE_MESSAGE_EVENT, { ...options.focusTarget, requestId: handoffId });
+				} else {
+					await existingWindow.emit?.(PET_CHAT_FOCUS_COMPOSER_EVENT, {
+						requestId: handoffId, focus: false, selectModel: options.selectCompanionModel === true,
+					});
+				}
+			}
 			await beginCompanionStageHandoff(existingWindow, handoffId, handoffOptions, isRetainedWindow ? showAndFocus : undefined);
       await refreshSystemPresenceMenu();
 			try {
@@ -365,7 +377,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
 			: connectionIntent;
 
     const chatWindow = new WebviewWindow(PET_CHAT_WINDOW_LABEL, {
-	      url: buildPetChatUrl(handoffId, options.focusTarget, options.demoMode, initialWindowIntent),
+	      url: buildPetChatUrl(handoffId, options.focusTarget, options.demoMode, initialWindowIntent, options.selectCompanionModel),
       title: 'z-pet Chat',
       width: initialSize.width,
       height: initialSize.height,
@@ -426,7 +438,7 @@ export async function openPetChatWindow(options: OpenPetChatWindowOptions = {}):
       },
     });
 	window.open(
-		buildPetChatUrl(undefined, options.focusTarget, options.demoMode, connectionIntent),
+		buildPetChatUrl(undefined, options.focusTarget, options.demoMode, connectionIntent, options.selectCompanionModel),
 		'_blank',
 		'noopener,noreferrer',
 	);

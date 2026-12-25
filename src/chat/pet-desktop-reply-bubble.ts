@@ -57,7 +57,7 @@ export interface CreatePetDesktopReplyBubbleControllerOptions {
 	onBubbleShown?: (bubble: PetDesktopReplyBubble) => void;
 	onBubbleReplaced?: (bubble: PetDesktopReplyBubble) => void;
 	onBubbleDismissed?: (bubble: PetDesktopReplyBubble, reason: 'expired' | 'dismissed' | 'superseded' | 'disposed') => void;
-	onOpenChat?: (target: { sessionId: string; messageId: string | undefined }) => void;
+	onOpenChat?: (target: { suiteId?: string; sessionId: string; messageId: string | undefined }) => void;
 }
 
 export interface PetDesktopReplyBubbleController {
@@ -222,7 +222,7 @@ export function createPetDesktopReplyBubbleController({
 		openActive() {
 			const bubble = active;
 			if (!bubble) return;
-			onOpenChat?.({ sessionId: bubble.sessionId, messageId: bubble.assistantMessageId ?? bubble.userMessageId });
+			onOpenChat?.({ suiteId: bubble.suiteId, sessionId: bubble.sessionId, messageId: bubble.assistantMessageId ?? bubble.userMessageId });
 		},
 		getActive: () => active,
 		dispose() {

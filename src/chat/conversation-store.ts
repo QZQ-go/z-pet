@@ -82,6 +82,7 @@ export type ConversationSessionTitleSource =
 	| 'user-renamed';
 
 export type ConversationSession = {
+	companionDay?: string;
 	linearHistory?: boolean;
 	historyRevision?: number;
 	forkedFrom?: ConversationMessageOrigin;
@@ -105,6 +106,7 @@ export type SessionSummary = Omit<ConversationSession, 'messages'> & {
 };
 
 export type MessageSearchResult = {
+	companionDay?: string;
 	sessionId: string;
 	sessionTitle: string;
 	message: ConversationMessage;
@@ -147,7 +149,12 @@ export type ConversationActionEvent = {
 	createdAt: string;
 };
 
+export type ConversationKind = 'companion' | 'work';
+
 export type ListSessionsInput = {
+	kind?: ConversationKind;
+	/** Exclusive date cursor for companion records, newest first. */
+	beforeDay?: string;
 	limit?: number;
 	offset?: number;
 	/** When set, only sessions of this suite (plus unassigned legacy sessions) are listed. */
@@ -156,6 +163,9 @@ export type ListSessionsInput = {
 
 export type GetSessionInput = {
 	sessionId: string;
+	/** A bounded page ending before this sequence, returned oldest to newest. */
+	messageLimit?: number;
+	beforeSequence?: number;
 };
 
 export type CreateSessionInput = {
@@ -247,6 +257,7 @@ export type SetCurrentMessageInput = {
 };
 
 export type SearchMessagesInput = {
+	kind?: ConversationKind;
 	query: string;
 	limit?: number;
 	offset?: number;
@@ -261,6 +272,7 @@ export type GetAiFailureDiagnosticsInput = {
 
 export type ActiveSessionInput = {
 	sessionId?: string;
+	suiteId?: string;
 };
 
 export type AppendActionEventInput = {
@@ -308,7 +320,7 @@ export type ConversationSessionStore = {
 	updateSessionTitle(input: UpdateSessionTitleInput): Promise<UpdateSessionTitleResult>;
 	deleteSession(input: DeleteSessionInput): Promise<void>;
 	setCurrentMessage(input: SetCurrentMessageInput): Promise<void>;
-	getActiveSessionId(): Promise<string | undefined>;
+	getActiveSessionId(suiteId?: string): Promise<string | undefined>;
 	setActiveSession(input: ActiveSessionInput): Promise<void>;
 	searchMessages(input: SearchMessagesInput): Promise<MessageSearchResult[]>;
 	getAiFailureDiagnostics(input?: GetAiFailureDiagnosticsInput): Promise<AiFailureDiagnosticSummary[]>;

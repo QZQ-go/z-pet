@@ -15,6 +15,8 @@ export interface PetChatLayoutModel {
   isThinking: boolean;
   canStopCurrentReply?: boolean;
   shouldShowSessionSearch: boolean;
+  modeMenuHtml?: string;
+  isCompanion?: boolean;
   sessionSearchQuery: string;
   searchSummary: string | undefined;
   visibleSessionsHtml: string;
@@ -69,10 +71,10 @@ export function renderPetChatLayout(model: PetChatLayoutModel): string {
 function renderHistoryControls(model: PetChatLayoutModel): string {
   return `
     <div class="pet-chat-sidebar__actions" data-chat-sidebar-actions aria-label="对话功能">
-      <button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button" aria-label="新建对话">
+      ${model.isCompanion ? "" : `<button class="pet-ui-sidebar-action pet-chat-sidebar__action pet-chat-sidebar__action--primary" data-chat-new-session type="button" aria-label="新建对话">
         <span class="pet-chat-sidebar__action-icon" aria-hidden="true">+</span>
         <span class="pet-chat-sidebar__action-label">新建对话</span>
-      </button>
+      </button>`}
       <button class="pet-ui-sidebar-action pet-chat-sidebar__action" data-chat-search-toggle type="button" aria-expanded="${model.shouldShowSessionSearch ? "true" : "false"}" aria-label="搜索对话">
         <span class="pet-chat-sidebar__action-icon" aria-hidden="true">
           <svg viewBox="0 0 20 20" width="18" height="18" focusable="false">
@@ -118,7 +120,7 @@ function renderSessionSearchDialog(model: PetChatLayoutModel): string {
       <section class="pet-chat-session-search__panel" role="dialog" aria-modal="true" aria-labelledby="pet-chat-session-search-title">
         <label class="pet-chat-session-search__field" data-chat-session-search-panel>
           <span id="pet-chat-session-search-title">搜索对话</span>
-          <input class="pet-chat-session-search__input pet-ui-search-input" data-chat-session-search type="text" value="${escapeHtml(model.sessionSearchQuery)}" placeholder="搜索标题或消息" autocomplete="off" />
+          <input class="pet-chat-session-search__input pet-ui-search-input" data-chat-session-search type="text" value="${escapeHtml(model.sessionSearchQuery)}" placeholder="${model.isCompanion ? "搜索日期或消息" : "搜索标题或消息"}" autocomplete="off" />
         </label>
         <div class="pet-chat-session-search__meta">
           <p class="pet-chat-session-search__label">${model.sessionSearchQuery ? "搜索结果" : "近期对话"}</p>
@@ -166,12 +168,13 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             </svg>
             <span class="pet-chat-window-controls__label" aria-hidden="true">侧栏</span>
           </button>
-          <button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button" aria-label="新建对话">
+          ${model.isCompanion ? "" : `<button class="pet-ui-icon-button pet-ui-icon-button--quiet pet-chat-titlebar-toolbar__button" data-chat-titlebar-new-session data-tauri-drag-region="false" type="button" aria-label="新建对话">
             <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false">
               <path d="M10 4.5v11M4.5 10h11" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
             </svg>
             <span class="pet-chat-window-controls__label" aria-hidden="true">新对话</span>
-          </button>
+          </button>`}
+          ${model.modeMenuHtml ?? ""}
         </div>
         ${includesCompanionPresenceControl ? `
         <div class="pet-chat-window-controls pet-chat-titlebar-toolbar pet-chat-titlebar-toolbar--presence" data-chat-presence-toolbar data-chat-window-controls data-tauri-drag-region="false" aria-label="桌宠舞台工具">
@@ -183,7 +186,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
             <span class="pet-chat-window-controls__label" aria-hidden="true">舞台</span>
           </button>
         </div>` : ""}
-        <h1 class="pet-chat-title" data-chat-companion-name title="${escapeHtml(model.companionName)}">${escapeHtml(model.companionName)}</h1>
+        ${model.modeMenuHtml ? "" : `<h1 class="pet-chat-title" data-chat-companion-name title="${escapeHtml(model.companionName)}">${escapeHtml(model.companionName)}</h1>`}
       </header>
       ${model.assistantToolbarHtml ?? ''}
       </div>
@@ -194,6 +197,7 @@ function renderChatWorkspace(model: PetChatLayoutModel): string {
         ${model.typingMessageHtml}
       </section>
       <form class="pet-chat-composer" data-chat-composer data-chat-composer-busy="${model.isThinking ? "true" : "false"}">
+        ${model.isCompanion ? '<button class="pet-ui-button pet-ui-button--ghost pet-chat-return-latest" type="button" data-chat-latest hidden>回到最新 ↓</button>' : ''}
         <div class="pet-ui-composer-surface pet-ui-composer-surface--subtle pet-chat-composer__surface" data-chat-composer-surface>
           ${model.isReadinessBlocked && model.readinessMessage ? `<div class="pet-chat-composer__readiness" data-chat-readiness role="status">
             <span>${escapeHtml(model.readinessMessage)}</span>

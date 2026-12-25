@@ -586,6 +586,8 @@ pub fn run() {
                 assistant::assistant_write_inbox_status,
                 window::greet,
                 chat_turns::chat_turn_enabled,
+                chat_turns::chat_companion_target,
+                chat_turns::chat_companion_set_model,
                 chat_turns::chat_turn_submit,
                 chat_turns::chat_turn_list,
                 chat_turns::chat_turn_stop,

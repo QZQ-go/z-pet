@@ -1,9 +1,9 @@
 use rusqlite::{Connection, OptionalExtension};
 
-pub(super) const CHAT_DATABASE_SCHEMA_VERSION: i64 = 10;
+pub(super) const CHAT_DATABASE_SCHEMA_VERSION: i64 = 11;
 pub(super) const CHAT_DATABASE_SCHEMA_VERSION_KEY: &str = "schema_version";
 
-pub(super) const CHAT_DATABASE_MIGRATIONS: [&str; 10] = [
+pub(super) const CHAT_DATABASE_MIGRATIONS: [&str; 11] = [
     r#"
 CREATE TABLE IF NOT EXISTS chat_meta (
   key TEXT PRIMARY KEY,
@@ -140,6 +140,16 @@ ALTER TABLE chat_messages ADD COLUMN context_budget TEXT;
     r#"
 ALTER TABLE chat_messages ADD COLUMN status TEXT;
 ALTER TABLE chat_messages ADD COLUMN interruption_reason TEXT;
+"#,
+    r#"
+ALTER TABLE chat_sessions ADD COLUMN companion_day TEXT
+  CHECK (companion_day IS NULL OR (suite_id IS NOT NULL AND companion_day GLOB '????-??-??'));
+CREATE UNIQUE INDEX idx_chat_companion_day ON chat_sessions(suite_id, companion_day)
+  WHERE companion_day IS NOT NULL;
+INSERT INTO chat_meta (key, value, updated_at)
+SELECT 'work_session_id:' || suite_id, id, datetime('now') FROM chat_sessions
+WHERE id = (SELECT value FROM chat_meta WHERE key = 'active_session_id')
+  AND suite_id IS NOT NULL AND archived_at IS NULL;
 "#,
 ];
 

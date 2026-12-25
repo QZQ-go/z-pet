@@ -191,6 +191,8 @@ fn linear_sequence_and_attempt_identity_survive_reopen() {
     let summaries = list_chat_sessions(
         &connection,
         &ChatListSessionsInput {
+            kind: None,
+            before_day: None,
             limit: None,
             offset: None,
             include_archived: None,

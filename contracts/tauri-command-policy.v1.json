@@ -39,6 +39,8 @@
     {"domain":"skills-import","windows":["pet-console"],"access":"write","paths":"native-dialog-selection-and-managed-imports","commands":["skills_import","skills_remove_import"]},
     {"domain":"chat-database","windows":["pet-chat","pet-quick-input"],"access":"read-write","paths":"managed-chat-database","commands":["initialize_chat_database","chat_list_sessions","chat_get_session","chat_create_session","chat_rename_session","chat_set_session_model","chat_update_session_title","chat_delete_session","chat_set_current_message","chat_get_active_session_id","chat_set_active_session","chat_search_messages","chat_get_ai_failure_diagnostics","chat_append_action_event","chat_list_action_events"]},
     {"domain":"chat-turn-projection","windows":["main","pet-chat","pet-quick-input"],"access":"read","paths":"managed-hosted-turn-database","commands":["chat_turn_enabled","chat_turn_list"]},
+    {"domain":"chat-companion-target","windows":["pet-chat","pet-quick-input"],"access":"read","paths":"managed-hosted-turn-database","commands":["chat_companion_target"]},
+    {"domain":"chat-companion-model","windows":["pet-chat"],"access":"read-write","paths":"managed-hosted-turn-database","commands":["chat_companion_set_model"]},
     {"domain":"chat-turn-control","windows":["pet-chat","pet-quick-input"],"access":"read-write","paths":"managed-hosted-turn-database","commands":["chat_turn_submit","chat_turn_stop"]},
     {"domain":"chat-turn-fork","windows":["pet-chat"],"access":"read-write","paths":"managed-hosted-turn-database","commands":["fork_hosted_chat_session"]},
     {"domain":"chat-turn-delete","windows":["pet-chat"],"access":"delete-with-active-attempt-confirmation","paths":"managed-hosted-turn-database","commands":["chat_turn_delete"]},

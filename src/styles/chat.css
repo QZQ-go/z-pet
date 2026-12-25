@@ -1898,3 +1898,130 @@
     padding-top: 12px;
   }
 }
+
+.pet-chat-mode {
+  position: relative;
+  min-width: 0;
+}
+
+.pet-chat-mode__trigger {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  max-width: min(34vw, 230px);
+  height: 28px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--pet-ui-content-primary);
+  font: 600 14px/1.35 var(--pet-ui-font-display);
+  cursor: pointer;
+}
+
+.pet-chat-mode__trigger:hover,
+.pet-chat-mode__trigger[aria-expanded="true"] {
+  background: var(--pet-ui-surface-hover);
+}
+
+.pet-chat-mode__trigger span,
+.pet-chat-mode__menu strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pet-chat-mode svg,
+.pet-chat-mode__menu em {
+  flex: none;
+}
+
+.pet-chat-mode__trigger i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--pet-ui-accent);
+}
+
+.pet-chat-mode__menu[hidden],
+.pet-chat-return-latest[hidden] {
+  display: none;
+}
+
+.pet-chat-mode__menu {
+  position: absolute;
+  z-index: 12;
+  inset: calc(100% + 5px) auto auto 0;
+  width: 264px;
+  max-width: calc(100vw - 170px);
+}
+
+.pet-chat-mode__menu .pet-ui-menu__item {
+  display: flex;
+  gap: 8px;
+  padding: 9px 10px;
+  height: auto;
+  text-align: left;
+}
+
+.pet-chat-mode__menu .pet-ui-menu__item > span {
+  flex: 1;
+  min-width: 0;
+}
+
+.pet-chat-mode__menu small {
+  display: block;
+  margin-top: 3px;
+  color: var(--pet-ui-text-muted);
+  font: 400 12px/1.5 var(--pet-ui-font-body);
+}
+
+.pet-chat-mode__menu svg,
+.pet-chat-mode__menu em {
+  color: var(--pet-ui-accent);
+  font-style: normal;
+  font-size: 12px;
+}
+
+.pet-chat-day {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 8px auto;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-chat-day::before,
+.pet-chat-day::after {
+  content: "";
+  width: 28px;
+  border-bottom: 1px solid var(--pet-ui-border);
+}
+
+.pet-chat-earlier {
+  align-self: center;
+  margin: 0 auto;
+}
+
+.pet-chat-composer:has(.pet-chat-return-latest) {
+  position: relative;
+}
+
+.pet-chat-return-latest {
+  position: absolute;
+  z-index: 2;
+  right: 0;
+  bottom: calc(100% + 8px);
+  background: var(--pet-ui-surface);
+  box-shadow: var(--pet-ui-shadow-floating);
+}
+
+/* The browser heading overlaps the native drag inset at desktop sizes. */
+#app[data-os="browser"] .pet-chat-window-controls:has([data-chat-mode-trigger]) {
+  position: relative;
+  z-index: 4;
+}

@@ -150,6 +150,9 @@ impl TurnHost {
         let source = host
             .store
             .conversation(&request.suite_id, &request.session_id)?;
+        if source.iter().any(|turn| turn.companion_day.is_some()) {
+            return Err("companion-fork-unavailable".into());
+        }
         if source.iter().any(|turn| turn.state.is_active()) {
             return Err("hosted-fork-source-active".into());
         }

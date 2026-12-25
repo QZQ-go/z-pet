@@ -39,11 +39,13 @@ fn seeded_history(path: &Path) {
         ).unwrap();
     }
     connection.execute_batch(
-        "INSERT INTO chat_sessions (id,title,suite_id,created_at,updated_at,current_message_id,linear_history,history_revision)
+        "UPDATE chat_sessions SET companion_day='2026-10-10' WHERE id='history-session-1';
+         INSERT INTO chat_sessions (id,title,suite_id,created_at,updated_at,current_message_id,linear_history,history_revision)
          VALUES ('other-session','其他桌宠','other-pet','2026-10-10T00:00:00.000Z','2026-10-10T00:00:00.000Z','other-user',1,1);
          INSERT INTO chat_messages (id,session_id,role,content,include_in_ai_history,created_at,sequence)
          VALUES ('other-user','other-session','user','OTHER_SUITE_PRIVATE_BODY',1,'2026-10-10T00:00:00.000Z',0);
-         INSERT INTO chat_meta (key,value,updated_at) VALUES ('active_session_id','history-session-5','2026-10-10T04:00:00.000Z');",
+         INSERT INTO chat_meta (key,value,updated_at) VALUES ('active_session_id','history-session-5','2026-10-10T04:00:00.000Z'),
+          ('work_session_id:history-pet','history-session-5','2026-10-10T04:00:00.000Z');",
     ).unwrap();
 }
 
@@ -57,9 +59,11 @@ async fn actual_pi_worker_uses_native_skill_and_history_brokers_without_database
     let context = history_view::Context::at(
         chrono::DateTime::parse_from_rfc3339("2026-10-10T12:00:00+08:00").unwrap(),
     );
-    let chat = run_history_lookup(&root, &database, &context, "pet-chat").await;
-    let quick = run_history_lookup(&root, &database, &context, "pet-quick-input").await;
-    assert_eq!(chat, quick);
+    for mode in ["all", "companion", "none"] {
+        let chat = run_history_lookup(&root, &database, &context, "pet-chat", mode).await;
+        let quick = run_history_lookup(&root, &database, &context, "pet-quick-input", mode).await;
+        assert_eq!(chat, quick);
+    }
     assert_eq!(
         before,
         fs::read(&database).unwrap(),
@@ -89,11 +93,12 @@ async fn run_history_lookup(
     database: &Path,
     context: &history_view::Context,
     owner: &str,
+    mode: &str,
 ) -> (Vec<Value>, String) {
     let mut task = begin_task_at(
         &root.join("app"),
         "history-pet",
-        &format!("history-loopback-{owner}"),
+        &format!("history-loopback-{owner}-{mode}"),
         owner,
         QUESTION,
     )
@@ -108,6 +113,7 @@ async fn run_history_lookup(
     let script = Path::new(env!("CARGO_MANIFEST_DIR")).join("../ops/pi/fixture-history-worker.mjs");
     let mut child = tokio::process::Command::new("node")
         .arg(script)
+        .env("ZPET_HISTORY_FIXTURE", mode)
         .env("ZPET_CHAT_DIAGNOSTICS", "off")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -198,6 +204,24 @@ async fn run_history_lookup(
     .expect("synthetic native loopback must finish");
     assert!(child.wait().await.unwrap().success());
     assert_eq!(completed, 1);
+    if mode == "none" {
+        assert!(calls.is_empty() && results.is_empty());
+        assert_eq!(text, "我还需要一点线索。");
+        assert_eq!(
+            task.state.lock().unwrap().active[&task.id].history_queries,
+            0
+        );
+        task.finish("completed");
+        return (results, text);
+    }
+    if mode == "companion" {
+        for result in &results[3..] {
+            assert!(result["path"]
+                .as_str()
+                .unwrap()
+                .contains("kind=companion&day=2026-10-10"));
+        }
+    }
     assert_eq!(
         calls,
         [

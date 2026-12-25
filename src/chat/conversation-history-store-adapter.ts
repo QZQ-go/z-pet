@@ -56,6 +56,7 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 			const snapshot = historyStore.getSnapshot();
 			const candidate = createMemoryConversationStore({
 				activeSessionId: snapshot.activeSessionId,
+				workSessionIds: snapshot.workSessionIds,
 				sessions: snapshot.sessions.map(toConversationSession),
 				actionEvents,
 			});
@@ -66,6 +67,7 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 				historyStore.setSnapshot({
 					schemaVersion: 2,
 					activeSessionId: next.activeSessionId,
+					workSessionIds: next.workSessionIds,
 					sessions: next.sessions?.map(toHistorySession) ?? [],
 				}, { strict: true });
 				actionEvents = [...(next.actionEvents ?? [])];
@@ -86,7 +88,7 @@ export function createConversationStoreFromPetChatHistoryStore(historyStore: Pet
 		appendMessage: (input) => run((store) => store.appendMessage(input), true),
 		updateMessageContent: (input) => run((store) => store.updateMessageContent(input), true),
 		setCurrentMessage: (input) => run((store) => store.setCurrentMessage(input), true),
-		getActiveSessionId: () => run((store) => store.getActiveSessionId()),
+		getActiveSessionId: (suiteId) => run((store) => store.getActiveSessionId(suiteId)),
 		setActiveSession: (input) => run((store) => store.setActiveSession(input), true),
 		searchMessages: (input) => run((store) => store.searchMessages(input)),
 		getAiFailureDiagnostics: (input) => run((store) => store.getAiFailureDiagnostics(input)),

@@ -409,8 +409,18 @@ impl HostState {
         conversation_id: Option<&str>,
         label: &str,
     ) -> Result<TurnList, String> {
-        let turns = match conversation_id {
-            Some(id) => self.store.conversation(suite_id, id)?,
+        self.snapshot_page(suite_id, conversation_id, label, None)
+    }
+
+    pub(super) fn snapshot_page(
+        &self,
+        suite_id: &str,
+        conversation_id: Option<&str>,
+        label: &str,
+        attempt_ids: Option<&[String]>,
+    ) -> Result<TurnList, String> {
+        let mut turns = match conversation_id {
+            Some(id) => self.store.conversation_page(suite_id, id, attempt_ids)?,
             None => self
                 .views
                 .recent
@@ -421,11 +431,14 @@ impl HostState {
                 .chain(self.store.active(Some(suite_id))?)
                 .collect(),
         };
+        if label == "pet-quick-input" {
+            turns.retain(|turn| turn.companion_day.is_some());
+        }
         // The full chat window reads a work process with the turns it is given.
         let mut events = if label == "pet-chat" {
             let rows = match conversation_id {
-                Some(id) => self.store.events(suite_id, id)?,
-                None => {
+                Some(id) if attempt_ids.is_none() => self.store.events(suite_id, id)?,
+                _ => {
                     let attempts = turns
                         .iter()
                         .map(|turn| turn.target.attempt_id.as_str())

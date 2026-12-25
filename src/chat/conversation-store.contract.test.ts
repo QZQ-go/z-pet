@@ -14,6 +14,20 @@ export function runConversationSessionStoreContractTests(
 	createStore: () => ConversationSessionStore,
 ): void {
 	describe(name, () => {
+		test('restores each pet’s own work selection and clears only the deleted selection', async () => {
+			const store = createStore();
+			await store.createSession({ id: 'a', suiteId: 'pet' });
+			await store.createSession({ id: 'b', suiteId: 'other' });
+			await store.createSession({ id: 'c', suiteId: 'pet' });
+			await store.setActiveSession({ sessionId: 'c' });
+			await store.setActiveSession({ sessionId: 'b' });
+			expect(await store.getActiveSessionId('pet')).toBe('c');
+			expect(await store.getActiveSessionId('other')).toBe('b');
+			await expect(store.setActiveSession({ sessionId: 'b', suiteId: 'pet' })).rejects.toThrow();
+			await store.deleteSession({ sessionId: 'c' });
+			expect(await store.getActiveSessionId('pet')).toBeUndefined();
+			expect(await store.getActiveSessionId('other')).toBe('b');
+		});
 		test('creates, lists, renames, and deletes sessions through async domain operations', async () => {
 			const store = createStore();
 			const firstSession = await store.createSession({
@@ -181,6 +195,36 @@ export function runConversationSessionStoreContractTests(
 		});
 	});
 }
+
+test('preserves suite, calendar and message cursors across memory and browser snapshots', async () => {
+	const seed = ['2026-12-22', '2026-12-24', '2026-12-24', undefined].map((companionDay, index) => ({
+		id: String(index), title: 'title', titleSource: 'default' as const,
+		companionDay, suiteId: index === 2 ? 'other' : 'pet',
+		createdAt: '2026-12-22T01:02:03Z', updatedAt: '2026-12-25T01:02:03Z',
+		messages: Array.from({ length: 6 }, (_, sequence) => ({
+			id: `m${index}-${sequence}`, sequence, sessionId: String(index), role: 'user' as const,
+			content: 'needle', includeInAiHistory: true, createdAt: '2026-12-22T01:02:03Z',
+		})),
+	}));
+	for (const store of [
+		createMemoryConversationStore({ sessions: seed }),
+		createConversationStoreFromPetChatHistoryStore(createMemoryPetChatHistoryStore({ schemaVersion: 2, sessions: seed })),
+	]) {
+		await store.setActiveSession({ sessionId: '3' });
+		const filter = { suiteId: 'pet', kind: 'companion' } as const;
+		expect((await store.listSessions(filter)).map((session) => session.id)).toEqual(['1', '0']);
+		expect((await store.listSessions({ ...filter, beforeDay: '2026-12-24' })).map((session) => session.id)).toEqual(['0']);
+		expect((await store.listSessions({ ...filter, kind: 'work' })).map((session) => session.id)).toEqual(['3']);
+		const page = await store.getSession({ sessionId: '1', messageLimit: 2, beforeSequence: 4 });
+		expect(page?.messages.map((message) => message.sequence)).toEqual([2, 3]);
+		const hits = await store.searchMessages({ ...filter, query: 'needle' });
+		expect(hits).toHaveLength(12);
+		expect(hits.every((hit) => hit.companionDay && hit.message.sequence !== undefined)).toBe(true);
+		await expect(store.setActiveSession({ sessionId: '1' })).rejects.toThrow();
+		await expect(store.renameSession({ sessionId: '1', title: 'invalid' })).rejects.toThrow();
+		expect(await store.getActiveSessionId('pet')).toBe('3');
+	}
+});
 
 function runConversationStoreContractTests(name: string, createStore: () => ConversationStore): void {
 	runConversationSessionStoreContractTests(name, createStore);
@@ -647,8 +691,9 @@ describe('conversation store contracts', () => {
 	test('declares the initial SQLite schema used by the future native store', () => {
 		const migrationSql = getChatDatabaseMigrationStatements().join('\n');
 
-	expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(10);
-	expect(getChatDatabaseMigrationStatements()).toHaveLength(10);
+		expect(CHAT_DATABASE_SCHEMA_VERSION).toBe(11);
+		expect(getChatDatabaseMigrationStatements()).toHaveLength(11);
+		expect(migrationSql).toContain('idx_chat_companion_day');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_meta');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_sessions');
 		expect(migrationSql).toContain('CREATE TABLE IF NOT EXISTS chat_messages');

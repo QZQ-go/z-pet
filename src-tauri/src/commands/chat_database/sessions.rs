@@ -24,7 +24,15 @@ pub(super) fn list_chat_sessions(
     let suite_id = sanitize_optional_string(input.suite_id.as_deref());
     let mut statement = connection
         .prepare(
-            "SELECT
+            "WITH page AS MATERIALIZED (
+               SELECT * FROM chat_sessions
+               WHERE (?1 = 1 OR archived_at IS NULL)
+                 AND (?4 IS NULL OR suite_id = ?4 OR suite_id IS NULL)
+                 AND (?5 IS NULL OR (companion_day IS NOT NULL) = ?5)
+                 AND (?6 IS NULL OR companion_day < ?6)
+               ORDER BY CASE WHEN ?5 = 1 THEN companion_day ELSE updated_at END DESC, id
+               LIMIT ?2 OFFSET ?3
+             ) SELECT
                s.id,
                s.title,
                s.title_source,
@@ -36,9 +44,9 @@ pub(super) fn list_chat_sessions(
                s.updated_at,
                s.current_message_id,
                s.archived_at,
-               COUNT(m.id) AS message_count,
+               (SELECT COUNT(*) FROM chat_messages WHERE session_id = s.id) AS message_count,
                (
-                 SELECT content
+                 SELECT CASE WHEN s.companion_day IS NULL THEN content ELSE substr(content, 1, 160) END
                  FROM chat_messages AS pm
                  WHERE pm.session_id = s.id AND trim(pm.content) != ''
                  ORDER BY pm.sequence DESC, pm.created_at DESC, pm.rowid DESC
@@ -46,14 +54,9 @@ pub(super) fn list_chat_sessions(
                ) AS preview,
                s.selected_configuration_id,
                s.selected_model_id,
-               s.linear_history, s.history_revision, s.forked_from_session_id, s.forked_from_message_id
-             FROM chat_sessions AS s
-             LEFT JOIN chat_messages AS m ON m.session_id = s.id
-             WHERE (?1 = 1 OR s.archived_at IS NULL)
-               AND (?4 IS NULL OR s.suite_id = ?4 OR s.suite_id IS NULL)
-             GROUP BY s.id
-             ORDER BY s.updated_at DESC
-             LIMIT ?2 OFFSET ?3",
+               s.linear_history, s.history_revision, s.forked_from_session_id, s.forked_from_message_id, s.companion_day
+             FROM page AS s
+             ORDER BY CASE WHEN ?5 = 1 THEN companion_day ELSE updated_at END DESC, id",
         )
         .map_err(|error| error.to_string())?;
     let rows = statement
@@ -62,7 +65,9 @@ pub(super) fn list_chat_sessions(
                 if include_archived { 1 } else { 0 },
                 limit,
                 offset,
-                suite_id
+                suite_id,
+                input.kind.map(|kind| kind == super::ChatKind::Companion),
+                input.before_day
             ],
             read_chat_session_summary,
         )
@@ -74,6 +79,15 @@ pub(super) fn list_chat_sessions(
 pub(super) fn get_chat_session(
     connection: &Connection,
     session_id: &str,
+) -> Result<Option<ChatSession>, String> {
+    get_chat_session_page(connection, session_id, None, None)
+}
+
+pub(super) fn get_chat_session_page(
+    connection: &Connection,
+    session_id: &str,
+    limit: Option<i64>,
+    before_sequence: Option<i64>,
 ) -> Result<Option<ChatSession>, String> {
     let session_id = sanitize_required_string(session_id, "Invalid chat session id")?;
     let session = connection
@@ -92,7 +106,7 @@ pub(super) fn get_chat_session(
                archived_at,
                selected_configuration_id,
                selected_model_id,
-               linear_history, history_revision, forked_from_session_id, forked_from_message_id
+               linear_history, history_revision, forked_from_session_id, forked_from_message_id, companion_day
              FROM chat_sessions
              WHERE id = ?1",
             [session_id],
@@ -114,6 +128,7 @@ pub(super) fn get_chat_session(
                     linear_history: row.get::<_, i64>(13)? != 0,
                     history_revision: row.get(14)?,
                     forked_from: read_chat_origin(row, 15)?,
+                    companion_day: row.get(17)?,
                 })
             },
         )
@@ -122,7 +137,8 @@ pub(super) fn get_chat_session(
 
     match session {
         Some(mut session) => {
-            session.messages = list_chat_messages_for_session(connection, &session.id)?;
+            session.messages =
+                list_chat_messages_for_session(connection, &session.id, limit, before_sequence)?;
             Ok(Some(session))
         }
         None => Ok(None),
@@ -167,6 +183,13 @@ pub(super) fn create_chat_session(
         .map_err(|error| error.to_string())?;
 
     if explicit_id {
+        if id
+            .strip_prefix("companion-")
+            .is_some_and(|token| token.len() == 32 && token.bytes().all(|b| b.is_ascii_hexdigit()))
+        {
+            return Err("Reserved companion session id".into());
+        }
+        reject_companion_session(&transaction, &id)?;
         transaction
             .execute(
                 "INSERT INTO chat_sessions (
@@ -262,6 +285,10 @@ pub(super) fn create_chat_session(
     let active_session_id = get_chat_meta(&transaction, "active_session_id")?;
     if active_session_id.is_none() {
         set_chat_active_session_in_transaction(&transaction, Some(&id))?;
+    } else if let Some(suite) = suite_id {
+        if get_active_work_session(&transaction, Some(&suite))?.is_none() {
+            set_chat_meta(&transaction, &work_key(&suite), &id)?;
+        }
     }
 
     let session = get_chat_session(&transaction, &id)?
@@ -276,13 +303,14 @@ pub(super) fn set_chat_session_model(
     input: &ChatSetSessionModelInput,
 ) -> Result<(), String> {
     let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+    reject_companion_session(connection, &session_id)?;
     let updated_at =
         sanitize_optional_string(input.updated_at.as_deref()).unwrap_or_else(current_timestamp);
     connection
         .execute(
             "UPDATE chat_sessions
              SET selected_configuration_id = ?2, selected_model_id = ?3, updated_at = ?4
-             WHERE id = ?1",
+             WHERE id = ?1 AND companion_day IS NULL",
             params![
                 session_id,
                 input.model_selection.configuration_id,
@@ -299,6 +327,7 @@ pub(super) fn rename_chat_session(
     input: &ChatRenameSessionInput,
 ) -> Result<(), String> {
     let session_id = sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+    reject_companion_session(connection, &session_id)?;
     let title =
         sanitize_optional_string(Some(&input.title)).unwrap_or_else(|| "未命名会话".to_string());
     let updated_at =
@@ -313,7 +342,7 @@ pub(super) fn rename_chat_session(
                  title_generation_model_id = NULL,
                  title_generation_error_code = NULL,
                  updated_at = ?3
-             WHERE id = ?1",
+             WHERE id = ?1 AND companion_day IS NULL",
             params![session_id, title, updated_at],
         )
         .map(|_| ())
@@ -355,8 +384,9 @@ pub(super) fn update_chat_session_title(
         });
     };
 
-    if !expected_title_sources.is_empty()
-        && !expected_title_sources.contains(&existing_session.title_source)
+    if existing_session.companion_day.is_some()
+        || !expected_title_sources.is_empty()
+            && !expected_title_sources.contains(&existing_session.title_source)
     {
         return Ok(ChatUpdateSessionTitleResult {
             applied: false,
@@ -385,7 +415,7 @@ pub(super) fn update_chat_session_title(
              WHERE id = ?1
                AND (?8 IS NULL OR history_revision = ?8)
                AND (?9 IS NULL OR updated_at = ?9)
-               AND title_source = ?10",
+               AND title_source = ?10 AND companion_day IS NULL",
             params![
                 session_id,
                 title,
@@ -416,6 +446,10 @@ pub(super) fn delete_chat_session(
         .transaction()
         .map_err(|error| error.to_string())?;
 
+    transaction.execute(
+        "DELETE FROM chat_meta WHERE key = (SELECT 'work_session_id:' || suite_id FROM chat_sessions WHERE id = ?1) AND value = ?1",
+        [&session_id],
+    ).map_err(|error| error.to_string())?;
     transaction
         .execute(
             "DELETE FROM chat_sessions WHERE id = ?1",
@@ -431,13 +465,62 @@ pub(super) fn delete_chat_session(
     transaction.commit().map_err(|error| error.to_string())
 }
 
+pub(super) fn reject_companion_session(connection: &Connection, id: &str) -> Result<(), String> {
+    let companion = connection.query_row(
+        "SELECT EXISTS(SELECT 1 FROM chat_sessions WHERE id = ?1 AND companion_day IS NOT NULL)",
+        [id], |row| row.get::<_, bool>(0),
+    ).map_err(|error| error.to_string())?;
+    if companion {
+        return Err("Companion session is host-managed".into());
+    }
+    Ok(())
+}
+
+fn work_key(suite: &str) -> String {
+    format!("work_session_id:{suite}")
+}
+
+pub(super) fn get_active_work_session(
+    connection: &Connection,
+    suite: Option<&str>,
+) -> Result<Option<String>, String> {
+    let key = suite
+        .map(work_key)
+        .unwrap_or_else(|| "active_session_id".to_string());
+    connection
+        .query_row(
+            "SELECT id FROM chat_sessions JOIN chat_meta ON value = id
+         WHERE key = ?1 AND (?2 IS NULL OR suite_id = ?2)
+           AND archived_at IS NULL AND companion_day IS NULL",
+            params![key, suite],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(|error| error.to_string())
+}
+
 pub(super) fn set_chat_active_session(
     connection: &mut Connection,
     session_id: Option<&str>,
+    suite: Option<&str>,
 ) -> Result<(), String> {
     let transaction = connection
         .transaction()
         .map_err(|error| error.to_string())?;
+    if let Some(suite) = suite {
+        if let Some(id) = session_id {
+            let owner = super::hosted_conversation_suite(&transaction, id)?;
+            if owner.flatten().as_deref() != Some(suite) {
+                return Err("Invalid work session".into());
+            }
+        } else {
+            let selected = get_active_work_session(&transaction, Some(suite))?;
+            delete_chat_meta(&transaction, &work_key(suite))?;
+            if selected != get_active_work_session(&transaction, None)? {
+                return transaction.commit().map_err(|error| error.to_string());
+            }
+        }
+    }
     set_chat_active_session_in_transaction(&transaction, session_id)?;
     transaction.commit().map_err(|error| error.to_string())
 }
@@ -449,17 +532,13 @@ pub(super) fn set_chat_active_session_in_transaction(
     let session_id = sanitize_optional_string(session_id);
 
     if let Some(session_id) = session_id {
-        let exists: i64 = connection
-            .query_row(
-                "SELECT COUNT(*) FROM chat_sessions WHERE id = ?1",
-                [session_id.as_str()],
-                |row| row.get(0),
-            )
-            .map_err(|error| error.to_string())?;
-
-        if exists == 0 {
+        reject_companion_session(connection, &session_id)?;
+        let Some(owner) = super::hosted_conversation_suite(connection, &session_id)? else {
             delete_chat_meta(connection, "active_session_id")?;
             return Ok(());
+        };
+        if let Some(suite) = owner {
+            set_chat_meta(connection, &work_key(&suite), &session_id)?;
         }
 
         set_chat_meta(connection, "active_session_id", &session_id)

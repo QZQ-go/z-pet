@@ -1511,6 +1511,14 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
 
     if let Some(window) = manager.get_webview_window(config.label) {
         if let Some(handoff_id) = config.handoff_id.as_deref() {
+            // An explicit tray/menu open returns to companion chat. An OS
+            // activation only focuses the existing window and does not enter here.
+            window
+                .emit(
+                    PET_CHAT_FOCUS_COMPOSER_EVENT,
+                    serde_json::json!({ "requestId": handoff_id, "focus": false }),
+                )
+                .map_err(|error| error.to_string())?;
             let hidden = !window.is_visible().unwrap_or(false);
             let reason = get_pet_visibility_reason(manager);
             if reason == PetVisibilityReason::Visible

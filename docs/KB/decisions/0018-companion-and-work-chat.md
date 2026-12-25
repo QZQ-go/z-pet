@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-24
 - Deciders: qzq（确认首版采用方案 B、双入口和按本地日期分片）
-- Sources: [ZP-2026-0224 开发方案](../../tasks/ready/ZP-2026-0224-companion-and-work-chat.md)、[桌宠体验优先](./0016-desktop-pet-first-agent.md)、[快捷输入与聊天能力统一](../../tasks/done/ZP-2026-0198-unify-quick-input-and-chat-capabilities.md)、[Coopanion 调查](../../material/reports/coopanion-chat-bubble-experience-research-2026-12-18.md)
+- Sources: [ZP-2026-0224 开发方案](../../tasks/done/ZP-2026-0224-companion-and-work-chat.md)、[桌宠体验优先](./0016-desktop-pet-first-agent.md)、[快捷输入与聊天能力统一](../../tasks/done/ZP-2026-0198-unify-quick-input-and-chat-capabilities.md)、[Coopanion 调查](../../material/reports/coopanion-chat-bubble-experience-research-2026-12-18.md)
 
 ## Context
 
@@ -21,7 +21,7 @@
 
 用户可以一直留在默认入口。上翻可见的旧记录可能超出模型本轮上下文，久远细节能否找回取决于可用工具和 Agent 的判断。日期切换本身不请求摘要模型，日内长对话继续按 [ADR 0015](./0015-pi-session-kernel-and-host-control.md) 压缩。实际用量还受模型、日内长度和检索影响。
 
-完整聊天需要区分当前阅读位置、下一条新消息的去向和某次操作的原始目标。停止、后台结果、切宠、退出恢复继续遵守 [ADR 0014](./0014-conversation-execution-lifecycle.md)。本记录确认产品方向，具体存储、迁移和过渡行为见开发方案，交付前运行时仍沿用原规则。
+完整聊天需要区分当前阅读位置、下一条新消息的去向和某次操作的原始目标。停止、后台结果、切宠、退出恢复继续遵守 [ADR 0014](./0014-conversation-execution-lifecycle.md)。本记录确认产品方向，具体存储、迁移和过渡行为见开发方案和验收记录。
 
 ## Alternatives
 

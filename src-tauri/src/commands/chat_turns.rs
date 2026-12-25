@@ -1,3 +1,4 @@
+mod deletion;
 mod fork;
 mod ipc;
 mod pi_history;
@@ -61,6 +62,28 @@ pub(crate) struct TurnSubmission {
     attachment_records: Vec<HostedAttachmentRecord>,
     #[serde(default)]
     first_model_selection: Option<ChatModelSelection>,
+    #[serde(default)]
+    companion: Option<CompanionSubmission>,
+}
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CompanionSubmission {
+    day: String,
+    model_selection: ChatModelSelection,
+    model_version: i64,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CompanionTarget {
+    suite_id: String,
+    companion_day: String,
+    conversation_id: String,
+    exists: bool,
+    model_selection: Option<ChatModelSelection>,
+    model_version: i64,
+    active_target: Option<TurnTarget>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -123,6 +146,10 @@ pub(crate) struct TurnSnapshot {
     pub(crate) attachments: Vec<HostedAttachmentRecord>,
     #[serde(skip_serializing_if = "Option::is_none")]
     first_model_selection: Option<ChatModelSelection>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    companion_day: Option<String>,
+    #[serde(skip_serializing)]
+    companion: Option<CompanionSubmission>,
     /// Pi wrote a durable compaction checkpoint during this attempt.
     #[serde(skip_serializing_if = "is_false")]
     context_compaction: bool,
@@ -295,10 +322,8 @@ struct HostState {
 
 struct TurnHost {
     state: Mutex<HostState>,
-    /// One connection to the display index. Its writes never hold `state`, so
-    /// stop and list stay responsive while a body is saved.
-    index: Mutex<Option<projection::Index>>,
-    chat_database: PathBuf,
+    /// Streaming body saves never hold `state`, so stop and list stay responsive.
+    index: Mutex<projection::Index>,
 }
 
 impl TurnHost {
@@ -310,6 +335,8 @@ impl TurnHost {
     fn open_with_app(path: &Path, app: Option<tauri::AppHandle>) -> Result<Self, String> {
         let mut store = TurnStore::open(path)?;
         let chat_database = store.chat_database_path().to_path_buf();
+        // Both schemas must be readable before accepting a new message.
+        let index = projection::Index::open(&chat_database)?;
         let (recovery, settlements) = recover(&mut store)?;
         let host = Self {
             state: Mutex::new(HostState {
@@ -318,9 +345,9 @@ impl TurnHost {
                 recovery,
                 views: updates::Views::new(app.clone()),
             }),
-            index: Mutex::new(None),
-            chat_database,
+            index: Mutex::new(index),
         };
+        host.lock()?.recover_deletions()?;
         host.recover_forks()?;
         if host.lock()?.recovery.settled > 0 {
             host.record_recovery()?;
@@ -359,11 +386,8 @@ impl TurnHost {
         &self,
         operation: impl FnOnce(&mut projection::Index) -> Result<T, String>,
     ) -> Result<T, String> {
-        let mut slot = self.index.lock().map_err(|_| "turn-host-unavailable")?;
-        if slot.is_none() {
-            *slot = Some(projection::Index::open(&self.chat_database)?);
-        }
-        operation(slot.as_mut().ok_or("turn-host-unavailable")?)
+        let mut index = self.index.lock().map_err(|_| "turn-host-unavailable")?;
+        operation(&mut index)
     }
 
     fn sessions_directory(&self) -> Result<PathBuf, String> {
@@ -888,12 +912,21 @@ impl TurnHost {
                 continue;
             }
             visited.push(conversation.clone());
-            let turns = self
-                .lock()?
-                .store
-                .conversation(&conversation.0, &conversation.1)?;
-            self.write_index(|index| index.repair(&turns, &sessions))?;
+            // Serialize a cold repair with deletion and admission. A stale repair
+            // must never recreate a day removed while the index was loading.
             let mut host = self.lock()?;
+            if host
+                .store
+                .pending_projection(Some(&conversation.0), Some(&conversation.1))?
+                .is_empty()
+            {
+                continue;
+            }
+            let turns = host.store.conversation(&conversation.0, &conversation.1)?;
+            if turns.iter().any(|turn| turn.state.is_active()) {
+                continue;
+            }
+            self.write_index(|index| index.repair(&turns, &sessions))?;
             for turn in pending.iter().filter(|turn| {
                 turn.target.suite_id == conversation.0
                     && turn.target.conversation_id == conversation.1

@@ -25,6 +25,7 @@ use attachments::{
 };
 use connection::*;
 use messages::*;
+#[cfg(test)]
 use schema::*;
 use sessions::*;
 
@@ -55,9 +56,18 @@ pub(crate) struct ChatDatabaseStatus {
     schema_version: i64,
 }
 
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum ChatKind {
+    Companion,
+    Work,
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatListSessionsInput {
+    kind: Option<ChatKind>,
+    before_day: Option<String>,
     limit: Option<i64>,
     offset: Option<i64>,
     include_archived: Option<bool>,
@@ -68,6 +78,8 @@ pub(crate) struct ChatListSessionsInput {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatGetSessionInput {
     session_id: String,
+    message_limit: Option<i64>,
+    before_sequence: Option<i64>,
 }
 
 #[derive(Deserialize)]
@@ -175,11 +187,13 @@ pub(crate) struct ChatSetCurrentMessageInput {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatSetActiveSessionInput {
     session_id: Option<String>,
+    suite_id: Option<String>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatSearchMessagesInput {
+    kind: Option<ChatKind>,
     query: String,
     limit: Option<i64>,
     offset: Option<i64>,
@@ -296,6 +310,8 @@ pub(crate) struct ChatMessage {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatSession {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    companion_day: Option<String>,
     linear_history: bool,
     history_revision: i64,
     forked_from: Option<ChatMessageOrigin>,
@@ -317,6 +333,8 @@ pub(crate) struct ChatSession {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatSessionSummary {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    companion_day: Option<String>,
     linear_history: bool,
     history_revision: i64,
     forked_from: Option<ChatMessageOrigin>,
@@ -356,6 +374,8 @@ pub(crate) struct E2eSeedChatSession {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ChatMessageSearchResult {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    companion_day: Option<String>,
     session_id: String,
     session_title: String,
     message: ChatMessage,
@@ -426,7 +446,15 @@ pub(crate) fn chat_list_sessions(
 pub(crate) fn chat_get_session(input: ChatGetSessionInput) -> Result<Option<ChatSession>, String> {
     run_chat_database_command("chat_get_session", None, || {
         let connection = open_chat_database_connection()?;
-        get_chat_session(&connection, &input.session_id)
+        let transaction = connection
+            .unchecked_transaction()
+            .map_err(|error| error.to_string())?;
+        get_chat_session_page(
+            &transaction,
+            &input.session_id,
+            input.message_limit,
+            input.before_sequence,
+        )
     })
 }
 
@@ -492,7 +520,7 @@ pub(crate) fn validate_hosted_conversation(
     let selection = connection
         .query_row(
             "SELECT selected_configuration_id, selected_model_id FROM chat_sessions
-             WHERE id = ?1 AND suite_id = ?2",
+             WHERE id = ?1 AND suite_id = ?2 AND companion_day IS NULL AND linear_history = 1",
             [conversation_id, suite_id],
             |row| rows::read_chat_model_selection(row, 0),
         )
@@ -513,13 +541,21 @@ pub(crate) fn set_hosted_session_model_if_unset(
     suite_id: &str,
     selection: &ChatModelSelection,
 ) -> Result<(), String> {
-    connection.execute(
-        "UPDATE chat_sessions
+    connection
+        .execute(
+            "UPDATE chat_sessions
          SET selected_configuration_id = ?3, selected_model_id = ?4
          WHERE id = ?1 AND suite_id = ?2
            AND selected_configuration_id IS NULL AND selected_model_id IS NULL",
-        rusqlite::params![conversation_id, suite_id, selection.configuration_id, selection.model_id],
-    ).map(|_| ()).map_err(|error| error.to_string())
+            rusqlite::params![
+                conversation_id,
+                suite_id,
+                selection.configuration_id,
+                selection.model_id
+            ],
+        )
+        .map(|_| ())
+        .map_err(|error| error.to_string())
 }
 
 fn hosted_conversation_suite(
@@ -538,10 +574,11 @@ fn hosted_conversation_suite(
 }
 
 pub(crate) fn delete_hosted_conversation(
+    path: &std::path::Path,
     conversation_id: &str,
     suite_id: &str,
 ) -> Result<(), String> {
-    let mut connection = open_chat_database_connection()?;
+    let mut connection = hosted::open_hosted_index(path)?;
     match hosted_conversation_suite(&connection, conversation_id)? {
         Some(Some(owner)) if owner == suite_id => {
             delete_chat_session(&mut connection, conversation_id)?;
@@ -549,7 +586,8 @@ pub(crate) fn delete_hosted_conversation(
         Some(_) => return Err("hosted-conversation-not-found".into()),
         None => {}
     }
-    delete_session_attachment_files(conversation_id)
+    let root = path.parent().ok_or("Invalid chat database parent")?;
+    attachments::delete_session_attachment_files_at(&connection, root, conversation_id)
 }
 
 /// Writes legacy-style history for the isolated chat-history E2E. Sessions that
@@ -589,6 +627,7 @@ pub(crate) fn chat_delete_session(input: ChatDeleteSessionInput) -> Result<(), S
         let mut connection = open_chat_database_connection()?;
         let session_id =
             sanitize::sanitize_required_string(&input.session_id, "Invalid chat session id")?;
+        reject_companion_session(&connection, &session_id)?;
         if let Some(Some(suite_id)) = hosted_conversation_suite(&connection, &session_id)? {
             crate::commands::chat_turns::guard_legacy_delete(&suite_id, &session_id)?;
         }
@@ -606,10 +645,12 @@ pub(crate) fn chat_set_current_message(input: ChatSetCurrentMessageInput) -> Res
 }
 
 #[tauri::command]
-pub(crate) fn chat_get_active_session_id() -> Result<Option<String>, String> {
+pub(crate) fn chat_get_active_session_id(
+    suite_id: Option<String>,
+) -> Result<Option<String>, String> {
     run_chat_database_command("chat_get_active_session_id", None, || {
         let connection = open_chat_database_connection()?;
-        get_chat_meta(&connection, "active_session_id")
+        get_active_work_session(&connection, suite_id.as_deref())
     })
 }
 
@@ -618,7 +659,11 @@ pub(crate) fn chat_set_active_session(input: ChatSetActiveSessionInput) -> Resul
     let payload = serde_json::json!({ "hasSessionId": input.session_id.is_some() });
     run_chat_database_command("chat_set_active_session", Some(payload), || {
         let mut connection = open_chat_database_connection()?;
-        set_chat_active_session(&mut connection, input.session_id.as_deref())
+        set_chat_active_session(
+            &mut connection,
+            input.session_id.as_deref(),
+            input.suite_id.as_deref(),
+        )
     })
 }
 
@@ -749,6 +794,7 @@ pub(crate) fn chat_delete_session_attachment_files(
         "chat_delete_session_attachment_files",
     )?;
     run_chat_database_command("chat_delete_session_attachment_files", None, || {
+        reject_companion_session(&open_chat_database_connection()?, session_id.trim())?;
         delete_session_attachment_files(&session_id)
     })
 }
@@ -809,3 +855,6 @@ mod tests;
 
 #[cfg(test)]
 mod context_budget_tests;
+
+#[cfg(test)]
+pub(crate) mod companion_tests;

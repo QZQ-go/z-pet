@@ -39,7 +39,8 @@ function safeHistoryPath(value) {
       if (seen.has(key)) return undefined;
       seen.add(key);
       if (key === "revision" ? !/^[a-f0-9]{64}$/.test(item)
-        : key === "from" || key === "to" ? !/^\d{4}-\d{2}-\d{2}$/.test(item)
+        : key === "kind" ? !["companion", "work"].includes(item)
+        : ["from", "to", "day"].includes(key) ? !/^\d{4}-\d{2}-\d{2}$/.test(item)
           : ["page", "chunk", "size"].includes(key) ? !/^\d{1,9}$/.test(item)
             || Number(item) > (key === "page" ? 1_000_000 : key === "chunk" ? 100_000_000 : 100_000) || key === "size" && Number(item) === 0
             : key === "literal" || key === "ignoreCase" ? !["true", "false"].includes(item)
@@ -49,6 +50,7 @@ function safeHistoryPath(value) {
         queryRedacted = true;
       }
     }
+    if (seen.has("day") && (url.searchParams.get("kind") !== "companion" || seen.has("from") || seen.has("to"))) return undefined;
     return queryRedacted ? url.href : value;
   } catch { return undefined; }
 }

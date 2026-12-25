@@ -4,6 +4,8 @@ import {
 	HOSTED_TURNS_CHANGED_EVENT,
 	createVisibleInterruptedTurnContext,
 	type HostedTurn,
+	type HostedChatTurnRequest,
+	RECEIPT_PENDING,
 } from './hosted-chat';
 
 afterEach(() => {
@@ -17,6 +19,37 @@ function mockSnapshotCommand(readVersion: () => number) {
 }
 
 describe('hosted chat snapshots', () => {
+	it('reconciles a lost receipt on the original day without another submission', async () => {
+		const target = { suiteId: 'pet', conversationId: 'old', attemptId: 'original' };
+		const turn = { target, submissionId: 'key' };
+		const invoke = vi.fn().mockRejectedValueOnce(new Error('receipt lost')).mockResolvedValueOnce({
+			version: 2, turns: [{ ...turn, target: { ...target, conversationId: 'other' } }, turn],
+		});
+		const client = createHostedChatClient(invoke);
+		const request = { suiteId: 'pet', conversationId: 'old', submissionId: 'key', message: 'hello' };
+		await expect(client.submit(request, {} as HostedChatTurnRequest)).resolves.toEqual({ status: 'replay', turn });
+		expect(invoke.mock.calls.map(([command]) => command)).toEqual(['chat_turn_submit', 'chat_turn_list']);
+		expect(invoke.mock.calls[1][1]).toEqual({ suiteId: 'pet', conversationId: 'old' });
+	});
+
+	it('checks an unresolved companion submission on its original day before sending again', async () => {
+		const target = { suiteId: 'pet', conversationId: 'yesterday', attemptId: 'attempt' };
+		const turn = { target, submissionId: 'first' };
+		const invoke = vi.fn().mockRejectedValueOnce(new Error('lost'))
+			.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('still offline'))
+			.mockResolvedValueOnce({ version: 5, turns: [turn] });
+		const client = createHostedChatClient(invoke);
+		const companion = { day: '2026-12-24', modelVersion: 1, modelSelection: { configurationId: 'a', modelId: 'm' } };
+		const first = { suiteId: 'pet', conversationId: 'yesterday', submissionId: 'first', message: 'do once', companion };
+		const next = { ...first, conversationId: 'today', submissionId: 'next', companion: { ...companion, day: '2026-12-25' } };
+		const request = {} as HostedChatTurnRequest;
+		await expect(client.submit(first, request)).rejects.toThrow(RECEIPT_PENDING);
+		await expect(client.submit(next, request)).rejects.toThrow(RECEIPT_PENDING);
+		await expect(client.submit(next, request)).resolves.toEqual({ status: 'replay', turn });
+		expect(invoke.mock.calls.filter(([cmd]) => cmd === 'chat_turn_submit')).toHaveLength(1);
+		expect(invoke.mock.calls.slice(1).every(([, args]) => args.conversationId === 'yesterday')).toBe(true);
+	});
+
 	it('catches a change during the initial read, ignores duplicates and repairs a lost event', async () => {
 		vi.useFakeTimers();
 		type Snapshot = { version: number; turns: []; forkCreationEnabled: boolean };

@@ -7,7 +7,7 @@ use sha2::{Digest, Sha256};
 
 use super::{
     fits,
-    paths::{message_path, Request, Target},
+    paths::{Request, Target},
     Context,
 };
 
@@ -51,6 +51,7 @@ fn revision(
     connection: &Connection,
     suite: &str,
     session: Option<&str>,
+    request: &Request,
     cancelled: &impl Fn() -> bool,
     deadline: Instant,
 ) -> Result<String, String> {
@@ -59,17 +60,37 @@ fn revision(
                 substr(s.updated_at, 1, 64), s.current_message_id,
                 coalesce((SELECT value FROM chat_meta WHERE key = 'history_view_revision:' || s.id), '0'),
                 (SELECT COUNT(*) FROM chat_messages m WHERE m.session_id = s.id AND m.sequence IS NOT NULL),
-                s.forked_from_session_id, s.forked_from_message_id
+                s.forked_from_session_id, s.forked_from_message_id, s.companion_day
          FROM chat_sessions s
          WHERE s.suite_id = ?1 AND s.archived_at IS NULL AND s.linear_history = 1
            AND (?2 IS NULL OR s.id = ?2)
+           AND (?4 IS NULL OR (s.companion_day IS NOT NULL) = ?4)
+           AND (?5 IS NULL OR s.companion_day = ?5)
          ORDER BY s.id LIMIT ?3",
     ).map_err(database_error)?;
     let mut rows = statement
-        .query(params![suite, session, (MAX_REVISION_SESSIONS + 1) as i64])
+        .query(params![
+            suite,
+            session,
+            (MAX_REVISION_SESSIONS + 1) as i64,
+            request.kind.map(|k| k == "companion"),
+            request.day.map(|d| d.to_string())
+        ])
         .map_err(database_error)?;
     let mut hash = Sha256::new();
-    hash.update(suite.as_bytes());
+    // A locator cannot be widened by removing or replacing its query filters.
+    hash.update(
+        json!([
+            suite,
+            session,
+            request.kind,
+            request.day.map(|d| d.to_string()),
+            request.from.map(|d| d.to_string()),
+            request.to.map(|d| d.to_string())
+        ])
+        .to_string()
+        .as_bytes(),
+    );
     let mut count = 0;
     while let Some(row) = rows.next().map_err(database_error)? {
         live(cancelled, deadline)?;
@@ -91,6 +112,7 @@ fn revision(
             row.get::<_, i64>(6).map_err(database_error)?,
             row.get::<_, Option<String>>(7).map_err(database_error)?,
             row.get::<_, Option<String>>(8).map_err(database_error)?,
+            row.get::<_, Option<String>>(9).map_err(database_error)?,
         ]);
         hash.update(record.to_string().as_bytes());
         hash.update([0]);
@@ -123,7 +145,7 @@ pub(super) fn execute(
 ) -> Result<Value, String> {
     live(cancelled, deadline)?;
     let mut request = request.clone();
-    if matches!(request.target, Target::Sessions) {
+    if matches!(request.target, Target::Sessions) && request.day.is_none() {
         request.from = Some(request.from.unwrap_or(context.today));
         request.to = Some(request.to.unwrap_or(request.from.unwrap()));
     }
@@ -131,7 +153,8 @@ pub(super) fn execute(
         Target::Sessions => None,
         Target::Session(session) | Target::Message(session, _) => Some(session.as_str()),
     };
-    let current_revision = match revision(connection, suite, session, cancelled, deadline) {
+    let current_revision = match revision(connection, suite, session, &request, cancelled, deadline)
+    {
         Err(code) if code == "history-not-found" && request.revision.is_some() => {
             return Err("history-expired".into());
         }
@@ -204,7 +227,13 @@ fn list(
     cancelled: &impl Fn() -> bool,
     deadline: Instant,
 ) -> Result<Value, String> {
-    let (start, end) = context.range(request.from, request.to)?;
+    let range = request
+        .from
+        .map(|_| context.range(request.from, request.to))
+        .transpose()?;
+    let (start, end) = range
+        .as_ref()
+        .map_or((None, None), |(start, end)| (Some(start), Some(end)));
     let offset = request
         .page
         .checked_add(request.offset - 1)
@@ -213,17 +242,19 @@ fn list(
         "SELECT s.id, substr(s.title, 1, 80), s.created_at, s.updated_at, COUNT(m.id),
             coalesce(
               min(CASE WHEN m.role = 'user' AND m.origin_session_id IS NULL
-                    AND julianday(m.created_at) >= julianday(?2) AND julianday(m.created_at) < julianday(?3)
+                    AND (?2 IS NULL OR (julianday(m.created_at) >= julianday(?2) AND julianday(m.created_at) < julianday(?3)))
                   THEN julianday(m.created_at) END),
               min(CASE WHEN m.origin_session_id IS NULL
-                    AND julianday(m.created_at) >= julianday(?2) AND julianday(m.created_at) < julianday(?3)
+                    AND (?2 IS NULL OR (julianday(m.created_at) >= julianday(?2) AND julianday(m.created_at) < julianday(?3)))
                   THEN julianday(m.created_at) END)) first_time,
             s.forked_from_session_id, s.forked_from_message_id,
             min(CASE WHEN m.role = 'user' AND m.origin_session_id IS NULL
-                    AND julianday(m.created_at) >= julianday(?2) AND julianday(m.created_at) < julianday(?3)
-                THEN julianday(m.created_at) END) first_user_time
+                    AND (?2 IS NULL OR (julianday(m.created_at) >= julianday(?2) AND julianday(m.created_at) < julianday(?3)))
+                THEN julianday(m.created_at) END) first_user_time, s.companion_day
          FROM chat_sessions s JOIN chat_messages m ON m.session_id = s.id
          WHERE s.suite_id = ?1 AND s.archived_at IS NULL AND s.linear_history = 1
+           AND (?6 IS NULL OR (s.companion_day IS NOT NULL) = ?6)
+           AND (?7 IS NULL OR s.companion_day = ?7)
            AND m.include_in_ai_history = 1 AND (m.status IS NULL OR m.status = 'completed') AND m.sequence >= 0
            AND m.sequence <= (SELECT tail.sequence FROM chat_messages tail WHERE tail.session_id = s.id AND tail.id = s.current_message_id)
          GROUP BY s.id HAVING first_time IS NOT NULL
@@ -235,7 +266,9 @@ fn list(
             start,
             end,
             (request.limit + 1) as i64,
-            offset as i64
+            offset as i64,
+            request.kind.map(|k| k == "companion"),
+            request.day.map(|d| d.to_string())
         ])
         .map_err(database_error)?;
     let path = request.path(current_revision, request.page, 0);
@@ -248,7 +281,14 @@ fn list(
             break;
         }
         let session: String = row.get(0).map_err(database_error)?;
-        let session_revision = revision(connection, suite, Some(&session), cancelled, deadline)?;
+        let session_revision = revision(
+            connection,
+            suite,
+            Some(&session),
+            request,
+            cancelled,
+            deadline,
+        )?;
         let mut locator = request.clone();
         locator.target = Target::Session(session.clone());
         locator.limit = 6;
@@ -261,6 +301,12 @@ fn list(
             "messageCount": row.get::<_, i64>(4).map_err(database_error)?,
             "path": locator.path(&session_revision, 0, 0),
         });
+        set_source(
+            &mut entry,
+            row.get::<_, Option<String>>(9)
+                .map_err(database_error)?
+                .as_deref(),
+        );
         if let Some(origin) = row.get::<_, Option<String>>(6).map_err(database_error)? {
             entry["forkedFrom"] = json!({"sessionId": origin, "messageId": row.get::<_, Option<String>>(7).map_err(database_error)?});
         }
@@ -303,6 +349,7 @@ struct Message {
     chars: usize,
     origin_session: Option<String>,
     origin_message: Option<String>,
+    companion_day: Option<String>,
 }
 
 fn message_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Message> {
@@ -315,12 +362,23 @@ fn message_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Message> {
         chars: row.get::<_, i64>(5)?.max(0) as usize,
         origin_session: row.get(6)?,
         origin_message: row.get(7)?,
+        companion_day: row.get(8)?,
     })
+}
+
+fn set_source(value: &mut Value, day: Option<&str>) {
+    if let Some(day) = day {
+        value["kind"] = json!("companion");
+        value["day"] = json!(day);
+    } else {
+        value["kind"] = json!("work");
+    }
 }
 
 fn metadata(message: &Message, context: &Context) -> Value {
     let mut result = json!({ "messageId": message.id, "sessionId": message.session,
         "role": message.role, "createdAt": context.local_time(&message.time) });
+    set_source(&mut result, message.companion_day.as_deref());
     if let Some(origin) = &message.origin_session {
         result["origin"] = json!({ "sessionId": origin, "messageId": message.origin_message });
     }
@@ -388,7 +446,7 @@ fn read_session(
         return Err("history-page-out-of-range".into());
     }
     let mut statement = connection.prepare(
-        "SELECT m.id, m.session_id, m.role, m.created_at, substr(m.content, 1, 240), length(m.content), m.origin_session_id, m.origin_message_id
+        "SELECT m.id, m.session_id, m.role, m.created_at, substr(m.content, 1, 240), length(m.content), m.origin_session_id, m.origin_message_id, s.companion_day
          FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
          WHERE s.id = ?2 AND s.suite_id = ?1 AND s.archived_at IS NULL AND s.linear_history = 1
            AND m.include_in_ai_history = 1 AND (m.status IS NULL OR m.status = 'completed') AND m.sequence >= 0
@@ -418,7 +476,7 @@ fn read_session(
             return Err("history-invalid-record".into());
         }
         let mut line = metadata(&message, context);
-        line["path"] = Value::String(message_path(session, Some(&message.id), current_revision));
+        line["path"] = Value::String(request.message_path(session, &message.id, current_revision));
         line["excerpt"] = Value::String(escaped(&message.text));
         line["excerptTruncated"] = Value::Bool(message.chars > 240);
         let mut candidate = lines.clone();
@@ -459,19 +517,27 @@ fn read_message(
     cancelled: &impl Fn() -> bool,
     deadline: Instant,
 ) -> Result<Value, String> {
+    let range = request
+        .from
+        .map(|_| context.range(request.from, request.to))
+        .transpose()?;
+    let (start, end) = range
+        .as_ref()
+        .map_or((None, None), |(start, end)| (Some(start), Some(end)));
     let message = connection.query_row(
-        "SELECT m.id, m.session_id, m.role, m.created_at, '', length(m.content), m.origin_session_id, m.origin_message_id
+        "SELECT m.id, m.session_id, m.role, m.created_at, '', length(m.content), m.origin_session_id, m.origin_message_id, s.companion_day
          FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
          WHERE s.suite_id = ?1 AND s.id = ?2 AND m.id = ?3 AND s.archived_at IS NULL AND s.linear_history = 1
            AND m.include_in_ai_history = 1 AND (m.status IS NULL OR m.status = 'completed') AND m.sequence >= 0
-           AND m.sequence <= (SELECT sequence FROM chat_messages WHERE id = s.current_message_id AND session_id = s.id)",
-        params![suite, session, message], message_row,
+           AND m.sequence <= (SELECT sequence FROM chat_messages WHERE id = s.current_message_id AND session_id = s.id)
+           AND (?4 IS NULL OR (m.origin_session_id IS NULL AND julianday(m.created_at) >= julianday(?4) AND julianday(m.created_at) < julianday(?5)))",
+        params![suite, session, message, start, end], message_row,
     ).optional().map_err(database_error)?.ok_or("history-not-found")?;
     let total = 1 + message.chars.div_ceil(MESSAGE_CHUNK_CHARS);
     if request.offset > total {
         return Err("history-page-out-of-range".into());
     }
-    let path = message_path(session, Some(&message.id), current_revision);
+    let path = request.message_path(session, &message.id, current_revision);
     let mut lines = Vec::new();
     let mut line_number = request.offset;
     while line_number <= total && lines.len() < request.limit.min(12) {
@@ -531,7 +597,7 @@ fn search(
         Target::Session(session) => Some(session.as_str()),
         _ => None,
     };
-    let range = if matches!(request.target, Target::Sessions) || request.from.is_some() {
+    let range = if request.from.is_some() {
         Some(context.range(request.from, request.to)?)
     } else {
         None
@@ -540,7 +606,7 @@ fn search(
         .as_ref()
         .map_or((None, None), |(start, end)| (Some(start), Some(end)));
     let mut statement = connection.prepare(
-        "SELECT m.id, m.session_id, m.role, m.created_at, '', length(m.content), m.origin_session_id, m.origin_message_id
+        "SELECT m.id, m.session_id, m.role, m.created_at, '', length(m.content), m.origin_session_id, m.origin_message_id, s.companion_day
          FROM chat_messages m JOIN chat_sessions s ON s.id = m.session_id
          WHERE s.suite_id = ?1 AND s.archived_at IS NULL AND s.linear_history = 1
            AND (?2 IS NULL OR s.id = ?2) AND m.include_in_ai_history = 1 AND (m.status IS NULL OR m.status = 'completed') AND m.sequence >= 0
@@ -548,6 +614,8 @@ fn search(
            AND (?3 IS NULL OR (julianday(m.created_at) >= julianday(?3) AND julianday(m.created_at) < julianday(?4)))
            AND (?3 IS NULL OR m.origin_session_id IS NULL)
            AND (?2 IS NOT NULL OR m.origin_session_id IS NULL)
+           AND (?7 IS NULL OR (s.companion_day IS NOT NULL) = ?7)
+           AND (?8 IS NULL OR s.companion_day = ?8)
          ORDER BY julianday(m.created_at), s.id, m.sequence, m.id LIMIT ?5 OFFSET ?6",
     ).map_err(database_error)?;
     let mut rows = statement
@@ -557,7 +625,9 @@ fn search(
             start,
             end,
             (MAX_SCAN_MESSAGES + 1) as i64,
-            request.page as i64
+            request.page as i64,
+            request.kind.map(|k| k == "companion"),
+            request.day.map(|d| d.to_string())
         ])
         .map_err(database_error)?;
     let path = request.path(current_revision, request.page, request.chunk);
@@ -607,14 +677,15 @@ fn search(
                         connection,
                         suite,
                         Some(&message.session),
+                        request,
                         cancelled,
                         deadline,
                     )?
                 };
                 let mut entry = metadata(&message, context);
-                entry["path"] = Value::String(message_path(
+                entry["path"] = Value::String(request.message_path(
                     &message.session,
-                    Some(&message.id),
+                    &message.id,
                     &session_revision,
                 ));
                 entry["line"] = json!(2 + (chunk + position) / MESSAGE_CHUNK_CHARS);

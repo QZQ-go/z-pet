@@ -139,18 +139,6 @@
 	--pet-ui-button-radius: var(--pet-ui-radius-pill);
 }
 
-.quick-input-surface__new {
-	--pet-ui-button-padding: 5px 9px;
-	--pet-ui-button-bg: transparent;
-	--pet-ui-button-border: transparent;
-	--pet-ui-button-color: var(--pet-ui-content-secondary);
-}
-
-.quick-input-surface__new[hidden],
-.quick-input-surface__hint:has(+ .quick-input-surface__new:not([hidden])) {
-	display: none;
-}
-
 .quick-input-surface__return {
 	margin-left: 6px;
 	opacity: 0.8;

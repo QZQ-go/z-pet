@@ -6,6 +6,7 @@ use std::{
 
 use rusqlite::{params, Connection, OptionalExtension, Row, TransactionBehavior};
 
+mod companion;
 mod fork;
 
 use super::{
@@ -109,6 +110,9 @@ CREATE INDEX IF NOT EXISTS turn_events_by_conversation
 /// right after `SCHEMA`, so every store ends with the same shape.
 const COLUMNS: &[(&str, &str)] = &[
     ("turn_sessions", "pi_session_file TEXT"),
+    ("turn_sessions", "companion_day TEXT"),
+    ("turn_sessions", "deleting INTEGER NOT NULL DEFAULT 0"),
+    ("turn_attempts", "companion_json TEXT"),
     ("turn_user_messages", "created_at TEXT NOT NULL DEFAULT ''"),
     ("turn_user_messages", "attachments_json TEXT"),
     ("turn_attempts", "created_at TEXT NOT NULL DEFAULT ''"),
@@ -132,7 +136,7 @@ SELECT s.suite_id, s.conversation_id, a.attempt_id, s.pi_session_id,
        a.submission_id, m.message_id, m.body, a.state, a.detail, a.retry_attempt_id, a.task_id,
        s.pi_session_file, a.created_at, a.pi_branch_from, a.pi_marker, a.pi_leaf,
        a.projection_pending, m.created_at, m.attachments_json, a.edits_message_id, a.fork_origins_json,
-       a.first_configuration_id, a.first_model_id, a.context_compaction
+       a.first_configuration_id, a.first_model_id, a.context_compaction, s.companion_day, a.companion_json
 FROM turn_attempts a
 JOIN turn_sessions s ON s.conversation_id = a.conversation_id
 JOIN turn_user_messages m ON m.conversation_id = a.conversation_id AND m.message_id = a.message_id
@@ -147,6 +151,9 @@ pub(super) struct TurnStore {
     connection: Connection,
     sessions: PathBuf,
     chat_database: PathBuf,
+    candidates: std::collections::HashMap<String, (String, String)>,
+    #[cfg(test)]
+    pub(super) test_day: Option<String>,
 }
 
 impl TurnStore {
@@ -180,17 +187,42 @@ impl TurnStore {
         let transaction = connection
             .transaction_with_behavior(TransactionBehavior::Exclusive)
             .map_err(database_error)?;
+        let version: i64 = transaction
+            .pragma_query_value(None, "user_version", |row| row.get(0))
+            .map_err(database_error)?;
+        if version > 1 {
+            return Err("hosted-store-newer-version".into());
+        }
         transaction.execute_batch(SCHEMA).map_err(database_error)?;
         transaction
             .execute_batch(fork::SCHEMA)
             .map_err(database_error)?;
         add_missing_columns(&transaction)?;
+        transaction
+            .execute_batch(companion::SCHEMA)
+            .map_err(database_error)?;
+        if version == 0 {
+            transaction
+                .pragma_update(None, "user_version", 1)
+                .map_err(database_error)?;
+        }
         transaction.commit().map_err(database_error)?;
         Ok(Self {
             connection,
             sessions,
             chat_database,
+            candidates: Default::default(),
+            #[cfg(test)]
+            test_day: None,
         })
+    }
+
+    fn today(&self) -> String {
+        #[cfg(test)]
+        if let Some(day) = &self.test_day {
+            return day.clone();
+        }
+        chrono::Local::now().date_naive().to_string()
     }
 
     pub(super) fn sessions_directory(&self) -> &Path {
@@ -207,6 +239,7 @@ impl TurnStore {
         let edit = input.edits_message_id.as_deref();
         let with_attachments = has_attachments(input);
         validate_payload(input)?;
+        let today = input.companion.as_ref().map(|_| self.today());
 
         let transaction = self
             .connection
@@ -214,15 +247,15 @@ impl TurnStore {
             .map_err(database_error)?;
         let binding = transaction
             .query_row(
-                "SELECT suite_id FROM turn_sessions WHERE conversation_id = ?1",
+                "SELECT suite_id, companion_day, deleting FROM turn_sessions WHERE conversation_id = ?1",
                 [&input.conversation_id],
-                |row| row.get::<_, String>(0),
+                |row| Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?, row.get::<_, bool>(2)?)),
             )
             .optional()
             .map_err(database_error)?;
         if binding
             .as_ref()
-            .is_some_and(|suite| suite != &input.suite_id)
+            .is_some_and(|(suite, _, _)| suite != &input.suite_id)
         {
             return Err("Chat conversation belongs to another suite".into());
         }
@@ -234,6 +267,23 @@ impl TurnStore {
             return Err("Supply a user message or an attachment".into());
         }
 
+        if binding.as_ref().is_some_and(|(_, _, deleting)| *deleting) {
+            return Err("hosted-delete-pending".into());
+        }
+        if let (Some(companion), Some(today)) = (&input.companion, today) {
+            if let Some(busy) = companion::admit(
+                &transaction,
+                input,
+                companion,
+                self.candidates.get(&input.suite_id),
+                &today,
+                binding.is_some(),
+            )? {
+                return Ok(TurnAdmission::Busy(busy));
+            }
+        } else if binding.as_ref().is_some_and(|(_, day, _)| day.is_some()) {
+            return Err("companion-target-changed".into());
+        }
         if let Some(snapshot) = transaction
             .query_row(
                 &format!("{SNAPSHOTS} WHERE a.conversation_id = ?1 AND a.active = 1"),
@@ -311,9 +361,9 @@ impl TurnStore {
             let branch_from = if binding.is_none() {
                 transaction
                     .execute(
-                        "INSERT INTO turn_sessions (conversation_id, suite_id, pi_session_id)
-                         VALUES (?1, ?2, 'session-' || lower(hex(randomblob(16))))",
-                        params![input.conversation_id, input.suite_id],
+                        "INSERT INTO turn_sessions (conversation_id, suite_id, pi_session_id, companion_day)
+                         VALUES (?1, ?2, 'session-' || lower(hex(randomblob(16))), ?3)",
+                        params![input.conversation_id, input.suite_id, input.companion.as_ref().map(|value| &value.day)],
                     )
                     .map_err(database_error)?;
                 None
@@ -329,8 +379,8 @@ impl TurnStore {
                 "INSERT INTO turn_attempts
                     (conversation_id, attempt_id, message_id, submission_id, retry_attempt_id,
                      state, created_at, pi_branch_from, edits_message_id,
-                     projection_pending, first_configuration_id, first_model_id)
-                 VALUES (?1, 'turn-' || lower(hex(randomblob(16))), ?2, ?3, ?4, 'accepted', ?5, ?6, ?7, ?8, ?9, ?10)
+                     projection_pending, first_configuration_id, first_model_id, companion_json)
+                 VALUES (?1, 'turn-' || lower(hex(randomblob(16))), ?2, ?3, ?4, 'accepted', ?5, ?6, ?7, ?8, ?9, ?10, ?11)
                  RETURNING attempt_id",
                 params![
                     input.conversation_id,
@@ -340,9 +390,10 @@ impl TurnStore {
                     created_at,
                     branch_from,
                     edit,
-                    first_selection.is_some(),
+                    first_selection.is_some() || input.companion.is_some(),
                     first_selection.map(|selection| selection.configuration_id.as_str()),
                     first_selection.map(|selection| selection.model_id.as_str()),
+                    input.companion.as_ref().map(serde_json::to_string).transpose().map_err(|error| error.to_string())?,
                 ],
                 |row| row.get(0),
             )
@@ -357,6 +408,9 @@ impl TurnStore {
         )?
         .ok_or("Chat turn was not saved")?;
         transaction.commit().map_err(database_error)?;
+        if input.companion.is_some() {
+            self.candidates.remove(&input.suite_id);
+        }
         Ok(TurnAdmission::Accepted(snapshot))
     }
 
@@ -385,16 +439,40 @@ impl TurnStore {
         suite_id: &str,
         conversation_id: &str,
     ) -> Result<Vec<TurnSnapshot>, String> {
-        let mut statement = self
-            .connection
-            .prepare(&format!(
-                "{SNAPSHOTS} WHERE s.suite_id = ?1 AND s.conversation_id = ?2 ORDER BY a.sequence"
-            ))
-            .map_err(database_error)?;
+        self.conversation_page(suite_id, conversation_id, None)
+    }
+
+    pub(super) fn conversation_page(
+        &self,
+        suite_id: &str,
+        conversation_id: &str,
+        attempt_ids: Option<&[String]>,
+    ) -> Result<Vec<TurnSnapshot>, String> {
+        let mut query = format!("{SNAPSHOTS} WHERE s.suite_id = ?1 AND s.conversation_id = ?2");
+        let mut values = vec![suite_id, conversation_id];
+        if let Some(ids) = attempt_ids {
+            if ids.is_empty() {
+                return Ok(Vec::new());
+            }
+            query.push_str(&format!(
+                " AND a.attempt_id IN ({})",
+                vec!["?"; ids.len()].join(",")
+            ));
+            values.extend(ids.iter().map(String::as_str));
+        }
+        query.push_str(" ORDER BY a.sequence");
+        let mut statement = self.connection.prepare(&query).map_err(database_error)?;
         let rows = statement
-            .query_map(params![suite_id, conversation_id], read_snapshot)
+            .query_map(rusqlite::params_from_iter(values), read_snapshot)
             .map_err(database_error)?;
         rows.collect::<Result<_, _>>().map_err(database_error)
+    }
+
+    pub(super) fn is_companion(&self, suite: &str, id: &str) -> Result<bool, String> {
+        self.connection.query_row(
+            "SELECT EXISTS(SELECT 1 FROM turn_sessions WHERE suite_id = ?1 AND conversation_id = ?2
+             AND companion_day IS NOT NULL AND deleting = 0)", params![suite, id], |row| row.get(0),
+        ).map_err(database_error)
     }
 
     /// Attempts a previous host left open, or whose display index still owes a write.
@@ -419,7 +497,7 @@ impl TurnStore {
         let mut statement = self
             .connection
             .prepare(&format!(
-                "{SNAPSHOTS} WHERE a.projection_pending = 1
+                "{SNAPSHOTS} WHERE a.projection_pending = 1 AND s.deleting = 0 AND a.active = 0
                  AND (?1 IS NULL OR s.suite_id = ?1) AND (?2 IS NULL OR s.conversation_id = ?2)
                  ORDER BY a.sequence"
             ))
@@ -927,6 +1005,33 @@ impl TurnStore {
         Ok(())
     }
 
+    pub(super) fn mark_deleting(
+        &self,
+        suite_id: &str,
+        conversation_id: &str,
+    ) -> Result<(), String> {
+        let count = self.connection.execute(
+            "UPDATE turn_sessions SET deleting = 1 WHERE suite_id = ?1 AND conversation_id = ?2
+             AND NOT EXISTS (SELECT 1 FROM turn_attempts WHERE conversation_id = ?2 AND active = 1)",
+            params![suite_id, conversation_id],
+        ).map_err(database_error)?;
+        if count != 1 {
+            return Err("turn-delete-confirmation-required".into());
+        }
+        Ok(())
+    }
+
+    pub(super) fn pending_deletions(&self) -> Result<Vec<(String, String)>, String> {
+        let mut statement = self
+            .connection
+            .prepare("SELECT suite_id, conversation_id FROM turn_sessions WHERE deleting = 1")
+            .map_err(database_error)?;
+        let rows = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+            .map_err(database_error)?;
+        rows.collect::<Result<_, _>>().map_err(database_error)
+    }
+
     pub(super) fn delete(&mut self, suite_id: &str, conversation_id: &str) -> Result<bool, String> {
         let count = self.connection.execute(
             "DELETE FROM turn_sessions WHERE suite_id = ?1 AND conversation_id = ?2
@@ -1020,7 +1125,9 @@ fn validate_payload(input: &TurnSubmission) -> Result<(), String> {
         _ => Err("Supply a user message or an attempt to retry"),
     };
     shape?;
-    if input.first_model_selection.is_some() && (retry.is_some() || edit.is_some()) {
+    if input.first_model_selection.is_some()
+        && (retry.is_some() || edit.is_some() || input.companion.is_some())
+    {
         return Err("invalid-first-model-selection".into());
     }
     crate::commands::chat_database::hosted::validate_hosted_attachments(
@@ -1043,6 +1150,8 @@ fn replay_submission(
     };
     if input.retry_attempt_id != original_retry
         || input.first_model_selection != snapshot.first_model_selection
+        || input.companion != snapshot.companion
+        || input.edits_message_id != snapshot.edits_message_id
         || input
             .message
             .as_ref()
@@ -1126,6 +1235,11 @@ fn read_snapshot(row: &Row<'_>) -> rusqlite::Result<TurnSnapshot> {
         first_model_selection: first_configuration_id.zip(first_model_id)
             .map(|(configuration_id, model_id)| ChatModelSelection { configuration_id, model_id }),
         context_compaction: row.get::<_, i64>(23)? == 1,
+        companion_day: row.get(24)?,
+        companion: row
+            .get::<_, Option<String>>(25)?
+            .map(|json| serde_json::from_str(&json).map_err(|_| rusqlite::Error::InvalidQuery))
+            .transpose()?,
         pi_session_file: row.get(11)?,
         pi_branch_from: row.get(13)?,
         pi_leaf: row.get(15)?,
@@ -1171,6 +1285,7 @@ mod tests {
             has_attachments: false,
             attachment_records: Vec::new(),
             first_model_selection: None,
+            companion: None,
         }
     }
 

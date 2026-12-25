@@ -337,8 +337,15 @@ async function run() {
     return;
   }
   await until(async () => (await control('ready')).ready, 'window handoff ready');
-  await until(async () => activeId() && query(composer) && activeId() === await invoke('chat_get_active_session_id'),
-    'production chat persisted');
+  if (stage === 'seed' || stage === 'seed-crash') {
+    await click('[data-chat-mode-trigger]');
+    await click('[data-chat-mode="work"]');
+    await until(() => query('[data-chat-mode="work"][aria-checked="true"]'), 'enter work mode');
+    await until(() => activeId() && query(composer), 'work composer ready');
+  } else {
+    await until(async () => activeId() && query(composer) && activeId() === await invoke('chat_get_active_session_id', { suiteId: suite }),
+      'production chat persisted');
+  }
   await new Promise(resolve => setTimeout(resolve, 1200));
   const client = await getHostedChatClient();
   check(Boolean(client), 'hosted chat is the enabled chat path');

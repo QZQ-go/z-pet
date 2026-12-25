@@ -15,8 +15,9 @@ use rusqlite::Connection;
 use crate::commands::chat_database::{
     hosted::{
         hosted_conversation_rows, hosted_projection_differences, hosted_reply_metadata,
-        open_hosted_index, project_hosted_message, rebuild_hosted_conversation,
-        update_hosted_message, HostedForkSession, HostedMessageProjection,
+        open_hosted_index, project_companion_session, project_hosted_message,
+        rebuild_hosted_conversation, update_hosted_message, HostedForkSession,
+        HostedMessageProjection,
     },
     set_hosted_session_model_if_unset, ChatMessageMetadata, ChatMessageOrigin, ChatModelSelection,
     ChatSession,
@@ -32,17 +33,13 @@ pub(super) struct Projection {
     user: HostedMessageProjection,
     reply: HostedMessageProjection,
     first_model_selection: Option<(String, ChatModelSelection)>,
+    companion: Option<(String, super::CompanionSubmission)>,
 }
 
 impl Projection {
     /// An admitted attempt: its message and a streaming reply.
     pub(super) fn opening(turn: &TurnSnapshot) -> Self {
-        Self {
-            user: user_row(turn),
-            reply: reply_row(turn, turn.state, turn.detail.as_deref(), ""),
-            first_model_selection: turn.first_model_selection.clone()
-                .map(|selection| (turn.target.suite_id.clone(), selection)),
-        }
+        Self::settled(turn, turn.state, turn.detail.as_deref(), "")
     }
 
     /// A settled attempt, or one still running, with the reply text to show.
@@ -57,6 +54,10 @@ impl Projection {
             reply: reply_row(turn, state, detail, text),
             first_model_selection: turn.first_model_selection.clone()
                 .map(|selection| (turn.target.suite_id.clone(), selection)),
+            companion: turn
+                .companion
+                .clone()
+                .map(|value| (turn.target.suite_id.clone(), value)),
         }
     }
 }
@@ -295,6 +296,16 @@ impl Index {
     /// Write one attempt's rows. The user message is written once; the reply
     /// row is created when it is missing and updated afterwards.
     pub(super) fn project(&mut self, projection: &Projection) -> Result<(), String> {
+        if let Some((suite, companion)) = &projection.companion {
+            project_companion_session(
+                &self.connection,
+                &projection.user.conversation_id,
+                suite,
+                &companion.day,
+                &projection.user.created_at,
+                &companion.model_selection,
+            )?;
+        }
         if let Some((suite_id, selection)) = projection.first_model_selection.as_ref() {
             set_hosted_session_model_if_unset(
                 &self.connection,
@@ -347,6 +358,16 @@ impl Index {
             return Ok(());
         };
         let conversation_id = &first.target.conversation_id;
+        if let Some(companion) = turns.last().and_then(|turn| turn.companion.as_ref()) {
+            project_companion_session(
+                &self.connection,
+                conversation_id,
+                &first.target.suite_id,
+                &companion.day,
+                &first.user_created_at,
+                &companion.model_selection,
+            )?;
+        }
         if let Some(selection) = turns.iter().find_map(|turn| turn.first_model_selection.as_ref()) {
             set_hosted_session_model_if_unset(
                 &self.connection,

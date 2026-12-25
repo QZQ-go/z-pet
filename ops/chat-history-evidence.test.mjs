@@ -77,6 +77,20 @@ describe("synthetic chat-history model evidence projection", () => {
     expect(report.historyTools.at(-1).path).toContain("pattern=%5Bquery+omitted%5D");
   });
 
+  it("keeps only recognized history scopes in the redacted evidence", () => {
+    const data = fixture();
+    const messages = data.requests[0].events.at(-1).data.detail.body.messages;
+    for (const filter of ["kind=work", "kind=companion&day=2026-12-24"]) {
+      const path = `${PATH}&${filter}`;
+      messages[8] = call("read", "read", { path });
+      expect(summarizeHistoryEvidence(data).historyTools.at(-1).path).toBe(path);
+    }
+    for (const filter of ["kind=PRIVATE", "day=2026-12-24", "kind=work&day=2026-12-24", "kind=companion&day=2026-12-24&from=2026-12-24"]) {
+      messages[8] = call("read", "read", { path: `${PATH}&${filter}` });
+      expect(checked(summarizeHistoryEvidence(data), "evidence:history-only-logical-read-tools")).toBe(false);
+    }
+  });
+
   it("rejects history calls constructed before the guide result", () => {
     const data = fixture();
     const messages = data.requests[0].events.at(-1).data.detail.body.messages;

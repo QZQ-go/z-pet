@@ -243,6 +243,8 @@ mod sessions {
         let summaries = list_chat_sessions(
             &connection,
             &ChatListSessionsInput {
+                kind: None,
+                before_day: None,
                 limit: None,
                 offset: None,
                 include_archived: None,
@@ -504,6 +506,8 @@ mod messages {
         let summaries = list_chat_sessions(
             &connection,
             &ChatListSessionsInput {
+                kind: None,
+                before_day: None,
                 limit: None,
                 offset: None,
                 include_archived: None,
@@ -1196,6 +1200,7 @@ mod messages {
         let results = search_chat_messages(
             &connection,
             &ChatSearchMessagesInput {
+                kind: None,
                 query: "sqlite".to_string(),
                 limit: None,
                 offset: None,
@@ -1303,6 +1308,8 @@ mod messages {
         let ganyu_summaries = list_chat_sessions(
             &connection,
             &ChatListSessionsInput {
+                kind: None,
+                before_day: None,
                 limit: None,
                 offset: None,
                 include_archived: None,
@@ -1322,6 +1329,8 @@ mod messages {
         let unfiltered_summaries = list_chat_sessions(
             &connection,
             &ChatListSessionsInput {
+                kind: None,
+                before_day: None,
                 limit: None,
                 offset: None,
                 include_archived: None,
@@ -1335,6 +1344,7 @@ mod messages {
         let ganyu_results = search_chat_messages(
             &connection,
             &ChatSearchMessagesInput {
+                kind: None,
                 query: "回忆".to_string(),
                 limit: None,
                 offset: None,
@@ -1355,6 +1365,7 @@ mod messages {
         let unfiltered_results = search_chat_messages(
             &connection,
             &ChatSearchMessagesInput {
+                kind: None,
                 query: "回忆".to_string(),
                 limit: None,
                 offset: None,
@@ -1632,6 +1643,8 @@ fn session_model_selection_migrates_and_survives_reopen_without_resolving_connec
     let summaries = list_chat_sessions(
         &connection,
         &ChatListSessionsInput {
+            kind: None,
+            before_day: None,
             limit: None,
             offset: None,
             include_archived: None,

@@ -84,7 +84,7 @@ export function createPetChatSessionManagementController({
 
 	function openRenameDialog(sessionId: string): void {
 		const session = getSessionById(sessionId);
-		if (!session || deletingSessionId || (canManageSessions && !canManageSessions())) {
+		if (!session || session.companionDay || deletingSessionId || (canManageSessions && !canManageSessions())) {
 			return;
 		}
 
@@ -143,7 +143,7 @@ export function createPetChatSessionManagementController({
 		}
 
 		setActiveSessionId(result.activeSessionId);
-		if (result.createdSession) {
+		if (result.createdSession && !result.deletedSession.companionDay) {
 			persistence.persistSessionCreated(result.createdSession);
 		}
 
@@ -156,7 +156,9 @@ export function createPetChatSessionManagementController({
 		deletingSessionId = undefined;
 		deleteError = undefined;
 		closeConversationManagement();
-		if (deletedAtHost) persistence.persistActiveSession(result.activeSessionId || undefined);
+		if (deletedAtHost) {
+			if (!result.deletedSession.companionDay) persistence.persistActiveSession(result.activeSessionId || undefined);
+		}
 		else persistence.persistSessionDeleted(result.deletedSession.id, result.activeSessionId || undefined);
 		onDeletedActiveSessionResolved(result.activeSessionId);
 		// The deleted row is gone; fall back to the resolved active row.
@@ -187,7 +189,10 @@ export function createPetChatSessionManagementController({
 			if (deleteHostedSession) await deleteHostedSession();
 			else await stopSession(deletedSessionId);
 		} catch {
-			if (attempt !== deleteAttempt || sessionDialogState.deleteSessionId !== deletedSessionId) return;
+			if (attempt !== deleteAttempt || sessionDialogState.deleteSessionId !== deletedSessionId) {
+				if (attempt === deleteAttempt) deletingSessionId = undefined;
+				return;
+			}
 			deletingSessionId = undefined;
 			deleteAtHost = prepareDelete?.(deletedSessionId);
 			deleteError = '该对话中的工作尚未确认停止。对话和记录均已保留，请重试。';
@@ -195,7 +200,10 @@ export function createPetChatSessionManagementController({
 			root.querySelector<HTMLButtonElement>('[data-chat-delete-confirm]')?.focus();
 			return;
 		}
-		if (attempt !== deleteAttempt || sessionDialogState.deleteSessionId !== deletedSessionId) return;
+		if (attempt !== deleteAttempt || sessionDialogState.deleteSessionId !== deletedSessionId) {
+				if (attempt === deleteAttempt) deletingSessionId = undefined;
+				return;
+			}
 		finalizeSessionDelete(deletedSessionId, Boolean(deleteHostedSession));
 	}
 

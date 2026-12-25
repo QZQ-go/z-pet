@@ -38,6 +38,7 @@ pub(super) fn read_chat_session_summary(
         linear_history: row.get::<_, i64>(15)? != 0,
         history_revision: row.get(16)?,
         forked_from: read_chat_origin(row, 17)?,
+        companion_day: row.get(19)?,
     })
 }
 

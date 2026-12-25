@@ -207,7 +207,7 @@ describe("desktop reply bubble surface", () => {
 		await h.receiveQuick(reply({ assistantMessageId: "message-assistant-2" }));
 		const open = host().querySelector<HTMLButtonElement>("[data-pet-reply-bubble-open]")!;
 		open.click();
-		expect(h.openChat).toHaveBeenCalledWith({ sessionId: "session-1", messageId: "message-assistant-2" });
+		expect(h.openChat).toHaveBeenCalledWith({ suiteId: payload.suiteId, sessionId: "session-1", messageId: "message-assistant-2" });
 		h.detach();
 		expect(onInteractiveOverlayChange).toHaveBeenLastCalledWith(null);
 	});
@@ -275,7 +275,7 @@ describe("desktop reply bubble surface: hosted turns", () => {
 		expect(onBubbleShown).not.toHaveBeenCalled();
 
 		host().querySelector<HTMLButtonElement>("[data-pet-reply-bubble-open]")!.click();
-		expect(h.openChat).toHaveBeenCalledWith({ sessionId: "session-1", messageId: "message-assistant" });
+		expect(h.openChat).toHaveBeenCalledWith({ suiteId: payload.suiteId, sessionId: "session-1", messageId: "message-assistant" });
 		expect(host().hidden).toBe(true);
 		expect(onBubbleDismissed).not.toHaveBeenCalled();
 		h.detach();
@@ -611,7 +611,7 @@ describe("desktop activity and reading", () => {
 			const more = host().querySelector<HTMLElement>("[data-pet-reply-bubble-more]")!;
 			expect(more.hidden).toBe(false);
 			more.click();
-			expect(h.openChat).toHaveBeenCalledWith({ sessionId: payload.sessionId, messageId: payload.assistantMessageId });
+			expect(h.openChat).toHaveBeenCalledWith({ suiteId: payload.suiteId, sessionId: payload.sessionId, messageId: payload.assistantMessageId });
 			await h.receiveChatTurn(reply({ assistantMessageId: "failure", outcome: "failed", summaryText: "private" }));
 			expect(host().textContent).not.toContain("private");
 			expect(host().textContent).toContain("重试");

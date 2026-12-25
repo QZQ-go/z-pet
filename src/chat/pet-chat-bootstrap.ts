@@ -70,6 +70,7 @@ export interface MountDefaultPetChatAppOptions {
 	companionStageSnapshot?: PetChatCompanionStageSnapshot;
 	/** Locate this session / message after mount (quick input bubble entry). */
 	initialFocusTarget?: PetChatLocateTarget;
+	initialMode?: 'companion' | 'work';
 	/**
 	 * ZP-2026-0086：请求离线演示模式（无配置体验路径）。
 	 * 仅当持久化 ready 且没有任何已启用聊天模型时生效；已配置用户忽略。
@@ -235,7 +236,7 @@ export async function mountDefaultPetChatApp(
 	root: HTMLElement,
 	options: MountDefaultPetChatAppOptions = {},
 ): Promise<MountDefaultPetChatAppResult> {
-  if (import.meta.env.DEV && typeof window !== 'undefined' && ['dialogue-question', 'space', 'completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details', 'status-notices', 'multi-session', 'hosted-work', 'hosted-stopped', 'hosted-retry', 'hosted-plain', 'long-message'].includes(new URL(window.location.href).searchParams.get('assistantFixture') ?? '')) {
+  if (import.meta.env.DEV && typeof window !== 'undefined' && ['dialogue-question', 'space', 'completed', 'records', 'running', 'failed', 'workflow', 'history', 'operation-details', 'status-notices', 'multi-session', 'companion', 'work', 'companion-failed', 'hosted-work', 'hosted-stopped', 'hosted-retry', 'hosted-plain', 'long-message'].includes(new URL(window.location.href).searchParams.get('assistantFixture') ?? '')) {
     const { mountAssistantFixture } = await import('./pet-chat-assistant-fixture');
     await mountAssistantFixture(root, options.companionStageSnapshot);
     return { mode: 'ai', demoModeActive: false };
@@ -348,6 +349,7 @@ export async function mountDefaultPetChatApp(
 			petPreferencesRepositoryService: preferencesService ?? undefined,
 			installedAssetRegistry: options.installedAssetRegistry,
 			initialFocusTarget: options.initialFocusTarget,
+			initialMode: latestConnectionIntent ? 'work' : generation === 1 ? options.initialMode : undefined,
 			initialConnectionIntent: latestConnectionIntent,
 			initialConnectionIntentResult: latestConnectionIntent
 				? connectionIntentResults.get(latestConnectionIntent.intentId)
@@ -531,6 +533,9 @@ export async function mountDefaultPetChatApp(
 		},
 		cancelReply() {
 			activeController?.cancelReply();
+		},
+		openCompanion(options) {
+			return activeController?.openCompanion?.(options) ?? Promise.resolve();
 		},
 		locateMessage(target) {
 			return activeController?.locateMessage(target) ?? Promise.resolve();

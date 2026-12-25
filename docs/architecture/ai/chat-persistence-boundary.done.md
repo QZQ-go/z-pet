@@ -1,7 +1,7 @@
 # Chat Persistence Boundary
 
 > 状态：done
-> Verified: 2026-12-19
+> Verified: 2026-12-25
 > Code-Anchor: src/chat/conversation-persistence-bootstrap.ts#resolveConversationPersistence
 > Code-Anchor: src/chat/pet-chat-bootstrap.ts#mountDefaultPetChatApp
 > Code-Anchor: src/chat/pet-chat-persistence-controller.ts#createPetChatPersistenceController
@@ -27,6 +27,15 @@
 Tauri 初始化无论成功或失败，均不构造 browser history store、不读写或清除 browser history key。`__TAURI_INTERNALS__` 和 `__TAURI__` 两种宿主标识都守住这条边界。仅注入 `chatHistoryStore` 不能覆盖桌面默认后端；显式注入 `conversationStore` 时由调用者负责存储。
 
 `conversation-memory-store.ts` 是测试实现；正常桌面失败不自动切换到它。history adapter 仅用于 browser-only 或明确的测试适配，不能成为桌面的另一份长期历史。
+
+## 陪伴日期与工作选择
+
+按 [ADR 0018](../../KB/decisions/0018-companion-and-work-chat.md)，宿主用 profile 内的 `suiteId` 和本地日历日期标识一段陪伴。日期来自新消息受理时的宿主时钟。跨日完成的轮次、工具事件和停止操作仍跟随原会话。日期变化不会运行后台任务或生成摘要。新日期从独立的 Pi 历史开始，已存在的日期可直接复用。
+
+- [宿主存储](../../../src-tauri/src/commands/chat_turns/store/companion.rs)用 `hosted-turns.sqlite` 的 `turn_sessions.companion_day` 记录绑定。对非空日期，套组和日期联合唯一。打开、定位或选择模型只需要临时候选 ID。首次受理在同一事务中持久化会话、Pi 绑定、尝试和默认模型。模型引用与版本保存在 `companion_models`，每宠一条，允许先手选再发消息。手选需要匹配预期版本。删除日期记录保留该模型和独立的私人记忆。
+- [展示索引](../../../src-tauri/src/commands/chat_database/schema.rs)在 `chat.sqlite` v11 增加可空的 `chat_sessions.companion_day` 和相同的唯一限制。非空表示陪伴片段，日期由宿主投影和修复，跨日不设置 `archived_at`。普通会话写入接口无权分配日期、覆盖宿主的陪伴 ID、改名或替换陪伴模型。
+- 日期为空的旧会话整体保留在工作列表，既有可写性和套组归属不变。升级时从有效的 `active_session_id` 初始化 `chat_meta` 中的 `work_session_id:<suiteId>`。按宠读取时验证归属和可见性。工作切换写入本宠选择，删除时清除指向该 ID 的选择。陪伴、快捷输入和只读工具都不以工作选择为发送依据。
+- 宿主删除已受理会话时先登记 `turn_sessions.deleting`，再清理 Pi 文件、展示行、附件和轮次。失败时保留待处理标志，冷启动先继续删除，再恢复其余记录。删除某天后再次发送将获得新 ID，原定位不会转向新记录。
 
 ## 故障与恢复
 
@@ -60,12 +69,12 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 
 冷启动只按 Pi 文件实际留下的内容结算，不重新派发。worker 先写文件再报告条目，宿主把游标越过已确认叶子之后、Pi 已写入的尾部条目按实时相同的配对补记成事件后，才结算该尝试（2026-12-23 起）：补记的步骤没有宿主未确认过的工具名、操作或执行 ID，结果取 Pi 提交的形状；尾部无法衔接时保留现状，不阻断启动。段末是完整助手消息的尝试补投影为 `succeeded`；助手工具调用没有已提交结果的尝试记 `interrupted`，并在行上写 `errorCode: result-unconfirmed`；其余记 `interrupted`。工具结果与助手条目声明的调用 ID 不同时，按 Pi 顺序执行的规则归给结果 ID 命中的调用，否则归给最早尚无结果的调用，与实时宿主的配对一致，别名结果不算结果未确认。标记必须指名该尝试自己的提交与消息，别的尝试的回复不算数。已保存的半稿保留在助手行，从不进入下一轮模型历史。重试只接受会话的最新尝试，复用原用户消息并从原尝试的边界新建分支；`editsMessageId` 让新消息从被编辑消息首次尝试的边界分支。两者都保留旧记录。会话文件不再含边界条目时，后续派发以 `session-boundary-missing` 失败关闭。
 
-索引可重建：已完成回复的正文取自 Pi，未完成正文只存在于 `chat.sqlite`，附件行与时间取自轮次存储；重建在单个事务内替换整会话并逐行读回核对。ZP-2026-0195.7 起 WebView 写消息历史的四个命令（append、update、replace-tail、fork）已从 IPC 面删除，任何窗口对它们都落到 `command-not-allowed`；消息正文只由宿主轮次写入，重命名与模型选择仍由窗口负责。没有受理记录的旧会话是窗口路径留下的只读历史：桌面端不再向它写入消息，发送落入新的宿主会话。会话标题是窗口保留的写入：新会话首条用户消息受理后以 `first-user-message` 为条件存为回退标题，生成的标题只按这一来源替换；宿主投影不改写标题字段。删除会话先移除 Pi 文件，移除失败则整个删除不发生。崩溃点对照表、冷启动后的模型输入与重建清单见[验收回执](../../material/reports/pi-session-recovery-acceptance-2026-12-05.md)。
+索引可重建：已完成回复的正文取自 Pi，未完成正文只存在于 `chat.sqlite`，附件行与时间取自轮次存储；重建在单个事务内替换整会话并逐行读回核对。ZP-2026-0195.7 起 WebView 写消息历史的四个命令（append、update、replace-tail、fork）已从 IPC 面删除，任何窗口对它们都落到 `command-not-allowed`；消息正文只由宿主轮次写入，工作会话重命名与选模仍由窗口负责。没有受理记录的旧会话是窗口路径留下的只读历史：桌面端不再向它写入消息，发送落入新的宿主会话。工作会话标题由窗口维护。首条用户消息受理后以 `first-user-message` 为条件存为回退标题，生成的标题只按这一来源替换；宿主投影不改写标题字段。崩溃点对照表、冷启动后的模型输入与重建清单见[验收回执](../../material/reports/pi-session-recovery-acceptance-2026-12-05.md)。
 
 
 ### 窗口写历史路径的退役
 
-ZP-2026-0195.7 把桌面聊天切到宿主轮次后逐项核对了旧路径的调用者。原则：消息正文只有宿主一个写入者，窗口保留会话元数据（新建会话行、重命名、模型选择、活动会话、当前消息）与附件文件的写入。
+ZP-2026-0195.7 把桌面聊天切到宿主轮次后逐项核对了旧路径的调用者。原则：消息正文只有宿主一个写入者，窗口保留工作会话元数据（新建会话行、重命名、模型选择、活动会话、当前消息）与附件文件的写入。
 
 | 退役项 | 原调用者 | 现状 |
 | --- | --- | --- |
@@ -98,7 +107,7 @@ ZP-2026-0195.7 把桌面聊天切到宿主轮次后逐项核对了旧路径的�
 
 多窗口读写同一 SQLite。native 消息变更通过 `IMMEDIATE` 事务和 parent / history revision 条件串行裁决，冲突要求重新加载，不覆盖另一窗口的成功写入。会话自己的 `suiteId`、模型与 revision 保留在 canonical store；套组切换取消当前轮次并拒绝迟到回复，异套组历史不能成为新轮次的模型上下文。
 
-UI 会话列表与消息搜索同样按套组隔离（ZP-2026-0136）：`chat_list_sessions` / `chat_search_messages` 接受可选 `suiteId` 过滤，SQL 谓词为“匹配当前套组或无 suiteId 的遗留会话”；memory store 与 browser adapter 实现同一契约。聊天窗口加载会话摘要时传入当前 `companionIdentity.suiteId`（无套组身份时不传，等价不过滤）；`setCompanionIdentity` 检测到套组切换时先在内存中过滤侧栏（保留无主会话），再 flush 后把新套组已持久化但不在内存的会话合并进列表——不走全量 hydrate，因为 `hasLocalConversationChanges` 在切换自身排队写入后是粘性的，且整体替换会丢弃未保存的本地状态。定位消息（气泡 locate）对不在当前套组列表中的目标会话保持忽略。
+UI 会话列表和消息搜索由 `chat_list_sessions` / `chat_search_messages` 先按 `suiteId`、`kind` 过滤再分页。陪伴只展示本宠的日期，工作也可展示无主遗留会话。日期列表按存储日降序，`beforeDay` 为不含边界的上翻游标。先选中摘要页，再查询所选会话的条数和预览。消息以 `messageLimit` / `beforeSequence` 限定一次读出的尾部，返回顺序从早到晚，附件元数据只读本页。消息搜索结果带会话 ID、陪伴日期和消息序号，深处命中可继续加载对应历史。memory store 和 browser adapter 共享上述查询接口。
 
 列表加载、分页、搜索结果和合并都绑定发起时的 suite generation；套组 A→B→A 即使 suiteId 再次相同，A 的旧请求也不能写回新 generation。已经提交的 A 消息仍归 A；切换后旧 continuation 不得启动回复或清理 B 的草稿与操作状态。
 
@@ -110,11 +119,15 @@ ZP-2026-0115 的 `zpet-history:/` 视图即时读取上述同一个 profile `dat
 
 `chat_database/history_view` 用独立的 read-only connection 与纯 SELECT，只接受已就绪 schema，不调用 `connection.rs` 的目录创建、初始化、迁移或恢复 helper。缺库和不可用直接失败，不新建空库或降级 browser / memory；查询前后聊天历史、activeSession 与聊天附件均不改变，助理仍记录有限调用审计。
 
-视图只读取当前 suite 的 canonical 有效线性历史和 `includeInAiHistory=true` 的消息，排除无 suiteId、其他桌宠、删除 / 替换旧尾、归档、非历史提示、附件内容 / 路径和诊断。分支复制内容带来源标识，不作为分支日期内新对话参与检索；本地日期范围按有效原始消息时间计算，跨日会话可在今天出现，返回的会话定位继续保留日期筛选。列表、摘录和正文均有原生项数、字符与任务累计预算，片段只在模型按需选中后进入本轮工具结果，初始模型历史投影没有扩大。
+视图只读取当前 suite 的 canonical 有效线性历史和 `includeInAiHistory=true` 的消息，排除无 suiteId、其他桌宠、删除 / 替换旧尾、归档、非历史提示、附件内容 / 路径和诊断。分支复制内容带来源标识，不作为分支日期内新对话参与检索；`from/to` 按有效原始消息时间计算，跨日会话可在今天出现。按陪伴日 `day` 定位则保留该片段跨午夜的回复。列表、摘录和正文均有原生项数、字符与任务累计预算，片段只在模型按需选中后进入本轮工具结果，初始模型历史投影没有扩大。
 
 定位 revision 检查绑定会话与消息的当前有效状态，编辑、重生成、删除、内容更新或标题变化后旧定位返回 `history-expired`。普通 append / update 在同一事务更新独立 `chat_meta` 的 history-view revision，不增加 schema 版本，也不改变 UI `history_revision` 的 destructive-generation 语义。切宠或取消后拒绝迟到查询结果。具体逻辑路径、分页与预算见 [助理工作空间架构](./companion-assistant-workspace.done.md#跨会话只读历史视图-zp-2026-0115)；这是有界历史检索，不包含自动长期记忆、persona 摘要更新或后台提炼。
 
 ## 历史与导入
+
+ZP-2026-0224 由宿主依次打开 `hosted-turns.sqlite`（`user_version` 0 → 1）和 `chat.sqlite`（`chat_meta.schema_version` 10 → 11）。各库使用自己的事务，已完成的一侧重开时复用，另一侧可继续升级。两库都就绪后才受理轮次。高于当前版本的库会阻止打开。现有会话的模型、标题、消息、附件及分支来源不重分配。
+
+升级在用数据前按[停机导出和恢复](../state/user-profile-storage.done.md#导出与恢复)在隔离 profile 读回备份。旧客户端不能读取 v11。若两库不一致、错投或历史缺失，先停机保存升级后的导出，再用支持该备份的版本整体恢复迁前 `conversations`（两库、Pi 文件与附件）。禁止手改版本或混用不同时间的文件。回滚会使迁后消息暂不可见，已完成的外部操作仍有效。
 
 2026-09-19 的 [ZP-2026-0055](../../tasks/done/ZP-2026-0055-chat-development-history-reset.md) 已确认 schema v8 开发期重置，关闭旧树转换、归档恢复和 localStorage 导入 API。该重置仅对应 v8，不表示后续每次 schema 更新都清空聊天。
 
@@ -124,6 +137,8 @@ browser-only store 仅接受 schema 2，构造时按既有开发期规则清除�
 
 ## 验证入口
 
+- [日期与工作选择测试](../../../src-tauri/src/commands/chat_database/companion_tests.rs)覆盖 v10 升级、跨宠指针、365 天目录与长消息页。[两库恢复测试](../../../src-tauri/src/commands/chat_turns/tests/companion/backup.rs)覆盖两次升级间退出、Pi 提交后重启、完整和仅对话恢复、回退至迁前快照。
+- `npm run ops:chat-history-e2e -- --loopback` 在隔离 WebView 中使用本地模拟服务验证模型按需读取工作记录，无需真实服务配置或凭据。
 - `src/chat/conversation-persistence-bootstrap.test.ts`：桌面标识、禁止 fallback、browser-only 与读失败边界。
 - `src/chat/pet-chat-bootstrap.test.ts`：初始化失败、重试与草稿、实际 dispose / remount、旧历史不导入。
 - `src/chat/pet-chat-linear-history.test.ts`：写失败即时提示、冲突保留草稿、显式重新加载。

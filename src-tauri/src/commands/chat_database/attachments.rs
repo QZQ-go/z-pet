@@ -191,8 +191,19 @@ pub(super) fn resolve_chat_attachment_for_task(
 }
 
 pub(super) fn delete_session_attachment_files(session_id: &str) -> Result<(), String> {
+    delete_session_attachment_files_at(
+        &open_chat_database_connection()?,
+        &chat_data_root()?,
+        session_id,
+    )
+}
+
+pub(super) fn delete_session_attachment_files_at(
+    connection: &Connection,
+    root: &std::path::Path,
+    session_id: &str,
+) -> Result<(), String> {
     let safe_session_id = sanitize_storage_ref_segment(session_id)?;
-    let connection = open_chat_database_connection()?;
     let prefix = format!("chat/attachments/{safe_session_id}/");
     let references: i64 = connection
         .query_row(
@@ -204,7 +215,6 @@ pub(super) fn delete_session_attachment_files(session_id: &str) -> Result<(), St
     if references > 0 {
         return Err("Chat attachment files are still referenced by saved messages".into());
     }
-    let root = chat_data_root()?;
     let session_attachment_path = root.join(CHAT_ATTACHMENT_DIRECTORY).join(safe_session_id);
 
     if session_attachment_path

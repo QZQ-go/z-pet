@@ -26,6 +26,7 @@ export interface PetChatMessage {
 }
 
 export interface PetChatSession {
+	companionDay?: string;
 	id: string;
 	suiteId?: string;
 	modelSelection?: ConversationModelSelection;
@@ -122,6 +123,7 @@ export function fromPersistedDate(value: string): number {
 export function hydrateConversationSession(session: ConversationSession, liveReplyId?: string): PetChatSession {
 	return {
 		id: session.id,
+		companionDay: session.companionDay,
 		suiteId: session.suiteId,
 		modelSelection: session.modelSelection ? { ...session.modelSelection } : undefined,
 		title: session.title,
@@ -158,6 +160,7 @@ export function hydrateConversationSession(session: ConversationSession, liveRep
 export function hydrateConversationSessionSummary(summary: SessionSummary): PetChatSession {
 	const session: PetChatSession = {
 		id: summary.id,
+		companionDay: summary.companionDay,
 		suiteId: summary.suiteId,
 		modelSelection: summary.modelSelection ? { ...summary.modelSelection } : undefined,
 		title: summary.title,
@@ -202,6 +205,7 @@ export function createMessagePersistenceMetadata(
 }
 
 export function getSessionTitle(session: PetChatSession, activeSessionId: string): string {
+	if (session.companionDay) return session.companionDay;
 	const customTitle = session.title?.trim();
 	if (customTitle) {
 		return customTitle;

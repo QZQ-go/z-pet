@@ -101,7 +101,8 @@ export function deleteSessionAndResolveActive(
 		};
 	}
 
-	if (sessions.length === 0) {
+	const sameKind = sessions.filter((row) => Boolean(row.companionDay) === Boolean(deletedSession.companionDay));
+	if (sameKind.length === 0) {
 		const createdSession = appendNewSession(sessions, input.createSession);
 		return {
 			deletedSession,
@@ -114,7 +115,7 @@ export function deleteSessionAndResolveActive(
 	return {
 		deletedSession,
 		wasActiveSession,
-		activeSessionId: getSessionsByRecentUpdate(sessions)[0]?.id ?? sessions[0]?.id ?? '',
+		activeSessionId: getSessionsByRecentUpdate(sameKind)[0]?.id ?? sameKind[0]?.id ?? '',
 	};
 }
 

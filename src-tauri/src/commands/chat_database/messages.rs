@@ -394,7 +394,7 @@ pub(super) fn set_chat_current_message(
     ensure_chat_session_exists(&transaction, &session_id)?;
     let linear: bool = transaction
         .query_row(
-            "SELECT linear_history FROM chat_sessions WHERE id = ?1",
+            "SELECT linear_history FROM chat_sessions WHERE id = ?1 AND companion_day IS NULL",
             [&session_id],
             |row| row.get(0),
         )
@@ -464,14 +464,16 @@ pub(super) fn search_chat_messages(
                m.credential_source,
                m.status_code,
                m.failure_stage,
-               m.sequence, m.origin_session_id, m.origin_message_id, m.work_request_id, m.context_budget, m.status, m.interruption_reason
+               m.sequence, m.origin_session_id, m.origin_message_id, m.work_request_id, m.context_budget, m.status, m.interruption_reason,
+               s.companion_day
              FROM chat_messages AS m
              INNER JOIN chat_sessions AS s ON s.id = m.session_id
              WHERE (?1 = 1 OR s.archived_at IS NULL)
                AND (?5 IS NULL OR s.suite_id = ?5 OR s.suite_id IS NULL)
+               AND (?6 IS NULL OR (s.companion_day IS NOT NULL) = ?6)
                AND m.origin_session_id IS NULL
                AND lower(m.content) LIKE ?2 ESCAPE '\\'
-             ORDER BY s.updated_at DESC, m.sequence DESC, m.created_at DESC
+             ORDER BY s.updated_at DESC, m.sequence DESC, m.created_at DESC, m.id
              LIMIT ?3 OFFSET ?4",
         )
         .map_err(|error| error.to_string())?;
@@ -482,13 +484,15 @@ pub(super) fn search_chat_messages(
                 pattern,
                 limit,
                 offset,
-                suite_id
+                suite_id,
+                input.kind.map(|kind| kind == super::ChatKind::Companion),
             ],
             |row| {
                 Ok(ChatMessageSearchResult {
                     session_id: row.get(0)?,
                     session_title: row.get(1)?,
                     message: read_chat_message_from_offset(row, 2)?,
+                    companion_day: row.get(25)?,
                 })
             },
         )
@@ -582,6 +586,8 @@ pub(super) fn get_chat_ai_failure_diagnostics(
 pub(super) fn list_chat_messages_for_session(
     connection: &Connection,
     session_id: &str,
+    limit: Option<i64>,
+    before_sequence: Option<i64>,
 ) -> Result<Vec<ChatMessage>, String> {
     let mut statement = connection
         .prepare(
@@ -604,15 +610,23 @@ pub(super) fn list_chat_messages_for_session(
                failure_stage,
                sequence, origin_session_id, origin_message_id, work_request_id, context_budget, status, interruption_reason
              FROM chat_messages
-             WHERE session_id = ?1
-             ORDER BY sequence ASC, created_at ASC, rowid ASC",
+             WHERE session_id = ?1 AND (?2 IS NULL OR sequence < ?2)
+             ORDER BY sequence DESC, created_at DESC, rowid DESC LIMIT ?3",
         )
         .map_err(|error| error.to_string())?;
     let rows = statement
-        .query_map([session_id], |row| read_chat_message_from_offset(row, 0))
+        .query_map(
+            params![
+                session_id,
+                before_sequence,
+                limit.map_or(-1, |n| normalize_limit(Some(n)))
+            ],
+            |row| read_chat_message_from_offset(row, 0),
+        )
         .map_err(|error| error.to_string())?;
 
     let mut messages = collect_rows(rows)?;
+    messages.reverse();
     attach_chat_message_attachments(connection, &mut messages)?;
 
     Ok(messages)

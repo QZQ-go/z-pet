@@ -24,6 +24,8 @@ pub(super) struct Search {
 #[derive(Clone, Debug)]
 pub(crate) struct Request {
     pub(super) target: Target,
+    pub(super) kind: Option<&'static str>,
+    pub(super) day: Option<NaiveDate>,
     pub(super) from: Option<NaiveDate>,
     pub(super) to: Option<NaiveDate>,
     pub(super) page: usize,
@@ -197,6 +199,8 @@ impl Request {
             for entry in query.split('&') {
                 let (key, value) = entry.split_once('=').ok_or("history-invalid-path")?;
                 if ![
+                    "kind",
+                    "day",
                     "from",
                     "to",
                     "page",
@@ -213,6 +217,20 @@ impl Request {
                     return invalid();
                 }
             }
+        }
+        let kind = match options.get("kind").map(String::as_str) {
+            Some("companion") => Some("companion"),
+            Some("work") => Some("work"),
+            None => None,
+            _ => return invalid(),
+        };
+        let day = options.get("day").map(|value| date(value)).transpose()?;
+        if day.is_some()
+            && (kind != Some("companion")
+                || options.contains_key("from")
+                || options.contains_key("to"))
+        {
+            return invalid();
         }
         let from = options.get("from").map(|value| date(value)).transpose()?;
         let to = options.get("to").map(|value| date(value)).transpose()?;
@@ -290,7 +308,7 @@ impl Request {
         }
         if name == "ls" && (!matches!(target, Target::Sessions) || saved_search.is_some())
             || matches!(target, Target::Message(..))
-                && (name != "read" || saved_search.is_some() || page > 0 || from.is_some())
+                && (name != "read" || saved_search.is_some() || page > 0)
         {
             return Err("history-unsupported-operation".into());
         }
@@ -343,6 +361,8 @@ impl Request {
         }
         Ok(Self {
             target,
+            kind,
+            day,
             from,
             to,
             page,
@@ -363,6 +383,12 @@ impl Request {
             }
         };
         let mut parameters = vec![format!("revision={revision}")];
+        if let Some(kind) = self.kind {
+            parameters.push(format!("kind={kind}"));
+        }
+        if let Some(day) = self.day {
+            parameters.push(format!("day={day}"));
+        }
         if let Some(from) = self.from {
             parameters.push(format!("from={from}"));
         }
@@ -389,12 +415,11 @@ impl Request {
         }
         format!("{PREFIX}{base}?{}", parameters.join("&"))
     }
-}
 
-pub(super) fn message_path(session: &str, message: Option<&str>, revision: &str) -> String {
-    let base = format!("{PREFIX}sessions/{}", encode(session));
-    match message {
-        Some(message) => format!("{base}/messages/{}?revision={revision}", encode(message)),
-        None => format!("{base}?revision={revision}"),
+    pub(super) fn message_path(&self, session: &str, message: &str, revision: &str) -> String {
+        let mut locator = self.clone();
+        locator.target = Target::Message(session.into(), message.into());
+        locator.search = None;
+        locator.path(revision, 0, 0)
     }
 }

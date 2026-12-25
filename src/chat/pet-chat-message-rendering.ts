@@ -183,7 +183,7 @@ export function canForkChatReply(message: PetChatRenderableMessage): boolean {
 export function renderMessage(
   message: PetChatRenderableMessage,
   companionIdentity: ResolvedPetChatCompanionIdentity,
-  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean; canRetry?: boolean; canFork?: boolean; canRegenerate?: boolean; afterBubbleHtml?: string } = {},
+  options: { editing?: PetChatMessageEditingState; busy?: boolean; readOnly?: boolean; archived?: boolean; canRetry?: boolean; canFork?: boolean; canRegenerate?: boolean; afterBubbleHtml?: string } = {},
 ): string {
   if (message.metadata?.status === 'streaming' && !message.text.trim()) return '';
   const escapedMessageId = escapeHtml(message.id);
@@ -208,7 +208,7 @@ export function renderMessage(
         ${editing ? '' : options.afterBubbleHtml ?? ''}
         ${editing ? '' : `<div class="pet-chat-message__actions" role="group" aria-label="消息操作">
           ${renderMessageAction('复制消息', 'copy', `data-chat-copy-message ${attributes}`)}
-          ${actionButton}
+          ${options.archived ? '' : actionButton}
           ${canForkChatReply(message) && options.canFork !== false ? renderMessageAction('从这里创建分支', 'fork', `data-chat-fork-message ${attributes}`, options.busy) : ''}
         </div>`}
       </div>

@@ -22,6 +22,7 @@ fn submission(conversation: &str, id: &str) -> TurnSubmission {
         has_attachments: false,
         attachment_records: Vec::new(),
         first_model_selection: None,
+        companion: None,
     }
 }
 
@@ -252,9 +253,8 @@ fn desktop_phases_follow_execution_and_commit_without_sharing_the_work_log() {
         assert!(shown.get("events").is_none());
         assert!(shown["liveReply"].is_null());
         assert!(!shown.to_string().contains("/private/"));
-        for label in ["pet-chat", "pet-quick-input"] {
-            assert!(turns(&host, "a", label)[0].get("desktopPhase").is_none());
-        }
+        assert!(turns(&host, "a", "pet-chat")[0].get("desktopPhase").is_none());
+        assert_eq!(turns(&host, "a", "pet-quick-input"), json!([]));
         let before = version(&host);
         commit(&host, &turn, &mut stream, Some("toolResult"), &[], Some(&id), false);
         assert!(version(&host) > before);
@@ -367,9 +367,8 @@ fn events_follow_arrival_order_and_carry_only_the_visible_facts() {
         ])
     );
     // Only the full chat window reads a conversation's work process.
-    for label in ["pet-quick-input", "main"] {
-        assert!(turns(&host, "a", label)[0].get("events").is_none());
-    }
+    assert!(turns(&host, "a", "main")[0].get("events").is_none());
+    assert_eq!(turns(&host, "a", "pet-quick-input"), json!([]));
 
     // A chat without tools records no work process at all.
     let plain = open_turn(&host, &root, "b", "plain");

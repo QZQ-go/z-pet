@@ -59,7 +59,19 @@ export type HostedTurnEvent =
 		error: boolean;
 	};
 
+export interface CompanionTarget {
+	suiteId: string;
+	companionDay: string;
+	/** A host-issued candidate until the first message has been accepted. */
+	conversationId: string;
+	exists: boolean;
+	modelSelection: AiModelSelection | null;
+	modelVersion: number;
+	activeTarget: HostedTurnTarget | null;
+}
+
 export interface HostedTurn {
+	companionDay?: string;
 	target: HostedTurnTarget;
 	submissionId: string;
 	messageId: string;
@@ -129,6 +141,7 @@ export interface HostedChatSnapshot {
 }
 
 export interface HostedChatSubmission {
+	companion?: { day: string; modelVersion: number; modelSelection: AiModelSelection };
 	suiteId: string;
 	conversationId: string;
 	submissionId: string;
@@ -227,7 +240,9 @@ export async function prepareHostedChatTurn(
 }
 
 export interface HostedChatClient {
-	list(suiteId: string, conversationId?: string): Promise<HostedChatSnapshot>;
+	resolveCompanion?(suiteId: string): Promise<CompanionTarget>;
+	setCompanionModel?(suiteId: string, modelSelection: AiModelSelection, expectedVersion: number): Promise<CompanionTarget>;
+	list(suiteId: string, conversationId?: string, attemptIds?: readonly string[]): Promise<HostedChatSnapshot>;
 	subscribe(
 		suiteId: string,
 		receive: (snapshot: HostedChatSnapshot) => void,
@@ -243,19 +258,49 @@ export interface HostedChatClient {
 	delete(suiteId: string, conversationId: string, confirmedAttemptId?: string): Promise<void>;
 }
 
+export const RECEIPT_PENDING = '暂时无法确认是否已发送，内容已保留。再次发送时将先核对原记录。';
+
+function sameDraft(a: HostedChatSubmission, b: HostedChatSubmission): boolean {
+	const ids = (input: HostedChatSubmission) => input.attachmentRecords?.map(file => file.id) ?? [];
+	return a.message === b.message && a.retryAttemptId === b.retryAttemptId
+		&& a.editsMessageId === b.editsMessageId && JSON.stringify(ids(a)) === JSON.stringify(ids(b));
+}
+
 export function createHostedChatClient(
 	invoke = invokeTauriCommand,
 	listen = listenAuthenticatedChatEvent,
 	reconcileIntervalMs = RECONCILE_INTERVAL_MS,
 ): HostedChatClient {
-	const list: HostedChatClient['list'] = async (suiteId, conversationId) => {
+	const list: HostedChatClient['list'] = async (suiteId, conversationId, attemptIds) => {
 		const { version, turns, forkCreationEnabled } = await invoke<{
 			version: number; turns: HostedTurn[]; forkCreationEnabled: boolean;
-		}>('chat_turn_list', { suiteId, conversationId });
+		}>('chat_turn_list', { suiteId, conversationId, ...(attemptIds && { attemptIds }) });
 		return { revision: version, suiteId, turns, forkCreationEnabled };
 	};
+	// Kept only as long as the WebView's drafts. A day change must not
+	// detach an unconfirmed companion send from the original submission.
+	const unconfirmed = new Map<string, HostedChatSubmission>();
+	async function reconcileReceipt(key: string, input: HostedChatSubmission) {
+		let snapshot;
+		try {
+			snapshot = await list(input.suiteId, input.conversationId);
+		} catch (error) {
+			// Quick input cannot list an unbound or already deleted day.
+			if (!input.companion || !String(error).includes('companion-target-changed')) {
+				unconfirmed.set(key, input);
+				throw new Error(RECEIPT_PENDING);
+			}
+		}
+		unconfirmed.delete(key);
+		return snapshot?.turns.find(({ target, submissionId }) =>
+			target.suiteId === input.suiteId && target.conversationId === input.conversationId
+			&& submissionId === input.submissionId);
+	}
 	return {
 		list,
+		resolveCompanion: (suiteId) => invoke('chat_companion_target', { suiteId }),
+		setCompanionModel: (suiteId, modelSelection, expectedVersion) =>
+			invoke('chat_companion_set_model', { suiteId, modelSelection, expectedVersion }),
 		subscribe(suiteId, receive, onError, { eventDriven = false } = {}) {
 			let disposed = false;
 			let reconciling = false;
@@ -347,7 +392,24 @@ export function createHostedChatClient(
 				unlisten?.();
 			};
 		},
-		submit: (input, request) => invoke('chat_turn_submit', { input, ...request }),
+		async submit(input, request) {
+			const key = JSON.stringify([input.suiteId, input.companion ? null : input.conversationId]);
+			const pending = unconfirmed.get(key);
+			if (pending) {
+				const turn = await reconcileReceipt(key, pending);
+				if (turn && sameDraft(pending, input)) return { status: 'replay', turn };
+			}
+			try {
+				return await invoke<Awaited<ReturnType<HostedChatClient['submit']>>>('chat_turn_submit', { input, ...request });
+			} catch (error) {
+				// Explicit conflicts are known rejections. In particular the
+				// caller may reassemble an unaccepted send for the next day.
+				if (/companion-(day|target)-changed|hosted-model-selection-changed/.test(String(error))) throw error;
+				const turn = await reconcileReceipt(key, input);
+				if (turn) return { status: 'replay', turn };
+				throw error;
+			}
+		},
 		stop: (target) => invoke('chat_turn_stop', { target }),
 		fork: (input) => invoke('fork_hosted_chat_session', { input }),
 		delete: (suiteId, conversationId, confirmedAttemptId) => invoke('chat_turn_delete', { suiteId, conversationId, confirmedAttemptId }),

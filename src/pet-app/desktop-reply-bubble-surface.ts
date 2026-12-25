@@ -30,7 +30,7 @@ import { createPetOverlayDemoReplyPayload } from "./pet-overlay-demo-reply";
  */
 export interface AttachDesktopReplyBubbleSurfaceOptions {
 	preferencesService: Pick<PetPreferencesRepositoryService, "getSnapshot" | "subscribe">;
-	openChat?: (target: { sessionId: string; messageId: string | undefined }) => void;
+	openChat?: (target: { suiteId?: string; sessionId: string; messageId: string | undefined }) => void;
 	onBubbleVisibilityChange?: (host: HTMLElement | null) => void;
 	onInteractiveOverlayChange?: (element: HTMLElement | null) => void;
 	listenHosted?: (onSettled: HostedPetTurnSettledListener, onActivity: HostedPetActivityListener) => () => void;

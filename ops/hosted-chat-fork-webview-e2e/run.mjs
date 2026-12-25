@@ -1,10 +1,10 @@
 import { deepStrictEqual, equal, ok } from 'node:assert/strict';
-import { execFileSync, spawn } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { arch, homedir, platform, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createVite } from 'vite';
 import { createE2eCapabilityOverlay } from '../e2e-capability-overlay.mjs';
@@ -13,7 +13,9 @@ import { checkpointNames, imageBase64, turns } from './fixtures.mjs';
 import { createForkProvider } from './provider.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-if (platform() !== 'darwin' || arch() !== 'arm64') throw new Error('This isolated WKWebView fixture requires macOS arm64');
+const windows = platform() === 'win32' && arch() === 'x64';
+if (!windows && (platform() !== 'darwin' || arch() !== 'arm64')) throw new Error('This WebView fixture requires macOS arm64 or Windows x64');
+const sqlite = windows ? await import('node:sqlite') : undefined;
 if (process.cwd() !== resolve(root)) throw new Error('Run this fixture from the repository root');
 
 prepareDevResources();
@@ -30,7 +32,7 @@ const sessions = join(directory, 'pi-sessions');
 const targetDirectory = process.env.CARGO_TARGET_DIR
   ? resolve(process.env.CARGO_TARGET_DIR)
   : join('src-tauri', 'target');
-const binary = resolve(targetDirectory, 'debug', 'z-pet');
+const binary = resolve(targetDirectory, 'debug', windows ? 'z-pet.exe' : 'z-pet');
 const identifier = `com.qzq.zpet.fork-e2e-${Date.now()}-${process.pid}`;
 const state = {};
 const provider = createForkProvider({ fixtureFile, fixtureText, state });
@@ -43,6 +45,12 @@ let interrupted = false;
 
 function kill(signal = 'SIGKILL') {
   if (!child?.pid) return;
+  if (windows) {
+    if (child.exitCode === null && child.signalCode === null) {
+      spawnSync('taskkill.exe', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
+    }
+    return;
+  }
   try { process.kill(-child.pid, signal); }
   catch (error) {
     if (error.code !== 'ESRCH' && !(error.code === 'EPERM' && (child.exitCode !== null || child.signalCode !== null))) throw error;
@@ -91,6 +99,16 @@ const server = createServer((req, res) => {
 });
 
 function sql(database, query) {
+  if (sqlite) {
+    const db = new sqlite.DatabaseSync(database);
+    try {
+      if (query.startsWith('SELECT ')) return JSON.stringify(db.prepare(query).all());
+      db.exec(query);
+      return '';
+    } finally {
+      db.close();
+    }
+  }
   return execFileSync('/usr/bin/sqlite3', ['-batch', '-json', database, query], { encoding: 'utf8' });
 }
 const rows = (database, query) => JSON.parse(sql(database, query) || '[]');
@@ -132,7 +150,7 @@ function assertNoOrphans() {
   const attachments = readdirSync(join(directory, 'attachments'), { recursive: true })
     .map(path => join('attachments', path)).filter(path => statSync(join(directory, path)).isFile());
   const refs = rows(chat, 'SELECT storage_ref FROM chat_attachments');
-  deepStrictEqual(attachments.sort(), refs.map(row => row.storage_ref.slice('chat/'.length)).sort(), 'every stored attachment has one row');
+  deepStrictEqual(attachments.map(path => path.split(sep).join('/')).sort(), refs.map(row => row.storage_ref.slice('chat/'.length)).sort(), 'every stored attachment has one row');
   const projections = new Set(rows(chat, 'SELECT id FROM chat_sessions').map(row => row.id));
   const turns = rows(host, 'SELECT conversation_id FROM turn_sessions');
   ok(turns.every(row => projections.has(row.conversation_id)), 'every hosted binding has a display session');
@@ -267,6 +285,8 @@ try {
   server.closeAllConnections();
   server.close();
   await vite?.close();
-  rmSync(sandbox, { recursive: true, force: true });
-  rmSync(join(homedir(), 'Library', 'Application Support', identifier), { recursive: true, force: true, maxRetries: 3 });
+  const support = windows
+    ? [process.env.APPDATA, process.env.LOCALAPPDATA].filter(Boolean).map(base => join(base, identifier))
+    : [join(homedir(), 'Library', 'Application Support', identifier)];
+  for (const path of [sandbox, ...support]) rmSync(path, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
 }

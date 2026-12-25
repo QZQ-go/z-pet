@@ -130,7 +130,7 @@ describe("createPetDesktopReplyBubbleController", () => {
 		harness.controller.offer(settledPayload());
 		harness.controller.openActive();
 
-		expect(harness.opened).toEqual([{ sessionId: "session-1", messageId: "message-assistant" }]);
+		expect(harness.opened).toEqual([{ suiteId: "suite-a", sessionId: "session-1", messageId: "message-assistant" }]);
 	});
 
 	it("falls back to the user message id when the turn has no assistant message", () => {
@@ -138,7 +138,7 @@ describe("createPetDesktopReplyBubbleController", () => {
 		harness.controller.offer(settledPayload({ outcome: "cancelled", assistantMessageId: undefined }));
 		expect(harness.controller.getActive()?.statusLabel).toBe("已停下");
 		harness.controller.openActive();
-		expect(harness.opened).toEqual([{ sessionId: "session-1", messageId: "message-user" }]);
+		expect(harness.opened).toEqual([{ suiteId: "suite-a", sessionId: "session-1", messageId: "message-user" }]);
 	});
 
 	it("records which window settled the turn and dedups a replayed reply across origins (ZP-2026-0194)", () => {

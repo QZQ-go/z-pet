@@ -4,7 +4,8 @@ import { LogicalSize } from '@tauri-apps/api/dpi';
 import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getDefaultAiPersistenceBootstrap } from '/src/ai/ai-persistence-bootstrap';
-import { openPetChatWindow } from '/src/shell/pet-chat-window';
+import { imageBase64 } from '../hosted-chat-fork-webview-e2e/fixtures.mjs';
+import { openPetChatWindow, PET_CHAT_FOCUS_COMPOSER_EVENT } from '/src/shell/pet-chat-window';
 import { getHostedChatClient } from '/src/chat/hosted-chat';
 import { readPetSpeechAnchor } from '/src/pet-app/pet-speech-anchor';
 import { defaultAiChatTraceStore } from '/src/chat/pet-chat-observability';
@@ -50,6 +51,15 @@ async function click(selector, predicate = () => true) {
   }, 'button ' + selector);
   el.click();
 }
+async function attachImage() {
+  const input = await until(() => button('[data-chat-attachment-input]'), 'image picker');
+  const files = new DataTransfer();
+  files.items.add(new File([Uint8Array.from(atob(imageBase64), c => c.charCodeAt(0))], 'day.png', { type: 'image/png' }));
+  input.files = files.files;
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  await until(() => button('[data-chat-attachment-drafts] img'), 'draft image ready');
+}
+
 async function type(selector, value) {
   const element = await until(() => target.querySelector(selector), 'input ' + selector);
   element.value = value;
@@ -103,6 +113,8 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
   if (!('__TAURI_INTERNALS__' in window)) return;
   traceRejectedCommands();
   origin = fixtureOrigin;
+  let draftKept = false;
+  let workIsolated = false;
   let quickMounted = false;
   let chatMounts = 0;
   let newSessionId;
@@ -144,14 +156,39 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         const ack = await invoke('skills_set_external_discovery', { enabled: data.text });
         if (!ack?.ok || ack.externalDiscovery !== data.text) throw new Error('External Skill policy was not saved');
         await tell('main', 'skill-policy-updated', ack.externalDiscovery);
+      } else if (data.action === 'check-visible-shortcut') {
+        const previous = chatSessionId();
+        const draft = '未发出的工作草稿';
+        await type(composer, draft);
+        await attachImage();
+        if (shortcutToken) {
+          const res = await fetch('/hosted-qa/open-quick-shortcut', {
+            method: 'POST', headers: { 'X-Zpet-E2e-Shortcut': shortcutToken, 'X-Zpet-E2e-Surface': 'visible' },
+          });
+          if (!res.ok) throw new Error('Visible shortcut failed');
+        } else {
+          await getCurrentWebviewWindow().emit(PET_CHAT_FOCUS_COMPOSER_EVENT, null);
+        }
+        await until(() => chatSessionId() === data.text && document.activeElement === button(composer), 'shortcut focuses companion');
+        if (button(composer).value || button('[data-chat-attachment-drafts] img') || await appWin('pet-quick-input')) {
+          throw new Error('Work draft, file or extra quick window exposed on shortcut');
+        }
+        await click('[data-chat-mode-trigger]');
+        await click('[data-chat-mode="work"]');
+        await until(() => chatSessionId() === previous && button(composer).value === draft
+          && button('[data-chat-attachment-drafts] img'), 'work draft restored');
+        await report('work-draft-kept', { native: Boolean(shortcutToken) });
+        await tell('main', 'draft-kept');
+      } else if (data.action === 'draft-kept') {
+        draftKept = true;
       } else if (data.action === 'quick-submit') {
         await type('[data-quick-input-text]', data.text.request);
-        await click(data.text.newSession ? '[data-quick-input-new]:not([hidden])' : '[data-quick-input-submit]');
+        await click('[data-quick-input-submit]');
       } else if (data.action === 'quick-open-handoff') {
         const selected = await until(() => {
-          const destination = button('[data-quick-input-target]');
-          return destination?.textContent && button('[data-quick-input-new]:not([hidden])') && destination;
-        }, 'quick input shows the selected conversation');
+          const destination = button('[data-quick-input-recipient]');
+          return destination?.textContent && !button('[data-quick-input-new]') && destination;
+        }, 'quick input shows only the current companion');
         const status = await until(() => {
           const element = button('[data-quick-input-status]');
           return element?.textContent.includes('请在聊天窗口继续') && element;
@@ -167,7 +204,7 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
           focused: document.activeElement === action,
           contained: bounds.left >= 0 && bounds.right <= innerWidth && bounds.bottom <= innerHeight,
           destinationVisible: title.width > 0 && title.left >= 0 && title.bottom <= innerHeight
-            && title.right <= button('[data-quick-input-new]').getBoundingClientRect().left,
+            && title.right <= button('[data-quick-input-submit]').getBoundingClientRect().left,
         });
         action.click();
       } else if (data.action === 'handoff-verified') {
@@ -211,7 +248,9 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
           await until(async () => {
             const id = chatSessionId();
             const session = id ? await invoke('chat_get_session', { input: { sessionId: id } }) : undefined;
-            return session?.suiteId === data.text && id;
+            if (session) return session.suiteId === data.text && id;
+            const target = await invoke('chat_companion_target', { suiteId: data.text }).catch(() => undefined);
+            return id && target?.conversationId === id && id;
           }, 'chat window follows suite ' + data.text);
         } catch (error) {
           const id = chatSessionId();
@@ -325,11 +364,8 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         await tell('main', 'setup-offered');
       } else if (data.action === 'retry-draft') {
         if (button('[data-quick-input-text]')?.value !== data.text) throw new Error('quick input lost the blocked draft');
-        const sessionId = await invoke('chat_get_active_session_id');
-        const session = sessionId && await invoke('chat_get_session', { input: { sessionId } });
-        await until(() => document.visibilityState === 'visible'
-          && button('[data-quick-input-target]')?.textContent === (session?.title || '新对话'),
-          'quick input reopened on the active conversation');
+        await until(() => document.visibilityState === 'visible' && button('[data-quick-input-recipient]')?.textContent,
+          'quick input reopened on the current companion');
         await click('[data-quick-input-submit]');
       } else if (data.action === 'submit') {
         await type(composer, data.text);
@@ -344,7 +380,7 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         try {
           check();
           await type(quick ? '[data-quick-input-text]' : composer, request);
-          await click(quick ? '[data-quick-input-new]:not([hidden])' : '[data-chat-send]');
+          await click(quick ? '[data-quick-input-submit]' : '[data-chat-send]');
           const task = await until(async () => {
             const snapshot = await invoke('assistant_snapshot', { suiteId: suite });
             return snapshot.tasks.find(task => task.title === request && task.status === 'completed');
@@ -359,8 +395,18 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         } finally {
           observer.disconnect();
         }
-      } else if (data.action === 'quick-stop') {
-        await click('[data-quick-input-status] [data-quick-input-action]:last-child', el => el.textContent === '停止');
+      } else if (data.action === 'check-work-isolation') {
+        const target = await invoke('chat_companion_target', { suiteId: suite });
+        const turns = (await invoke('chat_turn_list', { suiteId: suite })).turns;
+        if (target.activeTarget || turns.some(t => !t.companionDay) || button('[data-quick-input-status] [data-quick-input-action]')) {
+          throw new Error('Work appeared as a stoppable companion turn');
+        }
+        await tell('main', 'work-isolated');
+      } else if (data.action === 'work-isolated') {
+        workIsolated = true;
+      } else if (data.action === 'stop-work') {
+        await until(() => chatSessionId() === data.text, 'work session selected');
+        await click('[data-chat-stop]');
       } else if (data.action === 'viewport') {
         const win = getCurrentWindow();
         const input = await until(() => button(composer), 'chat composer must be visible');
@@ -462,6 +508,7 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         }
         if (data.text.user) {
           await type(composer, data.text.user);
+          if (data.text.user === 'image-followup') await attachImage();
           if (data.text.keyboard) {
             await until(() => button('[data-chat-send]')?.disabled === false, 'chat composer ready for Enter');
             button(composer).dispatchEvent(new KeyboardEvent('keydown', {
@@ -477,7 +524,9 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
           if (button('[data-chat-stop]') || !includesMessage('pet', data.text.reply)
             || (data.text.user && !includesMessage('user', data.text.user))) return;
           const current = chatSessionId();
-          if (current && current === await invoke('chat_get_active_session_id')) return current;
+          if (!current) return;
+          const stored = await invoke('chat_get_session', { input: { sessionId: current } });
+          if (stored?.companionDay || (stored && current === await invoke('chat_get_active_session_id', { suiteId: stored.suiteId }))) return current;
         },
           'expected complete assistant reply: ' + data.text.reply);
         if (button(retiredControls)) throw new Error('Retired controls or waiting status are visible');
@@ -497,6 +546,11 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         await tell('main', 'chat-reply-observed', { sessionId, reply: data.text.reply });
       } else if (data.action === 'new') {
         const previous = chatSessionId();
+        if (button('[data-chat-mode="companion"][aria-checked="true"]')) {
+          await click('[data-chat-mode-trigger]');
+          await click('[data-chat-mode="work"]');
+          await until(() => button('[data-chat-mode="work"][aria-checked="true"]'), 'work selected');
+        }
         await click('[data-chat-titlebar-new-session]');
         const next = await until(() => {
           const id = chatSessionId();
@@ -547,7 +601,7 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
       quickMounted = false;
       if (useShortcut) {
         const request = await fetch('/hosted-qa/open-quick-shortcut', {
-          method: 'POST', headers: { 'X-Zpet-E2e-Shortcut': shortcutToken },
+          method: 'POST', headers: { 'X-Zpet-E2e-Shortcut': shortcutToken, 'X-Zpet-E2e-Surface': 'hidden' },
         });
         if (!request.ok) throw new Error('Native quick input shortcut failed');
       } else {
@@ -557,9 +611,9 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
       if (useShortcut) await report('native-shortcut-opened');
       return window;
     };
-    const startQuickTurn = async (request, newSession = false, useShortcut = false) => {
+    const startQuickTurn = async (request, useShortcut = false) => {
       const window = await openQuickWindow(useShortcut);
-      await tell('pet-quick-input', 'quick-submit', { request, newSession });
+      await tell('pet-quick-input', 'quick-submit', { request });
       await until(async () => !(await window.isVisible()), 'quick input hid after sending');
     };
     const readQuickReply = async (request, reply, sessionId) => {
@@ -591,6 +645,13 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         partialKept: chatChecked,
         followUpInSameConversation: followed.conversationId === state.sessionId,
       });
+      if (params.get('changeDay')) {
+        await openPetChatWindow();
+        await chatReply('Image accepted on the same day.', undefined, { sessionId: state.companionId });
+        const fresh = await chatReply('New day accepted.', 'new-day-followup');
+        if (!fresh.sessionId || fresh.sessionId === state.companionId) throw new Error('No fresh day after relaunch');
+        await report('new-day');
+      }
       await report('complete');
       return;
     }
@@ -601,7 +662,7 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
       const c = p.aiSettingsStore.saveConfiguration({
         providerId: 'openai-compatible', servicePresetId: 'custom-openai-compatible', serviceName: 'Hosted QA',
         modelId, apiFormat: 'openai-chat-completions', baseURL: origin + '/v1', authPolicy: 'required',
-        modelIds: [modelId], models: [{ id: modelId, added: true, enabled: true, source: 'manual', supportsToolCalls: true, supportsVision: false }],
+        modelIds: [modelId], models: [{ id: modelId, added: true, enabled: true, source: 'manual', supportsToolCalls: true, supportsVision: true }],
       });
       await p.aiCredentialStore.setCredential(c.credentialRef, 'zpet-local-only-fixture-key');
       p.aiSettingsStore.setDefaultChatModel({ configurationId: c.id, modelId });
@@ -709,14 +770,17 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
     await setSkillPolicy(true);
     const saved = await newSession({ requireSwitch: true });
     await chatReply(fixture.stored, fixture.historyFact, { sessionId: saved });
+    await tell('pet-chat', 'check-visible-shortcut', cross.target.conversationId);
+    await until(() => draftKept, 'visible shortcut left work draft intact', 30000);
     await destroyWindow('pet-chat');
     const [quickFirst, chatFirst] = fixture.directions;
-    await startQuickTurn(quickFirst.first, true, Boolean(shortcutToken));
+    await startQuickTurn(quickFirst.first, Boolean(shortcutToken));
     const quickSession = await readQuickReply(quickFirst.first, fixture.installed);
-    if (quickSession === saved) throw new Error('Quick new conversation overwrote the saved history fixture');
+    if (quickSession === saved) throw new Error('Quick companion chat overwrote the saved history fixture');
     await chatReply(fixture.location, quickFirst.next, { sessionId: quickSession });
+    await chatReply('Image accepted on the same day.', 'image-followup', { sessionId: quickSession });
 
-    const chatSession = await newSession({ requireSwitch: true });
+    const chatSession = quickSession;
     await chatReply(fixture.installed, chatFirst.first, { sessionId: chatSession });
     await destroyWindow('pet-chat');
     await startQuickTurn(chatFirst.next);
@@ -737,7 +801,7 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
     await report('shared-chat-capabilities');
 
     await destroyWindow('pet-chat');
-    await startQuickTurn(fixture.handoff, true);
+    await startQuickTurn(fixture.handoff);
     const pending = await turn(client, t => t.origin === 'pet-quick-input' && t.state === 'running',
       'quick turn waiting for the chat renderer');
     await destroyWindow('pet-quick-input');
@@ -891,14 +955,16 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
     quickMounted = false;
     const reverse = await openQuick();
     await until(() => quickMounted, 'rebuilt quick input listening');
-    await tell('pet-quick-input', 'quick-stop');
-    await turn(client, t => t.target.attemptId === b.target.attemptId && t.state === 'cancelled', 'B stopped from quick input');
-    await until(() => !button('.pet-card--working'), 'desktop released B working pose');
-    await until(() => visibleBubble(desktopBubble + '[data-pet-reply-bubble-outcome="cancelled"]'),
-      'B stop replaces the working phase with the cancellation');
-    await report('reverse-cross-window-stop', { workingPoseReleased: true, cancelled: !button(activitySelector) });
+    await tell('pet-quick-input', 'check-work-isolation');
+    await until(() => workIsolated, 'quick input excludes running work');
     await reverse.destroy();
-    // 上一段在 A 释放前销毁了聊天窗；下面的场景需要一个打开的聊天窗。
+    await openChat({ focusTarget: { sessionId: bSession } });
+    await tell('pet-chat', 'stop-work', bSession);
+    await turn(client, t => t.target.attemptId === b.target.attemptId && t.state === 'cancelled', 'B stopped in work chat');
+    await destroyWindow('pet-chat');
+    await desktopRestored();
+    await until(() => !button('.pet-card--working'), 'desktop released B working pose');
+    await report('work-stop-isolation', { workingPoseReleased: true, isolated: workIsolated });
     await openChat({ focusTarget: { sessionId: original.sessionId } });
 
     // 切宠：新建第二只桌宠并切换，聊天窗进入新套组；切回后原套组的历史仍在。
@@ -956,7 +1022,7 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
     await tell('pet-chat', 'submit-streaming', forceQuit.ask);
     await until(() => streamingVisible === forceQuit.ask, 'streaming fragment rendered before the forced exit');
     const quitTurn = await turn(client, t => t.target.conversationId === quitSession && t.state === 'running', 'turn running before the forced exit');
-    await report('force-quit', { sessionId: quitSession, attemptId: quitTurn.target.attemptId });
+    await report('force-quit', { sessionId: quitSession, companionId: quickSession, attemptId: quitTurn.target.attemptId });
     await new Promise(() => {});
   } catch (error) {
     // A failure carries the chat window's composer state so a stuck step can be told apart

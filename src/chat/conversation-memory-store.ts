@@ -9,6 +9,7 @@ import type {
 	ConversationActionEventKind,
 	ConversationActionEventStatus,
 	ConversationImageAttachmentMediaType,
+	ConversationKind,
 	ConversationMessage,
 	ConversationMessageAttachment,
 	ConversationMessageMetadata,
@@ -34,6 +35,7 @@ import type {
 export const DEFAULT_CONVERSATION_SESSION_TITLE = '未命名会话';
 
 export type ConversationMemoryStoreSeed = {
+	workSessionIds?: Record<string, string>;
 	actionEvents?: readonly ConversationActionEvent[];
 	activeSessionId?: string;
 	sessions?: readonly ConversationSession[];
@@ -277,6 +279,7 @@ function cloneMessage(message: ConversationMessage): ConversationMessage {
 
 function cloneSession(session: ConversationSession): ConversationSession {
 	const clonedSession: ConversationSession = {
+		companionDay: session.companionDay,
 		id: session.id,
 		title: session.title,
 		titleSource: session.titleSource,
@@ -313,6 +316,7 @@ function cloneSession(session: ConversationSession): ConversationSession {
 function summarizeSession(session: ConversationSession): SessionSummary {
 	const latestMessage = [...session.messages].reverse().find((message) => readString(message.content));
 	const summary: SessionSummary = {
+		companionDay: session.companionDay,
 		id: session.id,
 		title: session.title,
 		titleSource: session.titleSource,
@@ -561,6 +565,7 @@ function sanitizeSeedSession(session: ConversationSession): ConversationSession 
 		})
 		.filter((message): message is ConversationMessage => Boolean(message));
 	const normalizedSession: ConversationSession = {
+		companionDay: session.companionDay,
 		id,
 		title: readString(session.title) || DEFAULT_CONVERSATION_SESSION_TITLE,
 		titleSource: inferCreatedTitleSource(session.title, session.titleSource),
@@ -615,9 +620,12 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 		}
 	}
 
-	let activeSessionId = seed.activeSessionId && sessions.has(seed.activeSessionId)
+	let activeSessionId = seed.activeSessionId && sessions.has(seed.activeSessionId) && !sessions.get(seed.activeSessionId)?.companionDay
 		? seed.activeSessionId
 		: undefined;
+	const workSessionIds = new Map(Object.entries(seed.workSessionIds ?? {}));
+	const activeSuite = activeSessionId && sessions.get(activeSessionId)?.suiteId;
+	if (activeSuite && activeSessionId && !workSessionIds.has(activeSuite)) workSessionIds.set(activeSuite, activeSessionId);
 	let nextSessionId = findNextSequentialId('session', sessions.keys());
 	let nextMessageId = findNextSequentialId(
 		'message',
@@ -631,7 +639,8 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			.sort((left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt));
 	}
 
-	function isSessionVisibleForSuite(session: ConversationSession, suiteId: string | undefined): boolean {
+	function isSessionVisibleForSuite(session: ConversationSession, suiteId: string | undefined, kind?: ConversationKind): boolean {
+		if (kind && Boolean(session.companionDay) !== (kind === 'companion')) return false;
 		return suiteId === undefined || session.suiteId === undefined || session.suiteId === suiteId;
 	}
 
@@ -714,7 +723,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 
 	return {
 		getSnapshot() {
-			return { activeSessionId, sessions: Array.from(sessions.values(), cloneSession),
+			return { activeSessionId, workSessionIds: Object.fromEntries(workSessionIds), sessions: Array.from(sessions.values(), cloneSession),
 				actionEvents: Array.from(actionEvents.values(), cloneActionEvent) };
 		},
 		async replaceTail(input) {
@@ -740,6 +749,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 		},
 		async forkSession(input) {
 			const source = requireSession(input.sessionId);
+			if (source?.companionDay) throw new Error('Companion sessions cannot be forked');
 			if (!source) throw new Error(`Conversation session not found: ${input.sessionId}`);
 			requireHistoryGuard(source, input);
 			const index = source.messages.findIndex((message) => message.id === input.messageId);
@@ -749,17 +759,24 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			return cloneSession(fork);
 		},
 		async listSessions(input = {}) {
-			const visible = getOrderedSessions().filter((session) => isSessionVisibleForSuite(session, readString(input.suiteId) || undefined));
+			const visible = getOrderedSessions().filter((session) =>
+				isSessionVisibleForSuite(session, readString(input.suiteId) || undefined, input.kind)
+				&& (!input.beforeDay || session.companionDay && session.companionDay < input.beforeDay));
+			if (input.kind === 'companion') visible.sort((a, b) => b.companionDay!.localeCompare(a.companionDay!));
 			return applyLimitOffset(visible, input).map(summarizeSession);
 		},
 		async getSession(input: GetSessionInput) {
 			const session = requireSession(input.sessionId);
 
-			return session ? cloneSession(session) : undefined;
+			if (!session) return undefined;
+			const end = Math.max(0, Math.min(session.messages.length, input.beforeSequence ?? session.messages.length));
+			const limit = input.messageLimit === undefined ? end : Math.max(0, Math.min(500, input.messageLimit));
+			return cloneSession({ ...session, messages: session.messages.slice(Math.max(0, end - limit), end) });
 		},
 		async createSession(input: CreateSessionInput = {}) {
 			const createdAt = normalizeDateString(input.createdAt, nowIsoString());
 			const id = readString(input.id) || createSequentialId('session', nextSessionId++);
+			if (sessions.get(id)?.companionDay || /^companion-[0-9a-f]{32}$/.test(id)) throw new Error('Reserved companion session');
 			const title = readString(input.title) || DEFAULT_CONVERSATION_SESSION_TITLE;
 			const session: ConversationSession = {
 				id,
@@ -796,12 +813,14 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			}
 
 			sessions.set(id, session);
+			if (suiteId && !workSessionIds.has(suiteId)) workSessionIds.set(suiteId, id);
 			activeSessionId ??= id;
 
 			return cloneSession(session);
 		},
 		async setSessionModel(input: SetSessionModelInput) {
 			const session = requireSession(input.sessionId);
+			if (session?.companionDay) throw new Error('Companion model selection belongs to the pet');
 			if (!session) {
 				return;
 			}
@@ -813,6 +832,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 		},
 		async renameSession(input: RenameSessionInput) {
 			const session = requireSession(input.sessionId);
+			if (session?.companionDay) throw new Error('Companion sessions cannot be renamed');
 
 			if (!session) {
 				return;
@@ -828,7 +848,7 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 		async updateSessionTitle(input: UpdateSessionTitleInput) {
 			const session = requireSession(input.sessionId);
 
-			if (!session) {
+			if (!session || session.companionDay) {
 				return { applied: false };
 			}
 
@@ -837,6 +857,8 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 		async deleteSession(input: DeleteSessionInput) {
 			const sessionId = readString(input.sessionId);
 
+			const suite = sessions.get(sessionId)?.suiteId;
+			if (suite && workSessionIds.get(suite) === sessionId) workSessionIds.delete(suite);
 			sessions.delete(sessionId);
 			for (const [eventId, event] of actionEvents) {
 				if (event.sessionId === sessionId) {
@@ -899,13 +921,24 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			session.currentMessageId = messageId || undefined;
 			session.updatedAt = normalizeDateString(input.updatedAt, nowIsoString());
 		},
-		async getActiveSessionId() {
-			return activeSessionId;
+		async getActiveSessionId(suiteId) {
+			if (!suiteId) return activeSessionId;
+			const id = workSessionIds.get(suiteId);
+			const session = id && sessions.get(id);
+			return session && !session.companionDay && session.suiteId === suiteId ? id : undefined;
 		},
 		async setActiveSession(input: ActiveSessionInput) {
 			const sessionId = readString(input.sessionId);
-
-			activeSessionId = sessionId && sessions.has(sessionId) ? sessionId : undefined;
+			const session = sessions.get(sessionId);
+			if (session?.companionDay || (session && input.suiteId && session.suiteId !== input.suiteId)) {
+				throw new Error('Invalid work session');
+			}
+			if (session?.suiteId) workSessionIds.set(session.suiteId, sessionId);
+			if (!session && input.suiteId) {
+				workSessionIds.delete(input.suiteId);
+				if (activeSessionId && sessions.get(activeSessionId)?.suiteId !== input.suiteId) return;
+			}
+			activeSessionId = session?.id;
 		},
 		async searchMessages(input: SearchMessagesInput) {
 			const query = input.query.trim().toLocaleLowerCase();
@@ -918,12 +951,13 @@ export function createMemoryConversationStore(seed: ConversationMemoryStoreSeed 
 			const results: MessageSearchResult[] = [];
 
 			for (const session of getOrderedSessions()) {
-				if (!isSessionVisibleForSuite(session, suiteId)) {
+				if (!isSessionVisibleForSuite(session, suiteId, input.kind)) {
 					continue;
 				}
 				for (const message of session.messages) {
 					if (!message.origin && message.content.toLocaleLowerCase().includes(query)) {
 						results.push({
+							companionDay: session.companionDay,
 							sessionId: session.id,
 							sessionTitle: session.title,
 							message: cloneMessage(message),

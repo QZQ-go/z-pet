@@ -5,6 +5,7 @@ import {
 import {
 	PET_CHAT_FOCUS_COMPOSER_EVENT,
 	PET_CHAT_LOCATE_MESSAGE_EVENT,
+	type PetChatFocusTarget,
 } from "../shell/pet-chat-window";
 import {
 	isPetChatWindowVisibilityPayload,
@@ -44,23 +45,50 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 	const focusSessionId = chatUrl.searchParams.get("focusSessionId") ?? undefined;
 	const focusMessageId = chatUrl.searchParams.get("focusMessageId") ?? undefined;
 	const requestDemoMode = chatUrl.searchParams.get("demo") === "1";
+	const selectModel = chatUrl.searchParams.get("selectCompanionModel") === "1";
 	const initialFocusTarget = focusSessionId
-		? { sessionId: focusSessionId, messageId: focusMessageId }
+		? { suiteId: chatUrl.searchParams.get("focusSuiteId") ?? undefined, sessionId: focusSessionId, messageId: focusMessageId }
 		: undefined;
 	if (typeof window.history?.replaceState === "function") {
 		chatUrl.searchParams.delete(PET_CHAT_CONNECTION_INTENT_ID_QUERY_PARAM);
 		chatUrl.searchParams.delete(PET_CHAT_CONNECTION_CONFIGURATION_ID_QUERY_PARAM);
 		chatUrl.searchParams.delete(PET_CHAT_CONNECTION_MODEL_ID_QUERY_PARAM);
+		for (const key of ["handoffId", "focusSessionId", "focusMessageId", "focusSuiteId", "selectCompanionModel"]) {
+			chatUrl.searchParams.delete(key);
+		}
 		window.history.replaceState(window.history.state, "", chatUrl.toString());
 	}
 
 	// Register the handoff listener before any persistence/bootstrap work. A
 	// window can already exist while its asynchronous mount is still pending.
 	let pendingConnectionIntent: PetChatConnectionIntent | undefined;
+	type Navigation = { target: PetChatFocusTarget } | { focus: boolean; selectModel: boolean };
+	let pendingNavigation: Navigation | undefined = selectModel && !initialFocusTarget ? { focus: false, selectModel } : undefined;
+	const handled = new Set<string>(handoffId ? [handoffId] : []);
 	let mountedChatController: {
+		locateMessage(target: PetChatFocusTarget): Promise<void>;
+		openCompanion?(options: { focus: boolean; selectModel: boolean }): Promise<void>;
 		applyConnectionIntent?: (intent: PetChatConnectionIntent) => Promise<unknown>;
 		setWindowHidden(hidden: boolean): void;
 	} | undefined;
+	function navigate(intent: Navigation, requestId?: string): void {
+		if (requestId) {
+			if (handled.has(requestId)) return;
+			handled.add(requestId);
+			if (handled.size > 128) handled.delete(handled.values().next().value!);
+		}
+		if (!mountedChatController) {
+			pendingConnectionIntent = undefined;
+			pendingNavigation = intent;
+		} else if ("target" in intent) {
+			void mountedChatController.locateMessage(intent.target);
+		} else {
+			// Prevent typing into the previous work composer during an async switch.
+			if (intent.focus) root.querySelector<HTMLTextAreaElement>("[data-chat-input]")?.blur();
+			void mountedChatController.openCompanion?.(intent);
+		}
+	}
+
 	let unlistenConnectionIntent: (() => void) | undefined;
 	const unlistenVisibility: Array<() => void> = [];
 	let visibilityRevision = 0;
@@ -88,6 +116,19 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 			}
 		}));
 		const { listen, emit } = await import("@tauri-apps/api/event");
+		unlistenVisibility.push(...await Promise.all([
+			listen<{ focus?: boolean; selectModel?: boolean; requestId?: string } | null>(PET_CHAT_FOCUS_COMPOSER_EVENT, ({ payload }) => {
+				navigate({ focus: payload?.focus !== false, selectModel: payload?.selectModel === true }, payload?.requestId);
+			}),
+			listen<PetChatFocusTarget & { requestId?: string }>(PET_CHAT_LOCATE_MESSAGE_EVENT, ({ payload }) => {
+				if (!payload || typeof payload.sessionId !== "string" || !payload.sessionId) return;
+				navigate({ target: {
+					sessionId: payload.sessionId,
+					suiteId: typeof payload.suiteId === "string" ? payload.suiteId : undefined,
+					messageId: typeof payload.messageId === "string" ? payload.messageId : undefined,
+				} }, payload.requestId);
+			}),
+		]));
 		unlistenConnectionIntent = await listen<unknown>(PET_CHAT_CONNECTION_INTENT_EVENT, (event) => {
 			const intent = parsePetChatConnectionIntent(event.payload);
 			if (!intent) {
@@ -98,23 +139,13 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 				void mountedChatController.applyConnectionIntent?.(intent);
 			} else {
 				pendingConnectionIntent = intent;
+				pendingNavigation = undefined;
 			}
 		});
 		await emit(PET_CHAT_CONNECTION_READY_EVENT, { windowLabel: "pet-chat" });
 	}
 
 	const { mountDefaultPetChatApp } = await import("../chat/pet-chat-bootstrap");
-
-	// ZP-2026-0076 Wave 2: when the quick input shortcut finds the full chat
-	// window already open, the host shell focuses it and asks the composer to
-	// take over so only one input surface has focus.
-	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
-		const { listen } = await import("@tauri-apps/api/event");
-		void listen(PET_CHAT_FOCUS_COMPOSER_EVENT, () => {
-			const input = root.querySelector<HTMLTextAreaElement>("[data-chat-input]");
-			input?.focus({ preventScroll: false });
-		});
-	}
 
 	let companionStageSnapshot: PetChatCompanionStageSnapshot | undefined;
 	let preferencesRepositoryService: PetPreferencesRepositoryService | undefined;
@@ -166,7 +197,8 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 
 	// 主题与 preferences 订阅的唯一 owner 是 chat bootstrap（controller.dispose）；
 	// 本入口只在卸载时桥接 dispose，并回收自己 bootstrap 出的 repository service。
-	const usedInitialConnectionIntent = pendingConnectionIntent ?? initialConnectionIntent;
+	const usedInitialConnectionIntent = pendingConnectionIntent ?? (pendingNavigation ? undefined : initialConnectionIntent);
+	const usedNavigation = pendingNavigation as Navigation | undefined;
 	const mounted = await mountDefaultPetChatApp(root, {
 		companionStageSnapshot,
 		petPreferencesRepositoryService: preferencesRepositoryService,
@@ -239,13 +271,19 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 					});
 				});
 		},
-		initialFocusTarget,
+		initialFocusTarget: usedNavigation && "target" in usedNavigation ? usedNavigation.target
+			: usedNavigation || usedInitialConnectionIntent ? undefined : initialFocusTarget,
+		initialMode: handoffId || selectModel ? "companion" : undefined,
 		initialConnectionIntent: usedInitialConnectionIntent,
 		readPendingConnectionIntent: () => pendingConnectionIntent,
 		requestDemoMode,
 	});
 	mountedChatController = mounted.controller;
 	mountedChatController?.setWindowHidden(windowHidden);
+	if (pendingNavigation && (pendingNavigation !== usedNavigation || !("target" in pendingNavigation))) {
+		navigate(pendingNavigation);
+	}
+	pendingNavigation = undefined;
 	const bufferedConnectionIntent = pendingConnectionIntent;
 	pendingConnectionIntent = undefined;
 	if (bufferedConnectionIntent && bufferedConnectionIntent.intentId !== usedInitialConnectionIntent?.intentId) {
@@ -263,21 +301,6 @@ export async function mountChatView(root: HTMLElement): Promise<void> {
 		{ once: true },
 	);
 
-	// ZP-2026-0076 Wave 3: an already-open chat window receives locate requests
-	// from the quick input bubble entry without recreating turns.
-	if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
-		const { listen } = await import("@tauri-apps/api/event");
-		void listen<{ sessionId?: string; messageId?: string }>(PET_CHAT_LOCATE_MESSAGE_EVENT, (event) => {
-			const payload = event.payload;
-			if (!payload || typeof payload.sessionId !== "string") {
-				return;
-			}
-			void mounted.controller?.locateMessage({
-				sessionId: payload.sessionId,
-				messageId: typeof payload.messageId === "string" ? payload.messageId : undefined,
-			});
-		});
-	}
 	if (["connection-entry", "model-pool-verify-chat", "model-pool-empty-readd"].includes(chatUrl.searchParams.get("action") ?? "") && chatUrl.searchParams.has("fixture")) {
 		const { mountConnectionEntryE2eObserver } = await import("./e2e-ai-persistence-view");
 		await mountConnectionEntryE2eObserver(root, mounted.controller);

@@ -129,6 +129,11 @@ fn parses_only_finite_read_only_namespace_and_supported_arguments() {
         "zpet-history:/sessions?from=2026-10-10&from=2026-10-10",
         "zpet-history:/sessions?page=1",
         "zpet-history:/sessions?sql=SELECT",
+        "zpet-history:/sessions?kind=unknown",
+        "zpet-history:/sessions?day=2026-10-10",
+        "zpet-history:/sessions?kind=work&day=2026-10-10",
+        "zpet-history:/sessions?kind=companion&day=2026-02-30",
+        "zpet-history:/sessions?kind=companion&day=2026-10-10&from=2026-10-10",
     ] {
         assert!(
             Request::parse("read", &json!({"path": path})).is_err(),
@@ -631,7 +636,12 @@ fn dated_branch_locators_exclude_copies_but_message_locators_report_source_ident
         json!({"path":path,"pattern":"copied","literal":true}),
     );
     assert_eq!(scoped["matches"], json!([]));
-    let unscoped = path.split_once('&').unwrap().0;
+    let stripped = path.split_once('&').unwrap().0;
+    assert_eq!(
+        fixture.call("read", json!({"path":stripped}))["code"],
+        "history-expired"
+    );
+    let unscoped = "zpet-history:/sessions/branch";
     let source = fixture.call(
         "grep",
         json!({"path":unscoped,"pattern":"copied","literal":true}),
@@ -643,6 +653,89 @@ fn dated_branch_locators_exclude_copies_but_message_locators_report_source_ident
         .as_str()
         .unwrap()
         .contains("source-message"));
+}
+
+#[test]
+fn companion_day_includes_cross_midnight_replies_and_binds_every_locator_to_its_scope() {
+    let mut fixture = Fixture::new();
+    for (id, suite) in [
+        ("work", Some("pet")),
+        ("daily", Some("pet")),
+        ("other", Some("other")),
+        ("legacy", None),
+    ] {
+        fixture.session(id, suite);
+        fixture.message(
+            id,
+            &format!("u-{id}"),
+            "2026-10-09T15:59:59Z",
+            &format!("fact {id}"),
+            true,
+        );
+        fixture.message(
+            id,
+            &format!("a-{id}"),
+            "2026-10-09T16:00:01Z",
+            &format!("fact reply {id}"),
+            true,
+        );
+    }
+    fixture
+        .connection
+        .execute(
+            "UPDATE chat_sessions SET companion_day='2026-10-09' WHERE id IN ('daily', 'other')",
+            [],
+        )
+        .unwrap();
+    let before = std::fs::read(&fixture.path).unwrap();
+    let scope = "zpet-history:/sessions?kind=companion&day=2026-10-09";
+    let list = fixture.call("ls", json!({"path":scope}));
+    let entries = list["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 1);
+    assert_eq!(entries[0]["kind"], "companion");
+    assert_eq!(entries[0]["day"], "2026-10-09");
+    assert_eq!(entries[0]["sessionId"], "daily");
+    assert_eq!(entries[0]["firstMessageAt"], "2026-10-09T23:59:59+08:00");
+    let session = first_path(&list, "entries");
+    let fragment = fixture.call("read", json!({"path":session}));
+    assert_eq!(fragment["totalLines"], 2);
+    let search = fixture.call("grep", json!({"path":scope,"pattern":"fact","limit":1}));
+    let next = continuation_path(&search, "matches").unwrap();
+    let page = fixture.call("read", json!({"path":next}));
+    assert_eq!(page["matches"][0]["messageId"], "a-daily");
+    assert_eq!(page["matches"][0]["kind"], "companion");
+    let message = first_path(&page, "matches");
+    let answer = fixture.call("read", json!({"path":message}));
+    assert!(answer["content"]
+        .as_str()
+        .unwrap()
+        .contains("fact reply daily"));
+    for path in [session, next, message] {
+        assert!(path.contains("kind=companion&day=2026-10-09"));
+        for changed in [
+            path.replace("2026-10-09", "2026-10-10"),
+            path.replace("kind=companion&day=2026-10-09", "kind=work"),
+        ] {
+            assert_eq!(
+                fixture.call("read", json!({"path":changed}))["code"],
+                "history-expired"
+            );
+        }
+    }
+    let by_time = fixture.call(
+        "grep",
+        json!({"path":"zpet-history:/sessions?kind=companion&from=2026-10-09","pattern":"fact"}),
+    );
+    assert_eq!(by_time["matches"].as_array().unwrap().len(), 1);
+    assert_eq!(by_time["matches"][0]["messageId"], "u-daily");
+    let work = fixture.call(
+        "grep",
+        json!({"path":"zpet-history:/sessions?kind=work","pattern":"fact"}),
+    );
+    assert_eq!(work["matches"].as_array().unwrap().len(), 1);
+    assert_eq!(work["matches"][0]["kind"], "work");
+    assert_eq!(work["matches"][0]["messageId"], "a-work");
+    assert_eq!(std::fs::read(&fixture.path).unwrap(), before);
 }
 
 #[test]

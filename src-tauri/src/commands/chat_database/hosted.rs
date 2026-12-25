@@ -43,6 +43,52 @@ pub(crate) fn open_hosted_index(path: &Path) -> Result<Connection, String> {
     Ok(connection)
 }
 
+/// Reserve the display identity before admitting a companion send. Only the
+/// host may bind a missing row. A conflicting ID or day must never be adopted.
+pub(crate) fn reserve_companion(id: &str, suite: &str, day: &str) -> Result<Connection, String> {
+    let connection = super::connection::open_chat_database_connection()?;
+    connection
+        .execute_batch("BEGIN IMMEDIATE")
+        .map_err(|error| error.to_string())?;
+    let conflict: bool = connection.query_row(
+        "SELECT EXISTS (SELECT 1 FROM chat_sessions
+            WHERE (id = ?1 OR (suite_id = ?2 AND companion_day = ?3))
+              AND (id != ?1 OR suite_id IS NOT ?2 OR companion_day IS NOT ?3 OR linear_history != 1))",
+        params![id, suite, day], |row| row.get(0),
+    ).map_err(|error| error.to_string())?;
+    if conflict {
+        return Err("companion-target-changed".into());
+    }
+    Ok(connection)
+}
+
+/// No activation or title generation on the companion side. Resuming an
+/// interrupted first projection is idempotent and cannot replace a work row.
+pub(crate) fn project_companion_session(
+    connection: &Connection,
+    id: &str,
+    suite: &str,
+    day: &str,
+    created_at: &str,
+    model: &ChatModelSelection,
+) -> Result<(), String> {
+    let changed = connection.execute(
+        "INSERT INTO chat_sessions (id, suite_id, companion_day, title, title_source,
+            created_at, updated_at, selected_configuration_id, selected_model_id, linear_history, history_revision)
+         VALUES (?1, ?2, ?3, ?3, 'user-renamed', ?4, ?4, ?5, ?6, 1, 0)
+         ON CONFLICT(id) DO UPDATE SET
+            selected_configuration_id = excluded.selected_configuration_id,
+            selected_model_id = excluded.selected_model_id
+         WHERE chat_sessions.suite_id = ?2 AND chat_sessions.companion_day = ?3
+           AND chat_sessions.linear_history = 1",
+        params![id, suite, day, created_at, model.configuration_id, model.model_id],
+    ).map_err(|error| error.to_string())?;
+    if changed != 1 {
+        return Err("companion-target-changed".into());
+    }
+    Ok(())
+}
+
 /// Attachment metadata the admitted turn supplies for its user message.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -514,7 +560,7 @@ pub(crate) fn hosted_fork_session(
     let (title, model_selection) = connection
         .query_row(
             "SELECT title, selected_configuration_id, selected_model_id FROM chat_sessions
-             WHERE id = ?1 AND suite_id = ?2 AND linear_history = 1",
+             WHERE id = ?1 AND suite_id = ?2 AND linear_history = 1 AND companion_day IS NULL",
             params![source.session_id, suite_id],
             |row| {
                 Ok((
@@ -649,4 +695,27 @@ impl ChatMessageMetadata {
         self.work_request_id = id;
         self
     }
+}
+
+/// A missing display row is recoverable after interruption. A mismatched
+/// owner or binding is a hard failure before any Pi file can be removed.
+pub(crate) fn validate_delete(
+    path: &Path,
+    suite: &str,
+    id: &str,
+    day: Option<&str>,
+) -> Result<(), String> {
+    let connection = open_hosted_index(path)?;
+    let conflict: bool = connection
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM chat_sessions WHERE id = ?1
+            AND (suite_id IS NOT ?2 OR companion_day IS NOT ?3))",
+            params![id, suite, day],
+            |row| row.get(0),
+        )
+        .map_err(|error| error.to_string())?;
+    if conflict {
+        return Err("hosted-conversation-not-found".into());
+    }
+    Ok(())
 }

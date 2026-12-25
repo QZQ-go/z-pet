@@ -52,8 +52,8 @@ export function createConversationTauriSqliteDriver(
 		setCurrentMessage(input) {
 			return invokeCommand<void>('chat_set_current_message', { input });
 		},
-		getActiveSessionId() {
-			return invokeCommand<string | undefined>('chat_get_active_session_id');
+		getActiveSessionId(suiteId) {
+			return invokeCommand<string | undefined>('chat_get_active_session_id', suiteId ? { suiteId } : undefined);
 		},
 		setActiveSession(input) {
 			return invokeCommand<void>('chat_set_active_session', { input });

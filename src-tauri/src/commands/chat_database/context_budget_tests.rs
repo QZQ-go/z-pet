@@ -308,6 +308,7 @@ fn context_budget_survives_append_upsert_update_search_and_reopen() {
     let results = search_chat_messages(
         &connection,
         &ChatSearchMessagesInput {
+            kind: None,
             query: "budget fixture".into(),
             limit: None,
             offset: None,
@@ -393,6 +394,7 @@ fn context_budget_filters_invalid_values_on_write_update_and_read() {
     let results = search_chat_messages(
         &reopened,
         &ChatSearchMessagesInput {
+            kind: None,
             query: "budget fixture".into(),
             limit: None,
             offset: None,

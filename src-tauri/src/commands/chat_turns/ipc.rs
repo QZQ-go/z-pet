@@ -53,6 +53,53 @@ fn require_active_suite(profile: &Profile, suite_id: &str) -> Result<(), String>
 }
 
 #[tauri::command]
+pub(crate) fn chat_companion_target(
+    window: WebviewWindow,
+    suite_id: String,
+) -> Result<CompanionTarget, String> {
+    let host = open_host(&window, CHAT_WINDOWS, "chat_companion_target")?;
+    let _lifecycle = suite_lifecycle::read_guard();
+    require_active_suite(&Profile::detect()?, &suite_id)?;
+    host.lock()?.store.companion_target(&suite_id)
+}
+
+#[tauri::command]
+pub(crate) fn chat_companion_set_model(
+    window: WebviewWindow,
+    suite_id: String,
+    model_selection: ChatModelSelection,
+    expected_version: i64,
+) -> Result<CompanionTarget, String> {
+    let host = open_host(&window, &["pet-chat"], "chat_companion_set_model")?;
+    let _lifecycle = suite_lifecycle::read_guard();
+    require_active_suite(&Profile::detect()?, &suite_id)?;
+    let mut state = host.lock()?;
+    let target = state
+        .store
+        .set_companion_model(&suite_id, &model_selection, expected_version)?;
+    state.views.changed(&TurnTarget {
+        suite_id,
+        conversation_id: target.conversation_id.clone(),
+        attempt_id: String::new(),
+    });
+    Ok(target)
+}
+
+pub(super) fn validate_window_submission(
+    label: &str,
+    input: &TurnSubmission,
+) -> Result<(), String> {
+    if label == "pet-quick-input"
+        && (input.companion.is_none()
+            || input.retry_attempt_id.is_some()
+            || input.edits_message_id.is_some())
+    {
+        return Err("companion-new-message-required".into());
+    }
+    Ok(())
+}
+
+#[tauri::command]
 pub(crate) fn chat_turn_submit(
     window: WebviewWindow,
     mut input: TurnSubmission,
@@ -60,6 +107,10 @@ pub(crate) fn chat_turn_submit(
     context: Option<ai::HostedPiTurnContext>,
 ) -> Result<TurnAdmission, String> {
     let host = open_host(&window, CHAT_WINDOWS, "chat_turn_submit")?;
+    validate_window_submission(window.label(), &input)?;
+    let profile = Profile::detect()?;
+    let _lifecycle = suite_lifecycle::read_guard();
+    require_active_suite(&profile, &input.suite_id)?;
     if let Some(replay) = host.lock()?.store.replay(&input)? {
         return Ok(TurnAdmission::Replay(replay));
     }
@@ -71,11 +122,16 @@ pub(crate) fn chat_turn_submit(
             return Err("invalid-first-model-selection".into());
         }
     }
+    if input
+        .companion
+        .as_ref()
+        .is_some_and(|value| !route.validates_first_selection(&value.model_selection))
+    {
+        return Err("hosted-model-selection-changed".into());
+    }
     let context = context.unwrap_or_default();
     context.validate()?;
     input.has_attachments = context.has_attachments();
-    let profile = Profile::detect()?;
-    let _lifecycle = suite_lifecycle::read_guard();
     let (admission, receiver) =
         assistant::with_suite_stream_admission_at(profile.home(), &input.suite_id, |_| {
             host.admit_from(&input, window.label(), || {
@@ -83,6 +139,14 @@ pub(crate) fn chat_turn_submit(
                     return Err("app-quiescing".into());
                 }
                 require_active_suite(&profile, &input.suite_id)?;
+                if let Some(companion) = &input.companion {
+                    return chat_database::hosted::reserve_companion(
+                        &input.conversation_id,
+                        &input.suite_id,
+                        &companion.day,
+                    )
+                    .map(Some);
+                }
                 chat_database::validate_hosted_conversation(
                     &input.conversation_id,
                     &input.suite_id,
@@ -364,9 +428,15 @@ pub(crate) fn chat_turn_list(
     window: WebviewWindow,
     suite_id: String,
     conversation_id: Option<String>,
+    attempt_ids: Option<Vec<String>>,
 ) -> Result<updates::TurnList, String> {
     let host = open_host(&window, updates::WINDOWS, "chat_turn_list")?;
     let conversation_id = conversation_id.as_deref();
+    if attempt_ids.as_ref().is_some_and(|ids| {
+        window.label() != "pet-chat" || conversation_id.is_none() || ids.len() > 256
+    }) {
+        return Err("invalid-attempt-page".into());
+    }
     if window.label() == "main" {
         if conversation_id.is_some() {
             return Err("window-not-allowed".into());
@@ -383,12 +453,24 @@ pub(crate) fn chat_turn_list(
     require_active_suite(&Profile::detect()?, &suite_id)?;
     // A conversation whose last write failed is brought level before it is shown.
     if let Some(conversation_id) = conversation_id {
+        if window.label() == "pet-quick-input"
+            && !host
+                .lock()?
+                .store
+                .is_companion(&suite_id, conversation_id)?
+        {
+            return Err("companion-target-changed".into());
+        }
         if let Err(error) = host.repair(Some(&suite_id), Some(conversation_id)) {
             record_projection_failure("list", &error);
         }
     }
-    host.lock()?
-        .snapshot(&suite_id, conversation_id, window.label())
+    host.lock()?.snapshot_page(
+        &suite_id,
+        conversation_id,
+        window.label(),
+        attempt_ids.as_deref(),
+    )
 }
 
 #[tauri::command]
@@ -397,6 +479,15 @@ pub(crate) async fn chat_turn_stop(
     target: TurnTarget,
 ) -> Result<(), String> {
     let host = open_host(&window, CHAT_WINDOWS, "chat_turn_stop")?;
+    require_active_suite(&Profile::detect()?, &target.suite_id)?;
+    if window.label() == "pet-quick-input"
+        && !host
+            .lock()?
+            .store
+            .is_companion(&target.suite_id, &target.conversation_id)?
+    {
+        return Err("companion-target-changed".into());
+    }
     host.request_stop(&target, StopReason::User)?;
     host.wait_stopped(&target, STOP_TIMEOUT).await
 }
@@ -435,6 +526,8 @@ pub(crate) async fn chat_turn_delete(
     confirmed_attempt_id: Option<String>,
 ) -> Result<(), String> {
     let host = open_host(&window, &["pet-chat"], "chat_turn_delete")?;
+    let profile = Profile::detect()?;
+    require_active_suite(&profile, &suite_id)?;
     let active = {
         let state = host.lock()?;
         state
@@ -450,41 +543,10 @@ pub(crate) async fn chat_turn_delete(
         host.request_stop(&turn.target, StopReason::Delete)?;
         host.wait_stopped(&turn.target, STOP_TIMEOUT).await?;
     }
-    let mut state = host.lock()?;
-    if state
-        .store
-        .active(Some(&suite_id))?
-        .iter()
-        .any(|turn| turn.target.conversation_id == conversation_id)
-    {
-        return Err("turn-delete-confirmation-required".into());
-    }
-    // The model history goes first: a conversation that cannot lose its file
-    // is not deleted at all, and a retry finds the file already gone.
-    let session_file = state
-        .store
-        .conversation(&suite_id, &conversation_id)?
-        .first()
-        .map(|turn| (turn.pi_session_id.clone(), turn.pi_session_file.clone()));
-    if let Some((pi_session_id, bound)) = &session_file {
-        let directory = state.store.sessions_directory();
-        let file = bound.clone().or_else(|| {
-            pi_history::PiHistory::discover(directory, pi_session_id)
-                .ok()
-                .flatten()
-        });
-        if let Some(file) = file {
-            match std::fs::remove_file(directory.join(file)) {
-                Ok(()) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(_) => return Err("pi-session-delete-failed".into()),
-            }
-        }
-    }
-    chat_database::delete_hosted_conversation(&conversation_id, &suite_id)?;
-    state.store.delete(&suite_id, &conversation_id)?;
-    state.views.deleted(&suite_id, &conversation_id);
-    Ok(())
+    let _lifecycle = suite_lifecycle::read_guard();
+    require_active_suite(&profile, &suite_id)?;
+    host.lock()?
+        .delete_conversation(&suite_id, &conversation_id)
 }
 
 pub(crate) fn guard_legacy_delete(suite_id: &str, conversation_id: &str) -> Result<(), String> {

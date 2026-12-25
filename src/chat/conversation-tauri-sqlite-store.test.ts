@@ -217,7 +217,7 @@ function createContractInvoke(): ConversationTauriSqliteInvoke {
 				await memoryStore.setCurrentMessage(input as SetCurrentMessageInput);
 				return undefined as T;
 			case 'chat_get_active_session_id':
-				return await memoryStore.getActiveSessionId() as T;
+				return await memoryStore.getActiveSessionId(args?.suiteId as string | undefined) as T;
 			case 'chat_set_active_session':
 				await memoryStore.setActiveSession(input as ActiveSessionInput);
 				return undefined as T;

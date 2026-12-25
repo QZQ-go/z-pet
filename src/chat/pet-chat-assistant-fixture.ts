@@ -3,7 +3,8 @@ import { createMemoryAiSettingsStore } from '../ai/ai-settings-store';
 import { mountPetChatApp } from './pet-chat-app';
 import type { PetChatCompanionStageSnapshot } from './pet-chat-companion-stage';
 import { createMemoryConversationStore } from './conversation-memory-store';
-import type { HostedChatClient, HostedChatSnapshot, HostedTurn, HostedTurnEvent } from './hosted-chat';
+import type { ConversationSession } from './conversation-store';
+import type { CompanionTarget, HostedChatClient, HostedChatSnapshot, HostedTurn, HostedTurnEvent } from './hosted-chat';
 import petAvatar from '../assets/pet-xiaoz-avatar.webp';
 
 /** Loaded only by an explicit Vite development URL; never executes native/file/model work. */
@@ -233,6 +234,11 @@ npm run ops:chat-diagnostics -- --request 0218-long-message-acceptance-request-i
     openWorkspace: unavailable, openResult: unavailable, revealResult: unavailable,
     chooseResource: async () => '/开发预览/待整理记录.md',
   };
+  if (scenario === 'companion' || scenario === 'work' || scenario === 'companion-failed') {
+    state.tasks = [];
+    mountDualChatPreview(root, suiteId, scenario, client, companionStageSnapshot);
+    return;
+  }
   mountPetChatApp(root, {
     assistantClient: client,
     companionIdentity: { suiteId, name: '猫娘小 Z', avatarSrc: petAvatar },
@@ -310,5 +316,67 @@ npm run ops:chat-diagnostics -- --request 0218-long-message-acceptance-request-i
       yield { type: 'chat-text-delta', conversationId: input.conversationId!, messageId: input.messageId!, delta: '这是助理界面的开发预览，没有执行文件操作或模型请求。' };
       yield { type: 'chat-completed', conversationId: input.conversationId!, messageId: input.messageId! };
     },
+  });
+}
+
+function mountDualChatPreview(
+  root: HTMLElement, suiteId: string, scenario: string, assistantClient: AssistantClient,
+  companionStageSnapshot?: PetChatCompanionStageSnapshot,
+) {
+  const url = new URL(window.location.href);
+  const aiSettingsStore = createMemoryAiSettingsStore({
+    configurations: [{
+      id: 'preview', serviceName: '本机预览', providerId: 'openai-compatible', baseURL: 'http://127.0.0.1:12345/v1',
+      apiFormat: 'openai-chat-completions', modelId: 'preview-model', models: [{ id: 'preview-model', enabled: true, source: 'manual' }],
+    }],
+  });
+  const modelSelection = { configurationId: aiSettingsStore.getConfigurations()[0].id, modelId: 'preview-model' };
+  const sessions: ConversationSession[] = [];
+  const turns: HostedTurn[] = [];
+  const add = (id: string, title: string, message: string, reply: string, day?: string) => {
+    const createdAt = `${day ?? '2026-12-24'}T07:30:00Z`;
+    const attemptId = id + '-reply';
+    const messageId = id + '-question';
+    sessions.push({
+      id, suiteId, companionDay: day, modelSelection, title, titleSource: 'default', createdAt, updatedAt: createdAt, currentMessageId: attemptId,
+      messages: [
+        { id: messageId, sessionId: id, role: 'user', content: message, includeInAiHistory: true, createdAt },
+        { id: attemptId, sessionId: id, role: 'assistant', content: reply, includeInAiHistory: true, createdAt },
+      ],
+    });
+    turns.push({
+      target: { suiteId, conversationId: id, attemptId }, submissionId: messageId, messageId, message, reply,
+      state: 'succeeded', createdAt, projectionPending: false, companionDay: day, completedAtMs: Date.parse(createdAt),
+    });
+  };
+  const empty = url.searchParams.has('empty');
+  if (!empty) {
+    add('work', '整理照片', '帮我按日期整理旅行照片。', '已经分好日期，接下来可以一起挑出要冲印的几张。');
+    add('today', '2026-12-25', '昨天那条路线，午饭在哪里吃？', '走到曲院风荷正好是中午。可以去旁边的青芝坞吃饭，下午再顺路去植物园。', '2026-12-25');
+    add('yesterday', '2026-12-24', '明天去杭州，想走一条轻松的路线。', '从北山街慢慢往西走，到曲院风荷找个位置歇一歇。下午还有精力的话，可以去植物园。', '2026-12-24');
+  }
+  const store = createMemoryConversationStore({ activeSessionId: 'work', sessions });
+  let target: CompanionTarget = {
+    suiteId, companionDay: '2026-12-25', conversationId: 'today', exists: !empty, activeTarget: null, modelVersion: 1,
+    modelSelection: url.searchParams.has('invalidModel') ? { ...modelSelection, configurationId: 'removed' } : modelSelection,
+  };
+  let failOnce = scenario === 'companion-failed';
+  const noTurn = async (): Promise<never> => { throw new Error('Development UI preview does not start turns.'); };
+  const snapshot = { suiteId, turns, revision: 1, forkCreationEnabled: true };
+  mountPetChatApp(root, {
+    companionIdentity: { suiteId, avatarSrc: petAvatar, name: url.searchParams.has('longName') ? '风铃镇灯塔旁守护每一盏灯的猫娘小Z' : '小Z' },
+    companionStageSnapshot, assistantClient, aiSettingsStore, conversationStore: store,
+    initialMode: scenario === 'work' ? 'work' : 'companion',
+    hostedChat: {
+      resolveCompanion: async () => {
+        if (failOnce) { failOnce = false; throw new Error('fixture load failed'); }
+        return target;
+      },
+      setCompanionModel: async (_suiteId, selection) => (target = { ...target, modelSelection: selection, modelVersion: target.modelVersion + 1 }),
+      list: async (_suiteId, sessionId) => ({ ...snapshot, turns: turns.filter((turn) => turn.target.conversationId === sessionId) }),
+      subscribe: (_suiteId, receive) => { receive(snapshot); return () => {}; },
+      submit: noTurn, fork: noTurn, stop: noTurn, delete: noTurn,
+    },
+    captureResponderContext: () => ({ suiteId, prepareHosted: noTurn }),
   });
 }

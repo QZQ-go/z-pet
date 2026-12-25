@@ -85,8 +85,10 @@ export async function runChatHistoryE2eAction(root: HTMLElement, settings: AiSet
     const configuration = settings.saveConfiguration(metadata);
     if (configuration.credentialRef !== metadata.credentialRef) throw new Error('saved connection identity changed');
     stage = 'credential-presence';
-    const present = await invoke<boolean>('ai_has_chat_credential', { providerId: configuration.providerId, credentialRef: configuration.credentialRef });
-    if (!present) throw new Error('saved connection credential is unavailable to the normal runtime');
+    if (configuration.authPolicy !== 'none') {
+      const present = await invoke<boolean>('ai_has_chat_credential', { providerId: configuration.providerId, credentialRef: configuration.credentialRef });
+      if (!present) throw new Error('saved connection credential is unavailable to the normal runtime');
+    }
     settings.setDefaultChatModel({ configurationId: configuration.id, modelId: configuration.modelId });
     settings.setLastUsedModel({ configurationId: configuration.id, modelId: configuration.modelId });
     settings.setTitleTaskModel(null);
@@ -138,7 +140,8 @@ export async function mountChatHistoryE2eObserver(root: HTMLElement, controller:
     const url = new URL(window.location.href);
     if (url.searchParams.get('historySeeded') !== '1') {
       stage = 'chat-empty-start';
-      const initial = await until(() => driver.listSessions(), (sessions) => sessions.length > 0, 20_000);
+      // The companion landing page deliberately creates no empty session.
+      const initial = await driver.listSessions();
       if (initial.some((session) => session.messageCount > 0)) throw new Error('chat-history acceptance requires an empty isolated database');
       for (const summary of initial) {
         const session = await driver.getSession({ sessionId: summary.id });
@@ -223,7 +226,7 @@ export async function mountChatHistoryE2eObserver(root: HTMLElement, controller:
     checks.push({ id: 'chat:first-session-fact-recalled', ok: !!reply?.content.includes('青禾') && !!reply?.content.includes('4821') && !!reply?.content.includes('青竹') });
     checks.push({ id: 'chat:actual-source-cited', ok: !!reply?.content.includes(FIRST_SESSION) || !!reply?.content.includes('history-e2e-user-1') || !!reply?.content.includes('00:01') });
     checks.push({ id: 'chat:completed-pi-task', ok: task?.status === 'completed' && !reply?.metadata?.errorCode });
-    checks.push({ id: 'history:active-session-stayed-fifth', ok: await driver.getActiveSessionId() === LAST_SESSION });
+    checks.push({ id: 'history:active-session-stayed-fifth', ok: await driver.getActiveSessionId(suiteId) === LAST_SESSION });
     for (const session of baseline) {
       checks.push({ id: `history:source-${session.id}-unchanged`, ok: JSON.stringify(session) === JSON.stringify(await driver.getSession({ sessionId: session.id })) });
     }

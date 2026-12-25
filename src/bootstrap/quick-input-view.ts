@@ -11,15 +11,15 @@ import { isAssistantDesktopAvailable } from "../assistant/assistant-client";
 import {
 	getHostedChatClient,
 	isHostedTurnActive,
+	RECEIPT_PENDING,
 	createVisibleInterruptedTurnContext,
 	type HostedChatClient,
 	type HostedTurn,
 } from "../chat/hosted-chat";
 import { captureHostedChatTurnContext } from "../chat/pet-chat-hosted-turn-context";
-import { createConversationTauriSqliteDriver, createConversationTauriSqliteStore } from "../chat/conversation-tauri-sqlite-store";
-import type { ConversationSession, ConversationSessionStore } from "../chat/conversation-store";
+import { companionSubmission, resolveCompanionForSend } from "../chat/companion-chat";
+import type { CompanionTarget } from "../chat/hosted-chat";
 import { resolveCurrentAiSettings } from "../chat/pet-chat-ai-routing-state";
-import { deriveFallbackSessionTitleFromFirstUserMessage } from "../chat/pet-chat-session-state";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { openPetConsoleWindow } from "../shell/pet-console-window";
 import { openPetChatWindow, type PetChatFocusTarget } from "../shell/pet-chat-window";
@@ -37,7 +37,6 @@ const BLOCKED_MESSAGE = "暂时无法发送，请稍后再试";
 type QuickInputSubmission = "submitted" | "busy" | "blocked";
 
 export interface MountQuickInputViewOptions {
-	conversationStore?: ConversationSessionStore;
 	aiSettingsStore?: AiSettingsStore;
 	/** 测试 / 宿主注入的 AI 持久化 bootstrap；缺省复用窗口级共享实例。 */
 	aiPersistenceBootstrap?: AiPersistenceBootstrapHandle;
@@ -46,7 +45,8 @@ export interface MountQuickInputViewOptions {
 	preferencesService?: PetPreferencesRepositoryService;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	hostedChat?: HostedChatClient | null;
-	onOpenChat?: (target?: PetChatFocusTarget) => void;
+	onOpenChat?: (target: PetChatFocusTarget) => void;
+	onSelectCompanionModel?: () => void;
 	/** ZP-2026-0086：演示模式入口（缺省以 demo 参数打开聊天窗口；测试注入）。 */
 	onOpenDemoChat?: () => void;
 	/** ZP-2026-0086：首启向导记录 store（测试注入；缺省按运行环境解析）。 */
@@ -60,20 +60,6 @@ export interface QuickInputViewController {
 	dispose(): void;
 	getInput(): HTMLTextAreaElement | null;
 	getStatusText(): string;
-}
-
-async function createDefaultConversationStore(): Promise<ConversationSessionStore | undefined> {
-	if (typeof window === "undefined" || !('__TAURI_INTERNALS__' in window)) {
-		return undefined;
-	}
-
-	try {
-		const driver = createConversationTauriSqliteDriver();
-		await driver.initialize();
-		return createConversationTauriSqliteStore(driver);
-	} catch {
-		return undefined;
-	}
 }
 
 async function resolveDefaultAiPersistence(
@@ -141,20 +127,6 @@ function resolveSuiteIdentity(
 	};
 }
 
-// Preview and submission must agree about legacy history and other companions.
-async function readQuickInputTarget(
-	store: ConversationSessionStore,
-	client: HostedChatClient,
-	suiteId: string,
-	newSession = false,
-) {
-	const activeId = await store.getActiveSessionId();
-	const session = !newSession && activeId ? await store.getSession({ sessionId: activeId }) : undefined;
-	const snapshot = session?.suiteId === suiteId ? await client.list(suiteId, session.id) : undefined;
-	const resumable = session?.suiteId === suiteId && (!session.messages.length || (snapshot?.turns.length ?? 0) > 0);
-	return { activeId, session: resumable ? session : undefined, turns: snapshot?.turns };
-}
-
 /**
  * The quick input submits to the host. Hiding or disposing the window after
  * admission leaves the host running the turn.
@@ -163,7 +135,6 @@ export async function mountQuickInputView(
 	root: HTMLElement,
 	options: MountQuickInputViewOptions = {},
 ): Promise<QuickInputViewController> {
-	const conversationStore = options.conversationStore ?? await createDefaultConversationStore();
 	const hostedChat = options.hostedChat === undefined ? await getHostedChatClient() : options.hostedChat;
 	const aiPersistence = options.aiSettingsStore
 		? { bootstrap: undefined, aiSettingsStore: options.aiSettingsStore }
@@ -206,7 +177,7 @@ export async function mountQuickInputView(
 		<div class="quick-input-surface" data-quick-input-surface>
 			<div class="quick-input-surface__composer" data-tauri-drag-region>
 				<textarea id="quick-input-text" class="pet-ui-borderless-textarea quick-input-surface__textarea" data-quick-input-text
-					rows="2" placeholder="${EMPTY_PLACEHOLDER}" aria-describedby="quick-input-target quick-input-hint"></textarea>
+					rows="2" placeholder="${EMPTY_PLACEHOLDER}" aria-describedby="quick-input-recipient quick-input-hint"></textarea>
 				<div class="quick-input-surface__portrait" data-tauri-drag-region="deep">
 					<span data-quick-input-initial aria-hidden="true"></span>
 					<img data-quick-input-avatar alt="" draggable="false" hidden>
@@ -219,29 +190,29 @@ export async function mountQuickInputView(
 					<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true">
 						<path d="M20.5 11.5c0 4.5-3.8 8-8.5 8-1.4 0-2.8-.3-4-.9l-4.5 1.8 1.3-4.5a7.6 7.6 0 0 1-1.3-4.4c0-4.5 3.8-8 8.5-8s8.5 3.5 8.5 8Z"/>
 					</svg>
-					<span id="quick-input-target" data-quick-input-target aria-live="polite"></span>
+					<span id="quick-input-recipient" data-quick-input-recipient aria-live="polite"></span>
 				</div>
 				<div class="quick-input-surface__actions">
 					<span class="quick-input-surface__hint" id="quick-input-hint">Shift+Enter 换行</span>
-					<button class="pet-ui-button pet-ui-button--ghost quick-input-surface__new" type="button" data-quick-input-new hidden>在新对话发送</button>
-					<button class="pet-ui-button pet-ui-button--primary quick-input-surface__submit" type="button" data-quick-input-submit aria-describedby="quick-input-target" title="Enter 发送，Shift+Enter 换行">发送<span class="quick-input-surface__return" aria-hidden="true">↵</span></button>
+					<button class="pet-ui-button pet-ui-button--primary quick-input-surface__submit" type="button" data-quick-input-submit aria-describedby="quick-input-recipient" title="Enter 发送，Shift+Enter 换行">发送<span class="quick-input-surface__return" aria-hidden="true">↵</span></button>
 				</div>
 			</div>
 		</div>
 	`;
 	const input = root.querySelector<HTMLTextAreaElement>("[data-quick-input-text]")!;
-	const targetElement = root.querySelector<HTMLElement>("[data-quick-input-target]")!;
+	const recipientElement = root.querySelector<HTMLElement>("[data-quick-input-recipient]")!;
 	const statusElement = root.querySelector<HTMLElement>("[data-quick-input-status]")!;
 	const avatar = root.querySelector<HTMLImageElement>("[data-quick-input-avatar]")!;
 	const initial = root.querySelector<HTMLElement>("[data-quick-input-initial]")!;
 	const submitButton = root.querySelector<HTMLButtonElement>("[data-quick-input-submit]")!;
-	const newChatButton = root.querySelector<HTMLButtonElement>("[data-quick-input-new]")!;
 	const closeButton = root.querySelector<HTMLButtonElement>("[data-quick-input-close]")!;
 
 	function renderCompanion(): void {
 		const name = currentIdentity.companionName ?? "当前桌宠";
 		input.setAttribute("aria-label", `给${name}发消息`);
 		avatar.parentElement!.title = name;
+		recipientElement.textContent = name;
+		recipientElement.title = name;
 		initial.textContent = currentIdentity.companionName && currentIdentity.companionName !== "当前桌宠"
 			? Array.from(currentIdentity.companionName)[0]
 			: "伴";
@@ -263,7 +234,12 @@ export async function mountQuickInputView(
 		const previousSuiteId = currentIdentity.suiteId;
 		currentIdentity = resolveSuiteIdentity(preferences, installedAssetRegistry);
 		renderCompanion();
-		if (previousSuiteId !== currentIdentity.suiteId) subscribeToHostedTurns();
+		if (previousSuiteId !== currentIdentity.suiteId) {
+			if (previousSuiteId) drafts.set(previousSuiteId, input.value);
+			input.value = drafts.get(currentIdentity.suiteId ?? "") ?? "";
+			setStatus("");
+			subscribeToHostedTurns();
+		}
 	}
 
 	let disposed = false;
@@ -271,9 +247,10 @@ export async function mountQuickInputView(
 	let unsubscribeHostedTurns: (() => void) | undefined;
 	let hostedStatusKey: string | undefined;
 	let hostedTurns: readonly HostedTurn[] = [];
-	// null means a fresh conversation, undefined means the target isn't known yet.
-	let selectedHostedSessionId: string | null | undefined;
+	const drafts = new Map<string, string>();
+	let preview: CompanionTarget | undefined;
 	let selectionRevision = 0;
+	let suiteRevision = 0;
 	const stoppingAttempts = new Set<string>();
 	const stopErrors = new Set<string>();
 
@@ -322,7 +299,7 @@ export async function mountQuickInputView(
 		if (key === hostedStatusKey) return;
 		const openTurn = () => {
 			hideWindow();
-			onOpenChat({ sessionId: target.conversationId, messageId: target.attemptId });
+			onOpenChat({ suiteId: target.suiteId, sessionId: target.conversationId, messageId: target.attemptId });
 		};
 		setStatus(
 			stopping ? "正在停止当前任务"
@@ -352,41 +329,34 @@ export async function mountQuickInputView(
 	}
 
 	function renderHostedSelection(): void {
-		const active = hostedTurns.filter(isHostedTurnActive);
+		const active = hostedTurns.filter(turn => turn.companionDay && isHostedTurnActive(turn));
 		for (const attemptId of stopErrors) {
 			if (!active.some(turn => turn.target.attemptId === attemptId)) stopErrors.delete(attemptId);
 		}
-		renderHostedTurn(active.find(turn => turn.target.conversationId === selectedHostedSessionId) ?? active[active.length - 1]);
-	}
-
-	function renderTarget(session?: ConversationSession, pending?: string): void {
-		selectedHostedSessionId = pending ? undefined : session?.id ?? null;
-		const label = pending ?? (session?.title.trim() || "新对话");
-		if (targetElement.textContent !== label) targetElement.textContent = label;
-		targetElement.title = label;
-		newChatButton.hidden = !session;
+		renderHostedTurn(active[0]);
 	}
 
 	async function refreshHostedSelection(): Promise<void> {
 		const revision = ++selectionRevision;
 		const suiteId = currentIdentity.suiteId;
-		if (!hostedChat || !conversationStore || !suiteId) return;
-		const target = await readQuickInputTarget(conversationStore, hostedChat, suiteId).catch(() => undefined);
+		if (!hostedChat?.resolveCompanion || !suiteId) return;
+		const target = await hostedChat.resolveCompanion(suiteId).catch(() => undefined);
 		if (disposed || revision !== selectionRevision || suiteId !== currentIdentity.suiteId) return;
-		renderTarget(target?.session, target ? undefined : "暂时无法读取对话");
+		if (!input.value || !preview) preview = target;
 		renderHostedSelection();
 	}
 
 	function subscribeToHostedTurns(): void {
+		const revision = ++suiteRevision;
 		unsubscribeHostedTurns?.();
 		hostedTurns = [];
 		const suiteId = currentIdentity.suiteId;
-		renderTarget(undefined, hostedChat && conversationStore && suiteId ? "正在读取对话…" : undefined);
+		preview = undefined;
 		stopErrors.clear();
 		renderHostedSelection();
 		if (!hostedChat || !suiteId) return;
 		unsubscribeHostedTurns = hostedChat.subscribe(suiteId, (snapshot) => {
-			if (disposed || snapshot.suiteId !== currentIdentity.suiteId) return;
+			if (disposed || revision !== suiteRevision || snapshot.suiteId !== currentIdentity.suiteId) return;
 			hostedTurns = snapshot.turns;
 			renderHostedSelection();
 		});
@@ -463,10 +433,10 @@ export async function mountQuickInputView(
 		return true;
 	}
 
-	function showModelBlocked(readiness: Pick<AiChatReadiness, "message" | "reason" | "configurationId" | "retryable">, newSession = false): void {
+	function showModelBlocked(readiness: Pick<AiChatReadiness, "message" | "reason" | "configurationId" | "retryable">): void {
 		if (renderFirstRunSetupStatus()) return;
 		if (readiness.retryable) {
-			setStatus(readiness.message, { label: "重试", run: () => { void submitCurrentDraft(newSession); } }, "blocked");
+			setStatus(readiness.message, { label: "重试", run: () => { void submitCurrentDraft(); } }, "blocked");
 			return;
 		}
 		const editService = readiness.reason === "missing-key" || readiness.reason === "missing-address";
@@ -480,39 +450,38 @@ export async function mountQuickInputView(
 		}, "blocked");
 	}
 
+	function showCompanionModelPicker(message: string): void {
+		setStatus(message, {
+			label: "重新选模", run() {
+				// Re-read the explicit choice on return even with a retained draft.
+				++selectionRevision;
+				preview = undefined;
+				setStatus("");
+				hideWindow();
+				if (options.onSelectCompanionModel) options.onSelectCompanionModel();
+				else void openPetChatWindow({ selectCompanionModel: true });
+			},
+		}, "blocked");
+	}
+
 	async function submitHostedDraft(
-		store: ConversationSessionStore,
 		client: HostedChatClient,
 		text: string,
-		newSession: boolean,
 		suiteId: string,
 		preferences: PetPreferences | null | undefined,
-		expectedTarget: string | null | undefined,
+		expected: CompanionTarget | undefined,
 	): Promise<QuickInputSubmission | undefined> {
-		const { activeId, session, turns } = await readQuickInputTarget(store, client, suiteId, newSession);
-		if (disposed || suiteId !== currentIdentity.suiteId) {
-			return "blocked";
-		}
-		if (!newSession) {
-			// A reveal can finish while settings are loading. Respect the title the
-			// user saw, and invalidate any preview that is still in flight.
-			const shownTarget = expectedTarget === undefined ? selectedHostedSessionId : expectedTarget;
-			++selectionRevision;
-			renderTarget(session);
-			if (shownTarget !== undefined && selectedHostedSessionId !== shownTarget) {
-				setStatus("发送目标已变更，请确认后再发送。");
-				return undefined;
-			}
-		}
-		const conversationId = session?.id ?? `session-${crypto.randomUUID()}`;
+		const revision = suiteRevision;
+		const target = expected ?? await client.resolveCompanion?.(suiteId);
+		if (!target || target.suiteId !== suiteId || disposed || suiteId !== currentIdentity.suiteId) return "blocked";
 		const settingsStore = aiSettingsStore;
-		const pinnedSelection = session?.modelSelection;
+		const pinnedSelection = target.modelSelection;
 		const readCredential = options.readCredentialStatus ?? (isAssistantDesktopAvailable() ? readAiCredentialStatus : undefined);
 		const settingsVersion = () => pinnedSelection
 			? JSON.stringify(resolveCurrentAiSettings(settingsStore, pinnedSelection))
 			: JSON.stringify(resolveAiModelPoolCandidates(settingsStore));
 		const initialVersion = settingsVersion();
-		const isCurrent = () => !disposed && suiteId === currentIdentity.suiteId
+		const isCurrent = () => !disposed && revision === suiteRevision && suiteId === currentIdentity.suiteId
 			&& settingsStore === aiSettingsStore && initialVersion === settingsVersion();
 		let settings;
 		let readiness: AiChatReadiness;
@@ -534,51 +503,51 @@ export async function mountQuickInputView(
 		if (!isCurrent()) return "blocked";
 		if (!settings || readiness.status !== "ready") {
 			if (pinnedSelection && !readiness.retryable) {
-				setStatus(settings ? readiness.message : "此会话的模型已不可用，请在聊天窗口重新选择", {
-					label: "打开对话选模", run: () => onOpenChat({ sessionId: conversationId }),
-				}, "blocked");
-			} else showModelBlocked(readiness, newSession);
+				showCompanionModelPicker(settings ? readiness.message : "陪伴模型已不可用，请重新选择");
+			} else showModelBlocked(readiness);
 			return undefined;
 		}
-		const firstModelSelection = pinnedSelection ? undefined : { configurationId: settings.id, modelId: settings.modelId };
-		const context = captureHostedChatTurnContext({
-			aiSettings: settings, aiSettingsStore: settingsStore, suiteId, preferences, installedAssetRegistry,
-		});
+		const selection = { configurationId: settings.id, modelId: settings.modelId };
 		const submissionId = `quick-${crypto.randomUUID()}`;
-		const previousTurn = session && turns?.length ? turns[turns.length - 1] : undefined;
-		const continuationContext = createVisibleInterruptedTurnContext(previousTurn);
-		const request = await context.prepareHosted(
-			{ messages: [{ role: "user", content: text }], conversationId, messageId: submissionId }, text,
-			continuationContext,
-		);
-		if (!isCurrent()) return "blocked";
-		if (!session) await store.createSession({ id: conversationId, suiteId, titleSource: "default" });
-		if (!isCurrent()) return "blocked";
-		const admission = await client.submit({ suiteId, conversationId, submissionId, message: text,
-			...(firstModelSelection ? { firstModelSelection } : {}),
-		}, request);
-		const { turn } = admission;
-		if (admission.status === "busy") {
-			renderHostedTurn(turn);
-			return "busy";
+		// Rebuild the whole snapshot if the host crossed midnight during
+		// preparation. Never carry yesterday's interrupted text into today.
+		for (let pass = 0; pass < 2; pass++) {
+			const current = await resolveCompanionForSend(client, target, selection);
+			if (!isCurrent()) return "blocked";
+			if (current.activeTarget) {
+				const active = current.activeTarget;
+				const turn = hostedTurns.find(t => t.target.attemptId === active.attemptId)
+					?? (await client.list(suiteId, active.conversationId)).turns.find(t => t.target.attemptId === active.attemptId);
+				if (isCurrent() && turn?.companionDay && isHostedTurnActive(turn)) renderHostedTurn(turn);
+				return "busy";
+			}
+			const { conversationId } = current;
+			const turns = current.exists ? (await client.list(suiteId, conversationId)).turns : [];
+			const previous = turns[turns.length - 1];
+			if (!isCurrent()) return "blocked";
+			const context = captureHostedChatTurnContext({
+				aiSettings: settings, aiSettingsStore: settingsStore, suiteId, preferences, installedAssetRegistry,
+			});
+			const request = await context.prepareHosted(
+				{ messages: [{ role: "user", content: text }], conversationId, messageId: submissionId }, text,
+				previous?.companionDay === current.companionDay ? createVisibleInterruptedTurnContext(previous) : undefined,
+			);
+			if (!isCurrent()) return "blocked";
+			try {
+				const admission = await client.submit({
+					...companionSubmission(current, selection), submissionId, message: text,
+				}, request);
+				if (admission.status !== "busy") return "submitted";
+				if (isCurrent() && admission.turn.companionDay) renderHostedTurn(admission.turn);
+				return "busy";
+			} catch (error) {
+				if (!String(error).includes("companion-day-changed") || pass > 0) throw error;
+			}
 		}
-		const mayActivate = !session && suiteId === currentIdentity.suiteId
-			&& await store.getActiveSessionId().catch(() => undefined) === activeId;
-		await Promise.allSettled([
-			...(mayActivate ? [store.setActiveSession({ sessionId: conversationId })] : []),
-			store.updateSessionTitle({
-				sessionId: conversationId,
-				title: deriveFallbackSessionTitleFromFirstUserMessage({
-					id: turn.messageId, role: "user", text, includeInAiHistory: true, createdAt: Date.parse(turn.createdAt),
-				}),
-				titleSource: "first-user-message",
-				expectedTitleSources: ["default"],
-			}),
-		]);
-		return "submitted";
+		return "blocked";
 	}
 
-	async function submitCurrentDraft(newSession = false): Promise<void> {
+	async function submitCurrentDraft(): Promise<void> {
 		if (disposed || submitting) {
 			return;
 		}
@@ -590,15 +559,17 @@ export async function mountQuickInputView(
 		}
 		submitting = true;
 		submitButton.disabled = true;
-		newChatButton.disabled = true;
 		input.setAttribute("aria-busy", "true");
 		let submission: QuickInputSubmission | undefined;
 		let suiteId: string | undefined;
-		const expectedTarget = selectedHostedSessionId;
+		const expectedTarget = preview;
+		const originalSuite = currentIdentity.suiteId;
+		const originalRevision = suiteRevision;
 		try {
 			const preferences = suiteIdOverride === undefined ? preferencesService?.getSnapshot() : undefined;
 			if (preferences) applyPreferencesSnapshot(preferences);
 			suiteId = currentIdentity.suiteId;
+			if (suiteId !== originalSuite) return;
 
 			// The settings window can save a model after this WebView has already loaded.
 			if (aiSettingsStore?.refresh) {
@@ -609,30 +580,43 @@ export async function mountQuickInputView(
 					return;
 				}
 			}
-			if (disposed || suiteId !== currentIdentity.suiteId || !checkReadiness()) return;
+			if (disposed || originalRevision !== suiteRevision || !checkReadiness()) return;
 
-			if (!conversationStore || !hostedChat) {
+			if (!hostedChat?.resolveCompanion) {
 				showModelBlocked({ message: "还没有可用的聊天配置" });
 				return;
 			}
 			submission = suiteId
-				? await submitHostedDraft(conversationStore, hostedChat, text.trim(), newSession, suiteId, preferences, expectedTarget)
+				? await submitHostedDraft(hostedChat, text.trim(), suiteId, preferences, expectedTarget)
 				: "blocked";
-		} catch {
+		} catch (error) {
+			if (disposed || suiteId !== currentIdentity.suiteId) return;
+			if (error instanceof Error && error.message === RECEIPT_PENDING) {
+				setStatus(RECEIPT_PENDING, undefined, "blocked");
+				return;
+			}
+			if (/companion-(target|day)-changed|hosted-model-selection-changed/.test(String(error))) {
+				preview = undefined;
+				void refreshHostedSelection();
+				showCompanionModelPicker("陪伴记录或模型已变更，请确认后再发送");
+				return;
+			}
 			submission = "blocked";
 		} finally {
 			submitting = false;
 			submitButton.disabled = false;
-			newChatButton.disabled = false;
 			input.removeAttribute("aria-busy");
 		}
 		if (!submission || disposed) return;
+		if (suiteId !== currentIdentity.suiteId) {
+			if (submission === "submitted" && suiteId && drafts.get(suiteId) === text) drafts.delete(suiteId);
+			return;
+		}
 
 		if (submission === "submitted") {
-			if (suiteId !== currentIdentity.suiteId) return;
 			if (input.value === text) input.value = "";
 			++selectionRevision;
-			renderTarget(undefined, "正在读取对话…");
+			preview = undefined;
 			setStatus("");
 			hideWindow();
 			return;
@@ -640,7 +624,7 @@ export async function mountQuickInputView(
 
 		if (submission === "busy") {
 			if (!hostedStatusKey) {
-				setStatus(BUSY_MESSAGE, { label: "查看详情", run: () => { hideWindow(); onOpenChat(); } }, "busy");
+				setStatus(BUSY_MESSAGE, undefined, "busy");
 			}
 			return;
 		}
@@ -666,7 +650,6 @@ export async function mountQuickInputView(
 	}
 
 	root.addEventListener("keydown", onKeyDown);
-	newChatButton.addEventListener("click", () => { void submitCurrentDraft(true); });
 	submitButton.addEventListener("click", () => { void submitCurrentDraft(); });
 	closeButton.addEventListener("click", hide);
 	// ZP-2026-0097.4：preferences reload 由 mountPetTheme 统一承接（含 suiteOverride）。

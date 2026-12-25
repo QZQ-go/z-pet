@@ -50,6 +50,7 @@ export type PetChatHistoryMessage = {
 };
 
 export type PetChatHistorySession = {
+  companionDay?: string;
   linearHistory?: boolean;
   historyRevision?: number;
   forkedFrom?: ConversationMessageOrigin;
@@ -68,6 +69,7 @@ export type PetChatHistorySession = {
 };
 
 export type PetChatHistorySnapshot = {
+  workSessionIds?: Record<string, string>;
   schemaVersion: 2;
   activeSessionId?: string;
   sessions: PetChatHistorySession[];
@@ -340,6 +342,8 @@ function sanitizeSession(value: unknown): PetChatHistorySession | undefined {
   if (forkedFrom) session.forkedFrom = forkedFrom;
   const suiteId = readString(candidate.suiteId);
   if (suiteId) session.suiteId = suiteId;
+  const day = readString(candidate.companionDay);
+  if (suiteId && /^\d{4}-\d{2}-\d{2}$/.test(day)) session.companionDay = day;
   const rawSelection = readRecord(candidate.modelSelection);
   const configurationId = readString(rawSelection.configurationId);
   const modelId = readString(rawSelection.modelId);
@@ -390,6 +394,7 @@ function cloneSnapshot(snapshot: PetChatHistorySnapshot): PetChatHistorySnapshot
   if (snapshot.activeSessionId) {
     clonedSnapshot.activeSessionId = snapshot.activeSessionId;
   }
+  if (snapshot.workSessionIds) clonedSnapshot.workSessionIds = { ...snapshot.workSessionIds };
 
   return clonedSnapshot;
 }
@@ -407,7 +412,10 @@ export function sanitizePetChatHistorySnapshot(value: unknown): PetChatHistorySn
     sessions,
   };
 
-  if (activeSessionId && sessions.some((session) => session.id === activeSessionId)) {
+  const workIds = readRecord(candidate.workSessionIds);
+  const selections = sessions.filter((session) => session.suiteId && !session.companionDay && workIds[session.suiteId] === session.id);
+  if (selections.length) snapshot.workSessionIds = Object.fromEntries(selections.map((session) => [session.suiteId!, session.id]));
+  if (activeSessionId && sessions.some((session) => session.id === activeSessionId && !session.companionDay)) {
     snapshot.activeSessionId = activeSessionId;
   }
 

@@ -1,3 +1,5 @@
+mod companion;
+
 use super::*;
 use crate::commands::{
     ai, assistant,
@@ -61,6 +63,7 @@ fn submission(suite: &str, conversation: &str, id: &str) -> TurnSubmission {
         has_attachments: false,
         attachment_records: Vec::new(),
         first_model_selection: None,
+        companion: None,
     }
 }
 
@@ -1728,17 +1731,36 @@ async fn drive(
     cut: Option<Cut>,
     settle: bool,
 ) -> (TurnSnapshot, String, Option<Result<(), String>>) {
-    let (target, mut cancel) = accept(host, input);
+    drive_from(host, profile, route, input, cut, settle, "pet-chat", ai::HostedPiTurnContext::default()).await
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn drive_from(
+    host: &Arc<TurnHost>,
+    profile: &Path,
+    route: &ai::HostedPiRoute,
+    input: &TurnSubmission,
+    cut: Option<Cut>,
+    settle: bool,
+    owner: &str,
+    context: ai::HostedPiTurnContext,
+) -> (TurnSnapshot, String, Option<Result<(), String>>) {
+    ipc::validate_window_submission(owner, input).unwrap();
+    let (TurnAdmission::Accepted(accepted), Some(mut cancel)) =
+        host.admit_from(input, owner, || Ok(())).unwrap() else {
+            panic!("unexpected busy or replay");
+        };
+    let target = accepted.target;
     assert!(host.start(&target).unwrap());
     let turn = host.lock().unwrap().store.get(&target).unwrap().unwrap();
     host.project_opening(&turn).unwrap();
     let mut task = assistant::hosted::begin_task_for_test(
         profile,
-        "pet",
-        "a",
+        &input.suite_id,
+        &input.conversation_id,
         &turn.message_id,
         &turn.target.attempt_id,
-        "pet-chat",
+        owner,
         &turn.message,
         cancel.clone(),
     )
@@ -1791,8 +1813,8 @@ async fn drive(
         let stream = ai::run_hosted_pi(
             route,
             &turn,
-            ai::HostedPiTurnContext::default(),
-            "pet-chat",
+            context,
+            owner,
             &mut cancel,
             Some(&mut task),
             &observe,

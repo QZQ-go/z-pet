@@ -15,7 +15,8 @@ import { createExternalFileLinksFixture } from './external-file-links-fixture.mj
 
 const windows = process.platform === 'win32';
 const nativeShortcut = process.argv.includes('--native-shortcut');
-let shortcutToken = nativeShortcut ? randomUUID() : '';
+const shortcutToken = nativeShortcut ? randomUUID() : '';
+const remainingShortcuts = new Set(nativeShortcut ? ['visible', 'hidden'] : []);
 const supported = (process.platform === 'darwin' && process.arch === 'arm64')
   || (windows && process.arch === 'x64');
 if (!supported) throw new Error('Hosted chat WebView acceptance requires macOS arm64 or Windows x64');
@@ -84,6 +85,8 @@ const expectedRequests = new Map([
   ...[...scriptActions.keys()].map(turn => [turn, 3]),
 ]);
 expectedRequests.set('cross-stop', 1);
+expectedRequests.set('image-followup', 1);
+if (!windows) expectedRequests.set('new-day-followup', 1);
 expectedRequests.set(suiteSwitch.ask, 1);
 expectedRequests.set(forceQuit.followUp, 1);
 expectedRequests.set(forceQuit.ask, 1);
@@ -103,7 +106,7 @@ let timeout;
 const receipts = new Map();
 const required = ['direct-file-tools', 'direct-quick-tools', 'script-question-reopened', 'script-scope-changed-and-declined',
   'script-specific-direct', 'complete', 'offline-demo', 'quick-retried-after-setup', 'cross-window-stop', 'app-tool-receipt',
-  'overlapping-poses-and-bubble', 'bubble-dismissed-on-open', 'reverse-cross-window-stop',
+  'overlapping-poses-and-bubble', 'bubble-dismissed-on-open', 'work-stop-isolation',
   'bubble-open-target', 'pet-switch', 'active-delete', 'force-quit-reopened'];
 let forcedExit;
 function failedChecks() {
@@ -140,6 +143,8 @@ function failedChecks() {
         && viewport.width >= viewport.scrollWidth && viewport.messagesClientWidth === viewport.messagesScrollWidth
         && viewport.questionVisible && viewport.composerWithinWindow && viewport.composerFocused),
   };
+  checks['work draft survives companion navigation'] = receipts.has('work-draft-kept');
+  if (!windows) checks['new day after relaunch'] = receipts.has('new-day');
   if (nativeShortcut) checks['macOS shortcut opened quick input'] = receipts.has('native-shortcut-opened');
   checks['cross-window streaming'] = receipts.has('cross-stream-continued');
   checks['Skill catalog refresh and bidirectional conversation continuity'] = receipts.has('shared-chat-capabilities');
@@ -166,8 +171,8 @@ function failedChecks() {
   checks['long reply bubble opens its exact saved message'] = bubbleOpen?.sessionSelected
     && bubbleOpen.messageRendered && bubbleOpen.replyVisible;
   checks['opening the saved reply collapses the desktop bubble'] = receipts.get('bubble-dismissed-on-open')?.collapsed;
-  checks['working pose released after stop'] = receipts.get('reverse-cross-window-stop')?.workingPoseReleased;
-  checks['stop replaces desktop activity with a cancellation'] = receipts.get('reverse-cross-window-stop')?.cancelled;
+  checks['working pose released after stop'] = receipts.get('work-stop-isolation')?.workingPoseReleased;
+  checks['quick input excludes running work'] = receipts.get('work-stop-isolation')?.isolated;
   const petSwitch = receipts.get('pet-switch');
   checks['pet switch moves chat to the new suite and keeps the old one'] = petSwitch?.chatFollowedSuite
     && petSwitch?.turnInNewSuite && petSwitch?.oldSuiteIntact && petSwitch?.switchedBack;
@@ -207,7 +212,10 @@ async function handle(req, res) {
       res.writeHead(403).end();
       return;
     }
-    shortcutToken = '';
+    if (!remainingShortcuts.delete(req.headers['x-zpet-e2e-surface'])) {
+      res.writeHead(409).end();
+      return;
+    }
     const app = launcherTree().find(item => item.name === 'z-pet');
     if (!app) throw new Error('Isolated app process missing for shortcut');
     const shortcut = spawnSync('swift', ['-e', `
@@ -320,6 +328,17 @@ async function handle(req, res) {
   };
   const result = index => JSON.parse(toolResults[index].content);
   if (externalLinks && turn === externalFileLinks.request && toolResults.length === 0) return reply(externalLinks.reply);
+  if (turn === 'image-followup') {
+    if (!input.some(part => part.type === 'image_url') || !raw.includes('direct-quick-tools')) {
+      throw new Error('Image follow-up lacks pixels or quick-input context');
+    }
+    return reply('Image accepted on the same day.');
+  }
+  if (turn === 'new-day-followup') {
+    if (raw.includes('direct-quick-tools') || raw.includes('image-followup')
+      || raw.includes(forceQuit.followUp)) throw new Error('Old context on new day');
+    return reply('New day accepted.');
+  }
   if (capabilityScenario.handle({ turn, body, toolResults, tools, result, tool, reply })) return;
   if (turn === 'direct-file-tools') {
     switch (toolResults.length) {
@@ -527,7 +546,7 @@ try {
     plugins: [{
       name: 'hosted-e2e',
       transformIndexHtml() {
-        const params = new URLSearchParams({ origin, phase: String(phase), shortcutToken, revealLabel: externalLinks ? externalLinks.revealLabel : '' });
+        const params = new URLSearchParams({ origin, phase: String(phase), shortcutToken, changeDay: windows ? '' : '1', revealLabel: externalLinks ? externalLinks.revealLabel : '' });
         return [{ tag: 'script', attrs: { type: 'module', src: '/ops/hosted-chat-webview-e2e/webview.ts?' + params } }];
       },
     }],
@@ -549,6 +568,8 @@ try {
     child = spawn(process.execPath, ['node_modules/@tauri-apps/cli/tauri.js', 'dev', '--no-watch', '--config', overlay], {
       env: {
         ...process.env, ZPET_PROFILE_HOME: profile,
+        // Move the isolated process one local calendar day across the restart.
+        ...(!windows && { TZ: phase === 1 ? 'Etc/GMT+12' : 'Etc/GMT-12' }),
         ZPET_CREDENTIALS_FILE: join(profile, 'credentials.json'),
         NO_PROXY: '127.0.0.1,localhost', no_proxy: '127.0.0.1,localhost',
       },

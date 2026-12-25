@@ -127,11 +127,17 @@ function enableHostedChat(
   defaults: (command: string, args?: unknown) => Promise<unknown>,
   readMemory = () => ({ content: '', revision: 0 }),
   initialTurns: unknown[] = [],
+  binding?: { conversationId: string; modelSelection: { id: string; modelId: string } },
 ) {
   const database = invokeMock.getMockImplementation()!;
   const submissions: unknown[] = [];
   invokeMock.mockImplementation(async (command, args) => {
     if (command === 'chat_turn_enabled') return true;
+    if (command === 'chat_companion_target') return {
+      suiteId: DEFAULT_PET_SUITE_ID, companionDay: '2026-12-25', conversationId: binding?.conversationId ?? 'today',
+      exists: Boolean(binding), activeTarget: null, modelVersion: binding ? 1 : 0,
+      modelSelection: binding ? { configurationId: binding.modelSelection.id, modelId: binding.modelSelection.modelId } : null,
+    };
     if (command === 'chat_turn_list') return { version: 1, turns: initialTurns, forkCreationEnabled: true };
     if (command === 'assistant_memory_read') {
       return { suiteId: (args as { suiteId: string }).suiteId, ...readMemory(), lastChangeId: null, used: 0, limit: 4000, canUndo: false, initialized: false };
@@ -619,11 +625,11 @@ describe('pet chat bootstrap', () => {
       expect(root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.value).toBe('保留的草稿可以直接发送');
       root.querySelector<HTMLButtonElement>('[data-chat-send]')!.click();
       await vi.waitFor(() => expect(submissions).toHaveLength(1));
-      const sessionId = await conversationStore.getActiveSessionId();
+      expect(await conversationStore.getActiveSessionId()).toBeUndefined();
       expect(submissions[0]).toMatchObject({
         input: {
-          conversationId: sessionId, message: '保留的草稿可以直接发送',
-          firstModelSelection: { configurationId: original.id, modelId: replacement.modelId },
+          conversationId: 'today', message: '保留的草稿可以直接发送',
+          companion: { day: '2026-12-25', modelSelection: { configurationId: original.id, modelId: replacement.modelId } },
         },
         route: { modelId: replacement.modelId, credentialRef: original.credentialRef },
       });
@@ -657,6 +663,7 @@ describe('pet chat bootstrap', () => {
     const root = document.createElement('div');
     const mounted = await mountDefaultPetChatApp(root, {
       aiSettingsStore: settings,
+      initialMode: "work",
       conversationStore,
       petPreferencesRepositoryService: preferences,
     });
@@ -691,6 +698,8 @@ describe('pet chat bootstrap', () => {
 
     Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
     installMemoryTauriChatDatabase();
+    const settings = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' });
+    const conversationModel = settings.getConfigurations()[0];
     const submissions = enableHostedChat(async (command, args) => {
       if (command === 'ai_has_chat_credential') return true;
       if (command === 'ai_assistant_capability') return { available: capability, reason: null };
@@ -707,27 +716,25 @@ describe('pet chat bootstrap', () => {
         };
       }
       return undefined;
-    }, () => ({ content: `test memory ${memoryRevision}`, revision: memoryRevision }));
-    const settings = createMemoryAiSettingsStore({ providerId: 'openai', modelId: 'gpt-4o-mini' });
-    const conversationModel = settings.getConfigurations()[0];
+    }, () => ({ content: `test memory ${memoryRevision}`, revision: memoryRevision }), [],
+      { conversationId: 'existing', modelSelection: conversationModel });
     const defaultModel = settings.saveConfiguration({ providerId: 'openai', modelId: 'gpt-4.1-mini', serviceName: 'Another connection' });
     settings.setDefaultChatModel({ configurationId: defaultModel.id, modelId: defaultModel.modelId });
-    const store = createMemoryConversationStore();
-    const existing = await store.createSession({
-      id: 'existing',
-      suiteId: DEFAULT_PET_SUITE_ID,
+    const existing = {
+      id: 'existing', suiteId: DEFAULT_PET_SUITE_ID, companionDay: '2026-12-25', title: '2026-12-25',
+      titleSource: 'default' as const, createdAt: '2026-12-25', updatedAt: '2026-12-25', messages: [],
       modelSelection: { configurationId: conversationModel.id, modelId: conversationModel.modelId },
-    });
-    await store.setActiveSession({ sessionId: existing.id });
+    };
+    const store = createMemoryConversationStore({ sessions: [existing] });
     const preferences = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
     await preferences.mount();
     const chatRoot = document.createElement('div');
     const quickRoot = document.createElement('div');
     const { controller: chat } = await mountDefaultPetChatApp(chatRoot, {
-      aiSettingsStore: settings, conversationStore: store, petPreferencesRepositoryService: preferences,
+      aiSettingsStore: settings, initialMode: 'companion', conversationStore: store, petPreferencesRepositoryService: preferences,
     });
     const quick = await mountQuickInputView(quickRoot, {
-      aiSettingsStore: settings, conversationStore: store, preferencesService: preferences, hideWindow: vi.fn(),
+      aiSettingsStore: settings, preferencesService: preferences, hideWindow: vi.fn(),
     });
 
     async function sendChat(expectedCount: number) {
@@ -837,7 +844,7 @@ describe('pet chat bootstrap', () => {
     // 这里由数据库造数模拟宿主投影，验证两次挂载都从 SQLite 恢复同一会话。
     const root = document.createElement('div');
     const store = installMemoryTauriChatDatabase();
-    await store.createSession({ id: 'current', title: 'New conversation' });
+    await store.createSession({ id: 'current', title: 'New conversation', suiteId: DEFAULT_PET_SUITE_ID });
     await store.appendMessage({ id: 'message', sessionId: 'current', role: 'user', content: 'New SQLite message' });
     Object.defineProperty(window, '__TAURI_INTERNALS__', { configurable: true, value: {} });
     enableHostedChat(invokeMock.getMockImplementation()!);
@@ -845,7 +852,7 @@ describe('pet chat bootstrap', () => {
     await preferences.mount();
     const aiSettingsStore = createMemoryAiSettingsStore();
     aiSettingsStore.saveConfiguration({ providerId: 'openai', serviceName: 'Test', modelId: 'model', modelIds: ['model'] });
-    const mountOptions = { aiSettingsStore, petPreferencesRepositoryService: preferences, readCredentialStatus: async () => 'available' as const };
+    const mountOptions = { initialMode: 'work' as const, aiSettingsStore, petPreferencesRepositoryService: preferences, readCredentialStatus: async () => 'available' as const };
     const first = await mountDefaultPetChatApp(root, mountOptions);
     await vi.waitFor(() => expect(root.querySelector('[data-chat-messages]')?.textContent).toContain('New SQLite message'));
     first.controller?.dispose();
