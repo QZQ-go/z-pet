@@ -65,7 +65,7 @@ cannot borrow resources or sidecars from the original checkout.
 
 ## Manifest Contract
 
-`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 12`,
+`runtime-manifest.json` has `schemaVersion: 1`, `protocolVersion: 13`,
 `sdkVersion: "1.5.2"`, `entrypoint: "worker.mjs"`, `platform: "darwin"` or `"win32"`, and
 `node` contains the override compatibility range (`minVersion: "22.19.0"`,
 `supportedMajors: [22, 24]`) and on supported builds `bundled: true`, exact `version`, Rust
@@ -88,7 +88,10 @@ same target, lockfile and input bytes produce identical output.
 
 `worker.mjs` communicates with its host using bounded JSONL over stdin/stdout.
 The protocol declares `fileTools`, `webSearch`, `assistantContext`, `petFeedback`, and `appTools` independently.
-For host-owned turns, v12 carries an optional `piSessionId` assigned by the host and passed to the Pi Agent.
+For host-owned turns, v12 added an optional `piSessionId` assigned by the host and passed to the Pi Agent;
+v13 lets the `session` object add `companion: true`, the host's mark for the suite's main chat
+(ZP-2026-0226). Only that mark decides whether history is compacted by capacity: the worker never
+infers it from dates, titles or window origin, and an independent conversation keeps the model-window trigger.
 A request with a `session` object is served by `session-worker.mjs` instead of
 `worker.mjs` (ZP-2026-0195.4): it names the Pi session directory, the bound file
 once it exists, the entry the attempt branches from and the attempt identity. The

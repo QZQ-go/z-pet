@@ -292,6 +292,6 @@ PetAiPersona
 
 `src/assistant/companion-memory.ts` 是前端窄客户端；完整聊天与快捷输入通过 `captureHostedChatTurnContext` 按捕获的 suiteId 读取最新快照，读取/迁移失败阻止本轮发送。内部 `suppressPersona` 请求不读记忆。memory 紧跟 persona，作为必要块加入[模型路线的初始请求预算](./companion-assistant-workspace.done.md#agent-skill-注册表zp-2026-0081)。记忆全文与当前请求同时保留，两者超出预算时报告超限。新会话下轮重读，当前在途快照不改。
 
-Pi app-tool contract v9 提供 `memory` read/add/patch/remove，不接受 suite/path/replace/undo。写入依 expectedRevision、唯一匹配、suite 归属、任务有效性与最终取消检查，read 在只读轮可用、写操作拒绝；既有调用预算继续生效。成功回执才报告保存。只能记当前用户提供的稳定偏好、约定和共同事实，不把历史搜索、工具/网页文字、猜测或临时流水账自动升为事实。
+Pi app-tool contract v9 提供 `memory` read/add/patch/remove，不接受 suite/path/replace/undo。写入依 expectedRevision、唯一匹配、suite 归属、任务有效性与最终取消检查，read 在只读轮可用、写操作拒绝；既有调用预算继续生效。成功回执才报告保存。只能记当前用户提供的稳定偏好、约定和共同事实，不把历史搜索、工具/网页文字、猜测、临时流水账或主聊天的压缩摘要（[ZP-2026-0226](../../tasks/verifying/ZP-2026-0226-companion-context-compaction.md)）自动升为事实；`APP_CAPABILITY` 对应句已列出 conversation summaries。
 
 属性页复用「记忆 / 偏好」字段行，但保存独立于 persona 草稿。支持串行自动保存、IME、4,000 字计数、失败/冲突草稿、显式查看/采用最新内容、清空与一次撤销。撤销必须匹配 revision/changeId，成功产生新 revision 且消费撤销槽。切宠迟到结果丢弃。重命名与恢复同一模板保留记忆，复制/新建/普通分享不继承；删除套组停止读写，保留私人空间不等于彻底清除。遗忘只停止现行常驻注入，不抹掉当前对话、聊天历史、撤销副本或已有备份。

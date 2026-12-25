@@ -511,6 +511,9 @@ impl TurnHost {
             submission_id: turn.submission_id.clone(),
             message_id: turn.message_id.clone(),
             retry_of: turn.retry_of.clone(),
+            // The main chat is known here only (ZP-2026-0226); the worker never
+            // infers it from the day, title or window.
+            companion: turn.companion_day.is_some(),
         })
     }
 

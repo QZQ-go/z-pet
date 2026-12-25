@@ -129,6 +129,46 @@ fn windows_race_to_open_one_main_chat_that_continues_across_days_and_keeps_work_
     assert_eq!(later.active_target, Some(next_turn.target));
 }
 
+/// The host alone knows which attempt belongs to the suite's main chat
+/// (ZP-2026-0226): its Pi session binding carries the mark the worker needs for
+/// capacity-based compaction, while an independent conversation stays unmarked
+/// and otherwise identical. The worker never reads the day, title or window.
+#[test]
+fn session_binding_marks_only_the_main_chat_for_companion_compaction() {
+    let (_directory, root, host) = host();
+    today(&host, "2026-12-24");
+    create_hosted_conversation_for_test(&root.join("chat.sqlite"), "work", "pet").unwrap();
+    let (work_target, _) = accept(&host, &submission("pet", "work", "work-request"));
+    let main_target = open_turn(&host, &draft(&host, "pet", "quick")).target;
+    let snapshot = |target: &TurnTarget| host.lock().unwrap().store.get(target).unwrap().unwrap();
+    assert_eq!(
+        snapshot(&main_target).companion_day.as_deref(),
+        Some("2026-12-24")
+    );
+    assert_eq!(snapshot(&work_target).companion_day, None);
+    let main_chat = host
+        .session_binding(&snapshot(&main_target), Path::new("/tmp"))
+        .unwrap();
+    assert!(main_chat.companion);
+    let work = host
+        .session_binding(&snapshot(&work_target), Path::new("/tmp"))
+        .unwrap();
+    assert!(!work.companion);
+    // The mark changes nothing else about an independent conversation's binding.
+    assert_ne!(
+        snapshot(&main_target).pi_session_id,
+        snapshot(&work_target).pi_session_id
+    );
+    assert_eq!(work.branch_from, None);
+    assert_eq!(work.file, None);
+    assert_eq!(work.cwd, Path::new("/tmp"));
+    assert_eq!(work.directory, main_chat.directory);
+    assert_eq!(work.attempt_id, work_target.attempt_id);
+    assert_eq!(work.submission_id, "work-request");
+    assert_eq!(work.message_id, snapshot(&work_target).message_id);
+    assert_eq!(work.retry_of, None);
+}
+
 #[test]
 fn companion_identity_is_checked_for_model_edits_retries_and_forks() {
     let (_directory, root, host) = host();

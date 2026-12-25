@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { boundedResponse, MAX_MODEL_TURNS, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, PROTOCOL_VERSION, runTurn, summaryModelText, validatePetActionArguments, validateRequest } from "./agent.mjs";
+import { boundedResponse, COMPANION_SUMMARY_INSTRUCTIONS, MAX_MODEL_TURNS, MAX_RESPONSE_BYTES, MAX_TOOL_CALLS, PROTOCOL_VERSION, runTurn, summaryModelText, validatePetActionArguments, validateRequest } from "./agent.mjs";
 import { validateAppToolArguments } from "./app-tools.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
 import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
@@ -1357,5 +1357,90 @@ describe("compaction summary text", () => {
     expect(summaryModelText("\n\n---\n\n**Turn Context (split turn):**\n\n", undefined)).toBe("");
     expect(summaryModelText("", undefined)).toBe("");
     expect(summaryModelText(undefined, undefined)).toBe("");
+  });
+});
+
+describe("main-chat compaction trigger", () => {
+  // Chinese prose without punctuation: Pi's generic estimate plus the worker's
+  // CJK correction lands near one token per character, and the cut-point
+  // conversion below divides the raw-tail target by exactly four.
+  const zero = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+  const history = (turns) => Array.from({ length: turns }, (_, index) => [
+    { role: "user", content: `旧话题${index}${"用户已经提供的中文细节".repeat(100)}`.slice(0, 1_130), timestamp: index * 2 + 1 },
+    { role: "assistant", content: [{ type: "text", text: `旧回答${index}${"桌宠此前的回答内容".repeat(260)}`.slice(0, 2_930) }],
+      api: "openai-completions", provider: "openai-compatible", model: "deepseek-flash", stopReason: "stop", timestamp: index * 2 + 2, usage: zero },
+  ]).flat();
+  const binding = (companion) => ({ dir: "/tmp/pi-sessions", cwd: "/tmp", id: "pi-companion", branchFrom: null,
+    attempt: { attemptId: "turn-1", submissionId: "send-1", messageId: "user-1", retryOf: null }, ...(companion ? { companion: true } : {}) });
+  const request = (session, overrides = {}) => ({ ...input(), piSessionId: "pi-companion", session,
+    messages: [{ role: "system", content: "Persona" }, { role: "user", content: "按第二版路线改成两天" }], ...overrides });
+  const run = async (request, messages, compactIfNeeded = async () => undefined) => {
+    const diagnostics = [];
+    const session = { messages, convertToLlm: (value) => value,
+      prepareMessage: async (message) => { session.messages.push(message); }, appendMessage: async () => {},
+      compactIfNeeded, compactionVersion: () => 0 };
+    const result = await runTurn(request, () => {}, { session, diagnostic: (stage, detail) => diagnostics.push({ stage, detail }),
+      fetchImpl: async () => response(delta("好的。") + done) });
+    return { result, diagnostics };
+  };
+
+  it("accepts only the host's main-chat mark on the session binding", () => {
+    expect(validateRequest(request(binding(true))).session.companion).toBe(true);
+    expect(validateRequest(request(binding(false))).session).not.toHaveProperty("companion");
+    for (const invalid of [false, "yes", 1, null]) {
+      expect(() => validateRequest(request({ ...binding(false), companion: invalid }))).toThrow("invalid-request");
+    }
+  });
+
+  it("compacts a main chat by history budget with the companion focus and a small raw tail", async () => {
+    const compactIfNeeded = vi.fn(async () => ({ entry: { id: "checkpoint" }, summarySource: "model", usage: { input: 900, output: 40 } }));
+    const { result, diagnostics } = await run(request(binding(true)), history(10), compactIfNeeded);
+    expect(result).toEqual({ type: "completed" });
+    // About 42K effective history tokens: far below the 128K window trigger,
+    // above the 32K main-chat budget. The raw tail targets 8K tokens, which the
+    // cut-point estimator receives in its four-characters-per-token units.
+    expect(compactIfNeeded).toHaveBeenCalledTimes(1);
+    expect(compactIfNeeded.mock.calls[0][0]).toMatchObject({ contextWindow: 128_128, keepRecentTokens: 2_000,
+      customInstructions: COMPANION_SUMMARY_INSTRUCTIONS, maxSummaryChars: 6_000 });
+    expect(typeof compactIfNeeded.mock.calls[0][0].summarize).toBe("function");
+    const compaction = diagnostics.find((event) => event.stage === "agent.compaction").detail;
+    expect(compaction).toMatchObject({ trigger: "companion-budget", summarySource: "model",
+      summaryUsage: { input: 900, output: 40 } });
+    // The fixed prompt and the current question are accounted for apart from the history.
+    expect(compaction.requiredTokens).toBeLessThan(50);
+    expect(compaction.keepRecentTokens).toBe(2_000);
+    expect(compaction.historyTokens).toBeGreaterThan(32_000);
+    expect(compaction.historyTokens).toBeLessThan(50_000);
+    expect(compaction.historyTokens).toBe(compaction.estimatedTokens - compaction.requiredTokens);
+  });
+
+  it("leaves an independent conversation, a short main chat and a large fixed prompt on the window trigger", async () => {
+    for (const [label, session, messages, overrides] of [
+      ["independent", binding(false), history(10), {}],
+      ["short main chat", binding(true), history(2), {}],
+      ["large fixed prompt", binding(true), history(2), { messages: [{ role: "system", content: "SYSTEM_RULE ".repeat(4_300) },
+        { role: "user", content: "按第二版路线改成两天" }] }],
+    ]) {
+      const compactIfNeeded = vi.fn(async () => undefined);
+      const { result, diagnostics } = await run(request(session, overrides), messages, compactIfNeeded);
+      expect(result, label).toEqual({ type: "completed" });
+      expect(compactIfNeeded, label).not.toHaveBeenCalled();
+      expect(diagnostics.some((event) => event.stage === "agent.compaction" || event.stage === "agent.context_rejected"), label).toBe(false);
+    }
+  });
+
+  it("lets the window trigger fire first on a small model window and still steers the summary", async () => {
+    const compactIfNeeded = vi.fn(async () => ({ entry: { id: "checkpoint" }, summarySource: "deterministic" }));
+    const { diagnostics } = await run(request(binding(true), { modelContextWindow: 24_000, maxOutputTokens: 2_048 }), history(10), compactIfNeeded);
+    expect(compactIfNeeded).toHaveBeenCalledTimes(1);
+    expect(compactIfNeeded.mock.calls[0][0]).toMatchObject({ contextWindow: 24_000,
+      customInstructions: COMPANION_SUMMARY_INSTRUCTIONS });
+    expect(diagnostics.find((event) => event.stage === "agent.compaction").detail).toMatchObject({ trigger: "window", summarySource: "deterministic" });
+    // An independent conversation on the same small window compacts without the focus.
+    const independent = vi.fn(async () => undefined);
+    await run(request(binding(false), { modelContextWindow: 24_000, maxOutputTokens: 2_048 }), history(10), independent);
+    expect(independent).toHaveBeenCalledTimes(1);
+    expect(independent.mock.calls[0][0].customInstructions).toBeUndefined();
   });
 });

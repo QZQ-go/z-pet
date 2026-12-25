@@ -11,7 +11,7 @@ Related: ZP-2026-0224, ZP-2026-0226, ZP-2026-0218, ZP-2026-0198
 
 ## 当前交接摘要
 
-实现完成，进入验证（2026-12-25）。依据 [ADR 0018](../../KB/decisions/0018-companion-and-work-chat.md)，在 [0224](../done/ZP-2026-0224-companion-and-work-chat.md) 已有的主聊天和独立对话之上调整入口、历史和主聊天的延续规则。实施决定见下节，验证证据见「验证记录」。数据迁移已由维护者确认可以执行（2026-12-25：当前没有真实用户，0224 的按日数据只在开发 profile）。剩余项：原生 WebView 端到端（`ops:hosted-chat-webview-e2e`）与 `npm run tauri dev` 实机本轮未跑；与 [0226](../ready/ZP-2026-0226-companion-context-compaction.md) 的跨日短对话、整理后原文定位联验随 0226 进行。
+实现完成，进入验证（2026-12-25）。依据 [ADR 0018](../../KB/decisions/0018-companion-and-work-chat.md)，在 [0224](../done/ZP-2026-0224-companion-and-work-chat.md) 已有的主聊天和独立对话之上调整入口、历史和主聊天的延续规则。实施决定见下节，验证证据见「验证记录」。数据迁移已由维护者确认可以执行（2026-12-25：当前没有真实用户，0224 的按日数据只在开发 profile）。剩余项：原生 WebView 端到端（`ops:hosted-chat-webview-e2e`）与 `npm run tauri dev` 实机本轮未跑；与 [0226](../verifying/ZP-2026-0226-companion-context-compaction.md) 的跨日短对话、整理后原文定位联验已由 0226 的回环与 Rust 测试覆盖（整理条目不改展示索引、搜索范围与冷启动恢复），WebView 实机联验仍随本任务剩余项进行。
 
 ## 实施决定（2026-12-25）
 
@@ -36,7 +36,7 @@ Related: ZP-2026-0224, ZP-2026-0226, ZP-2026-0218, ZP-2026-0198
 
 ## 范围
 
-沿用每宠隔离、选模和并行规则。由宿主明确主聊天身份，供 [0226](../ready/ZP-2026-0226-companion-context-compaction.md) 应用容量整理策略。两项联验跨日短对话连续、长对话整理后原文仍可定位。「从这里单独聊」如何带入相关前文仍需设计，首步可用空白新对话。实施时按 [UI 工作流](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 验证并回填产品、窗口与会话规范。
+沿用每宠隔离、选模和并行规则。由宿主明确主聊天身份，供 [0226](../verifying/ZP-2026-0226-companion-context-compaction.md) 应用容量整理策略。两项联验跨日短对话连续、长对话整理后原文仍可定位。「从这里单独聊」如何带入相关前文仍需设计，首步可用空白新对话。实施时按 [UI 工作流](../../../.agents/skills/z-pet-ui-workflow/SKILL.md) 验证并回填产品、窗口与会话规范。
 
 实施前的约束：跨日接续涉及[宿主按日绑定与发送校验](../../../src-tauri/src/commands/chat_turns/store/companion.rs)，原「删除这天的记录」实际会[删除整个会话](../../../src-tauri/src/commands/chat_turns/deletion.rs)。本任务按上节决定把绑定改为按套组唯一、移除按日删除入口，并由 `store/companion.rs` 的迁移把旧按日片段降级为独立对话。
 

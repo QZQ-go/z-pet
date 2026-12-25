@@ -1869,6 +1869,7 @@ async fn hosted_session_turn_journal_captures_provider_frames_and_hides_the_cred
                 submission_id: "submission-journal".into(),
                 message_id: "user-journal".into(),
                 retry_of: None,
+                companion: false,
             }),
             ..AiModelRequestOptions::default()
         },
@@ -2194,6 +2195,70 @@ fn route_request_preserves_explicit_responses_and_no_tool_title_boundary() {
             Some("https://example.test/v1")
         ));
     }
+}
+
+/// The session binding marks the suite's main chat with `companion: true` and
+/// nothing else (ZP-2026-0226): an independent conversation carries no key,
+/// which the worker reads as compaction by model window. Both ride v13.
+#[test]
+fn session_binding_marks_only_the_main_chat_for_capacity_based_compaction() {
+    use super::super::types::AiModelRequestOptions;
+    let sessions = tempfile::tempdir().unwrap();
+    let binding = |companion: bool| PiSessionBinding {
+        directory: sessions.path().to_path_buf(),
+        file: None,
+        cwd: sessions.path().to_path_buf(),
+        branch_from: None,
+        attempt_id: "turn-companion-attempt".into(),
+        submission_id: "submission-companion".into(),
+        message_id: "user-companion".into(),
+        retry_of: None,
+        companion,
+    };
+    let payload = |session: PiSessionBinding| {
+        let bytes = request_with_route(
+            "fixture-model",
+            "credential-fixture-value".into(),
+            vec![message("companion fixture prompt")],
+            false,
+            TurnToolCapabilities::default(),
+            Some("https://api.example.com/v1"),
+            "",
+            None,
+            Some("required"),
+            "openai-compatible",
+            "openai-chat-completions",
+            AiModelRequestOptions {
+                pi_session_id: Some("session-companion-fixture".into()),
+                session: Some(session),
+                ..AiModelRequestOptions::default()
+            },
+        )
+        .unwrap();
+        serde_json::from_slice::<Value>(&bytes).unwrap()
+    };
+    let main_chat = payload(binding(true));
+    assert_eq!(main_chat["version"], 13);
+    assert_eq!(main_chat["piSessionId"], "session-companion-fixture");
+    assert_eq!(main_chat["session"]["companion"], true);
+    // The mark leaves every other binding field as it was.
+    assert_eq!(main_chat["session"]["id"], "session-companion-fixture");
+    assert_eq!(
+        main_chat["session"]["dir"],
+        sessions.path().to_str().unwrap()
+    );
+    assert!(main_chat["session"]["branchFrom"].is_null());
+    assert!(main_chat["session"].get("file").is_none());
+    assert_eq!(
+        main_chat["session"]["attempt"]["attemptId"],
+        "turn-companion-attempt"
+    );
+    let independent = payload(binding(false));
+    assert_eq!(independent["version"], 13);
+    let session = independent["session"].as_object().unwrap();
+    assert!(session.get("companion").is_none());
+    // dir, cwd, id, branchFrom and attempt: no sixth key stands in for the mark.
+    assert_eq!(session.len(), 5);
 }
 
 fn operation_fixture(mode: &str) -> (tempfile::TempDir, std::path::PathBuf) {

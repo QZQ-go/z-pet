@@ -17,9 +17,12 @@ use tokio::process::{Child, ChildStdin, ChildStdout};
 
 // v9 adds optional model context and output limits to the worker request.
 // v10 adds reasoning intensity. v11 expands the bounded reasoning levels and
-// adds manual mappings, toggle and budget. Native, worker and runtime manifest
-// must move together (`ops/pi/protocol-versions.mjs`).
-pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 12;
+// adds manual mappings, toggle and budget. v12 carries the host-assigned Pi
+// session identity. v13 lets the session binding mark the suite's main chat
+// (`companion`), which the worker compacts by capacity instead of by model
+// window (ZP-2026-0226). Native, worker and runtime manifest must move
+// together (`ops/pi/protocol-versions.mjs`).
+pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 13;
 pub(super) const MAX_REQUEST_BYTES: usize = 512 * 1024;
 pub(super) const MAX_REQUEST_MESSAGES: usize = 128;
 const MAX_FRAME_BYTES: u64 = 64 * 1024;
@@ -882,6 +885,10 @@ pub(crate) struct PiSessionBinding {
     pub(crate) submission_id: String,
     pub(crate) message_id: String,
     pub(crate) retry_of: Option<String>,
+    /// The suite's main chat (ZP-2026-0226): the worker compacts its history by
+    /// capacity instead of by model window. Decided here from the host's binding,
+    /// never from dates, titles or window origin.
+    pub(crate) companion: bool,
 }
 
 impl PiSessionBinding {
@@ -936,6 +943,11 @@ impl PiSessionBinding {
         // `file` is absent, not null, until the first durable entry exists.
         if let Some(file) = &self.file {
             wire["file"] = json!(file);
+        }
+        // `companion` is sent only for the suite's main chat; the worker rejects
+        // any value but `true`, and an independent conversation stays unmarked.
+        if self.companion {
+            wire["companion"] = json!(true);
         }
         wire
     }

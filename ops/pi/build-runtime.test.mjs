@@ -1,4 +1,4 @@
-import { PROTOCOL_VERSION } from "./agent.mjs";
+import { COMPANION_SUMMARY_INSTRUCTIONS, PROTOCOL_VERSION } from "./agent.mjs";
 import { createHash } from "node:crypto";
 import { fork, spawn } from "node:child_process";
 import { once } from "node:events";
@@ -781,6 +781,152 @@ describe("Pi resource distribution", () => {
     expect(editInput.filter((message) => message.role === "user" && message.content === editQuestion)).toHaveLength(1);
     expect(JSON.stringify(editInput)).not.toContain(`EARLY_CANARY_${earlierUsers.indexOf(editedEntry)}_`);
     expect(JSON.stringify(editInput)).toContain("FIXTURE_MODEL_SUMMARY");
+  }, 60_000);
+
+  it("compacts a main chat by history budget, keeps the window trigger for independent conversations, and continues the previous summary", async () => {
+    const sessions = path.join(directory, "companion-sessions");
+    await mkdir(sessions);
+    const seenPath = path.join(directory, "seen.jsonl");
+    const usage = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } };
+    // About 3.5K effective tokens per prose turn; the tool turn adds a result
+    // too large for any raw tail, followed by two more prose turns that the
+    // tail keeps. Pi's generic estimate plus the worker's CJK correction lands
+    // near one token per Chinese character.
+    const proseTurns = (count, offset = 0) => Array.from({ length: count }, (_, index) => [
+      { role: "user", content: `EARLY_CANARY_${index + offset}_${"旧问题内容".repeat(380)}`, timestamp: Date.now() },
+      { role: "assistant", content: [{ type: "text", text: `OLDER_REPLY_${index + offset}_${"旧回答内容".repeat(300)}` }],
+        api: "openai-completions", provider: "openai-compatible", model: "fixture-model", stopReason: "stop", timestamp: Date.now(), usage },
+    ]).flat();
+    const toolTurn = [
+      { role: "user", content: "读取一个很大的文件", timestamp: Date.now() },
+      { role: "assistant", content: [{ type: "toolCall", id: "fixture-huge-call", name: "read", arguments: { path: "huge-note.txt" } }],
+        api: "openai-completions", provider: "openai-compatible", model: "fixture-model", stopReason: "toolUse", timestamp: Date.now(), usage },
+      { role: "toolResult", toolCallId: "fixture-huge-call", toolName: "read", content: [{ type: "text", text: "TOOL_RESULT_CANARY_" + "工具输出".repeat(3_500) }],
+        isError: false, timestamp: Date.now() },
+      { role: "assistant", content: [{ type: "text", text: "文件内容我已经看完了。" }], api: "openai-completions", provider: "openai-compatible",
+        model: "fixture-model", stopReason: "stop", timestamp: Date.now(), usage },
+    ];
+    const seed = (name, messages) => {
+      const id = `session-${name}-0123456789abcdef0123456789abcdef`;
+      const manager = SessionManager.create(directory, sessions, { id });
+      for (const message of messages) manager.appendMessage(message);
+      return { id, file: path.basename(manager.getSessionFile()), leaf: manager.getLeafId(), manager };
+    };
+    const request = (id, file, branchFrom, attemptId, messageId, question, companion, fileTools = false) => ({
+      version: PROTOCOL_VERSION, providerId: "openai-compatible", apiFormat: "openai-chat-completions",
+      model: "retry-model", apiKey: "", baseUrl: "https://session.invalid/v1", assistantContext: "",
+      fileTools, webSearch: false, petFeedback: false, appTools: false,
+      piSessionId: id,
+      session: { dir: sessions, cwd: directory, file, id, branchFrom,
+        attempt: { attemptId, submissionId: `send-${attemptId}`, messageId, retryOf: null },
+        ...(companion ? { companion: true } : {}) },
+      messages: [{ role: "system", content: "PERSONA_CANARY" }, { role: "user", content: question }],
+    });
+    const seen = async () => (await readFile(seenPath, "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+    const entries = async (file) => (await readFile(path.join(sessions, file), "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+    const compactions = (result) => result.frames.filter((frame) => frame.type === "session-commit" && frame.entry.type === "compaction");
+    const compactionDiagnostic = (result) => result.stderr.split("\n").filter(Boolean).map((line) => { try { return JSON.parse(line); } catch { return null; } })
+      .find((event) => event?.stage === "agent.compaction")?.detail;
+    const pairing = (dialogue) => {
+      const calls = dialogue.flatMap((message) => (message.tool_calls ?? []).map((call) => call.id));
+      const results = dialogue.filter((message) => message.role === "tool").map((message) => message.tool_call_id);
+      return calls.length === results.length && calls.every((id) => results.includes(id));
+    };
+
+    // The same history twice: only the main chat is summarized at the budget.
+    const history = [...proseTurns(5), ...toolTurn, ...proseTurns(2, 5)];
+    const question = "按第二版路线改成两天，住宿还没定";
+    const companion = seed("companion", history);
+    await writeFile(seenPath, "");
+    const mainChat = await runSessionWorker(directory, request(companion.id, companion.file, companion.leaf, "companion-turn", "user-companion", question, true, true),
+      null, { detailed: true, toolResult: () => ({ ok: true, code: "ok", content: "note body" }) });
+    expect(mainChat.code, JSON.stringify(mainChat.frames)).toBe(0);
+    expect(mainChat.frames.at(-1)).toEqual({ type: "completed" });
+    expect(compactions(mainChat)).toHaveLength(1);
+    expect(compactionDiagnostic(mainChat)).toMatchObject({ trigger: "companion-budget", summarySource: "model" });
+    expect(compactionDiagnostic(mainChat).historyTokens).toBeGreaterThanOrEqual(32_000);
+    const mainRequests = await seen();
+    expect(mainRequests.length).toBeGreaterThanOrEqual(2);
+    expect(mainRequests.slice(0, -1).every((entry) => entry.summary)).toBe(true);
+    // Every summary request is Pi's own: its system prompt, no tools, no pet
+    // persona, and the companion focus appended to the summarization prompt.
+    for (const summary of mainRequests.slice(0, -1)) {
+      expect(summary.tools).toBe(0);
+      expect(summary.system).toHaveLength(1);
+      expect(summary.system[0].startsWith("You are a context summarization assistant")).toBe(true);
+      expect(JSON.stringify(summary.dialogue)).toContain(COMPANION_SUMMARY_INSTRUCTIONS);
+      expect(JSON.stringify(summary.dialogue)).not.toContain("PERSONA_CANARY");
+    }
+    expect(JSON.stringify(mainRequests[0].dialogue)).toContain("EARLY_CANARY_0_");
+    const mainInput = mainRequests.at(-1);
+    expect(mainInput.summary).toBe(false);
+    expect(JSON.stringify(mainInput.system)).toContain("PERSONA_CANARY");
+    expect(mainInput.dialogue.filter((message) => message.role === "user" && message.content === question)).toHaveLength(1);
+    expect(JSON.stringify(mainInput.dialogue)).toContain("FIXTURE_MODEL_SUMMARY");
+    expect(JSON.stringify(mainInput.dialogue)).not.toContain("EARLY_CANARY_0_");
+    expect(JSON.stringify(mainInput.dialogue)).not.toContain("TOOL_RESULT_CANARY_");
+    // The raw tail keeps the most recent turns and stays near the 8K target.
+    expect(JSON.stringify(mainInput.dialogue)).toContain("OLDER_REPLY_5_");
+    expect(JSON.stringify(mainInput.dialogue).length).toBeLessThan(25_000);
+    expect(pairing(mainInput.dialogue)).toBe(true);
+    const mainLines = await entries(companion.file);
+    const firstCheckpoint = mainLines.find((entry) => entry.type === "compaction");
+    expect(firstCheckpoint.summary).toContain("FIXTURE_MODEL_SUMMARY");
+    // The tool call and its result stay paired in the durable file.
+    const toolCallIndex = mainLines.findIndex((entry) => entry.type === "message" && entry.message?.role === "assistant"
+      && entry.message.content.some((part) => part.type === "toolCall"));
+    expect(mainLines[toolCallIndex + 1].message).toMatchObject({ role: "toolResult", toolCallId: "fixture-huge-call" });
+
+    const independent = seed("independent", history);
+    await writeFile(seenPath, "");
+    const work = await runSessionWorker(directory, request(independent.id, independent.file, independent.leaf, "independent-turn", "user-independent", question, false, true),
+      null, { detailed: true, toolResult: () => ({ ok: true, code: "ok", content: "note body" }) });
+    expect(work.code, JSON.stringify(work.frames)).toBe(0);
+    expect(work.frames.at(-1)).toEqual({ type: "completed" });
+    expect(compactions(work)).toHaveLength(0);
+    expect(compactionDiagnostic(work)).toBeUndefined();
+    const workRequests = await seen();
+    expect(workRequests).toHaveLength(1);
+    expect(workRequests[0].summary).toBe(false);
+    expect(JSON.stringify(workRequests[0].dialogue)).toContain("EARLY_CANARY_0_");
+    expect(JSON.stringify(workRequests[0].dialogue)).toContain("TOOL_RESULT_CANARY_");
+    expect(pairing(workRequests[0].dialogue)).toBe(true);
+
+    // A short greeting after the checkpoint neither summarizes again nor repeats the question.
+    await writeFile(seenPath, "");
+    const greeting = "在吗";
+    const resumed = await runSessionWorker(directory, request(companion.id, companion.file, mainLines.at(-1).id, "companion-greeting", "user-greeting", greeting, true));
+    expect(resumed.code, JSON.stringify(resumed.frames)).toBe(0);
+    expect(resumed.frames.at(-1)).toEqual({ type: "completed" });
+    expect(compactions(resumed)).toHaveLength(0);
+    const greetingRequests = await seen();
+    expect(greetingRequests).toHaveLength(1);
+    expect(greetingRequests[0].dialogue.filter((message) => message.role === "user" && message.content === greeting)).toHaveLength(1);
+    expect(greetingRequests[0].dialogue.filter((message) => message.role === "user" && message.content === question)).toHaveLength(1);
+    expect(JSON.stringify(greetingRequests[0].dialogue)).toContain("FIXTURE_MODEL_SUMMARY");
+
+    // A second checkpoint continues the first: Pi's update prompt carries the
+    // previous summary, and the focus is appended again.
+    const second = seed("second", proseTurns(8));
+    const kept = second.manager.getBranch()[12];
+    second.manager.appendCompaction("PREVIOUS_SUMMARY_CANARY 第一版路线已经定下。", kept.id, 30_000, { readFiles: [], modifiedFiles: [] }, false, usage);
+    for (const message of proseTurns(10, 8)) second.manager.appendMessage(message);
+    await writeFile(seenPath, "");
+    const continued = await runSessionWorker(directory, request(second.id, second.file, second.manager.getLeafId(), "second-turn", "user-second", "第二版改成两天", true),
+      null, { detailed: true });
+    expect(continued.code, JSON.stringify(continued.frames)).toBe(0);
+    expect(continued.frames.at(-1)).toEqual({ type: "completed" });
+    expect(compactions(continued)).toHaveLength(1);
+    expect(compactionDiagnostic(continued)).toMatchObject({ trigger: "companion-budget", summarySource: "model" });
+    const continuedRequests = await seen();
+    expect(continuedRequests.slice(0, -1).length).toBeGreaterThanOrEqual(1);
+    expect(JSON.stringify(continuedRequests[0].dialogue)).toContain("<previous-summary>");
+    expect(JSON.stringify(continuedRequests[0].dialogue)).toContain("PREVIOUS_SUMMARY_CANARY");
+    expect(JSON.stringify(continuedRequests[0].dialogue)).toContain(COMPANION_SUMMARY_INSTRUCTIONS);
+    const secondCheckpoint = (await entries(second.file)).findLast((entry) => entry.type === "compaction");
+    expect(secondCheckpoint.summary).toContain("FIXTURE_MODEL_SUMMARY");
+    expect(secondCheckpoint.summary).not.toContain("Session context summary");
   }, 60_000);
 
   it("falls back to the deterministic excerpt when the compaction summary fails, and never checkpoints a cancelled summary", async () => {

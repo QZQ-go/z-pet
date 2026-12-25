@@ -48,6 +48,17 @@ const COMPACT_TOOL_METADATA_WINDOW = 32_768;
 // summary still leaves the turn time to answer.
 const MAX_SUMMARY_OUTPUT_TOKENS = 8_192;
 const SUMMARY_REQUEST_TIMEOUT_MS = 60_000;
+// A main chat (ZP-2026-0226) is compacted by the size of its effective history
+// long before the model window fills: earlier turns and tool results beyond
+// this budget become one model summary while the most recent raw turns stay.
+// Both values are internal experiments tuned on loopback replays; the window
+// protection below still fires first on a small model window.
+const COMPANION_HISTORY_BUDGET_TOKENS = 32_000;
+const COMPANION_KEEP_RECENT_TOKENS = 8_000;
+// Pi appends this as "Additional focus" to its own summarization prompt for
+// every summary of a main chat: the first, an incremental update and a
+// mid-turn prefix alike. It steers the content, not the format.
+export const COMPANION_SUMMARY_INSTRUCTIONS = "这是一段用户与桌宠的长期主聊天，不是一次性任务。保留尚未结束的话题、用户最新的决定和纠正、明确限制、双方约定以及未兑现的承诺；简短记录最近的情绪和交流语气，保留必要的原话。已结束的事情只留结论和可核对的成果位置，省略重复过程。区分用户说过的话、桌宠的建议和未确认的猜测。普通闲聊无需列成待办。";
 
 // The model text inside Pi's merged summary: the appended file-operation list
 // and the split-turn scaffold do not count as a checkpoint on their own.
@@ -75,8 +86,9 @@ const REQUEST_KEYS = new Set([
 ]);
 
 // A session turn is dispatched by the host against the Pi session file that
-// owns the effective history. `file` is absent only before the first entry.
-const SESSION_KEYS = new Set(["dir", "file", "id", "cwd", "branchFrom", "attempt"]);
+// owns the effective history. `file` is absent only before the first entry;
+// `companion` is present only for the suite's main chat (ZP-2026-0226).
+const SESSION_KEYS = new Set(["dir", "file", "id", "cwd", "branchFrom", "attempt", "companion"]);
 const SESSION_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const SESSION_RECORD_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 // Pi entry ids are the first eight hex characters of a UUID, or the full UUID
@@ -90,6 +102,9 @@ export function validSession(value, piSessionId) {
   const record = (text) => typeof text === "string" && SESSION_RECORD_ID.test(text);
   return Boolean(value && typeof value === "object" && !Array.isArray(value)
     && Object.keys(value).every((key) => SESSION_KEYS.has(key))
+    // The main-chat mark is a plain flag the host sets; a worker never sees
+    // `false` on the wire and refuses anything but an absent or true value.
+    && (value.companion === undefined || value.companion === true)
     && typeof value.id === "string" && SESSION_ID.test(value.id) && value.id === piSessionId
     && absolute(value.dir) && absolute(value.cwd)
     && (value.file === undefined
@@ -415,6 +430,8 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     || requestMessages.length !== 1)) throw new Error("invalid-session-turn");
   let sessionHistory = session?.messages.filter((message) => message.role !== "system");
   const appendSessionMessage = session?.appendMessage;
+  // Only the host's binding mark decides the compaction policy (ZP-2026-0226).
+  const companion = request.session?.companion === true;
   reasoning ??= request.reasoning;
   let status;
   let responseFailureKind;
@@ -697,14 +714,16 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
   // One summary attempt, no SDK retry: a failed summary falls back to the
   // deterministic excerpt instead of extending the wait. The outcome never
   // throws, and a failed request must not reclassify the assistant turn.
-  const summarizeCompaction = async (preparation) => {
+  // `customInstructions` rides Pi's own prompt as an additional focus; a main
+  // chat passes the companion summary focus for every kind of summary.
+  const summarizeCompaction = async (preparation, { customInstructions } = {}) => {
     providerPurpose = "compaction-summary";
     const saved = { status, responseFailureKind, wireOutputBudget };
     try {
       // No explicit apiKey: like the assistant loop, the registered Models
       // runtime resolves credentials from the connection store, and a keyless
       // route must not be overridden by an empty string.
-      const result = await compact(preparation, model, undefined, undefined, undefined, signal, undefined,
+      const result = await compact(preparation, model, undefined, undefined, customInstructions, signal, undefined,
         summaryStreamFn, {}, undefined, undefined, undefined);
       // Pi treats an aborted summary response as a non-failure and returns the
       // merged scaffold; like Pi's own caller, refuse it once the host stopped.
@@ -777,15 +796,26 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
         // for Chinese text where the generic estimate is optimistic.
         const compactionSafetyMargin = Math.min(4_096, Math.max(1_024, Math.floor(assistantReserve / 2)));
         const preflightThreshold = Math.max(1, contextWindow - outputBudget - compactionSafetyMargin);
-        if (estimated >= preflightThreshold) {
+        // The window trigger counts the whole request. A main chat also has a
+        // budget for its effective history alone (everything but the fixed
+        // prompt, tool declarations and the current question), so a long chat
+        // is summarized while the window still has ample room. Whichever fires
+        // first compacts once; on a small window the window trigger still wins.
+        const windowTrigger = estimated >= preflightThreshold;
+        const historyTokens = Math.max(0, estimated - requiredTokens);
+        const companionTrigger = companion && historyTokens >= COMPANION_HISTORY_BUDGET_TOKENS;
+        if (windowTrigger || companionTrigger) {
           compactionAttempted = true;
           const retainedHeadroom = Math.max(0, contextWindow - compactionReserve - 3_000);
-          const keepRecentTokens = resolveCompactionKeepRecentTokens(
-            candidate, Math.floor(Math.min(contextWindow / 4, retainedHeadroom) * 0.75),
-          );
+          const windowKeepRecent = Math.floor(Math.min(contextWindow / 4, retainedHeadroom) * 0.75);
+          // The companion budget keeps a smaller raw tail than the window path,
+          // still bounded by what the window path would keep for this model.
+          const keepRecentTokens = resolveCompactionKeepRecentTokens(candidate,
+            companionTrigger && !windowTrigger ? Math.min(COMPANION_KEEP_RECENT_TOKENS, windowKeepRecent) : windowKeepRecent);
           const compaction = await session.compactIfNeeded({
             contextWindow, reserveTokens: compactionReserve, keepRecentTokens, maxSummaryChars: 6_000,
             summarize: summarizeCompaction, signal,
+            customInstructions: companion ? COMPANION_SUMMARY_INSTRUCTIONS : undefined,
           });
           if (compaction?.entry) {
             compactionApplied = true;
@@ -793,6 +823,11 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
             diagnose("agent.compaction", {
               modelTurn: modelTurns + 1,
               summarySource: compaction.summarySource,
+              trigger: windowTrigger ? "window" : "companion-budget",
+              estimatedTokens: estimated,
+              requiredTokens,
+              keepRecentTokens,
+              ...(companion ? { historyTokens } : {}),
               ...(isPositiveSafeInteger(usage?.input) ? { summaryUsage: {
                 input: usage.input + (usage.cacheRead ?? 0) + (usage.cacheWrite ?? 0), output: usage.output,
               } } : {}),

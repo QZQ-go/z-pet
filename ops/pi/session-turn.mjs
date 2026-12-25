@@ -120,7 +120,7 @@ export async function runSessionTurn(request, emit, options = {}) {
       session.messages = manager.buildSessionContext().messages;
       await commit(entry);
     },
-    compactIfNeeded: async ({ contextWindow, reserveTokens, keepRecentTokens, maxSummaryChars, summarize, signal } = {}) => {
+    compactIfNeeded: async ({ contextWindow, reserveTokens, keepRecentTokens, maxSummaryChars, summarize, signal, customInstructions } = {}) => {
       // The worker must have durably admitted the current user message before
       // it creates a checkpoint. This keeps an oversized question in the
       // retained suffix and gives recovery a complete user turn.
@@ -137,7 +137,12 @@ export async function runSessionTurn(request, emit, options = {}) {
       const preparation = prepareCompaction(manager.getBranch(), {
         enabled: true, reserveTokens: reserve, keepRecentTokens: keep,
       });
-      if (!preparation) return undefined;
+      // Nothing older than the retained tail can be summarized: the request
+      // goes out as it is and the window guard decides whether it fits.
+      if (!preparation) {
+        diagnose("compaction.skipped", { reason: "no-compressible-prefix" });
+        return undefined;
+      }
       const summaryMessages = [
         ...(preparation.previousSummary ? [{ role: "assistant", content: preparation.previousSummary }] : []),
         ...preparation.messagesToSummarize,
@@ -148,7 +153,7 @@ export async function runSessionTurn(request, emit, options = {}) {
       let details;
       let summarySource = "deterministic";
       if (typeof summarize === "function") {
-        const outcome = await summarize(preparation);
+        const outcome = await summarize(preparation, { customInstructions });
         // A cancelled turn never commits a checkpoint, whatever the summary did.
         if (signal?.aborted) return undefined;
         const text = outcome?.ok && typeof outcome.summary === "string" ? outcome.summary.trim() : "";
