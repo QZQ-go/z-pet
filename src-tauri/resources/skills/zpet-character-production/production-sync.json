@@ -158,10 +158,10 @@
     },
     {
       "path": "scripts/assemble.py",
-      "sha256": "f447a14d9d88f95442e1e36f2c9044a74c42f25ffc6a817c02429596576db8ed",
+      "sha256": "2ce935286d2174179654e413bddd6035c49528073c3e51119132efb21969f090",
       "source": {
         "path": ".agents/skills/zpet-character-production/scripts/assemble.py",
-        "sha256": "f447a14d9d88f95442e1e36f2c9044a74c42f25ffc6a817c02429596576db8ed"
+        "sha256": "2ce935286d2174179654e413bddd6035c49528073c3e51119132efb21969f090"
       }
     },
     {
