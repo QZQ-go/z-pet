@@ -314,6 +314,7 @@ export async function mountDefaultPetChatApp(
 			hostedChat: hostedChat ?? undefined,
 			createResponder: createBrowserResponder,
 			captureResponderContext: hostedChat ? (suiteId, aiSettings) => captureHostedChatTurnContext({
+				origin: 'pet-chat',
 				suiteId,
 				aiSettings,
 				aiSettingsStore,

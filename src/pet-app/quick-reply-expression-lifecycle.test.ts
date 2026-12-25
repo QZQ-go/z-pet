@@ -60,6 +60,47 @@ function dispatchOutcome(presenceLeaseId: string, stopped: string[]): PetQuickRe
 }
 
 describe("quick reply expression lifecycle", () => {
+	it("holds one selected reaction from its matching emoji through all remaining segments", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle();
+		const reply = bubble("a", { speech: { text: "好呀 😊\n\n第二句。\n\n第三句。", durationMs: 5_000 } });
+		const stopped: string[] = [];
+		const dispatch = vi.fn(async (_event: unknown, lease: string) => dispatchOutcome(lease, stopped));
+		const narrate = vi.fn();
+		lifecycle.bindNarration(narrate);
+		lifecycle.onBubbleShown(reply);
+		lifecycle.onActionSuggested(action("a"), dispatch);
+		expect(dispatch).not.toHaveBeenCalled();
+		lifecycle.onSpeechSegment(reply, { index: 0, text: "好呀 😊", last: false });
+		expect(dispatch).toHaveBeenCalledOnce();
+		await Promise.resolve();
+		lifecycle.onSpeechSegment(reply, { index: 1, text: "第二句。", last: false });
+		lifecycle.onSpeechSegment(reply, { index: 2, text: "第三句。", last: true });
+		expect(narrate).not.toHaveBeenCalled();
+		expect(dispatch).toHaveBeenCalledOnce();
+		expect(stopped).toEqual([]);
+		lifecycle.onBubbleDismissed(reply);
+		expect(stopped).toEqual([dispatch.mock.calls[0]![1]]);
+		lifecycle.dispose();
+	});
+
+	it("cleans up late narration and drops the pending reaction when dismissed in the middle", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle();
+		const reply = bubble("a", { speech: { text: "一。\n\n二。\n\n三。", durationMs: 5_000 } });
+		const dispatch = vi.fn();
+		const narration = dispatchOutcome("narration", []);
+		lifecycle.bindNarration(async () => narration);
+		lifecycle.onActionSuggested(action("a"), dispatch);
+		lifecycle.onBubbleShown(reply);
+		lifecycle.onSpeechSegment(reply, { index: 0, text: "一。", last: false });
+		lifecycle.onSpeechSegment(reply, { index: 1, text: "二。", last: false });
+		lifecycle.onBubbleDismissed(reply);
+		lifecycle.onSpeechSegment(reply, { index: 2, text: "三。", last: true });
+		await Promise.resolve();
+		expect(narration.stop).toHaveBeenCalledOnce();
+		expect(dispatch).not.toHaveBeenCalled();
+		lifecycle.dispose();
+	});
+
 	it.each(["action-first", "bubble-first"] as const)("pairs one expression when %s", async (order) => {
 		const lifecycle = createPetQuickReplyExpressionLifecycle();
 		const event = action("user-a");

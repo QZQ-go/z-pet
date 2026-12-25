@@ -26,6 +26,7 @@ type ActiveHostedTurnState = 'accepted' | 'running' | 'stopping' | 'stop-failed'
 export type HostedTurnState = ActiveHostedTurnState | 'succeeded' | 'cancelled' | 'failed' | 'interrupted';
 
 export type HostedToolOutcome = 'succeeded' | 'failed' | 'cancelled';
+export type HostedChatOrigin = 'pet-chat' | 'pet-quick-input';
 
 /** Safe categories from actual executions. The main window never receives the work log. */
 export const HOSTED_DESKTOP_PHASES = [
@@ -84,9 +85,11 @@ export interface HostedTurn {
 	editsMessageId?: string | null;
 	projectionPending: boolean;
 	firstModelSelection?: AiModelSelection;
-	origin?: 'pet-chat' | 'pet-quick-input' | null;
+	origin?: HostedChatOrigin | null;
 	liveReply?: string | null;
 	reply?: string | null;
+	/** The snapshot holds only a prefix of the saved reply. */
+	replyTruncated?: boolean;
 	/** Recorded work process in arrival order. Absent when the attempt has none. */
 	events?: HostedTurnEvent[] | null;
 	completedVersion?: number | null;
@@ -184,8 +187,13 @@ export interface HostedChatTurnRequest {
 	};
 }
 
+const QUICK_REPLY_PROMPT = [
+	'本轮从快捷输入发来。像站在用户身边一样说话，每段说清一个意思，通常一两句。想停一停再补一句时，空一行。短答不用拆段。',
+	'办完事先说结果，把没做成的部分和影响判断的限制一起说清，再补必要细节。用户要的详细内容、代码、表格、链接和交付物照常给全。',
+].join('\n');
+
 export async function prepareHostedChatTurn(
-	input: CreateDefaultPetChatAiResponderInput,
+	input: CreateDefaultPetChatAiResponderInput & { origin: HostedChatOrigin },
 	responderInput: PetChatResponderInput & { conversationId: string; messageId: string },
 	messageText?: string,
 	continuationContext?: string,
@@ -195,11 +203,11 @@ export async function prepareHostedChatTurn(
 		throw new Error('AI connection or model is not configured');
 	}
 	const turn = await resolvePetChatAiTurnInput(input, structuredClone(settings));
-	const assembled = createPetChatAiTurnAssembler(turn)(
-		responderInput,
-		'pi',
-		continuationContext ? [continuationContext] : [],
-	);
+	// Both windows can send to the same main chat. Only the current sender
+	// determines the delivery style, and it counts toward this turn's budget.
+	const blocks = continuationContext ? [continuationContext] : [];
+	if (input.origin === 'pet-quick-input' && !turn.suppressPersona) blocks.push(QUICK_REPLY_PROMPT);
+	const assembled = createPetChatAiTurnAssembler(turn)(responderInput, 'pi', blocks);
 	if (assembled.status === 'over-limit') throw new Error('这条消息超过模型上下文限制，请缩短后重试。');
 	if (!assembled.currentMessage) throw new Error('chat-user-message-missing');
 

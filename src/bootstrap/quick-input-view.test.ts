@@ -346,6 +346,7 @@ describe("hosted quick input", () => {
 		expect(prompt).toContain(JSON.stringify("前一天没完成的请求"));
 		expect(prompt).toContain(JSON.stringify("已经查到一半，还没整理完。"));
 		expect(prompt).toContain("工具调用和结果没有提供");
+		expect(prompt).toContain("短答不用拆段");
 		expect(h.hidden).toHaveLength(1);
 		h.controller.dispose();
 	});

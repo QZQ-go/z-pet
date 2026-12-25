@@ -1,4 +1,5 @@
 import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
+import { extractEmojiEmotionSignal } from "../ai/emoji-emotion-router";
 import type { PetRuntimeActionGroupMode } from "../runtime/pet-runtime-contract";
 import type { PetDesktopReplyBubble, PetDesktopReplyBubblePayload } from "../chat/pet-desktop-reply-bubble";
 
@@ -19,10 +20,20 @@ export interface PetQuickReplyExpressionDispatchOutcome {
 	stop(): Promise<void>;
 }
 
+interface SpeechSegment {
+	text: string;
+	index: number;
+	last: boolean;
+}
+
+type Narrate = (identity: PetQuickReplyExpressionIdentity, presenceLeaseId: string) => Promise<PetQuickReplyExpressionDispatchOutcome>;
+
 export interface PetQuickReplyExpressionLifecycle {
 	canOfferBubble(payload: PetDesktopReplyBubblePayload): boolean;
 	onSuiteChanged(suiteId: string | undefined): void;
 	onBubbleShown(bubble: PetDesktopReplyBubble): void;
+	onSpeechSegment(bubble: PetDesktopReplyBubble, segment: SpeechSegment): void;
+	bindNarration(narrate: Narrate): void;
 	onBubbleDismissed(bubble: PetDesktopReplyBubble): void;
 	onQuickTurnStarted(identity: PetQuickReplyExpressionIdentity): void;
 	onActionSuggested(
@@ -33,22 +44,15 @@ export interface PetQuickReplyExpressionLifecycle {
 	dispose(): void;
 }
 
-interface ActionIdentity extends PetQuickReplyExpressionIdentity {
-	conversationId: string;
-	messageId: string;
-}
-
 interface PendingAction {
-	identity: ActionIdentity;
+	identity: PetQuickReplyExpressionIdentity;
 	event: AiPetActionSuggestedEvent;
 	dispatch: (event: AiPetActionSuggestedEvent, presenceLeaseId: string) => Promise<PetQuickReplyExpressionDispatchOutcome>;
 }
 
 interface ActiveLease {
-	identityKey: string;
-	presenceLeaseId: string;
-	target: PetQuickReplyExpressionLeaseTarget;
-	stop(): Promise<void>;
+	kind: "narration" | "expression";
+	stop?: () => Promise<void>;
 }
 
 const SEEN_ACTION_LIMIT = 128;
@@ -67,7 +71,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null;
 }
 
-function getActionIdentity(value: unknown): ActionIdentity | undefined {
+function getActionIdentity(value: unknown): PetQuickReplyExpressionIdentity | undefined {
 	if (!isRecord(value) || value.type !== "pet-action-suggested" || !isRecord(value.intent)) return undefined;
 	const intent = value.intent;
 	if (
@@ -82,19 +86,19 @@ function getActionIdentity(value: unknown): ActionIdentity | undefined {
 		suiteId: intent.suiteId,
 		sessionId: value.conversationId,
 		userMessageId: value.messageId,
-		conversationId: value.conversationId,
-		messageId: value.messageId,
 	};
 }
 
-function bubbleMatchesAction(bubble: PetDesktopReplyBubble, identity: ActionIdentity): boolean {
+function bubbleMatchesAction(bubble: PetDesktopReplyBubble, identity: PetQuickReplyExpressionIdentity): boolean {
 	return bubble.suiteId === identity.suiteId
 		&& bubble.sessionId === identity.sessionId
-		&& bubble.userMessageId === identity.messageId;
+		&& bubble.userMessageId === identity.userMessageId;
 }
 
 export function createPetQuickReplyExpressionLifecycle(): PetQuickReplyExpressionLifecycle {
 	let activeBubble: PetDesktopReplyBubble | undefined;
+	let segment: SpeechSegment | undefined;
+	let narrate: Narrate | undefined;
 	let latestStarted: PetQuickReplyExpressionIdentity | undefined;
 	let dismissBubble: (() => void) | undefined;
 	let dismissedBeforeBinding = false;
@@ -105,7 +109,6 @@ export function createPetQuickReplyExpressionLifecycle(): PetQuickReplyExpressio
 	const finishedIdentityKeys = new Set<string>();
 	const finishedIdentityOrder: string[] = [];
 	const activeLeases = new Map<string, ActiveLease>();
-	const inFlightIdentityKeys = new Set<string>();
 
 	function rememberSeenAction(key: string): boolean {
 		if (seenActionKeySet.has(key)) return false;
@@ -136,10 +139,10 @@ export function createPetQuickReplyExpressionLifecycle(): PetQuickReplyExpressio
 		const lease = activeLeases.get(key);
 		if (!lease) return;
 		activeLeases.delete(key);
-		void lease.stop().catch(() => undefined);
+		void lease.stop?.().catch(() => undefined);
 	}
 
-	function isActiveAndEligible(identity: ActionIdentity): boolean {
+	function isActiveAndEligible(identity: PetQuickReplyExpressionIdentity): boolean {
 		return !disposed
 			&& !finishedIdentityKeys.has(identityKey(identity))
 			&& isLatestStarted(identity)
@@ -147,27 +150,46 @@ export function createPetQuickReplyExpressionLifecycle(): PetQuickReplyExpressio
 			&& bubbleMatchesAction(activeBubble, identity);
 	}
 
-	async function dispatchPairedAction(key: string, pending: PendingAction): Promise<void> {
-		if (inFlightIdentityKeys.has(key) || !isActiveAndEligible(pending.identity)) return;
-		inFlightIdentityKeys.add(key);
-		const presenceLeaseId = JSON.stringify(["quick-reply-expression", key]);
+	async function present(
+		identity: PetQuickReplyExpressionIdentity,
+		kind: ActiveLease["kind"],
+		dispatch: (leaseId: string) => Promise<PetQuickReplyExpressionDispatchOutcome>,
+	): Promise<void> {
+		const key = identityKey(identity);
+		const previous = activeLeases.get(key);
+		if (previous && (kind === "narration" || previous.kind === "expression")) return;
+		// Keep the speaking pose until its replacement is accepted. A late
+		// acknowledgement can only stop the exact pose that issued it.
+		const lease: ActiveLease = { kind, stop: previous?.stop };
+		activeLeases.set(key, lease);
 		try {
-			const outcome = await pending.dispatch(pending.event, presenceLeaseId);
+			const outcome = await dispatch(JSON.stringify(["quick-reply-" + kind, key]));
 			if (!outcome.accepted || !outcome.target) return;
-			if (isActiveAndEligible(pending.identity)) {
-				activeLeases.set(key, {
-					identityKey: key,
-					presenceLeaseId,
-					target: outcome.target,
-					stop: outcome.stop,
-				});
+			if (activeLeases.get(key) === lease && isActiveAndEligible(identity)) {
+				void previous?.stop?.().catch(() => undefined);
+				lease.stop = outcome.stop;
 			} else {
 				await outcome.stop().catch(() => undefined);
 			}
 		} catch {
 			// Runtime action feedback must not affect the persisted chat result.
-		} finally {
-			inFlightIdentityKeys.delete(key);
+		}
+	}
+
+	function syncExpression(identity: PetQuickReplyExpressionIdentity): void {
+		if (!isActiveAndEligible(identity)) return;
+		const key = identityKey(identity);
+		const pending = pendingActions.get(key);
+		// Never infer an emotion from keywords or punctuation. Only align an
+		// already validated whole-reply suggestion with its visible emoji.
+		const intent = pending?.event.intent;
+		const emojiHere = segment && intent?.source === "assistant-emoji" && intent.actionToken
+			&& extractEmojiEmotionSignal(segment.text)?.actionToken === intent.actionToken;
+		if (pending && (!activeBubble?.speech || segment?.last || emojiHere)) {
+			pendingActions.delete(key);
+			void present(identity, "expression", (lease) => pending.dispatch(pending.event, lease));
+		} else if (segment?.index === 1 && narrate) {
+			void present(identity, "narration", narrate.bind(undefined, identity));
 		}
 	}
 
@@ -201,27 +223,34 @@ export function createPetQuickReplyExpressionLifecycle(): PetQuickReplyExpressio
 		onBubbleShown(bubble) {
 			if (disposed) return;
 			activeBubble = bubble;
+			segment = undefined;
 			const identity = bubbleIdentity(bubble);
 			if (!identity || bubble.outcome !== "completed" || !isLatestStarted(identity)) {
 				if (identity) finishIdentity(identityKey(identity));
 				return;
 			}
-			const key = identityKey(identity);
-			const pending = pendingActions.get(key);
-			if (!pending) return;
-			pendingActions.delete(key);
-			void dispatchPairedAction(key, pending);
+			syncExpression(identity);
+		},
+
+		bindNarration(handler) {
+			narrate = handler;
+		},
+
+		onSpeechSegment(bubble, next) {
+			if (activeBubble !== bubble || (segment && next.index <= segment.index)) return;
+			segment = next;
+			const identity = bubbleIdentity(bubble);
+			if (identity) syncExpression(identity);
 		},
 
 		onBubbleDismissed(bubble) {
 			const identity = bubbleIdentity(bubble);
 			if (!identity) return;
 			const key = identityKey(identity);
-			if (activeBubble && bubbleMatchesAction(activeBubble, {
-				...identity,
-				conversationId: identity.sessionId,
-				messageId: identity.userMessageId,
-			})) activeBubble = undefined;
+			if (activeBubble && bubbleMatchesAction(activeBubble, identity)) {
+				activeBubble = undefined;
+				segment = undefined;
+			}
 			finishIdentity(key);
 		},
 
@@ -249,10 +278,9 @@ export function createPetQuickReplyExpressionLifecycle(): PetQuickReplyExpressio
 			const key = identityKey(identity);
 			if (!rememberSeenAction(key) || finishedIdentityKeys.has(key) || !isLatestStarted(identity)) return;
 			const pending: PendingAction = { identity, event: event as AiPetActionSuggestedEvent, dispatch };
-			if (isActiveAndEligible(identity)) {
-				void dispatchPairedAction(key, pending);
-			} else if (!activeBubble || bubbleMatchesAction(activeBubble, identity)) {
+			if (!activeBubble || bubbleMatchesAction(activeBubble, identity)) {
 				pendingActions.set(key, pending);
+				syncExpression(identity);
 			}
 		},
 
@@ -271,6 +299,7 @@ export function createPetQuickReplyExpressionLifecycle(): PetQuickReplyExpressio
 			if (disposed) return;
 			disposed = true;
 			pendingActions.clear();
+			narrate = undefined;
 			dismissBubble = undefined;
 			for (const key of activeLeases.keys()) stopLease(key);
 		},

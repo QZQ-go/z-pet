@@ -75,8 +75,9 @@ describe("createPetDesktopReplyBubbleController", () => {
 		const bubble = harness.controller.offer(settledPayload());
 
 		expect(bubble?.statusLabel).toBe("回复");
-		expect(bubble?.summary).toContain("重点有三条");
-		expect(bubble?.expiresAt).toBe(6_000);
+		expect(bubble?.speech).toEqual({ text: settledPayload().summaryText, durationMs: 5_000 });
+		expect(bubble?.expiresAt).toBeUndefined();
+		expect(harness.timers).toHaveLength(0);
 		expect(harness.shown).toHaveLength(1);
 		expect(harness.controller.getActive()).toBeDefined();
 	});
@@ -90,7 +91,7 @@ describe("createPetDesktopReplyBubbleController", () => {
 
 	it("expires the bubble with the scheduled timeout", () => {
 		const harness = createHarness();
-		harness.controller.offer(settledPayload());
+		harness.controller.offer(settledPayload(), "full-chat");
 		expect(harness.timers).toHaveLength(1);
 
 		harness.timers[0]!();
@@ -101,12 +102,12 @@ describe("createPetDesktopReplyBubbleController", () => {
 	it("reads the configured lifetime for each new bubble", () => {
 		let ttlMs = 3_000;
 		const harness = createHarness({ getTtlMs: () => ttlMs });
-		const first = harness.controller.offer(settledPayload());
+		const first = harness.controller.offer(settledPayload(), "full-chat");
 		ttlMs = 12_000;
 		const second = harness.controller.offer(settledPayload({
 			assistantMessageId: "message-assistant-2",
 			settledAt: 2_000,
-		}));
+		}), "full-chat");
 
 		expect(first?.expiresAt).toBe(4_000);
 		expect(second?.expiresAt).toBe(14_000);

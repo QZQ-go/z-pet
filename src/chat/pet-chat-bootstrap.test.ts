@@ -776,11 +776,17 @@ describe('pet chat bootstrap', () => {
       expect(turns.map((turn) => turn.context.skillsSnapshotId)).toEqual([
         'snapshot-1', 'snapshot-2', 'snapshot-3', 'snapshot-4', 'snapshot-5', 'snapshot-6', undefined, undefined,
       ]);
+      // The last pair reverses window order. Only the current quick send
+      // carries the speech guidance, even after switching back and forth.
+      const speech = (block: string) => block.includes('想停一停再补一句时，空一行');
+      expect(turns.map((turn) => turn.context.systemBlocks.filter(speech).length)).toEqual([1, 0, 1, 0, 1, 0, 0, 1]);
+      expect(turns[0].context.systemBlocks.find(speech)).toContain('没做成的部分和影响判断的限制');
       for (let index = 0; index < turns.length; index += 2) {
         const [first, second] = turns.slice(index, index + 2);
         expect(first.route).toMatchObject({ modelId: conversationModel.modelId, credentialRef: conversationModel.credentialRef });
         expect(first.route).toEqual(second.route);
-        expect(first.context.systemBlocks).toEqual(second.context.systemBlocks);
+        expect(first.context.systemBlocks.filter(block => !speech(block)))
+          .toEqual(second.context.systemBlocks.filter(block => !speech(block)));
         expect(first.context.systemBlocks.join('\n')).toContain(`test memory ${Math.min(index / 2 + 1, 3)}`);
       }
       const prompts = turns.map((turn) => turn.context.systemBlocks.join('\n'));

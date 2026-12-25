@@ -872,8 +872,7 @@ impl TurnHost {
         if let Some(live) = host.live.get_mut(&turn.target) {
             live.result = Some(Ok(()));
             if written.is_ok() {
-                live.view.saved_reply =
-                    Some(text.chars().take(updates::REPLY_PREVIEW_CHARS).collect());
+                live.view.save_reply(state, &text);
             }
             live.view.desktop_visible_at_completion = desktop_visible;
         }

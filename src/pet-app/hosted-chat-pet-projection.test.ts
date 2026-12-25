@@ -149,6 +149,27 @@ describe("hosted desktop pet projection", () => {
 		h.dispose();
 	});
 
+	it("delivers the original quick paragraphs and cutoff only after saving, even across a newer completion", () => {
+		vi.useFakeTimers();
+		const h = harness();
+		const quick = turn("q", {
+			origin: "pet-quick-input", state: "succeeded", completedVersion: 1, completedAtMs: Date.now(),
+			reply: "第一句。\n\n第二句未", replyTruncated: true, desktopVisibleAtCompletion: true,
+		});
+		const other = turn("other", {
+			state: "succeeded", completedVersion: 2, completedAtMs: Date.now(), desktopVisibleAtCompletion: true,
+		});
+		h.update("suite-a", 1, [{ ...quick, projectionPending: true }, other]);
+		expect(h.onSettled).toHaveBeenCalledOnce();
+		h.update("suite-a", 2, [quick, other]);
+		h.update("suite-a", 3, [quick, other]);
+		expect(h.onSettled).toHaveBeenCalledTimes(2);
+		expect(h.onSettled).toHaveBeenLastCalledWith(expect.objectContaining({
+			summaryText: quick.reply, replyTruncated: true, assistantMessageId: "q",
+		}), "quick-input", expect.any(Function));
+		h.dispose();
+	});
+
 	it("reconciles delayed completions once and ignores recovered, hidden and previous-suite replies", () => {
 		vi.useFakeTimers();
 		const h = harness();

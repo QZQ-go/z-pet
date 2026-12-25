@@ -7,7 +7,7 @@ import { createTauriSkillRegistryClient } from '../skills/pet-skill-registry-cli
 import type { PetPreferences } from '../state/pet-preferences';
 import { DEFAULT_PET_SUITE_ID } from '../state/pet-preferences-types';
 import { resolveActiveSuiteCompanionIdentity } from '../state/pet-suite-companion-identity';
-import { prepareHostedChatTurn } from './hosted-chat';
+import { prepareHostedChatTurn, type HostedChatOrigin } from './hosted-chat';
 import { resolveImageUnderstandingRoute } from './pet-chat-ai-routing-state';
 import type { PetChatResponderTurnContext } from './pet-chat-reply-controller';
 
@@ -15,13 +15,14 @@ type HostedTurnContext = Required<Pick<PetChatResponderTurnContext, 'suiteId' | 
 
 /** Freeze the suite and routes at send time, then read the live per-turn context before admission. */
 export function captureHostedChatTurnContext(input: {
+	origin: HostedChatOrigin;
 	aiSettings: AiSettingsSnapshot;
 	aiSettingsStore?: AiSettingsStore;
 	preferences?: PetPreferences | null;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	suiteId?: string;
 }): HostedTurnContext {
-	const { preferences, installedAssetRegistry } = input;
+	const { preferences, installedAssetRegistry, origin } = input;
 	const suiteId = input.suiteId ?? preferences?.suiteLibrary.activeSuiteId ?? DEFAULT_PET_SUITE_ID;
 	const identity = preferences ? resolveActiveSuiteCompanionIdentity(preferences, installedAssetRegistry) : undefined;
 	const aiSettings = structuredClone(input.aiSettings);
@@ -49,6 +50,7 @@ export function captureHostedChatTurnContext(input: {
 				}),
 			]);
 			return prepareHostedChatTurn({
+				origin,
 				aiSettings,
 				suiteId,
 				aiPersona: identity?.aiPersona,

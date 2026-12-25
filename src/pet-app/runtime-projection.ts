@@ -19,6 +19,7 @@ import {
 } from "../suite/pet-action-routes";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
+  BUILT_IN_ASSET_REGISTRY,
   DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS,
   DEFAULT_SYSTEM_ASSET_IDS,
 } from "../asset-store/pet-asset-registry";
@@ -441,7 +442,7 @@ export function createPetRuntimeProjectionFromPreferences(
         })
       : undefined);
 
-  return createPetRuntimeProjection({
+  const projection = createPetRuntimeProjection({
     appearanceSources,
     actionEditorActionGroupSettings:
       preferences.actionEditorActionGroupSettings,
@@ -481,6 +482,27 @@ export function createPetRuntimeProjectionFromPreferences(
     triggerBindings,
     actionRoutes,
   });
+  // The bundled narrator is a gallery pose, not a persisted action or a new
+  // AI capability. Give it the normal runtime flip, hit test and lease only
+  // while the template still uses the matching character's idle artwork.
+  const idle = activeSuite?.appearanceRefs.idle;
+  const narration = BUILT_IN_ASSET_REGISTRY["bundled/xiaoz-feedback-narrating"];
+  const id = "system:quick-reply-narration";
+  if (allowsSystemDefaultMaterialPools && idle?.type === "system" && idle.assetId === DEFAULT_SYSTEM_ASSET_IDS.idle
+    && (appearanceSources.idle === undefined || appearanceSources.idle === BUILT_IN_ASSET_REGISTRY[idle.assetId].src)
+    && narration && projection.availableActionGroupModes.includes("expression")
+    && !projection.runtimeActionGroups.some((group) => group.id === id)) {
+    projection.runtimeActionGroups.push({
+      id,
+      slot: "expression",
+      editable: { durationMs: 0, selectedAppliedActionId: null },
+      resolvedVisual: { src: narration.src, hitTestSrc: narration.hitTestSrc, assetKey: narration.assetId },
+      materialPool: { actionGroupId: id, usesLegacySingleMaterial: true, coverMaterial: null, enabledMaterials: [], materials: [] },
+      summary: { selectedTemplateFailureReason: null, runtimeSelectedAppliedActionId: null },
+    });
+    projection.quickReplyNarration = { actionToken: "expression", actionGroupId: id };
+  }
+  return projection;
 }
 
 const FREE_ACTIVITY_DURATION_OVERRIDE_SLOTS = [

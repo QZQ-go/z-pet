@@ -10,6 +10,7 @@ import type { PetActionRouteDiagnostic } from "../suite/pet-action-routes";
 import type {
 	PetRuntimeActionGroup,
 	PetRuntimeAvailableActionGroupMode,
+	PetRuntimeTriggerBindingTarget,
 	PetRuntimeTriggerBindings,
 } from "./pet-runtime-contract";
 import type { PetActionTemplateDefinitionV1 } from "./pet-action-template-registry";
@@ -25,6 +26,7 @@ export interface PetRuntimeProjection {
 	selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
 	actionTemplates: readonly PetActionTemplateDefinitionV1[];
 	triggerBindings: PetRuntimeTriggerBindings;
+	quickReplyNarration?: PetRuntimeTriggerBindingTarget;
 	actionRouteDiagnostics: PetActionRouteDiagnostic[];
 	actionCapabilityRegistry: ReadonlyMap<
 		PetActionCapabilityToken,

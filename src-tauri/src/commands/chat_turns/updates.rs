@@ -14,7 +14,8 @@ use tauri::AppHandle;
 use tokio::sync::Notify;
 
 pub(super) const WINDOWS: &[&str] = &["main", "pet-chat", "pet-quick-input"];
-pub(super) const REPLY_PREVIEW_CHARS: usize = 1024;
+const REPLY_PREVIEW_CHARS: usize = 1024;
+const QUICK_SPEECH_CHARS: usize = 4096;
 const RECENT_ATTEMPTS: usize = 32;
 const EVENT: &str = "z-pet://chat/hosted-turns-changed";
 const DESKTOP_HINT_RETRY_DELAY: Duration = Duration::from_millis(1500);
@@ -49,6 +50,28 @@ impl DesktopPhase {
     }
 }
 
+/// Keep one bounded copy per recent attempt, never the full display row.
+/// Only the desktop needs the longer quick reply. Other windows retain
+/// the original snapshot budget even for a quick-origin attempt.
+struct SavedReply {
+    text: String,
+    preview_end: usize,
+    truncated: bool,
+}
+
+impl SavedReply {
+    fn for_window(&self, label: &str) -> (&str, bool) {
+        if label == "main" {
+            (&self.text, self.truncated)
+        } else {
+            (
+                &self.text[..self.preview_end],
+                self.truncated || self.preview_end < self.text.len(),
+            )
+        }
+    }
+}
+
 #[derive(Default)]
 pub(super) struct LiveView {
     origin: Option<String>,
@@ -58,7 +81,7 @@ pub(super) struct LiveView {
     running_phase: Option<DesktopPhase>,
     reaction: Option<OpenAiPetActionSuggestion>,
     reaction_version: Option<u64>,
-    pub(super) saved_reply: Option<String>,
+    saved_reply: Option<SavedReply>,
     pub(super) desktop_visible_at_completion: bool,
     pub(super) task: Option<TaskStatus>,
 }
@@ -69,6 +92,27 @@ impl LiveView {
             origin: (!origin.is_empty()).then(|| origin.to_owned()),
             ..Self::default()
         }
+    }
+
+    pub(super) fn save_reply(&mut self, state: TurnState, text: &str) {
+        let end = |limit| {
+            text.char_indices()
+                .nth(limit)
+                .map_or(text.len(), |(at, _)| at)
+        };
+        let preview_end = end(REPLY_PREVIEW_CHARS);
+        let speech =
+            state == TurnState::Succeeded && self.origin.as_deref() == Some("pet-quick-input");
+        let saved_end = if speech && preview_end < text.len() {
+            end(QUICK_SPEECH_CHARS)
+        } else {
+            preview_end
+        };
+        self.saved_reply = Some(SavedReply {
+            text: text[..saved_end].to_owned(),
+            preview_end,
+            truncated: saved_end < text.len(),
+        });
     }
 
     pub(super) fn tool_requested(&mut self, name: Option<&str>) {
@@ -309,6 +353,8 @@ pub(crate) struct TurnView {
     completed_at_ms: Option<u64>,
     desktop_visible_at_completion: bool,
     reply: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    reply_truncated: Option<bool>,
     /// The attempt's visible work process in arrival order. Only the full chat
     /// window reads it for a conversation; it carries no path, argument or
     /// tool result, which stay with the assistant snapshot.
@@ -482,6 +528,10 @@ impl HostState {
                 if label == "main" || conversation_id.is_none() {
                     turn.message.clear();
                 }
+                let reply = recent
+                    .filter(|_| label != "main" || turn.state == TurnState::Succeeded)
+                    .and_then(|entry| entry.view.saved_reply.as_ref())
+                    .map(|reply| reply.for_window(label));
                 TurnView {
                     host_request: host_request.cloned(),
                     host_request_id: host_request.map(|request| request.id.clone()),
@@ -504,9 +554,8 @@ impl HostState {
                     completed_at_ms: recent.map(|entry| entry.completed_at_ms),
                     desktop_visible_at_completion: recent
                         .is_some_and(|entry| entry.view.desktop_visible_at_completion),
-                    reply: recent
-                        .filter(|_| label != "main" || turn.state == TurnState::Succeeded)
-                        .and_then(|entry| entry.view.saved_reply.clone()),
+                    reply: reply.map(|(text, _)| text.to_owned()),
+                    reply_truncated: reply.map(|(_, truncated)| truncated),
                     events: events.remove(&turn.target.attempt_id).unwrap_or_default(),
                     turn,
                 }

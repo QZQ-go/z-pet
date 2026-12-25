@@ -9,7 +9,7 @@ import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-produce
 import { attachPetChatActionRuntimeBridge, type PetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
 import type { PetQuickReplyExpressionLifecycle } from "./pet-app/quick-reply-expression-lifecycle";
 import { mountPetTheme } from "./pet-theme";
-import { createReplyBubblePlacement } from "./pet-app/reply-bubble-placement";
+import { createReplyBubblePlacement, type SetReplyBubble } from "./pet-app/reply-bubble-placement";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
 import { createPetAppInitialMountState, PetAppPreferencesBootstrapError, type PetAppInitialMountState } from "./pet-app/initial-mount-state";
 import { startMainInstallExecutor } from "./pet-app/install-executor";
@@ -100,7 +100,7 @@ import {
 } from "./resize-editor/events";
 
 interface MountPetAppOptions {
-	onReplyBubblePlacementReady?: (setBubble: (bubble: HTMLElement | null) => void) => void;
+	onReplyBubblePlacementReady?: (setBubble: SetReplyBubble) => void;
 	onPreferencesReady?: (service: PetAppInitialMountState["preferencesService"]) => void;
 	onChatActionRuntimeReady?: (bridge: PetChatActionRuntimeBridge) => void;
 	appearance: PetAppearanceConfig;
@@ -1120,6 +1120,7 @@ export async function mountPetApp(
 		getTriggerBindings: () =>
 			preferencesSnapshotController.getActiveRuntimeProjection()
 				.triggerBindings,
+		getNarrationTarget: () => preferencesSnapshotController.getActiveRuntimeProjection().quickReplyNarration,
 		dispatchRuntimeCommand(command) {
 			return dispatchRuntimeCommand(command);
 		},

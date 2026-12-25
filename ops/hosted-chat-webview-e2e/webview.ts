@@ -10,7 +10,7 @@ import { getHostedChatClient } from '/src/chat/hosted-chat';
 import { readPetSpeechAnchor } from '/src/pet-app/pet-speech-anchor';
 import { defaultAiChatTraceStore } from '/src/chat/pet-chat-observability';
 import { bootstrapPetPreferences } from '/src/state/pet-preferences-bootstrap';
-import { externalFileLinks, forceQuit, scriptConversation, suiteSwitch, trip } from './conversation-fixture.mjs';
+import { externalFileLinks, forceQuit, scriptConversation, sparrow, suiteSwitch, trip } from './conversation-fixture.mjs';
 import { capabilityFixture } from './capabilities-fixture.mjs';
 
 const label = getCurrentWebviewWindow().label;
@@ -509,6 +509,18 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
         if (notices.length) throw new Error('Ordinary follow-up repeated the compaction notice');
         if (button('[data-chat-sidebar-collapsed="true"]')) await click('[data-chat-sidebar-toggle]');
         await click('[data-chat-search-toggle]');
+        const speechIds = [];
+        for (const query of ['面包屑', '带了个朋友']) {
+          await type('[data-chat-session-search]', query);
+          const hit = await until(() => {
+            const matches = [...document.querySelectorAll<HTMLElement>('[data-chat-search-message-id]')];
+            return matches.length === 1 && matches[0].dataset.chatSessionId === data.text
+              && matches[0].textContent.includes(query) && matches[0].dataset.chatSearchMessageId;
+          }, 'one saved quick speech hit for ' + query);
+          speechIds.push(hit);
+        }
+        if (speechIds[0] !== speechIds[1]) throw new Error('Speech segments became separate history entries');
+        await report('quick-speech-search', { sameMessage: true });
         await type('[data-chat-session-search]', '青岚归档');
         const rows = await until(() => {
           const hits = [...document.querySelectorAll<HTMLElement>('[data-chat-search-message-id]')];
@@ -807,6 +819,41 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
     await tell('pet-chat', 'check-visible-shortcut', cross.target.conversationId);
     await until(() => draftKept, 'visible shortcut left work draft intact', 30000);
     await destroyWindow('pet-chat');
+    await desktopRestored();
+    await startQuickTurn(sparrow.ask);
+    await destroyWindow('pet-quick-input');
+    const spoken = await turn(client, t => t.origin === 'pet-quick-input' && !t.projectionPending
+      && t.reply?.includes(sparrow.lines[0]), 'quick speech saved');
+    const samples = [];
+    const start = performance.now();
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const speechHost = await until(() => visibleBubble(desktopBubble + '[data-pet-speech]'), 'first spoken segment');
+    await until(async () => {
+      if (speechHost.hidden) return true;
+      if (!visibleBubble(desktopBubble) || speechHost.dataset.petSpeech === 'leaving') return false;
+      const text = speechHost.querySelector('.pet-reply-bubble__text');
+      const frame = button('[data-pet-subject-frame]').getBoundingClientRect();
+      const origin = await getCurrentWindow().outerPosition();
+      const rect = speechHost.getBoundingClientRect();
+      const image = button('[data-pet-face-visibility="visible"] img');
+      samples.push({
+        at: Math.round(performance.now() - start), line: sparrow.lines.indexOf(text.textContent),
+        second: sparrow.lines[1].startsWith(text.textContent),
+        width: speechHost.offsetWidth, height: speechHost.offsetHeight,
+        pose: image?.src.split('/').pop(), x: origin.x / devicePixelRatio + frame.x, y: origin.y / devicePixelRatio + frame.y,
+        fits: rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
+          && text.scrollWidth <= text.clientWidth && text.offsetHeight <= parseFloat(getComputedStyle(text).lineHeight) * 3 + 1,
+      });
+    }, 'complete speech without any click');
+    const lines = samples.filter((s, i) => s.line >= 0 && s.line !== samples[i - 1]?.line);
+    await report('quick-speech', {
+      lines, poses: [...new Set(samples.map(s => s.pose))], elapsed: Math.round(performance.now() - start),
+      complete: lines.map(s => s.line).join() === '0,1,2',
+      pinned: samples.every(s => Math.abs(s.x - samples[0].x) <= 1 && Math.abs(s.y - samples[0].y) <= 1),
+      fits: samples.every(s => s.fits),
+      grows: reduced || samples.some(s => s.second && s.width < lines[1]?.width && s.height < lines[1]?.height),
+      saved: spoken.reply === sparrow.lines.join('\n\n') && !spoken.replyTruncated,
+    });
     const [quickFirst, chatFirst] = fixture.directions;
     await startQuickTurn(quickFirst.first, Boolean(shortcutToken));
     const quickSession = await readQuickReply(quickFirst.first, fixture.installed);

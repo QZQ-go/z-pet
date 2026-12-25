@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { createAiChatTraceStore } from "../chat/pet-chat-observability";
 import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
 import { PET_CHAT_THINKING_MIN_VISIBLE_MS } from "../chat/pet-chat-thinking-presence-visibility";
-import type { PetRuntimeTriggerBindings } from "../runtime/pet-runtime-contract";
+import { PET_PRESENCE_LEASE_TIMEOUT_MS, type PetRuntimeCommand, type PetRuntimeTriggerBindings } from "../runtime/pet-runtime-contract";
 import { attachPetChatActionRuntimeBridge } from "./chat-action-bridge";
 import { createPetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 
@@ -60,6 +60,70 @@ describe("pet chat action bridge", () => {
     eventListeners.presenceHandler = undefined;
     eventListeners.listenToPetChatActionSuggestions.mockReset();
     eventListeners.listenToPetChatPresenceFeedback.mockReset();
+  });
+
+  it.each([false, true])("keeps a single speech lifecycle across narration and the model reaction, concurrent work: %s", async (working) => {
+    vi.useFakeTimers();
+    eventListeners.listenToPetChatActionSuggestions.mockResolvedValue(() => {});
+    eventListeners.listenToPetChatPresenceFeedback.mockResolvedValue(() => {});
+    const lifecycle = createPetQuickReplyExpressionLifecycle();
+    const dispatchRuntimeCommand = vi.fn(async (_command: PetRuntimeCommand) => ({
+      status: "accepted" as const,
+      mode: "expression" as const,
+      snapshot: { mode: "expression" as const, visualSlot: "expression" as const, updatedAt: "" },
+    }));
+    const bridge = attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["expression", "expression-happy", "working"],
+      getNarrationTarget: () => ({ actionToken: "expression", actionGroupId: "narration" }),
+      getActiveSuiteId: () => "suite",
+      getTriggerBindings: () => createTriggerBindings({
+        "ai.action.expression-happy": { actionToken: "expression-happy", actionGroupId: "smile" },
+        "ai.presence.working": { actionToken: "working", actionGroupId: "work" },
+      }),
+      dispatchRuntimeCommand,
+      quickReplyExpressionLifecycle: lifecycle,
+      traceStore: createTraceStore(),
+    });
+    const reply = {
+      suiteId: "suite", sessionId: "main", userMessageId: "user", assistantMessageId: "answer",
+      origin: "quick-input", outcome: "completed", settledAt: 0, statusLabel: "回复", summary: "",
+      speech: { text: "一。\n\n二。\n\n三。", durationMs: 5000 },
+    } as const;
+    try {
+      bridge.projectHostedAction({
+        type: "pet-action-suggested", conversationId: "main", messageId: "user",
+        intent: {
+          schemaVersion: 1, suiteId: "suite", conversationId: "main", source: "llm-tool-call",
+          reason: "assistant-reply", actionToken: "expression-happy",
+        },
+      }, true);
+      lifecycle.onBubbleShown(reply);
+      lifecycle.onSpeechSegment(reply, { index: 0, text: "一。", last: false });
+      expect(dispatchRuntimeCommand).not.toHaveBeenCalled();
+      lifecycle.onSpeechSegment(reply, { index: 1, text: "二。", last: false });
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS);
+      expect(dispatchRuntimeCommand).toHaveBeenLastCalledWith(expect.objectContaining({
+        type: "renew-action-group-presence", actionGroupId: "narration",
+      }));
+      if (working) {
+        bridge.projectHostedPresence({
+          type: "presence-started", slot: "working", suiteId: "suite", conversationId: "other", messageId: "user-b",
+        });
+        await vi.advanceTimersByTimeAsync(0);
+      }
+      lifecycle.onSpeechSegment(reply, { index: 2, text: "三。", last: true });
+      await vi.advanceTimersByTimeAsync(0);
+      lifecycle.onBubbleDismissed(reply);
+      const commands = dispatchRuntimeCommand.mock.calls.map(([command]) => command);
+      expect(commands.filter(c => c.type === "play-action-group").map(c => c.actionGroupId))
+        .toEqual(["narration", working ? "work" : "smile"]);
+      expect(commands.filter(c => c.type === "stop-action-group").map(c => c.actionGroupId))
+        .toEqual(working ? ["narration"] : ["narration", "smile"]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      lifecycle.dispose();
+      vi.useRealTimers();
+    }
   });
 
   it("routes only transport-confirmed quick input actions through the bubble lifecycle", async () => {

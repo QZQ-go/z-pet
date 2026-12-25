@@ -5,7 +5,7 @@ import {
 } from "./runtime-projection";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
-import { DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS } from "../asset-store/pet-asset-registry";
+import { BUILT_IN_ASSET_REGISTRY, DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import type { PetActionGroupMaterialPool } from "../state/pet-preferences";
 import { DEFAULT_PET_TRIGGER_BINDINGS } from "../state/pet-trigger-bindings";
 import { getAppliedPetActionForMode } from "../runtime/pet-applied-actions";
@@ -15,6 +15,22 @@ function getLastItem<T>(items: T[]): T | undefined {
 }
 
 describe("createPetRuntimeProjection", () => {
+  it("projects the bundled narration pose only for the original character without exporting another action", () => {
+    const preferences = createDefaultPetPreferences();
+    const projection = createPetRuntimeProjectionFromPreferences(preferences);
+    const target = projection.quickReplyNarration;
+    expect(target?.actionToken).toBe("expression");
+    const group = projection.runtimeActionGroups.find(({ id }) => id === target?.actionGroupId);
+    expect(group?.resolvedVisual?.src).toBe(BUILT_IN_ASSET_REGISTRY["bundled/xiaoz-feedback-narrating"].src);
+    expect(group?.resolvedVisual?.hitTestSrc).toBe(group?.resolvedVisual?.src);
+    expect(projection.actionGroups.some(({ id }) => id === target?.actionGroupId)).toBe(false);
+    expect(createPetRuntimeProjectionFromPreferences(preferences, {
+      appearanceSources: { idle: "custom-idle.webp" },
+    }).quickReplyNarration).toBeUndefined();
+    preferences.suiteLibrary.suites[0]!.provenance = { type: "imported" };
+    expect(createPetRuntimeProjectionFromPreferences(preferences).quickReplyNarration).toBeUndefined();
+  });
+
 	it.each(['', 'missing-template'])("preserves an unavailable idle template %s without enabling default motion", (selectedAppliedActionId) => {
 		const projection = createPetRuntimeProjection({
 			appearanceSources: {},

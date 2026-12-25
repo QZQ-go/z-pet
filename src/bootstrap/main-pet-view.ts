@@ -4,6 +4,7 @@ import {
 import { getHostedChatClient } from "../chat/hosted-chat";
 import { mountPetApp } from "../pet-app";
 import type { PetChatActionRuntimeBridge } from "../pet-app/chat-action-bridge";
+import type { SetReplyBubble } from "../pet-app/reply-bubble-placement";
 import { attachDesktopReplyBubbleSurface } from "../pet-app/desktop-reply-bubble-surface";
 import { attachHostedChatPetProjection } from "../pet-app/hosted-chat-pet-projection";
 import { createPetQuickReplyExpressionLifecycle } from "../pet-app/quick-reply-expression-lifecycle";
@@ -20,7 +21,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		getHostedChatClient(),
 	]);
 
-	let setReplyBubble: ((bubble: HTMLElement | null) => void) | undefined;
+	let setReplyBubble: SetReplyBubble | undefined;
 	let preferencesService: PetPreferencesRepositoryService | undefined;
 	let chatActionRuntime: PetChatActionRuntimeBridge | undefined;
 	let activeReplyBubbleOverlay: HTMLElement | null = null;

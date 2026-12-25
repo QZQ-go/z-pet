@@ -78,6 +78,7 @@
   gap: 6px;
   padding-top: 6px;
   opacity: 0;
+  pointer-events: none;
   transition: opacity 0.12s ease;
 }
 
@@ -90,6 +91,7 @@
 .pet-reply-bubble-host:hover .pet-reply-bubble__actions,
 .pet-reply-bubble-host:focus-within .pet-reply-bubble__actions {
   opacity: 1;
+  pointer-events: auto;
 }
 
 /* 关闭是卡通贴纸式纯图标：白字形压在深色粗描边上（on-action 与 action-solid
@@ -144,7 +146,7 @@
 }
 
 @media (hover: none) {
-  .pet-reply-bubble__actions { opacity: 1; }
+  .pet-reply-bubble__actions { opacity: 1; pointer-events: auto; }
 }
 
 .pet-reply-bubble-host[data-pet-activity] {
@@ -249,4 +251,39 @@
   .pet-reply-bubble__actions, .pet-reply-bubble__close {
     transition: none;
   }
+}
+
+/* The native window reserves a whole utterance. Only the ink and its padding
+   take up space in the visible, interactive panel. */
+.pet-reply-bubble-host[data-pet-speech] {
+  transform-origin: -14px var(--pet-speech-bubble-tail-top);
+}
+
+.pet-reply-bubble-host[data-pet-speech][data-pet-reply-bubble-side="left"] {
+  translate: -100% 0;
+  transform-origin: calc(100% + 14px) var(--pet-speech-bubble-tail-top);
+}
+
+.pet-reply-bubble-host[data-pet-speech] .pet-reply-bubble__text {
+  display: block;
+  text-wrap: wrap;
+  -webkit-line-clamp: unset;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .pet-reply-bubble-host:is([data-pet-speech="speaking"], [data-pet-speech="reading"]) {
+    animation: pet-speech-enter 220ms ease-out backwards;
+  }
+
+  .pet-reply-bubble-host[data-pet-speech="leaving"] {
+    animation: pet-speech-exit 130ms ease-in forwards;
+  }
+}
+
+@keyframes pet-speech-enter {
+  from { opacity: 0; transform: scale(0.77); }
+}
+
+@keyframes pet-speech-exit {
+  to { opacity: 0; transform: scale(0.82); }
 }

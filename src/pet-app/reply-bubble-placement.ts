@@ -1,3 +1,4 @@
+import type { SpeechLayout } from "./quick-reply-playback";
 import type { PetWindowController } from "../shell/pet-window";
 import { PET_FLIP_TRANSITION_CLASS, PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import { fitPetOverlayInWindow, type ContextMenuWorkArea } from "./control-surface-menu";
@@ -99,9 +100,12 @@ export interface ReplyBubbleLayoutHost {
 	applyLayout(layout?: PetLayoutContract): Promise<void>;
 }
 
+export type SetReplyBubble = (bubble: HTMLElement | null, speech?: SpeechLayout) => void;
+
 export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowController, host: ReplyBubbleLayoutHost) {
 	const overlayWindow = isSingleDisplayPetOverlayMode();
 	let element: HTMLElement | null = null;
+	let speech: SpeechLayout | undefined;
 	let dirty = false;
 	let running = false;
 	let frame = 0;
@@ -113,6 +117,23 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 
 	const mutations = new MutationObserver(schedule);
 	const sizes = new ResizeObserver(schedule);
+
+	function measurePreview(bubble: HTMLElement, anchor: Anchor, work: ContextMenuWorkArea) {
+		// Measure unconstrained content before choosing a side (a short reply can fit on either).
+		if (constrainedWidth !== undefined) bubble.style.removeProperty("--pet-reply-max-width");
+		bubble.style.removeProperty("width");
+		const naturalWidth = bubble.getBoundingClientRect().width;
+		const { side, maxWidth } = resolveBubbleSide(anchor, work, naturalWidth);
+		constrainedWidth = naturalWidth > maxWidth ? Math.floor(maxWidth) : undefined;
+		if (constrainedWidth !== undefined) bubble.style.setProperty("--pet-reply-max-width", constrainedWidth + "px");
+		const snugWidth = measureSnugBubbleWidth(bubble);
+		if (snugWidth !== undefined && snugWidth < bubble.getBoundingClientRect().width - 1) {
+			bubble.style.width = snugWidth + "px";
+		}
+		updateFullReplyHint(bubble);
+		const { width, height } = bubble.getBoundingClientRect();
+		return { width, height, side };
+	}
 
 	async function place() {
 		const bubble = element;
@@ -167,21 +188,22 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 				}
 			}
 		}
-		if (version !== revision || host.blocked()) return;
-		// Measure unconstrained content before choosing a side (a short reply can fit on either).
-		if (constrainedWidth !== undefined) bubble.style.removeProperty("--pet-reply-max-width");
-		bubble.style.removeProperty("width");
-		const naturalWidth = bubble.getBoundingClientRect().width;
-		const { side, maxWidth } = resolveBubbleSide(anchor, work, naturalWidth);
-		constrainedWidth = naturalWidth > maxWidth ? Math.floor(maxWidth) : undefined;
-		if (constrainedWidth !== undefined) bubble.style.setProperty("--pet-reply-max-width", constrainedWidth + "px");
-		const snugWidth = measureSnugBubbleWidth(bubble);
-		if (snugWidth !== undefined && snugWidth < bubble.getBoundingClientRect().width - 1) {
-			bubble.style.width = snugWidth + "px";
+		if (version !== revision) return;
+		if (host.blocked()) {
+			retryLater();
+			return;
 		}
-		updateFullReplyHint(bubble);
-		const { width, height } = bubble.getBoundingClientRect();
+		const layout = speech?.measure(resolveBubbleSide(anchor, work, Infinity).maxWidth);
+		const { width, height, side } = layout
+			? { ...layout, ...resolveBubbleSide(anchor, work, layout.width) }
+			: measurePreview(bubble, anchor, work);
+		if (layout) bubble.style.setProperty("--pet-reply-max-width", width + "px");
 		const position = resolveBubblePosition(anchor, work, side, width, height, ACTION_ROW_RESERVE_PX);
+		if (layout) {
+			// Pin the first line to the cheek. The panel can then grow downwards.
+			position.y = clamp(anchor.y - 30, work.y + EDGE, work.y + work.height - EDGE - height - ACTION_ROW_RESERVE_PX);
+			position.tailY = clamp(anchor.y - position.y, 16, height - 16);
+		}
 		let point: { x: number; y: number } = position;
 		if (expand) {
 			const currentLayout = frame?.width
@@ -194,15 +216,20 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			// A disconnected monitor can invalidate the former expanded canvas.
 			await host.applyLayout();
 		}
-		if (version !== revision || host.blocked()) return;
+		if (version !== revision) return;
+		if (host.blocked()) {
+			retryLater();
+			return;
+		}
 		scaleChangePending = false;
 		bubble.dataset.petReplyBubbleSide = side;
 		// 共享气泡外壳以尾巴所在边缘描述方向：气泡在桌宠右侧时尾巴朝左。
 		bubble.dataset.petSpeechBubbleSide = side === "right" ? "left" : "right";
-		bubble.style.left = point.x + "px";
+		bubble.style.left = (layout && side === "left" ? point.x + width : point.x) + "px";
 		bubble.style.top = point.y + "px";
 		bubble.style.setProperty("--pet-reply-tail-y", position.tailY + "px");
 		bubble.style.visibility = "";
+		speech?.play();
 	}
 
 	async function drain() {
@@ -221,6 +248,13 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 				element.style.left = EDGE + "px";
 				element.style.top = EDGE + "px";
 				element.style.visibility = "";
+				if (speech) {
+					element.dataset.petReplyBubbleSide = "right";
+					element.dataset.petSpeechBubbleSide = "left";
+					const { width } = speech.measure(window.innerWidth - 2 * EDGE);
+					element.style.setProperty("--pet-reply-max-width", width + "px");
+					speech.play();
+				}
 			}
 		} finally {
 			running = false;
@@ -241,7 +275,8 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		retry = window.setTimeout(schedule, 120);
 	}
 
-	function setBubble(next: HTMLElement | null) {
+	function setBubble(next: HTMLElement | null, nextSpeech?: SpeechLayout) {
+		speech = nextSpeech;
 		++revision;
 		window.clearTimeout(retry);
 		window.removeEventListener("resize", schedule);
@@ -268,7 +303,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			mutations.observe(root, { attributes: true, attributeFilter: ["style"] });
 			const card = root.querySelector(".pet-card");
 			if (card) mutations.observe(card, { attributes: true, attributeFilter: ["class"] });
-			sizes.observe(next);
+			if (!speech) sizes.observe(next);
 		}
 		queue();
 	}

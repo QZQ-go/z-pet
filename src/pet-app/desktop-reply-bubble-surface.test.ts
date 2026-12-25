@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi } from "vitest";
+import type { SetReplyBubble } from "./reply-bubble-placement";
 import { attachDesktopReplyBubbleSurface } from "./desktop-reply-bubble-surface";
 import type { PetDesktopReplyBubblePayload } from "../chat/pet-desktop-reply-bubble";
 import type { PetPresenceSnapshot } from "../shell/pet-visibility-reason";
@@ -72,7 +73,10 @@ function harness(options: {
 	let petVisibility: ((visible: boolean) => void) | undefined;
 	const unsubscribePetVisibility = vi.fn();
 	const openChat = vi.fn();
-	const onBubbleVisibilityChange = vi.fn();
+	const onBubbleVisibilityChange = vi.fn<SetReplyBubble>((_host, speech) => {
+		speech?.measure(348);
+		speech?.play();
+	});
 	const readPresenceSnapshot = vi.fn(options.readPresenceSnapshot ?? (async () => desktopSnapshot()));
 	const detach = attachDesktopReplyBubbleSurface({
 		preferencesService: options.preferencesService ?? createPreferencesFixture(),
@@ -135,7 +139,8 @@ describe("desktop reply bubble surface", () => {
 
 		await (origin === "quick input" ? h.receiveQuick : h.receiveChatTurn)(reply());
 		expect(host().hidden).toBe(false);
-		await vi.advanceTimersByTimeAsync(2_999);
+		const hold = origin === "quick input" ? (1600 + 70 * payload.summaryText!.length) * 0.6 : 3000;
+		await vi.advanceTimersByTimeAsync(hold - 1);
 		expect(host().hidden).toBe(false);
 		await vi.advanceTimersByTimeAsync(1);
 		expect(host().hidden).toBe(true);
@@ -199,7 +204,9 @@ describe("desktop reply bubble surface", () => {
 		await h.receiveQuick(reply());
 		const close = host().querySelector<HTMLButtonElement>("[data-pet-reply-bubble-close]")!;
 		const actions = host().querySelector<HTMLElement>(".pet-reply-bubble__actions")!;
-		expect(actions.dataset.petOverlayHitExtend).toBe("true");
+		expect(actions.hasAttribute("data-pet-overlay-hit-extend")).toBe(false);
+		host().dispatchEvent(new Event("pointerenter"));
+		expect(actions.hasAttribute("data-pet-overlay-hit-extend")).toBe(true);
 		expect(actions.contains(close)).toBe(true);
 		close.click();
 		expect(h.openChat).not.toHaveBeenCalled();
@@ -364,7 +371,7 @@ describe("desktop reply bubble surface: hosted turns", () => {
 		h.detach();
 	});
 
-	it("lets full chat and quick replies replace each other while only quick replies join the expression lifecycle", async () => {
+	it("keeps a quick reply paired and clickable through a background completion", async () => {
 		const lifecycle = createPetQuickReplyExpressionLifecycle();
 		const onBubbleShown = vi.spyOn(lifecycle, "onBubbleShown");
 		const onBubbleDismissed = vi.spyOn(lifecycle, "onBubbleDismissed");
@@ -373,16 +380,17 @@ describe("desktop reply bubble surface: hosted turns", () => {
 		await h.receiveQuick(reply());
 		expect(bubbleText()).toBe("已经整理好了。");
 
-		h.receiveChatTurn(reply({
+		await h.receiveChatTurn(reply({
 			sessionId: "session-2",
 			userMessageId: "message-user-2",
 			assistantMessageId: "message-assistant-2",
 			summaryText: "完整聊天的答复。",
 		}));
-		await vi.waitFor(() => expect(bubbleText()).toBe("完整聊天的答复。"));
-		// Only the superseded quick bubble reaches the lifecycle, to release its expression.
+		expect(bubbleText()).toBe(payload.summaryText);
 		expect(onBubbleShown).toHaveBeenCalledTimes(1);
-		expect(onBubbleDismissed).toHaveBeenCalledTimes(1);
+		expect(onBubbleDismissed).not.toHaveBeenCalled();
+		host().querySelector("button")!.click();
+		expect(h.openChat).toHaveBeenCalledWith({ suiteId: payload.suiteId, sessionId: payload.sessionId, messageId: payload.assistantMessageId });
 		expect(onBubbleDismissed.mock.calls[0]![0]).toMatchObject({ sessionId: "session-1", origin: "quick-input" });
 
 		await h.receiveQuick(reply({
@@ -617,6 +625,146 @@ describe("desktop activity and reading", () => {
 			expect(host().textContent).toContain("重试");
 		} finally {
 			h.detach();
+		}
+	});
+});
+
+describe("quick speech playback", () => {
+	const lines = ["嘘，你看窗台。", "昨天来这儿偷吃面包屑的那只小麻雀，又来啦。", "这回，它还带了个朋友！"];
+	const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+	it("starts at placement, speaks at punctuation speed and gives the full last hold after the old deadline", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal("matchMedia", () => ({ matches: true }));
+		const lifecycle = createPetQuickReplyExpressionLifecycle();
+		const start = vi.spyOn(lifecycle, "onBubbleShown");
+		const end = vi.spyOn(lifecycle, "onBubbleDismissed");
+		const segment = vi.spyOn(lifecycle, "onSpeechSegment");
+		const h = harness({ quickReplyExpressionLifecycle: lifecycle });
+		try {
+			const value = reply({ summaryText: lines.join("\n\n"), settledAt: Date.now() - 4900 });
+			const react = vi.fn();
+			await h.receiveHosted(value, "quick-input", react);
+			await h.receiveHosted(value, "quick-input", react);
+			expect(react).toHaveBeenCalledOnce();
+			expect(start).toHaveBeenCalledOnce();
+			expect(bubbleText()).toBe("嘘");
+			expect(host().querySelector("button")!.getAttribute("aria-label")).toBe(lines[0]);
+			await tick(299);
+			expect(bubbleText()).toBe("嘘，");
+			await tick(201);
+			expect(bubbleText()).toBe(lines[0]);
+			await tick(1110 + 130);
+			expect(bubbleText()).toBe("昨");
+			await tick(1200);
+			expect(bubbleText()).toBe(lines[1]);
+			await tick(1530 + 130);
+			expect(bubbleText()).toBe("这");
+			await tick(700 + 2370 + 129);
+			expect(bubbleText()).toBe(lines[2]);
+			expect(segment.mock.calls.map(([, s]) => s.text)).toEqual(lines);
+			expect(end).not.toHaveBeenCalled();
+			await tick(1);
+			expect(host().hidden).toBe(true);
+			expect(end).toHaveBeenCalledOnce();
+		} finally {
+			h.detach();
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it("shows only complete speech from a host prefix and links structured-only replies to the saved message", async () => {
+		const h = harness();
+		try {
+			await h.receiveQuick(reply({ summaryText: "第一批好了。第二批有", replyTruncated: true }));
+			expect(bubbleText()).toBe("第一批好了。");
+			expect(host().querySelector<HTMLElement>("[data-pet-reply-bubble-more]")!.hidden).toBe(false);
+			await h.receiveQuick(reply({ summaryText: "~~~ts\nconst x = 1;\n~~~", assistantMessageId: "code" }));
+			expect(bubbleText()).toBe("回复已保存。");
+			host().querySelector<HTMLElement>("[data-pet-reply-bubble-more]")!.click();
+			expect(h.openChat).toHaveBeenCalledWith(expect.objectContaining({ messageId: "code" }));
+		} finally {
+			h.detach();
+		}
+	});
+
+	it.each([3, 5, 15])("reads four whole segments with reduced motion at preference %i", async seconds => {
+		vi.useFakeTimers();
+		const preferencesService = createPreferencesFixture();
+		preferencesService.setReplyBubbleDurationSeconds(seconds);
+		const h = harness({ preferencesService });
+		try {
+			const all = [...lines, "👩🏽‍💻好！"];
+			await h.receiveQuick(reply({ summaryText: all.join("\n\n") }));
+			preferencesService.setReplyBubbleDurationSeconds(7);
+			for (const line of all) {
+				expect(bubbleText()).toBe(line);
+				const n = Array.from(new Intl.Segmenter().segment(line)).length;
+				const hold = line === all[3] ? 1600 + 70 * n : 900 + 30 * n;
+				await tick(Math.round(hold * seconds / 5));
+			}
+			expect(host().hidden).toBe(true);
+		} finally {
+			h.detach();
+			vi.useRealTimers();
+		}
+	});
+
+	it.each([20, 700, 1650])("holds across simultaneous hover and focus at %i ms, then opens the same message", async ms => {
+		vi.useFakeTimers();
+		vi.stubGlobal("matchMedia", () => ({ matches: true }));
+		const h = harness();
+		try {
+			await h.receiveQuick(reply({ summaryText: lines.join("\n\n") }));
+			const button = host().querySelector("button")!;
+			await tick(ms);
+			host().dispatchEvent(new Event("pointerenter"));
+			button.focus();
+			host().dispatchEvent(new Event("pointerleave"));
+			await tick(20000);
+			expect(bubbleText()).toBe(lines[0]);
+			button.blur();
+			await tick((ms < 500 ? 1240 : 1740 - ms) + 1200);
+			expect(bubbleText()).toBe(lines[1]);
+			button.click();
+			expect(h.openChat).toHaveBeenCalledWith({ suiteId: payload.suiteId, sessionId: payload.sessionId, messageId: payload.assistantMessageId });
+			await tick(20000);
+			expect(host().hidden).toBe(true);
+		} finally {
+			h.detach();
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
+		}
+	});
+
+	it.each(["escape", "close", "accepted", "suite", "hidden", "detach"])("discards every pending segment on %s", async action => {
+		vi.useFakeTimers();
+		vi.stubGlobal("matchMedia", () => ({ matches: true }));
+		const preferencesService = createPreferencesFixture();
+		const lifecycle = createPetQuickReplyExpressionLifecycle();
+		const end = vi.spyOn(lifecycle, "onBubbleDismissed");
+		const h = harness({ preferencesService, quickReplyExpressionLifecycle: lifecycle });
+		try {
+			await h.receiveQuick(reply({ summaryText: lines.join("\n\n") }));
+			await tick(action === "accepted" || action === "close" ? 1700 : action === "suite" ? 800 : 25);
+			switch (action) {
+				case "escape": host().querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); break;
+				case "close": host().querySelector<HTMLButtonElement>("[data-pet-reply-bubble-close]")!.click(); break;
+				case "accepted": lifecycle.onQuickTurnStarted({ suiteId: "suite-a", sessionId: "session-1", userMessageId: "new" }); break;
+				case "suite": preferencesService.publish("suite-b"); preferencesService.publish("suite-a"); break;
+				case "hidden": h.setPetVisible(false); h.setPetVisible(true); break;
+				case "detach": h.detach(); break;
+			}
+			await tick(20000);
+			expect(end).toHaveBeenCalledOnce();
+			expect(h.onBubbleVisibilityChange).toHaveBeenCalledTimes(2);
+			expect(h.onBubbleVisibilityChange).toHaveBeenLastCalledWith(null);
+			expect(h.openChat).not.toHaveBeenCalled();
+		} finally {
+			if (action !== "detach") h.detach();
+			vi.useRealTimers();
+			vi.unstubAllGlobals();
 		}
 	});
 });

@@ -11,12 +11,6 @@
 | --- | --- | --- |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
-## ready
-
-| ID | 任务 | 更新 |
-| --- | --- | --- |
-| [ZP-2026-0228](./ready/ZP-2026-0228-quick-reply-speech-bubbles.md) | 快捷对话让桌宠分段说完，气泡随文字长大 | 2026-12-25 |
-
 ## proposed
 
 | ID | 任务 | 更新 |

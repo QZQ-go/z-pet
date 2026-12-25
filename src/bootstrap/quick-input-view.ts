@@ -526,6 +526,7 @@ export async function mountQuickInputView(
 		const previous = turns[turns.length - 1];
 		if (!isCurrent()) return "blocked";
 		const context = captureHostedChatTurnContext({
+			origin: "pet-quick-input",
 			aiSettings: settings, aiSettingsStore: settingsStore, suiteId, preferences, installedAssetRegistry,
 		});
 		const request = await context.prepareHosted(

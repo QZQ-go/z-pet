@@ -157,6 +157,7 @@ export function attachHostedChatPetProjection({
 			assistantMessageId: attemptId,
 			suiteId,
 			summaryText: outcome === "completed" ? turn.reply ?? undefined : undefined,
+			...(turn.replyTruncated ? { replyTruncated: true } : {}),
 			settledAt: turn.completedAtMs,
 			outcome,
 		}, isQuick ? "quick-input" : "full-chat", presentReaction);
@@ -171,7 +172,6 @@ export function attachHostedChatPetProjection({
 		latestQuickAttempt = undefined;
 		if (!suiteId) return;
 		const attachedAt = Date.now();
-		let lastCompletion = 0;
 		let revision = -1;
 		const seenReplies = new Set<string>();
 		unsubscribeTurns = client.subscribe(suiteId, (snapshot) => {
@@ -180,10 +180,11 @@ export function attachHostedChatPetProjection({
 			const currentTurns = snapshot.turns.filter((turn) => turn.target.suiteId === suiteId);
 			reconcilePresence(currentTurns);
 			const completed = currentTurns
-				.filter((turn) => (turn.completedVersion ?? 0) > lastCompletion)
+				// A newer result may be saved while another projection is pending.
+				// Deduplicate by attempt only once its own saved result is available.
+				.filter((turn) => !turn.projectionPending && (turn.completedVersion ?? 0) > 0)
 				.sort((left, right) => left.completedVersion! - right.completedVersion!);
 			for (const turn of completed) {
-				lastCompletion = turn.completedVersion!;
 				// Skip terminal effects from before this suite was attached.
 				// Completion during listener registration survives the initial read.
 				if ((turn.completedAtMs ?? 0) < attachedAt) continue;

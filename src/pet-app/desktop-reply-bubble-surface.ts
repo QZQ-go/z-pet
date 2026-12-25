@@ -11,6 +11,8 @@ import {
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS } from "../state/pet-preferences-types";
 import type { HostedPetActivityListener, HostedPetTurnSettledListener } from "./hosted-chat-pet-projection";
+import { createQuickReplyPlayback } from "./quick-reply-playback";
+import type { SetReplyBubble } from "./reply-bubble-placement";
 import { createDesktopPetActivity } from "./desktop-pet-activity";
 import type { PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 import { canUsePetOverlayDevFixtures } from "./window-mode";
@@ -31,7 +33,7 @@ import { createPetOverlayDemoReplyPayload } from "./pet-overlay-demo-reply";
 export interface AttachDesktopReplyBubbleSurfaceOptions {
 	preferencesService: Pick<PetPreferencesRepositoryService, "getSnapshot" | "subscribe">;
 	openChat?: (target: { suiteId?: string; sessionId: string; messageId: string | undefined }) => void;
-	onBubbleVisibilityChange?: (host: HTMLElement | null) => void;
+	onBubbleVisibilityChange?: SetReplyBubble;
 	onInteractiveOverlayChange?: (element: HTMLElement | null) => void;
 	listenHosted?: (onSettled: HostedPetTurnSettledListener, onActivity: HostedPetActivityListener) => () => void;
 	/** Reads the desktop presence right before a bubble is shown. */
@@ -62,7 +64,9 @@ export function attachDesktopReplyBubbleSurface({
 	let detached = false;
 	let pointerInside = false;
 	// Presence reads may resolve out of order.
-	let latestReply = 0;
+	let latestQuick = 0;
+	let latestBackground = 0;
+	let playback: ReturnType<typeof createQuickReplyPlayback> | undefined;
 	let desktopVisibilityEpoch = 0;
 
 	const host = ownerDocument.createElement("div");
@@ -83,13 +87,32 @@ export function attachDesktopReplyBubbleSurface({
 		},
 	});
 
+	function placeSegment() {
+		if (!playback) return;
+		if (onBubbleVisibilityChange) onBubbleVisibilityChange(host, playback);
+		else {
+			playback.measure(ownerDocument.documentElement.clientWidth);
+			playback.play();
+		}
+	}
+
 	function show(bubble: PetDesktopReplyBubble): void {
 		activity.yieldToReply();
 		renderBubble(host, bubble);
 		onInteractiveOverlayChange?.(host);
-		syncReading();
 		if (bubble.origin === "quick-input") quickReplyExpressionLifecycle?.onBubbleShown(bubble);
-		onBubbleVisibilityChange?.(host);
+		if (bubble.speech) {
+			playback = createQuickReplyPlayback({
+				host, ...bubble.speech, truncated: bubble.truncated,
+				onSegment: segment => quickReplyExpressionLifecycle?.onSpeechSegment(bubble, segment),
+				onNext: placeSegment,
+				onEnd: () => controller.dismiss(),
+			});
+			placeSegment();
+		} else {
+			onBubbleVisibilityChange?.(host);
+		}
+		syncReading();
 	}
 
 	const getTtlMs = () =>
@@ -101,6 +124,8 @@ export function attachDesktopReplyBubbleSurface({
 				onBubbleShown: show,
 				onBubbleReplaced: show,
 				onBubbleDismissed: (bubble, reason) => {
+					playback?.dispose();
+					playback = undefined;
 					if (bubble.origin === "quick-input") quickReplyExpressionLifecycle?.onBubbleDismissed(bubble);
 					if (reason === "superseded") return;
 					pointerInside = false;
@@ -160,7 +185,10 @@ export function attachDesktopReplyBubbleSurface({
 		if (!controller.getActive()) return;
 		const reading = pointerInside || host.hasAttribute("data-pet-overlay-hover")
 			|| (ownerDocument.hasFocus() && host.contains(ownerDocument.activeElement));
-		controller.setReading(reading);
+		// The transparent action row is only a hit target while it is visible.
+		host.querySelector(".pet-reply-bubble__actions")?.toggleAttribute("data-pet-overlay-hit-extend", reading);
+		if (playback) playback.setReading(reading);
+		else controller.setReading(reading);
 		if (reading) host.removeAttribute("data-pet-revealing");
 	}
 	host.addEventListener("pointerenter", () => { pointerInside = true; syncReading(); });
@@ -204,14 +232,20 @@ export function attachDesktopReplyBubbleSurface({
 
 	const detachHosted = listenHosted?.(async (payload, origin, presentReaction) => {
 		if (detached || !activeSuiteId || payload.suiteId !== activeSuiteId) return;
-		const sequence = ++latestReply;
+		// A background completion can still be found through unread history.
+		// It must never invalidate a pending quick read or steal a spoken target.
+		const quick = origin === "quick-input";
+		if (!quick && playback) return;
+		const sequence = quick ? ++latestQuick : ++latestBackground;
+		if (quick) latestBackground++;
 		const visibilityEpoch = desktopVisibilityEpoch;
 		if (!(await isDesktopShowing())) return;
-		if (detached || payload.suiteId !== activeSuiteId || sequence !== latestReply
-			|| visibilityEpoch !== desktopVisibilityEpoch || payload.settledAt + getTtlMs() <= Date.now()) return;
-		if (origin === "quick-input" && quickReplyExpressionLifecycle && !quickReplyExpressionLifecycle.canOfferBubble(payload)) return;
-		presentReaction();
-		controller.offer(payload, origin);
+		if (detached || payload.suiteId !== activeSuiteId || visibilityEpoch !== desktopVisibilityEpoch
+			|| payload.settledAt + getTtlMs() <= Date.now()) return;
+		if (quick) {
+			if (sequence !== latestQuick || quickReplyExpressionLifecycle?.canOfferBubble(payload) === false) return;
+		} else if (sequence !== latestBackground || playback) return;
+		if (controller.offer(payload, origin)) presentReaction();
 	}, (next) => {
 		if (!detached && (!next || next.suiteId === activeSuiteId)) activity.update(next);
 	});
@@ -281,6 +315,8 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 		status.textContent = bubble.statusLabel;
 		open.append(status);
 		text.textContent = bubble.outcome === "failed" ? "打开聊天查看原因或重试" : "打开聊天查看记录";
+	} else if (bubble.speech) {
+		text.setAttribute("aria-hidden", "true");
 	} else if (bubble.summary) {
 		open.setAttribute("aria-label", bubble.summary);
 		text.setAttribute("aria-hidden", "true");
@@ -289,12 +325,12 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 		text.textContent = "打开聊天查看完整内容。";
 	}
 	open.append(text);
-	if (bubble.outcome === "completed" && bubble.summary) {
+	if (bubble.outcome === "completed" && (bubble.summary || bubble.speech)) {
 		const more = host.ownerDocument.createElement("span");
 		more.dataset.petReplyBubbleMore = bubble.truncated ? "truncated" : "auto";
 		more.textContent = "查看完整回复";
 		more.setAttribute("aria-hidden", "true");
-		more.hidden = !bubble.truncated;
+		more.hidden = Boolean(bubble.speech) || !bubble.truncated;
 		open.append(more);
 	}
 	const close = host.ownerDocument.createElement("button");
@@ -305,7 +341,6 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 	close.append(createCloseIcon(host.ownerDocument));
 	const actions = host.ownerDocument.createElement("div");
 	actions.className = "pet-reply-bubble__actions";
-	actions.dataset.petOverlayHitExtend = "true";
 	actions.append(close);
 	host.replaceChildren(open, actions);
 }

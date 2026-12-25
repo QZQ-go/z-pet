@@ -9,7 +9,7 @@ import { homedir, tmpdir } from 'node:os';
 import { createServer as createVite } from 'vite';
 import { createE2eCapabilityOverlay } from '../e2e-capability-overlay.mjs';
 import { prepareDevResources } from '../prepare-dev-resources.mjs';
-import { externalFileLinks, forceQuit, scriptConversation, suiteSwitch, trip } from './conversation-fixture.mjs';
+import { externalFileLinks, forceQuit, scriptConversation, sparrow, suiteSwitch, trip } from './conversation-fixture.mjs';
 import { capabilityFixture, createCapabilityScenario } from './capabilities-fixture.mjs';
 import { createExternalFileLinksFixture } from './external-file-links-fixture.mjs';
 
@@ -86,6 +86,7 @@ const expectedRequests = new Map([
   ...[...scriptActions.keys()].map(turn => [turn, 3]),
 ]);
 expectedRequests.set('cross-stop', 1);
+expectedRequests.set(sparrow.ask, 1);
 expectedRequests.set('image-followup', 1);
 if (!windows) expectedRequests.set('new-day-followup', 1);
 expectedRequests.set(suiteSwitch.ask, 1);
@@ -163,6 +164,9 @@ function failedChecks() {
   const activity = receipts.get('desktop-activity');
   checks['desktop shows only the active category without taking focus or moving'] = activity?.stable
     && activity.focusUnchanged && activity.passive && activity.labelsMatch && activity.withinWindow;
+  const speech = receipts.get('quick-speech');
+  checks['quick speech finishes once, in order, pinned to the pet'] = speech?.complete && speech.fits
+    && speech.pinned && speech.grows && speech.saved;
   checks['overlapping poses and reply bubble'] = overlap?.worked && overlap?.workingPose
     && overlap?.focusUnchanged && overlap?.b === 'running' && overlap?.bubble === true;
   const bubbleLayout = overlap?.bubbleLayout;
@@ -336,6 +340,9 @@ async function handle(req, res) {
     end('tool_calls');
   };
   const result = index => JSON.parse(toolResults[index].content);
+  if (turn === sparrow.ask) {
+    return reply(sparrow.lines.join('\n\n'));
+  }
   if (turn === trip.decision) return reply(trip.accepted);
   if (turn === 'trip-notes') return reply('按地点归类的沿途照片'.repeat(2000) + trip.recent);
   if (summary) {

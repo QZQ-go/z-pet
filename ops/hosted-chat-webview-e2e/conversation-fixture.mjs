@@ -42,3 +42,8 @@ export const externalFileLinks = {
   denied: '验收私有文件',
   petPackage: 'deliverables/验收桌宠.zpet',
 };
+
+export const sparrow = {
+  ask: '给我讲讲窗台上的麻雀。',
+  lines: ['嘘，你看窗台。', '昨天来这儿偷吃面包屑的那只小麻雀，又来啦。', '这回，它还带了个朋友！😊'],
+};

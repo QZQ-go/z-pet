@@ -34,6 +34,59 @@ fn rejected(host: &TurnHost, input: &TurnSubmission) -> String {
     host.admit(input, || Ok(())).unwrap_err()
 }
 
+#[tokio::test]
+async fn desktop_speech_uses_the_sending_window_and_keeps_one_complete_reply_row() {
+    let (_directory, root, host) = host();
+    let exact = format!("{}\n\n{}", "🐦".repeat(1023), "雀".repeat(3071));
+    assert_eq!(exact.chars().count(), 4096);
+    let longer = format!("{exact}\n\n后来又来了一只。");
+    for (i, (origin, text, limit)) in [
+        ("pet-quick-input", &exact, 4096),
+        ("pet-chat", &exact, 1024),
+        ("pet-quick-input", &longer, 4096),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let input = draft(&host, "pet", &format!("send-{i}"));
+        let (TurnAdmission::Accepted(turn), _) =
+            host.admit_from(&input, origin, || Ok(())).unwrap()
+        else {
+            panic!("submission was not accepted");
+        };
+        assert!(host.start(&turn.target).unwrap());
+        host.project_opening(&turn).unwrap();
+        commit_to_session(
+            &host,
+            &root,
+            &turn,
+            &[None, user(&turn.message), reply(text)],
+        );
+        host.finish(&turn, Ok(())).await.unwrap();
+
+        let snapshot = |label| {
+            let list = host.lock().unwrap().snapshot("pet", None, label).unwrap();
+            serde_json::to_value(list).unwrap()["turns"][i].clone()
+        };
+        let desktop = snapshot("main");
+        assert_eq!(desktop["origin"], origin);
+        assert_eq!(
+            desktop["reply"],
+            text.chars().take(limit).collect::<String>()
+        );
+        assert_eq!(desktop["replyTruncated"], text.chars().count() > limit);
+        for label in ["pet-chat", "pet-quick-input"] {
+            let turn = snapshot(label);
+            assert_eq!(turn["reply"], text.chars().take(1024).collect::<String>());
+            assert_eq!(turn["replyTruncated"], true);
+        }
+        let history = rows(&root, &input.conversation_id);
+        assert_eq!(history.len(), 2 * (i + 1));
+        assert_eq!(history.last().unwrap().id, turn.target.attempt_id);
+        assert_eq!(&history.last().unwrap().content, text);
+    }
+}
+
 #[test]
 fn windows_race_to_open_one_main_chat_that_continues_across_days_and_keeps_work_independent() {
     let (_directory, root, host) = host();

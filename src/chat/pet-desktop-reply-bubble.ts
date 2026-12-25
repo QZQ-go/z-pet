@@ -4,9 +4,9 @@
  *
  * Pure state machine for the transient desktop reply bubble. It consumes
  * already-settled turns (never live streams), dedups by stable message
- * identity, keeps a bounded readable summary, expires automatically and
+ * identity, expires single previews and
  * remembers nothing across restarts — the chat history stays the only
- * durable record. The main window owns visual placement and hit testing.
+ * durable record. Quick speech ends after its last measured segment.
  */
 export const PET_REPLY_BUBBLE_TTL_MS = 5_000;
 export const PET_REPLY_BUBBLE_SHOWN_HISTORY_LIMIT = 32;
@@ -24,6 +24,7 @@ export interface PetDesktopReplyBubblePayload {
 	outcome: PetReplyOutcome;
 	suiteId: string | undefined;
 	summaryText: string | undefined;
+	replyTruncated?: boolean;
 	settledAt: number;
 }
 
@@ -43,7 +44,9 @@ export interface PetDesktopReplyBubble {
 	truncated?: boolean;
 	suiteId: string | undefined;
 	settledAt: number;
-	expiresAt: number;
+	/** Single previews expire on a deadline. Speech has a separate, pausable clock. */
+	expiresAt?: number;
+	speech?: { text: string; durationMs: number };
 	origin: PetDesktopReplyBubbleOrigin;
 }
 
@@ -72,7 +75,7 @@ export interface PetDesktopReplyBubbleController {
 
 function bubbleKey(payload: PetDesktopReplyBubblePayload): string {
 	const messageId = payload.assistantMessageId ?? `${payload.userMessageId}:${payload.outcome}`;
-	return `${payload.sessionId}\u0000${messageId}`;
+	return `${payload.suiteId}\u0000${payload.sessionId}\u0000${messageId}`;
 }
 
 /**
@@ -145,6 +148,7 @@ export function createPetDesktopReplyBubbleController({
 	}
 
 	function scheduleExpiry(bubble: PetDesktopReplyBubble): void {
+		if (bubble.expiresAt === undefined) return;
 		expiryHandle = scheduleTimeout(() => {
 			if (active !== bubble || pausedAt !== undefined) return;
 			expiryHandle = undefined;
@@ -167,7 +171,11 @@ export function createPetDesktopReplyBubbleController({
 			shownKeys.splice(0, shownKeys.length - shownHistoryLimit);
 		}
 
-		const preview = payload.outcome === 'completed' ? replyPreview(payload.summaryText) : undefined;
+		const durationMs = resolveTtlMs();
+		const speech = origin === 'quick-input' && payload.outcome === 'completed'
+			? { text: payload.summaryText ?? '', durationMs }
+			: undefined;
+		const preview = !speech && payload.outcome === 'completed' ? replyPreview(payload.summaryText) : undefined;
 		const hadActive = Boolean(active);
 		if (active) {
 			dismissActive('superseded');
@@ -180,10 +188,10 @@ export function createPetDesktopReplyBubbleController({
 			outcome: payload.outcome,
 			statusLabel: OUTCOME_STATUS_LABELS[payload.outcome],
 			summary: preview?.summary ?? '',
-			truncated: preview?.truncated ?? false,
+			truncated: payload.replyTruncated || preview?.truncated || false,
 			suiteId: payload.suiteId,
 			settledAt: payload.settledAt,
-			expiresAt: payload.settledAt + resolveTtlMs(),
+			...(speech ? { speech } : { expiresAt: payload.settledAt + durationMs }),
 			origin,
 		};
 		active = bubble;
@@ -209,7 +217,7 @@ export function createPetDesktopReplyBubbleController({
 		offer,
 		dismiss: () => dismissActive('dismissed'),
 		setReading(reading) {
-			if (!active || reading === (pausedAt !== undefined)) return;
+			if (active?.expiresAt === undefined || reading === (pausedAt !== undefined)) return;
 			if (pausedAt === undefined) {
 				pausedAt = now();
 				clearExpiry();

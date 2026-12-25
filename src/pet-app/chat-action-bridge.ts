@@ -21,15 +21,17 @@ import {
 	createAiChatThinkingPresenceVisibilityController,
 	PET_CHAT_THINKING_MIN_VISIBLE_MS,
 } from "../chat/pet-chat-thinking-presence-visibility";
-import type {
-	PetRuntimeAvailableActionGroupMode,
-	PetRuntimeCommand,
-	PetRuntimeCommandResult,
-	PetRuntimeTriggerBindingTarget,
-	PetRuntimeTriggerBindings,
+import {
+	PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
+	type PetRuntimeAvailableActionGroupMode,
+	type PetRuntimeCommand,
+	type PetRuntimeCommandResult,
+	type PetRuntimeTriggerBindingTarget,
+	type PetRuntimeTriggerBindings,
 } from "../runtime/pet-runtime-contract";
 import { PET_QUICK_INPUT_WINDOW_LABEL } from "../shell/pet-quick-input-window";
 import type {
+	PetQuickReplyExpressionDispatchOutcome,
 	PetQuickReplyExpressionIdentity,
 	PetQuickReplyExpressionLifecycle,
 } from "./quick-reply-expression-lifecycle";
@@ -52,6 +54,7 @@ interface AttachPetChatActionRuntimeBridgeOptions {
 	getAvailableActionTokens(): readonly PetRuntimeAvailableActionGroupMode[];
   getActiveSuiteId?(): string | undefined;
 	getTriggerBindings(): PetRuntimeTriggerBindings;
+	getNarrationTarget?(): PetRuntimeTriggerBindingTarget | undefined;
 	dispatchRuntimeCommand(
 		command: PresenceActionGroupCommand,
 	): Promise<void | PetRuntimeCommandResult>;
@@ -70,6 +73,7 @@ export function attachPetChatActionRuntimeBridge({
 	getAvailableActionTokens,
 	getActiveSuiteId,
 	getTriggerBindings,
+	getNarrationTarget,
 	dispatchRuntimeCommand,
 	isChatStageActive = () => false,
 	quickReplyExpressionLifecycle,
@@ -467,6 +471,43 @@ export function attachPetChatActionRuntimeBridge({
 		},
 	});
 
+	function trackExpression(
+		target: PetQuickReplyExpressionDispatchOutcome["target"],
+		presenceLeaseId?: string,
+	): PetQuickReplyExpressionDispatchOutcome {
+		if (!target || !presenceLeaseId) return { accepted: false, async stop() {} };
+		// A long reply or hovered bubble may outlive the runtime's lease timeout.
+		// Renewal is conditional on the exact lease and never replays an action.
+		const heartbeat = setInterval(() => {
+			void dispatchRuntimeCommand({ type: "renew-action-group-presence", ...target, presenceLeaseId })
+				.catch(() => undefined);
+		}, PET_PRESENCE_HEARTBEAT_INTERVAL_MS);
+		return {
+			accepted: true,
+			target,
+			async stop() {
+				clearInterval(heartbeat);
+				await dispatchRuntimeCommand({ type: "stop-action-group", ...target, presenceLeaseId });
+			},
+		};
+	}
+
+	function canPresentSpeech(suiteId: string, sessionId: string, userMessageId: string): boolean {
+		if (isChatStageActive() || (getActiveSuiteId && getActiveSuiteId() !== suiteId)) return false;
+		const current = selectWinningPresenceLease()?.event;
+		return !current || (current.conversationId === sessionId && current.messageId === userMessageId);
+	}
+
+	quickReplyExpressionLifecycle?.bindNarration(async (identity, presenceLeaseId) => {
+		const target = getNarrationTarget?.();
+		if (!target || !canPresentSpeech(identity.suiteId, identity.sessionId, identity.userMessageId)) {
+			return { accepted: false, async stop() {} };
+		}
+		const { actionToken, actionGroupId } = target;
+		const result = await dispatchRuntimeCommand({ type: "play-action-group", actionToken, actionGroupId, presenceLeaseId });
+		return trackExpression(result?.status === "accepted" ? { actionToken, actionGroupId } : undefined, presenceLeaseId);
+	});
+
 	function handleAction(event: unknown, quickInput: boolean): void {
 		const summary = summarizeActionEvent(event);
 		const traceId = createAiChatRoundTraceId(summary.conversationId, summary.messageId);
@@ -536,14 +577,7 @@ export function attachPetChatActionRuntimeBridge({
 							: {}),
 					}
 					: undefined;
-				return {
-					accepted: Boolean(target),
-					target,
-					async stop() {
-						if (!target || !presenceLeaseId) return;
-						await dispatchRuntimeCommand({ type: "stop-action-group", ...target, presenceLeaseId });
-					},
-				};
+				return trackExpression(target, presenceLeaseId);
 			} catch (error) {
 				appendTrace({
 					traceId,
@@ -559,8 +593,13 @@ export function attachPetChatActionRuntimeBridge({
 		};
 
 		if (quickReplyExpressionLifecycle && quickInput) {
-			quickReplyExpressionLifecycle.onActionSuggested(event, (quickEvent, presenceLeaseId) =>
-				dispatchAction(quickEvent, presenceLeaseId));
+			quickReplyExpressionLifecycle.onActionSuggested(event, async (quickEvent, presenceLeaseId) => {
+				// Another conversation can start working before the final segment.
+				if (!canPresentSpeech(quickEvent.intent.suiteId, quickEvent.conversationId, quickEvent.messageId!)) {
+					return { accepted: false, async stop() {} };
+				}
+				return dispatchAction(quickEvent, presenceLeaseId);
+			});
 			return;
 		}
 		void dispatchAction(event);

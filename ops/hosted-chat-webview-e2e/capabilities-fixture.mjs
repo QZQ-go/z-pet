@@ -52,6 +52,13 @@ export function createCapabilityScenario(expectedRequests) {
       const system = body.messages.filter(message => message.role === 'system')
         .map(message => typeof message.content === 'string' ? message.content : message.content.map(part => part.text).join(''))
         .join('\n');
+      // These two exchanges alternate windows within one main chat, in
+      // opposite orders. Verify the provider sees the hint on quick turns
+      // (including tool follow-ups) and it never sticks to the Pi history.
+      if (firstTurns.has(turn) || continuations.has(turn) || turn === fixture.historyFact) {
+        const quick = turn === fixture.directions[0].first || turn === fixture.directions[1].next;
+        require(system.includes('想停一停再补一句时，空一行') === quick, 'Wrong speech guidance for the sending window');
+      }
       if (turn === fixture.historyFact) {
         reply(fixture.stored);
       } else if (firstTurns.has(turn)) {
