@@ -11,6 +11,13 @@
 | --- | --- | --- |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
+## ready
+
+| ID | 任务 | 更新 |
+| --- | --- | --- |
+| [ZP-2026-0225](./ready/ZP-2026-0225-unified-chat-history.md) | 主聊天优先，统一聊天记录与搜索，按需另开对话 | 2026-12-25 |
+| [ZP-2026-0226](./ready/ZP-2026-0226-companion-context-compaction.md) | 主聊天按容量整理上下文，保留近期原话与长期约定 | 2026-12-25 |
+
 ## proposed
 
 | ID | 任务 | 更新 |
@@ -21,6 +28,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0227](./deferred/ZP-2026-0227-agent-compact-context.md) | 评估让 Agent 通过 compact_context 建议提前整理主聊天 | 2026-12-25 |
 | [ZP-2026-0214](./deferred/ZP-2026-0214-nsh-pet-runtime-roadmap.md) | NSH 桌宠原生运行时迁移与宿主集成验证 | 2026-12-24 |
 | [ZP-2026-0214.3](./deferred/ZP-2026-0214.3-nsh-suite-and-runtime.md) | 将桌宠套组和核心运行时接入 NSH | 2026-12-24 |
 | [ZP-2026-0219](./deferred/ZP-2026-0219-chat-message-references.md) | 评估聊天中的文件资料引用 | 2026-12-19 |

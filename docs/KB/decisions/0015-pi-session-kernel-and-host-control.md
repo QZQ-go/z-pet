@@ -2,7 +2,7 @@
 
 - Status: accepted
 - Date: 2026-12-04
-- Updated: 2026-12-23（启用 Pi 原生 `compact()` 模型摘要，确定性摘录改为失败兜底）；2026-12-19（确认宿主路径的长会话压缩策略）；2026-12-06（对齐助理工具直接执行的产品决定）
+- Updated: 2026-12-25（主聊天按容量提前压缩的决定）、2026-12-23（启用 Pi 原生 `compact()` 模型摘要，确定性摘录改为失败兜底）；2026-12-19（确认宿主路径的长会话压缩策略）；2026-12-06（对齐助理工具直接执行的产品决定）
 - Deciders: qzq（2026-12-04 架构讨论确认；2026-12-23 按压缩对标调查修订）
 - Sources: [实施路线](../../tasks/done/ZP-2026-0195-pi-session-kernel-roadmap.md)、[助理审批退役](../../tasks/done/ZP-2026-0196-retire-routine-assistant-approvals.md)、[原有框架边界](./0001-own-companion-chat-framework.md)、[会话生命周期](./0014-conversation-execution-lifecycle.md)、[聊天缺口复核](../../tasks/done/ZP-2026-0216-chat-gap-refresh.md)、[长会话续聊](../../tasks/done/ZP-2026-0221-hosted-session-compaction.md)、[压缩对标调查](../../material/reports/session-compaction-benchmark-research-2026-12-23.md)、[模型摘要与兜底](../../tasks/done/ZP-2026-0222-pi-native-compaction-model-summary.md)
 
@@ -11,6 +11,8 @@
 快捷追问的同步修复 bfcb660c 让聊天窗可以显示另一个入口写入的内容，但完整聊天与快捷输入仍分别协调各自的轮次。Rust 流请求以发起窗口登记，窗口销毁可能终止请求。用户希望桌宠作为 Agent 的界面，在任一入口观察和控制同一轮，同时保留角色上下文、工具执行边界和桌面动作规则。
 
 ## Decision
+
+2026-12-25，维护者确认主聊天可在逼近模型窗口前按有效历史容量触发同一套 Pi 压缩，使用当前会话模型并补充适合陪伴的摘要要求。保留全局窗口保护、独立对话的原有策略和以下写入与恢复边界。产品依据见 [ADR 0018](./0018-companion-and-work-chat.md)，待实施范围见 [0226](../../tasks/ready/ZP-2026-0226-companion-context-compaction.md)。
 
 - Z-Pet 独立版为自己发起的产品聊天采用 Pi 作为默认会话内核。Pi 管理供下一轮推理的有效历史、会话重新打开与单轮模型／工具循环。此决定细化 ADR 0001 中产品会话和引擎的分工。
 - 有效历史逼近模型窗口时采用锁定版 Pi 的历史投影、压缩保留边界和原生条目格式，让会话内核负责分支与恢复语义；压缩条目经会话 worker 写入，会话文件保持单一写入方，完整记录仍留在会话文件。2026-12-19 确认优先复用 Pi 内建机制。2026-12-23 修订：worker 直接调用 Pi 1.5.2 的 `compact()`，由当前会话模型与连接凭据额外发一次摘要请求生成结构化 checkpoint；切点落在轮次中间时 Pi 会再发一次 turn-prefix 摘要请求。摘要请求失败、返回空、触发 token 上限或试图调用工具时，worker 回退到 ZP-2026-0221 的确定性有界摘录并写入同一个 Pi 原生 `compaction` 条目，压缩不因摘要失败而丢失。宿主取消或 worker 期限到达发生在摘要期间时不写压缩条目。摘要请求不携带工具声明与桌宠 persona 前缀，不计入模型轮次与工具预算；`session-commit` 协议与宿主、前端不变。依据见 [压缩对标调查](../../material/reports/session-compaction-benchmark-research-2026-12-23.md)，实施见 [ZP-2026-0222](../../tasks/done/ZP-2026-0222-pi-native-compaction-model-summary.md)。
