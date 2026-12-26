@@ -1,0 +1,371 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-12-26",
+  "timezone": "Asia/Shanghai",
+  "branch": "dev",
+  "report": "docs/material/reports/desktop-pet-idle-cost-same-machine-measurement-2026-12-26.md",
+  "scope": "Sanitized summaries of same-machine visible-idle samples for dsh-pet, CrossPet and the z-pet WebView overlay trial build. Raw JSON, per-arm app logs and the isolated profile stayed under /tmp on the sampling machine and are not retained in Git. Process ids and local paths are removed.",
+  "environment": {
+    "cpu": "Apple M5 Pro (15 cores)",
+    "memory": "48 GiB",
+    "macos": "27.3.1",
+    "macosBuild": "26C91",
+    "power": "not recorded during sampling; AC power when this file was written",
+    "displays": [
+      {
+        "type": "Built-in Liquid Retina XDR Display",
+        "pixels": "3024 x 1964",
+        "logicalPoints": "1512 x 982",
+        "dpr": 2,
+        "refreshRate": "not recorded"
+      }
+    ],
+    "concurrentLoad": "maintainer's debug dev instance target/debug/z-pet running for about 9.5 hours; other load not controlled"
+  },
+  "method": {
+    "metrics": "ops/sample-mac-idle-breathing.py ProcessMetrics: proc_pid_rusage(RUSAGE_INFO_V6) CPU time, interrupt and package-idle wakeups, physical footprint; attribution by responsibility, parent chain and system paths",
+    "protocol": "launch executable directly, settle 30 s, sample 40 s, terminate; two rounds with reversed order in round 2",
+    "userInputCheck": "IOHIDSystem HIDIdleTime before and after each sample",
+    "notDone": [
+      "caffeinate keep-awake",
+      "pointer exclusion check",
+      "energy proxy (inconsistent between arms, not reported)"
+    ]
+  },
+  "bundles": {
+    "dsh": {
+      "bundleId": "com.pc2005.dsh-pet",
+      "version": "0.4.14"
+    },
+    "zpet-overlay-raf": {
+      "bundleId": "com.qzq.zpet.zp0213.webview",
+      "version": "0.3.0",
+      "env": {
+        "ZPET_PET_WINDOW_MODE": "single-display-overlay",
+        "ZPET_IDLE_BREATHING_MODE": "raf",
+        "profile": "isolated, no credentials"
+      }
+    },
+    "crosspet": {
+      "bundleId": "io.github.crosspet",
+      "version": "1.4.3"
+    }
+  },
+  "samples": [
+    {
+      "arm": "dsh-pet 0.4.14 standalone (Electron + alpha video)",
+      "round": 1,
+      "seconds": 40.07,
+      "processCpuMsPerSecond": 69.0,
+      "interruptWakeupsPerSecond": 55.63,
+      "packageIdleWakeupsPerSecond": 0.32,
+      "physicalFootprintMiB": 120.22,
+      "processCount": 4,
+      "userInputDuringSample": false,
+      "processes": [
+        {
+          "name": "dsh-pet Helper (Renderer)",
+          "cpuMsPerSecond": 58.1,
+          "interruptWakeupsPerSecond": 12.78,
+          "physicalFootprintMiB": 53.55
+        },
+        {
+          "name": "dsh-pet",
+          "cpuMsPerSecond": 9.72,
+          "interruptWakeupsPerSecond": 42.5,
+          "physicalFootprintMiB": 57.24
+        },
+        {
+          "name": "dsh-pet Helper",
+          "cpuMsPerSecond": 1.17,
+          "interruptWakeupsPerSecond": 0.35,
+          "physicalFootprintMiB": 7.27
+        },
+        {
+          "name": "SetStoreUpdateService",
+          "cpuMsPerSecond": 0.0,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 2.17
+        }
+      ]
+    },
+    {
+      "arm": "z-pet WebView overlay rAF60 (ZP0213 trial build 0.3.0, 2026-12-17)",
+      "round": 1,
+      "seconds": 40.06,
+      "processCpuMsPerSecond": 136.96,
+      "interruptWakeupsPerSecond": 253.86,
+      "packageIdleWakeupsPerSecond": 14.78,
+      "physicalFootprintMiB": 303.83,
+      "processCount": 6,
+      "userInputDuringSample": false,
+      "processes": [
+        {
+          "name": "com.apple.WebKit.WebContent",
+          "cpuMsPerSecond": 61.74,
+          "interruptWakeupsPerSecond": 71.72,
+          "physicalFootprintMiB": 155.03
+        },
+        {
+          "name": "z-pet",
+          "cpuMsPerSecond": 39.58,
+          "interruptWakeupsPerSecond": 162.49,
+          "physicalFootprintMiB": 33.45
+        },
+        {
+          "name": "com.apple.WebKit.GPU",
+          "cpuMsPerSecond": 35.61,
+          "interruptWakeupsPerSecond": 18.87,
+          "physicalFootprintMiB": 103.49
+        },
+        {
+          "name": "com.apple.WebKit.Networking",
+          "cpuMsPerSecond": 0.02,
+          "interruptWakeupsPerSecond": 0.77,
+          "physicalFootprintMiB": 4.48
+        },
+        {
+          "name": "SetStoreUpdateService",
+          "cpuMsPerSecond": 0.0,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 2.08
+        },
+        {
+          "name": "com.apple.audio.SandboxHelper",
+          "cpuMsPerSecond": 0.0,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 5.3
+        }
+      ]
+    },
+    {
+      "arm": "CrossPet 1.4.3 (static image reference)",
+      "round": 1,
+      "seconds": 40.06,
+      "processCpuMsPerSecond": 84.64,
+      "interruptWakeupsPerSecond": 398.82,
+      "packageIdleWakeupsPerSecond": 27.43,
+      "physicalFootprintMiB": 210.46,
+      "processCount": 7,
+      "userInputDuringSample": false,
+      "processes": [
+        {
+          "name": "CrossPet",
+          "cpuMsPerSecond": 34.51,
+          "interruptWakeupsPerSecond": 348.39,
+          "physicalFootprintMiB": 24.99
+        },
+        {
+          "name": "com.apple.WebKit.WebContent",
+          "cpuMsPerSecond": 27.65,
+          "interruptWakeupsPerSecond": 37.2,
+          "physicalFootprintMiB": 63.81
+        },
+        {
+          "name": "com.apple.WebKit.GPU",
+          "cpuMsPerSecond": 22.24,
+          "interruptWakeupsPerSecond": 12.21,
+          "physicalFootprintMiB": 94.31
+        },
+        {
+          "name": "MTLCompilerService",
+          "cpuMsPerSecond": 0.16,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 14.05
+        },
+        {
+          "name": "com.apple.WebKit.Networking",
+          "cpuMsPerSecond": 0.08,
+          "interruptWakeupsPerSecond": 1.02,
+          "physicalFootprintMiB": 5.78
+        },
+        {
+          "name": "SetStoreUpdateService",
+          "cpuMsPerSecond": 0.0,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 2.17
+        },
+        {
+          "name": "com.apple.audio.SandboxHelper",
+          "cpuMsPerSecond": 0.0,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 5.34
+        }
+      ]
+    },
+    {
+      "arm": "CrossPet 1.4.3 (static image reference)",
+      "round": 2,
+      "seconds": 40.06,
+      "processCpuMsPerSecond": 101.19,
+      "interruptWakeupsPerSecond": 419.03,
+      "packageIdleWakeupsPerSecond": 32.47,
+      "physicalFootprintMiB": 229.71,
+      "processCount": 6,
+      "userInputDuringSample": true,
+      "processes": [
+        {
+          "name": "CrossPet",
+          "cpuMsPerSecond": 38.42,
+          "interruptWakeupsPerSecond": 363.86,
+          "physicalFootprintMiB": 24.52
+        },
+        {
+          "name": "com.apple.WebKit.WebContent",
+          "cpuMsPerSecond": 35.04,
+          "interruptWakeupsPerSecond": 43.33,
+          "physicalFootprintMiB": 98.91
+        },
+        {
+          "name": "com.apple.WebKit.GPU",
+          "cpuMsPerSecond": 27.69,
+          "interruptWakeupsPerSecond": 11.13,
+          "physicalFootprintMiB": 93.14
+        },
+        {
+          "name": "com.apple.WebKit.Networking",
+          "cpuMsPerSecond": 0.04,
+          "interruptWakeupsPerSecond": 0.7,
+          "physicalFootprintMiB": 5.66
+        },
+        {
+          "name": "SetStoreUpdateService",
+          "cpuMsPerSecond": 0.0,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 2.2
+        },
+        {
+          "name": "com.apple.audio.SandboxHelper",
+          "cpuMsPerSecond": 0.0,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 5.28
+        }
+      ]
+    },
+    {
+      "arm": "z-pet WebView overlay rAF60 (ZP0213 trial build 0.3.0, 2026-12-17)",
+      "round": 2,
+      "seconds": 40.07,
+      "processCpuMsPerSecond": 234.6,
+      "interruptWakeupsPerSecond": 257.93,
+      "packageIdleWakeupsPerSecond": 2.55,
+      "physicalFootprintMiB": 397.43,
+      "processCount": 7,
+      "userInputDuringSample": false,
+      "processes": [
+        {
+          "name": "com.apple.WebKit.WebContent",
+          "cpuMsPerSecond": 111.13,
+          "interruptWakeupsPerSecond": 73.21,
+          "physicalFootprintMiB": 221.06
+        },
+        {
+          "name": "z-pet",
+          "cpuMsPerSecond": 64.26,
+          "interruptWakeupsPerSecond": 164.18,
+          "physicalFootprintMiB": 33.88
+        },
+        {
+          "name": "com.apple.WebKit.GPU",
+          "cpuMsPerSecond": 59.19,
+          "interruptWakeupsPerSecond": 19.87,
+          "physicalFootprintMiB": 112.06
+        },
+        {
+          "name": "com.apple.WebKit.Networking",
+          "cpuMsPerSecond": 0.03,
+          "interruptWakeupsPerSecond": 0.67,
+          "physicalFootprintMiB": 4.58
+        },
+        {
+          "name": "SetStoreUpdateService",
+          "cpuMsPerSecond": 0.0,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 2.11
+        },
+        {
+          "name": "com.apple.audio.SandboxHelper",
+          "cpuMsPerSecond": 0.0,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 5.31
+        },
+        {
+          "name": "MTLCompilerService",
+          "cpuMsPerSecond": 0.0,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 18.42
+        }
+      ]
+    },
+    {
+      "arm": "dsh-pet 0.4.14 standalone (Electron + alpha video)",
+      "round": 2,
+      "seconds": 40.05,
+      "processCpuMsPerSecond": 66.37,
+      "interruptWakeupsPerSecond": 57.17,
+      "packageIdleWakeupsPerSecond": 1.5,
+      "physicalFootprintMiB": 119.82,
+      "processCount": 4,
+      "userInputDuringSample": true,
+      "processes": [
+        {
+          "name": "dsh-pet Helper (Renderer)",
+          "cpuMsPerSecond": 55.3,
+          "interruptWakeupsPerSecond": 13.66,
+          "physicalFootprintMiB": 53.25
+        },
+        {
+          "name": "dsh-pet",
+          "cpuMsPerSecond": 9.94,
+          "interruptWakeupsPerSecond": 43.17,
+          "physicalFootprintMiB": 57.25
+        },
+        {
+          "name": "dsh-pet Helper",
+          "cpuMsPerSecond": 1.14,
+          "interruptWakeupsPerSecond": 0.35,
+          "physicalFootprintMiB": 7.24
+        },
+        {
+          "name": "SetStoreUpdateService",
+          "cpuMsPerSecond": 0.0,
+          "interruptWakeupsPerSecond": 0.0,
+          "physicalFootprintMiB": 2.08
+        }
+      ]
+    }
+  ],
+  "discardedWindowServerPass": {
+    "reason": "WindowServer baseline varied between 235 and 485 ms/s and the per-arm deltas had inconsistent directions; the whole pass is not used.",
+    "arms": [
+      {
+        "arm": "dsh-pet 0.4.14 standalone (Electron + alpha video)",
+        "windowServerBaselineMsPerSecond": 464.85,
+        "windowServerWithPetMsPerSecond": 456.67,
+        "processCpuMsPerSecond": 48.56
+      },
+      {
+        "arm": "z-pet WebView overlay rAF60 (ZP0213 trial build 0.3.0, 2026-12-17)",
+        "windowServerBaselineMsPerSecond": 485.45,
+        "windowServerWithPetMsPerSecond": 372.61,
+        "processCpuMsPerSecond": 240.5
+      },
+      {
+        "arm": "CrossPet 1.4.3 (static image reference)",
+        "windowServerBaselineMsPerSecond": 235.5,
+        "windowServerWithPetMsPerSecond": 506.93,
+        "processCpuMsPerSecond": 173.36
+      }
+    ]
+  },
+  "sideEffects": "Each of the three dsh-pet launches triggered one whisper generation and one balance query with the configured model connection, because the whisper schedule persists across launches.",
+  "limitations": [
+    "single machine, single display, single day; two 40 s samples per arm",
+    "NSH was not re-measured on this day; existing NSH figures come from ZP-2026-0213 (M5 Pro, external 120 Hz display) and ZP-2026-0215 (M6)",
+    "whole-system comparison against dsh-pet has no data",
+    "dsh-pet figures are from macOS with hardware acceleration enabled; dsh-pet disables it on Windows",
+    "visible motion differs between arms; figures compare each product's own idle state",
+    "z-pet overlay rounds differ by nearly 2x with identical app-side activity logs; cause not identified",
+    "CrossPet round 2 and dsh-pet round 2 had user input near the end of the sample"
+  ]
+}
