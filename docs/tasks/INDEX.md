@@ -21,6 +21,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0231](./proposed/ZP-2026-0231-free-activity-clips-roadmap.md) | 桌宠动态演出的后续开发计划 | 2026-12-26 |
 | [ZP-2026-0007](./proposed/ZP-2026-0007-dcomp-rig-animation-roadmap.md) | DComp 骨架动画 Roadmap（RA 系列） | 2026-09-04 |
 
 ## deferred
