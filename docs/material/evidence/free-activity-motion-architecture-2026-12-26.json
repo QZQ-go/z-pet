@@ -1,0 +1,73 @@
+{
+  "date": "2026-12-26",
+  "base": "3d9c3aa0 (working tree with ZP-2026-0229 changes)",
+  "environment": "Apple M6, macOS 27.2.1, WKWebView, loopback HTTP, nonpersistent store, transparent 8x8 panel, off-DOM 576x720 Canvas 2D, 24 fps, requestAnimationFrame, one page ahead",
+  "limits": "No Tauri asset protocol, onscreen frame measurement, native hit test, power, memory or Windows. Counts compare area, not individual pixels. The paced detached WebView timer experiment is excluded.",
+  "frameCounts": [120, 120, 120],
+  "order": ["stretch", "sleep", "ice"],
+  "sourceGeometryAlpha96": {"stage": [320, 440], "idleImage": [1529, 2048], "idleBoundsExclusive": [189, 68, 1343, 1980], "clipImage": [576, 720], "stretchFirstBoundsExclusive": [116, 85, 461, 657], "stretchHorizontalCenterRange": [275.5, 323.5], "stretchBottomRange": [656, 657]},
+  "peakBytes": {"single": 74976, "page6": 413894, "page12": 785626, "page12Lossless": 1823262},
+  "packing": {"inputWebpBytes": [7383260, 7565202, 7685432], "page6WebpBytes": [7124734, 7305912, 7443282], "page12WebpBytes": [7103098, 7273986, 7399650], "page12LosslessWebpBytes": [16897912, 17098748, 17335498], "quality": 91, "method": 4, "alphaQuality": 100, "encoder": "Pillow 13.0.0, libwebp 1.6.0", "seamVisibleRgbDeltaOver5Page12Pixels": [2842, 2505, 2710]},
+  "sourceAlpha128": {"peakFalsePositivePercentOfFirstMask": [22.59, 27.86, 13.35], "peakFrameIndexZeroBased": [70, 53, 57], "peakFalseNegativePercentOfCurrentMask": [19.78, 19.42, 11.78], "peakMissFrameIndexZeroBased": [79, 52, 57]},
+  "packageTest": "Node 24.21.0, createPetSuitePackageManifestFixture with real idle and optional suite.clips array containing page refs. n=0 is idle only. useGallery adds the page refs as regular gallery items. Checked parsePetSuitePackageManifestJson and createPetSuitePackageBundleFromEntries only.",
+  "packageResults": [
+    {"n": 0, "useGallery": false, "count": 1, "manifestSize": 1147, "manifest": true, "hasClips": false, "refs": 1, "bundle": true},
+    {"n": 0, "useGallery": true, "count": 1, "manifestSize": 1147, "manifest": true, "hasClips": false, "refs": 1, "bundle": true},
+    {"n": 1, "useGallery": false, "count": 361, "manifestSize": 45194, "manifest": true, "hasClips": false, "refs": 1, "bundle": false},
+    {"n": 1, "useGallery": true, "count": 361, "manifestSize": 99313, "manifest": true, "hasClips": false, "refs": 361, "bundle": false},
+    {"n": 6, "useGallery": false, "count": 61, "manifestSize": 8474, "manifest": true, "hasClips": false, "refs": 1, "bundle": false},
+    {"n": 6, "useGallery": true, "count": 61, "manifestSize": 17353, "manifest": true, "hasClips": false, "refs": 61, "bundle": true},
+    {"n": 12, "useGallery": false, "count": 31, "manifestSize": 4874, "manifest": true, "hasClips": false, "refs": 1, "bundle": false},
+    {"n": 12, "useGallery": true, "count": 31, "manifestSize": 9373, "manifest": true, "hasClips": false, "refs": 31, "bundle": true}
+  ],
+  "readout": "n = frames per page. Each successive 3 records share one WKWebView process run. All timings are ms. Array fields are [sample count, median, p95, maximum]. reads = image src assignment to decode() resolution. draw = crop through alpha pixel count. interval = time between completed counts. elapsed = first to last completed count. waitToFirst = first page request to first completed count. waitCount counts unavailable-page retries after the first frame. mismatch counts frames whose alpha >=128 area differs from Pillow.",
+  "pacedRuns": [
+    {"name": "stretch", "n": 12, "waitToFirst": 49, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 59, 62, 62], "draw": [120, 2, 12, 16], "interval": [119, 47, 62, 64], "elapsed": 4963},
+    {"name": "sleep", "n": 12, "waitToFirst": 85, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 61, 69, 69], "draw": [120, 2, 14, 16], "interval": [119, 47, 62, 63], "elapsed": 4965},
+    {"name": "ice", "n": 12, "waitToFirst": 86, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 61, 68, 68], "draw": [120, 2, 14, 16], "interval": [119, 46, 63, 64], "elapsed": 4964},
+    {"name": "stretch", "n": 6, "waitToFirst": 32, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 39, 41, 42], "draw": [120, 2, 10, 12], "interval": [119, 47, 58, 61], "elapsed": 4966},
+    {"name": "sleep", "n": 6, "waitToFirst": 53, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 40, 43, 43], "draw": [120, 2, 11, 12], "interval": [119, 46, 58, 60], "elapsed": 4962},
+    {"name": "ice", "n": 6, "waitToFirst": 51, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 40, 41, 42], "draw": [120, 2, 11, 12], "interval": [119, 45, 58, 61], "elapsed": 4966},
+    {"name": "stretch", "n": 6, "waitToFirst": 23, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 39, 40, 40], "draw": [120, 3, 10, 11], "interval": [119, 45, 58, 60], "elapsed": 4964},
+    {"name": "sleep", "n": 6, "waitToFirst": 35, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 39, 41, 41], "draw": [120, 2, 11, 13], "interval": [119, 45, 58, 60], "elapsed": 4967},
+    {"name": "ice", "n": 6, "waitToFirst": 53, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 40, 42, 43], "draw": [120, 2, 11, 12], "interval": [119, 45, 58, 60], "elapsed": 4962},
+    {"name": "stretch", "n": 12, "waitToFirst": 41, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 59, 61, 61], "draw": [120, 2, 14, 15], "interval": [119, 47, 63, 64], "elapsed": 4965},
+    {"name": "sleep", "n": 12, "waitToFirst": 85, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 58, 68, 68], "draw": [120, 2, 14, 17], "interval": [119, 46, 62, 64], "elapsed": 4963},
+    {"name": "ice", "n": 12, "waitToFirst": 86, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 61, 67, 67], "draw": [120, 2, 14, 15], "interval": [119, 47, 62, 64], "elapsed": 4965},
+    {"name": "stretch", "n": 12, "waitToFirst": 51, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 42, 61, 61], "draw": [120, 2, 13, 16], "interval": [119, 45, 60, 65], "elapsed": 4964},
+    {"name": "sleep", "n": 12, "waitToFirst": 86, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 43, 67, 67], "draw": [120, 2, 12, 13], "interval": [119, 45, 60, 62], "elapsed": 4963},
+    {"name": "ice", "n": 12, "waitToFirst": 68, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 52, 63, 63], "draw": [120, 2, 13, 17], "interval": [119, 47, 61, 64], "elapsed": 4964},
+    {"name": "stretch", "n": 6, "waitToFirst": 39, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 30, 40, 41], "draw": [120, 2, 10, 12], "interval": [119, 46, 58, 59], "elapsed": 4964},
+    {"name": "sleep", "n": 6, "waitToFirst": 52, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 30, 35, 39], "draw": [120, 2, 9, 11], "interval": [119, 45, 57, 59], "elapsed": 4965},
+    {"name": "ice", "n": 6, "waitToFirst": 50, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 35, 42, 42], "draw": [120, 2, 10, 11], "interval": [119, 47, 58, 60], "elapsed": 4967},
+    {"name": "stretch", "n": 6, "waitToFirst": 26, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 39, 40, 41], "draw": [120, 2, 11, 11], "interval": [119, 47, 59, 60], "elapsed": 4966},
+    {"name": "sleep", "n": 6, "waitToFirst": 50, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 40, 42, 43], "draw": [120, 3, 11, 13], "interval": [119, 45, 58, 60], "elapsed": 4964},
+    {"name": "ice", "n": 6, "waitToFirst": 54, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [20, 40, 41, 45], "draw": [120, 2, 11, 12], "interval": [119, 46, 59, 60], "elapsed": 4964},
+    {"name": "stretch", "n": 12, "waitToFirst": 53, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 58, 62, 62], "draw": [120, 2, 15, 17], "interval": [119, 47, 62, 64], "elapsed": 4965},
+    {"name": "sleep", "n": 12, "waitToFirst": 85, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 60, 69, 69], "draw": [120, 2, 15, 16], "interval": [119, 45, 62, 64], "elapsed": 4964},
+    {"name": "ice", "n": 12, "waitToFirst": 85, "drawn": 120, "skipped": 0, "mismatch": 0, "waitCount": 0, "reads": [10, 61, 69, 69], "draw": [120, 2, 15, 16], "interval": [119, 46, 62, 63], "elapsed": 4965}
+  ],
+  "visibleDemoNotes": "Separate local file WKWebView demo. One run per combination. clip 0/1/2 = stretch/ice/sleep. rate is the comparison track fps. counts = observed canvas frame changes A/B during playback, zero for a hidden track. gaps = [p95, max] ms per track. peak = maximum page references per track. No measurement of actual screen frame delivery or user preference.",
+  "visibleDemo": [
+    {"size": [820, 620], "dpr": 2, "visibility": "visible", "overflow": [0, 0]},
+    {"modeName": "pair", "batch": 6, "rate": 24, "clip": 2, "elapsed": 5051, "peak": 2, "counts": [120, 120], "gaps": [[51, 54], [51, 54]]},
+    {"modeName": "pair", "batch": 12, "rate": 24, "clip": 2, "elapsed": 5080, "peak": 2, "counts": [120, 120], "gaps": [[51, 59], [51, 59]]},
+    {"modeName": "b", "batch": 6, "rate": 24, "clip": 0, "elapsed": 5045, "peak": 2, "counts": [0, 120], "gaps": [[null, null], [51, 52]]},
+    {"modeName": "b", "batch": 12, "rate": 24, "clip": 0, "elapsed": 5095, "peak": 2, "counts": [0, 120], "gaps": [[null, null], [56, 58]]},
+    {"modeName": "b", "batch": 12, "rate": 12, "clip": 1, "elapsed": 5084, "peak": 2, "counts": [0, 60], "gaps": [[null, null], [106, 107]]},
+    {"modeName": "b", "batch": 6, "rate": 6, "clip": 1, "elapsed": 5064, "peak": 2, "counts": [0, 30], "gaps": [[null, null], [190, 190]]}
+  ],
+  "chromiumCanvasChecks": [
+    {"clip": "stretch", "batch": 6, "mismatches": 0, "maxPages": 2, "changes": 3833687},
+    {"clip": "ice", "batch": 6, "mismatches": 0, "maxPages": 2, "changes": 3875682},
+    {"clip": "sleep", "batch": 6, "mismatches": 0, "maxPages": 2, "changes": 3850832},
+    {"clip": "stretch", "batch": 12, "mismatches": 0, "maxPages": 2, "changes": 3874938},
+    {"clip": "ice", "batch": 12, "mismatches": 0, "maxPages": 2, "changes": 3934398},
+    {"clip": "sleep", "batch": 12, "mismatches": 0, "maxPages": 2, "changes": 3894778}
+  ],
+  "chromiumUiChecks": [
+    {"w": 1100, "h": 760, "dpr": 1, "overflowX": 0, "overflowY": 0, "clipped": [], "keyboardFocus": "BUTTON", "errors": []},
+    {"w": 820, "h": 620, "dpr": 1, "overflowX": 0, "overflowY": 0, "clipped": [], "keyboardFocus": "BUTTON", "errors": []},
+    {"w": 560, "h": 420, "dpr": 1, "overflowX": 0, "overflowY": 0, "clipped": [], "keyboardFocus": "BUTTON", "errors": []}
+  ]
+}

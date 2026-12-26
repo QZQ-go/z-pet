@@ -48,6 +48,7 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [自由活动短片接入调查](./reports/free-activity-motion-architecture-2026-12-26.md)对照小 Z 原型与正式运行时，记录分页 WebP、逐帧命中、独立 WKWebView 与 v3 包解析实验，以及内置演出和开放套组各自的改动范围。
 - [小 Z 自由活动短动画原型](./reports/xiaoz-free-activity-motion-prototype-2026-12-26.md)记录用静息或持物立绘约束视频首尾、描述中间表演、抠像和接回待机的方法，以及三个样片的成本和验证范围。接入桌宠需另行立项。
 - [dsh-pet 调查](./reports/dsh-pet-competitor-research-2026-12-26.md)：固定 `v0.4.14` 源码与 2026-12-26 的 GitHub / npm 快照，核对三种运行形态、115 段透明视频素材、自造流程的实际门槛、pet pack 目录约定和没有工具调用的 AI 边界，并记录衍生生态、用户声音以及与 z-pet 的逐项对照。建议待维护者裁决，不构成产品决定。
 - [桌宠待机开销同机实测与架构对照](./reports/desktop-pet-idle-cost-same-machine-measurement-2026-12-26.md)：在 Apple M5 Pro 上沿用 ZP-2026-0213 的采样口径，测 dsh-pet 独立版、CrossPet 与 z-pet WebView 覆盖层的可见待机，两轮各 40 秒，并列出既有 NSH 实验数据、双方成本来源与架构分轴对照；脱敏摘要见[证据文件](./evidence/desktop-pet-idle-cost-2026-12-26.json)。整机口径一轮作废，NSH 当日未重测，不构成渲染器决定。
