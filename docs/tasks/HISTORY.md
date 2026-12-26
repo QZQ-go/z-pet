@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0230](./done/ZP-2026-0230-xiaoz-free-activity-clips.md) | 小 Z 在桌面自由活动中穿插三段短片 | 2026-12-26 |
 | [ZP-2026-0224](./done/ZP-2026-0224-companion-and-work-chat.md) | 完整聊天双入口与每只桌宠按日延续的陪伴主线 | 2026-12-25 |
 | [ZP-2026-0225](./done/ZP-2026-0225-unified-chat-history.md) | 主聊天优先，统一聊天记录与搜索，按需另开对话 | 2026-12-25 |
 | [ZP-2026-0226](./done/ZP-2026-0226-companion-context-compaction.md) | 主聊天按容量整理上下文，保留近期原话与长期约定 | 2026-12-25 |

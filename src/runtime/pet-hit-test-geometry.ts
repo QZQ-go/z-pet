@@ -16,7 +16,7 @@ export interface PetHitTestGeometry {
 
 interface PetHitTestGeometryOptions {
   card: HTMLElement;
-  image: HTMLImageElement;
+  image: HTMLImageElement | HTMLCanvasElement;
   point: ViewportPoint;
   alphaThreshold?: number;
 }

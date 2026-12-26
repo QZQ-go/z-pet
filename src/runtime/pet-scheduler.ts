@@ -25,6 +25,8 @@ interface CreatePetSchedulerOptions {
 	getMode: () => PetMode;
 	getFreeActivityDurationOverrideMs?: (mode: PetRuntimeFreeActivityMode) => number | undefined;
 	isEligibleForFreeActivity: () => boolean;
+	/** An automatic interlude owns its completion. Leave the ordinary bag untouched. */
+	tryStartClip?: () => boolean;
 	onIntent: (intent: PetSchedulerIntent) => void;
 	random?: () => number;
 	schedulerConfig?: PetSchedulerConfig;
@@ -47,6 +49,7 @@ export function createPetScheduler({
 	getMode,
 	getFreeActivityDurationOverrideMs,
 	isEligibleForFreeActivity: providedEligibility,
+	tryStartClip,
 	onIntent,
 	random = Math.random,
 	schedulerConfig: initialSchedulerConfig = DEFAULT_PET_SCHEDULER_CONFIG,
@@ -135,8 +138,9 @@ export function createPetScheduler({
 		clearFreeActivityReturnTimeout();
 	}
 
-	function requestFreeActivity(): boolean {
+	function requestFreeActivity(automatic = false): boolean {
 		if (getMode() !== 'idle' || !isEligibleForFreeActivity()) return false;
+		if (automatic && freeActivityCandidates.length && tryStartClip?.()) return true;
 		const candidate = chooseFreeActivityCandidate();
 		if (!candidate) return false;
 		clearIdleFreeActivityTimeout();
@@ -149,7 +153,7 @@ export function createPetScheduler({
 		idleFreeActivityTimeoutId = setTimeout(() => {
 			idleFreeActivityTimeoutId = null;
 			// A short pointer gesture can outlast this deadline without dispatching a runtime command on release.
-			if (!requestFreeActivity() && getMode() === 'idle' && freeActivityCandidates.length > 0) {
+			if (!requestFreeActivity(true) && getMode() === 'idle' && freeActivityCandidates.length > 0) {
 				scheduleIdleFreeActivity(MIN_BLOCKED_FREE_ACTIVITY_RETRY_DELAY_MS);
 			}
 		}, Math.max(minimumDelayMs, delayMs));

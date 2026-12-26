@@ -92,6 +92,7 @@ interface CreateMountedPetRuntimeOptions {
 	imageManager: PetImageManager;
 	initialPreferences: PetPreferences;
 	initialRuntimeProjection: PetRuntimeProjection;
+	getActivityClips?: Parameters<typeof createPetRuntime>[0]["getActivityClips"];
 	performanceProfile: PetPerformanceProfile;
 	resolveIdleAnimationRenderer: NonNullable<Parameters<typeof createPetRuntime>[0]["resolveIdleAnimationRenderer"]>;
 	getControlSurface: () => PetControlSurface;
@@ -108,6 +109,7 @@ export function createMountedPetRuntime({
 	imageManager,
 	initialPreferences,
 	initialRuntimeProjection,
+	getActivityClips,
 	performanceProfile,
 	resolveIdleAnimationRenderer,
 	getControlSurface,
@@ -117,6 +119,7 @@ export function createMountedPetRuntime({
 	onAnimationProjectionChanged,
 }: CreateMountedPetRuntimeOptions): PetRuntime {
 	return createPetRuntime({
+		getActivityClips,
 		stage: elements.stage,
 		card: elements.card,
 		frontFace: elements.frontFace ?? undefined,

@@ -22,6 +22,7 @@ import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
 import { persistPetHostPreferenceCommit } from './pet-app/preferences-persistence';
 import { createMountedPetRuntime } from "./pet-app/runtime";
+import { getXiaozClips } from "./pet-app/xiaoz-clips";
 import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
 import { getActiveSuite } from "./state/pet-preferences-service-state";
@@ -246,7 +247,8 @@ export async function mountPetApp(
 		root.dataset.petWindowMode = "single-display-overlay";
 		mountedElements.stage.removeAttribute("data-tauri-drag-region");
 	}
-	setPetSpeechAvatarSource(root, getActiveSuite(initialPreferences)?.avatar, installedAssetRegistry);
+	let renderedSuite = getActiveSuite(initialPreferences);
+	setPetSpeechAvatarSource(root, renderedSuite?.avatar, installedAssetRegistry);
 	mountedElements.stage.dataset.os = performanceProfile.platform;
 	mountedElements.stage.dataset.petPerformancePowerMode =
 		performanceProfile.powerMode;
@@ -967,6 +969,13 @@ export async function mountPetApp(
 		initialPreferences,
 		initialRuntimeProjection,
 		performanceProfile,
+		getActivityClips: isDcompNativePetSurfaceSpikeMode() || idleExperiment || typeof createImageBitmap !== "function"
+			? undefined : () =>
+			getXiaozClips(
+				renderedSuite,
+				activeImageManager.resolveSnapshot("idle").src,
+				preferencesSnapshotController.getActiveRuntimeProjection(),
+			),
 		resolveIdleAnimationRenderer: (profile) =>
 			resolveMainPetIdleAnimationRenderer(profile, idleExperiment, overlayWindow),
 		getControlSurface,
@@ -1054,7 +1063,8 @@ export async function mountPetApp(
 				}
 			}
 			if (generation !== assetResolutionGeneration) return;
-			setPetSpeechAvatarSource(root, getActiveSuite(resolvedPreferences)?.avatar, installedAssetRegistry);
+			renderedSuite = getActiveSuite(resolvedPreferences);
+			setPetSpeechAvatarSource(root, renderedSuite?.avatar, installedAssetRegistry);
 			preferencesSnapshotController.applySnapshot(resolvedPreferences);
 		})();
 	};

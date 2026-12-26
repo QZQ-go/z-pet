@@ -653,6 +653,11 @@
 	overflow: visible;
 }
 
+.pet-image:has(+ .pet-clip) {
+  display: none;
+}
+
+.pet-clip,
 .pet-image {
   width: 100%;
   height: 100%;

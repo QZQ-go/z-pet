@@ -6,6 +6,7 @@ import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance"
 import type { PetHitTester } from "./pet-hit-test";
 import { createPetImageManager } from "../asset-store/pet-image-manager";
 import { createPetRuntime } from "./pet-runtime";
+import * as clipPlayer from "./pet-clip-player";
 import { createPetChatFeedbackPresentation } from "../chat/pet-chat-feedback-presentation";
 import { createPetChatCompanionRuntimeBridge } from "../chat/pet-chat-companion-stage-runtime-bridge";
 import type { AiChatEvent } from "../ai/ai-chat-events";
@@ -315,6 +316,91 @@ const RUNTIME_TEST_PERFORMANCE_PROFILE: PetPerformanceProfile = {
 describe("pet-runtime", () => {
   beforeEach(() => {
     vi.useFakeTimers();
+  });
+
+  function mountClipRuntime(poseSrc?: string) {
+    const harness = createRuntimeHarness();
+    const groups = createRuntimeFreeActivityGroups({ durationMs: 5_000 });
+    const onAnimationProjectionChanged = vi.fn();
+    const cancel = vi.fn();
+    const play = vi.spyOn(clipPlayer, "playPetClip").mockImplementation((_clip, _canvas, frame) => {
+      frame(new Uint8Array([255]), 0);
+      return cancel;
+    });
+    const runtime = createPetRuntime({
+      ...harness,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      appearance: createTestAppearance(),
+      actionGroups: groups,
+      freeActivityActionGroups: groups,
+      getActivityClips: () => ({
+        suiteId: "test",
+        clips: [{ id: "clip", width: 4, height: 2, pages: ["page"], hitUrl: "hit", poseSrc }],
+      }),
+      schedulerConfig: { freeActivityDelayMs: 1_000, freeActivityDelayJitterMs: 0 },
+      random: () => 0.5,
+      onAnimationProjectionChanged,
+    });
+    runtime.attach();
+    return { ...harness, runtime, play, cancel, onAnimationProjectionChanged };
+  }
+
+  it("lets clips finish on their own clock and leaves normal draws and immediate requests intact", async () => {
+    const { runtime, play, stage } = mountClipRuntime();
+    const immediate = await runtime.dispatch({ type: "request-free-activity" });
+    expect(immediate.actionGroupId).toBe("user-free-activity");
+    expect(play).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(6_000);
+    expect(play).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(5_200);
+    expect(stage.querySelector(".pet-clip")).not.toBeNull();
+    play.mock.calls[0][3]("ended");
+    expect(stage.querySelector(".pet-clip")).toBeNull();
+    expect(stage.classList.contains("pet--idle")).toBe(true);
+    vi.advanceTimersByTime(18_999);
+    expect(play).toHaveBeenCalledOnce();
+    vi.advanceTimersByTime(1);
+    expect(play).toHaveBeenCalledTimes(2);
+    play.mock.calls[1][3]("failed");
+    expect(stage.classList.contains("pet--idle")).toBe(true);
+    runtime.detach();
+    play.mockRestore();
+  });
+
+  it("flips to the matching pose, then freezes the outgoing frame while feedback takes over", async () => {
+    const { runtime, play, cancel, stage, backFace, onAnimationProjectionChanged } = mountClipRuntime("/ice.webp");
+    vi.advanceTimersByTime(1_000);
+    expect(onAnimationProjectionChanged).toHaveBeenLastCalledWith(expect.objectContaining({
+      visualSlot: "free-activity", backSrc: "/ice.webp", transition: "flip",
+    }));
+    expect(backFace.querySelector("img")?.getAttribute("src")).toBe("/ice.webp");
+    expect(play).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+    expect(play).toHaveBeenCalledOnce();
+    await runtime.dispatchClickAtPoint({ x: 70, y: 40 });
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(backFace.querySelector(".pet-clip")).not.toBeNull();
+    play.mock.calls[0][3]("ended");
+    vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+    expect(stage.classList.contains("pet--feedback-head-pat")).toBe(true);
+    expect(stage.querySelector(".pet-clip")).toBeNull();
+    runtime.detach();
+    play.mockRestore();
+  });
+
+  it("cancels an active clip when hidden and skips new ones in low power mode", () => {
+    const { runtime, play, cancel, stage } = mountClipRuntime();
+    vi.advanceTimersByTime(1_000);
+    runtime.setRenderingActive(false);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(stage.classList.contains("pet--idle")).toBe(true);
+    runtime.setPerformanceProfile(createPetPerformanceProfile("mac", { powerMode: "low-power" }));
+    runtime.setRenderingActive(true);
+    vi.advanceTimersByTime(20_000);
+    expect(play).toHaveBeenCalledOnce();
+    runtime.detach();
+    expect(stage.querySelector(".pet-clip")).toBeNull();
+    play.mockRestore();
   });
 
   it("forwards settled visual transitions and disposes a pending flip when detached", async () => {

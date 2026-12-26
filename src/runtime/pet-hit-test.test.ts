@@ -43,6 +43,18 @@ function createDisplayedImage() {
   return { card, image };
 }
 
+function createDisplayedClip() {
+  const { card, image } = createDisplayedImage();
+  image.hidden = true;
+  const canvas = originalCreateElement('canvas');
+  canvas.width = 5;
+  canvas.height = 2;
+  canvas.style.cssText = 'width:10px;height:10px;object-fit:contain;transform:matrix(2,0,0,2,20,10)';
+  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(new DOMRect(20, 10, 20, 20));
+  card.append(canvas);
+  return { card, image, canvas };
+}
+
 class MockImage {
   naturalWidth = 2;
   naturalHeight = 2;
@@ -601,6 +613,52 @@ describe('pet-hit-test', () => {
     const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot, onDiagnostic });
     await expect(tester.isInteractiveAt(hitArgs)).resolves.toBe(false);
     expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({ phase: 'image-not-ready' }));
+  });
+
+  it('samples the transformed visible canvas directly using continuous MSB-first clip masks', async () => {
+    const { image, canvas } = createDisplayedClip();
+    const resolveSnapshot = vi.fn(() => snapshot);
+    const tester = createAlphaHitTester({ resolveSnapshot });
+    const clipFrame = { canvas, mask: new Uint8Array([0x81, 0x40]) };
+    const args = { ...hitArgs, image, clipFrame };
+    // The 5 x 2 source occupies x=20..40, y=16..24 after contain and the card transform.
+    for (const [x, y, hit] of [
+      [22, 14, false], // letterbox
+      [22, 18, true],  // bit 0
+      [26, 18, false],
+      [30, 22, true],  // bit 7 in the second row
+      [34, 22, false], // bit 8
+      [38, 22, true],  // bit 9
+    ] as const) {
+      const sample = { ...args, point: { x, y } };
+      expect(tester.isInteractiveAtSettled?.(sample)).toBe(hit);
+      await expect(tester.isInteractiveAt(sample)).resolves.toBe(hit);
+    }
+    const next = { ...args, point: { x: 34, y: 22 }, clipFrame: { canvas, mask: new Uint8Array([0, 0x80]) } };
+    expect(tester.isInteractiveAtSettled?.(next)).toBe(true);
+    await expect(tester.isInteractiveAt(next)).resolves.toBe(true);
+    expect(resolveSnapshot).not.toHaveBeenCalled();
+    expect(imageLoadCalls).toEqual([]);
+    expect(getCanvasContext).not.toHaveBeenCalled();
+  });
+
+  it('keeps uncertain clip hits transparent even with an opaque cached still', async () => {
+    const { card, image, canvas } = createDisplayedClip();
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    const still = { ...hitArgs, snapshot, clipFrame: null };
+    await expect(tester.isInteractiveAt(still)).resolves.toBe(true);
+    const args = { ...still, image, point: { x: 22, y: 18 }, clipFrame: { canvas, mask: new Uint8Array([0xff, 0xff]) } };
+    expect(tester.isInteractiveAtSettled?.(args)).toBe(true);
+    expect(tester.isInteractiveAtSettled?.({ ...args, transitioning: true })).toBe(false);
+    await expect(tester.isInteractiveAt({ ...args, clipFrame: { canvas, mask: new Uint8Array([0xff]) } })).resolves.toBe(false);
+    card.style.opacity = '0.9';
+    await expect(tester.isInteractiveAt(args)).resolves.toBe(false);
+    card.style.opacity = '1';
+    card.dataset.petFaceVisibility = 'hidden';
+    expect(tester.isInteractiveAtSettled?.(args)).toBe(false);
+    delete card.dataset.petFaceVisibility;
+    card.remove();
+    await expect(tester.isInteractiveAt(args)).resolves.toBe(false);
   });
 
   it('checks the displayed image readiness and source even when the raster is cached', async () => {

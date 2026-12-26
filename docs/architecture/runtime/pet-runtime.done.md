@@ -2,9 +2,10 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-24（ZP-2026-0223 默认 WebView 单屏工作区覆盖层）
+> 最后更新：2026-12-26（ZP-2026-0230 小 Z 自由活动短片）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
-> Verified: 2026-12-17
+> Verified: 2026-12-26
+> Code-Anchor: `src/runtime/pet-clip-player.ts#playPetClip`
 > Code-Anchor: `src/runtime/pet-runtime.ts#dispatchClickAtPoint`
 > Code-Anchor: `src/runtime/pet-runtime-projection.ts#PetRuntimeProjection`
 > Code-Anchor: `src/runtime/action-preview-session.ts#createActionPreviewSession`
@@ -153,6 +154,14 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 套组的 `idleMotionStyle` 只影响无 applied action 时的基础动效。`vertical` 将平台性能 profile 的旋转幅度设为零，保留同 profile 的位移、缩放、周期与帧率。字段缺省时使用呼吸轻摆。主桌宠通过套组快照更新该选项，聊天舞台与套组预览各自消费所展示套组的选项。
 
 套组卡片静息预览复用同一个 driver，基于同平台 `idleAnimation` profile 与卡片对应套组的静息选项计算动效和几何余量，并按 suite identity 提供可选的归一化 phase offset。预览 controller 只在图片就绪、卡片可见且未触发省电 / reduced-motion / document-hidden 降级时 attach driver；离开条件或卸载时清除 animation frame 与 transform。它将 `appliedAction: null` 作为纯展示输入，不创建或修改 runtime、scheduler、套组动作选择或当前主桌宠状态。
+
+### 桌面小 Z 的自由活动短片
+
+主 WebView 的 `pet-app/xiaoz-clips.ts` 检查套组来源、待机图、默认自由活动绑定和冰棍立绘。只在自动调度可用时插入，首次播打瞌睡，此后每三次普通活动插入一段，依次轮到吃冰棍、伸懒腰，再循环。普通动作抽取顺序与立即请求保持原样。低功耗、减少动态效果或窗口隐藏时跳过短片。聊天舞台、编辑器和分享包没有短片入口。
+
+短片沿用 `free-activity`，只由播放器报告结束，避免普通动作时长的随机浮动截断最后一帧。播放时暂停基础呼吸。手势、其他行为、换宠或隐藏可中止播放，退出时取消读图并忽略旧回调。保留双面卡片的[翻牌约定](../../design/desktop-pet-ui-design.md)。
+
+`pet-clip-player.ts` 按首帧可画后的实际时间以 24 fps 选帧。每张 WebP 为 3 × 2 格，每格 458 × 612 像素。播放器只持有当前页和下一页的位图。每段同时解压一份 `hit.bin`，逐帧按行连续排列，每像素一位，高位在前，alpha ≥ 128 置位。画面提交后同步换用对应的位图区间，复用原有指针采样和几何映射。运行时无须回读画布或按帧发送窗口命令。加载失败或超时回到待机。
 
 ### WebView 透明像素命中与输入同步
 

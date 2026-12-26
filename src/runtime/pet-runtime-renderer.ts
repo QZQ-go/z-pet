@@ -1,4 +1,6 @@
 import type { PetAppliedPetAction } from './pet-applied-actions';
+import { playPetClip, type PetClip } from './pet-clip-player';
+import type { PetHitTestArgs } from './pet-hit-test';
 import type { PetResolvedAppearanceSnapshot } from '../asset-store/pet-image-manager';
 import type { PetIdleAnimationDriver } from './pet-idle-animation-driver';
 import { filterPetActionEffectPresets, type PetActionEffectPreset } from './pet-motion-contract';
@@ -15,6 +17,7 @@ type PetFaceSide = 'front' | 'back';
 
 interface RenderPetRuntimeOptions {
 	mode: PetMode;
+	endClip?: boolean;
 	visualSlot: PetVisualSlot;
 	animateFlip: boolean;
 	from: PetMode;
@@ -62,6 +65,35 @@ export function createPetRuntimeRenderer({
 	let disposed = false;
 	const faceSnapshots = new Map<PetFaceSide, PetResolvedAppearanceSnapshot>();
 	let visualRevision = 0;
+	let clipFrame: PetHitTestArgs['clipFrame'];
+	let outgoingFrame: HTMLCanvasElement | undefined;
+	let cancelPlayback: (() => void) | undefined;
+
+	function stopClip(keepForFlip = false): void {
+		cancelPlayback?.();
+		cancelPlayback = undefined;
+		if (keepForFlip) outgoingFrame = clipFrame?.canvas;
+		else clipFrame?.canvas.remove();
+		clipFrame = undefined;
+	}
+
+	function startClip(clip: PetClip, done: (reason: 'ended' | 'failed') => void): void {
+		const base = getFaceImage(visibleFaceSide);
+		if (!base || disposed) return;
+		const canvas = document.createElement('canvas');
+		canvas.className = 'pet-clip';
+		canvas.dataset.clip = clip.id;
+		canvas.setAttribute('aria-hidden', 'true');
+		cancelPlayback = playPetClip(clip, canvas, (mask, frame) => {
+			// Retain the static pose until a drawable frame AND its hit mask are ready.
+			if (!clipFrame) base.after(canvas);
+			canvas.style.transform = base.style.transform;
+			canvas.style.transformOrigin = base.style.transformOrigin;
+			canvas.dataset.frame = String(frame);
+			clipFrame = { canvas, mask };
+			visualRevision++;
+		}, done);
+	}
 	let idleAnimationInput: Parameters<PetIdleAnimationDriver['sync']>[0] | undefined;
 
 	function syncIdleAfterFaces(): void {
@@ -153,6 +185,8 @@ export function createPetRuntimeRenderer({
 	}
 
 	function clearFlipClasses(): void {
+		outgoingFrame?.remove();
+		outgoingFrame = undefined;
 		card.classList.remove(
 			PET_FLIP_TRANSITION_CLASS,
 			PET_FLIP_TO_WORKING_CLASS,
@@ -229,6 +263,10 @@ export function createPetRuntimeRenderer({
 	}
 
 	function startFlipTransition(mode: PetMode, snapshot: PetResolvedAppearanceSnapshot | null): void {
+		clearFlipTransitionTimeout();
+		clearFlipClasses();
+		// Leave the last painted frame on the outgoing face until it turns away.
+		if (cancelPlayback) stopClip(true);
 		const nextVisibleFaceSide = getHiddenFaceSide();
 		const nextFlipClass = nextVisibleFaceSide === 'back'
 			? PET_FLIP_TO_WORKING_CLASS
@@ -236,8 +274,6 @@ export function createPetRuntimeRenderer({
 		if (snapshot) syncFace(nextVisibleFaceSide, snapshot);
 		if (mode === 'idle' && snapshot) syncFace(visibleFaceSide, snapshot);
 
-		clearFlipTransitionTimeout();
-		clearFlipClasses();
 		visibleFaceSide = nextVisibleFaceSide;
 		syncVisibleFaceClass();
 		card.classList.add(PET_FLIP_TRANSITION_CLASS, nextFlipClass);
@@ -254,10 +290,12 @@ export function createPetRuntimeRenderer({
 	}
 
 	return {
+		startClip,
 		/** The same immutable material snapshot that was assigned to this face. */
 		getHitTestVisual() {
 			return {
 				revision: visualRevision,
+				clipFrame,
 				snapshot: faceSnapshots.get(visibleFaceSide) ?? null,
 				image: getFaceImage(visibleFaceSide),
 				transitioning: disposed || flipTransitionMode !== null,
@@ -266,7 +304,7 @@ export function createPetRuntimeRenderer({
 		shouldAnimateFlip(): boolean {
 			return shouldAnimateFlip;
 		},
-		render({ mode, visualSlot, animateFlip, from, appliedAction = null }: RenderPetRuntimeOptions): void {
+		render({ mode, visualSlot, animateFlip, from, endClip, appliedAction = null }: RenderPetRuntimeOptions): void {
 			if (disposed) {
 				return;
 			}
@@ -287,6 +325,7 @@ export function createPetRuntimeRenderer({
 				clearFlipTransitionTimeout();
 				clearFlipClasses();
 			}
+			if (endClip) stopClip();
 			syncRenderedMode(mode, visualSlot, appliedAction);
 			syncIdleAfterFaces();
 			if (flipTransitionTimeoutId === null) {
@@ -295,6 +334,7 @@ export function createPetRuntimeRenderer({
 		},
 		dispose(): void {
 			disposed = true;
+			stopClip();
 			clearFlipTransitionTimeout();
 			clearFlipClasses();
 		},

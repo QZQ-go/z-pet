@@ -37,6 +37,8 @@ export interface PetHitTestArgs {
   /** The visual actually displayed by the renderer; null means no hittable visual. */
   snapshot?: PetHitTestSnapshot | null;
   image?: HTMLImageElement | null;
+  /** Visible clip frame. One bit per source pixel (alpha >= 128), row-major, MSB first. */
+  clipFrame?: { canvas: HTMLCanvasElement; mask: Uint8Array } | null;
   transitioning?: boolean;
 }
 
@@ -70,6 +72,7 @@ export interface PetHitTestRasterDiagnostic {
 }
 
 const DEFAULT_ALPHA_THRESHOLD = 128;
+const CLIP_MASK_ALPHA_THRESHOLD = 128;
 const IMAGE_LOAD_TIMEOUT_MS = 5_000;
 const RETRY_INITIAL_DELAY_MS = 1_000;
 const RETRY_MAX_DELAY_MS = 30_000;
@@ -218,7 +221,25 @@ export function createAlphaHitTester({
     return entry;
   }
 
+  function resolveClipHit(args: PetHitTestArgs): boolean {
+    if (args.transitioning || !args.clipFrame) return false;
+    const { canvas, mask } = args.clipFrame;
+    if (!canvas?.isConnected) return false;
+    const { width, height } = canvas;
+    if (!width || !height || mask?.length !== Math.ceil(width * height / 8)) return false;
+    const card = canvas.closest<HTMLElement>('.pet-card');
+    if (!card) return false;
+    const geometry = resolvePetHitTestGeometry({ card, image: canvas, point: args.point, alphaThreshold });
+    // A set bit only guarantees the minimum encoded alpha, even on a faded face.
+    if (!geometry || CLIP_MASK_ALPHA_THRESHOLD * geometry.opacity < alphaThreshold) return false;
+    const pixel = mapViewportPointToImagePixel(geometry.point, geometry.cardRect, canvas);
+    if (!pixel) return false;
+    const index = pixel.y * width + pixel.x;
+    return (mask[Math.floor(index / 8)] & (0x80 >> (index % 8))) !== 0;
+  }
+
   function resolveSettledHit(args: PetHitTestArgs): boolean {
+    if (args.clipFrame) return resolveClipHit(args);
     const snapshot = resolveHitSnapshot(args);
     if (!snapshot) {
       return false;
@@ -255,6 +276,7 @@ export function createAlphaHitTester({
 
   return {
     async isInteractiveAt(args: PetHitTestArgs): Promise<boolean> {
+      if (args.clipFrame) return resolveClipHit(args);
       const snapshot = resolveHitSnapshot(args);
       if (!snapshot || !resolveHitGeometry(args, snapshot)) {
         return false;
