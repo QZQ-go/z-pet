@@ -20,7 +20,7 @@ import {
   DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
   PREFERENCES_KEY,
 } from './pet-preferences-types';
-import { PetPreferencesPersistenceError } from './pet-preferences';
+import { PetPreferencesPersistenceError, sanitizePetPreferences } from './pet-preferences';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
 import {
   createDefaultSystemSuiteAppearanceRefs,
@@ -1535,6 +1535,38 @@ describe('createPetPreferencesService', () => {
       .not.toHaveProperty('chatStage');
     expect(cleared.suiteLibrary.suites.find((suite) => suite.id === activeSuiteId)?.chatStage)
       .toEqual(profile);
+  });
+
+  it('duplicates the suite speech pose config into an independent candidate list', () => {
+    const service = createPetPreferencesService({ storage: createStorageStub() });
+    const base = sanitizePetPreferences({});
+    const template = base.suiteLibrary.suites[0];
+    const speechPose = { version: 1 as const, actionGroupIds: ['idle', 'feedback-shy'], frequency: 'paragraph' as const };
+    service.replacePreferences(sanitizePetPreferences({
+      ...base,
+      suiteLibrary: {
+        activeSuiteId: template.id,
+        suites: [{ ...template, speechPose }],
+      },
+    }));
+
+    const duplicated = service.duplicateActiveSuite('Talking Copy');
+    const original = duplicated.suiteLibrary.suites.find((suite) => suite.id === template.id);
+    const copy = duplicated.suiteLibrary.suites.find((suite) => suite.id === duplicated.suiteLibrary.activeSuiteId);
+
+    expect(copy?.speechPose).toEqual(speechPose);
+    // The copy owns its candidate list; editing one suite never reorders the other.
+    expect(copy?.speechPose).not.toBe(original?.speechPose);
+    expect(copy?.speechPose?.actionGroupIds).not.toBe(original?.speechPose?.actionGroupIds);
+  });
+
+  it('duplicates a suite that never configured speaking without inventing a speech pose', () => {
+    const service = createSeededService();
+
+    const duplicated = service.duplicateActiveSuite('Silent Copy');
+    const copy = duplicated.suiteLibrary.suites.find((suite) => suite.id === duplicated.suiteLibrary.activeSuiteId);
+
+    expect(copy).not.toHaveProperty('speechPose');
   });
 
   it('returns cloned top-level AI persona snapshots', () => {

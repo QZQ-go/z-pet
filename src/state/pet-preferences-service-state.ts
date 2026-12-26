@@ -249,6 +249,8 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
       ...(suite.interactionProfile.freeActivity ? { freeActivity: [...suite.interactionProfile.freeActivity] } : {}),
       ...(suite.interactionProfile.forbiddenStates ? { forbiddenStates: [...suite.interactionProfile.forbiddenStates] } : {}),
     } } : {}),
+    // A copy keeps the speaking pose candidates as an independent list.
+    ...(suite.speechPose ? { speechPose: { ...suite.speechPose, actionGroupIds: [...suite.speechPose.actionGroupIds] } } : {}),
     provenance: { type: 'user' },
     schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
     ...(suite.idleMotionStyle ? { idleMotionStyle: suite.idleMotionStyle } : {}),

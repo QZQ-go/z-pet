@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createAiChatTraceStore } from "../chat/pet-chat-observability";
+import { extractSpeechParagraphs } from "../chat/quick-reply-speech";
 import type { AiChatPresenceFeedbackSignal } from "../chat/pet-chat-presence-feedback-router";
 import { PET_CHAT_THINKING_MIN_VISIBLE_MS } from "../chat/pet-chat-thinking-presence-visibility";
 import { PET_PRESENCE_LEASE_TIMEOUT_MS, type PetRuntimeCommand, type PetRuntimeTriggerBindings } from "../runtime/pet-runtime-contract";
@@ -62,11 +63,11 @@ describe("pet chat action bridge", () => {
     eventListeners.listenToPetChatPresenceFeedback.mockReset();
   });
 
-  it.each([false, true])("keeps a single speech lifecycle across narration and the model reaction, concurrent work: %s", async (working) => {
+  it.each([false, true])("keeps a single speech lifecycle across the speaking pose and the model reaction, concurrent work: %s", async (working) => {
     vi.useFakeTimers();
     eventListeners.listenToPetChatActionSuggestions.mockResolvedValue(() => {});
     eventListeners.listenToPetChatPresenceFeedback.mockResolvedValue(() => {});
-    const lifecycle = createPetQuickReplyExpressionLifecycle();
+    const lifecycle = createPetQuickReplyExpressionLifecycle({ random: () => 0.5 });
     const dispatchRuntimeCommand = vi.fn(async (_command: PetRuntimeCommand) => ({
       status: "accepted" as const,
       mode: "expression" as const,
@@ -74,7 +75,10 @@ describe("pet chat action bridge", () => {
     }));
     const bridge = attachPetChatActionRuntimeBridge({
       getAvailableActionTokens: () => ["expression", "expression-happy", "working"],
-      getNarrationTarget: () => ({ actionToken: "expression", actionGroupId: "narration" }),
+      getSpeechPoseSource: () => ({
+        candidates: [{ actionToken: "expression", actionGroupId: "narration", materialIds: [] }],
+        frequency: "reply",
+      }),
       getActiveSuiteId: () => "suite",
       getTriggerBindings: () => createTriggerBindings({
         "ai.action.expression-happy": { actionToken: "expression-happy", actionGroupId: "smile" },
@@ -89,6 +93,8 @@ describe("pet chat action bridge", () => {
       origin: "quick-input", outcome: "completed", settledAt: 0, statusLabel: "回复", summary: "",
       speech: { text: "一。\n\n二。\n\n三。", durationMs: 5000 },
     } as const;
+    const plan = extractSpeechParagraphs(reply.speech.text);
+    const bubbles = plan.paragraphs.map((paragraph, index) => ({ index, paragraph: index, text: paragraph.text, last: index === 2 }));
     try {
       bridge.projectHostedAction({
         type: "pet-action-suggested", conversationId: "main", messageId: "user",
@@ -97,10 +103,14 @@ describe("pet chat action bridge", () => {
           reason: "assistant-reply", actionToken: "expression-happy",
         },
       }, true);
-      lifecycle.onBubbleShown(reply);
-      lifecycle.onSpeechSegment(reply, { index: 0, text: "一。", last: false });
+      lifecycle.onBubbleShown(reply, plan);
       expect(dispatchRuntimeCommand).not.toHaveBeenCalled();
-      lifecycle.onSpeechSegment(reply, { index: 1, text: "二。", last: false });
+      // The first paragraph's pose is applied before the bubble is positioned; the pet is occupied for the whole reply.
+      await lifecycle.prepareSpeechSegment(reply, bubbles[0]);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(dispatchRuntimeCommand.mock.calls.map(([command]) => command.type)).toEqual(["play-action-group", "begin-speech-playback"]);
+      await lifecycle.prepareSpeechSegment(reply, bubbles[1]);
+      expect(dispatchRuntimeCommand.mock.calls.filter(([command]) => command.type === "play-action-group")).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS);
       expect(dispatchRuntimeCommand).toHaveBeenLastCalledWith(expect.objectContaining({
         type: "renew-action-group-presence", actionGroupId: "narration",
@@ -111,7 +121,7 @@ describe("pet chat action bridge", () => {
         });
         await vi.advanceTimersByTimeAsync(0);
       }
-      lifecycle.onSpeechSegment(reply, { index: 2, text: "三。", last: true });
+      await lifecycle.prepareSpeechSegment(reply, bubbles[2]);
       await vi.advanceTimersByTimeAsync(0);
       lifecycle.onBubbleDismissed(reply);
       const commands = dispatchRuntimeCommand.mock.calls.map(([command]) => command);
@@ -119,7 +129,63 @@ describe("pet chat action bridge", () => {
         .toEqual(["narration", working ? "work" : "smile"]);
       expect(commands.filter(c => c.type === "stop-action-group").map(c => c.actionGroupId))
         .toEqual(working ? ["narration"] : ["narration", "smile"]);
+      expect(commands.filter(c => c.type === "end-speech-playback")).toHaveLength(1);
       expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      lifecycle.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("ZP-2026-0229: picks an emotion per paragraph through the suite bindings and returns to the speaking pose", async () => {
+    vi.useFakeTimers();
+    eventListeners.listenToPetChatActionSuggestions.mockResolvedValue(() => {});
+    eventListeners.listenToPetChatPresenceFeedback.mockResolvedValue(() => {});
+    const lifecycle = createPetQuickReplyExpressionLifecycle({ random: () => 0.5 });
+    const dispatchRuntimeCommand = vi.fn(async (_command: PetRuntimeCommand) => ({
+      status: "accepted" as const,
+      mode: "expression" as const,
+      snapshot: { mode: "expression" as const, visualSlot: "expression" as const, updatedAt: "" },
+    }));
+    attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["expression", "expression-happy", "expression-crying"],
+      getSpeechPoseSource: () => ({
+        candidates: [{ actionToken: "expression", actionGroupId: "talk", materialIds: ["talk-a", "talk-b"] }],
+        frequency: "reply",
+      }),
+      getActiveSuiteId: () => "suite",
+      // The crying expression is unbound: that paragraph falls back to the speaking pose.
+      getTriggerBindings: () => createTriggerBindings({
+        "ai.action.expression-happy": { actionToken: "expression-happy", actionGroupId: "smile" },
+        "ai.action.expression-crying": null,
+      }),
+      dispatchRuntimeCommand,
+      quickReplyExpressionLifecycle: lifecycle,
+      traceStore: createTraceStore(),
+    });
+    const reply = {
+      suiteId: "suite", sessionId: "main", userMessageId: "user", assistantMessageId: "answer",
+      origin: "quick-input", outcome: "completed", settledAt: 0, statusLabel: "回复", summary: "",
+      speech: { text: "看着窗外 😢。\n\n它笑了 😊。\n\n又说了两句。", durationMs: 5000 },
+    } as const;
+    const plan = extractSpeechParagraphs(reply.speech.text);
+    const bubbles = plan.paragraphs.map((paragraph, index) => ({ index, paragraph: index, text: paragraph.text, last: index === 2 }));
+    try {
+      lifecycle.onBubbleShown(reply, plan);
+      await lifecycle.prepareSpeechSegment(reply, bubbles[0]);
+      await lifecycle.prepareSpeechSegment(reply, bubbles[1]);
+      await lifecycle.prepareSpeechSegment(reply, bubbles[2]);
+      await vi.advanceTimersByTimeAsync(0);
+      const plays = dispatchRuntimeCommand.mock.calls.map(([command]) => command).filter(c => c.type === "play-action-group");
+      expect(plays.map(c => [c.actionToken, c.actionGroupId, c.materialId])).toEqual([
+        ["expression", "talk", "talk-a"],
+        ["expression-happy", "smile", undefined],
+        ["expression", "talk", "talk-a"],
+      ]);
+      // One occupancy for the whole reply; every pose change carries its own lease id.
+      const leases = new Set(plays.map(c => c.presenceLeaseId));
+      expect(leases.size).toBe(3);
+      expect(dispatchRuntimeCommand.mock.calls.filter(([command]) => command.type === "begin-speech-playback")).toHaveLength(1);
     } finally {
       lifecycle.dispose();
       vi.useRealTimers();

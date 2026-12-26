@@ -38,6 +38,8 @@ import { sanitizePackageMetadata, type PetSuitePackageMetadata } from './pet-sui
 export { sanitizePackageMetadata, type PetSuitePackageMetadata } from './pet-suite-package-metadata';
 import { sanitizePetSuiteInteractionProfile, type PetSuitePackageInteractionProfile } from './pet-suite-interaction-profile';
 export type { PetSuitePackageInteractionProfile } from './pet-suite-interaction-profile';
+import { sanitizePetSpeechPoseConfig, type PetSpeechPoseConfig } from './pet-speech-pose';
+export type { PetSpeechPoseConfig } from './pet-speech-pose';
 
 export type PetSuitePackageAssetMime = 'image/png' | 'image/webp';
 
@@ -126,6 +128,8 @@ export interface PetSuitePackageManifestSuite
   galleryItems: PetSuitePackageManifestGalleryItem[];
   avatar?: PetSuitePackageAvatar;
   interactionProfile?: PetSuitePackageInteractionProfile;
+  /** Optional speaking pose references; absent means never configured. */
+  speechPose?: PetSpeechPoseConfig;
 }
 
 export interface PetSuitePackageManifest {
@@ -152,6 +156,8 @@ export type PetSuitePackageManifestIssue =
   | { code: 'route-dangling-group'; routeId: string; actionGroupId: string }
   | { code: 'material-missing-ref'; actionGroupId: string; materialId: string }
   | { code: 'invalid-interaction-profile'; fields?: readonly string[] }
+  | { code: 'invalid-speech-pose' }
+  | { code: 'speech-pose-unknown-action-group'; actionGroupId: string }
   | { code: 'invalid-action-templates'; issues: readonly PetActionTemplateValidationIssue[] };
 
 const PACKAGE_ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
@@ -219,6 +225,7 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
     actionRoutes?: { routes?: unknown };
     actionTemplates?: unknown;
     interactionProfile?: unknown;
+    speechPose?: unknown;
   };
   if (suiteCandidate.interactionProfile !== undefined) {
     const profile = suiteCandidate.interactionProfile;
@@ -233,6 +240,11 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
       );
       return { code: 'invalid-interaction-profile', ...(fields.length > 0 ? { fields } : {}) };
     }
+  }
+  // A declared speaking pose must be a valid config: an unknown frequency or a
+  // wrong version is refused instead of silently changing the selection rate.
+  if (suiteCandidate.speechPose !== undefined && !sanitizePetSpeechPoseConfig(suiteCandidate.speechPose)) {
+    return { code: 'invalid-speech-pose' };
   }
   if (suiteCandidate.actionTemplates !== undefined) {
     if (!Array.isArray(suiteCandidate.actionTemplates)) {
@@ -263,6 +275,15 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
       if (freeActivityIds.some((groupId) => typeof groupId !== 'string' || !freeActivityGroupIds.has(groupId))) {
         return { code: 'invalid-interaction-profile', fields: ['freeActivity'] };
       }
+    }
+  }
+  // Routes refuse dangling targets, so speaking candidates do too: the
+  // sanitized config is what the importer would keep, so judge its ids.
+  const speechPose = sanitizePetSpeechPoseConfig(suiteCandidate.speechPose);
+  if (speechPose) {
+    const danglingActionGroupId = speechPose.actionGroupIds.find((actionGroupId) => !groupIds.has(actionGroupId));
+    if (danglingActionGroupId !== undefined) {
+      return { code: 'speech-pose-unknown-action-group', actionGroupId: danglingActionGroupId };
     }
   }
   const rawRoutes = Array.isArray(suiteCandidate.actionRoutes.routes) ? suiteCandidate.actionRoutes.routes : [];
@@ -408,6 +429,21 @@ function sanitizeManifestSuite(
     return null;
   }
 
+  // Speaking poses are optional and only carry stable references. A declared
+  // but invalid config is refused like a malformed interaction profile, and a
+  // candidate that points at an undeclared action group is refused like a
+  // dangling route target instead of being silently pruned.
+  const speechPose = sanitizePetSpeechPoseConfig(candidate.speechPose);
+  if (candidate.speechPose !== undefined && !speechPose) {
+    return null;
+  }
+  if (speechPose) {
+    const declaredGroupIds = new Set(actionGroups.groups.map((group) => group.id));
+    if (speechPose.actionGroupIds.some((actionGroupId) => !declaredGroupIds.has(actionGroupId))) {
+      return null;
+    }
+  }
+
   // A declared but structurally invalid chat stage profile falls back to the
   // identity default instead of refusing the package: it is a shareable
   // presentation preference, not package lore.
@@ -431,6 +467,7 @@ function sanitizeManifestSuite(
     galleryItems,
     ...(avatar ? { avatar } : {}),
     ...(interactionProfile ? { interactionProfile } : {}),
+    ...(speechPose ? { speechPose } : {}),
     ...(sanitizedPersona ? { aiPersona: sanitizedPersona } : {}),
     ...(chatStage ? { chatStage } : {}),
     ...(knowledgeSkill ? { knowledgeSkill } : {}),

@@ -61,6 +61,7 @@ export type PackageInstallFailureReason =
 	| 'legacy-package-version'
 	| 'missing-action-routes'
 	| 'invalid-action-routes'
+	| 'invalid-speech-pose'
 	| 'invalid-action-templates'
 	| 'invalid-manifest'
 	| 'install-job-not-found'
@@ -248,6 +249,7 @@ function failureReasonFromCode(code: string | undefined): PackageInstallFailureR
 		'legacy-package-version',
 		'missing-action-routes',
 		'invalid-action-routes',
+		'invalid-speech-pose',
 		'invalid-action-templates',
 		'invalid-manifest',
 		'install-job-not-found',

@@ -953,6 +953,139 @@ describe("pet-preferences", () => {
 		expect(JSON.stringify(replacementPackage)).not.toContain('suiteRecoverySlots');
 	});
 
+	it("sanitizes suite speech pose configs: valid ones stay, invalid ones are repaired to never configured", () => {
+		const preferences = sanitizePetPreferences({
+			petScale: 1,
+			restConfig: DEFAULT_PET_REST_CONFIG,
+			appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [],
+			galleryItems: [],
+			gallerySystemItemNames: {},
+			dividerPercent: 50,
+			suiteLibrary: {
+				activeSuiteId: "suite-talk",
+				suites: [
+					{
+						id: "suite-talk",
+						name: "Talking pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						speechPose: { version: 1, actionGroupIds: ["idle", "feedback-shy", "idle"], frequency: "paragraph" },
+					},
+					{
+						id: "suite-unbound",
+						name: "Unbound pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						speechPose: { version: 1, actionGroupIds: [], frequency: "reply" },
+					},
+					{
+						id: "suite-bad-pose",
+						name: "Bad pose pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						speechPose: { version: 1, actionGroupIds: ["idle"], frequency: "sentence" },
+					},
+				],
+			},
+		});
+
+		expect(preferences.suiteLibrary.suites[0]?.speechPose).toEqual({
+			version: 1,
+			actionGroupIds: ["idle", "feedback-shy"],
+			frequency: "paragraph",
+		});
+		// Explicit unbinding survives local load; it never degrades to absent.
+		expect(preferences.suiteLibrary.suites[1]?.speechPose).toEqual({ version: 1, actionGroupIds: [], frequency: "reply" });
+		// Local data is repaired, not refused: an invalid config becomes "never configured".
+		expect(preferences.suiteLibrary.suites[2]?.speechPose).toBeUndefined();
+		expect(preferences.suiteLibrary.suites[2]).not.toHaveProperty("speechPose");
+		// The speech pose is suite-owned only; it never projects onto top-level preferences fields.
+		expect(preferences).not.toHaveProperty("speechPose");
+	});
+
+	it("persists suite speech pose configs through save and load", () => {
+		const storage = createStorageStub();
+		const preferences = sanitizePetPreferences({
+			suiteLibrary: {
+				activeSuiteId: "suite-talk",
+				suites: [
+					{
+						id: "suite-talk",
+						name: "Talking pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						speechPose: { version: 1, actionGroupIds: ["idle", "feedback-shy"], frequency: "paragraph" },
+					},
+				],
+			},
+		});
+
+		savePetPreferences(storage, preferences);
+
+		const stored = loadPetPreferences(storage);
+		expect(stored.suiteLibrary.suites[0]?.speechPose).toEqual({
+			version: 1,
+			actionGroupIds: ["idle", "feedback-shy"],
+			frequency: "paragraph",
+		});
+	});
+
+	it("keeps the suite speech pose config across inline export and import round-trips", () => {
+		const preferences = sanitizePetPreferences({
+			suiteLibrary: {
+				activeSuiteId: "suite-talk",
+				suites: [
+					{
+						id: "suite-talk",
+						name: "Talking pet",
+						restConfig: DEFAULT_PET_REST_CONFIG,
+						appearanceSources: {},
+						appearanceRefs: {},
+						actionEditorActionGroupSettings: {},
+						createdActionGroups: [],
+						galleryItems: [],
+						speechPose: { version: 1, actionGroupIds: ["idle", "feedback-shy"], frequency: "paragraph" },
+					},
+				],
+			},
+		});
+
+		const exported = exportActivePetSuitePackage(preferences);
+		expect(exported.suite.speechPose).toEqual({
+			version: 1,
+			actionGroupIds: ["idle", "feedback-shy"],
+			frequency: "paragraph",
+		});
+
+		const imported = importPetSuitePackage(preferences, exported);
+		expect(imported).not.toBeNull();
+		const importedSuite = imported?.suiteLibrary.suites[imported.suiteLibrary.suites.length - 1];
+		expect(importedSuite?.speechPose).toEqual(exported.suite.speechPose);
+
+		// A package without the field imports as never configured.
+		const { speechPose: _dropped, ...suiteWithoutPose } = exported.suite;
+		const legacy = importPetSuitePackage(preferences, { ...exported, suite: suiteWithoutPose });
+		expect(legacy?.suiteLibrary.suites[legacy.suiteLibrary.suites.length - 1]).not.toHaveProperty("speechPose");
+	});
+
 	it("retains a corrupt recovery-slot marker without exposing an invalid snapshot", () => {
 		const base = sanitizePetPreferences({});
 		const suiteId = base.suiteLibrary.activeSuiteId;

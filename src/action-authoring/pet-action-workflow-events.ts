@@ -9,4 +9,5 @@
 export const ACTION_WORKFLOW_NAVIGATE_EVENT = 'pet-action-workflow:navigate-editor';
 export const ACTION_WORKFLOW_BEHAVIOR_EVENT = 'pet-action-workflow:update-behavior';
 export const ACTION_WORKFLOW_TRIGGER_EVENT = 'pet-action-workflow:update-trigger';
+export const ACTION_WORKFLOW_SPEECH_POSE_EVENT = 'pet-action-workflow:update-speech-pose';
 export const ACTION_WORKFLOW_DELETE_EVENT = 'pet-action-workflow:delete-action';

@@ -20,7 +20,9 @@ import {
 	ACTION_WORKFLOW_NAVIGATE_EVENT,
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_TRIGGER_EVENT,
+	ACTION_WORKFLOW_SPEECH_POSE_EVENT,
 	type ActionWorkflowBehaviorUpdateDetail,
+	type ActionWorkflowSpeechPoseUpdateDetail,
 	type ActionWorkflowTriggerUpdateDetail,
 } from './action-workflow-workspace';
 
@@ -65,6 +67,25 @@ function mountEditableDemo(suite?: PetSuite): { root: HTMLElement; cleanup: () =
 	cleanups.push(cleanup);
 
 	return { root, cleanup };
+}
+
+/** standalone 只读帧：同样的工作区，不开启 behaviorEditable。 */
+function mountReadonlyDemo(suite?: PetSuite): { root: HTMLElement; cleanup: () => void } {
+	const data = createActionWorkflowPreviewData(suite);
+	const root = document.createElement('div');
+	const workspaceState = { ...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'user-feedback' as const };
+	root.innerHTML = renderActionWorkflowWorkspace(data, workspaceState);
+	const cleanup = mountActionWorkflowWorkspace(root, data, workspaceState);
+	cleanups.push(cleanup);
+
+	return { root, cleanup };
+}
+
+function speechSuite(actionGroupIds: string[], frequency: 'reply' | 'paragraph' = 'reply'): PetSuite {
+	return {
+		...DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite(),
+		speechPose: { version: 1, actionGroupIds, frequency },
+	};
 }
 
 function pointer(target: EventTarget, type: string, x: number, y: number): void {
@@ -1420,7 +1441,8 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 		// 头部逐触发 chips 已移除；chip 共享类的保留用法由未连接动作的「未连接」标记锁定。
 		expect(root.querySelectorAll('.pet-ui-list-row').length).toBeGreaterThanOrEqual(3);
-		expect(root.querySelectorAll('.pet-ui-field')).toHaveLength(2);
+		// 动作模板、时长，以及只读帧里保留禁用态的快捷回复说话池卡。
+		expect(root.querySelectorAll('.pet-ui-field')).toHaveLength(3);
 
 		cleanup();
 	});
@@ -2077,6 +2099,199 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 			nextActionGroupId: SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
 			label: '随机自由活动池',
 		}]);
+
+		cleanup();
+	});
+
+	it('toggles speech pool membership from the inspector and shows the member summary', () => {
+		const { root, cleanup } = mountEditableDemo(speechSuite(['feedback-shy']));
+		const speechEvents: ActionWorkflowSpeechPoseUpdateDetail[] = [];
+		root.addEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, (event) => {
+			speechEvents.push((event as CustomEvent<ActionWorkflowSpeechPoseUpdateDetail>).detail);
+		});
+		const triggerEvents = vi.fn();
+		root.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, triggerEvents);
+
+		selectAction(root, 'feedback-shy');
+		const memberToggle = root.querySelector<HTMLButtonElement>('[data-action-workflow-speech-pool="feedback-shy"]')!;
+		expect(memberToggle.dataset.member).toBe('true');
+		expect(memberToggle.textContent).toBe('退出说话池');
+		expect(memberToggle.classList.contains('pet-ui-button--ghost')).toBe(true);
+		expect(memberToggle.disabled).toBe(false);
+		const summary = root.querySelector<HTMLElement>('[data-action-workflow-speech-pool-section]')!;
+		expect(summary.textContent).toContain('快捷回复说话池');
+		expect(summary.textContent).toContain('害羞反馈组');
+		expect(summary.textContent).toContain('当前');
+		expect(summary.textContent).toContain('表情段落优先用 AI 表情；没有可用说话动作时回到待机。');
+		const frequencySelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-speech-pose-frequency]')!;
+		expect(frequencySelect.value).toBe('reply');
+		expect(Array.from(frequencySelect.options).map((option) => option.textContent)).toEqual(['每次回复选一次', '每个自然段重新选']);
+		expect(summary.querySelector('.pet-ui-select-menu__trigger')?.textContent?.trim()).toBe('每次回复选一次');
+		// 成员线路在自己的状态组里画成普通 hub→动作线，标签是「快捷回复说话」。
+		expect(root.querySelector('[data-action-workflow-edge="chain-speech-feedback-shy"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-edge="chain-speech-feedback-shy"][data-action-workflow-edge-kind="trigger"]')).not.toBeNull();
+		expect(root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger-chain="chain-speech-feedback-shy"]')?.textContent).toBe('快捷回复说话');
+
+		memberToggle.click();
+		expect(speechEvents).toEqual([{ actionGroupId: 'feedback-shy', member: false }]);
+		expect(triggerEvents).not.toHaveBeenCalled();
+
+		selectAction(root, 'feedback-head-pat');
+		const joinToggle = root.querySelector<HTMLButtonElement>('[data-action-workflow-speech-pool="feedback-head-pat"]')!;
+		expect(joinToggle.dataset.member).toBe('false');
+		expect(joinToggle.textContent).toBe('加入说话池');
+		// 非成员没有候选摘要与频率控件，也没有说话线路。
+		expect(root.querySelector('[data-action-workflow-speech-pose-frequency]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-edge="chain-speech-feedback-head-pat"]')).toBeNull();
+		joinToggle.click();
+		expect(speechEvents).toEqual([
+			{ actionGroupId: 'feedback-shy', member: false },
+			{ actionGroupId: 'feedback-head-pat', member: true },
+		]);
+		expect(triggerEvents).not.toHaveBeenCalled();
+
+		cleanup();
+	});
+
+	it('lists every speech pool candidate in order and marks only the selected one', () => {
+		const { root, cleanup } = mountEditableDemo(speechSuite(['feedback-head-pat', 'rest-phone', 'feedback-shy'], 'paragraph'));
+		selectAction(root, 'feedback-shy');
+		const candidates = Array.from(root.querySelectorAll<HTMLLIElement>('[data-action-workflow-speech-pool-section] .pet-action-workflow__speech-pool-candidate'));
+		expect(candidates.map((candidate) => candidate.querySelector('.pet-ui-list-row__title')?.textContent)).toEqual(['摸头反馈组', '玩手机', '害羞反馈组']);
+		expect(candidates.map((candidate) => candidate.getAttribute('aria-current'))).toEqual([null, null, 'true']);
+		expect(root.querySelector<HTMLSelectElement>('[data-action-workflow-speech-pose-frequency]')?.value).toBe('paragraph');
+
+		cleanup();
+	});
+
+	it('dispatches a frequency change from the speech pose select without touching triggers', () => {
+		const { root, cleanup } = mountEditableDemo(speechSuite(['feedback-head-pat']));
+		const speechEvents: ActionWorkflowSpeechPoseUpdateDetail[] = [];
+		root.addEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, (event) => {
+			speechEvents.push((event as CustomEvent<ActionWorkflowSpeechPoseUpdateDetail>).detail);
+		});
+		const triggerEvents = vi.fn();
+		root.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, triggerEvents);
+		selectAction(root);
+		const frequencySelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-speech-pose-frequency]')!;
+		frequencySelect.value = 'paragraph';
+		frequencySelect.dispatchEvent(new Event('change', { bubbles: true }));
+		expect(speechEvents).toEqual([{ frequency: 'paragraph' }]);
+		expect(triggerEvents).not.toHaveBeenCalled();
+
+		cleanup();
+	});
+
+	it('keeps the speech pool toggle disabled but visible in the standalone read-only frame', () => {
+		const readonly = mountReadonlyDemo(speechSuite(['feedback-shy']));
+		const speechEvents = vi.fn();
+		readonly.root.addEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, speechEvents);
+		selectAction(readonly.root, 'feedback-shy');
+		const toggle = readonly.root.querySelector<HTMLButtonElement>('[data-action-workflow-speech-pool="feedback-shy"]')!;
+		expect(toggle.disabled).toBe(true);
+		expect(toggle.dataset.member).toBe('true');
+		expect(toggle.textContent).toBe('退出说话池');
+		const frequencySelect = readonly.root.querySelector<HTMLSelectElement>('[data-action-workflow-speech-pose-frequency]')!;
+		expect(frequencySelect.disabled).toBe(true);
+		expect(frequencySelect.value).toBe('reply');
+		expect(readonly.root.querySelector<HTMLButtonElement>('[data-action-workflow-speech-pose-frequency-menu] [data-select-menu-trigger]')?.disabled).toBe(true);
+		// 只读帧不画线路右键菜单入口。
+		expect(readonly.root.querySelector('[data-action-workflow-edge-context-chain]')).toBeNull();
+		toggle.click();
+		expect(speechEvents).not.toHaveBeenCalled();
+
+		selectAction(readonly.root, 'feedback-head-pat');
+		const joinToggle = readonly.root.querySelector<HTMLButtonElement>('[data-action-workflow-speech-pool="feedback-head-pat"]')!;
+		expect(joinToggle.disabled).toBe(true);
+		expect(joinToggle.dataset.member).toBe('false');
+		expect(readonly.root.querySelector('[data-action-workflow-speech-pose-frequency]')).toBeNull();
+
+		// 静息动作组不支持触发绑定，也不显示说话池控件。
+		readonly.root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="idle"]')!.click();
+		selectAction(readonly.root, 'idle');
+		expect(readonly.root.querySelector('[data-action-workflow-speech-pool]')).toBeNull();
+	});
+
+	it('leaves a speech pool line for an idle action out of the inspector controls', () => {
+		// 数据层照实标记成员；只有 canBindToTriggers 的动作组才提供加入 / 退出控件。
+		const { root, cleanup } = mountEditableDemo(speechSuite(['idle']));
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-state-option="idle"]')!.click();
+		expect(root.querySelector('[data-action-workflow-edge="chain-speech-idle"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-edge-context-chain="chain-speech-idle"]')).toBeNull();
+		selectAction(root, 'idle');
+		expect(root.querySelector('[data-action-workflow-inspector]')?.textContent).toContain('这个动作组暂不支持触发绑定');
+		expect(root.querySelector('[data-action-workflow-speech-pool]')).toBeNull();
+
+		cleanup();
+	});
+
+	it('unbinds a speech pool line from the edge context menu as a membership change', () => {
+		const { root, cleanup } = mountEditableDemo(speechSuite(['feedback-shy']));
+		document.body.append(root);
+		const speechEvents: ActionWorkflowSpeechPoseUpdateDetail[] = [];
+		root.addEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, (event) => {
+			speechEvents.push((event as CustomEvent<ActionWorkflowSpeechPoseUpdateDetail>).detail);
+		});
+		const triggerEvents = vi.fn();
+		root.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, triggerEvents);
+		const label = root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-context-chain="chain-speech-feedback-shy"]');
+		expect(label).not.toBeNull();
+		expect(root.querySelector('path[data-action-workflow-edge-context-chain="chain-speech-feedback-shy"]')).not.toBeNull();
+		const menu = root.querySelector<HTMLElement>('[data-action-workflow-edge-menu]')!;
+
+		try {
+			label!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 320, clientY: 180 }));
+			expect(menu.hidden).toBe(false);
+			expect(menu.textContent).toContain('快捷回复说话 · 害羞反馈组');
+			expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('idle');
+			menu.querySelector<HTMLButtonElement>('[data-action-workflow-unbind-edge]')!.click();
+			expect(speechEvents).toEqual([{ actionGroupId: 'feedback-shy', member: false }]);
+			expect(triggerEvents).not.toHaveBeenCalled();
+			expect(menu.hidden).toBe(true);
+
+			// 线路标签聚焦后 Shift+F10 / 上下文菜单键走同一菜单，结果同样是退出说话池。
+			expect(document.activeElement).toBe(label);
+			label!.dispatchEvent(new KeyboardEvent('keydown', { key: 'F10', shiftKey: true, bubbles: true, cancelable: true }));
+			expect(menu.hidden).toBe(false);
+			menu.querySelector<HTMLButtonElement>('[data-action-workflow-unbind-edge]')!.click();
+			label!.dispatchEvent(new KeyboardEvent('keydown', { key: 'ContextMenu', bubbles: true, cancelable: true }));
+			expect(menu.hidden).toBe(false);
+			menu.querySelector<HTMLButtonElement>('[data-action-workflow-unbind-edge]')!.click();
+			expect(speechEvents).toEqual([
+				{ actionGroupId: 'feedback-shy', member: false },
+				{ actionGroupId: 'feedback-shy', member: false },
+				{ actionGroupId: 'feedback-shy', member: false },
+			]);
+			expect(triggerEvents).not.toHaveBeenCalled();
+
+			// 普通触发线路的同一菜单仍派发触发解绑，两者互不串线。
+			root.querySelector<SVGPathElement>('path[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]')!
+				.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+			expect(menu.textContent).toContain('AI 情绪 · 害羞 · 害羞反馈组');
+			menu.querySelector<HTMLButtonElement>('[data-action-workflow-unbind-edge]')!.click();
+			expect(speechEvents).toHaveLength(3);
+			expect(triggerEvents).toHaveBeenCalledTimes(1);
+		} finally {
+			root.remove();
+			cleanup();
+		}
+	});
+
+	it('previews the member action from a speech pool line click like other chains', () => {
+		vi.useFakeTimers();
+		const { root, cleanup } = mountEditableDemo(speechSuite(['feedback-head-pat']));
+		const speechEvents = vi.fn();
+		root.addEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, speechEvents);
+		const label = root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger-chain="chain-speech-feedback-head-pat"]')!;
+		expect(label).not.toBeNull();
+		expect(label.hasAttribute('data-action-workflow-edge-unavailable')).toBe(false);
+		label.click();
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('trigger');
+		expect(root.querySelector('[data-action-workflow-runtime-action]')?.textContent).toBe('摸头反馈组');
+		expect(root.querySelector('[data-action-workflow-edge="chain-speech-feedback-head-pat"]')?.classList.contains('is-active')).toBe(true);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
+		expect(speechEvents).not.toHaveBeenCalled();
 
 		cleanup();
 	});

@@ -52,7 +52,13 @@ export function createActionWorkflowPreviewData(
 		schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
 		appearance: applySavedAppearanceSources(createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES), appearanceSources),
 		projection: createPetRuntimeProjection(inputs),
-		viewModel: createPetActionOrchestrationWorkflowViewModel({ suiteName: suite.name, model, triggerBindings, actionRoutes: suite.actionRoutes }),
+		viewModel: createPetActionOrchestrationWorkflowViewModel({
+			suiteName: suite.name,
+			model,
+			triggerBindings,
+			actionRoutes: suite.actionRoutes,
+			speechPose: suite.speechPose,
+		}),
 	};
 }
 

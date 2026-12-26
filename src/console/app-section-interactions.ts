@@ -26,6 +26,12 @@ import {
 } from "../state/pet-preferences-types";
 import type { ActionEditorOncePreviewLifecycleController } from "./action-editor";
 import { createDesktopPetActionEditorModel } from "../suite/pet-action-editor-model";
+import {
+	DEFAULT_PET_SPEECH_POSE_FREQUENCY,
+	isSamePetSpeechPoseConfig,
+	PET_SPEECH_POSE_FREQUENCY_LABELS,
+	type PetSpeechPoseConfig,
+} from "../suite/pet-speech-pose";
 import { mountActionTemplatesPage } from "./action-templates-page";
 import { createActionTemplatesViewModel } from "./action-templates-view-model";
 import {
@@ -48,9 +54,11 @@ import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
 	ACTION_WORKFLOW_NAVIGATE_EVENT,
+	ACTION_WORKFLOW_SPEECH_POSE_EVENT,
 	ACTION_WORKFLOW_TRIGGER_EVENT,
 	mountActionWorkflowWorkspace,
 	type ActionWorkflowBehaviorUpdateDetail,
+	type ActionWorkflowSpeechPoseUpdateDetail,
 	type ActionWorkflowTriggerUpdateDetail,
 } from "../action-authoring/action-workflow-workspace";
 import type {
@@ -157,6 +165,41 @@ export function cleanupMountedConsoleSectionInteractions(
 
 function hasTauriRuntime(): boolean {
 	return typeof window !== "undefined" && ("__TAURI_INTERNALS__" in window || "__TAURI__" in window);
+}
+
+/**
+ * ZP-2026-0229：蓝图说话池控件得到的下一份套组 `speechPose`。成员变更加入 / 移除候选
+ * 并沿用当前频率；移除最后一个成员后保留空列表，那是用户显式解除说话，与从未配置不同。
+ * 频率变更只在已有配置时生效。返回同一引用表示无需提交。
+ */
+export function resolveNextSpeechPose(
+	current: PetSpeechPoseConfig | undefined,
+	detail: ActionWorkflowSpeechPoseUpdateDetail,
+): PetSpeechPoseConfig | undefined {
+	if (detail.frequency !== undefined) {
+		if (!current) return current;
+		return isSamePetSpeechPoseConfig(current, { ...current, frequency: detail.frequency })
+			? current
+			: { ...current, frequency: detail.frequency };
+	}
+	const actionGroupId = detail.actionGroupId;
+	if (!actionGroupId) return current;
+	const currentIds = current?.actionGroupIds ?? [];
+	const actionGroupIds = detail.member
+		? [...currentIds, actionGroupId].filter((id, index, ids) => ids.indexOf(id) === index)
+		: currentIds.filter((id) => id !== actionGroupId);
+	const next: PetSpeechPoseConfig = {
+		version: 1,
+		actionGroupIds,
+		frequency: current?.frequency ?? DEFAULT_PET_SPEECH_POSE_FREQUENCY,
+	};
+	return isSamePetSpeechPoseConfig(current, next) ? current : next;
+}
+
+/** 成员变更的 toast 文案：频率显示选项标签，成员显示加入 / 退出说话池。 */
+export function describeSpeechPoseUpdate(detail: ActionWorkflowSpeechPoseUpdateDetail): string {
+	if (detail.frequency !== undefined) return PET_SPEECH_POSE_FREQUENCY_LABELS[detail.frequency];
+	return detail.member ? "已加入快捷回复说话池" : "已退出快捷回复说话池";
 }
 
 export interface MountActiveConsoleSectionInteractionsOptions {
@@ -1157,6 +1200,56 @@ export function mountActiveConsoleSectionInteractions({
 					}
 				});
 			};
+			// 说话池与触发映射一样按蓝图正在编辑的套组保存；说话是套组字段，不走 triggerBindings。
+			const handleSpeechPoseUpdate = (event: Event): void => {
+				const detail = (event as CustomEvent<ActionWorkflowSpeechPoseUpdateDetail>).detail;
+				if (!detail) return;
+				const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
+				void applyLocalPreferenceUpdate(() =>
+					preferencesService.submitPlan({
+						kind: "suite-field",
+						targetSuiteId,
+						fingerprintSource: {
+							operation: "set-speech-pose",
+							actionGroupId: detail.actionGroupId ?? null,
+							member: detail.member ?? null,
+							frequency: detail.frequency ?? null,
+						},
+						recompute(current) {
+							const suite = current.suiteLibrary.suites.find(
+								(candidate) => candidate.id === targetSuiteId,
+							);
+							if (!suite) {
+								throw new PetPreferencesMutationConflictError("target-suite-missing");
+							}
+							const nextSpeechPose = resolveNextSpeechPose(suite.speechPose, detail);
+							if (nextSpeechPose === undefined || nextSpeechPose === suite.speechPose) {
+								return current;
+							}
+							return updateSuiteById(current, targetSuiteId, {
+								speechPose: nextSpeechPose,
+							});
+						},
+					}),
+				).then((outcome) => {
+					if (outcome.status === "committed" || outcome.status === "unchanged") {
+						syncMarkup();
+						// 无变化（例如没有配置时改频率）不报成功，避免把 no-op 说成已保存。
+						if (outcome.status === "committed") {
+							toastController.show({
+								title: "说话姿态已保存",
+								message: describeSpeechPoseUpdate(detail),
+								tone: "success",
+							});
+						}
+					} else {
+						toastController.show({
+							title: "保存失败",
+							message: "说话姿态未更改，请重试。",
+						});
+					}
+				});
+			};
 			const handleDelete = (event: Event): void => {
 				const id = (event as CustomEvent<{ actionGroupId: string }>).detail?.actionGroupId;
 				const suite = resolveActivePetSuite(getPreferences().suiteLibrary);
@@ -1182,12 +1275,14 @@ export function mountActiveConsoleSectionInteractions({
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
+			blueprintRoot.addEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, handleSpeechPoseUpdate);
 			const previousCleanup = mounted.actionBlueprintCleanup;
 			mounted.actionBlueprintCleanup = () => {
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
+				blueprintRoot.removeEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, handleSpeechPoseUpdate);
 				previousCleanup?.();
 			};
 		}

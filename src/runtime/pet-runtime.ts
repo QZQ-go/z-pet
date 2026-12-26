@@ -248,6 +248,9 @@ export function createPetRuntime({
   // hit-test never fall back to a slot default.
   let pendingTransitionSourceSnapshot: PetResolvedAppearanceSnapshot | null = null;
   let activePresenceLeaseId: string | undefined;
+  // ZP-2026-0229: the quick reply that currently owns the pet's pose and
+  // pauses the free activity cycle; keyed by reply identity.
+  let activeSpeechPlaybackId: string | undefined;
   let committedSnapshotGeneration = -1;
   let animationGeneration = 0;
   const materialShuffleBags = new Map<string, RuntimeMaterialShuffleBag>();
@@ -430,7 +433,7 @@ export function createPetRuntime({
   }
 
   function createIgnoredCommandResult(input: {
-    reason: "unavailable-action" | "unsupported-command" | "action-not-active" | "stale-snapshot";
+    reason: "unavailable-action" | "unsupported-command" | "action-not-active" | "speech-playback-not-active" | "stale-snapshot";
     actionToken?: PetRuntimeActionGroupMode;
     actionGroupId?: string;
   }): PetRuntimeCommandResult {
@@ -458,6 +461,7 @@ export function createPetRuntime({
 
   function selectRuntimeMaterialForActionGroup(
     actionGroup: PetRuntimeActionGroup | null,
+    materialId?: string,
   ): PetRuntimeActionGroup | null {
     if (!actionGroup || actionGroup.materialPool.usesLegacySingleMaterial) {
       return actionGroup;
@@ -470,10 +474,16 @@ export function createPetRuntime({
       return actionGroup;
     }
 
-    const selectedMaterial = drawRuntimeMaterialFromShuffleBag({
-      actionGroupId: actionGroup.id,
-      candidates,
-    });
+    // A pinned material is a deliberate replay of an earlier choice. It does
+    // not touch the shuffle bag, so a random draw later is unaffected.
+    const pinnedMaterial = materialId === undefined
+      ? undefined
+      : candidates.find((material) => material.id === materialId);
+    const selectedMaterial = pinnedMaterial
+      ?? drawRuntimeMaterialFromShuffleBag({
+        actionGroupId: actionGroup.id,
+        candidates,
+      });
     if (!selectedMaterial.src) {
       return actionGroup;
     }
@@ -569,6 +579,7 @@ export function createPetRuntime({
     actionToken: PetRuntimeActionGroupMode,
     actionGroup: PetRuntimeActionGroup | null,
     actionGroupId?: string,
+    materialId?: string,
   ): void {
     if (activeRuntimeActionGroup?.resolvedVisual) {
       pendingTransitionSourceSnapshot = {
@@ -578,7 +589,7 @@ export function createPetRuntime({
     }
     activeRuntimeActionToken = actionToken;
     activePresenceLeaseId = undefined;
-    activeRuntimeActionGroup = selectRuntimeMaterialForActionGroup(actionGroup);
+    activeRuntimeActionGroup = selectRuntimeMaterialForActionGroup(actionGroup, materialId);
     activeRuntimeActionGroupId = activeRuntimeActionGroup?.id ?? actionGroupId;
   }
 
@@ -708,6 +719,11 @@ export function createPetRuntime({
 
   function isRestCycleEligible(): boolean {
     if (state.mode !== "idle" || idleBreathingExperiment?.sampleMs) {
+      return false;
+    }
+    // A speaking quick reply keeps the pet in idle as its legitimate pose
+    // between bubbles; that idle must not be mistaken for a free slot.
+    if (activeSpeechPlaybackId !== undefined) {
       return false;
     }
 
@@ -887,6 +903,7 @@ export function createPetRuntime({
         ? activeRuntimeActionGroup?.editable.durationMs
         : restDurationOverrides[mode],
     isEligibleForFreeActivity: () => isRestCycleEligible(),
+    isFreeActivitySuppressed: () => activeSpeechPlaybackId !== undefined,
     onIntent(intent) {
       if (intent.type === "request-enter-free-activity") {
         prepareFreeActivityTransition({
@@ -1509,6 +1526,7 @@ export function createPetRuntime({
         card.removeEventListener("click", handleCardClick);
       }
       scheduler.clear();
+      activeSpeechPlaybackId = undefined;
       activeClip = undefined;
       motionLifecycle.clear();
       renderer.dispose();
@@ -1703,6 +1721,32 @@ export function createPetRuntime({
         return createAcceptedCommandResult();
       }
 
+      if (command.type === "begin-speech-playback") {
+        const alreadyHeld = activeSpeechPlaybackId !== undefined;
+        activeSpeechPlaybackId = command.playbackId;
+        // Only a random activity is cut short. Feedback, working and leased
+        // poses keep their own return paths; none of them lets the idle cycle
+        // run, so nothing else is needed to keep the pet quiet.
+        if (isFreeActivityMode(state.mode)) {
+          clearActiveRuntimeActionGroup();
+          scheduler.interruptAndReturn();
+        } else if (!alreadyHeld) {
+          scheduler.interrupt();
+        }
+        return createAcceptedCommandResult();
+      }
+
+      if (command.type === "end-speech-playback") {
+        if (activeSpeechPlaybackId !== command.playbackId) {
+          return createIgnoredCommandResult({ reason: "speech-playback-not-active" });
+        }
+        activeSpeechPlaybackId = undefined;
+        // Back to idle: wait a whole interval rather than replaying what the
+        // reply postponed. A temporary pose still showing keeps its own return.
+        scheduler.refresh();
+        return createAcceptedCommandResult();
+      }
+
       if (command.type === "request-free-activity") {
         const requested = scheduler.requestFreeActivity();
         if (!requested) {
@@ -1880,6 +1924,7 @@ export function createPetRuntime({
           targetActionToken,
           targetActionGroup,
           command.actionGroupId,
+          command.materialId,
         );
         activePreviewPlaybackMode = command.previewPlaybackMode ?? null;
         activePresenceLeaseId = command.presenceLeaseId;

@@ -87,12 +87,25 @@ export function attachDesktopReplyBubbleSurface({
 		},
 	});
 
-	function placeSegment() {
-		if (!playback) return;
-		if (onBubbleVisibilityChange) onBubbleVisibilityChange(host, playback);
+	/**
+	 * ZP-2026-0229: the pose of the paragraph is applied first, so the sprite
+	 * settles before the face anchor is sampled. Placement then waits for the
+	 * flip and types the first glyph only when the tail already points at the face.
+	 */
+	async function placeSegment(current: ReturnType<typeof createQuickReplyPlayback>) {
+		const bubble = controller.getActive();
+		if (!bubble) return;
+		const prepared = bubble.origin === "quick-input"
+			? quickReplyExpressionLifecycle?.prepareSpeechSegment(bubble, current.currentSegment())
+			: undefined;
+		if (prepared) {
+			await prepared;
+			if (detached || playback !== current) return;
+		}
+		if (onBubbleVisibilityChange) onBubbleVisibilityChange(host, current);
 		else {
-			playback.measure(ownerDocument.documentElement.clientWidth);
-			playback.play();
+			current.measure(ownerDocument.documentElement.clientWidth);
+			current.play();
 		}
 	}
 
@@ -100,18 +113,19 @@ export function attachDesktopReplyBubbleSurface({
 		activity.yieldToReply();
 		renderBubble(host, bubble);
 		onInteractiveOverlayChange?.(host);
-		if (bubble.origin === "quick-input") quickReplyExpressionLifecycle?.onBubbleShown(bubble);
+		let created: ReturnType<typeof createQuickReplyPlayback> | undefined;
 		if (bubble.speech) {
-			playback = createQuickReplyPlayback({
+			created = createQuickReplyPlayback({
 				host, ...bubble.speech, truncated: bubble.truncated,
-				onSegment: segment => quickReplyExpressionLifecycle?.onSpeechSegment(bubble, segment),
-				onNext: placeSegment,
+				onNext: () => void placeSegment(created!),
 				onEnd: () => controller.dismiss(),
 			});
-			placeSegment();
-		} else {
-			onBubbleVisibilityChange?.(host);
+			playback = created;
 		}
+		// Accepting the reply occupies the pet and fixes the pose of the first paragraph.
+		if (bubble.origin === "quick-input") quickReplyExpressionLifecycle?.onBubbleShown(bubble, created?.plan);
+		if (created) void placeSegment(created);
+		else onBubbleVisibilityChange?.(host);
 		syncReading();
 	}
 

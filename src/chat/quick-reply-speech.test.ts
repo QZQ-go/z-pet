@@ -1,28 +1,42 @@
 import { describe, expect, it, vi } from "vitest";
-import { planQuickReplySpeech, splitSpeechParagraph } from "./quick-reply-speech";
+import {
+	extractSpeechParagraphs,
+	maskSpokenCode,
+	planQuickReplySpeech,
+	splitSpeechParagraph,
+	type SpeechPlan,
+} from "./quick-reply-speech";
 
 const graphemes = new Intl.Segmenter();
 const fits = (size: number) => (text: string) => Array.from(graphemes.segment(text)).length <= size;
+const texts = (plan: SpeechPlan) => plan.segments.map((segment) => segment.text);
+const paragraphs = (plan: SpeechPlan) => plan.segments.map((segment) => segment.paragraph);
+const bubbles = (...pairs: Array<[string, number]>) => ({ segments: pairs.map(([text, paragraph]) => ({ text, paragraph })) });
 
 describe("quick reply speech", () => {
 	it("preserves the three approved beats, one short answer and four paragraphs", () => {
 		const lines = ["嘘，你看窗台。", "昨天来这儿偷吃面包屑的那只小麻雀，又来啦。", "这回，它还带了个朋友！"];
 		for (const segments of [lines, ["好呀。"], [...lines, "要一起看看吗？"]]) {
 			const measure = vi.fn(fits(36));
-			expect(planQuickReplySpeech("  " + segments.join("\r\n \r\n\r\n") + "\n\n", { fits: measure }))
-				.toEqual({ segments, truncated: false });
+			const plan = planQuickReplySpeech("  " + segments.join("\r\n \r\n\r\n") + "\n\n", { fits: measure });
+			expect(texts(plan)).toEqual(segments);
+			expect(paragraphs(plan)).toEqual(segments.map((_, index) => index));
+			expect(plan.truncated).toBe(false);
 			expect(measure).toHaveBeenCalledTimes(segments.length);
 		}
 	});
 
 	it("keeps a small task's limitation in the first paragraph", () => {
 		const segments = ["十张照片里整理好八张，另两张打不开。", "那两张我留在原处了。"];
-		expect(planQuickReplySpeech(segments.join("\n\n"), { fits: fits(32) })).toEqual({ segments, truncated: false });
+		expect(planQuickReplySpeech(segments.join("\n\n"), { fits: fits(32) })).toEqual({
+			...bubbles([segments[0], 0], [segments[1], 1]),
+			truncated: false,
+		});
 	});
 
 	it("prefers complete sentences (including quotes), then clauses over filling the last column", () => {
 		const parts = ["我说：「这就好！」", "全部检查过了，", "剩下两份得重新上传。"];
-		expect(planQuickReplySpeech(parts.join(""), { fits: fits(12) })).toEqual({ segments: parts, truncated: false });
+		expect(planQuickReplySpeech(parts.join(""), { fits: fits(12) })).toEqual({ ...bubbles([parts[0], 0], [parts[1], 0], [parts[2], 0]), truncated: false });
 		expect(splitSpeechParagraph("今天你辛苦啦！", fits(6)).segments.pop()).not.toBe("！");
 	});
 
@@ -33,9 +47,10 @@ describe("quick reply speech", () => {
 		const { segments, truncated } = planQuickReplySpeech(reply, { fits: measure });
 		expect(truncated).toBe(false);
 		expect(segments.length).toBeGreaterThan(4);
-		expect(segments.every(fits(24))).toBe(true);
-		expect(segments.flatMap((value) => Array.from(graphemes.segment(value), (item) => item.segment)))
+		expect(segments.every((segment) => fits(24)(segment.text))).toBe(true);
+		expect(segments.flatMap(({ text }) => Array.from(graphemes.segment(text), (item) => item.segment)))
 			.toEqual(Array.from(graphemes.segment(reply), (item) => item.segment));
+		expect(segments.every((segment) => segment.paragraph === 0)).toBe(true);
 		expect(measure.mock.calls.length).toBeLessThan(3 * segments.length);
 	});
 
@@ -44,8 +59,8 @@ describe("quick reply speech", () => {
 			const reply = "转存进度这就是" + unit + "，接下来再看。";
 			const { segments, truncated } = planQuickReplySpeech(reply, { fits: fits(unit.length + 2) });
 			expect(truncated).toBe(false);
-			expect(segments.join("")).toBe(reply);
-			expect(segments.some((line) => line.includes(unit)), unit).toBe(true);
+			expect(texts({ segments, truncated }).join("")).toBe(reply);
+			expect(segments.some((line) => line.text.includes(unit)), unit).toBe(true);
 		}
 	});
 
@@ -58,7 +73,7 @@ describe("quick reply speech", () => {
 			"- [清单](https://example.com/report)也备好了。",
 		].join("\n\n");
 		expect(planQuickReplySpeech(reply, { fits: fits(32) })).toEqual({
-			segments: ["整理好了。我把 8 张放在相册里。", "两张没能打开，仍在原处。", "清单也备好了。"],
+			...bubbles(["整理好了。我把 8 张放在相册里。", 0], ["两张没能打开，仍在原处。", 1], ["清单也备好了。", 2]),
 			truncated: true,
 		});
 	});
@@ -67,7 +82,7 @@ describe("quick reply speech", () => {
 		const reply = "清单在 /tmp/" + "文档/".repeat(15) + "清单.md，见 https://example.com/" + "abcd".repeat(30) + "。另有两项失败。";
 		const result = planQuickReplySpeech(reply, { fits: fits(16) });
 		expect(result.truncated).toBe(true);
-		expect(result.segments.join("")).toBe("清单在 （路径），见 （链接）。另有两项失败。");
+		expect(texts(result).join("")).toBe("清单在 （路径），见 （链接）。另有两项失败。");
 	});
 
 	it("recognizes inline paths with spaces and avoids speaking chunks of code as prose", () => {
@@ -75,13 +90,13 @@ describe("quick reply speech", () => {
 			"命令为 `npm run ops:chat-diagnostics -- --latest`。两张打不开。";
 		const result = planQuickReplySpeech(reply, { fits: fits(25) });
 		expect(result.truncated).toBe(true);
-		expect(result.segments.join("")).toBe("日志在 （路径），命令为 （代码）。两张打不开。");
+		expect(texts(result).join("")).toBe("日志在 （路径），命令为 （代码）。两张打不开。");
 	});
 
 	it("never presents the host cut as a sentence ending or displays a partial emoji", () => {
 		for (const rest of ["还有两项未", "👩🏽‍", "🇨", "见 https://example.com/share?id=222"]) {
 			expect(planQuickReplySpeech("第一批好了。" + rest, { fits: fits(24), truncated: true }))
-				.toEqual({ segments: ["第一批好了。"], truncated: true });
+				.toEqual({ ...bubbles(["第一批好了。", 0]), truncated: true });
 		}
 	});
 
@@ -89,11 +104,12 @@ describe("quick reply speech", () => {
 		const text = "第一批有两张打不开。" + "第二批检查完成。".repeat(250);
 		const result = planQuickReplySpeech(text, { fits: fits(36) });
 		expect(result.truncated).toBe(true);
-		expect(result.segments.join("")).toMatch(/^第一批有两张打不开。(第二批检查完成。)+$/);
-		expect(result.segments.join("").length).toBeLessThanOrEqual(1536);
+		expect(texts(result).join("")).toMatch(/^第一批有两张打不开。(第二批检查完成。)+$/);
+		expect(texts(result).join("").length).toBeLessThanOrEqual(1536);
 		const repeated = planQuickReplySpeech("好。\n\n".repeat(100), { fits: fits(36) });
 		expect(repeated.truncated).toBe(true);
 		expect(repeated.segments).toHaveLength(96);
+		expect(paragraphs(repeated)).toEqual(repeated.segments.map((_, index) => index));
 	});
 
 	it("returns no blank beats when the original is missing, only code, or impossible to fit", () => {
@@ -106,5 +122,37 @@ describe("quick reply speech", () => {
 	it("refits a cleaned line without treating literal Markdown as a second layer of markup", () => {
 		const plain = "**这几个字**不用再加粗。";
 		expect(splitSpeechParagraph(plain, fits(8)).segments.join("")).toBe(plain);
+	});
+
+	it("ZP-2026-0229: numbers bubbles by their natural paragraph so a long paragraph split in two keeps one identity", () => {
+		const reply = "嘘，你看窗台。\n\n昨天来这儿偷吃面包屑的那只小麻雀，又来啦。\n\n这回，它还带了个朋友！";
+		const plan = planQuickReplySpeech(reply, { fits: fits(12) });
+		expect(texts(plan)).toEqual(["嘘，你看窗台。", "昨天来这儿偷吃面包屑的", "那只小麻雀，又来啦。", "这回，它还带了个朋友！"]);
+		expect(paragraphs(plan)).toEqual([0, 1, 1, 2]);
+	});
+
+	it("ZP-2026-0229: keeps the Markdown source of each spoken paragraph for emotion scanning, but not for cut tails", () => {
+		const plan = extractSpeechParagraphs([
+			"好了 😊。",
+			"> 引用里的 😢 不算。",
+			"- 🤔：疑惑",
+			"日志在 `/tmp/report 😴.txt`。",
+			"```js\nconst 😡 = 1\n```",
+		].join("\n\n"));
+		expect(plan.truncated).toBe(true);
+		expect(plan.paragraphs.map((paragraph) => paragraph.source)).toEqual([
+			"好了 😊。",
+			"> 引用里的 😢 不算。",
+			"- 🤔：疑惑",
+			"日志在 `/tmp/report 😴.txt`。",
+		]);
+		expect(maskSpokenCode(plan.paragraphs[3])).toMatch(/^日志在 \s+。$/);
+
+		const cut = extractSpeechParagraphs("第一批好了。".repeat(300) + "\n\n末尾 😊", true);
+		expect(cut.truncated).toBe(true);
+		expect(cut.paragraphs).toHaveLength(1);
+		expect(cut.paragraphs[0].source).toBeUndefined();
+		expect(cut.paragraphs[0].text.length).toBeLessThanOrEqual(1536);
+		expect(cut.paragraphs[0].text.endsWith("第一批好了。")).toBe(true);
 	});
 });

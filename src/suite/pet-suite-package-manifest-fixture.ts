@@ -10,6 +10,7 @@ import {
 } from './pet-action-routes';
 import type { PetTriggerBindings, PetTriggerToken } from './pet-trigger-bindings';
 import { PET_TRIGGER_TOKENS, DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
+import type { PetSpeechPoseConfig } from './pet-speech-pose';
 import type {
 	PetSuitePackageActionGroup,
 	PetSuitePackageActionGroupMaterial,
@@ -44,6 +45,8 @@ export interface PetSuitePackageManifestFixtureOptions {
 	actionGroups?: PetSuiteActionGroupsV2Portable;
 	actionRoutes?: PetActionRoutesV1;
 	interactionProfile?: PetSuitePackageInteractionProfile;
+	/** Optional speaking pose config; ids must match a declared fixture action group. */
+	speechPose?: PetSpeechPoseConfig;
 	galleryItems?: Array<{
 		id: string;
 		name: string;
@@ -113,6 +116,9 @@ export function createPetSuitePackageManifestFixture(
 			actionRoutes,
 			galleryItems,
 			...(options.interactionProfile ? { interactionProfile: options.interactionProfile } : {}),
+			...(options.speechPose
+				? { speechPose: { ...options.speechPose, actionGroupIds: [...options.speechPose.actionGroupIds] } }
+				: {}),
 			...(options.knowledgeSkill ? { knowledgeSkill: options.knowledgeSkill } : {}),
 			...(options.chatStage ? { chatStage: options.chatStage } : {}),
 		},

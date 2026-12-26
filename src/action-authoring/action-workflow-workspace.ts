@@ -25,6 +25,7 @@ import { renderConsoleFloatingAction } from '../console/workspace-header-actions
 import { mountActionWorkflowDropdown } from './pet-action-workflow-dropdown';
 import {
 	getFreeActivityPoolChains,
+	isSpeechPoolChain,
 	PET_ACTION_WORKFLOW_TRIGGER_OPTIONS,
 	type PetActionWorkflowActionGroup,
 	type PetActionWorkflowBindableActionGroup,
@@ -34,6 +35,11 @@ import {
 	type PetActionWorkflowTriggerSourceKey,
 } from './pet-action-orchestration-workflow-view-model';
 import {
+	PET_SPEECH_POSE_FREQUENCIES,
+	PET_SPEECH_POSE_FREQUENCY_LABELS,
+	type PetSpeechPoseFrequency,
+} from '../suite/pet-speech-pose';
+import {
 	renderBlueprintActionInspectorInfo,
 	renderBlueprintActionRepairHint,
 	renderBlueprintActionTemplateBadge,
@@ -42,12 +48,19 @@ import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
 	ACTION_WORKFLOW_NAVIGATE_EVENT,
+	ACTION_WORKFLOW_SPEECH_POSE_EVENT,
 	ACTION_WORKFLOW_TRIGGER_EVENT,
 } from './pet-action-workflow-events';
 
 export type ActionWorkflowWorkspaceData = ReturnType<typeof createActionWorkflowPreviewData>;
 // 事件名 contract 移至轻量模块（ZP-2026-0160）；这里再导出保持既有导入路径。
-export { ACTION_WORKFLOW_NAVIGATE_EVENT, ACTION_WORKFLOW_BEHAVIOR_EVENT, ACTION_WORKFLOW_TRIGGER_EVENT, ACTION_WORKFLOW_DELETE_EVENT };
+export {
+	ACTION_WORKFLOW_NAVIGATE_EVENT,
+	ACTION_WORKFLOW_BEHAVIOR_EVENT,
+	ACTION_WORKFLOW_TRIGGER_EVENT,
+	ACTION_WORKFLOW_SPEECH_POSE_EVENT,
+	ACTION_WORKFLOW_DELETE_EVENT,
+};
 
 function renderActivitySettingsButton(group: WorkflowStateGroup, editable: boolean): string {
 	if (!editable) return '';
@@ -71,6 +84,16 @@ export interface ActionWorkflowTriggerUpdateDetail {
 	nextActionGroupId: string | null;
 	label: string;
 	operation?: 'bind' | 'unbind';
+}
+
+/**
+ * 快捷回复说话池（ZP-2026-0229）的保存请求：套组 `speechPose` 字段而非触发 token。
+ * 成员变更携带 `actionGroupId` + `member`；频率变更只携带 `frequency`，一次派发只有一种。
+ */
+export interface ActionWorkflowSpeechPoseUpdateDetail {
+	actionGroupId?: string;
+	member?: boolean;
+	frequency?: PetSpeechPoseFrequency;
 }
 
 
@@ -292,6 +315,15 @@ function resolveUnbindableEdgeToken(chain: WorkflowChain): PetTriggerToken | nul
 		: null;
 }
 
+/**
+ * 线路右键菜单的可达范围：普通已绑定触发，以及快捷回复说话池线路（它的「解除」
+ * 是退出说话池，不是改 triggerBindings）。系统锚点、工作信号与随机池线路不在此列。
+ */
+function canOpenEdgeContextMenu(chain: WorkflowChain): boolean {
+	return resolveUnbindableEdgeToken(chain) !== null
+		|| (isSpeechPoolChain(chain) && chain.action.canBindToTriggers);
+}
+
 interface WorkflowEdgePoint {
 	x: number;
 	y: number;
@@ -329,7 +361,7 @@ function renderTriggerEdge(data: ActionWorkflowWorkspaceData, chain: WorkflowCha
 		canPreviewChain(data, chain) ? '' : 'is-unbound',
 	].filter(Boolean).join(' ');
 	const d = triggerEdgePath(geometry);
-	const contextAttribute = editable && resolveUnbindableEdgeToken(chain)
+	const contextAttribute = editable && canOpenEdgeContextMenu(chain)
 		? ` data-action-workflow-edge-context-chain="${chain.id}"` : '';
 	const previewAttribute = canPreviewChain(data, chain)
 		? ` data-action-workflow-edge-trigger-chain="${chain.id}"` : '';
@@ -386,7 +418,7 @@ function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, layout: Retu
 		const to = actionPort(layout.positions.get(chain.action.id) ?? 0);
 		const midX = (from.x + to.x) / 2;
 		const midY = (from.y + to.y) / 2 + triggerOffset(layout.chains, chain) * 0.75;
-		const contextAttributes = editable && resolveUnbindableEdgeToken(chain)
+		const contextAttributes = editable && canOpenEdgeContextMenu(chain)
 			? ` data-action-workflow-edge-context-chain="${chain.id}" aria-haspopup="menu" aria-controls="action-workflow-edge-menu"` : '';
 		return canPreviewChain(data, chain)
 				? `<button type="button" class="pet-action-workflow__edge-label" style="left: ${midX}px; top: ${midY}px" data-action-workflow-edge-trigger="${chain.trigger.id}" data-action-workflow-edge-trigger-chain="${chain.id}"${contextAttributes} aria-label="触发${escapeHtml(chain.action.name)}">${chain.trigger.name}</button>`
@@ -738,7 +770,65 @@ function renderTemplateDisplayMenu(action: PetActionWorkflowActionGroup): string
 	});
 }
 
-function renderInspectorBehaviorSection(action: PetActionWorkflowActionGroup, editable: boolean): string {
+function resolveSpeechPoolCandidateLabel(data: ActionWorkflowWorkspaceData, actionGroupId: string): string {
+	return data.viewModel.stateGroups
+		.flatMap((group) => group.actions)
+		.find((candidate) => candidate.id === actionGroupId)?.name ?? '已移除的动作组';
+}
+
+/**
+ * 快捷回复说话池（ZP-2026-0229）：套组字段而非触发 token，所以在触发方式下方单列
+ * 一张卡：标题行右侧是加入 / 退出开关；是成员时再展开候选顺序、选择频率与待机回退提示。
+ * 只读帧保留禁用态而不是隐藏，便于核对当前套组的说话配置。
+ */
+function renderInspectorSpeechPoolSection(
+	data: ActionWorkflowWorkspaceData,
+	action: PetActionWorkflowActionGroup,
+	editable: boolean,
+): string {
+	if (!action.canBindToTriggers) return '';
+	const speechPose = data.viewModel.speechPose;
+	const member = action.speakingPoolMember;
+	const toggle = `<button type="button" class="pet-ui-button pet-ui-button--ghost pet-action-workflow__speech-pool-toggle" data-action-workflow-speech-pool="${escapeHtml(action.id)}" data-member="${member}" aria-label="${member ? '退出快捷回复说话池' : '加入快捷回复说话池'}"${editable ? '' : ' disabled'}>${member ? '退出说话池' : '加入说话池'}</button>`;
+	if (!member || !speechPose) {
+		return `
+			<div class="pet-ui-field pet-action-workflow__speech-pool" data-action-workflow-speech-pool-section>
+				<div class="pet-ui-field__header pet-action-workflow__speech-pool-header">
+					<span class="pet-ui-field__title">快捷回复说话池</span>
+					${toggle}
+				</div>
+			</div>
+		`;
+	}
+	const candidates = speechPose.actionGroupIds.map((candidateId) => {
+		const current = candidateId === action.id;
+		return `<li class="pet-ui-list-row pet-action-workflow__speech-pool-candidate${current ? ' is-current' : ''}"${current ? ' aria-current="true"' : ''}><span class="pet-ui-list-row__copy"><span class="pet-ui-list-row__title">${escapeHtml(resolveSpeechPoolCandidateLabel(data, candidateId))}</span>${current ? '<span class="pet-ui-list-row__meta">当前</span>' : ''}</span></li>`;
+	}).join('');
+	return `
+		<div class="pet-ui-field pet-action-workflow__speech-pool" data-action-workflow-speech-pool-section>
+			<div class="pet-ui-field__header pet-action-workflow__speech-pool-header">
+				<span class="pet-ui-field__title">快捷回复说话池</span>
+				${toggle}
+			</div>
+			<ol class="pet-action-workflow__speech-pool-candidates" aria-label="说话候选顺序">${candidates}</ol>
+			<div class="pet-ui-field__copy pet-action-workflow__speech-pool-frequency">
+				<span class="pet-ui-field__title">选择频率</span>
+				${renderInspectorSelectField({
+					selectAttributes: 'data-action-workflow-speech-pose-frequency',
+					nativeOptions: PET_SPEECH_POSE_FREQUENCIES.map((frequency) => `<option value="${frequency}"${frequency === speechPose.frequency ? ' selected' : ''}>${PET_SPEECH_POSE_FREQUENCY_LABELS[frequency]}</option>`).join(''),
+					menuOptions: PET_SPEECH_POSE_FREQUENCIES.map((frequency) => ({ value: frequency, label: PET_SPEECH_POSE_FREQUENCY_LABELS[frequency] })),
+					currentValue: speechPose.frequency,
+					ariaLabel: '说话姿态选择频率',
+					menuAttribute: 'data-action-workflow-select-menu="speech-pose-frequency" data-action-workflow-speech-pose-frequency-menu',
+					disabled: !editable,
+				})}
+			</div>
+			<span class="pet-ui-field__hint">表情段落优先用 AI 表情；没有可用说话动作时回到待机。</span>
+		</div>
+	`;
+}
+
+function renderInspectorBehaviorSection(data: ActionWorkflowWorkspaceData, action: PetActionWorkflowActionGroup, editable: boolean): string {
 	if (!editable) {
 		return `
 			<section class="pet-action-workflow__inspector-section" aria-label="行为参数">
@@ -755,6 +845,7 @@ function renderInspectorBehaviorSection(action: PetActionWorkflowActionGroup, ed
 					</div>
 					<input class="pet-ui-text-input" value="${action.duration}" readonly />
 				</label>
+				${renderInspectorSpeechPoolSection(data, action, editable)}
 				</section>
 		`;
 	}
@@ -818,6 +909,7 @@ function renderInspectorBehaviorSection(action: PetActionWorkflowActionGroup, ed
 				</div>
 				${triggerControl}
 			</label>
+			${renderInspectorSpeechPoolSection(data, action, editable)}
 			${action.playbackLabel ? `
 				<label class="pet-ui-field">
 					<div class="pet-ui-field__header">
@@ -964,7 +1056,7 @@ function renderInspector(
 						<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-display-save="${escapeHtml(action.id)}">保存</button>
 					</div>
 				</details>
-				${renderInspectorBehaviorSection(action, editable)}
+				${renderInspectorBehaviorSection(data, action, editable)}
 				${renderBlueprintActionInspectorInfo(action, editable)}
 				<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="动作操作">
 					<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-preview-action="${action.id}"${action.enabledCount > 0 ? '' : ' disabled title="没有启用素材"'}>试演动作</button>
@@ -1059,7 +1151,7 @@ function setupActionWorkflowInteraction(
 		}
 	};
 	const openEdgeContextMenu = (chain: WorkflowChain, clientX: number, clientY: number, event?: Event): boolean => {
-		if (!edgeContextMenu || !resolveUnbindableEdgeToken(chain)) return false;
+		if (!edgeContextMenu || !canOpenEdgeContextMenu(chain)) return false;
 		event?.preventDefault();
 		event?.stopPropagation();
 		workspaceMenu.close();
@@ -1494,6 +1586,12 @@ function setupActionWorkflowInteraction(
 			detail,
 		}));
 	};
+	const dispatchSpeechPoseUpdate = (detail: ActionWorkflowSpeechPoseUpdateDetail): void => {
+		host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_SPEECH_POSE_EVENT, {
+			bubbles: true,
+			detail,
+		}));
+	};
 	const resolveInspectorActionName = (actionGroupId: string): string =>
 		currentGroup().actions.find((candidate) => candidate.id === actionGroupId)?.name ?? actionGroupId;
 
@@ -1571,6 +1669,12 @@ function setupActionWorkflowInteraction(
 					: nextToken ? actionGroupId : null,
 				label: resolveInspectorActionName(actionGroupId),
 			});
+			return;
+		}
+		if (target instanceof HTMLSelectElement && target.matches('[data-action-workflow-speech-pose-frequency]')) {
+			// 频率只改套组 speechPose.frequency；没有配置时由控制台按 no-op 处理。
+			if (!PET_SPEECH_POSE_FREQUENCIES.includes(target.value as PetSpeechPoseFrequency)) return;
+			dispatchSpeechPoseUpdate({ frequency: target.value as PetSpeechPoseFrequency });
 		}
 	};
 
@@ -1638,7 +1742,7 @@ function setupActionWorkflowInteraction(
 		const menu = inspectorHost.querySelector<HTMLDetailsElement>('[data-action-workflow-action-menu]');
 		if (menu && event.target instanceof Node && !menu.contains(event.target)) menu.open = false;
 		const button = event.target instanceof Element
-			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-pool-toggle], [data-action-workflow-pool-collapse], [data-action-workflow-notices-trigger], [data-action-workflow-notice-action], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-create-action-float], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool], [data-action-workflow-unbind-edge]')
+			? event.target.closest<HTMLElement>('[data-action-workflow-inspector-close], [data-action-workflow-preview-toggle], [data-action-workflow-preview-visibility], [data-action-workflow-state-option], [data-action-workflow-route-state], [data-action-workflow-node], [data-action-workflow-edge-trigger-chain], [data-action-workflow-edge-unavailable], [data-action-workflow-pool-toggle], [data-action-workflow-pool-collapse], [data-action-workflow-notices-trigger], [data-action-workflow-notice-action], [data-action-workflow-zoom-in], [data-action-workflow-zoom-out], [data-action-workflow-zoom-reset], [data-action-workflow-replay], [data-action-workflow-stop], [data-action-workflow-edit-assets], [data-action-workflow-preview-action], [data-action-workflow-view-template], [data-action-workflow-preview-material], [data-action-workflow-material-preview-close], [data-action-workflow-create-action], [data-action-workflow-create-action-float], [data-action-workflow-delete], [data-action-workflow-bind-trigger], [data-action-workflow-bind-pool], [data-action-workflow-unbind-edge], [data-action-workflow-speech-pool]')
 			: null;
 		if (!button) {
 			if (event.target instanceof Element && graphViewportFor(event.target)
@@ -1667,6 +1771,14 @@ function setupActionWorkflowInteraction(
 			const chain = edgeContextChainId
 				? currentGroup().chains.find((candidate) => candidate.id === edgeContextChainId)
 				: undefined;
+			// 说话池线路的「解除」是退出套组 speechPose，不改 triggerBindings；其他绑定与素材保留。
+			if (chain && isSpeechPoolChain(chain)) {
+				closeEdgeContextMenu(true);
+				if (editable) {
+					dispatchSpeechPoseUpdate({ actionGroupId: chain.action.id, member: false });
+				}
+				return;
+			}
 			const previousToken = chain ? resolveUnbindableEdgeToken(chain) : null;
 			if (chain && previousToken) {
 				closeEdgeContextMenu(true);
@@ -1679,6 +1791,14 @@ function setupActionWorkflowInteraction(
 					operation: 'unbind',
 				});
 			}
+			return;
+		}
+		if (button.dataset.actionWorkflowSpeechPool !== undefined) {
+			// 加入 / 退出说话池只改套组 speechPose 成员；控制台保存后重投影，线路与按钮随之更新。
+			if (!editable) return;
+			const actionGroupId = button.dataset.actionWorkflowSpeechPool;
+			if (!actionGroupId) return;
+			dispatchSpeechPoseUpdate({ actionGroupId, member: button.dataset.member !== 'true' });
 			return;
 		}
 		if (button.dataset.actionWorkflowStateOption) {

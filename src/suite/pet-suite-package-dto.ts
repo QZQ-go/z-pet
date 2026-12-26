@@ -10,6 +10,7 @@ import type { PetActionRoutesV1 } from './pet-action-routes';
 import type { PetChatStageProfile } from './pet-chat-stage-profile';
 import type { PetSuitePackageInteractionProfile } from './pet-suite-interaction-profile';
 import type { PetSuitePackageMetadata } from './pet-suite-package-metadata';
+import type { PetSpeechPoseConfig } from './pet-speech-pose';
 import type { PetActionGroupMaterialPool, PetGalleryItem, PetSuiteAvatar, PetSuiteProvenance, SuiteAppearanceRefs } from './pet-suite-model';
 import type { PetTriggerBindings } from './pet-trigger-bindings';
 
@@ -24,6 +25,8 @@ export interface PetSuitePackage {
 export interface PetPortableSuite {
   name: string;
   interactionProfile?: PetSuitePackageInteractionProfile;
+  /** Suite-owned speaking poses; absent means never configured. Older clients drop the unknown field. */
+  speechPose?: PetSpeechPoseConfig;
   provenance?: PetSuiteProvenance;
   schedulerConfig?: PetSchedulerConfig;
   idleMotionStyle?: PetIdleMotionStyle;

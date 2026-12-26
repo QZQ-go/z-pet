@@ -1,10 +1,33 @@
-import { planQuickReplySpeech, splitSpeechParagraph } from "../chat/quick-reply-speech";
+import {
+	extractSpeechParagraphs,
+	planSpeechSegments,
+	splitSpeechParagraph,
+	type SpokenParagraph,
+} from "../chat/quick-reply-speech";
 import { PET_REPLY_BUBBLE_TTL_MS } from "../chat/pet-desktop-reply-bubble";
 
 /** Placement reserves the final bounds, but only the visible host receives pointer hits. */
 export interface SpeechLayout {
 	measure(availableWidth: number): { width: number; height: number };
+	/** Widest any bubble of this reply wants to be, so one side can host the whole reply. */
+	preferredWidth(): number | undefined;
 	play(): void;
+}
+
+export interface SpeechPlaybackSegment {
+	/** Bubble index; a long paragraph is several bubbles. */
+	index: number;
+	/** Natural paragraph the bubble belongs to. */
+	paragraph: number;
+	text: string;
+	/** Whether this bubble belongs to the final spoken paragraph. */
+	last: boolean;
+}
+
+/** What will be spoken, known before any measurement. */
+export interface SpeechPlaybackPlan {
+	paragraphs: readonly SpokenParagraph[];
+	truncated: boolean;
 }
 
 interface PlaybackOptions {
@@ -12,28 +35,33 @@ interface PlaybackOptions {
 	text: string;
 	durationMs: number;
 	truncated?: boolean;
-	onSegment(segment: { index: number; text: string; last: boolean }): void;
 	onNext(): void;
 	onEnd(): void;
 }
 
 const EXIT_MS = 130;
+const SAVED_NOTICE: SpokenParagraph = { text: "回复已保存。", codeSpans: [] };
 
 function beat(letter: string): number {
 	return /[，、,；;：:。！？!?…]/u.test(letter) ? 250 : 50;
 }
 
 export function createQuickReplyPlayback({
-	host, text, durationMs, truncated, onSegment, onNext, onEnd,
+	host, text, durationMs, truncated, onNext, onEnd,
 }: PlaybackOptions) {
 	const doc = host.ownerDocument;
 	const open = host.querySelector<HTMLButtonElement>("[data-pet-reply-bubble-open]")!;
 	const ink = open.querySelector<HTMLElement>(".pet-reply-bubble__text")!;
 	const more = open.querySelector<HTMLElement>("[data-pet-reply-bubble-more]")!;
 	const motion = doc.defaultView?.matchMedia?.("(prefers-reduced-motion: no-preference)");
-	let plan: ReturnType<typeof planQuickReplySpeech> | undefined;
+	// Stage one needs no width, so the paragraphs and their emotions are known up front.
+	const spoken = extractSpeechParagraphs(text, truncated);
+	if (!spoken.paragraphs.length) spoken.paragraphs.push(SAVED_NOTICE);
+	const plan: SpeechPlaybackPlan = { paragraphs: spoken.paragraphs, truncated: spoken.truncated };
+	let bubbles: ReturnType<typeof planSpeechSegments> | undefined;
 	let index = 0;
 	let bounds: { width: number; height: number } | undefined;
+	let widest = 0;
 	let letters: string[] = [];
 	let shown = 0;
 	let phase: "waiting" | "speaking" | "reading" | "leaving" = "waiting";
@@ -68,18 +96,25 @@ export function createQuickReplyPlayback({
 				return !lineHeight || sample.offsetHeight <= 3 * lineHeight + 1;
 			};
 			hint.hidden = true;
-			if (!plan) {
-				plan = planQuickReplySpeech(text, { truncated, fits });
-				if (!plan.segments.length) plan.segments.push("回复已保存。");
-			} else if (phase === "waiting" && !fits(plan.segments[index])) {
-				// A move, scale change or new pose can narrow the next segment.
-				const part = splitSpeechParagraph(plan.segments[index], fits);
-				plan.truncated ||= part.truncated;
-				if (part.segments.length) plan.segments.splice(index, 1, ...part.segments);
+			if (!bubbles) {
+				bubbles = planSpeechSegments(spoken, fits);
+				// One layout read per bubble tells placement which side fits them all.
+				for (const segment of bubbles.segments) {
+					sample.textContent = segment.text;
+					widest = Math.max(widest, probe.getBoundingClientRect().width);
+				}
+			} else if (phase === "waiting" && !fits(bubbles.segments[index].text)) {
+				// A move, scale change or new pose can narrow the next bubble.
+				const current = bubbles.segments[index];
+				const part = splitSpeechParagraph(current.text, fits);
+				bubbles.truncated ||= part.truncated;
+				if (part.segments.length) {
+					bubbles.segments.splice(index, 1, ...part.segments.map((text) => ({ text, paragraph: current.paragraph })));
+				}
 			}
-			const line = plan.segments[index];
+			const line = bubbles.segments[index].text;
 			sample.textContent = line;
-			hint.hidden = !plan.truncated;
+			hint.hidden = !bubbles.truncated;
 			// Smallest width that preserves the line count. During playback this
 			// is a cap, not a fixed width, so the first glyph needs only one line.
 			const rect = probe.getBoundingClientRect();
@@ -114,19 +149,18 @@ export function createQuickReplyPlayback({
 			return;
 		}
 		host.dataset.petSpeech = phase = "reading";
-		more.hidden = !plan!.truncated;
-		const last = index === plan!.segments.length - 1;
+		more.hidden = !bubbles!.truncated;
+		const last = index === bubbles!.segments.length - 1;
 		const hold = last ? 1600 + 70 * shown : 900 + 30 * shown;
 		schedule(Math.round(hold * durationMs / PET_REPLY_BUBBLE_TTL_MS));
 	}
 
 	function play() {
-		if (disposed || phase !== "waiting" || !plan) return;
-		const line = plan.segments[index];
+		if (disposed || phase !== "waiting" || !bubbles) return;
+		const line = bubbles.segments[index].text;
 		letters = Array.from(new Intl.Segmenter().segment(line), item => item.segment);
-		open.setAttribute("aria-label", plan.truncated ? line + " 查看完整回复" : line);
+		open.setAttribute("aria-label", bubbles.truncated ? line + " 查看完整回复" : line);
 		host.dataset.petSpeech = phase = "speaking";
-		onSegment({ index, text: line, last: index === plan.segments.length - 1 });
 		reveal(motion?.matches && !paused ? 1 : letters.length);
 	}
 
@@ -138,7 +172,7 @@ export function createQuickReplyPlayback({
 		} else if (phase === "reading" && motion?.matches) {
 			host.dataset.petSpeech = phase = "leaving";
 			schedule(EXIT_MS);
-		} else if (++index < plan!.segments.length) {
+		} else if (++index < bubbles!.segments.length) {
 			bounds = undefined;
 			host.dataset.petSpeech = phase = "waiting";
 			more.hidden = true;
@@ -150,6 +184,17 @@ export function createQuickReplyPlayback({
 
 	return {
 		measure, play,
+		plan,
+		preferredWidth: () => (bubbles && widest > 0 ? Math.ceil(widest) : undefined),
+		currentSegment(): SpeechPlaybackSegment {
+			const paragraphCount = plan.paragraphs.length;
+			if (bubbles) {
+				const segment = bubbles.segments[index];
+				return { index, paragraph: segment.paragraph, text: segment.text, last: segment.paragraph === paragraphCount - 1 };
+			}
+			// Before the first measurement only the first paragraph is certain.
+			return { index, paragraph: 0, text: plan.paragraphs[0].text, last: paragraphCount === 1 };
+		},
 		setReading(reading: boolean) {
 			if (disposed || paused === reading) return;
 			paused = reading;

@@ -1553,6 +1553,62 @@ button.pet-action-workflow__node:focus-visible {
 	line-height: 1.5;
 }
 
+/* 快捷回复说话池（ZP-2026-0229）：与行为参数其他字段同卡质感，标题行右侧放成员开关；
+   成员时下方列出候选顺序、选择频率与待机回退提示，候选行沿用共享 list-row 密度。 */
+.pet-action-workflow__speech-pool {
+	gap: 8px;
+}
+
+.pet-action-workflow__speech-pool-header {
+	align-items: center;
+}
+
+.pet-action-workflow__speech-pool-toggle {
+	flex-shrink: 0;
+	min-height: 26px;
+	padding: 2px 8px;
+	font-size: 11px;
+}
+
+.pet-action-workflow__speech-pool-candidates {
+	display: grid;
+	gap: 4px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	counter-reset: speech-pool-candidate;
+}
+
+.pet-action-workflow__speech-pool-candidate {
+	grid-template-columns: auto minmax(0, 1fr);
+	counter-increment: speech-pool-candidate;
+}
+
+.pet-action-workflow__speech-pool-candidate::before {
+	content: counter(speech-pool-candidate);
+	color: var(--pet-ui-text-subtle);
+	font-size: 11px;
+	font-variant-numeric: tabular-nums;
+}
+
+.pet-action-workflow__speech-pool-candidate .pet-ui-list-row__copy {
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+}
+
+.pet-action-workflow__speech-pool-candidate.is-current {
+	border-color: color-mix(in srgb, var(--pet-ui-accent) 55%, transparent);
+	background: color-mix(in srgb, var(--pet-ui-accent) 10%, var(--pet-ui-surface));
+}
+
+.pet-action-workflow__speech-pool-candidate .pet-ui-list-row__meta {
+	font-size: var(--pet-ui-list-row-meta-font-size, 11px);
+}
+
+.pet-action-workflow__speech-pool-frequency {
+	gap: 4px;
+}
+
 @media (max-width: 960px) {
 	.pet-action-workflow__workspace { grid-template-columns: minmax(0, 1fr) 270px; }
 	.pet-action-workflow__graph-viewport { height: calc(100vh - 178px); }

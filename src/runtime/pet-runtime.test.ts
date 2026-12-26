@@ -32,6 +32,7 @@ import {
   PET_IDLE_REST_DELAY_MS,
   PET_REST_DURATION_JITTER_MS,
   PET_REST_DURATION_MS,
+  type PetRuntimeActionGroup,
   type PetRuntimeAnimationProjection,
   type PetRuntimeCommand,
   type PetRuntimeSnapshot,
@@ -3638,5 +3639,145 @@ describe("pet-runtime", () => {
         .querySelector<HTMLImageElement>(".pet-image")
         ?.getAttribute("src"),
     ).toBe("/custom-idle.png");
+  });
+});
+
+describe("ZP-2026-0229 speech playback hold", () => {
+  beforeEach(() => vi.useFakeTimers());
+
+  function setup(random: () => number = () => 0) {
+    const harness = createRuntimeHarness();
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      actionGroups: createDistinctRuntimeFreeActivityGroups(),
+      freeActivityActionGroups: createDistinctRuntimeFreeActivityGroups(),
+      random,
+    });
+    runtime.attach();
+    return { harness, runtime };
+  }
+
+  const idleDelayMs = PET_IDLE_REST_DELAY_MS - PET_IDLE_REST_DELAY_JITTER_MS;
+
+  it("keeps the pet idle across two activity intervals while a reply speaks, then waits a whole interval", async () => {
+    const { harness, runtime } = setup();
+    const idle = "pet-stage pet--idle";
+
+    expect(await runtime.dispatch({ type: "begin-speech-playback", playbackId: "reply-1" })).toMatchObject({ status: "accepted" });
+    await vi.advanceTimersByTimeAsync(idleDelayMs * 2 + PET_REST_DURATION_MS);
+    expect(harness.stage.className).toBe(idle);
+    expect(await runtime.dispatch({ type: "request-free-activity" })).toMatchObject({ status: "ignored", reason: "unavailable-action" });
+    await vi.advanceTimersByTimeAsync(idleDelayMs);
+    expect(harness.stage.className).toBe(idle);
+
+    expect(await runtime.dispatch({ type: "end-speech-playback", playbackId: "reply-1" })).toMatchObject({ status: "accepted" });
+    await vi.advanceTimersByTimeAsync(idleDelayMs - 1);
+    expect(harness.stage.className).toBe(idle);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
+  });
+
+  it("cuts a running free activity short when the reply begins without drawing the next candidate", async () => {
+    const random = vi.fn().mockReturnValueOnce(0).mockReturnValue(0.5);
+    const { harness, runtime } = setup(random);
+    await vi.advanceTimersByTimeAsync(idleDelayMs);
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
+    const drawsBefore = random.mock.calls.length;
+
+    await runtime.dispatch({ type: "begin-speech-playback", playbackId: "reply-1" });
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
+    await vi.advanceTimersByTimeAsync(PET_REST_DURATION_MS * 2);
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
+    // The return itself and the suppressed refresh never touch the shuffle bag.
+    expect(random.mock.calls.length).toBe(drawsBefore);
+
+    await runtime.dispatch({ type: "end-speech-playback", playbackId: "reply-1" });
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+    expect(harness.stage.className).toBe("pet-stage pet--free-activity");
+  });
+
+  it("ignores a stale end from another reply and releases the newer hold only once", async () => {
+    const { runtime } = setup();
+    await runtime.dispatch({ type: "begin-speech-playback", playbackId: "reply-1" });
+    await runtime.dispatch({ type: "begin-speech-playback", playbackId: "reply-2" });
+    expect(await runtime.dispatch({ type: "end-speech-playback", playbackId: "reply-1" })).toMatchObject({ status: "ignored", reason: "speech-playback-not-active" });
+    expect(await runtime.dispatch({ type: "request-free-activity" })).toMatchObject({ status: "ignored" });
+
+    expect(await runtime.dispatch({ type: "end-speech-playback", playbackId: "reply-2" })).toMatchObject({ status: "accepted" });
+    expect(await runtime.dispatch({ type: "end-speech-playback", playbackId: "reply-2" })).toMatchObject({ status: "ignored", reason: "speech-playback-not-active" });
+  });
+
+  it("does not interrupt working or a leased pose when the reply begins", async () => {
+    const { harness, runtime } = setup();
+    await runtime.dispatch({ type: "toggle-working" });
+    await runtime.dispatch({ type: "begin-speech-playback", playbackId: "reply-1" });
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+    expect(harness.stage.className).toBe("pet-stage pet--working");
+    await runtime.dispatch({ type: "end-speech-playback", playbackId: "reply-1" });
+    await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+    expect(harness.stage.className).toBe("pet-stage pet--working");
+  });
+
+  it("pins the requested material of a group without consuming its shuffle bag", async () => {
+    const harness = createRuntimeHarness();
+    const materials = [
+      { id: "pose-a", assetRef: { type: "system" as const, assetId: "a" }, src: "/pose-a.png", enabled: true, isLegacySingleMaterial: false },
+      { id: "pose-b", assetRef: { type: "system" as const, assetId: "b" }, src: "/pose-b.png", enabled: true, isLegacySingleMaterial: false },
+    ];
+    const group: PetRuntimeActionGroup = {
+      id: "speaking-group",
+      slot: "expression",
+      editable: { durationMs: 5_000, selectedAppliedActionId: null },
+      materialPool: {
+        actionGroupId: "speaking-group",
+        usesLegacySingleMaterial: false,
+        coverMaterial: materials[1],
+        enabledMaterials: materials,
+        materials,
+      },
+      resolvedVisual: { src: "/pose-a.png", hitTestSrc: "/pose-a.png", assetKey: "pose-a" },
+      summary: { selectedTemplateFailureReason: null, runtimeSelectedAppliedActionId: null },
+    };
+    // An unpinned draw with this random lands on pose-a; a pinned id must win instead.
+    const random = vi.fn(() => 0.99);
+    const runtime = createPetRuntime({
+      stage: harness.stage,
+      card: harness.card,
+      image: harness.image,
+      frontFace: harness.frontFace,
+      backFace: harness.backFace,
+      controlSurface: harness.controlSurface,
+      hitTester: harness.hitTester,
+      windowController: harness.windowController,
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      state: harness.state,
+      appearance: createTestAppearance(),
+      actionGroups: [group],
+      availableActionGroupModes: ["expression"],
+      random,
+    });
+    runtime.attach();
+    const drawsBefore = random.mock.calls.length;
+
+    await runtime.dispatch({ type: "play-action-group", actionToken: "expression", actionGroupId: "speaking-group", materialId: "pose-b", presenceLeaseId: "lease-1" });
+    expect(runtime.getDiagnosticSnapshot().assetKey).toBe("pose-b");
+    expect(random.mock.calls.length).toBe(drawsBefore);
+
+    await runtime.dispatch({ type: "stop-action-group", actionToken: "expression", actionGroupId: "speaking-group", presenceLeaseId: "lease-1" });
+    const drawsAfterStop = random.mock.calls.length;
+    await runtime.dispatch({ type: "play-action-group", actionToken: "expression", actionGroupId: "speaking-group", materialId: "missing", presenceLeaseId: "lease-2" });
+    expect(runtime.getDiagnosticSnapshot().assetKey).toBe("pose-a");
+    expect(random.mock.calls.length).toBe(drawsAfterStop + 1);
   });
 });

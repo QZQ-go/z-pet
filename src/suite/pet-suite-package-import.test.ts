@@ -506,6 +506,95 @@ describe("pet-suite-package-import", () => {
 		expect(importedPreferences?.suiteLibrary.suites[0]).not.toHaveProperty("chatStage");
 	});
 
+	it("restores the package speech pose config on the imported suite", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const bundle = createBundle();
+		bundle.manifest.suite.speechPose = {
+			version: 1,
+			actionGroupIds: ["user-rest-phone-custom", "idle"],
+			frequency: "paragraph",
+		};
+		const archiveBytes = await serializePetSuitePackageArchive(bundle);
+
+		const importedPreferences = await importPetSuitePackageArchive(
+			preferences,
+			archiveBytes,
+			driver,
+			withPackageInstanceId("pkg-speech-pose"),
+		);
+
+		expect(importedPreferences).not.toBeNull();
+		const importedSuite = importedPreferences?.suiteLibrary.suites[1];
+		expect(importedSuite?.speechPose).toEqual({
+			version: 1,
+			actionGroupIds: ["user-rest-phone-custom", "idle"],
+			frequency: "paragraph",
+		});
+		// The imported config is an independent copy, not the manifest's array.
+		expect(importedSuite?.speechPose?.actionGroupIds).not.toBe(bundle.manifest.suite.speechPose?.actionGroupIds);
+		// Existing suites keep working as if speaking was never configured.
+		expect(importedPreferences?.suiteLibrary.suites[0]).not.toHaveProperty("speechPose");
+	});
+
+	it("keeps an explicitly unbound package speech pose after import", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const bundle = createBundle();
+		bundle.manifest.suite.speechPose = { version: 1, actionGroupIds: [], frequency: "reply" };
+		const archiveBytes = await serializePetSuitePackageArchive(bundle);
+
+		const importedPreferences = await importPetSuitePackageArchive(
+			preferences,
+			archiveBytes,
+			driver,
+			withPackageInstanceId("pkg-speech-unbound"),
+		);
+
+		// Unbound stays unbound; it never collapses back to "never configured".
+		expect(importedPreferences?.suiteLibrary.suites[1]?.speechPose).toEqual({
+			version: 1,
+			actionGroupIds: [],
+			frequency: "reply",
+		});
+	});
+
+	it("refuses packages with a declared but invalid speech pose config", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const bundle = createBundle();
+		bundle.manifest.suite.speechPose = {
+			version: 1,
+			actionGroupIds: ["idle"],
+			frequency: "sentence",
+		} as never;
+		const archiveBytes = await serializePetSuitePackageArchive(bundle);
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(preferences, archiveBytes, driver, withPackageInstanceId("pkg-1")),
+		).resolves.toEqual({
+			status: "failed",
+			reason: "invalid-speech-pose",
+		});
+		expect(driver.assetWrites).toEqual([]);
+	});
+
+	it("refuses packages whose speech pose candidates point at missing action groups", async () => {
+		const preferences = sanitizePetPreferences({});
+		const driver = createDriver();
+		const bundle = createBundle();
+		bundle.manifest.suite.speechPose = { version: 1, actionGroupIds: ["idle", "missing-group"], frequency: "reply" };
+		const archiveBytes = await serializePetSuitePackageArchive(bundle);
+
+		await expect(
+			importPetSuitePackageArchiveWithResult(preferences, archiveBytes, driver, withPackageInstanceId("pkg-1")),
+		).resolves.toEqual({
+			status: "failed",
+			reason: "invalid-speech-pose",
+		});
+		expect(driver.assetWrites).toEqual([]);
+	});
+
 	it("keeps pool-only installed assets playable with a stale registry and after reload", async () => {
 		const bundle = createBundle();
 		bundle.manifest.assets.variant = { ...bundle.manifest.assets.idle, path: 'assets/variant.webp' };

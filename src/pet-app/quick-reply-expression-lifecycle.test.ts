@@ -1,8 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import type { PetDesktopReplyBubble, PetDesktopReplyBubblePayload } from "../chat/pet-desktop-reply-bubble";
+import { extractSpeechParagraphs } from "../chat/quick-reply-speech";
 import {
 	createPetQuickReplyExpressionLifecycle,
 	type PetQuickReplyExpressionDispatchOutcome,
+	type PetQuickReplyPoseRequest,
 } from "./quick-reply-expression-lifecycle";
 
 function settled(userMessageId: string, overrides: Partial<PetDesktopReplyBubblePayload> = {}): PetDesktopReplyBubblePayload {
@@ -34,7 +36,7 @@ function bubble(userMessageId: string, overrides: Partial<PetDesktopReplyBubble>
 	};
 }
 
-function action(userMessageId: string): unknown {
+function action(userMessageId: string, source: "assistant-emoji" | "llm-tool-call" = "assistant-emoji"): unknown {
 	return {
 		type: "pet-action-suggested",
 		conversationId: "session-a",
@@ -43,7 +45,7 @@ function action(userMessageId: string): unknown {
 			schemaVersion: 1,
 			conversationId: "session-a",
 			suiteId: "suite-a",
-			source: "assistant-emoji",
+			source,
 			reason: "assistant-reply",
 			actionToken: "expression-happy",
 			emotion: "happy",
@@ -59,124 +61,207 @@ function dispatchOutcome(presenceLeaseId: string, stopped: string[]): PetQuickRe
 	};
 }
 
+const speech = (text: string) => extractSpeechParagraphs(text);
+const segment = (paragraph: number, index: number, last: boolean) => ({ index, paragraph, text: `p${paragraph}`, last });
+
 describe("quick reply expression lifecycle", () => {
-	it("holds one selected reaction from its matching emoji through all remaining segments", async () => {
+	it("canOfferBubble gates on the latest started turn and finished identities", () => {
 		const lifecycle = createPetQuickReplyExpressionLifecycle();
-		const reply = bubble("a", { speech: { text: "好呀 😊\n\n第二句。\n\n第三句。", durationMs: 5_000 } });
+		expect(lifecycle.canOfferBubble(settled("a"))).toBe(true);
+		lifecycle.onQuickTurnStarted({ suiteId: "suite-a", sessionId: "session-a", userMessageId: "a" });
+		expect(lifecycle.canOfferBubble(settled("b"))).toBe(false);
+		expect(lifecycle.canOfferBubble(settled("a"))).toBe(true);
+		lifecycle.onBubbleShown(bubble("a", { outcome: "failed" }));
+		expect(lifecycle.canOfferBubble(settled("a"))).toBe(false);
+	});
+
+	it("ZP-2026-0229: applies one pose per paragraph, keeps it across a split paragraph and returns to it after an emotion", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle({ random: () => 0.5 });
+		const presented: PetQuickReplyPoseRequest[] = [];
 		const stopped: string[] = [];
-		const dispatch = vi.fn(async (_event: unknown, lease: string) => dispatchOutcome(lease, stopped));
-		const narrate = vi.fn();
-		lifecycle.bindNarration(narrate);
-		lifecycle.onBubbleShown(reply);
-		lifecycle.onActionSuggested(action("a"), dispatch);
-		expect(dispatch).not.toHaveBeenCalled();
-		lifecycle.onSpeechSegment(reply, { index: 0, text: "好呀 😊", last: false });
-		expect(dispatch).toHaveBeenCalledOnce();
-		await Promise.resolve();
-		lifecycle.onSpeechSegment(reply, { index: 1, text: "第二句。", last: false });
-		lifecycle.onSpeechSegment(reply, { index: 2, text: "第三句。", last: true });
-		expect(narrate).not.toHaveBeenCalled();
-		expect(dispatch).toHaveBeenCalledOnce();
-		expect(stopped).toEqual([]);
-		lifecycle.onBubbleDismissed(reply);
-		expect(stopped).toEqual([dispatch.mock.calls[0]![1]]);
-		lifecycle.dispose();
-	});
-
-	it("cleans up late narration and drops the pending reaction when dismissed in the middle", async () => {
-		const lifecycle = createPetQuickReplyExpressionLifecycle();
-		const reply = bubble("a", { speech: { text: "一。\n\n二。\n\n三。", durationMs: 5_000 } });
-		const dispatch = vi.fn();
-		const narration = dispatchOutcome("narration", []);
-		lifecycle.bindNarration(async () => narration);
-		lifecycle.onActionSuggested(action("a"), dispatch);
-		lifecycle.onBubbleShown(reply);
-		lifecycle.onSpeechSegment(reply, { index: 0, text: "一。", last: false });
-		lifecycle.onSpeechSegment(reply, { index: 1, text: "二。", last: false });
-		lifecycle.onBubbleDismissed(reply);
-		lifecycle.onSpeechSegment(reply, { index: 2, text: "三。", last: true });
-		await Promise.resolve();
-		expect(narration.stop).toHaveBeenCalledOnce();
-		expect(dispatch).not.toHaveBeenCalled();
-		lifecycle.dispose();
-	});
-
-	it.each(["action-first", "bubble-first"] as const)("pairs one expression when %s", async (order) => {
-		const lifecycle = createPetQuickReplyExpressionLifecycle();
-		const event = action("user-a");
-		const stopped: string[] = [];
-		const dispatch = vi.fn(async (_event: unknown, leaseId: string) => dispatchOutcome(leaseId, stopped));
-
-		if (order === "action-first") lifecycle.onActionSuggested(event, dispatch);
-		lifecycle.onBubbleShown(bubble("user-a"));
-		if (order === "bubble-first") lifecycle.onActionSuggested(event, dispatch);
-		lifecycle.onActionSuggested(event, dispatch);
-
-		await vi.waitFor(() => expect(dispatch).toHaveBeenCalledOnce());
-		lifecycle.onBubbleDismissed(bubble("user-a"));
-		await vi.waitFor(() => expect(stopped).toHaveLength(1));
-		lifecycle.dispose();
-	});
-
-	it("does not play a delayed or failed-turn expression after the bubble ends", () => {
-		const lifecycle = createPetQuickReplyExpressionLifecycle();
-		const dispatch = vi.fn(async () => dispatchOutcome("lease", []));
-		lifecycle.onBubbleShown(bubble("user-a"));
-		lifecycle.onBubbleDismissed(bubble("user-a"));
-		lifecycle.onActionSuggested(action("user-a"), dispatch);
-		lifecycle.onBubbleShown(bubble("user-b", { outcome: "failed" }));
-		lifecycle.onActionSuggested(action("user-b"), dispatch);
-		expect(dispatch).not.toHaveBeenCalled();
-		lifecycle.dispose();
-	});
-
-	it("stops a late A dispatch by A's lease while B keeps the same action group", async () => {
-		const lifecycle = createPetQuickReplyExpressionLifecycle();
-		const stopped: string[] = [];
-		let resolveA!: (outcome: PetQuickReplyExpressionDispatchOutcome) => void;
-		const dispatch = vi.fn((event: unknown, leaseId: string) => {
-			if ((event as { messageId: string }).messageId === "user-a") {
-				return new Promise<PetQuickReplyExpressionDispatchOutcome>((resolve) => { resolveA = resolve; });
-			}
-			return Promise.resolve(dispatchOutcome(leaseId, stopped));
+		const talk = { actionToken: "expression" as const, actionGroupId: "talk", materialIds: ["m1", "m2"] };
+		lifecycle.bindSpeechPoses({
+			read: () => ({ candidates: [talk], frequency: "reply" }),
+			present: async (_identity, request, lease) => {
+				presented.push(request);
+				return dispatchOutcome(lease, stopped);
+			},
 		});
+		const reply = bubble("a");
+		const plan = speech("看窗台。\n\n小麻雀 😂 又来啦，还带了个朋友，一起吃面包屑。\n\n它走了。");
+		lifecycle.onBubbleShown(reply, plan);
 
-		lifecycle.onBubbleShown(bubble("user-a"));
-		lifecycle.onActionSuggested(action("user-a"), dispatch);
-		await vi.waitFor(() => expect(dispatch).toHaveBeenCalledOnce());
-		lifecycle.onBubbleDismissed(bubble("user-a"));
-		lifecycle.onQuickTurnStarted({ suiteId: "suite-a", sessionId: "session-a", userMessageId: "user-b" });
-		lifecycle.onBubbleShown(bubble("user-b"));
-		lifecycle.onActionSuggested(action("user-b"), dispatch);
-		await vi.waitFor(() => expect(dispatch).toHaveBeenCalledTimes(2));
-		resolveA(dispatchOutcome("lease-a", stopped));
-		await vi.waitFor(() => expect(stopped).toEqual(["lease-a"]));
-
-		lifecycle.onBubbleDismissed(bubble("user-b"));
-		await vi.waitFor(() => expect(stopped).toHaveLength(2));
-		expect(stopped[1]).not.toBe(stopped[0]);
-		lifecycle.dispose();
+		await lifecycle.prepareSpeechSegment(reply, segment(0, 0, false));
+		await lifecycle.prepareSpeechSegment(reply, segment(1, 1, false));
+		await lifecycle.prepareSpeechSegment(reply, segment(1, 2, false));
+		await lifecycle.prepareSpeechSegment(reply, segment(2, 3, true));
+		expect(presented.map((request) => request.kind === "emotion" ? request.actionToken : request.materialId)).toEqual(["m1", "expression-happy", "m1"]);
+		// The emotion replaced the speaking pose only once accepted; the previous pose was then stopped.
+		expect(stopped).toHaveLength(2);
+		lifecycle.onBubbleDismissed(reply);
+		expect(stopped).toHaveLength(3);
 	});
 
-	it("rejects an older settled reply after a newer quick turn starts", () => {
-		const lifecycle = createPetQuickReplyExpressionLifecycle();
-		const dismiss = vi.fn();
-		const unbind = lifecycle.bindBubbleDismiss(dismiss);
-		lifecycle.onBubbleShown(bubble("user-a"));
-		lifecycle.onQuickTurnStarted({ suiteId: "suite-a", sessionId: "session-a", userMessageId: "user-b" });
-		expect(lifecycle.canOfferBubble(settled("user-a"))).toBe(false);
-		expect(lifecycle.canOfferBubble(settled("user-b"))).toBe(true);
-		expect(dismiss).toHaveBeenCalledOnce();
-		unbind();
-		lifecycle.dispose();
+	it("ZP-2026-0229: falls back from a refused emotion to the speaking pose, then to idle when nothing is available", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle({ random: () => 0.5 });
+		const presented: PetQuickReplyPoseRequest[] = [];
+		const stopped: string[] = [];
+		lifecycle.bindSpeechPoses({
+			read: () => ({ candidates: [{ actionToken: "expression", actionGroupId: "talk", materialIds: [] }], frequency: "reply" }),
+			present: async (_identity, request, lease) => {
+				presented.push(request);
+				return request.kind === "emotion" ? { accepted: false, async stop() {} } : dispatchOutcome(lease, stopped);
+			},
+		});
+		const reply = bubble("a");
+		lifecycle.onBubbleShown(reply, speech("难过 😢。\n\n平静。"));
+		await lifecycle.prepareSpeechSegment(reply, segment(0, 0, false));
+		expect(presented.map((request) => request.kind)).toEqual(["emotion", "speech"]);
+		await lifecycle.prepareSpeechSegment(reply, segment(1, 1, true));
+		expect(presented).toHaveLength(2);
+
+		const bare = createPetQuickReplyExpressionLifecycle();
+		const seen: PetQuickReplyPoseRequest[] = [];
+		bare.bindSpeechPoses({ read: () => ({ candidates: [], frequency: "reply" }), present: async (_i, request) => { seen.push(request); return { accepted: false, async stop() {} }; } });
+		const reply2 = bubble("b");
+		bare.onBubbleShown(reply2, speech("开心 😊。"));
+		await bare.prepareSpeechSegment(reply2, segment(0, 0, true));
+		expect(seen.map((request) => request.kind)).toEqual(["emotion"]);
 	});
 
-	it("invalidates an old quick turn when the active suite changes", () => {
-		const lifecycle = createPetQuickReplyExpressionLifecycle();
-		lifecycle.onQuickTurnStarted({ suiteId: "suite-a", sessionId: "session-a", userMessageId: "user-a" });
+	it("ZP-2026-0229: re-draws per paragraph only when the suite asks for it, and keeps a pinned material after an emotion", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle({ random: () => 0.5 });
+		const played: string[] = [];
+		lifecycle.bindSpeechPoses({
+			read: () => ({
+				candidates: [
+					{ actionToken: "expression", actionGroupId: "talk-a", materialIds: [] },
+					{ actionToken: "expression", actionGroupId: "talk-b", materialIds: [] },
+				],
+				frequency: "paragraph",
+			}),
+			present: async (_identity, request) => {
+				if (request.kind === "speech") played.push(request.actionGroupId);
+				return { accepted: true, target: { actionToken: "expression" }, async stop() {} };
+			},
+		});
+		const reply = bubble("a");
+		lifecycle.onBubbleShown(reply, speech("一。\n\n二。\n\n三。"));
+		await lifecycle.prepareSpeechSegment(reply, segment(0, 0, false));
+		await lifecycle.prepareSpeechSegment(reply, segment(1, 1, false));
+		await lifecycle.prepareSpeechSegment(reply, segment(2, 2, true));
+		expect(played.length).toBe(3);
+		expect(new Set(played).size).toBeGreaterThan(1);
+	});
+
+	it("ZP-2026-0229: occupies the pet for the whole reply and releases on dismissal, new turn, suite change and dispose", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle({ random: () => 0.5 });
+		const holds: string[] = [];
+		lifecycle.bindSpeechPoses({ read: () => undefined, present: async () => ({ accepted: false, async stop() {} }) });
+		lifecycle.bindSpeechOccupancy(async (identity) => {
+			holds.push(`begin ${identity.userMessageId}`);
+			return async () => { holds.push(`end ${identity.userMessageId}`); };
+		});
+		// The surface dismisses the active bubble when a new quick turn is accepted.
+		let active: PetDesktopReplyBubble | undefined;
+		lifecycle.bindBubbleDismiss(() => { if (active) lifecycle.onBubbleDismissed(active); });
+		const show = (reply: PetDesktopReplyBubble, text: string) => { active = reply; lifecycle.onBubbleShown(reply, speech(text)); };
+		const reply = bubble("a");
+		show(reply, "一。\n\n二。");
+		await lifecycle.prepareSpeechSegment(reply, segment(0, 0, false));
+		await lifecycle.prepareSpeechSegment(reply, segment(1, 1, true));
+		expect(holds).toEqual(["begin a"]);
+		lifecycle.onBubbleDismissed(reply);
+		expect(holds).toEqual(["begin a", "end a"]);
+
+		const reply2 = bubble("b");
+		show(reply2, "好。");
+		await lifecycle.prepareSpeechSegment(reply2, segment(0, 0, true));
+		lifecycle.onQuickTurnStarted({ suiteId: "suite-a", sessionId: "session-a", userMessageId: "c" });
+		expect(holds).toEqual(["begin a", "end a", "begin b", "end b"]);
+
+		const reply3 = bubble("c");
+		show(reply3, "好。");
+		await lifecycle.prepareSpeechSegment(reply3, segment(0, 0, true));
 		lifecycle.onSuiteChanged("suite-b");
-		expect(lifecycle.canOfferBubble(settled("user-a"))).toBe(false);
-		lifecycle.onActionSuggested(action("user-a"), vi.fn());
+		expect(holds[holds.length - 1]).toBe("end c");
+
+		const reply4 = bubble("d");
+		lifecycle.onBubbleShown(reply4, speech("好。"));
+		await lifecycle.prepareSpeechSegment(reply4, segment(0, 0, true));
 		lifecycle.dispose();
+		expect(holds[holds.length - 1]).toBe("end d");
+	});
+
+	it("a whole-reply emoji suggestion is superseded by the paragraph scan, while a structured one is consumed at the final paragraph", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle({ random: () => 0.5 });
+		const presented: PetQuickReplyPoseRequest[] = [];
+		const adapter: string[] = [];
+		lifecycle.bindSpeechPoses({
+			read: () => ({ candidates: [{ actionToken: "expression", actionGroupId: "talk", materialIds: [] }], frequency: "reply" }),
+			present: async (_identity, request, lease) => { presented.push(request); return dispatchOutcome(lease, []); },
+		});
+		const reply = bubble("a");
+		lifecycle.onBubbleShown(reply, speech("一。\n\n二 😊。"));
+		lifecycle.onActionSuggested(action("a"), async (_event, lease) => { adapter.push(lease); return dispatchOutcome(lease, []); });
+		await lifecycle.prepareSpeechSegment(reply, segment(0, 0, false));
+		await lifecycle.prepareSpeechSegment(reply, segment(1, 1, true));
+		expect(adapter).toEqual([]);
+		expect(presented.map((request) => request.kind === "emotion" ? request.actionToken : request.kind)).toEqual(["speech", "expression-happy"]);
+
+		const structured = createPetQuickReplyExpressionLifecycle({ random: () => 0.5 });
+		const shown: PetQuickReplyPoseRequest[] = [];
+		structured.bindSpeechPoses({ read: () => ({ candidates: [], frequency: "reply" }), present: async (_i, request) => { shown.push(request); return { accepted: false, async stop() {} }; } });
+		const reply2 = bubble("b");
+		structured.onBubbleShown(reply2, speech("一。\n\n二。"));
+		structured.onActionSuggested(action("b", "llm-tool-call"), async (_event, lease) => { adapter.push(lease); return dispatchOutcome(lease, []); });
+		await structured.prepareSpeechSegment(reply2, segment(0, 0, false));
+		expect(adapter).toEqual([]);
+		await structured.prepareSpeechSegment(reply2, segment(1, 1, true));
+		expect(adapter).toHaveLength(1);
+		expect(shown).toEqual([]);
+	});
+
+	it("a late acknowledgement after a new turn cannot stop the new pose and the pet is released once", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle({ random: () => 0.5 });
+		const stops: string[] = [];
+		let resolveFirst!: (outcome: PetQuickReplyExpressionDispatchOutcome) => void;
+		let calls = 0;
+		lifecycle.bindSpeechPoses({
+			read: () => ({ candidates: [{ actionToken: "expression", actionGroupId: "talk", materialIds: [] }], frequency: "reply" }),
+			present: async (_identity, _request, lease) => {
+				calls += 1;
+				if (calls === 1) return new Promise<PetQuickReplyExpressionDispatchOutcome>((resolve) => { resolveFirst = resolve; });
+				return dispatchOutcome(lease, stops);
+			},
+		});
+		const holds: string[] = [];
+		lifecycle.bindSpeechOccupancy(async () => async () => { holds.push("end"); });
+		const reply = bubble("a");
+		lifecycle.onBubbleShown(reply, speech("一。"));
+		const first = lifecycle.prepareSpeechSegment(reply, segment(0, 0, true));
+		await new Promise<void>((resolve) => setTimeout(resolve, 0));
+		lifecycle.onQuickTurnStarted({ suiteId: "suite-a", sessionId: "session-a", userMessageId: "b" });
+		resolveFirst(dispatchOutcome("late", stops));
+		await first;
+		const reply2 = bubble("b");
+		lifecycle.onBubbleShown(reply2, speech("二。"));
+		await lifecycle.prepareSpeechSegment(reply2, segment(0, 0, true));
+		expect(stops).toEqual(["late"]);
+		lifecycle.onBubbleDismissed(reply2);
+		expect(stops).toEqual(["late", expect.any(String)]);
+		// The interrupted reply and the new reply each release their own occupancy.
+		expect(holds).toEqual(["end", "end"]);
+	});
+
+	it("single preview bubbles still show the whole-reply expression at once", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle();
+		const stopped: string[] = [];
+		const reply = bubble("a", { speech: undefined, summary: "好了。", replyPreview: "好了。" } as Partial<PetDesktopReplyBubble>);
+		lifecycle.onBubbleShown(reply);
+		lifecycle.onActionSuggested(action("a"), async (_event, lease) => dispatchOutcome(lease, stopped));
+		await vi.waitFor(() => expect(stopped).toHaveLength(0));
+		lifecycle.onBubbleDismissed(reply);
+		await vi.waitFor(() => expect(stopped).toHaveLength(1));
 	});
 });

@@ -8,6 +8,7 @@ import type { PetActionEditorCreatedActionGroupInput, PetActionEditorSuiteAction
 import type { PetSuiteActionGroupsV2 } from './pet-action-group-v2';
 import type { PetActionRoutesV1 } from './pet-action-routes';
 import type { PetChatStageProfile } from './pet-chat-stage-profile';
+import type { PetSpeechPoseConfig } from './pet-speech-pose';
 import type { PetSuitePackageInteractionProfile } from './pet-suite-interaction-profile';
 import type { PetSuitePackageMetadata } from './pet-suite-package-metadata';
 import type { PetTriggerBindings } from './pet-trigger-bindings';
@@ -33,6 +34,8 @@ export interface PetSuite {
   actionTemplatePlaybackVersion?: 2;
   actionTemplates?: PetActionTemplateDefinitionV1[];
   actionRoutes?: PetActionRoutesV1;
+  /** Suite-owned speaking poses for quick replies; shared with `.zpet` packages. Absent means never configured. */
+  speechPose?: PetSpeechPoseConfig;
   /** @deprecated Read-only editor projection. Persist V2 groups instead. */
   createdActionGroups: PetActionEditorCreatedActionGroupInput[];
   /** @deprecated Read-only material-pool projection. Persist V2 pools instead. */

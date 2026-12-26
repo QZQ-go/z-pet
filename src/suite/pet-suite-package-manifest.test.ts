@@ -47,6 +47,77 @@ describe('pet-suite-package-manifest', () => {
 		expect(parsePetSuitePackageManifestJson(raw)).toBeNull();
 	});
 
+	it('round-trips a suite speech pose config through parse and serialize', () => {
+		const fixture = createPetSuitePackageManifestFixture({
+			speechPose: { version: 1, actionGroupIds: ['idle'], frequency: 'paragraph' },
+		});
+
+		const parsed = parsePetSuitePackageManifestJson(serializePetSuitePackageManifest(fixture));
+
+		expect(parsed?.suite.speechPose).toEqual({ version: 1, actionGroupIds: ['idle'], frequency: 'paragraph' });
+		// A raw config is normalized the same way: default frequency, deduped ids.
+		expect(parsePetSuitePackageManifestJson(JSON.stringify({
+			...fixture,
+			suite: { ...fixture.suite, speechPose: { version: 1, actionGroupIds: ['idle', 'idle'] } },
+		}))?.suite.speechPose).toEqual({ version: 1, actionGroupIds: ['idle'], frequency: 'reply' });
+	});
+
+	it('keeps an explicitly unbound speech pose distinct from a suite that never configured one', () => {
+		const unbound = parsePetSuitePackageManifestJson(serializePetSuitePackageManifest(
+			createPetSuitePackageManifestFixture({ speechPose: { version: 1, actionGroupIds: [], frequency: 'reply' } }),
+		));
+		expect(unbound?.suite.speechPose).toEqual({ version: 1, actionGroupIds: [], frequency: 'reply' });
+
+		const neverConfigured = parsePetSuitePackageManifestJson(
+			serializePetSuitePackageManifest(createPetSuitePackageManifestFixture({ suiteName: 'Legacy Pet' })),
+		);
+		expect(neverConfigured?.suite).not.toHaveProperty('speechPose');
+	});
+
+	it('refuses a declared but invalid speech pose config instead of dropping it', () => {
+		const fixture = createPetSuitePackageManifestFixture();
+		const invalidPoses = [
+			'speech',
+			{ version: 2, actionGroupIds: ['idle'] },
+			{ version: 1, actionGroupIds: 'idle' },
+			{ version: 1, actionGroupIds: ['idle'], frequency: 'sentence' },
+		];
+
+		for (const speechPose of invalidPoses) {
+			const raw = JSON.stringify({ ...fixture, suite: { ...fixture.suite, speechPose } });
+			expect(diagnosePetSuitePackageManifest(raw)).toEqual({ code: 'invalid-speech-pose' });
+			expect(parsePetSuitePackageManifestJson(raw)).toBeNull();
+		}
+	});
+
+	it('refuses speech pose candidates that point at undeclared action groups', () => {
+		const fixture = createPetSuitePackageManifestFixture();
+		const raw = JSON.stringify({
+			...fixture,
+			suite: { ...fixture.suite, speechPose: { version: 1, actionGroupIds: ['idle', 'missing-group'] } },
+		});
+
+		expect(diagnosePetSuitePackageManifest(raw)).toEqual({ code: 'speech-pose-unknown-action-group', actionGroupId: 'missing-group' });
+		expect(parsePetSuitePackageManifestJson(raw)).toBeNull();
+	});
+
+	it('drops unknown suite fields instead of rejecting the manifest', () => {
+		// Compatibility trade-off (ADR 0009): an older client that does not know
+		// `speechPose` treats it exactly like this unknown field. The import
+		// succeeds without speaking poses, and re-saving from that older client
+		// loses the field. A new client reading a package without the field treats
+		// the suite as never configured.
+		const fixture = createPetSuitePackageManifestFixture();
+		const manifest = parsePetSuitePackageManifestJson(JSON.stringify({
+			...fixture,
+			suite: { ...fixture.suite, someFutureField: { nested: true } },
+		}));
+
+		expect(manifest).not.toBeNull();
+		expect(manifest?.suite).not.toHaveProperty('someFutureField');
+		expect(manifest?.suite).not.toHaveProperty('speechPose');
+	});
+
   it('parses and serializes a canonical v3 manifest with action groups and routes', () => {
     const manifest = createPetSuitePackageManifestFixture({
       metadata: {

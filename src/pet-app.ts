@@ -1130,7 +1130,8 @@ export async function mountPetApp(
 		getTriggerBindings: () =>
 			preferencesSnapshotController.getActiveRuntimeProjection()
 				.triggerBindings,
-		getNarrationTarget: () => preferencesSnapshotController.getActiveRuntimeProjection().quickReplyNarration,
+		getSpeechPoseSource: () =>
+			preferencesSnapshotController.getActiveRuntimeProjection().quickReplySpeechPose,
 		dispatchRuntimeCommand(command) {
 			return dispatchRuntimeCommand(command);
 		},

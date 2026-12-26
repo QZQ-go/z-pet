@@ -55,6 +55,7 @@ export type ImportPetSuitePackageArchiveFailureReason =
 	| "legacy-package-version"
 	| "missing-action-routes"
 	| "invalid-action-routes"
+	| "invalid-speech-pose"
 	| "invalid-action-templates"
 	| "invalid-manifest";
 
@@ -125,6 +126,9 @@ export function mapManifestIssueToFailureReason(
 		case "route-invalid":
 		case "route-dangling-group":
 			return "invalid-action-routes";
+		case "invalid-speech-pose":
+		case "speech-pose-unknown-action-group":
+			return "invalid-speech-pose";
 		case "invalid-action-templates":
 			return "invalid-action-templates";
 		case "invalid-interaction-profile":
@@ -238,6 +242,9 @@ export async function stagePetSuitePackageBundle<T>(
 			suite: {
 				name: bundle.manifest.suite.name,
 				...(bundle.manifest.suite.interactionProfile ? { interactionProfile: bundle.manifest.suite.interactionProfile } : {}),
+				...(bundle.manifest.suite.speechPose
+					? { speechPose: { ...bundle.manifest.suite.speechPose, actionGroupIds: [...bundle.manifest.suite.speechPose.actionGroupIds] } }
+					: {}),
 				...(bundle.manifest.suite.provenance ? { provenance: bundle.manifest.suite.provenance } : {}),
 				schedulerConfig: bundle.manifest.suite.schedulerConfig,
 				...(bundle.manifest.suite.idleMotionStyle ? { idleMotionStyle: bundle.manifest.suite.idleMotionStyle } : {}),

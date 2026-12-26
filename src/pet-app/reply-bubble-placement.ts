@@ -18,15 +18,26 @@ function clamp(value: number, min: number, max: number): number {
 	return Math.max(min, Math.min(value, max));
 }
 
-export function resolveBubbleSide(anchor: Anchor, work: ContextMenuWorkArea, preferredWidth: number) {
+export function resolveBubbleSide(
+	anchor: Anchor, work: ContextMenuWorkArea, preferredWidth: number, preferredSide?: "left" | "right",
+) {
 	const right = work.x + work.width - EDGE - anchor.right - TAIL_GAP;
 	const left = anchor.left - TAIL_GAP - work.x - EDGE;
-	const side = right >= preferredWidth || right >= left ? "right" : "left";
+	// ZP-2026-0229: a bubble already showing keeps its side while it still fits;
+	// only the first placement of a bubble weighs the whole reply.
+	const kept = preferredSide === "right" ? right >= preferredWidth ? "right" : undefined
+		: preferredSide === "left" ? left >= preferredWidth ? "left" : undefined : undefined;
+	const side = kept ?? (right >= preferredWidth || right >= left ? "right" : "left");
 	const room = Math.max(left, right);
 	// Very narrow desktops may require some overlap; keep enough room for a readable line.
 	const maxWidth = Math.max(1, Math.min(work.width - EDGE * 2, Math.max(150, room)));
 	return { side, maxWidth } as const;
 }
+
+/** Sampling budget after a flip; the face anchor normally arrives well inside it. */
+const ANCHOR_SAMPLING_BUDGET_MS = 360;
+/** Visible phases of a spoken bubble during which a sprite change must not move the text. */
+const SETTLED_SPEECH_PHASES = new Set(["speaking", "reading", "leaving", "held"]);
 
 export function resolveBubblePosition(
 	anchor: Anchor, work: ContextMenuWorkArea, side: "left" | "right",
@@ -114,6 +125,11 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 	let revision = 0;
 	let constrainedWidth: number | undefined;
 	let scaleChangePending = false;
+	// ZP-2026-0229: a flip that starts after the bubble was handed over still
+	// gets its full sampling budget; external geometry changes are the only
+	// reason to move a bubble that is already being read.
+	let flipWaitStartedAt: number | undefined;
+	let externalPending = false;
 
 	const mutations = new MutationObserver(schedule);
 	const sizes = new ResizeObserver(schedule);
@@ -166,7 +182,16 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			// Leave the last valid placement alone during a flip. A missing sprite
 			// must still allow the first reply to be read and opened.
 			if (bubble.style.visibility !== "hidden" && !scaleChangePending) return;
-			if (Date.now() < fallbackAt) {
+			const flipping = root.querySelector("." + PET_FLIP_TRANSITION_CLASS) !== null;
+			if (flipping) {
+				// The pose is prepared before placement, so the flip may only be
+				// starting now. Wait for it to land before sampling the new face.
+				flipWaitStartedAt ??= Date.now();
+				if (Date.now() - flipWaitStartedAt < PET_FLIP_TRANSITION_MS + ANCHOR_SAMPLING_BUDGET_MS) {
+					retryLater();
+					return;
+				}
+			} else if (Date.now() < fallbackAt) {
 				retryLater();
 				return;
 			}
@@ -194,8 +219,12 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			return;
 		}
 		const layout = speech?.measure(resolveBubbleSide(anchor, work, Infinity).maxWidth);
+		// The whole reply prefers one side: weigh the widest bubble, not just this one.
+		const currentSide = bubble.dataset.petReplyBubbleSide === "left" || bubble.dataset.petReplyBubbleSide === "right"
+			? bubble.dataset.petReplyBubbleSide
+			: undefined;
 		const { width, height, side } = layout
-			? { ...layout, ...resolveBubbleSide(anchor, work, layout.width) }
+			? { ...layout, ...resolveBubbleSide(anchor, work, speech!.preferredWidth() ?? layout.width, currentSide) }
 			: measurePreview(bubble, anchor, work);
 		if (layout) bubble.style.setProperty("--pet-reply-max-width", width + "px");
 		const position = resolveBubblePosition(anchor, work, side, width, height, ACTION_ROW_RESERVE_PX);
@@ -222,6 +251,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			return;
 		}
 		scaleChangePending = false;
+		externalPending = false;
 		bubble.dataset.petReplyBubbleSide = side;
 		// 共享气泡外壳以尾巴所在边缘描述方向：气泡在桌宠右侧时尾巴朝左。
 		bubble.dataset.petSpeechBubbleSide = side === "right" ? "left" : "right";
@@ -266,8 +296,23 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		if (!frame && !running) frame = window.requestAnimationFrame(() => { void drain(); });
 	}
 
+	function requestPlace(external: boolean) {
+		if (!element) return;
+		if (external) externalPending = true;
+		// While a bubble is being read only external geometry may move it; a late
+		// anchor sample or a sprite change waits for the next bubble.
+		if (speech && !externalPending && SETTLED_SPEECH_PHASES.has(element.dataset.petSpeech ?? "")) return;
+		queue();
+	}
+
+	/** Anchor samples, sprite loads and style changes: never move a bubble that is being read. */
 	function schedule() {
-		if (element) queue();
+		requestPlace(false);
+	}
+
+	/** Window moves, scale and workspace changes re-place even a bubble that is being read. */
+	function scheduleExternal(): void {
+		requestPlace(true);
 	}
 
 	function retryLater() {
@@ -279,7 +324,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		speech = nextSpeech;
 		++revision;
 		window.clearTimeout(retry);
-		window.removeEventListener("resize", schedule);
+		window.removeEventListener("resize", scheduleExternal);
 		root.removeEventListener("pet-speech-anchor-change", schedule);
 		root.removeEventListener("load", schedule, true);
 		mutations.disconnect();
@@ -290,16 +335,18 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		}
 		element = next;
 		scaleChangePending = false;
+		flipWaitStartedAt = undefined;
+		externalPending = false;
 		constrainedWidth = undefined;
 		if (next) {
 			next.style.visibility = "hidden";
 			// The portrait cannot be sampled during a flip. Give the incoming
 			// face its normal sampling budget before using the whole frame.
 			const flipping = root.querySelector("." + PET_FLIP_TRANSITION_CLASS);
-			fallbackAt = Date.now() + (flipping ? PET_FLIP_TRANSITION_MS : 0) + 360;
+			fallbackAt = Date.now() + (flipping ? PET_FLIP_TRANSITION_MS : 0) + ANCHOR_SAMPLING_BUDGET_MS;
 			root.addEventListener("pet-speech-anchor-change", schedule);
 			root.addEventListener("load", schedule, true);
-			window.addEventListener("resize", schedule);
+			window.addEventListener("resize", scheduleExternal);
 			mutations.observe(root, { attributes: true, attributeFilter: ["style"] });
 			const card = root.querySelector(".pet-card");
 			if (card) mutations.observe(card, { attributes: true, attributeFilter: ["class"] });
@@ -313,9 +360,9 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		// listener updates host.petScale() before the next animation frame.
 		++revision;
 		scaleChangePending = true;
-		queue();
+		requestPlace(true);
 		return true;
 	}
 
-	return { setBubble, schedule, reflowScale };
+	return { setBubble, schedule: scheduleExternal, reflowScale };
 }

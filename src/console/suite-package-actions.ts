@@ -45,6 +45,7 @@ export type PetSuitePackageImportFailureReason =
 	| "missing-action-routes"
 	| "invalid-action-routes"
 	| "invalid-action-templates"
+	| "invalid-speech-pose"
 	| "invalid-manifest"
 	| "install-queue-full"
 	| "storage-failure"
@@ -607,6 +608,7 @@ function resolvePackageImportFailureReason(
 		"missing-action-routes",
 		"invalid-action-routes",
 		"invalid-action-templates",
+		"invalid-speech-pose",
 		"invalid-manifest",
 		"install-queue-full",
 		"storage-failure",

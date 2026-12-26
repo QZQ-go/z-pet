@@ -280,6 +280,63 @@ describe('pet-suite-package-export', () => {
 		});
 	});
 
+	it('exports the suite speech pose config and keeps it through an import roundtrip', async () => {
+		const base = sanitizePetPreferences({});
+		const template = base.suiteLibrary.suites[0];
+		const speechPose = { version: 1 as const, actionGroupIds: ['idle', 'feedback-shy'], frequency: 'paragraph' as const };
+		const preferences = sanitizePetPreferences({
+			...base,
+			suiteLibrary: {
+				activeSuiteId: template.id,
+				suites: [{ ...template, speechPose }],
+			},
+		});
+
+		const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createDriver());
+		expect(archiveBytes).not.toBeNull();
+		const bundle = archiveBytes ? await parsePetSuitePackageArchive(archiveBytes) : null;
+		expect(bundle?.manifest.suite.speechPose).toEqual(speechPose);
+
+		const imported = await importPetSuitePackageBundleWithResult(sanitizePetPreferences({}), bundle!, {
+			async readIndexJson() { return null; }, async writeIndexJson() {}, async writeAssetFile() { throw new Error('system-only fixture'); },
+			async deleteAssetFile() {}, assetPathToSrc(path: string) { return path; },
+		}, { createPackageInstanceId: () => 'speech-pose-roundtrip' });
+		expect(imported.status).toBe('imported');
+		if (imported.status !== 'imported') throw new Error('Expected import');
+		expect(imported.preferences.suiteLibrary.suites.find((suite) => suite.id === imported.importedSuiteId)?.speechPose)
+			.toEqual(speechPose);
+	});
+
+	it('leaves the speech pose absent when the suite never configured one', async () => {
+		const archiveBytes = await exportActivePetSuitePackageArchive(sanitizePetPreferences({}), createDriver());
+
+		const bundle = await parsePetSuitePackageArchive(archiveBytes!);
+		expect(bundle?.manifest.suite).not.toHaveProperty('speechPose');
+	});
+
+	it('prunes speaking candidates whose group no longer exists instead of failing the export', async () => {
+		const base = sanitizePetPreferences({});
+		const template = base.suiteLibrary.suites[0];
+		const preferences = sanitizePetPreferences({
+			...base,
+			suiteLibrary: {
+				activeSuiteId: template.id,
+				suites: [{
+					...template,
+					// Local data tolerates stale candidates until pruned; the package
+					// may only reference declared groups, so the export drops them.
+					speechPose: { version: 1, actionGroupIds: ['idle', 'deleted-group'], frequency: 'reply' },
+				}],
+			},
+		});
+
+		const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createDriver());
+
+		expect(archiveBytes).not.toBeNull();
+		const bundle = archiveBytes ? await parsePetSuitePackageArchive(archiveBytes) : null;
+		expect(bundle?.manifest.suite.speechPose).toEqual({ version: 1, actionGroupIds: ['idle'], frequency: 'reply' });
+	});
+
 	it('packages active suite user assets into a zpet archive while preserving system refs', async () => {
     const preferences = sanitizePetPreferences({
       restConfig: DEFAULT_PET_REST_CONFIG,

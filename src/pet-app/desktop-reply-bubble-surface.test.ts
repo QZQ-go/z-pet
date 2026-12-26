@@ -639,7 +639,8 @@ describe("quick speech playback", () => {
 		const lifecycle = createPetQuickReplyExpressionLifecycle();
 		const start = vi.spyOn(lifecycle, "onBubbleShown");
 		const end = vi.spyOn(lifecycle, "onBubbleDismissed");
-		const segment = vi.spyOn(lifecycle, "onSpeechSegment");
+		// ZP-2026-0229: each paragraph's pose is prepared before its bubble is positioned.
+		const segment = vi.spyOn(lifecycle, "prepareSpeechSegment");
 		const h = harness({ quickReplyExpressionLifecycle: lifecycle });
 		try {
 			const value = reply({ summaryText: lines.join("\n\n"), settledAt: Date.now() - 4900 });
@@ -663,6 +664,9 @@ describe("quick speech playback", () => {
 			await tick(700 + 2370 + 129);
 			expect(bubbleText()).toBe(lines[2]);
 			expect(segment.mock.calls.map(([, s]) => s.text)).toEqual(lines);
+		expect(segment.mock.calls.map(([, s]) => s.paragraph)).toEqual([0, 1, 2]);
+		expect(start).toHaveBeenCalledOnce();
+		expect(start.mock.calls[0]?.[1]?.paragraphs.map((paragraph: { text: string }) => paragraph.text)).toEqual(lines);
 			expect(end).not.toHaveBeenCalled();
 			await tick(1);
 			expect(host().hidden).toBe(true);

@@ -32,6 +32,7 @@ import {
   type PetSuiteActionGroupsV2Portable,
 } from './pet-suite-package-manifest';
 import { collectSuiteAssetRefs } from './pet-suite-asset-catalog';
+import { sanitizePetSpeechPoseConfig, type PetSpeechPoseConfig } from './pet-speech-pose';
 
 export interface PetSuitePackageExportDriver {
   readIndexJson(): Promise<string | null>;
@@ -141,6 +142,8 @@ export async function exportPetSuitePackageArchive(
     return null;
   }
 
+  const speechPose = pruneSpeechPoseToPortableGroups(suitePackage.suite.speechPose, portableActionGroups);
+
   const manifest = sanitizePetSuitePackageManifest({
     format: suitePackage.format,
     version: suitePackage.version,
@@ -148,6 +151,7 @@ export async function exportPetSuitePackageArchive(
     suite: {
       name: suitePackage.suite.name,
       ...(suitePackage.suite.interactionProfile ? { interactionProfile: suitePackage.suite.interactionProfile } : {}),
+      ...(speechPose ? { speechPose } : {}),
       ...(suitePackage.suite.provenance ? { provenance: suitePackage.suite.provenance } : {}),
       schedulerConfig: suitePackage.suite.schedulerConfig,
       ...(suitePackage.suite.idleMotionStyle ? { idleMotionStyle: suitePackage.suite.idleMotionStyle } : {}),
@@ -196,6 +200,29 @@ function hasUncataloguedUserReference(suite: PetSuite): boolean {
   );
   return collectSuiteAssetRefs(suite).some((usage) =>
     usage.ref?.type === 'user' && !catalogued.has(usage.ref.assetId));
+}
+
+/**
+ * Speaking poses carry stable group references only. Local data may keep the
+ * id of a group that was deleted (it is skipped at projection time), so the
+ * export prunes such ids: the manifest refuses dangling speaking candidates
+ * like it refuses dangling routes, and a stale reference must not block
+ * sharing the whole pet. An invalid local config is repaired to "never
+ * configured" rather than exported.
+ */
+function pruneSpeechPoseToPortableGroups(
+  speechPose: PetSpeechPoseConfig | undefined,
+  actionGroups: PetSuiteActionGroupsV2Portable,
+): PetSpeechPoseConfig | undefined {
+  const sanitized = sanitizePetSpeechPoseConfig(speechPose);
+  if (!sanitized) {
+    return undefined;
+  }
+  const declaredGroupIds = new Set(actionGroups.groups.map((group) => group.id));
+  const actionGroupIds = sanitized.actionGroupIds.filter((actionGroupId) => declaredGroupIds.has(actionGroupId));
+  return actionGroupIds.length === sanitized.actionGroupIds.length
+    ? sanitized
+    : { ...sanitized, actionGroupIds };
 }
 
 async function packageAvatar({

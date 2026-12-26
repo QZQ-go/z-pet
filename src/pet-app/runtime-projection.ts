@@ -35,8 +35,14 @@ import {
   PET_ACTION_CAPABILITY_DEFINITIONS,
 } from "../suite/pet-action-capability-registry";
 import { PET_TRIGGER_TOKENS } from "../suite/pet-trigger-semantics";
+import {
+  DEFAULT_PET_SPEECH_POSE_FREQUENCY,
+  sanitizePetSpeechPoseConfig,
+} from "../suite/pet-speech-pose";
 import type {
+  PetRuntimeActionGroup,
   PetRuntimeActionGroupMode,
+  PetRuntimeAvailableActionGroupMode,
   PetRuntimeClickFeedbackMode,
   PetRuntimeTriggerBindingTarget,
   PetRuntimeTriggerBindings,
@@ -49,7 +55,7 @@ import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-templa
 import {
   compilePetRuntimeActionGroups,
 } from "./runtime-action-adapter";
-import type { PetRuntimeProjection } from "../runtime/pet-runtime-projection";
+import type { PetRuntimeProjection, PetRuntimeSpeechPoseCandidate } from "../runtime/pet-runtime-projection";
 export type { PetRuntimeProjection } from "../runtime/pet-runtime-projection";
 
 function isUnmodifiedDefaultSystemMaterialPool(
@@ -264,6 +270,8 @@ export function createPetRuntimeProjection({
         ),
     actionRouteDiagnostics,
     actionCapabilityRegistry,
+    // Without a suite there is nothing to speak from; the suite projection below decides.
+    quickReplySpeechPose: { candidates: [], frequency: DEFAULT_PET_SPEECH_POSE_FREQUENCY },
   };
 }
 
@@ -488,10 +496,19 @@ export function createPetRuntimeProjectionFromPreferences(
   const idle = activeSuite?.appearanceRefs.idle;
   const narration = BUILT_IN_ASSET_REGISTRY["bundled/xiaoz-feedback-narrating"];
   const id = "system:quick-reply-narration";
-  if (allowsSystemDefaultMaterialPools && idle?.type === "system" && idle.assetId === DEFAULT_SYSTEM_ASSET_IDS.idle
+  const narrationDefaultApplies = allowsSystemDefaultMaterialPools
+    && idle?.type === "system" && idle.assetId === DEFAULT_SYSTEM_ASSET_IDS.idle
     && (appearanceSources.idle === undefined || appearanceSources.idle === BUILT_IN_ASSET_REGISTRY[idle.assetId].src)
-    && narration && projection.availableActionGroupModes.includes("expression")
-    && !projection.runtimeActionGroups.some((group) => group.id === id)) {
+    && Boolean(narration) && projection.availableActionGroupModes.includes("expression")
+    && !projection.runtimeActionGroups.some((group) => group.id === id);
+  // ZP-2026-0229: speaking poses are the suite's own configuration. An untouched
+  // 小 Z template keeps the narrator as its implicit default; an explicit empty
+  // list means the user unbound speaking, and other suites talk from their idle.
+  const speechPose = sanitizePetSpeechPoseConfig(activeSuite?.speechPose);
+  const speechPoseIds = speechPose
+    ? speechPose.actionGroupIds
+    : narrationDefaultApplies ? [id] : [];
+  if (narrationDefaultApplies && speechPoseIds.includes(id)) {
     projection.runtimeActionGroups.push({
       id,
       slot: "expression",
@@ -500,9 +517,34 @@ export function createPetRuntimeProjectionFromPreferences(
       materialPool: { actionGroupId: id, usesLegacySingleMaterial: true, coverMaterial: null, enabledMaterials: [], materials: [] },
       summary: { selectedTemplateFailureReason: null, runtimeSelectedAppliedActionId: null },
     });
-    projection.quickReplyNarration = { actionToken: "expression", actionGroupId: id };
   }
+  projection.quickReplySpeechPose = {
+    candidates: compileQuickReplySpeechPoseCandidates(speechPoseIds, projection.runtimeActionGroups, projection.availableActionGroupModes),
+    frequency: speechPose?.frequency ?? DEFAULT_PET_SPEECH_POSE_FREQUENCY,
+  };
   return projection;
+}
+
+/** Keep the configured order; drop groups that cannot play, and never offer a material without a source. */
+export function compileQuickReplySpeechPoseCandidates(
+	actionGroupIds: readonly string[],
+	groups: readonly PetRuntimeActionGroup[],
+	availableActionGroupModes: readonly PetRuntimeAvailableActionGroupMode[],
+): PetRuntimeSpeechPoseCandidate[] {
+  const candidates: PetRuntimeSpeechPoseCandidate[] = [];
+  for (const actionGroupId of actionGroupIds) {
+    if (candidates.some((candidate) => candidate.actionGroupId === actionGroupId)) continue;
+    const group = groups.find((candidate) => candidate.id === actionGroupId);
+    if (!group || group.summary.selectedTemplateFailureReason) continue;
+    // Speaking from idle is the fallback, not a pose; the runtime only plays non-idle groups.
+    if (!group.slot || group.slot === "idle" || !availableActionGroupModes.includes(group.slot)) continue;
+    const materialIds = group.materialPool.usesLegacySingleMaterial
+      ? []
+      : group.materialPool.enabledMaterials.filter((material) => material.src).map((material) => material.id);
+    if (!group.materialPool.usesLegacySingleMaterial && materialIds.length === 0) continue;
+    candidates.push({ actionToken: group.slot as PetRuntimeActionGroupMode, actionGroupId, materialIds });
+  }
+  return candidates;
 }
 
 const FREE_ACTIVITY_DURATION_OVERRIDE_SLOTS = [

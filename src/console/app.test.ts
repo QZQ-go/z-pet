@@ -659,6 +659,93 @@ describe("console app", () => {
 		cleanupRemount();
 	});
 
+	it("persists speech pool membership and frequency from the blueprint inspector", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const readActiveSuite = () => resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		selectBlueprintStateGroup(root);
+		expect(readActiveSuite().speechPose).toBeUndefined();
+		expect(root.querySelector('[data-action-workflow-edge^="chain-speech-"]')).toBeNull();
+
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-speech-pool="feedback-head-pat"][data-member="false"]')!.click();
+		await flushMicrotasks(12);
+		expect(readActiveSuite().speechPose).toEqual({ version: 1, actionGroupIds: ["feedback-head-pat"], frequency: "reply" });
+		expect(root.querySelector('[data-action-workflow-speech-pool="feedback-head-pat"]')?.getAttribute("data-member")).toBe("true");
+		expect(root.querySelector('[data-action-workflow-edge="chain-speech-feedback-head-pat"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-speech-pose-frequency]')?.getAttribute("disabled")).toBeNull();
+		expect(toastControllerShowMock).toHaveBeenLastCalledWith(expect.objectContaining({
+			title: "说话姿态已保存",
+			message: "已加入快捷回复说话池",
+		}));
+
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-speech-pool="feedback-shy"]')!.click();
+		await flushMicrotasks(12);
+		expect(readActiveSuite().speechPose?.actionGroupIds).toEqual(["feedback-head-pat", "feedback-shy"]);
+		expect(Array.from(root.querySelectorAll('[data-action-workflow-speech-pool-section] .pet-ui-list-row__title')).map((row) => row.textContent))
+			.toEqual(["摸头反馈组", "害羞反馈组"]);
+
+		const frequencySelect = root.querySelector<HTMLSelectElement>('[data-action-workflow-speech-pose-frequency]')!;
+		frequencySelect.value = "paragraph";
+		frequencySelect.dispatchEvent(new Event("change", { bubbles: true }));
+		await flushMicrotasks(12);
+		expect(readActiveSuite().speechPose).toEqual({ version: 1, actionGroupIds: ["feedback-head-pat", "feedback-shy"], frequency: "paragraph" });
+		expect(toastControllerShowMock).toHaveBeenLastCalledWith(expect.objectContaining({ message: "每个自然段重新选" }));
+
+		// Editing another route keeps the speech pose: the two are independent suite fields.
+		root.querySelector('path[data-action-workflow-edge-context-chain="chain-ai.expression.shy-feedback-shy"]')!.dispatchEvent(
+			new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+		);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-unbind-edge]')!.click();
+		await flushMicrotasks(12);
+		expect(readActiveSuite().triggerBindings?.["ai.expression.shy"]).toBeNull();
+		expect(readActiveSuite().speechPose?.actionGroupIds).toEqual(["feedback-head-pat", "feedback-shy"]);
+
+		// The speech line's context menu removes the member instead of touching trigger bindings.
+		root.querySelector('path[data-action-workflow-edge-context-chain="chain-speech-feedback-shy"]')!.dispatchEvent(
+			new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+		);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-unbind-edge]')!.click();
+		await flushMicrotasks(12);
+		expect(readActiveSuite().speechPose?.actionGroupIds).toEqual(["feedback-head-pat"]);
+		expect(readActiveSuite().triggerBindings?.["pet-click.body"]).toBe("feedback-shy");
+
+		// Removing the last member keeps the explicit unbound config rather than dropping the field.
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-speech-pool="feedback-head-pat"][data-member="true"]')!.click();
+		await flushMicrotasks(12);
+		expect(readActiveSuite().speechPose).toEqual({ version: 1, actionGroupIds: [], frequency: "paragraph" });
+		expect(root.querySelector('[data-action-workflow-edge^="chain-speech-"]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-speech-pool="feedback-head-pat"]')?.getAttribute("data-member")).toBe("false");
+		expect(root.querySelector('[data-action-workflow-speech-pose-frequency]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')).not.toBeNull();
+		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute("data-action-workflow-connected")).toBe("true");
+		cleanup();
+	});
+
+	it("ignores a speech pose frequency change when the suite has no speech pose config", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const revisionBefore = readSandboxPreferences(storage);
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		selectBlueprintStateGroup(root);
+		root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]")!.dispatchEvent(
+			new CustomEvent("pet-action-workflow:update-speech-pose", { bubbles: true, detail: { frequency: "paragraph" } }),
+		);
+		await flushMicrotasks(12);
+		expect(resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary).speechPose).toBeUndefined();
+		expect(readSandboxPreferences(storage)).toEqual(revisionBefore);
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(expect.objectContaining({ title: "保存失败" }));
+		expect(toastControllerShowMock).not.toHaveBeenCalledWith(expect.objectContaining({ title: "说话姿态已保存" }));
+		cleanup();
+	});
+
 	it("keeps the action after unlinking, preserves its other trigger, and deletes it from the blueprint", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
+  compileQuickReplySpeechPoseCandidates,
   createPetRuntimeProjection,
   createPetRuntimeProjectionFromPreferences,
 } from "./runtime-projection";
-import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
+import { DEFAULT_PET_REST_CONFIG, type PetRuntimeActionGroup, type PetRuntimeAvailableActionGroupMode } from "../runtime/pet-runtime-contract";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { BUILT_IN_ASSET_REGISTRY, DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import type { PetActionGroupMaterialPool } from "../state/pet-preferences";
@@ -18,20 +19,50 @@ describe("createPetRuntimeProjection", () => {
   it("projects the bundled narration pose only for the original character without exporting another action", () => {
     const preferences = createDefaultPetPreferences();
     const projection = createPetRuntimeProjectionFromPreferences(preferences);
-    const target = projection.quickReplyNarration;
-    expect(target?.actionToken).toBe("expression");
+    expect(projection.quickReplySpeechPose).toEqual({
+      candidates: [{
+        actionToken: "expression",
+        actionGroupId: "system:quick-reply-narration",
+        materialIds: [],
+      }],
+      frequency: "reply",
+    });
+    const target = projection.quickReplySpeechPose.candidates[0]!;
     const group = projection.runtimeActionGroups.find(({ id }) => id === target?.actionGroupId);
     expect(group?.resolvedVisual?.src).toBe(BUILT_IN_ASSET_REGISTRY["bundled/xiaoz-feedback-narrating"].src);
     expect(group?.resolvedVisual?.hitTestSrc).toBe(group?.resolvedVisual?.src);
     expect(projection.actionGroups.some(({ id }) => id === target?.actionGroupId)).toBe(false);
-    expect(createPetRuntimeProjectionFromPreferences(preferences, {
+    const withCustomIdle = createPetRuntimeProjectionFromPreferences(preferences, {
       appearanceSources: { idle: "custom-idle.webp" },
-    }).quickReplyNarration).toBeUndefined();
+    });
+    expect(withCustomIdle.quickReplySpeechPose.candidates).toEqual([]);
+    expect(withCustomIdle.runtimeActionGroups.some(({ id }) => id === target?.actionGroupId)).toBe(false);
     preferences.suiteLibrary.suites[0]!.provenance = { type: "imported" };
-    expect(createPetRuntimeProjectionFromPreferences(preferences).quickReplyNarration).toBeUndefined();
+    expect(createPetRuntimeProjectionFromPreferences(preferences).quickReplySpeechPose.candidates).toEqual([]);
   });
 
-	it.each(['', 'missing-template'])("preserves an unavailable idle template %s without enabling default motion", (selectedAppliedActionId) => {
+  it("lets the suite's speaking pool replace the narrator default, including an explicit empty pool", () => {
+    const preferences = createDefaultPetPreferences();
+    const suite = preferences.suiteLibrary.suites[0]!;
+    const defaultProjection = createPetRuntimeProjectionFromPreferences(preferences);
+    expect(defaultProjection.quickReplySpeechPose.candidates.map((candidate) => candidate.actionGroupId)).toEqual(["system:quick-reply-narration"]);
+
+    suite.speechPose = { version: 1, actionGroupIds: [], frequency: "reply" };
+    const unbound = createPetRuntimeProjectionFromPreferences(preferences);
+    expect(unbound.quickReplySpeechPose).toEqual({ candidates: [], frequency: "reply" });
+    expect(unbound.runtimeActionGroups.some(({ id }) => id === "system:quick-reply-narration")).toBe(false);
+
+    suite.speechPose = { version: 1, actionGroupIds: ["system:quick-reply-narration", "expression-happy", "rest-phone"], frequency: "paragraph" };
+    const configured = createPetRuntimeProjectionFromPreferences(preferences);
+    expect(configured.quickReplySpeechPose.frequency).toBe("paragraph");
+    expect(configured.quickReplySpeechPose.candidates.map((candidate) => [candidate.actionToken, candidate.actionGroupId, candidate.materialIds.length])).toEqual([
+      ["expression", "system:quick-reply-narration", 0],
+      ["expression-happy", "expression-happy", 1],
+      ["free-activity", "rest-phone", DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS["rest-phone"].length],
+    ]);
+  });
+
+  it.each(['', 'missing-template'])("preserves an unavailable idle template %s without enabling default motion", (selectedAppliedActionId) => {
 		const projection = createPetRuntimeProjection({
 			appearanceSources: {},
 			actionEditorActionGroupSettings: { idle: { durationMs: 5_000, selectedAppliedActionId } },
@@ -885,5 +916,35 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
       actionGroupId: "feedback-shy",
       actionToken: "feedback-shy",
     });
+  });
+});
+
+describe("compileQuickReplySpeechPoseCandidates", () => {
+  const groups = [
+    { id: "talk-a", slot: "expression", materialPool: { usesLegacySingleMaterial: true, enabledMaterials: [] }, summary: { selectedTemplateFailureReason: null } },
+    { id: "talk-b", slot: "expression", materialPool: { usesLegacySingleMaterial: true, enabledMaterials: [] }, summary: { selectedTemplateFailureReason: null } },
+    { id: "broken", slot: "expression", materialPool: { usesLegacySingleMaterial: true, enabledMaterials: [] }, summary: { selectedTemplateFailureReason: "missing-template" } },
+    { id: "empty-pool", slot: "free-activity", materialPool: { usesLegacySingleMaterial: false, enabledMaterials: [{ id: "x", src: "" }] }, summary: { selectedTemplateFailureReason: null } },
+    { id: "pool", slot: "free-activity", materialPool: { usesLegacySingleMaterial: false, enabledMaterials: [{ id: "m1", src: "a.webp" }, { id: "m2", src: "b.webp" }] }, summary: { selectedTemplateFailureReason: null } },
+    { id: "no-slot", slot: null, materialPool: { usesLegacySingleMaterial: true, enabledMaterials: [] }, summary: { selectedTemplateFailureReason: null } },
+    { id: "idle", slot: "idle", materialPool: { usesLegacySingleMaterial: true, enabledMaterials: [] }, summary: { selectedTemplateFailureReason: null } },
+  ] as unknown as PetRuntimeActionGroup[];
+  const available = ["expression", "free-activity", "idle"] as PetRuntimeAvailableActionGroupMode[];
+
+  it("keeps the configured order, drops duplicates and everything that cannot play", () => {
+    expect(compileQuickReplySpeechPoseCandidates(
+      ["pool", "talk-b", "pool", "missing", "broken", "empty-pool", "no-slot", "idle"],
+      groups,
+      available,
+    )).toEqual([
+      { actionToken: "free-activity", actionGroupId: "pool", materialIds: ["m1", "m2"] },
+      { actionToken: "expression", actionGroupId: "talk-b", materialIds: [] },
+    ]);
+  });
+
+  it("drops a group whose mode is not available at runtime", () => {
+    expect(compileQuickReplySpeechPoseCandidates(["talk-a", "pool"], groups, ["expression"])).toEqual([
+      { actionToken: "expression", actionGroupId: "talk-a", materialIds: [] },
+    ]);
   });
 });

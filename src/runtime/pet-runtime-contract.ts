@@ -242,10 +242,20 @@ export type PetRuntimeCommand =
     }
   | { type: "update-available-action-capabilities"; availableActionCapabilities: readonly string[] }
   | { type: "request-free-activity" }
+  /**
+   * ZP-2026-0229: a quick reply owns the pet from its first bubble until the
+   * last one closes. Random free activities leave now and neither automatic
+   * nor immediate ones may start in between bubbles. The id is the reply
+   * identity, so a late end from an older reply cannot release a newer one.
+   */
+  | { type: "begin-speech-playback"; playbackId: string }
+  | { type: "end-speech-playback"; playbackId: string }
   | {
       type: "play-action-group";
       actionToken: PetRuntimeActionGroupMode;
       actionGroupId?: string;
+      /** Pin one enabled material of the group instead of drawing from its shuffle bag. */
+      materialId?: string;
       previewPlaybackMode?: "once" | "loop";
       presenceLeaseId?: string;
       completion?: PetRuntimeTriggerBindingTarget["completion"];
@@ -297,6 +307,7 @@ export type PetRuntimeCommandResult =
         | "unavailable-action"
         | "unsupported-command"
         | "action-not-active"
+        | "speech-playback-not-active"
         | "stale-snapshot";
       mode: PetMode;
       actionToken?: PetRuntimeActionGroupMode;

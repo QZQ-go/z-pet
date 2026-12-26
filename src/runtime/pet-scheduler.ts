@@ -25,6 +25,13 @@ interface CreatePetSchedulerOptions {
 	getMode: () => PetMode;
 	getFreeActivityDurationOverrideMs?: (mode: PetRuntimeFreeActivityMode) => number | undefined;
 	isEligibleForFreeActivity: () => boolean;
+	/**
+	 * ZP-2026-0229: a long-lived owner such as a speaking quick reply pauses the
+	 * cycle as a whole. While suppressed no idle wait is armed, so nothing polls,
+	 * and both automatic and immediate requests are refused. The owner refreshes
+	 * the scheduler on release, which waits a full interval before the next draw.
+	 */
+	isFreeActivitySuppressed?: () => boolean;
 	/** An automatic interlude owns its completion. Leave the ordinary bag untouched. */
 	tryStartClip?: () => boolean;
 	onIntent: (intent: PetSchedulerIntent) => void;
@@ -49,6 +56,7 @@ export function createPetScheduler({
 	getMode,
 	getFreeActivityDurationOverrideMs,
 	isEligibleForFreeActivity: providedEligibility,
+	isFreeActivitySuppressed = () => false,
 	tryStartClip,
 	onIntent,
 	random = Math.random,
@@ -139,7 +147,7 @@ export function createPetScheduler({
 	}
 
 	function requestFreeActivity(automatic = false): boolean {
-		if (getMode() !== 'idle' || !isEligibleForFreeActivity()) return false;
+		if (getMode() !== 'idle' || !isEligibleForFreeActivity() || isFreeActivitySuppressed()) return false;
 		if (automatic && freeActivityCandidates.length && tryStartClip?.()) return true;
 		const candidate = chooseFreeActivityCandidate();
 		if (!candidate) return false;
@@ -183,7 +191,7 @@ export function createPetScheduler({
 		clearAll();
 		const mode = getMode();
 		if (mode === 'idle') {
-			scheduleIdleFreeActivity();
+			if (!isFreeActivitySuppressed()) scheduleIdleFreeActivity();
 			return;
 		}
 		if (isFreeActivityMode(mode)) scheduleFreeActivityReturn();
@@ -202,7 +210,7 @@ export function createPetScheduler({
 	function updateSchedulerConfig(nextConfig: PetSchedulerConfig): void {
 		schedulerConfig = { ...nextConfig };
 		clearIdleFreeActivityTimeout();
-		if (getMode() === 'idle') scheduleIdleFreeActivity();
+		if (getMode() === 'idle' && !isFreeActivitySuppressed()) scheduleIdleFreeActivity();
 	}
 
 	function updateFreeActivityCandidates(nextCandidates: PetSchedulerFreeActivityCandidate[]): void {

@@ -186,4 +186,59 @@ describe('createPetScheduler free-activity cycle', () => {
 		vi.advanceTimersByTime(1);
 		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', actionGroupId: 'group-a' });
 	});
+
+	it('ZP-2026-0229: arms no idle wait and refuses immediate requests while a speech playback holds the cycle', () => {
+		const onIntent = vi.fn();
+		let mode: 'idle' | 'free-activity' = 'idle';
+		let suppressed = false;
+		const random = vi.fn(() => 0);
+		const scheduler = createPetScheduler({
+			getMode: () => mode,
+			isEligibleForFreeActivity: () => true,
+			isFreeActivitySuppressed: () => suppressed,
+			freeActivityCandidates: candidates,
+			schedulerConfig: { freeActivityDelayMs: 0, freeActivityDelayJitterMs: 0 },
+			onIntent: (intent) => {
+				onIntent(intent);
+				mode = intent.type === 'request-enter-free-activity' ? 'free-activity' : 'idle';
+			},
+			random,
+		});
+
+		suppressed = true;
+		scheduler.refresh();
+		vi.advanceTimersByTime(120_000);
+		expect(onIntent).not.toHaveBeenCalled();
+		expect(vi.getTimerCount()).toBe(0);
+		expect(scheduler.requestFreeActivity()).toBe(false);
+		scheduler.updateSchedulerConfig({ freeActivityDelayMs: 10, freeActivityDelayJitterMs: 0 });
+		vi.advanceTimersByTime(120_000);
+		expect(onIntent).not.toHaveBeenCalled();
+		expect(random).not.toHaveBeenCalled();
+
+		// Release: the owner refreshes and a whole interval passes before the next draw.
+		suppressed = false;
+		scheduler.updateSchedulerConfig({ freeActivityDelayMs: 5_000, freeActivityDelayJitterMs: 0 });
+		vi.advanceTimersByTime(4_999);
+		expect(onIntent).not.toHaveBeenCalled();
+		vi.advanceTimersByTime(1);
+		expect(onIntent).toHaveBeenCalledTimes(1);
+		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', actionGroupId: 'group-a' });
+
+		// A hold that begins mid-activity returns immediately and nothing is drawn afterwards.
+		mode = 'idle';
+		scheduler.refresh();
+		vi.advanceTimersByTime(5_000);
+		expect(onIntent).toHaveBeenCalledTimes(2);
+		expect(random).toHaveBeenCalledTimes(4);
+		suppressed = true;
+		scheduler.interruptAndReturn();
+		expect(onIntent).toHaveBeenLastCalledWith({ type: 'request-return' });
+		mode = 'idle';
+		scheduler.refresh();
+		vi.advanceTimersByTime(120_000);
+		expect(onIntent).toHaveBeenCalledTimes(3);
+		expect(random).toHaveBeenCalledTimes(4);
+		expect(vi.getTimerCount()).toBe(0);
+	});
 });

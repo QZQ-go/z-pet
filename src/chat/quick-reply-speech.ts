@@ -1,14 +1,36 @@
 /// <reference lib="es2022.intl" />
 import MarkdownIt from "markdown-it";
 
-interface SpeechOptions {
-	truncated?: boolean;
-	fits: (text: string) => boolean;
+/**
+ * ZP-2026-0229: planning happens in two stages. The first turns the stored
+ * reply into the paragraphs that will actually be spoken, independent of any
+ * width, so the pose for a paragraph can be chosen before the first bubble is
+ * measured. The second splits a paragraph into bubbles for the available width
+ * and keeps the paragraph identity on every bubble.
+ */
+export interface SpokenParagraph {
+	/** Cleaned prose that will be typed out; inline code is still verbatim here. */
+	text: string;
+	/** Verbatim code spans in `text`, so stage two can shorten the ones that do not fit. */
+	codeSpans: Array<{ start: number; end: number }>;
+	/** Original Markdown lines when the paragraph is spoken in full, for emotion scanning. */
+	source?: string;
 }
 
-interface SpeechPlan {
-	segments: string[];
+export interface SpeechParagraphPlan {
+	paragraphs: SpokenParagraph[];
 	/** Some details are only available in the original message. */
+	truncated: boolean;
+}
+
+export interface SpeechSegment {
+	text: string;
+	/** Natural paragraph the bubble belongs to; a paragraph may span several bubbles. */
+	paragraph: number;
+}
+
+export interface SpeechPlan {
+	segments: SpeechSegment[];
 	truncated: boolean;
 }
 
@@ -24,8 +46,9 @@ const validateLink = markdown.validateLink;
 markdown.validateLink = (url) => /^file:\/\//i.test(url) || validateLink(url);
 
 // Parse only. Even when code or a table is omitted, keep explanations after it.
-function speechParagraphs(text: string, fits: SpeechOptions["fits"], plan: SpeechPlan): string[] {
-	const paragraphs: string[] = [];
+function speechParagraphs(text: string, plan: SpeechParagraphPlan): SpokenParagraph[] {
+	const lines = text.split(/\r\n|\r|\n/);
+	const paragraphs: SpokenParagraph[] = [];
 	let table = false;
 	for (const token of markdown.parse(text, {})) {
 		if (token.type === "table_open") table = true;
@@ -36,18 +59,68 @@ function speechParagraphs(text: string, fits: SpeechOptions["fits"], plan: Speec
 		}
 		if (token.type !== "inline") continue;
 		let line = "";
+		const codeSpans: SpokenParagraph["codeSpans"] = [];
+		// Collapse whitespace per part so recorded code spans keep their offsets.
+		const append = (content: string, code = false): void => {
+			const piece = content.replace(/\s+/g, " ");
+			if (line.endsWith(" ") && piece.startsWith(" ")) line = line.slice(0, -1);
+			if (code) codeSpans.push({ start: line.length, end: line.length + piece.length });
+			line += piece;
+		};
 		for (const part of token.children ?? []) {
 			if (part.type === "link_open" || part.type === "image") plan.truncated = true;
-			if (part.type === "softbreak" || part.type === "hardbreak") line += " ";
-			else if (part.type === "code_inline" && !fits(part.content)) {
-				plan.truncated = true;
-				line += /^(?:\.?\.?\/|~\/|[a-z]:[\\/])/i.test(part.content) ? "（路径）" : "（代码）";
-			} else if (part.type === "text" || part.type === "code_inline" || part.type === "image") line += part.content;
+			if (part.type === "softbreak" || part.type === "hardbreak") append(" ");
+			else if (part.type === "code_inline") append(part.content, true);
+			else if (part.type === "text" || part.type === "image") append(part.content);
 		}
-		line = line.replace(/\s+/g, " ").trim();
-		if (line) paragraphs.push(line);
+		const leading = line.length - line.trimStart().length;
+		line = line.trim();
+		if (!line) continue;
+		const source = token.map ? lines.slice(token.map[0], token.map[1]).join("\n") : undefined;
+		paragraphs.push({
+			text: line,
+			codeSpans: codeSpans
+				.filter((span) => span.end > leading)
+				.map((span) => ({ start: Math.max(0, span.start - leading), end: Math.min(line.length, span.end - leading) })),
+			...(source?.trim() ? { source } : {}),
+		});
 	}
 	return paragraphs;
+}
+
+/** Remove inline code from a spoken paragraph so it cannot be mistaken for prose. */
+export function maskSpokenCode(paragraph: SpokenParagraph): string {
+	if (!paragraph.codeSpans.length) return paragraph.text;
+	let masked = paragraph.text;
+	for (const span of [...paragraph.codeSpans].reverse()) {
+		masked = masked.slice(0, span.start) + " ".repeat(span.end - span.start) + masked.slice(span.end);
+	}
+	return masked;
+}
+
+/** Stage one: what will be spoken, with the grapheme budget applied. Width never matters here. */
+export function extractSpeechParagraphs(text: string, truncated = false): SpeechParagraphPlan {
+	const plan: SpeechParagraphPlan = { paragraphs: [], truncated };
+	let remaining = MAX_SPOKEN_GRAPHEMES;
+	for (const paragraph of speechParagraphs(truncated ? completePrefix(text) : text, plan)) {
+		if (!remaining) {
+			plan.truncated = true;
+			break;
+		}
+		const letters = Array.from(graphemes.segment(paragraph.text));
+		if (letters.length > remaining) {
+			plan.truncated = true;
+			const kept = completePrefix(paragraph.text.slice(0, letters[remaining].index));
+			if (!kept) break;
+			// The tail is gone, so the full Markdown source no longer describes what is spoken.
+			plan.paragraphs.push({ text: kept, codeSpans: paragraph.codeSpans });
+			break;
+		}
+		remaining -= letters.length;
+		plan.paragraphs.push(paragraph);
+	}
+	if (!plan.paragraphs.length) plan.truncated = true;
+	return plan;
 }
 
 const REFERENCE = /(?:https?:\/\/|file:\/\/|www\.|[a-z]:[\\/]|(?:~|\.{1,2})\/|(?<![a-z0-9])\/)[^\s<>"，。！？、；：“”‘’（）【】《》]+/giu;
@@ -78,8 +151,8 @@ function breakRanks(text: string): Uint8Array {
 }
 
 /** Refit an already cleaned line without interpreting Markdown a second time. */
-export function splitSpeechParagraph(text: string, fits: SpeechOptions["fits"]): SpeechPlan {
-	const plan: SpeechPlan = { segments: [], truncated: false };
+export function splitSpeechParagraph(text: string, fits: (text: string) => boolean): { segments: string[]; truncated: boolean } {
+	const plan = { segments: [] as string[], truncated: false };
 	if (!text.trim()) return plan;
 	if (fits(text)) {
 		plan.segments.push(text);
@@ -153,28 +226,41 @@ function completePrefix(text: string): string {
 	return text.slice(0, end);
 }
 
-/** Project only the settled quick reply. Nothing here changes the stored message. */
-export function planQuickReplySpeech(text: string, { truncated = false, fits }: SpeechOptions): SpeechPlan {
-	const plan: SpeechPlan = { segments: [], truncated };
-	const paragraphs = speechParagraphs(truncated ? completePrefix(text) : text, fits, plan);
-	let remaining = MAX_SPOKEN_GRAPHEMES;
-	for (let paragraph of paragraphs) {
+/** Shorten verbatim code that cannot fit a bubble; the full message keeps it. */
+function fitSpokenCode(paragraph: SpokenParagraph, fits: (text: string) => boolean): string {
+	if (!paragraph.codeSpans.length) return paragraph.text;
+	let text = paragraph.text;
+	let truncated = false;
+	for (const span of [...paragraph.codeSpans].reverse()) {
+		const code = text.slice(span.start, span.end);
+		if (fits(code)) continue;
+		truncated = true;
+		const replacement = /^(?:\.?\.?\/|~\/|[a-z]:[\\/])/i.test(code) ? "（路径）" : "（代码）";
+		text = text.slice(0, span.start) + replacement + text.slice(span.end);
+	}
+	return truncated ? text : paragraph.text;
+}
+
+/** Stage two: split the spoken paragraphs into bubbles for the measured width. */
+export function planSpeechSegments(spoken: SpeechParagraphPlan, fits: (text: string) => boolean): SpeechPlan {
+	const plan: SpeechPlan = { segments: [], truncated: spoken.truncated };
+	for (const [paragraph, spokenParagraph] of spoken.paragraphs.entries()) {
 		const slots = MAX_SEGMENTS - plan.segments.length;
-		if (!slots || !remaining) {
+		if (!slots) {
 			plan.truncated = true;
 			break;
 		}
-		const letters = Array.from(graphemes.segment(paragraph));
-		if (letters.length > remaining) {
-			plan.truncated = true;
-			paragraph = completePrefix(paragraph.slice(0, letters[remaining].index));
-			if (!paragraph) break;
-		}
-		const part = splitSpeechParagraph(paragraph, fits);
+		const text = fitSpokenCode(spokenParagraph, fits);
+		if (text !== spokenParagraph.text) plan.truncated = true;
+		const part = splitSpeechParagraph(text, fits);
 		if (part.truncated || part.segments.length > slots) plan.truncated = true;
-		plan.segments.push(...part.segments.slice(0, slots));
-		remaining = Math.max(0, remaining - letters.length);
+		plan.segments.push(...part.segments.slice(0, slots).map((segment) => ({ text: segment, paragraph })));
 	}
 	if (!plan.segments.length) plan.truncated = true;
 	return plan;
+}
+
+/** Project only the settled quick reply. Nothing here changes the stored message. */
+export function planQuickReplySpeech(text: string, { truncated = false, fits }: { truncated?: boolean; fits: (text: string) => boolean }): SpeechPlan {
+	return planSpeechSegments(extractSpeechParagraphs(text, truncated), fits);
 }

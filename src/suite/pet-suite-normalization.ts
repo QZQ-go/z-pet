@@ -48,6 +48,7 @@ import {
   type SuiteAssetRef,
 } from './pet-suite-model';
 import { sanitizePetSuiteInteractionProfile } from './pet-suite-interaction-profile';
+import { sanitizePetSpeechPoseConfig } from './pet-speech-pose';
 import { sanitizePackageMetadata } from './pet-suite-package-metadata';
 import { sanitizePetSuiteProvenance } from './pet-suite-policy';
 import {
@@ -656,6 +657,7 @@ export function sanitizeSuite(
   const nextAvatar = sanitizePetSuiteAvatar(candidate.avatar ?? fallbackAvatar);
   const shouldDropLegacyDefaultAvatar = provenance.type !== 'template-seeded' &&
     isDefaultPetSuiteAvatar(nextAvatar);
+  const speechPose = sanitizePetSpeechPoseConfig(candidate.speechPose);
 
   const canonicalSuite = migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
     id,
@@ -669,6 +671,9 @@ export function sanitizeSuite(
     ...(sanitizePetSuiteInteractionProfile(candidate.interactionProfile)
       ? { interactionProfile: sanitizePetSuiteInteractionProfile(candidate.interactionProfile)! }
       : {}),
+    // Local speech pose data is repaired, not refused: an invalid config
+    // becomes "never configured" while a valid one keeps its candidate order.
+    ...(speechPose ? { speechPose } : {}),
     provenance: nextProvenance,
     schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig, candidate.restConfig),
     restConfig: sanitizeRestConfig(candidate.restConfig),

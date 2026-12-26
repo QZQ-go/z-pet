@@ -71,6 +71,7 @@ const allowedEdges = new Set([
 	"src/runtime/pet-runtime-projection.ts|src/suite/pet-action-capability-registry|type",
 	"src/runtime/pet-runtime-projection.ts|src/suite/pet-action-editor-model|type",
 	"src/runtime/pet-runtime-projection.ts|src/suite/pet-action-routes|type",
+	"src/runtime/pet-runtime-projection.ts|src/suite/pet-speech-pose|type",
 	// Runtime uses compatibility constants for preferences divider limits.
 	"src/runtime/pet-feedback-target.ts|src/state/pet-preferences|value",
 	"src/runtime/pet-runtime.ts|src/state/pet-preferences|value",

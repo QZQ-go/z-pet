@@ -11,11 +11,11 @@
 | --- | --- | --- |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
-## ready
+## doing
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0229](./ready/ZP-2026-0229-quick-reply-speaking-poses.md) | 快捷回复按自然段切换说话姿态，支持多种预设与 AI 表情 | 2026-12-26 |
+| [ZP-2026-0229](./doing/ZP-2026-0229-quick-reply-speaking-poses.md) | 快捷回复按自然段切换说话姿态，支持多种预设与 AI 表情 | 2026-12-26 |
 
 ## proposed
 

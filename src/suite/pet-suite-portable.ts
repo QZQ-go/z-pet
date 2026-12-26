@@ -18,6 +18,7 @@ import {
   cloneSuiteAssetRefs,
 } from './pet-suite-clone';
 import { sanitizePetSuiteInteractionProfile } from './pet-suite-interaction-profile';
+import { sanitizePetSpeechPoseConfig } from './pet-speech-pose';
 import { DEFAULT_PET_SUITE_ID, DEFAULT_PET_SUITE_NAME, type PetActionGroupMaterialPool, type PetSuite } from './pet-suite-model';
 import { sanitizeSuite } from './pet-suite-normalization';
 import type { PetPortableSuite, PetSuitePackage } from './pet-suite-package-dto';
@@ -58,10 +59,14 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
   const triggerBindings = actionRoutes
     ? projectPetTriggerBindingsFromActionRoutes(actionRoutes, suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS)
     : clonePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS);
+  // Only stable references travel; an invalid local config is repaired to
+  // "never configured" rather than persisted into a shared package.
+  const speechPose = sanitizePetSpeechPoseConfig(suite.speechPose);
 
   return {
     name: suite.name,
     ...(suite.interactionProfile ? { interactionProfile: sanitizePetSuiteInteractionProfile(suite.interactionProfile) } : {}),
+    ...(speechPose ? { speechPose } : {}),
     provenance: suite.provenance ? { ...suite.provenance } : undefined,
     schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
     ...(suite.idleMotionStyle === 'vertical' ? { idleMotionStyle: suite.idleMotionStyle } : {}),

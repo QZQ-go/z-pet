@@ -308,6 +308,8 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 		const feedbackGroup = template.actionGroupsV2?.groups.find((group) => group.behavior.stateGroupId === "user-feedback");
 		if (!feedbackGroup) throw new Error("smoke blueprint fixture missing user-feedback group");
 		for (const material of feedbackGroup.visual.materialPool.materials) material.enabled = false;
+		// ZP-2026-0229：两个说话候选跨状态组，蓝图 inspector 可核对候选顺序、频率与说话线路。
+		template.speechPose = { version: 1, actionGroupIds: [feedbackGroup.id, "feedback-shy"], frequency: "reply" };
 	}
 	if (isBlueprintPoolScenario(scenario)) {
 		const blueprintSuite = createSmokeBlueprintPoolSuite(template, scenario);

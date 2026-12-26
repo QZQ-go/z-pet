@@ -1,5 +1,9 @@
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { PetActionRoutesV1 } from '../suite/pet-action-routes';
+import {
+	sanitizePetSpeechPoseConfig,
+	type PetSpeechPoseConfig,
+} from '../suite/pet-speech-pose';
 import type {
 	PetActionEditorActionGroup,
 	PetActionEditorModel,
@@ -76,6 +80,8 @@ export interface PetActionWorkflowActionGroup {
 	canEditDuration: boolean;
 	canEditTemplate: boolean;
 	canBindToTriggers: boolean;
+	/** 当前套组的快捷回复说话池包含该动作组；成员可以位于任意状态组。 */
+	speakingPoolMember: boolean;
 	stateGroupId: PetActionEditorStateGroupId;
 	templateHint: string | null;
 	playbackLabel: string | null;
@@ -120,6 +126,8 @@ export interface PetActionWorkflowViewModel {
 	source: 'pet-action-editor-model';
 	stateGroups: PetActionWorkflowStateGroup[];
 	bindableActionGroups: PetActionWorkflowBindableActionGroup[];
+	/** 规范化后的快捷回复说话配置副本；套组从未配置时为 undefined。 */
+	speechPose?: PetSpeechPoseConfig;
 }
 
 export const PET_ACTION_WORKFLOW_TRIGGER_OPTIONS: PetActionWorkflowTriggerOption[] = PET_TRIGGER_TOKENS.map(
@@ -137,6 +145,24 @@ export function getFreeActivityPoolChains(group: PetActionWorkflowStateGroup): P
 	return group.id === 'free-activity'
 		? group.chains.filter((chain) => chain.trigger.bound && chain.trigger.id === SCHEDULER_POOL_TRIGGER_ID)
 		: [];
+}
+
+/**
+ * 快捷回复说话池的画布入口（ZP-2026-0229）。说话由本地播放按套组 `speechPose`
+ * 驱动，不是触发 token，所以这里只有一个 UI 专用 id：每个成员动作各画一条
+ * hub→动作线路，不折叠成汇总节点，也不进入 triggerBindings。
+ */
+export const SPEECH_POOL_TRIGGER_ID = 'trigger-speech-pool';
+export const SPEECH_POOL_TRIGGER_NAME = '快捷回复说话';
+export const SPEECH_POOL_TRIGGER_SOURCE = '快捷回复';
+
+export function isSpeechPoolChain(chain: PetActionWorkflowChain): boolean {
+	return chain.trigger.bound && chain.trigger.id === SPEECH_POOL_TRIGGER_ID;
+}
+
+/** 成员可以位于任意状态组，所以不像自由活动池那样按 group.id 过滤。 */
+export function getSpeechPoolChains(group: PetActionWorkflowStateGroup): PetActionWorkflowChain[] {
+	return group.chains.filter(isSpeechPoolChain);
 }
 
 const STATE_GROUP_ORDER: PetActionEditorStateGroupId[] = [
@@ -201,6 +227,7 @@ function projectActionGroup(
 	actionGroup: PetActionEditorActionGroup,
 	triggerBindings: PetTriggerBindings,
 	schedulerMemberIds: ReadonlySet<string>,
+	speechPoolMemberIds: ReadonlySet<string>,
 ): PetActionWorkflowActionGroup {
 	const { statusLabel, tone } = resolveActionGroupStatus(actionGroup);
 	const templateCandidateGroups = actionGroup.summary.templateCandidateGroups ?? [];
@@ -266,6 +293,7 @@ function projectActionGroup(
 		canEditTemplate: actionGroup.summary.canSwitchAction
 			&& (actionGroup.authoringPolicy?.canEditTemplate ?? true),
 		canBindToTriggers: actionGroup.authoringPolicy?.canBindToTriggers ?? true,
+		speakingPoolMember: speechPoolMemberIds.has(actionGroup.id),
 		stateGroupId: actionGroup.summary.stateGroupId,
 		templateHint,
 		playbackLabel: actionGroup.summary.selectedTemplatePlaybackLabel,
@@ -293,11 +321,12 @@ function createBoundChain(
 	actionGroup: PetActionEditorActionGroup,
 	triggerBindings: PetTriggerBindings,
 	schedulerMemberIds: ReadonlySet<string>,
+	speechPoolMemberIds: ReadonlySet<string>,
 ): PetActionWorkflowChain {
 	return {
 		id: createChainId(prefix, actionGroup.id),
 		trigger,
-		action: projectActionGroup(actionGroup, triggerBindings, schedulerMemberIds),
+		action: projectActionGroup(actionGroup, triggerBindings, schedulerMemberIds, speechPoolMemberIds),
 		fallback: STATE_GROUP_FALLBACK_LABEL[actionGroup.summary.stateGroupId],
 	};
 }
@@ -336,6 +365,7 @@ function createUnboundChain(token: PetTriggerToken): PetActionWorkflowChain {
 			canEditDuration: false,
 			canEditTemplate: false,
 			canBindToTriggers: false,
+			speakingPoolMember: false,
 			stateGroupId: semantic.domainStateGroupId,
 			templateHint: null,
 			playbackLabel: null,
@@ -374,17 +404,22 @@ export function createPetActionOrchestrationWorkflowViewModel({
 	model,
 	triggerBindings,
 	actionRoutes,
+	speechPose: speechPoseInput,
 }: {
 	suiteName: string;
 	model: PetActionEditorModel;
 	triggerBindings: PetTriggerBindings;
 	actionRoutes?: PetActionRoutesV1;
+	speechPose?: PetSpeechPoseConfig;
 }): PetActionWorkflowViewModel {
 	const actionGroupById = new Map(
 		model.actionGroups.map((actionGroup) => [actionGroup.id, actionGroup]),
 	);
 	const legacySchedulerBinding = triggerBindings['scheduler.free-activity'];
 	const schedulerMemberIds = resolveSchedulerMemberIds(model, actionRoutes, legacySchedulerBinding);
+	// 套组字段按同一规则规范化后再投影；无效配置视同从未配置，不画任何说话线路。
+	const speechPose = sanitizePetSpeechPoseConfig(speechPoseInput);
+	const speechPoolMemberIds = new Set(speechPose?.actionGroupIds ?? []);
 	const stateGroupSeeds = STATE_GROUP_ORDER.map((stateGroupId) => {
 		const actionGroups = model.actionGroups.filter(
 			(actionGroup) => actionGroup.summary.stateGroupId === stateGroupId,
@@ -437,7 +472,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				name: semantic.label,
 				source: semantic.source,
 				bound: true,
-			}, actionGroup, triggerBindings, schedulerMemberIds),
+			}, actionGroup, triggerBindings, schedulerMemberIds, speechPoolMemberIds),
 		);
 	}
 
@@ -453,11 +488,27 @@ export function createPetActionOrchestrationWorkflowViewModel({
 		.filter((action): action is PetActionEditorActionGroup => Boolean(action));
 	for (const actionGroup of schedulerMembers) {
 		fallbackChainsFor(actionGroup.summary.stateGroupId).push(
-			createBoundChain('pool', poolTrigger, actionGroup, triggerBindings, schedulerMemberIds),
+			createBoundChain('pool', poolTrigger, actionGroup, triggerBindings, schedulerMemberIds, speechPoolMemberIds),
 		);
 	}
 	if (schedulerMembers.length === 0 && (actionRoutes || legacySchedulerBinding !== SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID)) {
 		fallbackChainsFor('free-activity').push(createUnboundChain('scheduler.free-activity'));
+	}
+
+	// 快捷回复说话池：每个成员在自己的状态组里各画一条线路；失效的引用不画占位节点。
+	const speechPoolTrigger: PetActionWorkflowTrigger = {
+		id: SPEECH_POOL_TRIGGER_ID,
+		token: undefined,
+		name: SPEECH_POOL_TRIGGER_NAME,
+		source: SPEECH_POOL_TRIGGER_SOURCE,
+		bound: true,
+	};
+	for (const actionGroupId of speechPose?.actionGroupIds ?? []) {
+		const actionGroup = actionGroupById.get(actionGroupId);
+		if (!actionGroup) continue;
+		fallbackChainsFor(actionGroup.summary.stateGroupId).push(
+			createBoundChain('speech', speechPoolTrigger, actionGroup, triggerBindings, schedulerMemberIds, speechPoolMemberIds),
+		);
 	}
 
 	const workingSeeds = stateGroupSeeds.filter((seed) => seed.stateGroupId === 'working');
@@ -468,7 +519,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				name: '外部工作信号',
 				source: '系统信号',
 				bound: true,
-			}, actionGroup, triggerBindings, schedulerMemberIds),
+			}, actionGroup, triggerBindings, schedulerMemberIds, speechPoolMemberIds),
 		);
 	}
 
@@ -480,7 +531,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				name: '系统静息',
 				source: '系统信号',
 				bound: true,
-			}, actionGroup, triggerBindings, schedulerMemberIds),
+			}, actionGroup, triggerBindings, schedulerMemberIds, speechPoolMemberIds),
 		);
 	}
 
@@ -492,7 +543,7 @@ export function createPetActionOrchestrationWorkflowViewModel({
 		}
 
 		const actions = seed.actionGroups.map((actionGroup) => {
-			const action = projectActionGroup(actionGroup, triggerBindings, schedulerMemberIds);
+			const action = projectActionGroup(actionGroup, triggerBindings, schedulerMemberIds, speechPoolMemberIds);
 			action.connected = chains.some((chain) => chain.trigger.bound && chain.action.id === action.id);
 			if (!action.connected) {
 				action.statusLabel = '未连接';
@@ -527,5 +578,6 @@ export function createPetActionOrchestrationWorkflowViewModel({
 				stateGroupId: actionGroup.summary.stateGroupId,
 				stateGroupLabel: actionGroup.definition.stateGroupTag,
 			})),
+		...(speechPose ? { speechPose } : {}),
 	};
 }

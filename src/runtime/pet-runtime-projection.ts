@@ -9,11 +9,26 @@ import type {
 import type { PetActionRouteDiagnostic } from "../suite/pet-action-routes";
 import type {
 	PetRuntimeActionGroup,
+	PetRuntimeActionGroupMode,
 	PetRuntimeAvailableActionGroupMode,
-	PetRuntimeTriggerBindingTarget,
 	PetRuntimeTriggerBindings,
 } from "./pet-runtime-contract";
 import type { PetActionTemplateDefinitionV1 } from "./pet-action-template-registry";
+import type { PetSpeechPoseFrequency } from "../suite/pet-speech-pose";
+
+/** One action group the desktop may speak from, with the materials it may pin. */
+export interface PetRuntimeSpeechPoseCandidate {
+	actionToken: PetRuntimeActionGroupMode;
+	actionGroupId: string;
+	/** Enabled materials that have a source; empty for a legacy single-material group. */
+	materialIds: readonly string[];
+}
+
+/** ZP-2026-0229: speaking poses compiled from the active suite for quick replies. */
+export interface PetRuntimeSpeechPoseConfig {
+	candidates: readonly PetRuntimeSpeechPoseCandidate[];
+	frequency: PetSpeechPoseFrequency;
+}
 
 /** Runtime-facing suite projection assembled by the pet-app application layer. */
 export interface PetRuntimeProjection {
@@ -26,7 +41,8 @@ export interface PetRuntimeProjection {
 	selectedAppliedActionIds: Partial<Record<PetVisualSlot, string | null>>;
 	actionTemplates: readonly PetActionTemplateDefinitionV1[];
 	triggerBindings: PetRuntimeTriggerBindings;
-	quickReplyNarration?: PetRuntimeTriggerBindingTarget;
+	/** Always present; an empty candidate list means the pet speaks from its idle. */
+	quickReplySpeechPose: PetRuntimeSpeechPoseConfig;
 	actionRouteDiagnostics: PetActionRouteDiagnostic[];
 	actionCapabilityRegistry: ReadonlyMap<
 		PetActionCapabilityToken,

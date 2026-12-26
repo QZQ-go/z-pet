@@ -7,7 +7,12 @@ import {
 	DEFAULT_PET_TRIGGER_BINDINGS,
 	type PetTriggerBindings,
 } from '../state/pet-trigger-bindings';
-import { createPetActionOrchestrationWorkflowViewModel } from './pet-action-orchestration-workflow-view-model';
+import type { PetSpeechPoseConfig } from '../suite/pet-speech-pose';
+import {
+	createPetActionOrchestrationWorkflowViewModel,
+	getSpeechPoolChains,
+	SPEECH_POOL_TRIGGER_ID,
+} from './pet-action-orchestration-workflow-view-model';
 
 function createModelWithDefaults(overrides: Partial<Parameters<typeof createDesktopPetActionEditorModel>[0]> = {}) {
 	return createDesktopPetActionEditorModel({
@@ -259,6 +264,113 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 		expect(headPat?.templateOptions).toEqual(expect.arrayContaining([
 			expect.objectContaining({ id: 'expression-pop', label: '弹起回落', baseSlot: 'expression' }),
 		]));
+	});
+
+	it('draws one speech pool line per member in the state group that owns the action', () => {
+		const speechPose: PetSpeechPoseConfig = {
+			version: 1,
+			actionGroupIds: ['feedback-shy', 'rest-phone'],
+			frequency: 'paragraph',
+		};
+		const view = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '测试',
+			model: createModelWithDefaults(),
+			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+			speechPose,
+		});
+
+		expect(view.speechPose).toEqual(speechPose);
+		expect(view.speechPose).not.toBe(speechPose);
+
+		const speechChains = view.stateGroups.flatMap((group) => group.chains)
+			.filter((chain) => chain.trigger.id === SPEECH_POOL_TRIGGER_ID);
+		// 线路落在各自状态组里，所以按状态组顺序（自由活动先于用户反馈）出现。
+		expect(speechChains.map((chain) => chain.id)).toEqual(['chain-speech-rest-phone', 'chain-speech-feedback-shy']);
+		for (const chain of speechChains) {
+			expect(chain.trigger).toEqual({
+				id: 'trigger-speech-pool',
+				token: undefined,
+				name: '快捷回复说话',
+				source: '快捷回复',
+				bound: true,
+			});
+			expect(chain.fallback).toBe('回到静息');
+		}
+
+		// 成员分布在两个状态组：各自的组里只有自己的那条线路，并与节点共享同一个动作对象。
+		const feedback = view.stateGroups.find((group) => group.id === 'user-feedback')!;
+		const freeActivity = view.stateGroups.find((group) => group.id === 'free-activity')!;
+		expect(getSpeechPoolChains(feedback).map((chain) => chain.action.id)).toEqual(['feedback-shy']);
+		expect(getSpeechPoolChains(freeActivity).map((chain) => chain.action.id)).toEqual(['rest-phone']);
+		expect(getSpeechPoolChains(view.stateGroups.find((group) => group.id === 'expression')!)).toEqual([]);
+		expect(getSpeechPoolChains(feedback)[0]?.action).toBe(feedback.actions.find((action) => action.id === 'feedback-shy'));
+
+		const actionsById = new Map(view.stateGroups.flatMap((group) => group.actions).map((action) => [action.id, action]));
+		expect(actionsById.get('feedback-shy')).toMatchObject({ speakingPoolMember: true, connected: true });
+		expect(actionsById.get('rest-phone')?.speakingPoolMember).toBe(true);
+		expect(actionsById.get('feedback-head-pat')?.speakingPoolMember).toBe(false);
+		expect(actionsById.get('feedback-head-pat')?.connected).toBe(true);
+		// 非成员不被改写：仍保留原有触发线路与状态。
+		expect(feedback.chains.filter((chain) => chain.action.id === 'feedback-head-pat').map((chain) => chain.trigger.id))
+			.toEqual(['trigger-pet-click.head']);
+		// 说话线路是追加的入口，原有触发线路不受影响。
+		expect(feedback.chains.filter((chain) => chain.action.id === 'feedback-shy').map((chain) => chain.trigger.id))
+			.toEqual(['trigger-pet-click.body', 'trigger-ai.expression.shy', SPEECH_POOL_TRIGGER_ID]);
+	});
+
+	it('connects a speech pool member that has no other trigger', () => {
+		const view = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '测试',
+			model: createModelWithDefaults(),
+			triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS, 'pet-click.head': null },
+			speechPose: { version: 1, actionGroupIds: ['feedback-head-pat'], frequency: 'reply' },
+		});
+		const feedback = view.stateGroups.find((group) => group.id === 'user-feedback')!;
+		const headPat = feedback.actions.find((action) => action.id === 'feedback-head-pat')!;
+		expect(headPat).toMatchObject({ speakingPoolMember: true, connected: true });
+		expect(feedback.chains.filter((chain) => chain.action.id === headPat.id).map((chain) => chain.id))
+			.toEqual(['chain-speech-feedback-head-pat']);
+		// 说话池不是触发 token，不会出现在触发方式选择器里。
+		expect(headPat.triggerTokens).toEqual([]);
+	});
+
+	it('normalizes the speech pose config and skips dangling member references', () => {
+		const view = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '测试',
+			model: createModelWithDefaults(),
+			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+			speechPose: { version: 1, actionGroupIds: ['missing-action', 'feedback-shy', 'feedback-shy', ''], frequency: 'reply' },
+		});
+		expect(view.speechPose).toEqual({ version: 1, actionGroupIds: ['missing-action', 'feedback-shy'], frequency: 'reply' });
+		const speechChains = view.stateGroups.flatMap((group) => group.chains)
+			.filter((chain) => chain.trigger.id === SPEECH_POOL_TRIGGER_ID);
+		expect(speechChains.map((chain) => chain.action.id)).toEqual(['feedback-shy']);
+		expect(view.stateGroups.flatMap((group) => group.chains).some((chain) => chain.action.id === 'unbound-')).toBe(false);
+	});
+
+	it('treats an absent or invalid speech pose config as never configured', () => {
+		for (const speechPose of [undefined, { version: 1, actionGroupIds: ['feedback-shy'], frequency: 'sometimes' }]) {
+			const view = createPetActionOrchestrationWorkflowViewModel({
+				suiteName: '测试',
+				model: createModelWithDefaults(),
+				triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+				speechPose: speechPose as PetSpeechPoseConfig | undefined,
+			});
+			expect(view.speechPose).toBeUndefined();
+			expect(view.stateGroups.flatMap((group) => group.chains).some((chain) => chain.trigger.id === SPEECH_POOL_TRIGGER_ID)).toBe(false);
+			expect(view.stateGroups.flatMap((group) => group.actions).some((action) => action.speakingPoolMember)).toBe(false);
+		}
+	});
+
+	it('keeps an explicitly unbound speech pose distinct from a missing one', () => {
+		const view = createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '测试',
+			model: createModelWithDefaults(),
+			triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+			speechPose: { version: 1, actionGroupIds: [], frequency: 'reply' },
+		});
+		expect(view.speechPose).toEqual({ version: 1, actionGroupIds: [], frequency: 'reply' });
+		expect(view.stateGroups.flatMap((group) => group.chains).some((chain) => chain.trigger.id === SPEECH_POOL_TRIGGER_ID)).toBe(false);
 	});
 
 	it('keeps technical ids out of user-facing labels', () => {

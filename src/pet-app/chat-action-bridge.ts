@@ -23,6 +23,7 @@ import {
 } from "../chat/pet-chat-thinking-presence-visibility";
 import {
 	PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
+	type PetRuntimeActionGroupMode,
 	type PetRuntimeAvailableActionGroupMode,
 	type PetRuntimeCommand,
 	type PetRuntimeCommandResult,
@@ -34,7 +35,9 @@ import type {
 	PetQuickReplyExpressionDispatchOutcome,
 	PetQuickReplyExpressionIdentity,
 	PetQuickReplyExpressionLifecycle,
+	PetQuickReplyPoseRequest,
 } from "./quick-reply-expression-lifecycle";
+import type { PetRuntimeSpeechPoseConfig } from "../runtime/pet-runtime-projection";
 
 const ASSISTANT_EMOJI_ACTION_COOLDOWN_MS = 3_000;
 
@@ -48,13 +51,17 @@ type StopActionGroupCommand = Extract<
 >;
 type PresenceActionGroupCommand = PlayActionGroupCommand | StopActionGroupCommand
 	| Extract<PetRuntimeCommand, { type: "renew-action-group-presence" }>
-	| Extract<PetRuntimeCommand, { type: "request-free-activity" }>;
+	| Extract<PetRuntimeCommand, { type: "request-free-activity" }>
+	| Extract<PetRuntimeCommand, { type: "begin-speech-playback" | "end-speech-playback" }>;
+
+/** Speaking candidates compiled from the active suite for quick replies (ZP-2026-0229). */
+export type PetRuntimeSpeechPoseSource = PetRuntimeSpeechPoseConfig;
 
 interface AttachPetChatActionRuntimeBridgeOptions {
 	getAvailableActionTokens(): readonly PetRuntimeAvailableActionGroupMode[];
   getActiveSuiteId?(): string | undefined;
 	getTriggerBindings(): PetRuntimeTriggerBindings;
-	getNarrationTarget?(): PetRuntimeTriggerBindingTarget | undefined;
+	getSpeechPoseSource?(): PetRuntimeSpeechPoseSource | undefined;
 	dispatchRuntimeCommand(
 		command: PresenceActionGroupCommand,
 	): Promise<void | PetRuntimeCommandResult>;
@@ -73,13 +80,15 @@ export function attachPetChatActionRuntimeBridge({
 	getAvailableActionTokens,
 	getActiveSuiteId,
 	getTriggerBindings,
-	getNarrationTarget,
+	getSpeechPoseSource,
 	dispatchRuntimeCommand,
 	isChatStageActive = () => false,
 	quickReplyExpressionLifecycle,
 	traceStore = defaultAiChatTraceStore,
 }: AttachPetChatActionRuntimeBridgeOptions): PetChatActionRuntimeBridge {
 	let lastAssistantEmojiActionAtMs: number | undefined;
+	/** Reply that produced the last emoji expression; the cooldown only spans different replies. */
+	let lastAssistantEmojiActionKey: string | undefined;
 	let pendingPresenceRuntimeResult: PetRuntimeCommandResult | undefined;
 	let scopedPresenceQueue = Promise.resolve();
 	type ActivePresenceLeaseEntry = {
@@ -498,15 +507,78 @@ export function attachPetChatActionRuntimeBridge({
 		return !current || (current.conversationId === sessionId && current.messageId === userMessageId);
 	}
 
-	quickReplyExpressionLifecycle?.bindNarration(async (identity, presenceLeaseId) => {
-		const target = getNarrationTarget?.();
-		if (!target || !canPresentSpeech(identity.suiteId, identity.sessionId, identity.userMessageId)) {
-			return { accepted: false, async stop() {} };
-		}
-		const { actionToken, actionGroupId } = target;
-		const result = await dispatchRuntimeCommand({ type: "play-action-group", actionToken, actionGroupId, presenceLeaseId });
-		return trackExpression(result?.status === "accepted" ? { actionToken, actionGroupId } : undefined, presenceLeaseId);
+	quickReplyExpressionLifecycle?.bindSpeechPoses({
+		read: () => getSpeechPoseSource?.(),
+		async present(identity, request, presenceLeaseId) {
+			if (!canPresentSpeech(identity.suiteId, identity.sessionId, identity.userMessageId)) {
+				return { accepted: false, async stop() {} };
+			}
+			const target = resolveSpeechPoseTarget(identity, request);
+			if (!target) return { accepted: false, async stop() {} };
+			const result = await dispatchRuntimeCommand({ type: "play-action-group", ...target, presenceLeaseId });
+			return trackExpression(result?.status === "accepted" ? { actionToken: target.actionToken, actionGroupId: target.actionGroupId } : undefined, presenceLeaseId);
+		},
 	});
+
+	quickReplyExpressionLifecycle?.bindSpeechOccupancy(async (identity) => {
+		const playbackId = JSON.stringify(["quick-reply-speech", identity.suiteId, identity.sessionId, identity.userMessageId]);
+		await dispatchRuntimeCommand({ type: "begin-speech-playback", playbackId });
+		let released = false;
+		return async () => {
+			if (released) return;
+			released = true;
+			await dispatchRuntimeCommand({ type: "end-speech-playback", playbackId });
+		};
+	});
+
+	/**
+	 * ZP-2026-0229: an emotion follows the suite's AI expression bindings, so
+	 * redirects and unbinds are honoured; a disabled or cooled-down emotion
+	 * falls back to the ordinary speaking pose in the lifecycle. Speaking
+	 * candidates were resolved from the active projection and may pin a material.
+	 */
+	function resolveSpeechPoseTarget(
+		identity: PetQuickReplyExpressionIdentity,
+		request: PetQuickReplyPoseRequest,
+	): { actionToken: PetRuntimeActionGroupMode; actionGroupId: string; materialId?: string } | undefined {
+		if (request.kind === "speech") {
+			const source = getSpeechPoseSource?.();
+			const candidate = source?.candidates.find((entry) =>
+				entry.actionGroupId === request.actionGroupId && entry.actionToken === request.actionToken);
+			if (!candidate) return undefined;
+			return {
+				actionToken: request.actionToken,
+				actionGroupId: request.actionGroupId,
+				...(request.materialId && candidate.materialIds.includes(request.materialId) ? { materialId: request.materialId } : {}),
+			};
+		}
+		const now = Date.now();
+		const key = JSON.stringify([identity.suiteId, identity.sessionId, identity.userMessageId]);
+		if (
+			lastAssistantEmojiActionAtMs !== undefined
+			&& lastAssistantEmojiActionKey !== key
+			&& now - lastAssistantEmojiActionAtMs < ASSISTANT_EMOJI_ACTION_COOLDOWN_MS
+		) return undefined;
+		const binding = resolveEmotionBinding(request);
+		if (!binding) return undefined;
+		lastAssistantEmojiActionAtMs = now;
+		lastAssistantEmojiActionKey = key;
+		return { actionToken: binding.actionToken, actionGroupId: binding.actionGroupId };
+	}
+
+	/** The suite's binding for the expression, or for its fallback emotion when the first is unbound. */
+	function resolveEmotionBinding(request: Extract<PetQuickReplyPoseRequest, { kind: "emotion" }>): { actionToken: PetRuntimeActionGroupMode; actionGroupId: string } | undefined {
+		const bindings = getTriggerBindings();
+		const resolve = (binding: PetRuntimeTriggerBindingTarget | null | undefined) =>
+			binding && getAvailableActionTokens().includes(binding.actionToken) ? binding : undefined;
+		const primary = resolve(bindings?.[`ai.action.${request.actionToken}` as keyof PetRuntimeTriggerBindings]);
+		if (primary) return primary;
+		if (request.fallbackEmotion) {
+			const fallback = resolve(bindings?.[`ai.expression.${request.fallbackEmotion}` as keyof PetRuntimeTriggerBindings]);
+			if (fallback) return fallback;
+		}
+		return undefined;
+	}
 
 	function handleAction(event: unknown, quickInput: boolean): void {
 		const summary = summarizeActionEvent(event);
@@ -543,6 +615,7 @@ export function attachPetChatActionRuntimeBridge({
 					getLastAssistantEmojiActionAtMs: () => lastAssistantEmojiActionAtMs,
 					setLastAssistantEmojiActionAtMs: (value) => {
 						lastAssistantEmojiActionAtMs = value;
+						lastAssistantEmojiActionKey = undefined;
 					},
 					async dispatchRuntimeCommand(command) {
 						if (command.type === "play-action-group") playCommand = command;
