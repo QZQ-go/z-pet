@@ -48,6 +48,7 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [小 Z 自由活动短动画原型](./reports/xiaoz-free-activity-motion-prototype-2026-12-26.md)记录用静息或持物立绘约束视频首尾、描述中间表演、抠像和接回待机的方法，以及三个样片的成本和验证范围。接入桌宠需另行立项。
 - [dsh-pet 调查](./reports/dsh-pet-competitor-research-2026-12-26.md)：固定 `v0.4.14` 源码与 2026-12-26 的 GitHub / npm 快照，核对三种运行形态、115 段透明视频素材、自造流程的实际门槛、pet pack 目录约定和没有工具调用的 AI 边界，并记录衍生生态、用户声音以及与 z-pet 的逐项对照。建议待维护者裁决，不构成产品决定。
 - [桌宠待机开销同机实测与架构对照](./reports/desktop-pet-idle-cost-same-machine-measurement-2026-12-26.md)：在 Apple M5 Pro 上沿用 ZP-2026-0213 的采样口径，测 dsh-pet 独立版、CrossPet 与 z-pet WebView 覆盖层的可见待机，两轮各 40 秒，并列出既有 NSH 实验数据、双方成本来源与架构分轴对照；脱敏摘要见[证据文件](./evidence/desktop-pet-idle-cost-2026-12-26.json)。整机口径一轮作废，NSH 当日未重测，不构成渲染器决定。
 - [长会话压缩对标调查](./reports/session-compaction-benchmark-research-2026-12-23.md)：固定 Coopanion / Cortico、airi、Open-LLM-VTuber、LingChat 等桌宠项目与 OpenBitFun / OpenCode / OpenClaw / ZCode、Pi 1.5.2 的源码提交，核对各自压缩是否额外发模型请求生成摘要、触发、保留内容与失败回退；一级对标与 Pi 都额外发一次且无确定性回退，Coopanion 则是「模型记笔记 + 确定性交接」零请求。只记录证据与可选路径；维护者同日据此修订 ADR 0015，实施见 [ZP-2026-0222](../tasks/done/ZP-2026-0222-pi-native-compaction-model-summary.md)。顺带指出 ZP-2026-0018 对 OpenBitFun 压缩器的描述不准确。
