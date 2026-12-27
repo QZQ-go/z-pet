@@ -3729,6 +3729,51 @@ describe("ZP-2026-0229 speech playback hold", () => {
     expect(harness.stage.className).toBe("pet-stage pet--working");
   });
 
+  it("keeps a leased free-activity group through a speech hold without drawing a random activity or arming its return", async () => {
+    const random = vi.fn(() => 0);
+    const { runtime } = setup(random);
+    const shared = {
+      actionToken: "free-activity" as const,
+      actionGroupId: "user-free-activity-second",
+      presenceLeaseId: "speech-lease",
+    };
+    const before = random.mock.calls.length;
+    expect(await runtime.dispatch({ type: "play-action-group", ...shared })).toMatchObject({ status: "accepted" });
+    await runtime.dispatch({ type: "begin-speech-playback", playbackId: "reply-1" });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(runtime.getDiagnosticSnapshot().actionGroupId).toBe(shared.actionGroupId);
+    expect(await runtime.dispatch({ type: "request-free-activity" })).toMatchObject({ status: "ignored" });
+    await runtime.dispatch({ type: "end-speech-playback", playbackId: "reply-1" });
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(runtime.getDiagnosticSnapshot().actionGroupId).toBe(shared.actionGroupId);
+    expect(random.mock.calls.length).toBe(before);
+    expect(await runtime.dispatch({ type: "stop-action-group", ...shared })).toMatchObject({ status: "accepted" });
+    await vi.advanceTimersByTimeAsync(idleDelayMs);
+    expect(runtime.getDiagnosticSnapshot().actionGroupId).toBe("user-free-activity-first");
+  });
+
+  it("keeps the current leased picture until the paragraph ends when an edit removes its group", async () => {
+    const { harness, runtime } = setup();
+    const target = { actionToken: "free-activity" as const, actionGroupId: "user-free-activity-first", presenceLeaseId: "speech" };
+    await runtime.dispatch({ type: "begin-speech-playback", playbackId: "reply" });
+    await runtime.dispatch({ type: "play-action-group", ...target });
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+    const before = runtime.getDiagnosticSnapshot();
+    expect(before.actionGroupId).toBe(target.actionGroupId);
+    await runtime.dispatch({ type: "commit-snapshot", snapshot: {
+      generation: 1, schedulerConfig: { freeActivityDelayMs: 10000, freeActivityDelayJitterMs: 0 },
+      restDurationOverrides: {}, feedbackDurationOverrides: {}, selectedAppliedActionIds: {},
+      templateDefinitions: [], triggerBindings: createTestTriggerBindings(), capabilityDiagnostics: [],
+      actionGroups: [], freeActivityActionGroups: [], availableActionGroupModes: ["idle"],
+      availableActionCapabilities: [], dividerPercent: 50, appearance: createTestAppearance(),
+    } });
+    expect(runtime.getDiagnosticSnapshot()).toMatchObject({ actionGroupId: before.actionGroupId, assetKey: before.assetKey });
+    expect(harness.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+    expect(await runtime.dispatch({ type: "stop-action-group", ...target })).toMatchObject({ status: "accepted" });
+    expect(harness.stage.className).toBe("pet-stage pet--idle");
+    await runtime.dispatch({ type: "end-speech-playback", playbackId: "reply" });
+  });
+
   it("pins the requested material of a group without consuming its shuffle bag", async () => {
     const harness = createRuntimeHarness();
     const materials = [

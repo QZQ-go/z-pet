@@ -1232,8 +1232,14 @@ export function mountActiveConsoleSectionInteractions({
 						},
 					}),
 				).then((outcome) => {
+					// 菜单已先显示新频率。无论写入结果，都从最后确认的套组重绘并恢复当前控件。
+					const focused = blueprintRoot.contains(document.activeElement) ? document.activeElement : null;
+					const focusSelector = focused?.closest("[data-action-workflow-speech-pose-frequency-menu]")
+						? "[data-action-workflow-speech-pose-frequency-menu] [data-select-menu-trigger]"
+						: focused?.matches("[data-action-workflow-speech-pool]") ? "[data-action-workflow-speech-pool]" : null;
+					syncMarkup();
+					if (focusSelector) root.querySelector<HTMLButtonElement>(focusSelector)?.focus({ preventScroll: true });
 					if (outcome.status === "committed" || outcome.status === "unchanged") {
-						syncMarkup();
 						// 无变化（例如没有配置时改频率）不报成功，避免把 no-op 说成已保存。
 						if (outcome.status === "committed") {
 							toastController.show({

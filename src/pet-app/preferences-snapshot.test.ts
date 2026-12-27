@@ -108,6 +108,24 @@ describe("pet app preferences snapshot controller", () => {
 		});
 	});
 
+	it("refreshes the live speaking pool when only its members or frequency change", () => {
+		const initial = createDefaultPetPreferences();
+		const { controller } = createPreferencesSnapshotController(initial);
+		const read = () => controller.getActiveRuntimeProjection().quickReplySpeechPose;
+		expect(read().candidates[0]?.actionGroupId).toBe("system:quick-reply-narration");
+		const edit = (actionGroupIds: string[], frequency: "paragraph" | "reply") => {
+			const next = structuredClone(initial);
+			next.suiteLibrary.suites[0].speechPose = { version: 1, actionGroupIds, frequency };
+			controller.applySnapshot(next);
+		};
+		edit(["rest-phone"], "reply");
+		expect(read().candidates.map(candidate => candidate.actionGroupId)).toEqual(["rest-phone"]);
+		edit(["rest-phone"], "paragraph");
+		expect(read().frequency).toBe("paragraph");
+		edit([], "paragraph");
+		expect(read().candidates).toEqual([]);
+	});
+
 	it("uses the profile-wide interval for runtime scheduling and keeps suite jitter", () => {
 		const preferences = createDefaultPetPreferences();
 		preferences.freeActivityIntervalSeconds = 28;

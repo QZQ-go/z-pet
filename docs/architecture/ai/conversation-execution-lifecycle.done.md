@@ -1,7 +1,7 @@
 # 会话执行生命周期架构
 
 > 状态：done
-> Verified: 2026-12-19
+> Verified: 2026-12-27
 > Code-Anchor: src/chat/pet-chat-execution-owner.ts#createPetChatExecutionOwner
 > Code-Anchor: src/chat/pet-chat-app.ts#switchActiveSession
 > Code-Anchor: src/chat/pet-chat-reply-controller.ts#createPetChatReplyController
@@ -106,7 +106,11 @@
 
 [快捷台词](../../tasks/done/ZP-2026-0228-quick-reply-speech-bubbles.md)按发起窗口区分。发送时冻结入口，只有快捷输入的当轮请求追加口语分段和先说结果的提示，计入原上下文预算。完整聊天、历史、搜索和重试都沿用完整消息。宿主按实际发起窗口记录来源，主窗只对成功的快捷回复读取最多 4,096 个 Unicode 标量，其他预览仍限 1,024 个。快照的 `replyTruncated` 明示是否只提供了前缀。原文只在聊天历史中保存一次，显示用前缀不回写历史。
 
-主窗核对套组、可见性、保存状态和投递时效，按会话与助手消息去重。在桌面本地清理 Markdown 并按实测行数分段。口述最多 1,536 个字素或 96 段，保护触发或缺失明细时显式指向完整回复。每段定位完成后启动出字和阅读计时，整串只配对一次快捷回复。说话立绘和情绪动作由独立的回复 lease 维持与释放，轮次执行与未读状态不受播放影响。播放期间其他终态不抢正文与点击目标。结束后重新核对仍在活动的工作提示。窗口卸载不保存播放进度。
+主窗核对套组、可见性、保存状态和投递时效，按会话与助手消息去重。口述最多 1,536 个字素或 96 泡，超限或省略明细时保留全文入口。Markdown 解析保留自然段身份，单换行、按三行拆泡和缩放重排都不另选姿态。整串只占用一次播放，套组、会话及用户消息共同标识这次占用。
+
+[快捷播放](../../../src/pet-app/quick-reply-playback.ts)把段号、泡号和末段信息交给[姿态生命周期](../../../src/pet-app/quick-reply-expression-lifecycle.ts)。先核对仍有效的并行工作，再按[逐段表情规则](./ai-pet-action-intents.done.md#structured-json-and-classifier-fallbacks)与套组说话池准备姿态。默认保存本次普通段所选的动作组和素材 ID，回用前检查仍可用。换姿态使用独立的 `presenceLeaseId`，只续期和停止对应动作。动作交接等待上限为 1.5 秒，超时或被打断的回执不能再发起回退动作或覆盖新段。定位完成后才开始出字和阅读计时。
+
+播放不改变任务执行或未读状态。其他终态不抢正文与点击目标。结束时释放本次占用，重新核对仍在活动的工作提示。窗口卸载不保存播放进度。
 
 ## 验证范围
 

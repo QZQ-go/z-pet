@@ -727,6 +727,40 @@ describe("console app", () => {
 		cleanup();
 	});
 
+	it("restores the saved speech frequency and keyboard focus when storage fails", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		try {
+			root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+			selectBlueprintStateGroup(root);
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
+			const toggle = () => root.querySelector<HTMLButtonElement>('[data-action-workflow-speech-pool]')!;
+			toggle().focus();
+			toggle().click();
+			await flushMicrotasks(12);
+			expect(document.activeElement).toBe(toggle());
+
+			const frequencyMenu = () => root.querySelector<HTMLButtonElement>('[data-action-workflow-speech-pose-frequency-menu] [data-select-menu-trigger]')!;
+			vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("quota"); });
+			frequencyMenu().focus();
+			frequencyMenu().click();
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-speech-pose-frequency-menu] [data-select-menu-value="paragraph"]')!.click();
+			await flushMicrotasks(12);
+
+			expect(toastControllerShowMock).toHaveBeenLastCalledWith(expect.objectContaining({ title: "保存失败" }));
+			expect(resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary).speechPose?.frequency).toBe("reply");
+			expect(root.querySelector<HTMLSelectElement>('[data-action-workflow-speech-pose-frequency]')!.value).toBe("reply");
+			expect(frequencyMenu().textContent?.trim()).toBe("每次回复选一次");
+			expect(document.activeElement).toBe(frequencyMenu());
+		} finally {
+			cleanup();
+			root.remove();
+		}
+	});
+
 	it("ignores a speech pose frequency change when the suite has no speech pose config", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

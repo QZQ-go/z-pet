@@ -218,8 +218,9 @@ function pruneSpeechPoseToPortableGroups(
   if (!sanitized) {
     return undefined;
   }
-  const declaredGroupIds = new Set(actionGroups.groups.map((group) => group.id));
-  const actionGroupIds = sanitized.actionGroupIds.filter((actionGroupId) => declaredGroupIds.has(actionGroupId));
+  // Removed built-in groups still have a lifecycle record in v3.
+  const activeGroupIds = new Set(actionGroups.groups.filter((group) => group.lifecycle.state === 'active').map((group) => group.id));
+  const actionGroupIds = sanitized.actionGroupIds.filter((actionGroupId) => activeGroupIds.has(actionGroupId));
   return actionGroupIds.length === sanitized.actionGroupIds.length
     ? sanitized
     : { ...sanitized, actionGroupIds };

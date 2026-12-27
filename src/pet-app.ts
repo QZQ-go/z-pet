@@ -461,6 +461,7 @@ export async function mountPetApp(
 				y: previousOverlayAnchor.y + previousOverlayHeight,
 			}
 			: undefined;
+		if (currentEffectivePetScale !== scale) refreshBubblePlacement?.();
 		currentEffectivePetScale = scale;
 		applyPetScaleStyle({
 			root,

@@ -400,15 +400,17 @@ function renderActiveTraveler(layout: ReturnType<typeof createGraphLayout>, chai
 }
 
 function renderTriggerEdgeLabels(data: ActionWorkflowWorkspaceData, layout: ReturnType<typeof createGraphLayout>, editable: boolean): string {
-	const chainIndicesByTriggerId = new Map<string, number[]>();
+	const chainIndicesByLabel = new Map<string, number[]>();
 	layout.chains.forEach((chain, index) => {
 		if (!chain.trigger.bound) return;
-		const indices = chainIndicesByTriggerId.get(chain.trigger.id) ?? [];
+		// 说话池逐成员试演、解除，不能像随机活动那样共用一个键盘入口。
+		const labelId = isSpeechPoolChain(chain) ? chain.id : chain.trigger.id;
+		const indices = chainIndicesByLabel.get(labelId) ?? [];
 		indices.push(index);
-		chainIndicesByTriggerId.set(chain.trigger.id, indices);
+		chainIndicesByLabel.set(labelId, indices);
 	});
 
-	return [...chainIndicesByTriggerId.values()].map((indices) => {
+	return [...chainIndicesByLabel.values()].map((indices) => {
 		const medianIndex = indices[Math.floor(indices.length / 2)];
 		const chain = layout.chains[medianIndex];
 		if (medianIndex === undefined || !chain) {

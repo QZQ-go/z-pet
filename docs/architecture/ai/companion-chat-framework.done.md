@@ -2,7 +2,7 @@
 
 > 状态：done（自有轮次、上下文与表现边界已落地；受支持桌面路线统一由 Pi 执行）
 > 维护人：qzq
-> 最后更新：2026-12-24（核对 ZP-2026-0198 已覆盖的双入口只读历史查询）
+> 最后更新：2026-12-27（快捷回复按自然段保持说话姿态）
 
 ## 方向与事实源
 
@@ -56,11 +56,11 @@ flowchart TD
 | `src/chat/pet-chat-execution-owner.ts`、`src/chat/pet-chat-reply-controller.ts` | 视图之间复用会话、草稿、状态和桌宠反馈；窗口内回复控制器用于桌面离线演示、浏览器预览与注入 responder 的测试。桌面模型轮次由应用进程继续执行，可跨窗口重建 |
 | `src/chat/hosted-chat.ts`、`src/pet-app/hosted-chat-pet-projection.ts` | 两个桌面聊天入口通过宿主 client 提交与停止轮次。主窗读取宿主快照，将当前套组的活动轮次投影为思考与工作姿态，选出当前工作阶段，通知桌面展示成功、失败或取消结果 |
 | `src/chat/pet-desktop-reply-bubble.ts` | 桌面气泡控制器按套组、会话和消息去重。完整窗来源和非成功状态按时过期，快捷成功回复交给本地播放。只消费已落盘的轮次终态 |
-| `src/chat/quick-reply-speech.ts`、`src/pet-app/quick-reply-playback.ts` | 清理可口述内容，按自然段与真实排版分段。各段独立计时，整串共用消息身份和表情生命周期。见[会话生命周期](./conversation-execution-lifecycle.done.md#快捷回复的桌面播放) |
+| `src/chat/quick-reply-speech.ts`、`src/pet-app/quick-reply-playback.ts` | 清理可口述内容，按自然段与真实排版分段。各泡独立计时，同一自然段共用姿态，整串共用消息身份。见[会话生命周期](./conversation-execution-lifecycle.done.md#快捷回复的桌面播放) |
 | `src/bootstrap/quick-input-view.ts`、`src/pet-app/desktop-reply-bubble-surface.ts` | 快捷浮层在唤起和发送时核对目标对话，支持 Enter、Esc 和按钮交互，待处理的窗口操作可从「查看详情」进入原会话。主窗气泡接入透明层命中测试，使用 `openPetChatWindow({ focusTarget })` 定位到会话与消息；聊天窗口支持 `focusSessionId` 与 `focusMessageId` 参数和 `locate-message` 事件 |
 | `src/pet-app/desktop-pet-activity.ts` | 合并短时间内的多次阶段变化，检查桌面可见性，与终态预览共用气泡位置。阶段提示不参与窗口命中测试 |
-| `src/pet-app/quick-reply-expression-lifecycle.ts`、`src/pet-app/chat-action-bridge.ts` | 将快捷输入的气泡和动作建议按套组、会话与用户消息配对。单次或循环动作通过回复专属 `presenceLeaseId` 保持，气泡关闭、替换、到期、套组切换、下一轮开始和卸载时释放对应 lease |
-| `src/pet-app/pet-speech-anchor.ts`、`src/pet-app/reply-bubble-placement.ts` | 主窗根据可见立绘定位脸侧，按工作区空间布局气泡并临时扩展透明窗口。位置随角色动作、拖动与比例更新，回复状态继续由聊天控制器管理。见[桌宠 UI](../../design/desktop-pet-ui-design.md#9-快捷回复气泡) |
+| `src/pet-app/quick-reply-expression-lifecycle.ts`、`src/pet-app/chat-action-bridge.ts` | 将快捷输入的气泡和动作建议按套组、会话与用户消息配对。每次实际换姿态用独立的 `presenceLeaseId` 保持单次或循环动作，气泡关闭、替换、到期、套组切换、下一轮开始和卸载时释放对应 lease |
+| `src/pet-app/pet-speech-anchor.ts`、`src/pet-app/reply-bubble-placement.ts` | 主窗根据可见立绘定位脸侧，按工作区空间布局气泡并临时扩展透明窗口。同图复用脸侧锚点，换图、拖动与缩放时更新，回复状态继续由聊天控制器管理。见[桌宠 UI](../../design/desktop-pet-ui-design.md#9-快捷回复气泡) |
 | `src/chat/conversation-store.ts` | 会话、可见消息、分支、附件、标题和脱敏动作建议摘要的 typed 存储边界 |
 
 快捷输入与聊天窗口复用动作路由与套组绑定。快捷轮成功后，主窗从宿主投影读取动作建议或回复中的表情，在气泡仍显示时按绑定播放。气泡到期、手动收起、替换、切宠、下一轮开始或主窗卸载都会释放对应 lease 并开始回翻。正在进行的翻牌可以自然播完，同一动作被新轮接管后，迟到的停止只释放旧 lease。文字落盘与展示独立于动作播放，成功表情只在完成的轮次触发。

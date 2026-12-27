@@ -13,8 +13,9 @@ export interface SpokenParagraph {
 	text: string;
 	/** Verbatim code spans in `text`, so stage two can shorten the ones that do not fit. */
 	codeSpans: Array<{ start: number; end: number }>;
-	/** Original Markdown lines when the paragraph is spoken in full, for emotion scanning. */
-	source?: string;
+	/** Structural Markdown context survives both character and bubble budgets. */
+	quoted?: boolean;
+	listItem?: boolean;
 }
 
 export interface SpeechParagraphPlan {
@@ -36,7 +37,7 @@ export interface SpeechPlan {
 
 // Bound both a wall of prose and pathological replies with hundreds of tiny paragraphs.
 const MAX_SPOKEN_GRAPHEMES = 1_536;
-const MAX_SEGMENTS = 96;
+export const MAX_SEGMENTS = 96;
 const graphemes = new Intl.Segmenter();
 const sentences = new Intl.Segmenter("zh", { granularity: "sentence" });
 const words = new Intl.Segmenter("zh", { granularity: "word" });
@@ -47,10 +48,15 @@ markdown.validateLink = (url) => /^file:\/\//i.test(url) || validateLink(url);
 
 // Parse only. Even when code or a table is omitted, keep explanations after it.
 function speechParagraphs(text: string, plan: SpeechParagraphPlan): SpokenParagraph[] {
-	const lines = text.split(/\r\n|\r|\n/);
 	const paragraphs: SpokenParagraph[] = [];
 	let table = false;
+	let quoteDepth = 0;
+	let listDepth = 0;
 	for (const token of markdown.parse(text, {})) {
+		if (token.type === "blockquote_open") quoteDepth++;
+		if (token.type === "blockquote_close") quoteDepth--;
+		if (token.type === "list_item_open") listDepth++;
+		if (token.type === "list_item_close") listDepth--;
 		if (token.type === "table_open") table = true;
 		if (token.type === "table_close") table = false;
 		if (table || token.type === "fence" || token.type === "code_block") {
@@ -76,13 +82,13 @@ function speechParagraphs(text: string, plan: SpeechParagraphPlan): SpokenParagr
 		const leading = line.length - line.trimStart().length;
 		line = line.trim();
 		if (!line) continue;
-		const source = token.map ? lines.slice(token.map[0], token.map[1]).join("\n") : undefined;
 		paragraphs.push({
 			text: line,
 			codeSpans: codeSpans
 				.filter((span) => span.end > leading)
 				.map((span) => ({ start: Math.max(0, span.start - leading), end: Math.min(line.length, span.end - leading) })),
-			...(source?.trim() ? { source } : {}),
+			...(quoteDepth ? { quoted: true } : {}),
+			...(listDepth ? { listItem: true } : {}),
 		});
 	}
 	return paragraphs;
@@ -112,8 +118,7 @@ export function extractSpeechParagraphs(text: string, truncated = false): Speech
 			plan.truncated = true;
 			const kept = completePrefix(paragraph.text.slice(0, letters[remaining].index));
 			if (!kept) break;
-			// The tail is gone, so the full Markdown source no longer describes what is spoken.
-			plan.paragraphs.push({ text: kept, codeSpans: paragraph.codeSpans });
+			plan.paragraphs.push(shortenSpeechParagraph(paragraph, kept.length));
 			break;
 		}
 		remaining -= letters.length;
@@ -124,6 +129,48 @@ export function extractSpeechParagraphs(text: string, truncated = false): Speech
 }
 
 const REFERENCE = /(?:https?:\/\/|file:\/\/|www\.|[a-z]:[\\/]|(?:~|\.{1,2})\/|(?<![a-z0-9])\/)[^\s<>"，。！？、；：“”‘’（）【】《》]+/giu;
+
+/** Scan only visible prose. Markdown parsing already removed link destinations
+ * and found multiline code and quote continuations. Restore a list marker so
+ * the shared emoji router can recognize example lists. */
+export function speechEmotionText(paragraph: SpokenParagraph): string {
+	if (paragraph.quoted) return "";
+	const prose = maskSpokenCode(paragraph).replace(REFERENCE, " ");
+	return paragraph.listItem ? "- " + prose : prose;
+}
+
+function shortenSpeechParagraph(paragraph: SpokenParagraph, end: number): SpokenParagraph {
+	return {
+		...paragraph,
+		text: paragraph.text.slice(0, end),
+		codeSpans: paragraph.codeSpans.filter(span => span.start < end)
+			.map(span => ({ start: span.start, end: Math.min(span.end, end) })),
+	};
+}
+
+/** Retain only paragraphs present in the measured plan. If the final one was
+ * cut by the bubble budget, its unspoken tail carries no expression. */
+export function fitSpeechPlanToSegments(spoken: SpeechParagraphPlan, segments: readonly SpeechSegment[]): SpeechParagraphPlan {
+	const last = segments[segments.length - 1];
+	if (!last) return { paragraphs: [], truncated: true };
+	const paragraphs = spoken.paragraphs.slice(0, last.paragraph + 1);
+	let truncated = spoken.truncated || paragraphs.length < spoken.paragraphs.length;
+	if (segments.length >= MAX_SEGMENTS) {
+		const original = paragraphs[last.paragraph];
+		let end = 0;
+		for (const segment of segments) {
+			if (segment.paragraph !== last.paragraph) continue;
+			const start = original.text.indexOf(segment.text, end);
+			if (start < 0) break;
+			end = start + segment.text.length;
+		}
+		if (end < original.text.length) {
+			paragraphs[last.paragraph] = shortenSpeechParagraph(original, end);
+			truncated = true;
+		}
+	}
+	return { paragraphs, truncated };
+}
 
 // Prefer a sentence, then a clause, then a word. Keep numbers with the unit
 // immediately following them (including a space, e.g. "2.5 MB" or "12 分钟").

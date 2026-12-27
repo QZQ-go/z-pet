@@ -103,6 +103,47 @@ describe("pet speech bubble placement", () => {
 		expect(layout).toEqual(resolvePetLayoutContract(0.5, false));
 	});
 
+	it("holds the cheek across bubbles, follows the frame and remeasures only a changed portrait", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+		vi.stubGlobal("innerWidth", 820);
+		const root = document.createElement("div");
+		root.innerHTML = '<div data-pet-subject-frame><div data-pet-face-visibility="visible"><img class="pet-image" src="/a.webp"></div></div>';
+		const frame = vi.spyOn(root.firstElementChild!, "getBoundingClientRect").mockReturnValue(new DOMRect(260, 100, 300, 400));
+		const placement = createReplyBubblePlacement(root, createWindowControllerSpy(), {
+			blocked: () => false, applyLayout: async () => {}, currentLayout: () => resolvePetLayoutContract(1, false), petScale: () => 1,
+		});
+		const bubble = document.createElement("div");
+		const speech = {
+			measure: () => ({ width: 120, height: 50 }),
+			preferredWidth: () => 280,
+			play() { bubble.dataset.petSpeech = "speaking"; },
+		};
+		const show = async () => {
+			bubble.dataset.petSpeech = "waiting";
+			placement.setBubble(bubble, speech);
+			await vi.advanceTimersByTimeAsync(32);
+		};
+		readPetSpeechAnchor.mockReturnValue({ left: 316, right: 512, y: 280 });
+		await show();
+		expect(bubble.dataset.petReplyBubbleSide).toBe("left");
+		expect([bubble.style.left, bubble.style.top]).toEqual(["298px", "250px"]);
+		readPetSpeechAnchor.mockReturnValue({ left: 319, right: 505, y: 275 });
+		root.dispatchEvent(new Event("pet-speech-anchor-change"));
+		await vi.advanceTimersByTimeAsync(32);
+		await show();
+		expect([bubble.style.left, bubble.style.top]).toEqual(["298px", "250px"]);
+		expect(readPetSpeechAnchor).toHaveBeenCalledOnce();
+		frame.mockReturnValue(new DOMRect(270, 120, 300, 400));
+		placement.schedule();
+		await vi.advanceTimersByTimeAsync(32);
+		expect([bubble.style.left, bubble.style.top]).toEqual(["308px", "270px"]);
+		root.querySelector("img")!.src = "/b.webp";
+		await show();
+		expect([bubble.style.left, bubble.style.top]).toEqual(["301px", "245px"]);
+		placement.setBubble(null);
+	});
+
 	it("waits for the incoming cheek instead of flashing the frame fallback during a flip", async () => {
 		vi.useFakeTimers();
 		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });

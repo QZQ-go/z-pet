@@ -1,7 +1,7 @@
 import type { AiPetActionSuggestedEvent } from "../ai/ai-chat-events";
-import { extractEmojiEmotionSignal, type EmojiEmotionSignal } from "../ai/emoji-emotion-router";
+import { extractEmojiEmotionSignal } from "../ai/emoji-emotion-router";
 import type { PetSpeechPoseFrequency } from "../suite/pet-speech-pose";
-import { maskSpokenCode, type SpokenParagraph } from "../chat/quick-reply-speech";
+import { speechEmotionText, type SpokenParagraph } from "../chat/quick-reply-speech";
 import type { PetRuntimeActionGroupMode } from "../runtime/pet-runtime-contract";
 import type { PetDesktopReplyBubble, PetDesktopReplyBubblePayload } from "../chat/pet-desktop-reply-bubble";
 import type { SpeechPlaybackSegment } from "./quick-reply-playback";
@@ -39,6 +39,10 @@ export type PetQuickReplyPoseRequest =
 	| { kind: "emotion"; actionToken: string; fallbackEmotion?: string };
 
 export interface PetQuickReplySpeechPoses {
+	/** Reconcile parallel work only between paragraphs. False means its pose takes priority. */
+	prepareParagraph?(identity: PetQuickReplyExpressionIdentity): Promise<boolean>;
+	/** Resolve redirects before deciding whether an expression needs a new lease. */
+	emotionTarget?(request: Extract<PetQuickReplyPoseRequest, { kind: "emotion" }>): PetSpeechPoseSelection | undefined;
 	/** Current candidates and frequency; re-read for every paragraph so edits apply at segment boundaries. */
 	read(): { candidates: readonly PetSpeechPoseCandidate[]; frequency: PetSpeechPoseFrequency } | undefined;
 	present(
@@ -51,16 +55,9 @@ export interface PetQuickReplySpeechPoses {
 /** Occupies the pet for the whole reply: random free activities pause until release. */
 export type OccupyPetForSpeech = (identity: PetQuickReplyExpressionIdentity) => Promise<() => Promise<void>>;
 
-interface ActiveLease {
-	kind: "speech" | "emotion" | "expression";
-	stop?: () => Promise<void>;
-}
-
 interface ReplyPlayback {
 	key: string;
 	paragraphs: readonly SpokenParagraph[];
-	/** At most one emotion per natural paragraph, scanned from what is actually spoken. */
-	paragraphEmotions: (EmojiEmotionSignal | null)[];
 	replyPose: PetSpeechPoseSelection | null;
 	lastPick: PetSpeechPoseSelection | null;
 	/** Paragraph whose pose is currently applied; bubbles of one paragraph never change it. */
@@ -123,7 +120,7 @@ export function createPetQuickReplyExpressionLifecycle({
 	const seenActionKeySet = new Set<string>();
 	const finishedIdentityKeys = new Set<string>();
 	const finishedIdentityOrder: string[] = [];
-	const activeLeases = new Map<string, ActiveLease>();
+	const activeLeases = new Map<string, () => Promise<void>>();
 	const selector = createQuickReplySpeechPoseSelector(random);
 	let speechPoses: PetQuickReplySpeechPoses | undefined;
 	let occupyPet: OccupyPetForSpeech | undefined;
@@ -134,6 +131,7 @@ export function createPetQuickReplyExpressionLifecycle({
 	let poseSequence = 0;
 	let hold: { key: string; release: () => Promise<void> } | undefined;
 	let preparation = 0;
+	let cancelWait: (() => void) | undefined;
 
 	function rememberSeenAction(key: string): boolean {
 		if (seenActionKeySet.has(key)) return false;
@@ -164,7 +162,7 @@ export function createPetQuickReplyExpressionLifecycle({
 		const lease = activeLeases.get(key);
 		if (!lease) return;
 		activeLeases.delete(key);
-		void lease.stop?.().catch(() => undefined);
+		void lease().catch(() => undefined);
 	}
 
 	function isActiveAndEligible(identity: PetQuickReplyExpressionIdentity): boolean {
@@ -177,35 +175,25 @@ export function createPetQuickReplyExpressionLifecycle({
 
 	async function present(
 		identity: PetQuickReplyExpressionIdentity,
-		kind: ActiveLease["kind"],
 		dispatch: (leaseId: string) => Promise<PetQuickReplyExpressionDispatchOutcome>,
 	): Promise<boolean> {
 		const key = identityKey(identity);
-		const previous = activeLeases.get(key);
-		// Keep the current pose until its replacement is accepted. A late
-		// acknowledgement can only stop the exact pose that issued it.
-		const lease: ActiveLease = { kind, stop: previous?.stop };
-		activeLeases.set(key, lease);
+		const ticket = preparation;
 		const leaseId = JSON.stringify(["quick-reply-pose", key, ++poseSequence]);
 		try {
 			const outcome = await dispatch(leaseId);
-			if (!outcome.accepted) {
-				// The replacement was refused; the pose that was showing keeps its lease.
-				if (previous) activeLeases.set(key, previous);
-				else activeLeases.delete(key);
+			if (!outcome.accepted) return false;
+			// Leave the previous lease alone until the replacement is accepted.
+			// A late acknowledgement can only release its own lease.
+			if (ticket !== preparation || !isActiveAndEligible(identity)) {
+				void outcome.stop().catch(() => undefined);
 				return false;
 			}
-			if (activeLeases.get(key) === lease && isActiveAndEligible(identity)) {
-				void previous?.stop?.().catch(() => undefined);
-				lease.stop = outcome.stop;
-			} else {
-				await outcome.stop().catch(() => undefined);
-			}
+			stopLease(key);
+			activeLeases.set(key, outcome.stop);
 			return true;
 		} catch {
 			// Runtime action feedback must not affect the persisted chat result.
-			if (previous) activeLeases.set(key, previous);
-			else activeLeases.delete(key);
 			return false;
 		}
 	}
@@ -216,22 +204,13 @@ export function createPetQuickReplyExpressionLifecycle({
 
 	function beginPlayback(identity: PetQuickReplyExpressionIdentity, plan: { paragraphs: readonly SpokenParagraph[]; truncated: boolean }): void {
 		const key = identityKey(identity);
-		const paragraphEmotions = plan.paragraphs.map((paragraph) => {
-			// Code, quotes and emoji legends keep their Markdown in `source`, so the
-			// router applies its own exclusions; a budget-cut paragraph scans its mask.
-			const text = paragraph.source ?? maskSpokenCode(paragraph);
-			return text.trim() ? extractEmojiEmotionSignal(text) : null;
-		});
-		const { candidates, frequency } = readCandidates();
 		playback = {
 			key,
 			paragraphs: plan.paragraphs,
-			paragraphEmotions,
-			replyPose: frequency === "reply" ? selector.pickSpeechPose(candidates, previousReplyPose) : null,
+			replyPose: null,
 			lastPick: null,
 			currentParagraph: -1,
 		};
-		if (playback.replyPose) previousReplyPose = playback.replyPose;
 		// A whole-reply emoji suggestion is superseded by the per-paragraph scan.
 		// A structured suggestion has no paragraph and is consumed once at the end.
 		const pending = pendingActions.get(key);
@@ -253,81 +232,63 @@ export function createPetQuickReplyExpressionLifecycle({
 		return picked;
 	}
 
-	function emotionFor(paragraph: number): EmojiEmotionSignal | null {
-		return playback?.paragraphEmotions[paragraph] ?? null;
-	}
-
-	function attemptKey(attempt: PoseAttempt): string | null {
-		if (attempt.kind === "speech") return speechPoseKey(attempt.pose);
-		return JSON.stringify([attempt.kind === "structured" ? "expression" : "emotion", attempt.actionToken]);
-	}
-
-	type PoseAttempt =
-		| { kind: "structured"; actionToken: string; action: PendingAction }
-		| { kind: "emotion"; actionToken: string; fallbackEmotion?: string }
-		| { kind: "speech"; pose: PetSpeechPoseSelection };
-
-	/**
-	 * Plans the pose of a paragraph. Resolves without waiting when the pet's own
-	 * idle carries it or the pose already showing is kept; otherwise the promise
-	 * settles once the hand-off was accepted, refused or failed.
-	 */
-	function applyPose(identity: PetQuickReplyExpressionIdentity, paragraph: number, last: boolean): Promise<void> | undefined {
+	async function applyPose(identity: PetQuickReplyExpressionIdentity, next: SpeechPlaybackSegment, ticket: number): Promise<void> {
 		const key = identityKey(identity);
-		// 1. an AI expression for this paragraph, 2. the suite's speaking pose, 3. the pet's own idle.
-		// A structured whole-turn suggestion has no paragraph; it is consumed once at the end and wins there.
-		const emotion = emotionFor(paragraph);
-		const structured = last && playback?.key === key ? pendingActions.get(key) : undefined;
-		const attempts: PoseAttempt[] = [];
-		// A structured suggestion without a token is still handed to the bridge, which owns the routing.
+		const current = () => ticket === preparation && isActiveAndEligible(identity);
+		const binding = speechPoses;
+		// The host delivers its single structured suggestion synchronously after
+		// accepting the bubble. Await that turn before choosing even a one-line pose.
+		const available = await binding?.prepareParagraph?.(identity);
+		if (!current()) return;
+		if (available === false) {
+			stopLease(key);
+			currentPoseKey = null;
+			return;
+		}
+		const structured = next.last ? pendingActions.get(key) : undefined;
 		if (structured) {
-			attempts.push({ kind: "structured", actionToken: structured.event.intent.actionToken ?? "", action: structured });
-		}
-		if (emotion) attempts.push({ kind: "emotion", actionToken: emotion.actionToken, fallbackEmotion: emotion.fallbackEmotion });
-		const speech = speechPoseFor();
-		if (speech) attempts.push({ kind: "speech", pose: speech });
-		const first = attempts[0];
-		if (!first) {
-			// Idle carries the paragraph; release whatever pose the reply held.
-			if (activeLeases.has(key)) stopLease(key);
-			currentPoseKey = null;
-			return;
-		}
-		// The same pose keeps its lease: no replay, no second flip.
-		if (attemptKey(first) === currentPoseKey) return;
-		return runPose(identity, attempts);
-	}
-
-	async function runPose(identity: PetQuickReplyExpressionIdentity, attempts: readonly PoseAttempt[]): Promise<void> {
-		const key = identityKey(identity);
-		let settledKey: string | null = null;
-		for (const attempt of attempts) {
-			const keyOfAttempt = attemptKey(attempt);
-			if (keyOfAttempt === currentPoseKey) {
-				settledKey = keyOfAttempt;
-				break;
-			}
-			let accepted: boolean;
-			if (attempt.kind === "structured") {
-				pendingActions.delete(key);
-				const action = attempt.action;
-				accepted = await present(identity, "expression", (lease) => action.dispatch(action.event, lease));
-			} else {
-				accepted = await present(identity, attempt.kind, (lease) => speechPoses!.present(identity, attempt.kind === "emotion"
-					? { kind: "emotion", actionToken: attempt.actionToken, ...(attempt.fallbackEmotion ? { fallbackEmotion: attempt.fallbackEmotion } : {}) }
-					: { kind: "speech", ...attempt.pose }, lease));
-			}
+			pendingActions.delete(key);
+			const actionToken = structured.event.intent.actionToken;
+			const target = actionToken && binding?.emotionTarget?.({ kind: "emotion", actionToken });
+			if (target && speechPoseKey(target) === currentPoseKey) return;
+			const accepted = await present(identity, lease => structured.dispatch(structured.event, lease));
+			if (!current()) return;
 			if (accepted) {
-				settledKey = keyOfAttempt;
-				break;
+				currentPoseKey = null;
+				return;
 			}
 		}
-		if (settledKey === null) {
-			if (activeLeases.has(key)) stopLease(key);
-			currentPoseKey = null;
-			return;
+		const paragraph = next.spokenParagraph ?? playback?.paragraphs[next.paragraph];
+		const emotion = paragraph && extractEmojiEmotionSignal(speechEmotionText(paragraph));
+		if (emotion && binding) {
+			const request = { kind: "emotion" as const, actionToken: emotion.actionToken, fallbackEmotion: emotion.fallbackEmotion };
+			const poseKey = binding.emotionTarget
+				? speechPoseKey(binding.emotionTarget(request))
+				: JSON.stringify(["emotion", emotion.actionToken]);
+			if (poseKey && poseKey === currentPoseKey) return;
+			if (poseKey) {
+				const accepted = await present(identity, lease => binding.present(identity, request, lease));
+				if (!current()) return;
+				if (accepted) {
+					currentPoseKey = poseKey;
+					return;
+				}
+			}
 		}
-		currentPoseKey = settledKey;
+		// A successful expression never draws (or consumes) an ordinary pose.
+		const pose = speechPoseFor();
+		if (pose && binding) {
+			const poseKey = speechPoseKey(pose);
+			if (poseKey === currentPoseKey) return;
+			const accepted = await present(identity, lease => binding.present(identity, { kind: "speech", ...pose }, lease));
+			if (!current()) return;
+			if (accepted) {
+				currentPoseKey = poseKey;
+				return;
+			}
+		}
+		stopLease(key);
+		currentPoseKey = null;
 	}
 
 	/**
@@ -365,15 +326,11 @@ export function createPetQuickReplyExpressionLifecycle({
 		if (!playback || playback.key !== key) {
 			// Single preview bubble without speech: show the whole-reply expression at once.
 			pendingActions.delete(key);
-			await present(identity, "expression", (lease) => pending.dispatch(pending.event, lease));
+			await present(identity, (lease) => pending.dispatch(pending.event, lease));
 			return;
 		}
-		if (pending.event.intent.source === "assistant-emoji") {
-			pendingActions.delete(key);
-			return;
-		}
-		// A structured suggestion waits for the final paragraph; it is applied there.
-		if (segment?.last) await applyPose(identity, segment.paragraph, true);
+		// Spoken replies consume the suggestion only at the final paragraph
+		// boundary. A delayed suggestion must never replace a visible pose.
 	}
 
 	function finishIdentity(key: string): void {
@@ -381,6 +338,7 @@ export function createPetQuickReplyExpressionLifecycle({
 		pendingActions.delete(key);
 		stopLease(key);
 		if (playback?.key === key) {
+			cancelWait?.();
 			playback = undefined;
 			currentPoseKey = null;
 		}
@@ -441,27 +399,32 @@ export function createPetQuickReplyExpressionLifecycle({
 			segment = next;
 			const identity = bubbleIdentity(bubble);
 			if (!identity || !isActiveAndEligible(identity) || !playback || playback.key !== identityKey(identity)) return;
-			const ticket = ++preparation;
 			// A paragraph split into several bubbles keeps one pose: no redraw, no replay.
-			let pose: Promise<void> | undefined;
-			if (playback.currentParagraph !== next.paragraph) {
-				playback.currentParagraph = next.paragraph;
-				pose = applyPose(identity, next.paragraph, next.last);
-			}
+			if (playback.currentParagraph === next.paragraph) return;
+			playback.currentParagraph = next.paragraph;
+			cancelWait?.();
+			const ticket = ++preparation;
+			// Lock out free activity before playing a pose, including a pose that
+			// uses a free-activity group or a structured random-activity request.
 			const holdReady = holdFor(identity);
-			if (!pose && !holdReady) return;
+			const pose = applyPose(identity, next, ticket);
 			return (async () => {
 				// Text must appear even if a dispatcher never answers.
-				let timeout: ReturnType<typeof setTimeout> | undefined;
-				try {
-					await Promise.race([
-						Promise.all([pose, holdReady]),
-						new Promise<void>((resolve) => { timeout = setTimeout(resolve, POSE_HANDOFF_TIMEOUT_MS); }),
-					]);
-				} finally {
-					clearTimeout(timeout);
+				const deadline = new Promise<void>((resolve) => {
+					const timeout = setTimeout(resolve, POSE_HANDOFF_TIMEOUT_MS);
+					cancelWait = () => {
+						clearTimeout(timeout);
+						cancelWait = undefined;
+						resolve();
+					};
+				});
+				await Promise.race([Promise.all([pose, holdReady]).catch(() => undefined), deadline]);
+				// Expire the candidate chain as well as the wait. In particular a
+				// late refusal must not dispatch a fallback during the typing phase.
+				if (ticket === preparation) {
+					cancelWait?.();
+					preparation += 1;
 				}
-				if (ticket !== preparation) return;
 			})();
 		},
 
@@ -524,6 +487,7 @@ export function createPetQuickReplyExpressionLifecycle({
 		dispose() {
 			if (disposed) return;
 			disposed = true;
+			cancelWait?.();
 			pendingActions.clear();
 			speechPoses = undefined;
 			occupyPet = undefined;

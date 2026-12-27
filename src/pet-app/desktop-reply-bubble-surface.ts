@@ -12,7 +12,7 @@ import type { PetPreferencesRepositoryService } from "../state/pet-preferences-r
 import { DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS } from "../state/pet-preferences-types";
 import type { HostedPetActivityListener, HostedPetTurnSettledListener } from "./hosted-chat-pet-projection";
 import { createQuickReplyPlayback } from "./quick-reply-playback";
-import type { SetReplyBubble } from "./reply-bubble-placement";
+import { initialSpeechWidth, type SetReplyBubble } from "./reply-bubble-placement";
 import { createDesktopPetActivity } from "./desktop-pet-activity";
 import type { PetQuickReplyExpressionLifecycle } from "./quick-reply-expression-lifecycle";
 import { canUsePetOverlayDevFixtures } from "./window-mode";
@@ -121,6 +121,7 @@ export function attachDesktopReplyBubbleSurface({
 				onEnd: () => controller.dismiss(),
 			});
 			playback = created;
+			created.checkFirstParagraphBudget(() => initialSpeechWidth(ownerDocument.querySelector("#app") ?? ownerDocument.body));
 		}
 		// Accepting the reply occupies the pet and fixes the pose of the first paragraph.
 		if (bubble.origin === "quick-input") quickReplyExpressionLifecycle?.onBubbleShown(bubble, created?.plan);

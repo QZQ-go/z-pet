@@ -9,7 +9,7 @@ import { homedir, tmpdir } from 'node:os';
 import { createServer as createVite } from 'vite';
 import { createE2eCapabilityOverlay } from '../e2e-capability-overlay.mjs';
 import { prepareDevResources } from '../prepare-dev-resources.mjs';
-import { externalFileLinks, forceQuit, scriptConversation, sparrow, suiteSwitch, trip } from './conversation-fixture.mjs';
+import { externalFileLinks, forceQuit, scriptConversation, plainSpeech, sparrow, suiteSwitch, trip } from './conversation-fixture.mjs';
 import { capabilityFixture, createCapabilityScenario } from './capabilities-fixture.mjs';
 import { createExternalFileLinksFixture } from './external-file-links-fixture.mjs';
 
@@ -87,6 +87,7 @@ const expectedRequests = new Map([
 ]);
 expectedRequests.set('cross-stop', 1);
 expectedRequests.set(sparrow.ask, 1);
+expectedRequests.set(plainSpeech.ask, 1);
 expectedRequests.set('image-followup', 1);
 if (!windows) expectedRequests.set('new-day-followup', 1);
 expectedRequests.set(suiteSwitch.ask, 1);
@@ -164,9 +165,19 @@ function failedChecks() {
   const activity = receipts.get('desktop-activity');
   checks['desktop shows only the active category without taking focus or moving'] = activity?.stable
     && activity.focusUnchanged && activity.passive && activity.labelsMatch && activity.withinWindow;
-  const speech = receipts.get('quick-speech');
-  checks['quick speech finishes once, in order, pinned to the pet'] = speech?.complete && speech.fits
-    && speech.pinned && speech.grows && speech.saved;
+  for (const id of ['quick-speech', 'plain-speech']) {
+    const result = receipts.get(id);
+    checks[id + ' stays in the expected pose on one side with no free activity'] = result?.correctPoses
+      && result.activities === 0 && result.oneSide && result.complete && result.fits && result.saved;
+    checks[id + ' frame and tail stay within one CSS pixel'] = result?.pinned
+      && result.lines.every(line => line.tailDrift.every(distance => Number.isFinite(distance) && distance <= 1));
+  }
+  const plain = receipts.get('plain-speech');
+  // The observer polls every 50ms. Allow two samples of uncertainty around dismissal.
+  checks['unbound speech spans two intervals and restarts the idle wait'] = plain?.lines.at(-1).last - plain?.lines[0].first >= 20000
+    && plain.resumedAfter >= 9900;
+  checks['quick speech grows and remains one searchable message'] = receipts.get('quick-speech')?.grows
+    && receipts.get('quick-speech-search')?.sameMessage;
   checks['overlapping poses and reply bubble'] = overlap?.worked && overlap?.workingPose
     && overlap?.focusUnchanged && overlap?.b === 'running' && overlap?.bubble === true;
   const bubbleLayout = overlap?.bubbleLayout;
@@ -340,6 +351,7 @@ async function handle(req, res) {
     end('tool_calls');
   };
   const result = index => JSON.parse(toolResults[index].content);
+  if (turn === plainSpeech.ask) return reply(plainSpeech.lines.join('\n\n'));
   if (turn === sparrow.ask) {
     return reply(sparrow.lines.join('\n\n'));
   }

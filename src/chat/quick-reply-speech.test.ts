@@ -1,7 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
+import { extractEmojiEmotionSignal } from "../ai/emoji-emotion-router";
 import {
 	extractSpeechParagraphs,
+	fitSpeechPlanToSegments,
 	maskSpokenCode,
+	planSpeechSegments,
+	speechEmotionText,
 	planQuickReplySpeech,
 	splitSpeechParagraph,
 	type SpeechPlan,
@@ -131,28 +135,43 @@ describe("quick reply speech", () => {
 		expect(paragraphs(plan)).toEqual([0, 1, 1, 2]);
 	});
 
-	it("ZP-2026-0229: keeps the Markdown source of each spoken paragraph for emotion scanning, but not for cut tails", () => {
+	it("scans spoken prose while excluding multiline quotes and code, link destinations, tables and emoji legends", () => {
 		const plan = extractSpeechParagraphs([
 			"好了 😊。",
-			"> 引用里的 😢 不算。",
+			"> 引用第一行\n引用第二行😢",
 			"- 🤔：疑惑",
 			"日志在 `/tmp/report 😴.txt`。",
+			"文字 `第一行\n代码第二行😢`。",
+			"[点这里](https://example.com/😢)",
 			"```js\nconst 😡 = 1\n```",
+			"| 结果 |\n| --- |\n| 😊 |",
+			"这是真实表情 😄，同级的后者优先 😢。",
 		].join("\n\n"));
 		expect(plan.truncated).toBe(true);
-		expect(plan.paragraphs.map((paragraph) => paragraph.source)).toEqual([
-			"好了 😊。",
-			"> 引用里的 😢 不算。",
-			"- 🤔：疑惑",
-			"日志在 `/tmp/report 😴.txt`。",
-		]);
+		expect(plan.paragraphs.map(p => extractEmojiEmotionSignal(speechEmotionText(p))?.emoji ?? null))
+			.toEqual(["😊", null, null, null, null, null, "😢"]);
 		expect(maskSpokenCode(plan.paragraphs[3])).toMatch(/^日志在 \s+。$/);
+	});
 
-		const cut = extractSpeechParagraphs("第一批好了。".repeat(300) + "\n\n末尾 😊", true);
-		expect(cut.truncated).toBe(true);
-		expect(cut.paragraphs).toHaveLength(1);
-		expect(cut.paragraphs[0].source).toBeUndefined();
-		expect(cut.paragraphs[0].text.length).toBeLessThanOrEqual(1536);
-		expect(cut.paragraphs[0].text.endsWith("第一批好了。")).toBe(true);
+	it("keeps quote, legend and code exclusions across the character limit and ignores unspoken tails", () => {
+		for (const prefix of ["> 引用 😢。", "- 😊：开心。", "日志在 `😴`。", "第一批好了。"]) {
+			const cut = extractSpeechParagraphs(prefix + "结果已确认。".repeat(300) + "末尾 😊", true);
+			expect(cut.truncated).toBe(true);
+			expect(cut.paragraphs).toHaveLength(1);
+			expect(extractEmojiEmotionSignal(speechEmotionText(cut.paragraphs[0]))).toBeNull();
+			expect(Array.from(graphemes.segment(cut.paragraphs[0].text)).length).toBeLessThanOrEqual(1536);
+			expect(cut.paragraphs[0].text.endsWith("。")).toBe(true);
+		}
+	});
+
+	it("uses the retained portion of the last paragraph when the bubble limit cuts through it", () => {
+		const spoken = extractSpeechParagraphs("原来 😊。\n\n" + "第二句。".repeat(100) + "😢\n\n最后。");
+		const { segments } = planSpeechSegments(spoken, fits(6));
+		expect(segments).toHaveLength(96);
+		const kept = fitSpeechPlanToSegments(spoken, segments);
+		expect(kept.truncated).toBe(true);
+		expect(kept.paragraphs.map(p => p.text)).toEqual(["原来 😊。", "第二句。".repeat(95)]);
+		expect(spoken.paragraphs[1].text).toContain("😢");
+		expect(extractEmojiEmotionSignal(speechEmotionText(kept.paragraphs[1]))).toBeNull();
 	});
 });

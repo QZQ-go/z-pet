@@ -30,6 +30,7 @@ import {
 	type PetRuntimeTriggerBindingTarget,
 	type PetRuntimeTriggerBindings,
 } from "../runtime/pet-runtime-contract";
+import { getPetActionCapability } from "../suite/pet-action-capability-registry";
 import { PET_QUICK_INPUT_WINDOW_LABEL } from "../shell/pet-quick-input-window";
 import type {
 	PetQuickReplyExpressionDispatchOutcome,
@@ -100,6 +101,10 @@ export function attachPetChatActionRuntimeBridge({
 	const presenceLeases = new Map<string, ActivePresenceLeaseEntry>();
 	let displayedPresenceLeaseKey: string | undefined;
 	let presenceLeaseOrder = 0;
+	// During a paragraph, presenceLeases continues to reflect live work. Its
+	// winner is projected only at the next paragraph or on speech release.
+	let speechPlaybackId: string | undefined;
+	let heldPresence: { lease: ActivePresenceLeaseEntry; heartbeat: ReturnType<typeof setInterval> } | undefined;
 	const payloadsTracedByTransportReceipt = new WeakSet<object>();
 
 	function presenceSlotPriority(slot: AiChatPresenceFeedbackSignal["slot"]): number {
@@ -338,6 +343,24 @@ export function attachPetChatActionRuntimeBridge({
 		});
 	}
 
+	const dispatchToRuntime = (
+		signal: AiChatPresenceFeedbackSignal,
+		presenceEndTarget?: PetRuntimeTriggerBindingTarget,
+		onStarted?: (target: PetRuntimeTriggerBindingTarget) => void,
+	) => dispatchPetChatPresenceFeedbackToRuntime(signal, {
+		availableActionTokens: getAvailableActionTokens(),
+		triggerBindings: getTriggerBindings(),
+		...(presenceEndTarget ? { presenceEndTarget } : {}),
+		...(onStarted ? { onPresenceStarted: onStarted } : {}),
+		async dispatchRuntimeCommand(command) {
+			const dispatchResult = await dispatchRuntimeCommand(command);
+			if (isRuntimeCommandResult(dispatchResult)) {
+				pendingPresenceRuntimeResult = dispatchResult;
+			}
+			return dispatchResult;
+		},
+	});
+
 	async function dispatchPresenceSignal(event: AiChatPresenceFeedbackSignal) {
 		pendingPresenceRuntimeResult = undefined;
 		const leaseKey = getAiChatPresenceLeaseId(event);
@@ -346,24 +369,6 @@ export function attachPetChatActionRuntimeBridge({
 			&& (event.type !== "presence-ended" || !presenceLeases.has(leaseKey))) {
 			return { status: "ignored", reason: "suite-mismatch" } as const;
 		}
-		const dispatchToRuntime = (
-			signal: AiChatPresenceFeedbackSignal,
-			presenceEndTarget?: PetRuntimeTriggerBindingTarget,
-			onStarted?: (target: PetRuntimeTriggerBindingTarget) => void,
-		) => dispatchPetChatPresenceFeedbackToRuntime(signal, {
-			availableActionTokens: getAvailableActionTokens(),
-			triggerBindings: getTriggerBindings(),
-			...(presenceEndTarget ? { presenceEndTarget } : {}),
-			...(onStarted ? { onPresenceStarted: onStarted } : {}),
-			async dispatchRuntimeCommand(command) {
-				const dispatchResult = await dispatchRuntimeCommand(command);
-				if (isRuntimeCommandResult(dispatchResult)) {
-					pendingPresenceRuntimeResult = dispatchResult;
-				}
-				return dispatchResult;
-			},
-		});
-
 		if (event.type === "presence-started") {
 			const triggerToken = event.slot === "thinking" ? "ai.presence.thinking" : "ai.presence.working";
 			const target = getTriggerBindings()?.[triggerToken];
@@ -371,10 +376,10 @@ export function attachPetChatActionRuntimeBridge({
 			if (
 				target
 				&& getAvailableActionTokens().includes(target.actionToken)
-				&& displayed
-				&& displayed.leaseKey !== leaseKey
-				&& isLeaseForActiveSuite(displayed)
-				&& presenceSlotPriority(displayed.event.slot) >= presenceSlotPriority(event.slot)
+				&& (speechPlaybackId || (displayed
+					&& displayed.leaseKey !== leaseKey
+					&& isLeaseForActiveSuite(displayed)
+					&& presenceSlotPriority(displayed.event.slot) >= presenceSlotPriority(event.slot)))
 			) {
 				presenceLeases.set(leaseKey, { leaseKey, event, target, order: ++presenceLeaseOrder });
 				return { status: "accepted", slot: event.slot, reason: "trigger-bound" } as const;
@@ -419,6 +424,20 @@ export function attachPetChatActionRuntimeBridge({
 			return dispatchToRuntime(event, removed?.target);
 		}
 
+		if (speechPlaybackId && removed && !removedFromOtherSuite) {
+			// The host has stopped renewing this lease, but a focused bubble may
+			// stay up longer than the runtime watchdog.
+			clearInterval(heldPresence?.heartbeat);
+			heldPresence = {
+				lease: removed,
+				heartbeat: setInterval(() => {
+					void dispatchToRuntime({ ...removed.event, type: "presence-renewed" }, removed.target)
+						.catch(() => undefined);
+				}, PET_PRESENCE_HEARTBEAT_INTERVAL_MS),
+			};
+			return { status: "accepted", slot: event.slot, reason: "presence-ended" } as const;
+		}
+
 		const nextWinner = selectWinningPresenceLease();
 		if (nextWinner) {
 			let promotedTarget: PetRuntimeTriggerBindingTarget | undefined;
@@ -436,6 +455,32 @@ export function attachPetChatActionRuntimeBridge({
 
 		displayedPresenceLeaseKey = undefined;
 		return dispatchToRuntime(event, removed?.target);
+	}
+
+	/** Serialize the boundary with the host's start / end events. A job that
+	 * started and finished while the reader was paused never plays afterwards. */
+	function reconcileSpeechPresence(): Promise<void> {
+		scopedPresenceQueue = scopedPresenceQueue.then(async () => {
+			const previous = heldPresence?.lease;
+			clearInterval(heldPresence?.heartbeat);
+			heldPresence = undefined;
+			let winner = selectWinningPresenceLease();
+			while (winner && winner.leaseKey !== displayedPresenceLeaseKey) {
+				const candidate = winner;
+				const result = await dispatchToRuntime(candidate.event, undefined, target => { candidate.target = target; });
+				if (result.status === "accepted") {
+					displayedPresenceLeaseKey = winner.leaseKey;
+					return;
+				}
+				presenceLeases.delete(winner.leaseKey);
+				winner = selectWinningPresenceLease();
+			}
+			if (!winner && previous) {
+				displayedPresenceLeaseKey = undefined;
+				await dispatchToRuntime({ ...previous.event, type: "presence-ended", reason: "completed" }, previous.target);
+			}
+		}).catch(() => undefined);
+		return scopedPresenceQueue;
 	}
 
 	const thinkingVisibilityController = createAiChatThinkingPresenceVisibilityController({
@@ -509,6 +554,11 @@ export function attachPetChatActionRuntimeBridge({
 
 	quickReplyExpressionLifecycle?.bindSpeechPoses({
 		read: () => getSpeechPoseSource?.(),
+		emotionTarget: resolveEmotionBinding,
+		async prepareParagraph(identity) {
+			await reconcileSpeechPresence();
+			return canPresentSpeech(identity.suiteId, identity.sessionId, identity.userMessageId);
+		},
 		async present(identity, request, presenceLeaseId) {
 			if (!canPresentSpeech(identity.suiteId, identity.sessionId, identity.userMessageId)) {
 				return { accepted: false, async stop() {} };
@@ -516,17 +566,30 @@ export function attachPetChatActionRuntimeBridge({
 			const target = resolveSpeechPoseTarget(identity, request);
 			if (!target) return { accepted: false, async stop() {} };
 			const result = await dispatchRuntimeCommand({ type: "play-action-group", ...target, presenceLeaseId });
+			if (request.kind === "emotion" && result?.status === "accepted") {
+				lastAssistantEmojiActionAtMs = Date.now();
+				lastAssistantEmojiActionKey = JSON.stringify([identity.suiteId, identity.sessionId, identity.userMessageId]);
+			}
 			return trackExpression(result?.status === "accepted" ? { actionToken: target.actionToken, actionGroupId: target.actionGroupId } : undefined, presenceLeaseId);
 		},
 	});
 
 	quickReplyExpressionLifecycle?.bindSpeechOccupancy(async (identity) => {
 		const playbackId = JSON.stringify(["quick-reply-speech", identity.suiteId, identity.sessionId, identity.userMessageId]);
-		await dispatchRuntimeCommand({ type: "begin-speech-playback", playbackId });
-		let released = false;
+		speechPlaybackId = playbackId;
+		try {
+			await dispatchRuntimeCommand({ type: "begin-speech-playback", playbackId });
+		} catch (error) {
+			if (speechPlaybackId === playbackId) {
+				speechPlaybackId = undefined;
+				void reconcileSpeechPresence();
+			}
+			throw error;
+		}
 		return async () => {
-			if (released) return;
-			released = true;
+			if (speechPlaybackId !== playbackId) return;
+			speechPlaybackId = undefined;
+			void reconcileSpeechPresence();
 			await dispatchRuntimeCommand({ type: "end-speech-playback", playbackId });
 		};
 	});
@@ -559,25 +622,16 @@ export function attachPetChatActionRuntimeBridge({
 			&& lastAssistantEmojiActionKey !== key
 			&& now - lastAssistantEmojiActionAtMs < ASSISTANT_EMOJI_ACTION_COOLDOWN_MS
 		) return undefined;
-		const binding = resolveEmotionBinding(request);
-		if (!binding) return undefined;
-		lastAssistantEmojiActionAtMs = now;
-		lastAssistantEmojiActionKey = key;
-		return { actionToken: binding.actionToken, actionGroupId: binding.actionGroupId };
+		return resolveEmotionBinding(request);
 	}
 
-	/** The suite's binding for the expression, or for its fallback emotion when the first is unbound. */
-	function resolveEmotionBinding(request: Extract<PetQuickReplyPoseRequest, { kind: "emotion" }>): { actionToken: PetRuntimeActionGroupMode; actionGroupId: string } | undefined {
-		const bindings = getTriggerBindings();
-		const resolve = (binding: PetRuntimeTriggerBindingTarget | null | undefined) =>
-			binding && getAvailableActionTokens().includes(binding.actionToken) ? binding : undefined;
-		const primary = resolve(bindings?.[`ai.action.${request.actionToken}` as keyof PetRuntimeTriggerBindings]);
-		if (primary) return primary;
-		if (request.fallbackEmotion) {
-			const fallback = resolve(bindings?.[`ai.expression.${request.fallbackEmotion}` as keyof PetRuntimeTriggerBindings]);
-			if (fallback) return fallback;
-		}
-		return undefined;
+	/** Use the same canonical route as the action adapter. In particular a
+	 * disabled happy action cannot be re-enabled by the legacy emotion route. */
+	function resolveEmotionBinding(request: Extract<PetQuickReplyPoseRequest, { kind: "emotion" }>) {
+		const token = getPetActionCapability(request.actionToken)?.triggerToken;
+		const target = token && getTriggerBindings()[token];
+		if (!target || !getAvailableActionTokens().includes(target.actionToken)) return undefined;
+		return { actionToken: target.actionToken, actionGroupId: target.actionGroupId };
 	}
 
 	function handleAction(event: unknown, quickInput: boolean): void {

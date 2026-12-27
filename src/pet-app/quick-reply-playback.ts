@@ -1,5 +1,7 @@
 import {
 	extractSpeechParagraphs,
+	fitSpeechPlanToSegments,
+	MAX_SEGMENTS,
 	planSpeechSegments,
 	splitSpeechParagraph,
 	type SpokenParagraph,
@@ -22,6 +24,8 @@ export interface SpeechPlaybackSegment {
 	text: string;
 	/** Whether this bubble belongs to the final spoken paragraph. */
 	last: boolean;
+	/** The actually retained prefix when the bubble limit cuts through this paragraph. */
+	spokenParagraph?: SpokenParagraph;
 }
 
 /** What will be spoken, known before any measurement. */
@@ -98,18 +102,35 @@ export function createQuickReplyPlayback({
 			hint.hidden = true;
 			if (!bubbles) {
 				bubbles = planSpeechSegments(spoken, fits);
+				if (!bubbles.segments.length) bubbles.segments.push({ paragraph: 0, text: SAVED_NOTICE.text });
 				// One layout read per bubble tells placement which side fits them all.
 				for (const segment of bubbles.segments) {
 					sample.textContent = segment.text;
 					widest = Math.max(widest, probe.getBoundingClientRect().width);
 				}
-			} else if (phase === "waiting" && !fits(bubbles.segments[index].text)) {
-				// A move, scale change or new pose can narrow the next bubble.
+			} else if (!fits(bubbles.segments[index].text)) {
+				// The desktop can narrow even while typing. Refit the current
+				// bubble without re-entering the paragraph or restarting its pose.
 				const current = bubbles.segments[index];
 				const part = splitSpeechParagraph(current.text, fits);
 				bubbles.truncated ||= part.truncated;
 				if (part.segments.length) {
 					bubbles.segments.splice(index, 1, ...part.segments.map((text) => ({ text, paragraph: current.paragraph })));
+					if (bubbles.segments.length > MAX_SEGMENTS) {
+						bubbles.segments.length = MAX_SEGMENTS;
+						bubbles.truncated = true;
+					}
+					if (phase !== "waiting") {
+						setLine(part.segments[0]);
+						if (phase === "speaking" && shown >= letters.length) {
+							window.clearTimeout(timer);
+							reveal(letters.length);
+						} else {
+							shown = Math.min(shown, letters.length);
+							ink.textContent = letters.slice(0, shown).join("");
+							more.hidden = phase === "speaking" || !bubbles.truncated;
+						}
+					}
 				}
 			}
 			const line = bubbles.segments[index].text;
@@ -155,11 +176,14 @@ export function createQuickReplyPlayback({
 		schedule(Math.round(hold * durationMs / PET_REPLY_BUBBLE_TTL_MS));
 	}
 
+	function setLine(line: string) {
+		letters = Array.from(new Intl.Segmenter().segment(line), item => item.segment);
+		open.setAttribute("aria-label", bubbles!.truncated ? line + " 查看完整回复" : line);
+	}
+
 	function play() {
 		if (disposed || phase !== "waiting" || !bubbles) return;
-		const line = bubbles.segments[index].text;
-		letters = Array.from(new Intl.Segmenter().segment(line), item => item.segment);
-		open.setAttribute("aria-label", bubbles.truncated ? line + " 查看完整回复" : line);
+		setLine(bubbles.segments[index].text);
 		host.dataset.petSpeech = phase = "speaking";
 		reveal(motion?.matches && !paused ? 1 : letters.length);
 	}
@@ -185,15 +209,30 @@ export function createQuickReplyPlayback({
 	return {
 		measure, play,
 		plan,
+		// A very long first paragraph may already exceed the bubble budget.
+		// Measure invisibly before choosing its expression, without showing text.
+		checkFirstParagraphBudget(width: () => number) {
+			if (spoken.paragraphs[0].text.length <= MAX_SEGMENTS) return;
+			measure(width());
+			if (!bubbles?.truncated || bubbles.segments.length < MAX_SEGMENTS) {
+				bubbles = undefined;
+				widest = 0;
+			}
+			bounds = undefined;
+		},
 		preferredWidth: () => (bubbles && widest > 0 ? Math.ceil(widest) : undefined),
 		currentSegment(): SpeechPlaybackSegment {
-			const paragraphCount = plan.paragraphs.length;
-			if (bubbles) {
-				const segment = bubbles.segments[index];
-				return { index, paragraph: segment.paragraph, text: segment.text, last: segment.paragraph === paragraphCount - 1 };
+			if (!bubbles) {
+				return { index, paragraph: 0, text: plan.paragraphs[0].text, last: plan.paragraphs.length === 1 };
 			}
-			// Before the first measurement only the first paragraph is certain.
-			return { index, paragraph: 0, text: plan.paragraphs[0].text, last: paragraphCount === 1 };
+			const { paragraph, text } = bubbles.segments[index];
+			const last = paragraph === bubbles.segments[bubbles.segments.length - 1].paragraph;
+			if (last && bubbles.truncated && bubbles.segments.length === MAX_SEGMENTS
+				&& bubbles.segments[index - 1]?.paragraph !== paragraph) {
+				const kept = fitSpeechPlanToSegments(spoken, bubbles.segments);
+				return { index, paragraph, text, last, spokenParagraph: kept.paragraphs[paragraph] };
+			}
+			return { index, paragraph, text, last };
 		},
 		setReading(reading: boolean) {
 			if (disposed || paused === reading) return;

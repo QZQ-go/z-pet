@@ -378,7 +378,7 @@ describe("desktop reply bubble surface: hosted turns", () => {
 		const h = harness({ quickReplyExpressionLifecycle: lifecycle });
 
 		await h.receiveQuick(reply());
-		expect(bubbleText()).toBe("已经整理好了。");
+		await vi.waitFor(() => expect(bubbleText()).toBe("已经整理好了。"));
 
 		await h.receiveChatTurn(reply({
 			sessionId: "session-2",
@@ -399,7 +399,7 @@ describe("desktop reply bubble surface: hosted turns", () => {
 			assistantMessageId: "message-assistant-3",
 			summaryText: "又一条快捷回复。",
 		}));
-		expect(bubbleText()).toBe("又一条快捷回复。");
+		await vi.waitFor(() => expect(bubbleText()).toBe("又一条快捷回复。"));
 		expect(onBubbleShown).toHaveBeenCalledTimes(2);
 		expect(onBubbleDismissed).toHaveBeenCalledTimes(1);
 		h.detach();
@@ -647,6 +647,7 @@ describe("quick speech playback", () => {
 			const react = vi.fn();
 			await h.receiveHosted(value, "quick-input", react);
 			await h.receiveHosted(value, "quick-input", react);
+			await tick(0);
 			expect(react).toHaveBeenCalledOnce();
 			expect(start).toHaveBeenCalledOnce();
 			expect(bubbleText()).toBe("嘘");
@@ -664,9 +665,9 @@ describe("quick speech playback", () => {
 			await tick(700 + 2370 + 129);
 			expect(bubbleText()).toBe(lines[2]);
 			expect(segment.mock.calls.map(([, s]) => s.text)).toEqual(lines);
-		expect(segment.mock.calls.map(([, s]) => s.paragraph)).toEqual([0, 1, 2]);
-		expect(start).toHaveBeenCalledOnce();
-		expect(start.mock.calls[0]?.[1]?.paragraphs.map((paragraph: { text: string }) => paragraph.text)).toEqual(lines);
+			expect(segment.mock.calls.map(([, s]) => s.paragraph)).toEqual([0, 1, 2]);
+			expect(start).toHaveBeenCalledOnce();
+			expect(start.mock.calls[0]?.[1]?.paragraphs.map(paragraph => paragraph.text)).toEqual(lines);
 			expect(end).not.toHaveBeenCalled();
 			await tick(1);
 			expect(host().hidden).toBe(true);
@@ -726,7 +727,7 @@ describe("quick speech playback", () => {
 			host().dispatchEvent(new Event("pointerenter"));
 			button.focus();
 			host().dispatchEvent(new Event("pointerleave"));
-			await tick(20000);
+			await tick(125_000);
 			expect(bubbleText()).toBe(lines[0]);
 			button.blur();
 			await tick((ms < 500 ? 1240 : 1740 - ms) + 1200);

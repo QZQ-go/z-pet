@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sanitizePetPreferences } from '../state/pet-preferences';
+import { deleteActionEditorActionGroupFromPreferences } from '../state/pet-preferences-service-state';
 import { createSuiteScopedGalleryItems } from '../console/panels';
 import { planSuiteGalleryContaminationRepair } from '../state/pet-suite-gallery-contamination-repair';
 import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
@@ -325,15 +326,17 @@ describe('pet-suite-package-export', () => {
 					...template,
 					// Local data tolerates stale candidates until pruned; the package
 					// may only reference declared groups, so the export drops them.
-					speechPose: { version: 1, actionGroupIds: ['idle', 'deleted-group'], frequency: 'reply' },
+					speechPose: { version: 1, actionGroupIds: ['idle', 'deleted-group', 'feedback-shy'], frequency: 'reply' },
 				}],
 			},
 		});
 
-		const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createDriver());
+		const afterDelete = deleteActionEditorActionGroupFromPreferences(preferences, 'feedback-shy');
+		const archiveBytes = await exportActivePetSuitePackageArchive(afterDelete, createDriver());
 
 		expect(archiveBytes).not.toBeNull();
 		const bundle = archiveBytes ? await parsePetSuitePackageArchive(archiveBytes) : null;
+		expect(bundle?.manifest.suite.actionGroups.groups.find((group) => group.id === 'feedback-shy')?.lifecycle.state).toBe('removed');
 		expect(bundle?.manifest.suite.speechPose).toEqual({ version: 1, actionGroupIds: ['idle'], frequency: 'reply' });
 	});
 

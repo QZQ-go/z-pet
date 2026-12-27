@@ -254,6 +254,109 @@ describe("quick reply expression lifecycle", () => {
 		expect(holds).toEqual(["end", "end"]);
 	});
 
+	it("chooses only the structured action for a one-paragraph reply when offered immediately after the bubble", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle();
+		const pose = vi.fn(async () => dispatchOutcome("local", []));
+		lifecycle.bindSpeechPoses({ read: () => undefined, present: pose });
+		const reply = bubble("one");
+		lifecycle.onBubbleShown(reply, speech("收到 😢。"));
+		const prepared = lifecycle.prepareSpeechSegment(reply, segment(0, 0, true));
+		const structured = vi.fn(async () => dispatchOutcome("structured", []));
+		lifecycle.onActionSuggested(action("one", "llm-tool-call"), structured);
+		await prepared;
+		expect(structured).toHaveBeenCalledOnce();
+		expect(pose).not.toHaveBeenCalled();
+		lifecycle.dispose();
+	});
+
+	it("draws only for ordinary paragraphs even when an expression spans three bubbles", async () => {
+		const lifecycle = createPetQuickReplyExpressionLifecycle({ random: () => 0.9 });
+		const played: Array<string | undefined> = [];
+		lifecycle.bindSpeechPoses({
+			read: () => ({
+				candidates: [{ actionToken: "expression", actionGroupId: "talk", materialIds: ["A", "B", "C"] }],
+				frequency: "paragraph",
+			}),
+			present: async (_identity, request, lease) => {
+				played.push(request.kind === "speech" ? request.materialId : request.actionToken);
+				return dispatchOutcome(lease, []);
+			},
+		});
+		const reply = bubble("a");
+		lifecycle.onBubbleShown(reply, speech("昨天。\n\n它说了很长一段。\n同段继续。\n一句告别 😢。\n\n明天。"));
+		for (const [index, paragraph] of [0, 1, 1, 1, 2].entries()) {
+			await lifecycle.prepareSpeechSegment(reply, segment(paragraph, index, paragraph === 2));
+		}
+		expect(played).toEqual(["A", "expression-crying", "B"]);
+		lifecycle.dispose();
+	});
+
+	it.each(["refused", "failed", "accepted"])("ignores a timed-out %s pose after a newer paragraph was accepted", async result => {
+		vi.useFakeTimers();
+		const lifecycle = createPetQuickReplyExpressionLifecycle();
+		try {
+			let answer!: () => void;
+			const stopped: string[] = [];
+			const played: string[] = [];
+			lifecycle.bindSpeechPoses({
+				read: () => ({ candidates: [{ actionToken: "expression", actionGroupId: "talk", materialIds: [] }], frequency: "reply" }),
+				present: async (_identity, request) => {
+					played.push(request.actionToken);
+					if (request.actionToken === "expression-crying") {
+						return new Promise<PetQuickReplyExpressionDispatchOutcome>((resolve, reject) => {
+							answer = () => {
+								if (result === "failed") reject(new Error("disconnected"));
+								else if (result === "refused") resolve({ accepted: false, async stop() {} });
+								else resolve(dispatchOutcome("old", stopped));
+							};
+						});
+					}
+					return dispatchOutcome("new", stopped);
+				},
+			});
+			const reply = bubble("a");
+			lifecycle.onBubbleShown(reply, speech("😢\n\n😊\n\n😊"));
+			const first = lifecycle.prepareSpeechSegment(reply, segment(0, 0, false));
+			await vi.advanceTimersByTimeAsync(1_500);
+			await first;
+			await lifecycle.prepareSpeechSegment(reply, segment(1, 1, false));
+			answer();
+			await vi.advanceTimersByTimeAsync(0);
+			await lifecycle.prepareSpeechSegment(reply, segment(2, 2, true));
+			expect(played).toEqual(["expression-crying", "expression-happy"]);
+			lifecycle.onBubbleDismissed(reply);
+			expect(stopped).toEqual(result === "accepted" ? ["old", "new"] : ["new"]);
+			expect(vi.getTimerCount()).toBe(0);
+		} finally {
+			lifecycle.dispose();
+			vi.useRealTimers();
+		}
+	});
+
+	it("cancels the deadline on dismissal while waiting for a pose with no acknowledgement", async () => {
+		vi.useFakeTimers();
+		const lifecycle = createPetQuickReplyExpressionLifecycle();
+		try {
+			const release = vi.fn(async () => {});
+			lifecycle.bindSpeechOccupancy(async () => release);
+			lifecycle.bindSpeechPoses({
+				read: () => undefined,
+				present: () => new Promise(() => {}),
+			});
+			const reply = bubble("a");
+			lifecycle.onBubbleShown(reply, speech("好 😊。"));
+			const wait = lifecycle.prepareSpeechSegment(reply, segment(0, 0, true));
+			await vi.advanceTimersByTimeAsync(0);
+			lifecycle.onBubbleDismissed(reply);
+			expect(vi.getTimerCount()).toBe(0);
+			await wait;
+			expect(release).toHaveBeenCalledOnce();
+		} finally {
+			lifecycle.dispose();
+			vi.useRealTimers();
+		}
+	});
+
 	it("single preview bubbles still show the whole-reply expression at once", async () => {
 		const lifecycle = createPetQuickReplyExpressionLifecycle();
 		const stopped: string[] = [];
