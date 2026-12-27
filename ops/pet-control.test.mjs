@@ -420,10 +420,12 @@ argvWithBase(["suites", "activate", "suite-x", "--instance", INSTANCE_ID, "--ope
     const responding = (async () => {
       const inbox = path.join(managementRoot, "inbox");
       for (let attempt = 0; attempt < 500; attempt += 1) {
-        const entries = await fsp.readdir(inbox).catch(() => []);
-        if (entries.length > 0) {
-          const requestId = entries[0];
-          const request = JSON.parse(await fsp.readFile(path.join(inbox, requestId, "request.json"), "utf8"));
+        // The operation directory exists before the atomic request rename.
+        const payload = await fsp.readFile(path.join(inbox, "op-restore", "request.json"), "utf8").catch(error => {
+          if (error.code !== "ENOENT") throw error;
+        });
+        if (payload !== undefined) {
+          const request = JSON.parse(payload);
           await fsp.writeFile(path.join(managementRoot, "receipts", "op-restore.json"), JSON.stringify({
             schemaVersion: 1,
             instanceId: INSTANCE_ID,
