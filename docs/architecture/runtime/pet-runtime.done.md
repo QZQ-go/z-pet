@@ -2,9 +2,9 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-26（ZP-2026-0230 小 Z 自由活动短片）
+> 最后更新：2026-12-27（ZP-2026-0231 隐藏和原生拖动打断短片后的调度）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
-> Verified: 2026-12-26
+> Verified: 2026-12-27
 > Code-Anchor: `src/runtime/pet-clip-player.ts#playPetClip`
 > Code-Anchor: `src/runtime/pet-runtime.ts#dispatchClickAtPoint`
 > Code-Anchor: `src/runtime/pet-runtime-projection.ts#PetRuntimeProjection`
@@ -161,6 +161,8 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 
 短片沿用 `free-activity`，只由播放器报告结束，避免普通动作时长的随机浮动截断最后一帧。播放时暂停基础呼吸。手势、其他行为、换宠或隐藏可中止播放，退出时取消读图并忽略旧回调。保留双面卡片的[翻牌约定](../../design/desktop-pet-ui-design.md)。
 
+宿主隐藏 WebView 时，页面的 `document.hidden` 可能仍为 `false`。`pet-runtime.ts` 的 `syncClipVisibility()` 同时检查宿主和页面可见性。任一方隐藏打断短片时，暂停自由活动调度。双方都恢复可见后，若仍处于待机且没有回复占用，从此时起重新等待一个完整间隔。重复的显示通知不会重置计时。
+
 `pet-clip-player.ts` 按首帧可画后的实际时间以 24 fps 选帧。每张 WebP 为 3 × 2 格，每格 458 × 612 像素。播放器只持有当前页和下一页的位图。每段同时解压一份 `hit.bin`，逐帧按行连续排列，每像素一位，高位在前，alpha ≥ 128 置位。画面提交后同步换用对应的位图区间，复用原有指针采样和几何映射。运行时无须回读画布或按帧发送窗口命令。加载失败或超时回到待机。
 
 ### WebView 透明像素命中与输入同步
@@ -170,6 +172,8 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 alpha 图片在设置 `src` 前使用 anonymous CORS。decode、加载超时、尺寸未就绪、Canvas context / draw / getImageData 与 SecurityError 分别诊断，失败不回退为整卡矩形。临时失败以 1 秒到 30 秒退避重试，稳定不支持等待显式失效；appearance 更新、图片 load、页面恢复可见或 shell rendering-active 恢复会使失败可立即重试。成功 raster 继续缓存。持久诊断只记录素材身份指纹、来源种类和失败阶段，不保存原始 URL、本机路径或浏览器错误正文；可选内存 observer 接收原始 snapshot 供调试。
 
 小窗每 100 ms 轮询原生指针。覆盖层可见时每 25 ms 在工作区坐标中采样，宿主另行管理交互租约。两种模式都用 `pointermove` 即时刷新。每轮采样、异步解码与串行原生写入队列都检查请求代次；可见素材 revision 改变时重新采样，detach / 隐藏使在途结果失效。待解码状态先按同步缓存结果释放旧 interactive 状态。菜单、拖拽、resize 和独立 overlay 仍按各自控制面命中规则参与交互。
+
+Windows 小窗交给系统拖动后，WebView2 可能收不到 `mouseup`。`pet-app/control-surface.ts` 在已触发原生拖动时，也接受恢复接收的 `mousemove` 中主键已松开的信号，结束手势、重新等待自由活动并清除遗留的点击抑制。覆盖层仍由页面跟踪拖动，正常收到 `mouseup` 的路径继续抑制拖动末尾的点击。
 
 2026-12-16（ZP-2026-0211）主桌宠桌面态右键入口将 `.pet-context-menu` 作为透明命中宿主，将各圆形 `button[data-action]` 的圆形几何单独注册到 overlay hit test。菜单打开期间，`applyCursorInteractivity()` 仍由当前 sprite alpha 命中或圆形控件命中决定整窗交互状态，菜单状态本身不强制整窗可交互；透明宿主、按钮间隙和圆角外部不计入 overlay 命中。`src/pet-app/runtime.ts` 同步每个按钮的指针悬停属性，原有 alpha 主体检测、指针 watchdog 及菜单离开关闭计时、拖拽手势继续保留。Tauri 的 ignore-cursor 写入仍是最终系统交互边界。聊天态 companion stage 沿用其窗口内列表菜单与自身交互 adapter。实现入口见 [ZP-2026-0211](../../tasks/done/ZP-2026-0211-desktop-pet-context-controls.md)。
 

@@ -404,6 +404,44 @@ describe("pet-runtime", () => {
     play.mockRestore();
   });
 
+  it.each(["host", "page"])("waits a full interval after the %s hides a clip and both become visible", (source) => {
+    const { runtime, play, cancel, stage } = mountClipRuntime();
+    const hidden = vi.spyOn(document, "hidden", "get");
+    try {
+      vi.advanceTimersByTime(1_000);
+      if (source === "page") {
+        hidden.mockReturnValue(true);
+        document.dispatchEvent(new Event("visibilitychange"));
+        expect(cancel).toHaveBeenCalledOnce();
+      }
+      runtime.setRenderingActive(false);
+      expect(cancel).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(1_500);
+      expect(stage.classList.contains("pet--idle")).toBe(true);
+      expect(stage.querySelector(".pet-clip")).toBeNull();
+
+      runtime.setRenderingActive(true);
+      if (source === "page") {
+        vi.advanceTimersByTime(1_500);
+        expect(stage.classList.contains("pet--idle")).toBe(true);
+        hidden.mockReturnValue(false);
+        document.dispatchEvent(new Event("visibilitychange"));
+      }
+      vi.advanceTimersByTime(500);
+      runtime.setRenderingActive(true);
+      vi.advanceTimersByTime(499);
+      expect(stage.classList.contains("pet--idle")).toBe(true);
+      vi.advanceTimersByTime(1);
+      play.mock.calls[0][3]("ended");
+      expect(stage.classList.contains("pet--free-activity")).toBe(true);
+      expect(play).toHaveBeenCalledOnce();
+    } finally {
+      runtime.detach();
+      play.mockRestore();
+      hidden.mockRestore();
+    }
+  });
+
   it("forwards settled visual transitions and disposes a pending flip when detached", async () => {
     const harness = createRuntimeHarness();
     const onVisualTransitionComplete = vi.fn();

@@ -272,6 +272,7 @@ export function createPetRuntime({
   let renderer: ReturnType<typeof createPetRuntimeRenderer>;
   let activePerformanceProfile = performanceProfile;
   let activeClip: { clip: PetActivityClip; suiteId: string; started: boolean } | undefined;
+  let waitingForVisibilityAfterClip = false;
   let activityIndex = 0;
   let idleAnimationRendererOverride: PetIdleAnimationRenderer | undefined;
   let activeIdleMotionStyle = normalizePetIdleMotionStyle(idleMotionStyle);
@@ -903,7 +904,7 @@ export function createPetRuntime({
         ? activeRuntimeActionGroup?.editable.durationMs
         : restDurationOverrides[mode],
     isEligibleForFreeActivity: () => isRestCycleEligible(),
-    isFreeActivitySuppressed: () => activeSpeechPlaybackId !== undefined,
+    isFreeActivitySuppressed: () => activeSpeechPlaybackId !== undefined || waitingForVisibilityAfterClip,
     onIntent(intent) {
       if (intent.type === "request-enter-free-activity") {
         prepareFreeActivityTransition({
@@ -1092,9 +1093,23 @@ export function createPetRuntime({
     void syncInteractivityFromCursor();
   }
 
+  function syncClipVisibility(): void {
+    // The host can hide a WebView without changing document.hidden. Only a
+    // clip interrupted by hiding needs a fresh wait when both are visible.
+    if (!renderingActive || document.hidden) {
+      if (activeClip) {
+        waitingForVisibilityAfterClip = true;
+        returnActiveActionGroupToIdle();
+      }
+    } else if (waitingForVisibilityAfterClip) {
+      waitingForVisibilityAfterClip = false;
+      if (state.mode === "idle") scheduler.refresh();
+    }
+  }
+
   function handleVisibilityChange(): void {
     invalidateCursorWindowGeometry();
-    if (document.hidden && activeClip) returnActiveActionGroupToIdle();
+    syncClipVisibility();
     if (document.visibilityState !== 'hidden') handleImageLoad();
   }
 
@@ -1528,6 +1543,7 @@ export function createPetRuntime({
       scheduler.clear();
       activeSpeechPlaybackId = undefined;
       activeClip = undefined;
+      waitingForVisibilityAfterClip = false;
       motionLifecycle.clear();
       renderer.dispose();
       stopIdleBreathingSample?.();
@@ -2039,7 +2055,7 @@ export function createPetRuntime({
     setRenderingActive(active: boolean): void {
       renderingActive = active;
       invalidateCursorWindowGeometry();
-      if (!active && activeClip) returnActiveActionGroupToIdle();
+      syncClipVisibility();
       idleAnimationDriver.setRenderingActive(active && !activeClip);
       if (active) {
         hitTester.invalidate?.("window-visible");

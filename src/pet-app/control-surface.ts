@@ -1258,7 +1258,14 @@ export function createPetControlSurface({
       return;
     }
 
-	    if (!dragStartPosition || (dragTriggered && !isOverlayWindow)) {
+    if (!dragStartPosition) return;
+    if (dragTriggered && !isOverlayWindow) {
+      // Windows can consume mouseup during a native window drag. WebView2
+      // resumes with a move reporting that the primary button is up.
+      if ((event.buttons & 1) === 0) {
+        handleWindowMouseUp();
+        suppressNextClick = false;
+      }
       return;
     }
 

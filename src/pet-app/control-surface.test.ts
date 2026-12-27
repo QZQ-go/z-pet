@@ -1174,6 +1174,35 @@ describe('pet-control-surface', () => {
     expect(controlSurface.consumeSuppressedClick()).toBe(false);
   });
 
+  it('ends native dragging when WebView2 resumes with no primary button and no mouseup', () => {
+    const elements = createElements();
+    const windowController = createWindowControllerSpy();
+    const commands: PetRuntimeCommand[] = [];
+    const surface = createPetControlSurface({
+      ...elements,
+      configuredPetScale: 1,
+      ...createPreferencesServiceStub(),
+      windowController,
+      applyPetScale() {},
+      dispatchRuntimeCommand(command) { commands.push(command); },
+    });
+    surface.attach();
+
+    elements.card.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, buttons: 1 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 24 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 1, clientX: 30 }));
+    expect(windowController.startDraggingCalls).toBe(1);
+    expect(surface.hasActivePointerGesture()).toBe(true);
+    expect(commands).toContainEqual({ type: 'interrupt-rest-cycle' });
+    expect(commands).not.toContainEqual({ type: 'refresh-rest-cycle' });
+
+    window.dispatchEvent(new MouseEvent('mousemove', { buttons: 0, clientX: 30 }));
+    expect(surface.hasActivePointerGesture()).toBe(false);
+    expect(surface.consumeSuppressedClick()).toBe(false);
+    window.dispatchEvent(new MouseEvent('mouseup'));
+    expect(commands.filter(command => command.type === 'refresh-rest-cycle')).toHaveLength(1);
+  });
+
   it('rebases an overlay drag after the work-area frame changes', () => {
     const previousMode = window.__zpetPetWindowMode;
     window.__zpetPetWindowMode = 'single-display-overlay';
