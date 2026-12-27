@@ -61,6 +61,7 @@ export function sanitizeSuitePackageReplacementPreferences(
     themePreference: preferences.themePreference,
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds,
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds,
+    freeActivityClipsEnabled: preferences.freeActivityClipsEnabled,
     globalShortcuts: preferences.globalShortcuts,
     installedAssetRegistry,
   });
@@ -135,6 +136,7 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
       preferences.freeActivityIntervalSeconds,
       migratedIntervalSeconds,
     ),
+    freeActivityClipsEnabled: preferences.freeActivityClipsEnabled !== false,
     globalShortcuts: sanitizeGlobalShortcuts(preferences.globalShortcuts),
   };
 }

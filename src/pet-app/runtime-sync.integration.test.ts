@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as clipPlayer from "../runtime/pet-clip-player";
+import type { PetRuntime } from "../runtime/pet-runtime";
 import { mountPetApp } from "../pet-app";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
@@ -11,8 +13,10 @@ import {
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import {
 	DEFAULT_PET_REST_CONFIG,
+	PET_FLIP_TRANSITION_MS,
 	PET_IDLE_REST_DELAY_JITTER_MS,
 	PET_IDLE_REST_DELAY_MS,
+	PET_REST_DURATION_MS,
 	type PetRuntimeCommand,
 } from "../runtime/pet-runtime-contract";
 import {
@@ -507,6 +511,87 @@ describe("pet-app runtime sync", () => {
 
 		await vi.advanceTimersByTimeAsync(1);
 		expect(stage.className).toBe("pet-stage pet--idle");
+	});
+
+	it("keeps ordinary activities after restart and applies the clip switch at the next scheduled draw", async () => {
+		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
+		await seedSandboxPreferences(storage, { ...createDefaultPetPreferences(), freeActivityClipsEnabled: false });
+		vi.stubGlobal("createImageBitmap", vi.fn());
+		vi.spyOn(Math, "random").mockReturnValue(0.5);
+		const cancel = vi.fn();
+		const play = vi.spyOn(clipPlayer, "playPetClip").mockImplementation((_clip, _canvas, frame) => {
+			frame(new Uint8Array([255]), 0);
+			return cancel;
+		});
+		const root = document.createElement("div");
+		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(),
+			appearance: createTestAppearance(),
+			storage,
+			windowController: createWindowControllerSpy(),
+		});
+		const stage = root.querySelector(".pet-stage")!;
+		const toggle = async (enabled: boolean) => {
+			commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+				...preferences, freeActivityClipsEnabled: enabled,
+			}));
+			await flushMicrotasks(4);
+		};
+		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS);
+		expect(stage.classList.contains("pet--free-activity")).toBe(true);
+		expect(play).not.toHaveBeenCalled();
+
+		// Enabling halfway through the idle wait neither starts a clip nor resets that wait.
+		await vi.advanceTimersByTimeAsync(PET_REST_DURATION_MS + PET_IDLE_REST_DELAY_MS / 2);
+		expect(stage.classList.contains("pet--idle")).toBe(true);
+		await toggle(true);
+		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS / 2 - 1);
+		expect(play).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(play).toHaveBeenCalledOnce();
+		expect(stage.querySelector(".pet-clip")?.getAttribute("data-clip")).toBe("sleep");
+
+		await toggle(false);
+		expect(cancel).toHaveBeenCalledOnce();
+		expect(stage.classList.contains("pet--idle")).toBe(true);
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+		expect(stage.querySelector(".pet-clip")).toBeNull();
+		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_FLIP_TRANSITION_MS);
+		expect(stage.classList.contains("pet--free-activity")).toBe(true);
+		play.mock.calls[0][3]("ended");
+		expect(stage.classList.contains("pet--free-activity")).toBe(true);
+		expect(play).toHaveBeenCalledOnce();
+	});
+
+	it("leaves the active reply pose and its lease alone when the clip switch changes", async () => {
+		const storage = createStorageStub();
+		stubGlobalLocalStorage(storage);
+		vi.stubGlobal("createImageBitmap", vi.fn());
+		await mountPetApp(document.createElement("div"), {
+			appearance: createTestAppearance(),
+			hitTester: createHitTesterSpy(),
+			windowController: createWindowControllerSpy(),
+			storage,
+		});
+		const runtime: PetRuntime = createPetRuntimeMock.mock.results[0].value;
+		const pose = {
+			actionToken: "expression",
+			actionGroupId: "system:quick-reply-narration",
+			presenceLeaseId: "reply-pose",
+		} as const;
+		await runtime.dispatch({ type: "begin-speech-playback", playbackId: "reply" });
+		expect(await runtime.dispatch({ type: "play-action-group", ...pose })).toMatchObject({ status: "accepted" });
+		for (const enabled of [false, true]) {
+			commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+				...preferences, freeActivityClipsEnabled: enabled,
+			}));
+			await flushMicrotasks(4);
+			await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS + PET_IDLE_REST_DELAY_JITTER_MS);
+			expect(runtime.getAnimationProjection().actionGroupId).toBe(pose.actionGroupId);
+			expect(await runtime.dispatch({ type: "renew-action-group-presence", ...pose })).toMatchObject({ status: "accepted" });
+		}
+		runtime.detach();
 	});
 
 	it("passes the prepared free-activity projection into runtime creation and preference updates", async () => {

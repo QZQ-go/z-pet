@@ -407,6 +407,17 @@ describe("pet-preferences", () => {
 		expect(sanitizePetPreferences({}).freeActivityIntervalSeconds).toBe(DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS);
 	});
 
+	it("disables clips only for an explicit false and preserves the preference on partial saves", () => {
+		for (const value of [undefined, null, 0, "false", true]) {
+			expect(sanitizePetPreferences({ freeActivityClipsEnabled: value }).freeActivityClipsEnabled).toBe(true);
+		}
+		const storage = createStorageStub();
+		savePetPreferences(storage, { ...loadPetPreferences(storage), freeActivityClipsEnabled: false });
+		expect(loadPetPreferences(storage).freeActivityClipsEnabled).toBe(false);
+		savePetPreferences(storage, { ...loadPetPreferences(storage), freeActivityClipsEnabled: undefined, petScale: 0.8 });
+		expect(loadPetPreferences(storage).freeActivityClipsEnabled).toBe(false);
+	});
+
 	it("sanitizes stored global shortcut combinations and chooses platform defaults", () => {
 		expect(sanitizePetPreferences({}).globalShortcuts).toEqual(
 			/Win/i.test(`${globalThis.navigator?.userAgent ?? ""} ${globalThis.navigator?.platform ?? ""}`)
@@ -458,6 +469,7 @@ describe("pet-preferences", () => {
 			themePreference: "dark",
 			replyBubbleDurationSeconds: 10,
 			freeActivityIntervalSeconds: 32,
+			freeActivityClipsEnabled: false,
 			globalShortcuts: { quickInput: "Ctrl+Alt+Space", togglePet: "Ctrl+Alt+P" },
 		});
 
@@ -470,6 +482,7 @@ describe("pet-preferences", () => {
 			JSON.stringify(exportActivePetSuitePackage(preferences)),
 		).not.toContain("replyBubbleDurationSeconds");
 		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("freeActivityIntervalSeconds");
+		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("freeActivityClipsEnabled");
 		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("globalShortcuts");
 	});
 
@@ -3196,6 +3209,7 @@ describe("pet-preferences", () => {
 	it("imports a portable suite package as a new inactive local suite", () => {
 		const preferences = sanitizePetPreferences({
 			freeActivityIntervalSeconds: 60,
+			freeActivityClipsEnabled: false,
 			petScale: 1.25,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -3232,6 +3246,7 @@ describe("pet-preferences", () => {
 
 		expect(imported).not.toBeNull();
 		expect(imported?.freeActivityIntervalSeconds).toBe(60);
+		expect(imported?.freeActivityClipsEnabled).toBe(false);
 		expect(imported?.suiteLibrary.activeSuiteId).toBe(DEFAULT_PET_SUITE_ID);
 		expect(imported?.suiteLibrary.suites).toHaveLength(2);
 		expect(imported?.suiteLibrary.suites[1]).toMatchObject({

@@ -48,6 +48,7 @@ interface StoredPetPreferencesValue {
   themePreference?: unknown;
   replyBubbleDurationSeconds?: unknown;
   freeActivityIntervalSeconds?: unknown;
+  freeActivityClipsEnabled?: unknown;
   globalShortcuts?: unknown;
   suiteLibrary?: unknown;
   suiteRecoverySlots?: unknown;
@@ -91,6 +92,7 @@ export function parseStoredPetPreferencesCandidate(
       themePreference: parsed.themePreference,
       replyBubbleDurationSeconds: parsed.replyBubbleDurationSeconds,
       freeActivityIntervalSeconds: parsed.freeActivityIntervalSeconds,
+      freeActivityClipsEnabled: parsed.freeActivityClipsEnabled,
       globalShortcuts: parsed.globalShortcuts,
       suiteLibrary: parsed.suiteLibrary,
       suiteRecoverySlots: parsed.suiteRecoverySlots,
@@ -211,6 +213,7 @@ export function createPetPreferencesSaveCandidate(
     themePreference: preferences.themePreference ?? currentPreferences.themePreference,
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds ?? currentPreferences.replyBubbleDurationSeconds,
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds ?? currentPreferences.freeActivityIntervalSeconds,
+    freeActivityClipsEnabled: preferences.freeActivityClipsEnabled ?? currentPreferences.freeActivityClipsEnabled,
     globalShortcuts: preferences.globalShortcuts ?? currentPreferences.globalShortcuts,
     ...actionState,
   };

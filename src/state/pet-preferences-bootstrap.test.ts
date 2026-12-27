@@ -88,7 +88,37 @@ function createConvergenceRepository(
 	return { repository, commits };
 }
 
-describe("global free-activity interval migration", () => {
+describe("global free-activity settings", () => {
+	it("defaults old profiles to clips on and changes only that field across windows and restarts", async () => {
+		const repository = createFakePreferencesRepository();
+		await repository.initializeDefault();
+		const legacy = repository.readDecodedEnvelope()!;
+		const preferences = { ...legacy.preferences, freeActivityClipsEnabled: undefined, freeActivityIntervalSeconds: 27 };
+		preferences.suiteLibrary.suites[0].triggerBindings!["scheduler.free-activity"] = null;
+		repository.writeCanonicalRaw(JSON.stringify({ ...legacy, preferences }));
+		const options = { repository, convergeSuiteGalleryOnLoad: false, assetStoreDriver: null };
+		const pet = await bootstrapPetPreferences(options);
+		const settings = await bootstrapPetPreferences({ ...options, installedAssetRegistry: {} });
+		if (settings.status !== "ready" || pet.status !== "ready") throw new Error("Failed to load settings");
+		expect(pet.service.getSnapshot()?.freeActivityClipsEnabled).toBe(true);
+		expect(settings.service.getSnapshot()?.freeActivityClipsEnabled).toBe(true);
+		expect(repository.readDecodedEnvelope()!.revision).toBe(legacy.revision);
+
+		expect((await settings.operations.setFreeActivityClipsEnabled(false)).status).toBe("committed");
+		await vi.waitFor(() => expect(pet.service.getSnapshot()?.freeActivityClipsEnabled).toBe(false));
+		expect(repository.readDecodedEnvelope()!.preferences).toEqual({ ...preferences, freeActivityClipsEnabled: false });
+		expect((await settings.operations.setFreeActivityClipsEnabled(false)).status).toBe("unchanged");
+		settings.service.unmount();
+		pet.service.unmount();
+
+		const reopened = await bootstrapPetPreferences(options);
+		if (reopened.status !== "ready") throw new Error(reopened.status);
+		expect(reopened.service.getSnapshot()?.freeActivityClipsEnabled).toBe(false);
+		expect((await reopened.operations.setFreeActivityClipsEnabled(true)).status).toBe("committed");
+		expect(repository.readDecodedEnvelope()!.preferences).toEqual({ ...preferences, freeActivityClipsEnabled: true });
+		reopened.service.unmount();
+	});
+
 	it("commits the old active suite interval once without touching raw suite data", async () => {
 		const repository = createFakePreferencesRepository();
 		await repository.initializeDefault();

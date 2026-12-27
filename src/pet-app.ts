@@ -247,8 +247,8 @@ export async function mountPetApp(
 		root.dataset.petWindowMode = "single-display-overlay";
 		mountedElements.stage.removeAttribute("data-tauri-drag-region");
 	}
-	let renderedSuite = getActiveSuite(initialPreferences);
-	setPetSpeechAvatarSource(root, renderedSuite?.avatar, installedAssetRegistry);
+	let renderedPreferences = initialPreferences;
+	setPetSpeechAvatarSource(root, getActiveSuite(renderedPreferences)?.avatar, installedAssetRegistry);
 	mountedElements.stage.dataset.os = performanceProfile.platform;
 	mountedElements.stage.dataset.petPerformancePowerMode =
 		performanceProfile.powerMode;
@@ -971,12 +971,15 @@ export async function mountPetApp(
 		initialRuntimeProjection,
 		performanceProfile,
 		getActivityClips: isDcompNativePetSurfaceSpikeMode() || idleExperiment || typeof createImageBitmap !== "function"
-			? undefined : () =>
-			getXiaozClips(
-				renderedSuite,
-				activeImageManager.resolveSnapshot("idle").src,
-				preferencesSnapshotController.getActiveRuntimeProjection(),
-			),
+			? undefined
+			: () => {
+				if (!renderedPreferences.freeActivityClipsEnabled) return;
+				return getXiaozClips(
+					getActiveSuite(renderedPreferences),
+					activeImageManager.resolveSnapshot("idle").src,
+					preferencesSnapshotController.getActiveRuntimeProjection(),
+				);
+			},
 		resolveIdleAnimationRenderer: (profile) =>
 			resolveMainPetIdleAnimationRenderer(profile, idleExperiment, overlayWindow),
 		getControlSurface,
@@ -1064,8 +1067,8 @@ export async function mountPetApp(
 				}
 			}
 			if (generation !== assetResolutionGeneration) return;
-			renderedSuite = getActiveSuite(resolvedPreferences);
-			setPetSpeechAvatarSource(root, renderedSuite?.avatar, installedAssetRegistry);
+			renderedPreferences = resolvedPreferences;
+			setPetSpeechAvatarSource(root, getActiveSuite(renderedPreferences)?.avatar, installedAssetRegistry);
 			preferencesSnapshotController.applySnapshot(resolvedPreferences);
 		})();
 	};
