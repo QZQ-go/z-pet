@@ -440,6 +440,7 @@ describe('createPetPreferencesOperations', () => {
     const firstBefore = service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === firstSuite.id)!.schedulerConfig;
     const secondBefore = service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === 'second-suite')!.schedulerConfig;
     await operations.setFreeActivityIntervalSeconds(24);
+    await operations.setFreeActivityClipsEnabled(false);
     await operations.setGlobalShortcuts({ quickInput: 'Ctrl+Alt+I', togglePet: 'Ctrl+Alt+P' });
 
     expect(service.getSnapshot()!.freeActivityIntervalSeconds).toBe(24);
@@ -448,9 +449,11 @@ describe('createPetPreferencesOperations', () => {
     expect(service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === 'second-suite')!.schedulerConfig).toEqual(secondBefore);
     const stored = repository.readDecodedEnvelope()!.preferences;
     expect(stored).toHaveProperty('freeActivityIntervalSeconds', 24);
+    expect(stored).toHaveProperty('freeActivityClipsEnabled', false);
     expect(stored).toHaveProperty('globalShortcuts', { quickInput: 'Ctrl+Alt+I', togglePet: 'Ctrl+Alt+P' });
 
     await operations.setActiveSuiteId('second-suite');
+    expect(service.getSnapshot()!.freeActivityClipsEnabled).toBe(false);
     expect(service.getSnapshot()!.freeActivityIntervalSeconds).toBe(24);
     expect(service.getSnapshot()!.schedulerConfig).toEqual({ freeActivityDelayMs: 42_000, freeActivityDelayJitterMs: 5_000 });
   });
@@ -815,6 +818,7 @@ describe('createPetPreferencesOperations', () => {
     const { operations, service, repository } = await createMountedOperations();
     const oldAvatar = createAvatarFixtures('before-package-upgrade');
     await operations.setThemePreference('dark');
+    await operations.setFreeActivityClipsEnabled(false);
     await operations.setActiveSuiteAvatar(oldAvatar.avatar, oldAvatar.galleryItems);
     const initial = service.getSnapshot()!;
     const target = initial.suiteLibrary.suites[0];
@@ -853,6 +857,7 @@ describe('createPetPreferencesOperations', () => {
     expect(first.snapshot.suiteLibrary.activeSuiteId).toBe(initial.suiteLibrary.activeSuiteId);
     expect(first.snapshot.themePreference).toBe('dark');
     const storedUpgrade = repository.readDecodedEnvelope()!.preferences;
+    expect(storedUpgrade.freeActivityClipsEnabled).toBe(false);
     expect(storedUpgrade.suiteLibrary.suites[0]).toMatchObject({
       id: target.id,
       name: 'Upgraded Pet',
@@ -901,6 +906,7 @@ describe('createPetPreferencesOperations', () => {
     expect(restored.status).toBe('committed');
     if (restored.status !== 'committed') return;
     const storedRestore = repository.readDecodedEnvelope()!.preferences;
+    expect(storedRestore.freeActivityClipsEnabled).toBe(false);
     expect(storedRestore.suiteLibrary.suites[0]).toMatchObject({
       id: target.id, name: 'Upgraded Pet', idleMotionStyle: 'vertical', schedulerConfig: upgraded.schedulerConfig,
     });

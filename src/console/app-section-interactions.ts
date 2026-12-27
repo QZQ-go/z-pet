@@ -589,6 +589,28 @@ export function mountActiveConsoleSectionInteractions({
 				}
 			}
 		}, { signal });
+		const clips = root.querySelector<HTMLButtonElement>("[data-free-activity-clips]")!;
+		clips.addEventListener("click", async () => {
+			if (clips.disabled) return;
+			const hadFocus = document.activeElement === clips;
+			clips.disabled = true;
+			let saved = false;
+			try {
+				const result = await applyLocalPreferenceUpdate(() =>
+					preferencesService.setFreeActivityClipsEnabled(!getPreferences().freeActivityClipsEnabled),
+				);
+				saved = result.status === "committed" || result.status === "unchanged";
+			} catch {
+				// Keep the last confirmed value on a failed write.
+			}
+			if (signal.aborted) return;
+			const enabled = getPreferences().freeActivityClipsEnabled;
+			clips.setAttribute("aria-checked", String(enabled));
+			clips.textContent = enabled ? "已开启" : "已关闭";
+			clips.disabled = false;
+			if (hadFocus && document.activeElement === document.body) clips.focus();
+			if (!saved) toastController.show({ title: "保存失败", message: "短片设置未更改，请重试。" });
+		}, { signal });
 		mountConsoleShortcutSettings({
 			root,
 			signal,

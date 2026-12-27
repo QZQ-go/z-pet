@@ -118,6 +118,7 @@ export interface RenderConsoleMarkupOptions {
 	themePreference: PetThemePreference;
 	replyBubbleDurationSeconds: number;
 	freeActivityIntervalSeconds: number;
+	freeActivityClipsEnabled: boolean;
 	globalShortcuts: PetGlobalShortcuts;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
@@ -430,6 +431,7 @@ function renderGeneralWorkspace(
 	themePreference: PetThemePreference,
 	replyBubbleDurationSeconds: number,
 	freeActivityIntervalSeconds: number,
+	freeActivityClipsEnabled: boolean,
 	shortcuts: PetGlobalShortcuts,
 ): string {
 	return `
@@ -458,6 +460,23 @@ function renderGeneralWorkspace(
 							<div class="pet-ui-settings-row__actions pet-console-general-row__actions pet-console-free-activity-actions">
 								<input id="pet-console-free-activity-interval" class="pet-console-free-activity-slider" type="range" min="${MIN_FREE_ACTIVITY_INTERVAL_SECONDS}" max="${MAX_FREE_ACTIVITY_INTERVAL_SECONDS}" step="1" value="${freeActivityIntervalSeconds}" aria-valuetext="${freeActivityIntervalSeconds} 秒" data-free-activity-interval>
 								<output data-free-activity-interval-value>${freeActivityIntervalSeconds} 秒</output>
+							</div>
+						</div>
+						<div class="pet-ui-settings-row pet-console-general-row">
+							<div class="pet-ui-settings-row__copy">
+								<strong id="pet-console-free-activity-clips-label">自由活动时播放短片</strong>
+								<span id="pet-console-free-activity-clips-help">关闭后，桌宠仍会进行普通自由活动</span>
+							</div>
+							<div class="pet-ui-settings-row__actions pet-console-general-row__actions">
+								<button
+									class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}"
+									type="button"
+									role="switch"
+									data-free-activity-clips
+									aria-labelledby="pet-console-free-activity-clips-label"
+									aria-describedby="pet-console-free-activity-clips-help"
+									aria-checked="${freeActivityClipsEnabled}"
+								>${freeActivityClipsEnabled ? "已开启" : "已关闭"}</button>
 							</div>
 						</div>
 					</div>
@@ -777,6 +796,7 @@ export function renderConsoleMarkup({
 	themePreference,
 	replyBubbleDurationSeconds,
 	freeActivityIntervalSeconds,
+	freeActivityClipsEnabled,
 	globalShortcuts,
 	appearance,
 	appearanceSources,
@@ -895,7 +915,7 @@ export function renderConsoleMarkup({
 					openMenuId: openSuiteMenuId,
 				})
 			: activeSection === "general"
-				? renderGeneralWorkspace(themePreference, replyBubbleDurationSeconds, freeActivityIntervalSeconds, globalShortcuts)
+				? renderGeneralWorkspace(themePreference, replyBubbleDurationSeconds, freeActivityIntervalSeconds, freeActivityClipsEnabled, globalShortcuts)
 			: activeSection === "traits"
 				? renderPetTraitsPanel({ traitsDraft })
 				: activeSection === "ai"

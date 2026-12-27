@@ -92,6 +92,7 @@ export function createConsoleRenderModel({
 		themePreference: preferences.themePreference,
 		replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds,
 		freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds,
+		freeActivityClipsEnabled: preferences.freeActivityClipsEnabled,
 		globalShortcuts: preferences.globalShortcuts,
 		appearance: preferencesState.getAppearanceConfig(),
 		appearanceSources: preferences.appearanceSources,

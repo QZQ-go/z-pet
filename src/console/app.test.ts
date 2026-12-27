@@ -1179,6 +1179,35 @@ describe("console app", () => {
 		cleanup();
 	});
 
+	it("toggles clips after confirmation and keeps the last saved state if a write fails", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		document.body.append(root);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const clips = root.querySelector<HTMLButtonElement>('[data-free-activity-workspace] [role="switch"][data-free-activity-clips]')!;
+		const slider = root.querySelector<HTMLInputElement>("[data-free-activity-interval]")!;
+		expect(clips.getAttribute("aria-checked")).toBe("true");
+		clips.focus();
+		clips.click();
+		expect(clips.disabled).toBe(true);
+		expect(clips.getAttribute("aria-checked")).toBe("true");
+		await vi.waitFor(() => expect(clips.disabled).toBe(false));
+		expect(clips.getAttribute("aria-checked")).toBe("false");
+		expect(document.activeElement).toBe(clips);
+		expect(slider.disabled).toBe(false);
+		expect(readSandboxPreferences(storage).freeActivityClipsEnabled).toBe(false);
+
+		storage.setItem = () => { throw new Error("quota exceeded"); };
+		clips.click();
+		await vi.waitFor(() => expect(clips.disabled).toBe(false));
+		expect(clips.getAttribute("aria-checked")).toBe("false");
+		expect(readSandboxPreferences(storage).freeActivityClipsEnabled).toBe(false);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "保存失败" }));
+		cleanup();
+		root.remove();
+	});
+
 	it("opens the shared activity interval from the blueprint and saves it apart from the suite", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

@@ -9,6 +9,8 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0229](./done/ZP-2026-0229-quick-reply-speaking-poses.md) | 快捷回复按自然段切换说话姿态，支持多种预设与 AI 表情 | 2026-12-27 |
+| [ZP-2026-0231.2](./done/ZP-2026-0231.2-free-activity-clip-preference.md) | 单独关闭桌面自由活动短片 | 2026-12-27 |
+| [ZP-2026-0231.3](./done/ZP-2026-0231.3-xiaoz-wave-clip.md) | 小 Z 挥手短片与离线分页制作 | 2026-12-27 |
 | [ZP-2026-0230](./done/ZP-2026-0230-xiaoz-free-activity-clips.md) | 小 Z 在桌面自由活动中穿插三段短片 | 2026-12-26 |
 | [ZP-2026-0224](./done/ZP-2026-0224-companion-and-work-chat.md) | 完整聊天双入口与每只桌宠按日延续的陪伴主线 | 2026-12-25 |
 | [ZP-2026-0225](./done/ZP-2026-0225-unified-chat-history.md) | 主聊天优先，统一聊天记录与搜索，按需另开对话 | 2026-12-25 |

@@ -22,6 +22,7 @@ import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile
 import { sanitizePetPreferences, sanitizeSuitePackageReplacementPreferences } from './pet-preferences-migration';
 import { createPetPreferencesSaveCandidate, createStoredPetPreferencesValue } from './pet-preferences-storage';
 import { clampFreeActivityIntervalSeconds } from './pet-preferences-sanitizers';
+import type { FreeActivitySetting } from './pet-free-activity-persistence';
 import { createNextImportedSuiteId } from './pet-preferences-suite-library';
 import {
   PetPreferencesMutationConflictError,
@@ -119,6 +120,7 @@ export interface PetPreferencesOperations {
   setThemePreference(themePreference: PetThemePreference): Promise<PetPreferencesSubmitOutcome>;
   setReplyBubbleDurationSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
   setFreeActivityIntervalSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
+  setFreeActivityClipsEnabled(enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
   setGlobalShortcuts(shortcuts: PetGlobalShortcuts): Promise<PetPreferencesSubmitOutcome>;
   setSchedulerConfig(schedulerConfig: PetSchedulerConfig): Promise<PetPreferencesSubmitOutcome>;
   setSuiteIdleMotionStyle(suiteId: string, style: PetIdleMotionStyle): Promise<PetPreferencesSubmitOutcome>;
@@ -194,7 +196,7 @@ export function createPetPreferencesOperations(
 	options: {
     installedAssetRegistry?: InstalledAssetRegistry;
     suiteHandoff?: PetSuiteHandoffHooks;
-    persistFreeActivityInterval?: (seconds: number) => Promise<PetPreferencesSubmitOutcome>;
+    persistFreeActivitySetting?: (setting: FreeActivitySetting) => Promise<PetPreferencesSubmitOutcome>;
   } = {},
 ): PetPreferencesOperations {
   const installedAssetRegistry = options.installedAssetRegistry;
@@ -319,6 +321,16 @@ export function createPetPreferencesOperations(
     }
 
     return suite;
+  }
+
+  function setFreeActivitySetting(setting: FreeActivitySetting): Promise<PetPreferencesSubmitOutcome> {
+    if (options.persistFreeActivitySetting) return options.persistFreeActivitySetting(setting);
+    const { key, value } = setting;
+    return service.submit({
+      kind: 'app-field',
+      fingerprintSource: setting,
+      recompute: (current) => current[key] === value ? current : { ...current, [key]: value },
+    });
   }
 
   function submit(rawPlan: RawMutationPlan): Promise<PetPreferencesSubmitOutcome> {
@@ -743,15 +755,11 @@ export function createPetPreferencesOperations(
     },
 
     setFreeActivityIntervalSeconds(seconds) {
-      if (options.persistFreeActivityInterval) return options.persistFreeActivityInterval(seconds);
-      const interval = clampFreeActivityIntervalSeconds(seconds);
-      return service.submit({
-        kind: 'app-field',
-        fingerprintSource: { operation: 'set-free-activity-interval', interval },
-        recompute: (current) => current.freeActivityIntervalSeconds === interval
-          ? current
-          : { ...current, freeActivityIntervalSeconds: interval },
-      });
+      return setFreeActivitySetting({ key: 'freeActivityIntervalSeconds', value: clampFreeActivityIntervalSeconds(seconds) });
+    },
+
+    setFreeActivityClipsEnabled(enabled) {
+      return setFreeActivitySetting({ key: 'freeActivityClipsEnabled', value: enabled });
     },
 
     setGlobalShortcuts(shortcuts) {
