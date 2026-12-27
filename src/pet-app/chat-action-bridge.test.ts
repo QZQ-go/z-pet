@@ -108,7 +108,7 @@ describe("pet chat action bridge", () => {
       // The first paragraph's pose is applied before the bubble is positioned; the pet is occupied for the whole reply.
       await lifecycle.prepareSpeechSegment(reply, bubbles[0]);
       await vi.advanceTimersByTimeAsync(0);
-      expect(dispatchRuntimeCommand.mock.calls.map(([command]) => command.type)).toEqual(["play-action-group", "begin-speech-playback"]);
+      expect(dispatchRuntimeCommand.mock.calls.map(([command]) => command.type)).toEqual(["begin-speech-playback", "play-action-group"]);
       await lifecycle.prepareSpeechSegment(reply, bubbles[1]);
       expect(dispatchRuntimeCommand.mock.calls.filter(([command]) => command.type === "play-action-group")).toHaveLength(1);
       await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS);
@@ -188,6 +188,162 @@ describe("pet chat action bridge", () => {
       expect(dispatchRuntimeCommand.mock.calls.filter(([command]) => command.type === "begin-speech-playback")).toHaveLength(1);
     } finally {
       lifecycle.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  function speechHarness() {
+    eventListeners.listenToPetChatActionSuggestions.mockResolvedValue(() => {});
+    eventListeners.listenToPetChatPresenceFeedback.mockResolvedValue(() => {});
+    const lifecycle = createPetQuickReplyExpressionLifecycle({ random: () => 0.8 });
+    const bindings = createTriggerBindings({
+      "ai.action.expression-happy": { actionToken: "expression", actionGroupId: "redirect" },
+      "ai.action.expression-crying": { actionToken: "expression-crying", actionGroupId: "sad" },
+      "ai.expression.happy": { actionToken: "expression-happy", actionGroupId: "legacy" },
+      "ai.presence.working": { actionToken: "working", actionGroupId: "work" },
+    });
+    const commands: PetRuntimeCommand[] = [];
+    const bridge = attachPetChatActionRuntimeBridge({
+      getAvailableActionTokens: () => ["expression", "expression-happy", "working", "expression-crying"],
+      getSpeechPoseSource: () => ({
+        candidates: [{ actionToken: "expression", actionGroupId: "talk", materialIds: ["A", "B"] }],
+        frequency: "reply",
+      }),
+      getActiveSuiteId: () => "suite",
+      getTriggerBindings: () => bindings,
+      async dispatchRuntimeCommand(command) {
+        commands.push(command);
+        return { status: "accepted", mode: "expression", snapshot: { mode: "expression", visualSlot: "expression", updatedAt: "" } };
+      },
+      quickReplyExpressionLifecycle: lifecycle,
+      traceStore: createTraceStore(),
+    });
+    return {
+      bridge, bindings, commands, lifecycle,
+      played: () => commands.filter(c => c.type === "play-action-group").map(c => c.actionGroupId),
+      start(text: string, userMessageId = "user") {
+        const reply = {
+          suiteId: "suite", sessionId: "main", userMessageId, assistantMessageId: "answer",
+          origin: "quick-input", outcome: "completed", settledAt: 0, statusLabel: "回复", summary: "",
+          speech: { text, durationMs: 5000 },
+        } as const;
+        const plan = extractSpeechParagraphs(text);
+        lifecycle.onBubbleShown(reply, plan);
+        return {
+          prepare: (paragraph: number, index = paragraph) => lifecycle.prepareSpeechSegment(reply, {
+            index, paragraph, text: plan.paragraphs[paragraph].text, last: paragraph === plan.paragraphs.length - 1,
+          }),
+          close: () => lifecycle.onBubbleDismissed(reply),
+        };
+      },
+    };
+  }
+
+  it("redirects, deduplicates and rechecks expression routes without bypassing an unbind or the three-second cross-turn cooldown", async () => {
+    vi.useFakeTimers();
+    const h = speechHarness();
+    try {
+      const first = h.start("😢\n\n😊\n\n😊\n\n😢\n\n😊");
+      await first.prepare(0);
+      await first.prepare(1);
+      await first.prepare(2);
+      expect(h.played()).toEqual(["sad", "redirect"]);
+      h.bindings["ai.action.expression-crying"] = h.bindings["ai.action.expression-happy"];
+      await first.prepare(3);
+      expect(h.played()).toEqual(["sad", "redirect"]);
+      const redirect = h.bindings["ai.action.expression-happy"];
+      h.bindings["ai.action.expression-happy"] = null;
+      await first.prepare(4);
+      expect(h.played()).toEqual(["sad", "redirect", "talk"]);
+      first.close();
+      h.bindings["ai.action.expression-happy"] = redirect;
+      await vi.advanceTimersByTimeAsync(2_999);
+      const second = h.start("😊", "second");
+      await second.prepare(0);
+      expect(h.played()).toEqual(["sad", "redirect", "talk", "talk"]);
+      second.close();
+      await vi.advanceTimersByTimeAsync(1);
+      const third = h.start("😊", "third");
+      await third.prepare(0);
+      expect(h.played()).toEqual(["sad", "redirect", "talk", "talk", "redirect"]);
+      third.close();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      h.lifecycle.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a redirected expression when the last paragraph's structured suggestion selects the same group", async () => {
+    const h = speechHarness();
+    try {
+      const reply = h.start("好 😊\n\n第二句 😢");
+      h.bridge.projectHostedAction({
+        type: "pet-action-suggested", conversationId: "main", messageId: "user",
+        intent: {
+          schemaVersion: 1, suiteId: "suite", conversationId: "main", source: "llm-tool-call",
+          reason: "assistant-reply", actionToken: "expression-happy",
+        },
+      }, true);
+      await reply.prepare(0);
+      await reply.prepare(1);
+      expect(h.played()).toEqual(["redirect"]);
+      reply.close();
+      expect(h.commands.filter(c => c.type === "stop-action-group")).toHaveLength(1);
+    } finally {
+      h.lifecycle.dispose();
+    }
+  });
+
+  it("defers parallel work and its end to paragraph boundaries, preserving both leases through long reads", async () => {
+    vi.useFakeTimers();
+    const h = speechHarness();
+    const work = {
+      slot: "working", suiteId: "suite", conversationId: "other", messageId: "other-user", turnId: "other-turn",
+    } as const;
+    try {
+      const reply = h.start("第一段。\n\n第二段。\n\n第三段。");
+      await reply.prepare(0);
+      h.bridge.projectHostedPresence({ ...work, type: "presence-started" });
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS + 10_000);
+      await reply.prepare(0, 1);
+      expect(h.played()).toEqual(["talk"]);
+      await reply.prepare(1, 2);
+      expect(h.played()).toEqual(["talk", "work"]);
+      h.bridge.projectHostedPresence({ ...work, type: "presence-ended", reason: "completed" });
+      await vi.advanceTimersByTimeAsync(PET_PRESENCE_LEASE_TIMEOUT_MS + 10_000);
+      expect(h.commands.filter(c => c.type === "stop-action-group").map(c => c.actionGroupId)).toEqual(["talk"]);
+      expect(h.commands[h.commands.length - 1]).toMatchObject({ type: "renew-action-group-presence", actionGroupId: "work" });
+      await reply.prepare(2, 3);
+      expect(h.played()).toEqual(["talk", "work", "talk"]);
+      expect(h.commands.filter(c => c.type === "play-action-group").map(c => c.materialId)).toEqual(["A", undefined, "A"]);
+      reply.close();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.commands.filter(c => c.type === "stop-action-group").map(c => c.actionGroupId)).toEqual(["talk", "work", "talk"]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      h.lifecycle.dispose();
+      vi.useRealTimers();
+    }
+  });
+
+  it.each([true, false])("on dismissal restores only still-active work (finished: %s)", async finished => {
+    vi.useFakeTimers();
+    const h = speechHarness();
+    try {
+      const reply = h.start("单句。");
+      await reply.prepare(0);
+      const work = { slot: "working", suiteId: "suite", conversationId: "other", messageId: "user-b" } as const;
+      h.bridge.projectHostedPresence({ ...work, type: "presence-started" });
+      if (finished) h.bridge.projectHostedPresence({ ...work, type: "presence-ended", reason: "completed" });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.played()).toEqual(["talk"]);
+      reply.close();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.played()).toEqual(finished ? ["talk"] : ["talk", "work"]);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      h.lifecycle.dispose();
       vi.useRealTimers();
     }
   });

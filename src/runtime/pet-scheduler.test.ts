@@ -187,6 +187,20 @@ describe('createPetScheduler free-activity cycle', () => {
 		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', actionGroupId: 'group-a' });
 	});
 
+	it('does not schedule a return for a speaking pose that uses a free-activity template', () => {
+		const onIntent = vi.fn();
+		const scheduler = createPetScheduler({
+			getMode: () => 'free-activity',
+			isEligibleForFreeActivity: () => false,
+			isFreeActivitySuppressed: () => true,
+			onIntent,
+		});
+		scheduler.refresh();
+		expect(vi.getTimerCount()).toBe(0);
+		vi.advanceTimersByTime(125_000);
+		expect(onIntent).not.toHaveBeenCalled();
+	});
+
 	it('ZP-2026-0229: arms no idle wait and refuses immediate requests while a speech playback holds the cycle', () => {
 		const onIntent = vi.fn();
 		let mode: 'idle' | 'free-activity' = 'idle';

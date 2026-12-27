@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-08（ZP-2026-0206 新对话模型预览与首发绑定）
+> 最后更新：2026-12-27（快捷回复按自然段保持说话姿态）
 > 更新触发：聊天流式事件结构变化、桌宠情绪 / 动作映射变化、emoji 情绪路由、AI Gateway、Chat History Persistence 与 Pet Runtime / Control Surface 的契约变化
 
 ## 职责
@@ -68,7 +68,9 @@ AI Gateway 对下游只输出应用级事件。
 
 当前代码保留 `pet-emotion-suggested` 与最小 `pet-action-suggested` 事件契约，但 AI Gateway 不通过扫描 assistant 普通文本关键词生成动作建议。emoji 是受控例外；Pi debug 的 `suggest_pet_action` 是结构化来源。provider 原始 tool payload 只在 transport 边界解析，未知字段、未知 token 或越界参数 fail closed。
 
-presence reducer 位于 `src/chat/pet-chat-presence-feedback-router.ts`，以 `conversationId + messageId` 持有当前 round、active execution ID 集合、当前 thinking / working lease 和最多一个 queued expression。第一个 execution 先结束 thinking 再开始 working；工作表现覆盖这一轮后续工具调用、工具间推敲与流式回应，直到聊天终态。execution ended 只更新执行 ID 集合，不结束 working，也不补播工具间的 thinking / idle；active execution 集合为空仍可处于 working。完成、失败、取消和 supersede 都清理当前 lease；失败或取消丢弃排队表情。结构化动作覆盖 emoji，同一轮只在成功终态后派发一个最终 expression。
+presence reducer 位于 `src/chat/pet-chat-presence-feedback-router.ts`，以 `conversationId + messageId` 持有当前 round、active execution ID 集合、当前 thinking / working lease 和最多一个 queued expression。第一个 execution 先结束 thinking 再开始 working；工作表现覆盖这一轮后续工具调用、工具间推敲与流式回应，直到聊天终态。execution ended 只更新执行 ID 集合，不结束 working，也不补播工具间的 thinking / idle；active execution 集合为空仍可处于 working。完成、失败、取消和 supersede 都清理当前 lease；失败或取消丢弃排队表情。结构化动作覆盖 emoji，整轮只在成功终态后派发至多一个最终 expression。
+
+已保存的快捷回复只向桌面投递一次。主窗以套组、会话和用户消息标识整次播放，按[动作意图规则](./ai-pet-action-intents.done.md#structured-json-and-classifier-fallbacks)在本地为各自然段选择表情。分泡不会新增聊天事件、模型建议或历史记录。并行工作开始、续期和结束仍更新各自状态，主窗只在段界或收起时切换工作姿态。完整窗及其收窗后的单泡提醒沿用整轮规则。
 
 `src/chat/pet-chat-feedback-presentation.ts` 在 reducer 与 surface dispatch 之间串行安排视觉效果。成功结束时，working 从 start dispatch 返回起至少保留标准翻面 680 ms + 稳定画面 700 ms（合计 1380 ms），只等待当前展示尚未满足的部分，再派发表情；这份预算不会随工具数量累计。翻面预算复用 Runtime 的 `PET_FLIP_TRANSITION_MS`。等待只影响表现队列，文本、工具事实和聊天终态继续实时处理。失败、取消、新轮次、套组切换与 dispose 会立即释放等待、跳过旧队列，并清理实际已派发的 presence；即使 reducer 已收到成功终态，也必须能清理仍在收尾展示的 working。需要用户决定时，普通回复完成该轮并释放对应表现。跨窗口 fallback 等待发送回执，再推进下一项效果。
 
@@ -186,7 +188,7 @@ Pet Runtime 只接收整理后的 runtime-facing signal。
 | `chat-failed` / `chat-cancelled` | 结束当前 thinking 或 working，丢弃未派发表情 |
 | `chat-completed` | 结束当前 presence，再派发本轮唯一最终 expression，短动作结束后回 idle |
 
-运行时不应解析 assistant 文本来猜 provider、情绪或动作，也不应从文本中执行任意命令。emoji 情绪标记只能在 AI Gateway / chat responder 侧被转换为应用级事件，再经过 pet action dispatcher、scheduler 或 orchestrator 的受控映射。thinking presence 只能消费确定的本地生命周期事件，不能依赖 provider-specific reasoning / thinking chunk。
+运行时不应解析 assistant 文本来猜 provider、情绪或动作，也不应从文本中执行任意命令。整轮的 emoji 情绪标记由聊天侧转换为应用级事件。桌面快捷台词的逐段标记由主窗在播放前解析，两者都经套组受控映射，Runtime 只接收动作命令。thinking presence 只能消费确定的本地生命周期事件，不能依赖 provider-specific reasoning / thinking chunk。
 
 当前聊天 UI 消费这些事件的位置是 `src/chat/pet-chat-app.ts`，AI Gateway 输出事件的位置是 `src/ai/ai-gateway.ts`，round reducer 位于 `src/chat/pet-chat-presence-feedback-router.ts`。聊天内 companion stage ready 时，stage bridge 复用 runtime adapter 直接驱动 embedded runtime；stage 不可用时，跨窗口 app event 才进入 main bridge。主窗口 bridge 在 shell handoff 状态为 `chatDocked` 时忽略新 feedback，但仍负责停止自己已经租赁的旧 presence。聊天态用户 touch 继续进入同一个 runtime adapter / bridge。
 
@@ -214,7 +216,7 @@ AI 可以建议情绪或动作，但最终是否执行由应用内规则决定�
 2. 收到文本 delta 后，聊天 UI 逐步展示回复。
 3. 首次工作 execution 开始时 thinking 立即停止并明确 play working；后续 execution start / end 只更新事实，不重播动作或抽取素材。工具间推敲、工具失败后继续处理与流式文字都维持当前 working，最终由聊天成功、失败或取消收尾。重复、乱序和迟到事件按 execution ID 与 round identity 幂等处理，不调用 `toggle-working`。
 4. 首个文本 delta 只结束当前 thinking，普通聊天沿用约 700 ms 最短可见时长；已经进入 working 后，首段或后续文本均不退出工作。成功终态只补足当前 working 的 1380 ms 总预算，不再增加工具后 thinking。thinking 转入工作、失败、取消和 supersede 必须立即清理，不能等待视觉计时。
-5. 如果 assistant 回复中出现可信 emoji 情绪标记，或 Pi debug 动作工具给出结构化建议，Gateway 将其规范化为应用级事件；普通文本关键词不参与推断。结构化建议优先，一轮最多派发一个表情。
+5. 如果 assistant 回复中出现可信 emoji 情绪标记，或 Pi debug 动作工具给出结构化建议，Gateway 将其规范化为应用级事件；普通文本关键词不参与推断。结构化建议优先，一轮最多派发一个动作建议。
 6. `chat-completed` 先结束当前 presence，再按串行队列派发表情；失败或取消不派发排队表情。
 
 错误时也应走同一套事件：`chat-failed` + confused / sad 表现 + 可恢复提示，而不是只显示冰冷错误。

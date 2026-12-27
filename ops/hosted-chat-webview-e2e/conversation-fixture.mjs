@@ -47,3 +47,15 @@ export const sparrow = {
   ask: '给我讲讲窗台上的麻雀。',
   lines: ['嘘，你看窗台。', '昨天来这儿偷吃面包屑的那只小麻雀，又来啦。', '这回，它还带了个朋友！😊'],
 };
+
+// At the longest reading preference even reduced motion spans two 10s activity intervals.
+export const plainSpeech = {
+  ask: '再说说外面是什么样子。',
+  lines: [
+    '院子里那棵树的叶子快落光了。',
+    '风一吹，叶子就从枝头慢慢地飘下来。',
+    '有一片正好落在窗台上，离我很近。',
+    '一只小鸟停在对面的树枝上，朝这边看了看。',
+    '它又飞走了，树枝还在轻轻地晃。',
+  ],
+};

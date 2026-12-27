@@ -1593,6 +1593,12 @@ export function createPetRuntime({
           returnActiveActionGroupToIdle();
           return createAcceptedCommandResult();
         }
+        // A live edit can remove the current speaking group (including the
+        // implicit narrator). Retain the resolved pose until its owner stops
+        // it at a paragraph boundary. New requests see the updated groups.
+        if (activeSpeechPlaybackId !== undefined && activePresenceLeaseId !== undefined) {
+          return createAcceptedCommandResult();
+        }
         if (
           activeRuntimeActionGroup &&
           !actionGroups.some(
@@ -1743,7 +1749,7 @@ export function createPetRuntime({
         // Only a random activity is cut short. Feedback, working and leased
         // poses keep their own return paths; none of them lets the idle cycle
         // run, so nothing else is needed to keep the pet quiet.
-        if (isFreeActivityMode(state.mode)) {
+        if (isFreeActivityMode(state.mode) && activePresenceLeaseId === undefined) {
           clearActiveRuntimeActionGroup();
           scheduler.interruptAndReturn();
         } else if (!alreadyHeld) {
@@ -1759,7 +1765,7 @@ export function createPetRuntime({
         activeSpeechPlaybackId = undefined;
         // Back to idle: wait a whole interval rather than replaying what the
         // reply postponed. A temporary pose still showing keeps its own return.
-        scheduler.refresh();
+        if (activePresenceLeaseId === undefined) scheduler.refresh();
         return createAcceptedCommandResult();
       }
 

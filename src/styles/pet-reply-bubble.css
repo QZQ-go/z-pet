@@ -255,6 +255,11 @@
 
 /* The native window reserves a whole utterance. Only the ink and its padding
    take up space in the visible, interactive panel. */
+/* Keep the previous line invisible during the next paragraph's pose handoff. */
+.pet-reply-bubble-host[data-pet-speech="waiting"] {
+  visibility: hidden;
+}
+
 .pet-reply-bubble-host[data-pet-speech] {
   transform-origin: -14px var(--pet-speech-bubble-tail-top);
 }

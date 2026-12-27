@@ -104,6 +104,7 @@ export function createPetAppPreferencesSnapshotController({
 						provenance: activeSuite.provenance,
 						appearanceRefs: activeSuite.appearanceRefs,
 						actionRoutes: activeSuite.actionRoutes,
+						speechPose: activeSuite.speechPose,
 						actionTemplates: activeSuite.actionTemplates,
 					}
 				: undefined,

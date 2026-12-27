@@ -161,7 +161,7 @@ export function createPetScheduler({
 		idleFreeActivityTimeoutId = setTimeout(() => {
 			idleFreeActivityTimeoutId = null;
 			// A short pointer gesture can outlast this deadline without dispatching a runtime command on release.
-			if (!requestFreeActivity(true) && getMode() === 'idle' && freeActivityCandidates.length > 0) {
+			if (!requestFreeActivity(true) && !isFreeActivitySuppressed() && getMode() === 'idle' && freeActivityCandidates.length > 0) {
 				scheduleIdleFreeActivity(MIN_BLOCKED_FREE_ACTIVITY_RETRY_DELAY_MS);
 			}
 		}, Math.max(minimumDelayMs, delayMs));
@@ -189,9 +189,12 @@ export function createPetScheduler({
 
 	function refresh(): void {
 		clearAll();
+		// A leased speaking group can itself use the free-activity template.
+		// Its owner controls the return even if editing bindings forces a refresh.
+		if (isFreeActivitySuppressed()) return;
 		const mode = getMode();
 		if (mode === 'idle') {
-			if (!isFreeActivitySuppressed()) scheduleIdleFreeActivity();
+			scheduleIdleFreeActivity();
 			return;
 		}
 		if (isFreeActivityMode(mode)) scheduleFreeActivityReturn();

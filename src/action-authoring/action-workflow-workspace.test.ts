@@ -2155,6 +2155,10 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('lists every speech pool candidate in order and marks only the selected one', () => {
 		const { root, cleanup } = mountEditableDemo(speechSuite(['feedback-head-pat', 'rest-phone', 'feedback-shy'], 'paragraph'));
+		// Both feedback members need a keyboard target, even though their trigger id is shared.
+		const labels = root.querySelectorAll<HTMLButtonElement>('button[data-action-workflow-edge-trigger="trigger-speech-pool"]');
+		expect(Array.from(labels, (label) => label.dataset.actionWorkflowEdgeContextChain))
+			.toEqual(['chain-speech-feedback-head-pat', 'chain-speech-feedback-shy']);
 		selectAction(root, 'feedback-shy');
 		const candidates = Array.from(root.querySelectorAll<HTMLLIElement>('[data-action-workflow-speech-pool-section] .pet-action-workflow__speech-pool-candidate'));
 		expect(candidates.map((candidate) => candidate.querySelector('.pet-ui-list-row__title')?.textContent)).toEqual(['摸头反馈组', '玩手机', '害羞反馈组']);

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-09-14
+> 最后更新：2026-12-27（快捷回复按自然段保持说话姿态）
 > 更新触发：AI tool-call 可建议的表情 action token、emoji 情绪路由、聊天 lifecycle presence 与 suite-scoped trigger binding 映射变化
 
 ## 职责
@@ -41,7 +41,7 @@ LLM / Provider
 
 其中：
 
-1. `AI Gateway` 是唯一理解 provider tool/function calling、structured output、provider stream、assistant emoji signal 或外部 agent payload 的模块。
+1. `AI Gateway` 是唯一理解 provider tool/function calling、structured output、provider stream 或外部 agent payload 的模块。
 2. `PetActionIntent` 是 provider-neutral 的内部动作意图，只表达“建议桌宠表达什么”，不表达 provider 原始 payload。
 3. `Pet Action Dispatcher` 负责把动作意图转成 runtime-facing 请求，并做 allowlist、降级、冷却、优先级和可执行性预检查。
 4. `Pet Scheduler` 继续负责时机、持续时间、抢占和切换资格。
@@ -136,9 +136,13 @@ emoji route 必须遵守：
 
 - 只消费 assistant 回复，不默认消费用户消息；
 - 跳过代码块、inline code、引用和 emoji 列表说明；
-- 同一轮回复最多触发一次，且进入 dispatcher 冷却；
+- 整轮最多派发一次动作建议。完整窗按轮处理，桌面快捷台词另按自然段在本地选择表情。
 - 只输出 emotion 或受控 action token，不输出素材路径、DOM selector、CSS animation 或 Tauri command；
 - 用户通过 suite-scoped trigger binding 禁用或重定向 AI 表情入口时，emoji route 不能绕过。
+
+快捷回复在桌面播放时，主窗按口述自然段调用同一受控 emoji 路由，每段最多取一个信号。段尾标记从首泡生效。代码、引用、表格、示例列表、链接目标和截断掉的内容不参与选择。整轮的 emoji 建议不叠加。无段号的合法结构化建议仅在最后一个口述段优先尝试一次。若不可用，再尝试该段的 emoji、普通说话姿态和本宠待机。
+
+表情经当前套组的动作入口解析，尊重禁用与重定向。成功播放的 emoji 在不同回复间冷却 3 秒。同一条快捷回复可在相邻自然段切换表情，连续命中同一目标时保持。该过程不增加模型工具或请求。详见[桌面播放](./conversation-execution-lifecycle.done.md#快捷回复的桌面播放)。
 
 低风险情绪和轻量动作可以通过结构化 JSON side-channel 表达，例如在一轮回复旁边附带情绪、强度和动作建议。这类输出适合：
 
