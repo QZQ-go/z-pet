@@ -1,3 +1,5 @@
+import { PetDiscovery } from "./pet-discovery";
+import { createPetHubClient, type PetHubClient } from "./pet-hub-client";
 import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
@@ -133,6 +135,7 @@ interface MountPetConsoleAppOptions {
 	aiFailureDiagnosticsProvider?: () => Promise<readonly AiFailureDiagnosticSummary[]>;
 	diagnosticReportSaver?: (reportJson: string) => Promise<SaveDiagnosticReportResult>;
 	bundledGalleryItems?: readonly BundledSystemGalleryItem[];
+	petHubClient?: PetHubClient;
 	suitePackageExporter?: PetSuitePackageExporter;
 	suitePackageImporter?: PetSuitePackageImporter;
 	installedAssetStoreIndex?: InstalledAssetStoreIndex;
@@ -190,6 +193,7 @@ export async function mountPetConsoleApp(
 		aiFailureDiagnosticsProvider,
 		diagnosticReportSaver = (json) => saveDiagnosticReportFile(json),
 		bundledGalleryItems = [],
+		petHubClient,
 		suitePackageExporter = createDefaultSuitePackageExporter(),
 		suitePackageImporter = createDefaultSuitePackageImporter(),
 		installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
@@ -387,6 +391,7 @@ export async function mountPetConsoleApp(
 	const toastController = createPetConsoleToastController(consoleToastHost);
 	const spaceAdminClient = spaceAdminClientOption
 		?? (hasTauriRuntime() ? createTauriSpaceAdminClient() : undefined);
+	const petDiscovery = new PetDiscovery(petHubClient ?? (hasTauriRuntime() ? createPetHubClient() : undefined));
 	const spaceManagementState = createConsoleSpaceManagementState();
 	let refreshSpaceManagement: (() => void) | undefined;
 	let spaceManagementBinding: AbortController | undefined;
@@ -518,6 +523,7 @@ export async function mountPetConsoleApp(
 		}
 		// 管理面属于套组页；离开时关闭，避免其他 section 挂着一个失效的模态窗口。
 		const section = surfaceState.getSnapshot().activeSection;
+		if (section !== "suite") petDiscovery.leave();
 		if (section !== "suite" && spaceManagementState.getSnapshot().open) {
 			spaceManagementState.close();
 		}
@@ -557,8 +563,9 @@ export async function mountPetConsoleApp(
 		syncAiPersistenceRetryFeedback();
 		if (navigationHadFocus) {
 			const heading = root.querySelector<HTMLElement>("[data-console-workspace-header] h1");
+			const tab = root.querySelector<HTMLElement>("[data-hub-tab][aria-selected=true]");
 			heading?.setAttribute("tabindex", "-1");
-			heading?.focus({ preventScroll: true });
+			(tab ?? heading)?.focus({ preventScroll: true });
 		}
 		actionEditorOncePreviewLifecycle.arm();
 
@@ -604,6 +611,7 @@ export async function mountPetConsoleApp(
 				aiSettingsState,
 				surfaceState,
 				actionEditorPanelState,
+				petDiscovery,
 				suitePackageExporter,
 				suitePackageImporter,
 				syncMarkup,

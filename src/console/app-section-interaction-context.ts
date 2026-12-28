@@ -1,3 +1,4 @@
+import type { PetDiscovery } from "./pet-discovery";
 import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
@@ -58,6 +59,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	aiFirstRunSetupRecordStore?: AiFirstRunSetupRecordStore;
 	surfaceState: ConsoleSurfaceStateController;
 	actionEditorPanelState: ActionEditorPanelState;
+	petDiscovery: PetDiscovery;
 	suitePackageExporter: PetSuitePackageExporter;
 	suitePackageImporter: PetSuitePackageImporter;
 	syncMarkup: () => void;
@@ -89,6 +91,7 @@ export function createConsoleSectionInteractionMountOptions({
 	aiFirstRunSetupRecordStore,
 	surfaceState,
 	actionEditorPanelState,
+	petDiscovery,
 	suitePackageExporter,
 	suitePackageImporter,
 	syncMarkup,
@@ -206,6 +209,7 @@ export function createConsoleSectionInteractionMountOptions({
 			surfaceState.getSnapshot().recentlyImportedSuiteId,
 		setRecentlyImportedSuiteId: surfaceState.setRecentlyImportedSuiteId,
 		actionEditorPanelState,
+		petDiscovery,
 		suitePackageExporter,
 		suitePackageImporter,
 		getIsImportingSuitePackage: () =>

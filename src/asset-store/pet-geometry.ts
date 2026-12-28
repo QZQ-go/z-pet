@@ -201,7 +201,7 @@ function resolvePetImageMetrics(
   };
 }
 
-async function computePetVisualGeometry(
+export async function computePetVisualGeometry(
   imageUrl: string,
   alphaThreshold: number,
 ): Promise<PetVisualGeometry | null> {

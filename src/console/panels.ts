@@ -304,7 +304,7 @@ function renderSuiteDetailsDialog(summary: PetSuiteCardSummary): string {
 			<section class="pet-ui-dialog pet-console-suite-details-dialog" role="dialog" aria-modal="true" aria-labelledby="suite-details-title-${escapeHtml(summary.suiteId)}" tabindex="-1">
 				<div class="pet-ui-dialog__header">
 					<div class="pet-ui-dialog__copy">
-						<p class="pet-ui-dialog__eyebrow">套组详情</p>
+						<p class="pet-ui-dialog__eyebrow">桌宠详情</p>
 						<h3 id="suite-details-title-${escapeHtml(summary.suiteId)}" class="pet-ui-dialog__title">${escapeHtml(summary.name)}</h3>
 					</div>
 					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-suite-details-close>关闭</button>
@@ -423,7 +423,9 @@ export function renderPetSuitePanel({
 	return `
 		<section class="pet-console-panel" data-console-panel="suite">
 			<div class="pet-console-suite-workspace" data-suite-workspace>
-				<div class="pet-console-suite-list" data-suite-list aria-label="桌宠套组列表">
+				<div class="pet-hub-local" data-hub-local role="tabpanel" aria-labelledby="pet-hub-mine" id="pet-hub-local">
+				<div class="pet-hub-heading" data-hub-owned hidden><h2>已拥有</h2></div>
+				<div class="pet-console-suite-list" data-suite-list aria-label="我的桌宠">
 					${orderedSuites
 						.map((suite) => {
 							const isActiveSuite = suite.id === activeSuite.id;
@@ -559,9 +561,9 @@ export function renderPetSuitePanel({
 											class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-suite-card__details"
 											type="button"
 											data-suite-details="${suiteId}"
-											aria-label="查看${suiteName}套组详情"
+											aria-label="查看${suiteName}桌宠详情"
 										>
-											套组详情
+											桌宠详情
 										</button>
 										${isActiveSuite ? `
 											<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost} pet-console-suite-card__active-action" type="button" disabled aria-label="${suiteName}正在使用">
@@ -579,6 +581,8 @@ export function renderPetSuitePanel({
 						})
 						.join("")}
 				</div>
+				</div>
+				<div class="pet-hub-online" id="pet-hub-online" data-hub-online hidden></div>
 			</div>
 		</section>
 	`.trim();
@@ -1058,9 +1062,9 @@ export function renderConsoleSidebar({
 					<span class="pet-console-sidebar__brand">z-pet</span>
 					<span class="pet-console-sidebar__label">控制台</span>
 				</div>
-				<button class="pet-console-sidebar__suite" type="button" data-console-current-suite data-console-target="suite" aria-label="当前套组：${suiteName}，查看桌宠套组" title="${suiteName}">
+				<button class="pet-console-sidebar__suite" type="button" data-console-current-suite data-console-target="suite" aria-label="当前桌宠：${suiteName}，查看我的桌宠" title="${suiteName}">
 					<span class="pet-console-sidebar__preview" aria-hidden="true"><img src="${previewSrc}" alt="" draggable="false"></span>
-					<span class="pet-console-sidebar__suite-copy"><small>当前套组</small><strong>${suiteName}</strong></span>
+					<span class="pet-console-sidebar__suite-copy"><small>当前桌宠</small><strong>${suiteName}</strong></span>
 					<svg class="pet-console-sidebar__chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
 				</button>
 				${renderConsoleNav({ activeSection })}

@@ -106,7 +106,7 @@ it.each(['committed', 'commit-outcome-unknown'] as const)(
 				},
 				operations: {
 					async appendImportedSuite(imported, options) {
-						expect(imported).toBe(suite);
+						expect(imported).toEqual({ ...suite, importedPackageSha256: job.payloadSha256 });
 						expect(options).toEqual({ operationId: job.operationId, suiteId: suite.id });
 						events.push('commit-attempted');
 						return { status: commitStatus };

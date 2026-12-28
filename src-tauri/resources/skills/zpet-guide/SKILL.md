@@ -1,10 +1,10 @@
 ---
 name: zpet-guide
-description: Explain how the z-pet desktop app works: ordinary operations, Skill visibility, local data boundaries, saved-conversation recall, and getting more desktop pets from the official hub https://pet.qzq.zone/hub. Choose a focused reference; do not load every reference by default.
+description: Explain how the z-pet desktop app works: ordinary operations, Skill visibility, local data boundaries, saved-conversation recall, and getting more desktop pets in 我的桌宠 → 发现桌宠 or from the official hub https://pet.qzq.zone/hub. Choose a focused reference; do not load every reference by default.
 x-zpet-display-name-zh-CN: z-pet 使用指南
-x-zpet-display-description-zh-CN: 解释 z-pet 的常用操作、Skill 可见性、数据边界、获取更多桌宠的官方站点，并按需查找旧会话。
+x-zpet-display-description-zh-CN: 解释 z-pet 的常用操作、Skill 可见性、数据边界、在应用内发现和下载桌宠的方法，并按需查找旧会话。
 x-zpet-context-role: project-guide
-x-zpet-facts-version: 4
+x-zpet-facts-version: 5
 ---
 
 # z-pet project guide

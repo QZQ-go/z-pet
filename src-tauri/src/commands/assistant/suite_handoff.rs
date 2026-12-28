@@ -24,21 +24,22 @@ pub(crate) fn begin_suite_handoff(
     suite_id: &str,
     target_suite_id: &str,
     token: &str,
+    only_if_idle: bool,
 ) -> Result<SuiteHandoffState, String> {
     if !valid_id(token) || !valid_id(target_suite_id) {
         return Err("invalid-handoff-identity".into());
     }
     let _lifecycle_guard = crate::commands::suite_lifecycle::read_guard();
     let state = suite(profile_home, suite_id)?;
-    acquire_suite_handoff(&state, target_suite_id, token)
-}
-
-fn acquire_suite_handoff(
-    state: &Shared,
-    target_suite_id: &str,
-    requested_token: &str,
-) -> Result<SuiteHandoffState, String> {
     let mut locked = state.lock().map_err(|_| "state-unavailable")?;
+    // A delayed install may switch only while idle. Never adopt another handoff
+    // or interrupt a turn. Admission takes the same suite mutex before host.admit.
+    if only_if_idle {
+        if locked.suite_handoff.is_some() || !active_handoff_request_ids(&locked).is_empty() {
+            return Err("suite-busy".into());
+        }
+        crate::commands::chat_turns::check_suite_drained(suite_id)?;
+    }
     match &locked.suite_handoff {
         Some(current) if current.target_suite_id == target_suite_id => Ok(SuiteHandoffState {
             token: current.token.clone(),
@@ -47,11 +48,11 @@ fn acquire_suite_handoff(
         Some(_) => Err("suite-handoff-active".into()),
         None => {
             locked.suite_handoff = Some(SuiteHandoff {
-                token: requested_token.to_owned(),
+                token: token.to_owned(),
                 target_suite_id: target_suite_id.to_owned(),
             });
             Ok(SuiteHandoffState {
-                token: requested_token.to_owned(),
+                token: token.to_owned(),
                 request_ids: active_handoff_request_ids(&locked),
             })
         }

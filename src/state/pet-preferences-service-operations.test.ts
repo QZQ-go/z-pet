@@ -21,6 +21,8 @@ import {
   projectPetSuiteActionGroupsV2,
 } from '../suite/pet-action-group-v2';
 import { derivePetActionRoutesFromLegacy } from '../suite/pet-action-routes';
+import { arePetRecommendationsDismissed } from './pet-preferences-suite-library';
+import { exportPetSuitePackageById, importPetSuitePackage } from './pet-preferences-suite-package';
 import { setActiveSuiteInPreferences } from './pet-preferences-service-state';
 
 let operationCounter = 0;
@@ -780,6 +782,66 @@ describe('createPetPreferencesOperations', () => {
     expect(commitSpy).not.toHaveBeenCalled();
   });
 
+  it('persists manual dismissal across restarts and ignores a failed dismissal', async () => {
+    const { operations, service, repository } = await createMountedOperations();
+    expect(arePetRecommendationsDismissed(service.getSnapshot()!)).toBe(false);
+    repository.setNextCommitFault('storage-failure');
+    expect((await operations.dismissPetRecommendations()).status).toBe('storage-failure');
+    expect(arePetRecommendationsDismissed(service.getSnapshot()!)).toBe(false);
+    expect((await operations.dismissPetRecommendations()).status).toBe('committed');
+    expect((await operations.dismissPetRecommendations()).status).toBe('unchanged');
+    await operations.setThemePreference('dark');
+    service.unmount();
+    await service.mount();
+    expect(arePetRecommendationsDismissed(service.getSnapshot()!)).toBe(true);
+    expect(service.getSnapshot()!.suiteLibrary.suites).toHaveLength(1);
+  });
+
+  it('retires recommendations on the third pet even if acquired out of the console and later deleted', async () => {
+    const { operations, service, repository } = await createMountedOperations();
+    await operations.addDefaultSuiteFromTemplate();
+    const two = service.getSnapshot()!;
+    expect(arePetRecommendationsDismissed(two)).toBe(false);
+    await operations.appendImportedSuite(two.suiteLibrary.suites[0], { suiteId: 'third' });
+    expect(repository.readDecodedEnvelope()!.preferences.petRecommendationsDismissed).toBe(true);
+    await operations.deleteSuite('third');
+    expect(repository.readDecodedEnvelope()!.preferences.petRecommendationsDismissed).toBe(true);
+    expect(service.getSnapshot()!.suiteLibrary.suites).toHaveLength(2);
+  });
+
+  it('remembers a legacy profile with three pets when its first mutation removes the active one', async () => {
+    const { operations, service, repository } = await createMountedOperations();
+    const legacy = repository.readDecodedEnvelope()!;
+    const first = legacy.preferences.suiteLibrary.suites[0];
+    legacy.preferences.suiteLibrary.suites.push({ ...first, id: 'b' }, { ...first, id: 'c' });
+    repository.writeCanonicalRaw(JSON.stringify(legacy));
+    service.unmount();
+    await service.mount();
+    expect(arePetRecommendationsDismissed(service.getSnapshot()!)).toBe(true);
+    await operations.deleteSuite(first.id);
+    expect(service.getSnapshot()!.suiteLibrary.suites).toHaveLength(2);
+    expect(repository.readDecodedEnvelope()!.preferences.petRecommendationsDismissed).toBe(true);
+  });
+
+  it('keeps archive digests local to actual imports, excluding duplicates and portable data', async () => {
+    const { operations, service } = await createMountedOperations();
+    const digest = 'a'.repeat(64);
+    const first = service.getSnapshot()!.suiteLibrary.suites[0];
+    const imported = { ...first, id: 'official', provenance: { type: 'imported' as const }, importedPackageSha256: digest };
+    await operations.appendImportedSuite(imported);
+    await operations.setActiveSuiteId('official');
+    await operations.renameActiveSuite('renamed');
+    await operations.dismissPetRecommendations();
+    const current = service.getSnapshot()!;
+    expect(current.suiteLibrary.suites[1].importedPackageSha256).toBe(digest);
+    const exported = exportPetSuitePackageById(current, 'official')!;
+    expect(JSON.stringify(exported)).not.toMatch(/importedPackageSha256|petRecommendationsDismissed/);
+    const spoofed = importPetSuitePackage(current, { ...exported, suite: { ...exported.suite, importedPackageSha256: digest } });
+    expect(spoofed!.suiteLibrary.suites[2].importedPackageSha256).toBeUndefined();
+    await operations.duplicateActiveSuite('copy');
+    expect(service.getSnapshot()!.suiteLibrary.suites[2].importedPackageSha256).toBeUndefined();
+  });
+
   it('assigns a fresh suite id when an imported suite id collides', async () => {
     const { operations, service } = await createMountedOperations();
     const existing = service.getSnapshot()!.suiteLibrary.suites[0];
@@ -817,6 +879,7 @@ describe('createPetPreferencesOperations', () => {
   it('persists the complete active package and swaps the single recovery slot on restore', async () => {
     const { operations, service, repository } = await createMountedOperations();
     const oldAvatar = createAvatarFixtures('before-package-upgrade');
+    await operations.dismissPetRecommendations();
     await operations.setThemePreference('dark');
     await operations.setFreeActivityClipsEnabled(false);
     await operations.setActiveSuiteAvatar(oldAvatar.avatar, oldAvatar.galleryItems);
@@ -834,6 +897,7 @@ describe('createPetPreferencesOperations', () => {
     const upgraded: PetSuite = {
       ...target,
       name: 'Upgraded Pet',
+      importedPackageSha256: 'a'.repeat(64),
       provenance: { type: 'imported' },
       idleMotionStyle: 'vertical',
       packageMetadata: { id: 'new-package', name: 'Upgraded Pet', author: 'Author', version: '2.0', description: '' },
@@ -885,6 +949,7 @@ describe('createPetPreferencesOperations', () => {
     const secondReplacement: PetSuite = {
       ...upgraded,
       name: 'Upgraded Pet 3',
+      importedPackageSha256: 'b'.repeat(64),
       packageMetadata: { id: 'new-package', name: 'Upgraded Pet 3', author: 'Author', version: '3.0', description: '' },
       schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG, freeActivityDelayMs: 39_000 },
     };
@@ -907,6 +972,9 @@ describe('createPetPreferencesOperations', () => {
     if (restored.status !== 'committed') return;
     const storedRestore = repository.readDecodedEnvelope()!.preferences;
     expect(storedRestore.freeActivityClipsEnabled).toBe(false);
+    expect(storedRestore.petRecommendationsDismissed).toBe(true);
+    expect(storedRestore.suiteLibrary.suites[0].importedPackageSha256).toBe('a'.repeat(64));
+    expect(storedRestore.suiteRecoverySlots[target.id].suite.importedPackageSha256).toBe('b'.repeat(64));
     expect(storedRestore.suiteLibrary.suites[0]).toMatchObject({
       id: target.id, name: 'Upgraded Pet', idleMotionStyle: 'vertical', schedulerConfig: upgraded.schedulerConfig,
     });

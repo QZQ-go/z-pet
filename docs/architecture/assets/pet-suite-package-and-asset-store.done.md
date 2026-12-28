@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-07（ZP-2026-0202：以目录通知唤醒外部套组管理执行器）
-> Verified: 2026-11-21
+> 最后更新：2026-12-29（ZP-2026-0237 官方桌宠目录与按需安装）
+> Verified: 2026-12-29
 > Code-Anchor: src/state/pet-preferences-service-operations.ts#createPetPreferencesOperations
 > Code-Anchor: src/suite/pet-suite-package-install-service.ts#createPackageInstallService
 > Code-Anchor: src/suite/pet-suite-package-import.ts#stagePetSuitePackageBundle
@@ -384,6 +384,14 @@ Manifest 中禁止出现：
 - 提交约束为 `operationId → payloadSha256 + contentPolicyVersion + plannedSuiteId + packageInstanceId`；同 ID 不同输入返回身份冲突，重试不产生副本，新 operation 才允许复制同一包。
 - 每个 operation 独占 `packageInstanceId`，资产仍落在 `user:imported/<package-instance-id>/…`；commit 前失败只回收本 operation 未被引用的资产，commit 后只补写回执。
 - 提交证据 `install-jobs/evidence/<operationId>.json` 记录 operationId、实际 suiteId 与 committed revision，使 256 条滚动 mutation 回执淘汰后仍能对账“已提交但 job/回执未更新”。
+
+### 官方桌宠目录与按需安装
+
+[原生命令](../../../src-tauri/src/commands/pet_hub.rs)仅向 `pet-console` 开放 `pet_hub_catalog`、`pet_hub_preview`、`pet_hub_install`。控制台只传页码、作品与发行 ID、预览位置或操作 ID。宿主从固定官网读取公开目录，每页 100 条，最多 10 页，预览仅返回受限静态 WebP。仅发行资源允许一次 HTTPS 跳转到指定对象存储桶。迁移分发域名或存储桶时需同步审阅跳转约束。
+
+下载时宿主重新确认作品与发行均已发布，校验格式版本和大小上限。临时文件在提交后清理。[安装队列](../../../src-tauri/src/commands/install_jobs.rs)核对实际字节数和 SHA-256，再交给主窗口沿用包解析与入库流程。此后通过该队列导入的 `.zpet` / `.zip` 在本机套组保留 `importedPackageSha256`，随整包替换与恢复更新。导出、复制和包内自报字段均不能传递此身份。[发现页](../../../src/console/pet-discovery.ts)用官网已发布版本摘要匹配本机副本，不根据名称选择升级对象。
+
+「下载并换上」的切换意图仅在发起控制台保留，以操作 ID 关联终态。安装服务仍只入库。[偏好操作](../../../src/state/pet-preferences-service-operations.ts)在换宠时检查原活动套组，调用既有 `assistant_begin_suite_handoff` 的 `onlyIfIdle` 分支。在套组锁下确认无交接和活动请求才阻止新任务，跳过中断流程，提交时再次检查当前选择，完成后释放。
 
 ### 外部套组管理队列
 

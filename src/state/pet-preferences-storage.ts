@@ -9,6 +9,7 @@ import {
   stripSuiteOwnedOptionalProjections,
 } from './pet-suite-owned-projections';
 import {
+  arePetRecommendationsDismissed,
   synchronizeSuiteLibraryInput,
   type PetPreferencesCandidate,
 } from './pet-preferences-suite-library';
@@ -49,6 +50,7 @@ interface StoredPetPreferencesValue {
   replyBubbleDurationSeconds?: unknown;
   freeActivityIntervalSeconds?: unknown;
   freeActivityClipsEnabled?: unknown;
+  petRecommendationsDismissed?: unknown;
   globalShortcuts?: unknown;
   suiteLibrary?: unknown;
   suiteRecoverySlots?: unknown;
@@ -93,6 +95,7 @@ export function parseStoredPetPreferencesCandidate(
       replyBubbleDurationSeconds: parsed.replyBubbleDurationSeconds,
       freeActivityIntervalSeconds: parsed.freeActivityIntervalSeconds,
       freeActivityClipsEnabled: parsed.freeActivityClipsEnabled,
+      petRecommendationsDismissed: parsed.petRecommendationsDismissed,
       globalShortcuts: parsed.globalShortcuts,
       suiteLibrary: parsed.suiteLibrary,
       suiteRecoverySlots: parsed.suiteRecoverySlots,
@@ -161,6 +164,8 @@ export function createPetPreferencesSaveCandidate(
   preferences: PetPreferencesInput,
   currentPreferences: PetPreferences,
 ): PetPreferencesCandidate {
+  // Check the previous library before a deletion can shrink it or switch the active suite.
+  const alreadyDismissed = arePetRecommendationsDismissed(currentPreferences);
   const targetSuite = preferences.suiteLibrary?.suites.find(
     (suite) => suite.id === preferences.suiteLibrary?.activeSuiteId,
   );
@@ -215,6 +220,7 @@ export function createPetPreferencesSaveCandidate(
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds ?? currentPreferences.freeActivityIntervalSeconds,
     freeActivityClipsEnabled: preferences.freeActivityClipsEnabled ?? currentPreferences.freeActivityClipsEnabled,
     globalShortcuts: preferences.globalShortcuts ?? currentPreferences.globalShortcuts,
+    petRecommendationsDismissed: alreadyDismissed || preferences.petRecommendationsDismissed,
     ...actionState,
   };
 

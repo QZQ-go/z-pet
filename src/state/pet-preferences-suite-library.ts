@@ -31,11 +31,20 @@ export interface PetPreferencesCandidate extends LegacySuiteInput {
   replyBubbleDurationSeconds?: unknown;
   freeActivityIntervalSeconds?: unknown;
   freeActivityClipsEnabled?: unknown;
+  petRecommendationsDismissed?: unknown;
   globalShortcuts?: unknown;
   suiteLibrary?: unknown;
   suiteRecoverySlots?: unknown;
   suiteRecoveryCorruptSuiteIds?: unknown;
   localAppState?: unknown;
+}
+
+/** Existing profiles with at least three pets are already past discovery. */
+export function arePetRecommendationsDismissed(preferences: {
+  petRecommendationsDismissed?: unknown;
+  suiteLibrary: PetSuiteLibrary;
+}): boolean {
+  return preferences.petRecommendationsDismissed === true || preferences.suiteLibrary.suites.length >= 3;
 }
 
 /**

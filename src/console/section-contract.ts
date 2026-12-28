@@ -19,9 +19,9 @@ export const PET_CONSOLE_SECTIONS = [
 		id: "suite",
 		group: "regular",
 		visibleInNavigation: true,
-		title: "桌宠套组",
+		title: "我的桌宠",
 		eyebrow: "Suite",
-		summary: "查看本机套组，并切换当前正在使用的桌宠。",
+		summary: "管理和切换本机桌宠，发现更多桌宠。",
 	},
 	{
 		id: "ai",

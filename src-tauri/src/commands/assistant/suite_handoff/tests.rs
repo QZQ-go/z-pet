@@ -2,6 +2,39 @@ use super::*;
 use crate::commands::assistant::{begin_task_at_with_chat_origin, tests::Fixture};
 
 #[test]
+fn idle_only_suite_handoff_never_stops_work_or_resumes_another_gate() {
+    let f = Fixture::new();
+    let root = f.0.join("app");
+    let first = begin_task_at_with_chat_origin(
+        &root,
+        "idle-check",
+        "active-work",
+        "pet-chat",
+        "existing work",
+        Some("conversation-a"),
+        Some("message-a"),
+        None,
+        None,
+    )
+    .unwrap();
+    let try_switch = || begin_suite_handoff(&root, "idle-check", "next", "download", true);
+    assert_eq!(try_switch().unwrap_err(), "suite-busy");
+    {
+        let state = first.state.lock().unwrap();
+        assert!(state.suite_handoff.is_none());
+        assert!(state.active.contains_key("active-work"));
+    }
+    drop(first);
+    begin_suite_handoff(&root, "idle-check", "next", "other", false).unwrap();
+    assert_eq!(try_switch().unwrap_err(), "suite-busy");
+    end_suite_handoff(&root, "idle-check", "other").unwrap();
+    let gate = try_switch().unwrap();
+    assert_eq!(gate.token, "download");
+    assert!(gate.request_ids.is_empty());
+    end_suite_handoff(&root, "idle-check", "download").unwrap();
+}
+
+#[test]
 fn suite_handoff_blocks_new_tasks_until_the_owner_releases_its_token() {
     let f = Fixture::new();
     let root = f.0.join("app");
@@ -17,10 +50,10 @@ fn suite_handoff_blocks_new_tasks_until_the_owner_releases_its_token() {
         None,
     )
     .unwrap();
-    let handoff = begin_suite_handoff(&root, "pet-1", "pet-2", "handoff-1").unwrap();
+    let handoff = begin_suite_handoff(&root, "pet-1", "pet-2", "handoff-1", false).unwrap();
     assert_eq!(handoff.request_ids.len(), 1);
     assert_eq!(handoff.token, "handoff-1");
-    let resumed = begin_suite_handoff(&root, "pet-1", "pet-2", "new-webview-token").unwrap();
+    let resumed = begin_suite_handoff(&root, "pet-1", "pet-2", "new-webview-token", false).unwrap();
     assert_eq!(resumed.token, "handoff-1");
     assert_eq!(resumed.request_ids, handoff.request_ids);
 
@@ -46,7 +79,7 @@ fn suite_handoff_blocks_new_tasks_until_the_owner_releases_its_token() {
         Err(error) if error == "handoff-token-mismatch"
     ));
     assert!(matches!(
-        begin_suite_handoff(&root, "pet-1", "pet-3", "handoff-2"),
+        begin_suite_handoff(&root, "pet-1", "pet-3", "handoff-2", false),
         Err(error) if error == "suite-handoff-active"
     ));
 
@@ -62,7 +95,7 @@ fn suite_handoff_blocks_new_tasks_until_the_owner_releases_its_token() {
         .contains_key("active-before-handoff"));
     drop(first);
     assert!(
-        begin_suite_handoff(&root, "pet-1", "pet-2", "new-webview-token")
+        begin_suite_handoff(&root, "pet-1", "pet-2", "new-webview-token", false)
             .unwrap()
             .request_ids
             .is_empty()
@@ -86,14 +119,20 @@ fn suite_handoff_blocks_new_tasks_until_the_owner_releases_its_token() {
 fn suite_handoff_recovery_adopts_canonical_token_and_releases_only_committed_target() {
     let f = Fixture::new();
     let root = f.0.join("app");
-    let initial = begin_suite_handoff(&root, "pet-old", "pet-new", "webview-token").unwrap();
+    let initial = begin_suite_handoff(&root, "pet-old", "pet-new", "webview-token", false).unwrap();
     assert_eq!(initial.token, "webview-token");
 
-    let resumed =
-        begin_suite_handoff(&root, "pet-old", "pet-new", "replacement-webview-token").unwrap();
+    let resumed = begin_suite_handoff(
+        &root,
+        "pet-old",
+        "pet-new",
+        "replacement-webview-token",
+        false,
+    )
+    .unwrap();
     assert_eq!(resumed.token, "webview-token");
     assert!(matches!(
-        begin_suite_handoff(&root, "pet-old", "pet-other", "other-token"),
+        begin_suite_handoff(&root, "pet-old", "pet-other", "other-token", false),
         Err(error) if error == "suite-handoff-active"
     ));
 
@@ -120,7 +159,7 @@ fn committed_handoff_recovery_requires_matching_canonical_active_suite() {
         crate::commands::preferences::InitializeDefaultOutcome::Ready { .. }
     ));
 
-    begin_suite_handoff(&profile_home, "pet-old", "pet-new", "handoff-token").unwrap();
+    begin_suite_handoff(&profile_home, "pet-old", "pet-new", "handoff-token", false).unwrap();
     assert!(matches!(
         release_committed_suite_handoffs_at(&profile_home, &preferences_root, "pet-other"),
         Err(error) if error == "active-suite-mismatch"
@@ -158,7 +197,7 @@ fn suite_handoff_stop_uses_the_active_tasks_window_owner() {
         None,
     )
     .unwrap();
-    begin_suite_handoff(&root, "pet-1", "pet-2", "handoff-quick").unwrap();
+    begin_suite_handoff(&root, "pet-1", "pet-2", "handoff-quick", false).unwrap();
 
     let owner = stop_request_for_suite_handoff(
         &quick_input_task.state,
@@ -204,7 +243,12 @@ fn suite_handoff_admits_and_cancels_plain_chat_streams() {
         .unwrap();
 
     assert_eq!(
-        begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff")
+        begin_suite_handoff(&root, "pet-1", "pet-2", "download", true).unwrap_err(),
+        "suite-busy"
+    );
+    assert!(!*stream.receiver.borrow());
+    assert_eq!(
+        begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff", false)
             .unwrap()
             .request_ids,
         vec!["plain-chat-request"]
@@ -231,7 +275,7 @@ fn suite_handoff_admits_and_cancels_plain_chat_streams() {
     );
     drop(stream);
     assert!(
-        begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff")
+        begin_suite_handoff(&root, "pet-1", "pet-2", "plain-handoff", false)
             .unwrap()
             .request_ids
             .is_empty()

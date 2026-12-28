@@ -63,6 +63,7 @@ export {
 export {
   sanitizePetPreferences,
 } from './pet-preferences-migration';
+export { arePetRecommendationsDismissed } from './pet-preferences-suite-library';
 export { resolvePetRuntimeSchedulerConfig } from './pet-preferences-projection';
 export {
   arePetSuiteAvatarsEqual,

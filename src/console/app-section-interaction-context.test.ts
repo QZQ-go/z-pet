@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { PetDiscovery } from "./pet-discovery";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryAiCredentialStore } from "../ai/ai-credential-store";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
@@ -100,6 +101,7 @@ describe("console app section interaction context", () => {
 			aiSettingsState,
 			surfaceState,
 			actionEditorPanelState,
+			petDiscovery: new PetDiscovery(),
 			suitePackageExporter,
 			suitePackageImporter,
 			syncMarkup,
@@ -209,6 +211,7 @@ describe("console app section interaction context", () => {
 			aiSettingsState,
 			surfaceState,
 			actionEditorPanelState: createDefaultActionEditorPanelState(),
+			petDiscovery: new PetDiscovery(),
 			suitePackageExporter: { exportSuite: vi.fn() },
 			suitePackageImporter: { importSuitePackage: vi.fn() },
 			syncMarkup: vi.fn(),
