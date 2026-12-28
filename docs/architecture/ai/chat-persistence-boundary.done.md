@@ -143,7 +143,7 @@ browser-only store 仅接受 schema 2，构造时按既有开发期规则清除�
 - `src/chat/pet-chat-bootstrap.test.ts`：初始化失败、重试与草稿、实际 dispose / remount、旧历史不导入。
 - `src/chat/pet-chat-linear-history.test.ts`：写失败即时提示、冲突保留草稿、显式重新加载。
 - `src/chat/pet-chat-persistence-boundary.test.ts`：实例释放、套组往返与会话级故障隔离。
-- `src/chat/pet-chat-hosted-turns.test.ts`、`src/chat/pet-chat-app.test.ts`：普通发送按当前会话重试保存，故障时保留草稿，恢复后仅发送当前稿。
+- `src/chat/pet-chat-hosted-turns.test.ts`、`src/chat/pet-chat-app-composer.test.ts`：普通发送按当前会话重试保存，故障时保留草稿，恢复后仅发送当前稿。
 - `src/chat/pet-chat-recovery.test.ts`：空占位、保存先于请求、停止 / 失败 / 销毁 / 重开、连续重试、图片与上下文保留、重复点击、迟到事件和后续路线确认。
 - `src/chat/pet-chat-context-budget-feedback.test.ts` 与 `src/chat/pet-chat-persistence-controller.test.ts`：预算边界、最终装配结果重开、delta / 焦点 / 滚动稳定、快速回复的写入顺序。
 - `src-tauri/src/commands/chat_database/context_budget_tests.rs`：v8→v9 保留数据、metadata 白名单、CRUD / 搜索 / 分支和 SQLite 重开。

@@ -89,7 +89,7 @@ async function setup(sessions = [row('main'), row('work')]) {
 		expect(root.querySelector('[data-chat-delete-confirm]')?.textContent).toBe('删除全部记录');
 		click('[data-chat-delete-confirm]');
 	};
-	return { root, active, rows, select, input, write, click, deleteMain, remove, read, receive, snapshot, turns };
+	return { root, store, active, rows, select, input, write, click, deleteMain, remove, read, receive, snapshot, turns };
 }
 
 afterEach(() => {
@@ -150,6 +150,53 @@ describe('unified main chat and independent conversations', () => {
 		expect(f.root.querySelector<HTMLButtonElement>('[data-chat-latest]')!.hidden).toBe(false);
 		f.click('[data-chat-latest]');
 		await vi.waitFor(() => expect(edits()).toEqual(['main-102']));
+	});
+
+	it('keeps the newest locate selection when an older history read resolves later', async () => {
+		const f = await setup();
+		const getSession = f.read.getMockImplementation()!;
+		let release!: () => void;
+		const held = new Promise<void>((resolve) => { release = resolve; });
+		f.read.mockImplementationOnce(async (input) => {
+			await held;
+			return getSession(input);
+		});
+
+		const earlier = view.locateMessage({ sessionId: 'work', messageId: 'work-1' });
+		await vi.waitFor(() => expect(f.read).toHaveBeenLastCalledWith({ sessionId: 'work' }));
+		await view.locateMessage({ sessionId: 'main', messageId: 'main-1' });
+		release();
+		await earlier;
+
+		expect(f.active()).toBe('main');
+		expect(f.root.querySelector<HTMLElement>('[data-chat-located]')?.dataset.chatMessageId).toBe('main-1');
+	});
+
+	it('keeps an opened earlier page when a hosted snapshot refreshes the current tail', async () => {
+		const f = await setup([row('main', 104), row('work')]);
+		const rendered = (id: string) => f.root.querySelector(`article[data-chat-message-id="${id}"]`);
+		expect(rendered('main-9')).toBeNull();
+		f.click('[data-chat-earlier]');
+		await vi.waitFor(() => expect(rendered('main-9')).not.toBeNull());
+
+		const nextUser = {
+			id: 'main-104', sessionId: 'main', role: 'user' as const, content: '窗口外发送', includeInAiHistory: true,
+		};
+		const nextReply = {
+			id: 'main-105', sessionId: 'main', role: 'assistant' as const, content: '后台完成的回复', includeInAiHistory: true,
+		};
+		await f.store.appendMessage({ ...nextUser, parentId: 'main-103' });
+		await f.store.appendMessage({ ...nextReply, parentId: nextUser.id });
+		f.receive({
+			...f.snapshot, revision: 2,
+			turns: [{
+				...f.turns[0], state: 'succeeded', target: { suiteId, conversationId: 'main', attemptId: nextReply.id },
+				messageId: nextUser.id, message: nextUser.content, submissionId: nextUser.id, reply: nextReply.content,
+			}],
+		});
+
+		await vi.waitFor(() => expect(rendered(nextReply.id)?.textContent).toContain(nextReply.content));
+		expect(rendered('main-9')).not.toBeNull();
 	});
 
 	it('keeps keyboard focus within search and returns to the opener on Escape', async () => {
