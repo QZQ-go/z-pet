@@ -136,3 +136,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::assistant:: c
 | 2026-12-28 | 1E 历史导航、分页与阅读位置迁入 `pet-chat-history-navigation.ts` | macOS arm64，Node 24，unified-history、locate、companion-timeline 拆分前 15 项，拆分后与真实挂载共 147 项通过 | 1F |
 | 2026-12-28 | 1F 草稿校验、附件准备、写入重试及宿主提交迁入 `pet-chat-submission.ts` | macOS arm64，Node 24，附件、持久化、宿主、bootstrap 和真实挂载共 186 项通过 | 1G |
 | 2026-12-28 | 4E 素材池分配、指定素材与现有洗牌迁入 `pet-runtime-material-selector.ts` | macOS arm64，运行时定向基线 518 项；含蓝图、playground 及边界的拆分后定向 716 项通过，新增拖动中断和定时恢复场景 | 第二轮桌面证据补记于收尾 |
+| 2026-12-28 | 1G 消息编辑、重试、宿主分支和停止迁入 `pet-chat-message-operations.ts` | macOS arm64，Node 24，消息操作、线性历史、宿主及真实挂载定向 11 文件 174 项通过 | 1H |

@@ -263,6 +263,8 @@ AI 设置组合入口在 `ai-settings-panel.ts`，表单校验、焦点及草稿
 
 同一运行时的动作素材池与洗牌状态归 `pet-runtime-material-selector.ts`，命中投影和短片调度仍经运行时统一 dispatch。
 
+消息编辑、重试、分支和指定轮次停止由 `pet-chat-message-operations.ts` 维护，复用线性历史与会话持久化。
+
 ## 兼容入口
 
 部分旧路径仍作为 re-export 层存在，用来降低迁移风险和保持测试 / 外部引用稳定：
