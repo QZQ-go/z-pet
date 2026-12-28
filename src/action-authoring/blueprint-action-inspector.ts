@@ -419,6 +419,7 @@ function renderInspectorBehaviorSection(data: ActionWorkflowWorkspaceData, actio
 					${durationOutput}
 				</div>
 				${durationControl}
+				${action.triggerTokens.includes('pet-hover') ? '<span class="pet-ui-field__hint">鼠标移开后结束悬停，不受停留时长限制。</span>' : ''}
 			</label>
 			<label class="pet-ui-field">
 				<div class="pet-ui-field__header">

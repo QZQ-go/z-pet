@@ -19,17 +19,17 @@ let canvasContext: {
 let getCanvasContext: ReturnType<typeof vi.fn>;
 
 const snapshot = { assetKey: 'idle', src: '/idle.webp', hitTestSrc: '/idle-mask.webp' };
+const hoverSnapshot = { assetKey: 'hover', src: '/hover.webp', hitTestSrc: '/hover-mask.webp' };
 const hitArgs = {
   mode: 'idle' as const,
   cardRect: { left: 0, top: 0, right: 10, bottom: 10, width: 10, height: 10 },
   point: { x: 1, y: 1 },
 };
 
-function createDisplayedImage() {
-  const card = document.createElement('div');
+function createDisplayedImage(card = document.createElement('div'), src = snapshot.src) {
   card.className = 'pet-card';
   const image = document.createElement('img');
-  image.src = snapshot.src;
+  image.src = src;
   image.style.width = '10px';
   image.style.height = '10px';
   Object.defineProperties(image, {
@@ -41,6 +41,14 @@ function createDisplayedImage() {
   card.append(image);
   document.body.append(card);
   return { card, image };
+}
+
+function createHoverArgs() {
+  const { card, image } = createDisplayedImage();
+  const hoverLayer = { image: createDisplayedImage(card, hoverSnapshot.src).image, snapshot: { ...hoverSnapshot } };
+  image.style.opacity = '0.5';
+  hoverLayer.image.style.opacity = '0.5';
+  return { ...hitArgs, image, snapshot, hoverLayer };
 }
 
 function createDisplayedClip() {
@@ -385,6 +393,88 @@ describe('pet-hit-test', () => {
     expect(tester.isInteractiveAtSettled?.({ ...hitArgs, snapshot })).toBe(true);
     expect(resolveSnapshot).not.toHaveBeenCalled();
     expect(imageLoadCalls).toEqual([snapshot.hitTestSrc]);
+  });
+
+  it('thresholds the summed alpha of the crossfade and samples each displayed mask independently', async () => {
+    const args = createHoverArgs();
+    const resolveSnapshot = vi.fn(() => snapshot);
+    const tester = createAlphaHitTester({ resolveSnapshot });
+    const masks = [[255, 255, 0, 0], [1, 0, 255, 0]];
+    for (const mask of masks) {
+      canvasContext.getImageData.mockReturnValueOnce({
+        data: new Uint8ClampedArray(mask.flatMap((alpha) => [0, 0, 0, alpha])),
+      });
+    }
+    expect(tester.isInteractiveAtSettled?.(args)).toBe(false);
+    expect(imageLoadCalls).toEqual([]);
+    // 255 * .5 + 1 * .5 is a hit. A single opaque layer at .5 falls just short.
+    await expect(tester.isInteractiveAt(args)).resolves.toBe(true);
+    expect(tester.isInteractiveAtSettled?.(args)).toBe(true);
+    const baseOnly = { ...args, point: { x: 8, y: 1 } };
+    const hoverOnly = { ...args, point: { x: 1, y: 8 } };
+    expect(tester.isInteractiveAtSettled?.(baseOnly)).toBe(false);
+    expect(tester.isInteractiveAtSettled?.(hoverOnly)).toBe(false);
+    args.image.style.opacity = '0.25';
+    args.hoverLayer.image.style.opacity = '0.75';
+    await expect(tester.isInteractiveAt(hoverOnly)).resolves.toBe(true);
+    expect(tester.isInteractiveAtSettled?.(baseOnly)).toBe(false);
+    expect(tester.isInteractiveAtSettled?.({ ...args, point: { x: 8, y: 8 } })).toBe(false);
+    expect(resolveSnapshot).not.toHaveBeenCalled();
+    expect(imageLoadCalls).toEqual([snapshot.hitTestSrc, hoverSnapshot.hitTestSrc]);
+  });
+
+  it('uses live hover geometry when idle has faded out and respects ancestor opacity and flipping', async () => {
+    const args = createHoverArgs();
+    args.image.style.opacity = '0';
+    args.hoverLayer.image.style.opacity = '1';
+    vi.mocked(args.hoverLayer.image.getBoundingClientRect).mockReturnValue(new DOMRect(20, 10, 10, 10));
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    await expect(tester.prepare?.(hoverSnapshot)).resolves.toBe(true);
+    const moved = { ...args, point: { x: 21, y: 11 } };
+    expect(tester.isInteractiveAtSettled?.(args)).toBe(false);
+    expect(tester.isInteractiveAtSettled?.(moved)).toBe(true);
+    expect(tester.isInteractiveAtSettled?.({ ...moved, transitioning: true })).toBe(false);
+    args.image.parentElement!.style.opacity = '0.4';
+    await expect(tester.isInteractiveAt(moved)).resolves.toBe(false);
+    expect(imageLoadCalls).toEqual([hoverSnapshot.hitTestSrc]);
+  });
+
+  it('shares a pending hover preload without blocking hits on the visible base or accepting replaced art', async () => {
+    const args = createHoverArgs();
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    await tester.prepare?.(snapshot);
+    let finish!: () => void;
+    vi.stubGlobal('Image', class extends MockImage {
+      decode() { return new Promise<void>((resolve) => { finish = resolve; }); }
+    });
+    const preparing = tester.prepare?.(hoverSnapshot);
+    args.image.style.opacity = '0.8';
+    args.hoverLayer.image.style.opacity = '0.2';
+    expect(tester.isInteractiveAtSettled?.(args)).toBe(true);
+    await expect(tester.isInteractiveAt(args)).resolves.toBe(true);
+    args.image.style.opacity = '0.2';
+    args.hoverLayer.image.style.opacity = '0.8';
+    expect(tester.isInteractiveAtSettled?.(args)).toBe(false);
+    const probing = tester.isInteractiveAt(args);
+    args.hoverLayer.image.src = '/replacement.webp';
+    args.hoverLayer.snapshot.src = '/replacement.webp';
+    finish();
+    await expect(preparing).resolves.toBe(true);
+    await expect(probing).resolves.toBe(false);
+    expect(imageLoadCalls).toEqual([snapshot.hitTestSrc, hoverSnapshot.hitTestSrc]);
+  });
+
+  it('reports failed preparation and reuses hit-test failure backoff and invalidation', async () => {
+    const tester = createAlphaHitTester({ resolveSnapshot: () => snapshot });
+    vi.stubGlobal('Image', class extends MockImage {
+      async decode() { throw new Error('unavailable'); }
+    });
+    await expect(tester.prepare?.(hoverSnapshot)).resolves.toBe(false);
+    vi.stubGlobal('Image', MockImage);
+    await expect(tester.prepare?.(hoverSnapshot)).resolves.toBe(false);
+    tester.invalidate?.();
+    await expect(tester.prepare?.(hoverSnapshot)).resolves.toBe(true);
+    expect(imageLoadCalls).toEqual([hoverSnapshot.hitTestSrc, hoverSnapshot.hitTestSrc]);
   });
 
   it('treats an explicitly absent visual as a miss without a fallback source', async () => {

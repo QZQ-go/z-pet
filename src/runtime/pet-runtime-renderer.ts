@@ -1,6 +1,7 @@
 import type { PetAppliedPetAction } from './pet-applied-actions';
 import { playPetClip, type PetClip } from './pet-clip-player';
-import type { PetHitTestArgs } from './pet-hit-test';
+import { renderPetMotionLayerStack } from './pet-stage';
+import type { PetHitTestArgs, PetHitTester, PetHitTestSnapshot } from './pet-hit-test';
 import type { PetResolvedAppearanceSnapshot } from '../asset-store/pet-image-manager';
 import type { PetIdleAnimationDriver } from './pet-idle-animation-driver';
 import { filterPetActionEffectPresets, type PetActionEffectPreset } from './pet-motion-contract';
@@ -14,6 +15,7 @@ import type { PetMode } from './pet-state';
 import type { PetVisualSlot } from '../asset-store/pet-visual-slots';
 
 type PetFaceSide = 'front' | 'back';
+const HOVER_FADE_MS = 150;
 
 interface RenderPetRuntimeOptions {
 	mode: PetMode;
@@ -65,6 +67,9 @@ export function createPetRuntimeRenderer({
 	let disposed = false;
 	const faceSnapshots = new Map<PetFaceSide, PetResolvedAppearanceSnapshot>();
 	let visualRevision = 0;
+	let hoverLayer: (NonNullable<PetHitTestArgs['hoverLayer']> & { frame: HTMLElement }) | undefined;
+	let hoverCleanup: number | undefined;
+	let hoverPending = false;
 	let clipFrame: PetHitTestArgs['clipFrame'];
 	let outgoingFrame: HTMLCanvasElement | undefined;
 	let cancelPlayback: (() => void) | undefined;
@@ -204,7 +209,7 @@ export function createPetRuntimeRenderer({
 		flipTransitionMode = null;
 	}
 
-	function syncAppliedActionDataset(appliedAction: PetAppliedPetAction | null): void {
+	function syncAppliedActionDataset(appliedAction: PetAppliedPetAction | null, playbackMode = resolveLivePlaybackMode(appliedAction)): void {
 		const motionCycleMs = appliedAction?.motionCycleMs;
 		syncAttribute(stage, 'data-pet-motion-cycle-ms', motionCycleMs === undefined ? null : String(motionCycleMs));
 		if (motionCycleMs === undefined) {
@@ -220,7 +225,6 @@ export function createPetRuntimeRenderer({
 			return;
 		}
 
-		const playbackMode = resolveLivePlaybackMode(appliedAction);
 		const effectPresets = filterPetActionEffectPresets(appliedAction.effectPresets, {
 			playbackMode,
 			disabledLoopEffectPresets: resolveDisabledLoopEffectPresets(),
@@ -230,6 +234,80 @@ export function createPetRuntimeRenderer({
 		syncAttribute(stage, 'data-pet-applied-action-label', appliedAction.label);
 		syncAttribute(stage, 'data-pet-effect-presets', effectPresets.length > 0 ? effectPresets.join(' ') : null);
 		syncAttribute(stage, 'data-pet-playback-mode', playbackMode);
+	}
+
+	// Hover lives on the current face. Keep its idle image and calibrated
+	// transform intact so a pointer gesture can take over without a flip.
+	function clearHover(): void {
+		if (!hoverPending && !hoverLayer && !stage.hasAttribute('data-pet-hover')) return;
+		visualRevision++;
+		hoverPending = false;
+		window.clearTimeout(hoverCleanup);
+		hoverCleanup = undefined;
+		hoverLayer?.frame.remove();
+		hoverLayer = undefined;
+		delete stage.dataset.petHover;
+		stage.style.removeProperty('--pet-hover-fade');
+		syncAppliedActionDataset(idleAnimationInput?.appliedAction ?? null);
+	}
+
+	async function showHover(
+		direction: 'left' | 'right',
+		snapshot: PetHitTestSnapshot | undefined,
+		motion: PetAppliedPetAction | null,
+		tester: PetHitTester,
+	): Promise<void> {
+		clearHover();
+		const base = getFaceImage(visibleFaceSide);
+		if (disposed || !base || flipTransitionMode !== null) return;
+		stage.style.setProperty('--pet-hover-fade', HOVER_FADE_MS + 'ms');
+		if (!snapshot?.src || (snapshot.src === base.getAttribute('src') && !motion)) {
+			stage.dataset.petHover = direction;
+			return;
+		}
+		const revision = ++visualRevision;
+		hoverPending = true;
+		const pose = new Image();
+		pose.className = 'pet-image pet-hover-image';
+		pose.draggable = false;
+		pose.src = snapshot.src;
+		// Don't fade the idle away until both the displayed image and the
+		// mask used by mouse-down are ready, including on a cold cache.
+		const ready = await Promise.all([pose.decode?.(), tester.prepare?.(snapshot) ?? true])
+			.then(([, maskReady]) => maskReady, () => false);
+		if (disposed || revision !== visualRevision) return;
+		hoverPending = false;
+		if (!ready) {
+			stage.dataset.petHover = direction;
+			return;
+		}
+		pose.style.transform = base.style.transform;
+		pose.style.transformOrigin = base.style.transformOrigin;
+		// A still shares the idle animation (including WAAPI). A loop needs
+		// its own stack so it cannot scale or tilt the fading idle image.
+		let frame: HTMLElement = pose;
+		if (motion) {
+			const host = document.createElement('div');
+			host.innerHTML = renderPetMotionLayerStack('');
+			frame = host.querySelector<HTMLElement>('.pet-motion-frame')!;
+			frame.querySelector('.pet-motion-mask')!.append(pose);
+		}
+		frame.classList.add('pet-hover-layer');
+		frame.setAttribute('aria-hidden', 'true');
+		const anchor = motion ? base.closest('.pet-motion-frame') ?? base : base;
+		anchor.after(frame);
+		hoverLayer = { frame, image: pose, snapshot };
+		visualRevision++;
+		// Commit both starting opacities before starting the CSS transition.
+		void pose.offsetWidth;
+		stage.dataset.petHover = 'pose';
+		if (motion) syncAppliedActionDataset(motion, 'loop');
+	}
+
+	function hideHover(immediate: boolean): void {
+		if (immediate || !stage.dataset.petHover) return clearHover();
+		stage.dataset.petHover = 'leaving';
+		hoverCleanup = window.setTimeout(clearHover, HOVER_FADE_MS);
 	}
 
 	function syncRenderedMode(mode: PetMode, slot: PetVisualSlot = mode as PetVisualSlot, appliedAction: PetAppliedPetAction | null = null): void {
@@ -291,11 +369,16 @@ export function createPetRuntimeRenderer({
 
 	return {
 		startClip,
+		showHover,
+		hideHover,
+		clearHover,
+		isHoverPending: () => hoverPending,
 		/** The same immutable material snapshot that was assigned to this face. */
 		getHitTestVisual() {
 			return {
 				revision: visualRevision,
 				clipFrame,
+				hoverLayer,
 				snapshot: faceSnapshots.get(visibleFaceSide) ?? null,
 				image: getFaceImage(visibleFaceSide),
 				transitioning: disposed || flipTransitionMode !== null,
@@ -308,6 +391,7 @@ export function createPetRuntimeRenderer({
 			if (disposed) {
 				return;
 			}
+			clearHover();
 			visualRevision += 1;
 			const snapshot = resolveSnapshot(visualSlot);
 			idleAnimationInput = { mode, appliedAction };
@@ -334,6 +418,7 @@ export function createPetRuntimeRenderer({
 		},
 		dispose(): void {
 			disposed = true;
+			clearHover();
 			stopClip();
 			clearFlipTransitionTimeout();
 			clearFlipClasses();

@@ -39,7 +39,6 @@ import {
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
   DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
-  DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
   SUPPORTED_PET_VISUAL_SLOTS,
   type PetActionGroupMaterialPool,
   type PetGalleryItem,
@@ -105,6 +104,9 @@ const RETIRED_BUILT_IN_SUITE_NAMES = new Set(['Q版甘雨']);
 const AI_THINKING_TRIGGER_TOKEN = 'ai.presence.thinking';
 const LEGACY_AI_THINKING_ACTION_GROUP_ID = 'expression-confused';
 const DEFAULT_AI_THINKING_ACTION_GROUP_ID = 'feedback-thinking';
+// Freeze the existing repair boundary. New template content must not
+// re-enable thinking for v4 users who explicitly turned it off.
+const THINKING_BACKFILL_TEMPLATE_VERSION = 4;
 
 function resolveSuiteTriggerBindings(
   value: unknown,
@@ -170,7 +172,7 @@ function shouldBackfillDefaultSuiteThinkingBinding(
     suiteId !== DEFAULT_PET_SUITE_ID ||
     provenance.type !== 'template-seeded' ||
     provenance.templateId !== DEFAULT_SYSTEM_SUITE_TEMPLATE_ID ||
-    provenance.templateVersion >= DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION
+    provenance.templateVersion >= THINKING_BACKFILL_TEMPLATE_VERSION
   ) {
     return false;
   }
@@ -189,7 +191,7 @@ function resolveTemplateSeededProvenanceAfterDefaultBackfill(
 
   return {
     ...provenance,
-    templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+    templateVersion: THINKING_BACKFILL_TEMPLATE_VERSION,
   };
 }
 

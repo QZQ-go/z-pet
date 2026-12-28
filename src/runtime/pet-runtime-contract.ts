@@ -131,6 +131,7 @@ export type PetRuntimeTriggerToken = Extract<
   | "pet-click.head"
   | "pet-click.body"
   | "context-menu.feedback"
+  | "pet-hover"
   | "scheduler.free-activity"
   | "ai.action.expression"
   | "ai.action.expression-singing"
@@ -162,10 +163,12 @@ export interface PetRuntimeCapabilityDiagnostic {
   skippedActionGroupIds?: readonly string[];
 }
 
+type OptionalPetRuntimeTriggerToken = "ai.presence.working" | "pet-hover";
+
 export type PetRuntimeTriggerBindings = Record<
-  Exclude<PetRuntimeTriggerToken, "ai.presence.working">,
+  Exclude<PetRuntimeTriggerToken, OptionalPetRuntimeTriggerToken>,
   PetRuntimeTriggerBindingTarget | null
-> & Partial<Record<"ai.presence.working", PetRuntimeTriggerBindingTarget | null>>;
+> & Partial<Record<OptionalPetRuntimeTriggerToken, PetRuntimeTriggerBindingTarget | null>>;
 
 /** Atomically committed runtime preferences, produced by the projection adapter. */
 export interface PetRuntimeSnapshot {

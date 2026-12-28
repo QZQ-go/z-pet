@@ -11,6 +11,7 @@ import type { PetSpeechPoseConfig } from '../suite/pet-speech-pose';
 import {
 	createPetActionOrchestrationWorkflowViewModel,
 	getSpeechPoolChains,
+	PET_ACTION_WORKFLOW_TRIGGER_OPTIONS,
 	SPEECH_POOL_TRIGGER_ID,
 } from './pet-action-orchestration-workflow-view-model';
 
@@ -23,6 +24,21 @@ function createModelWithDefaults(overrides: Partial<Parameters<typeof createDesk
 }
 
 describe('pet-action-orchestration-workflow-view-model', () => {
+	it('offers optional hover on existing actions without a pending notice for unconfigured suites', () => {
+		const model = createModelWithDefaults();
+		const view = (target: string | null) => createPetActionOrchestrationWorkflowViewModel({
+			suiteName: '已有套组', model,
+			triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS, 'pet-hover': target },
+		}).stateGroups.flatMap((group) => group.chains);
+		expect(PET_ACTION_WORKFLOW_TRIGGER_OPTIONS).toContainEqual(expect.objectContaining({
+			token: 'pet-hover', label: '鼠标悬停', sourceKey: 'user',
+		}));
+		expect(view(null).some((chain) => chain.trigger.token === 'pet-hover')).toBe(false);
+		const hover = view('expression-happy').find((chain) => chain.trigger.token === 'pet-hover');
+		expect(hover?.action.id).toBe('expression-happy');
+		expect(hover?.action.triggerTokens).toContain('ai.action.expression-happy');
+	});
+
 	it('keeps actions independent of their incoming triggers and shares one node across multiple paths', () => {
 		const model = createModelWithDefaults();
 		const view = createPetActionOrchestrationWorkflowViewModel({

@@ -454,14 +454,12 @@ export function createPetActionOrchestrationWorkflowViewModel({
 		const semantic = PET_TRIGGER_SEMANTICS_BY_TOKEN[token];
 		const boundActionGroupId = triggerBindings[token];
 
-		if (boundActionGroupId == null) {
-			fallbackChainsFor(semantic.domainStateGroupId).push(createUnboundChain(token));
-			continue;
-		}
-
-		const actionGroup = actionGroupById.get(boundActionGroupId);
+		const actionGroup = boundActionGroupId == null ? undefined : actionGroupById.get(boundActionGroupId);
 		if (!actionGroup) {
-			fallbackChainsFor(semantic.domainStateGroupId).push(createUnboundChain(token));
+			// 悬停自带轻反馈，未设置专属动作也完整可用，仍可在检查器里添加。
+			if (token !== 'pet-hover') {
+				fallbackChainsFor(semantic.domainStateGroupId).push(createUnboundChain(token));
+			}
 			continue;
 		}
 

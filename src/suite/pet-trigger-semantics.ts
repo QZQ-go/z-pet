@@ -29,6 +29,14 @@ export const PET_TRIGGER_SEMANTICS = [
 		hint: '保存到当前桌宠套组；指向已删除动作组时会自动变成无响应。',
 	},
 	{
+		token: 'pet-hover',
+		label: '鼠标悬停',
+		source: '用户互动',
+		sourceKey: 'user',
+		domainStateGroupId: 'user-feedback',
+		hint: '鼠标停在桌宠身上时触发，移开后结束。未绑定时，桌宠会轻轻歪头。',
+	},
+	{
 		token: 'scheduler.free-activity',
 		label: '随机自由活动池',
 		source: '调度器',

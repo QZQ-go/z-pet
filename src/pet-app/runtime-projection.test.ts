@@ -16,6 +16,32 @@ function getLastItem<T>(items: T[]): T | undefined {
 }
 
 describe("createPetRuntimeProjection", () => {
+  it("gives a new 小 Z its own editable hover pool and leaves body-click feedback separate", () => {
+    const preferences = createDefaultPetPreferences();
+    const projection = createPetRuntimeProjectionFromPreferences(preferences);
+    expect(projection.triggerBindings["pet-hover"]).toMatchObject({
+      actionGroupId: "xiaoz-hover", actionToken: "feedback-shy",
+    });
+    expect(projection.triggerBindings["pet-click.body"]?.actionGroupId).toBe("feedback-shy");
+    const group = projection.runtimeActionGroups.find(({ id }) => id === "xiaoz-hover")!;
+    expect(group.summary.runtimeSelectedAppliedActionId).toBe("smug-tilt");
+    expect(group.materialPool.enabledMaterials.map(({ src }) => src)).toEqual([
+      BUILT_IN_ASSET_REGISTRY["default-pet/expression-happy"].src,
+      BUILT_IN_ASSET_REGISTRY["default-pet/expression-confused"].src,
+      BUILT_IN_ASSET_REGISTRY["default-pet/feedback-shy"].src,
+    ]);
+
+    const hoverGroup = preferences.actionGroupsV2!.groups.find(({ id }) => id === "xiaoz-hover")!;
+    hoverGroup.behavior.motion.selectedAppliedActionId = "happy-sway";
+    const changed = createPetRuntimeProjectionFromPreferences(preferences);
+    expect(changed.selectedAppliedActionIds["feedback-shy"]).toBe("smug-tilt");
+    expect(changed.runtimeActionGroups.find(({ id }) => id === "xiaoz-hover")?.summary.runtimeSelectedAppliedActionId).toBe("happy-sway");
+    hoverGroup.visual.materialPool.materials.forEach((material) => { material.enabled = false; });
+    const disabled = createPetRuntimeProjectionFromPreferences(preferences);
+    expect(disabled.triggerBindings["pet-hover"]).toBeNull();
+    expect(disabled.triggerBindings["pet-click.body"]?.actionGroupId).toBe("feedback-shy");
+  });
+
   it("projects the bundled narration pose only for the original character without exporting another action", () => {
     const preferences = createDefaultPetPreferences();
     const projection = createPetRuntimeProjectionFromPreferences(preferences);
@@ -224,6 +250,7 @@ describe("createPetRuntimeProjection", () => {
         actionToken: "expression-happy",
       },
       "pet-click.body": null,
+      "pet-hover": null,
       "context-menu.feedback": {
         actionGroupId: "feedback-phone-call",
         actionToken: "feedback-phone-call",

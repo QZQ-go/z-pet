@@ -745,9 +745,27 @@ describe("pet-preferences", () => {
 		expect(suite?.provenance).toMatchObject({
 			type: "template-seeded",
 			templateId: "default-pet",
-			templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+			templateVersion: 4,
 		});
 		expect(preferences.triggerBindings["ai.presence.thinking"]).toBe("feedback-thinking");
+	});
+
+	it("keeps v4 working suites unchanged when the new template adds a hover action", () => {
+		const preferences = sanitizePetPreferences({
+			suiteLibrary: {
+				activeSuiteId: DEFAULT_PET_SUITE_ID,
+				suites: [{
+					id: DEFAULT_PET_SUITE_ID,
+					name: "我的小 Z",
+					provenance: { type: "template-seeded", templateId: "default-pet", templateVersion: 4 },
+					triggerBindings: { "ai.presence.thinking": null },
+				}],
+			},
+		});
+		expect(preferences.triggerBindings["ai.presence.thinking"]).toBeNull();
+		expect(preferences.triggerBindings["pet-hover"]).toBeNull();
+		expect(preferences.actionGroupsV2?.groups.some(({ id }) => id === "xiaoz-hover")).toBe(false);
+		expect(preferences.suiteLibrary.suites[0]?.provenance).toMatchObject({ templateVersion: 4 });
 	});
 
 	it("preserves disabled thinking presence binding for user suites", () => {
@@ -2667,7 +2685,7 @@ describe("pet-preferences", () => {
 				working: { type: "system", assetId: DEFAULT_SYSTEM_ASSET_IDS.working },
 			},
 			actionEditorActionGroupSettings: {},
-			createdActionGroups: [],
+			createdActionGroups: [{ id: "xiaoz-hover" }],
 			galleryItems: createDefaultSystemSuiteGalleryItems(),
 			gallerySystemItemNames: {},
 		});
@@ -2878,7 +2896,7 @@ describe("pet-preferences", () => {
 					selectedAppliedActionId: "double-take",
 				},
 			},
-			createdActionGroups: [],
+			createdActionGroups: [{ id: "xiaoz-hover" }],
 			galleryItems: [
 				{
 					id: "gallery-saved",

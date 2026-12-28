@@ -2,6 +2,7 @@ import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
 import {
   createDefaultPetActionEditorSuiteActionGroups,
   isBuiltInActionEditorActionGroupId,
+  type PetActionEditorCreatedActionGroupInput,
   type PetActionEditorSuiteActionGroupInput,
 } from './pet-action-editor-model';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
@@ -98,10 +99,35 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
     };
     const appearanceRefs = createDefaultSystemSuiteAppearanceRefs();
     const actionEditorActionGroupSettings = {};
+    // This is editable artwork owned by the 小 Z template. Keeping it out of
+    // the global defaults avoids seeding 小 Z into older or imported pets.
+    const hoverAssetIds = [
+      DEFAULT_SYSTEM_ASSET_IDS['expression-happy'],
+      DEFAULT_SYSTEM_ASSET_IDS['expression-confused'],
+      DEFAULT_SYSTEM_ASSET_IDS['feedback-shy'],
+    ];
+    const hoverGroup: PetActionEditorCreatedActionGroupInput = {
+      id: 'xiaoz-hover',
+      name: '悬停回应',
+      description: '鼠标停在小 Z 身上时，她会微笑着歪歪头。',
+      stateGroupId: 'user-feedback',
+      visualSlot: 'feedback-shy',
+      assetRef: { type: 'system', assetId: hoverAssetIds[0] },
+      durationMs: 2_000,
+      selectedAppliedActionId: 'smug-tilt',
+    };
+    const createdActionGroups = [hoverGroup];
+    const triggerBindings = { ...DEFAULT_PET_TRIGGER_BINDINGS, 'pet-hover': hoverGroup.id };
     const actionGroups = createDefaultSystemSuiteActionGroups({
       actionGroupSettings: actionEditorActionGroupSettings,
+      createdActionGroups,
     });
     const actionGroupMaterialPools = createDefaultSystemSuiteActionGroupMaterialPools();
+    actionGroupMaterialPools.push({
+      actionGroupId: hoverGroup.id,
+      coverAssetRef: { type: 'system', assetId: hoverAssetIds[0] },
+      materialRefs: hoverAssetIds.map((assetId) => ({ assetRef: { type: 'system', assetId }, enabled: true })),
+    });
 
     return {
       id: overrides.id ?? DEFAULT_PET_SUITE_ID,
@@ -128,12 +154,12 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
         actionEditorActionGroupSettings,
         actionGroups,
         actionGroupMaterialPools,
-        triggerBindings: DEFAULT_PET_TRIGGER_BINDINGS,
+        triggerBindings,
       })),
-      createdActionGroups: [],
+      createdActionGroups,
       actionGroupMaterialPools,
       removedActionEditorActionGroupIds: [],
-      triggerBindings: { ...DEFAULT_PET_TRIGGER_BINDINGS },
+      triggerBindings,
       galleryItems: createDefaultSystemSuiteGalleryItems(overrides.id ?? DEFAULT_PET_SUITE_ID),
       avatar: {
         schemaVersion: 1,

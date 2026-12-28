@@ -71,7 +71,7 @@ describe("projectPetSuiteCardSummary", () => {
 
 		expect(Object.keys(persisted.suiteLibrary.suites[0].appearanceSources).length).toBeGreaterThan(0);
 		expect(summary.imageCount).toBe(22);
-		expect(summary.actionGroupCount).toBe(17);
+		expect(summary.actionGroupCount).toBe(18);
 	});
 
 	it("counts active V2 groups and pool-only images without reviving removed legacy groups", () => {

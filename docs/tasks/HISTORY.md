@@ -9,6 +9,7 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0232](./done/ZP-2026-0232-large-module-decomposition.md) | 分步拆分聊天窗口、桌宠窗口、Pi 与助理等大模块 | 2026-12-28 |
+| [ZP-2026-0233](./done/ZP-2026-0233-idle-hover.md) | 桌宠静息悬停回应 | 2026-12-28 |
 | [ZP-2026-0229](./done/ZP-2026-0229-quick-reply-speaking-poses.md) | 快捷回复按自然段切换说话姿态，支持多种预设与 AI 表情 | 2026-12-27 |
 | [ZP-2026-0231.2](./done/ZP-2026-0231.2-free-activity-clip-preference.md) | 单独关闭桌面自由活动短片 | 2026-12-27 |
 | [ZP-2026-0231.3](./done/ZP-2026-0231.3-xiaoz-wave-clip.md) | 小 Z 挥手短片与离线分页制作 | 2026-12-27 |

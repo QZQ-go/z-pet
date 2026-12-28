@@ -2,10 +2,11 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-28（ZP-2026-0232 动作素材选择与覆盖层输入职责）
+> 最后更新：2026-12-28（ZP-2026-0233 静息悬停回应）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
 > Verified: 2026-12-27
 > Code-Anchor: `src/runtime/pet-clip-player.ts#playPetClip`
+> Code-Anchor: `src/runtime/pet-hover.ts#createPetHover`
 > Code-Anchor: `src/runtime/pet-runtime.ts#dispatchClickAtPoint`
 > Code-Anchor: `src/runtime/pet-runtime-projection.ts#PetRuntimeProjection`
 > Code-Anchor: `src/runtime/action-preview-session.ts#createActionPreviewSession`
@@ -167,6 +168,12 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 宿主隐藏 WebView 时，页面的 `document.hidden` 可能仍为 `false`。`pet-runtime.ts` 的 `syncClipVisibility()` 同时检查宿主和页面可见性。任一方隐藏打断短片时，暂停自由活动调度。双方都恢复可见后，若仍处于待机且没有回复占用，从此时起重新等待一个完整间隔。重复的显示通知不会重置计时。
 
 `pet-clip-player.ts` 按首帧可画后的实际时间以 24 fps 选帧。每张 WebP 为 3 × 2 格，每格 458 × 612 像素。播放器只持有当前页和下一页的位图。每段同时解压一份 `hit.bin`，逐帧按行连续排列，每像素一位，高位在前，alpha ≥ 128 置位。画面提交后同步换用对应的位图区间，复用原有指针采样和几何映射。运行时无须回读画布或按帧发送窗口命令。加载失败或超时回到待机。
+
+### 静息悬停回应
+
+主桌宠 WebView 从现有指针采样中取角色本体命中，排除覆盖控件、手势、菜单、缩放编辑、翻面及聊天占用。聊天舞台、独立试演、待机性能实验与 DComp 不启用。计时与静止指针防重复由 `pet-hover.ts` 负责。[触发和退出规则](../../product/动作编辑产品说明.md#鼠标悬停)只控制表演，不延缓原生穿透。回应期间仍处于 `idle`，暂停抽取自由活动，正常离开后重新等待。主动输入、换宠、隐藏和卸载取消回应，迟到的读图结果按可见版本丢弃。
+
+`pet-hover` 经现有路由解析到动作组，沿用组内素材抽取。renderer 在当前面叠加独立动作层，基底保留原有待机立绘。新图解码且命中缓存就绪后，两层以互补透明度和隔离的 `plus-lighter` 合成。两图分别按实时变换取点，像素 alpha 乘各自有效透明度后相加，再应用命中阈值。无可用目标或解码失败时使用原图轻歪。悬停不改主线模式、动作时长或翻牌投影。
 
 ### WebView 透明像素命中与输入同步
 

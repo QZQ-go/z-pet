@@ -251,6 +251,11 @@ export function createPetRuntimeProjection({
     selectedAppliedActionIds: runtimeActionGroups.reduce<
       Partial<Record<PetVisualSlot, string | null>>
     >((selectedAppliedActionIds, actionGroup) => {
+      // A custom group can reuse a built-in slot without replacing that
+      // slot's own fallback motion. Route playback reads the group directly.
+      if (actionGroup.id !== actionGroup.slot && availableActionGroupIds.has(actionGroup.slot)) {
+        return selectedAppliedActionIds;
+      }
       selectedAppliedActionIds[actionGroup.slot] =
         actionGroup.summary.selectedTemplateFailureReason !== null
           ? actionGroup.summary.selectedAppliedActionId

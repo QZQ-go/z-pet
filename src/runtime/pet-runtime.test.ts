@@ -319,6 +319,165 @@ describe("pet-runtime", () => {
     vi.useFakeTimers();
   });
 
+  function mountHoverRuntime(prepare = vi.fn(async () => true)) {
+    const harness = createRuntimeHarness();
+    const pose: PetRuntimeActionGroup = {
+      id: "wave",
+      slot: "feedback-shy",
+      editable: { durationMs: 500, selectedAppliedActionId: "smug-tilt" },
+      summary: { runtimeSelectedAppliedActionId: "smug-tilt" },
+      materialPool: {
+        actionGroupId: "wave",
+        usesLegacySingleMaterial: false,
+        coverMaterial: null,
+        materials: [],
+        enabledMaterials: ["a", "b"].map(id => ({
+          id, src: "/" + id + ".png", enabled: true, isLegacySingleMaterial: false,
+        })),
+      },
+    };
+    const groups = createRuntimeFreeActivityGroups();
+    const runtime = createPetRuntime({
+      ...harness,
+      enableHover: true,
+      hitTester: { ...harness.hitTester, prepare },
+      appearance: createTestAppearance(),
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      actionGroups: [pose, ...groups],
+      freeActivityActionGroups: groups,
+      triggerBindings: createTestTriggerBindings({
+        "pet-hover": { actionToken: "feedback-shy", actionGroupId: pose.id },
+      }),
+      schedulerConfig: { freeActivityDelayMs: 1_000, freeActivityDelayJitterMs: 0 },
+      random: () => 0,
+    });
+    runtime.attach();
+    const sample = async (inside = true, x = 70) => {
+      harness.hitTester.responses.idle = inside;
+      await runtime.syncInteractivityFromCursor({ x, y: 88 });
+    };
+    const current = () => harness.card.querySelector<HTMLImageElement>(".pet-hover-image");
+    return { ...harness, runtime, sample, current, prepare, pose };
+  }
+
+  it("holds one hover material without flipping or stealing the idle timer, then draws the next", async () => {
+    const { runtime, sample, current, prepare, stage, card, windowController } = mountHoverRuntime();
+    await sample();
+    await vi.advanceTimersByTimeAsync(119);
+    expect(prepare).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(current()?.getAttribute("src")).toBe("/b.png");
+    expect(stage.dataset.petPlaybackMode).toBe("loop");
+    expect(card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+    await sample();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+    expect(prepare).toHaveBeenCalledOnce();
+    await sample(false, 210);
+    expect(windowController.setInteractiveCalls.slice(-1)).toEqual([false]);
+    vi.advanceTimersByTime(149);
+    expect(stage.dataset.petHover).toBe("pose");
+    vi.advanceTimersByTime(1);
+    expect(stage.dataset.petHover).toBe("leaving");
+    vi.advanceTimersByTime(150);
+    expect(current()).toBeNull();
+    expect(stage.dataset.petPlaybackMode).toBeUndefined();
+    await sample();
+    await vi.advanceTimersByTimeAsync(120);
+    expect(current()?.getAttribute("src")).toBe("/a.png");
+    await sample(false, 220);
+    await vi.advanceTimersByTimeAsync(1_150);
+    expect(runtime.getDiagnosticSnapshot().mode).toBe("free-activity");
+    runtime.detach();
+  });
+
+  it("leaves unconfigured pets on their own image and yields immediately to clicks", async () => {
+    const { runtime, sample, stage, prepare, image } = mountHoverRuntime();
+    await runtime.dispatch({ type: "update-trigger-bindings", triggerBindings: createTestTriggerBindings() });
+    await sample();
+    await vi.advanceTimersByTimeAsync(120);
+    expect(stage.dataset.petHover).toBe("left");
+    expect(image.getAttribute("src")).toBe("/idle.png");
+    expect(prepare).not.toHaveBeenCalled();
+    await runtime.dispatchClickAtPoint({ x: 70, y: 46 });
+    expect(stage.dataset.petHover).toBeUndefined();
+    expect(runtime.getDiagnosticSnapshot().mode).toBe("feedback-head-pat");
+    await sample(true, 110);
+    await vi.advanceTimersByTimeAsync(900);
+    expect(stage.dataset.petHover).toBeUndefined();
+    runtime.detach();
+  });
+
+  it("uses the slot snapshot for a single legacy image and falls back on mask failure", async () => {
+    const { runtime, sample, stage, prepare, pose } = mountHoverRuntime(vi.fn(async () => false));
+    pose.materialPool.usesLegacySingleMaterial = true;
+    await sample(true, 98);
+    await vi.advanceTimersByTimeAsync(120);
+    expect(prepare).toHaveBeenCalledWith(expect.objectContaining({ src: "/feedback-shy.webp" }));
+    expect(stage.dataset.petHover).toBe("right");
+    runtime.setRenderingActive(false);
+    expect(stage.dataset.petHover).toBeUndefined();
+    runtime.detach();
+  });
+
+  it("keeps a once template on the idle breathing layer and releases the pose on drag", async () => {
+    const { runtime, sample, stage, image, current, pose } = mountHoverRuntime();
+    pose.summary.runtimeSelectedAppliedActionId = "expression-pop";
+    await sample();
+    await vi.advanceTimersByTimeAsync(120);
+    expect(current()).toBe(image.nextElementSibling);
+    expect(current()?.getAttribute("src")).toBe("/b.png");
+    expect(stage.dataset.petPlaybackMode).toBeUndefined();
+    await runtime.dispatch({ type: "interrupt-rest-cycle" });
+    expect(current()).toBeNull();
+    runtime.detach();
+  });
+
+  it("cannot swap in a late hover image between mouse-down and click", async () => {
+    let resolve!: (value: boolean) => void;
+    const pending = new Promise<boolean>(done => { resolve = done; });
+    const { runtime, sample, card, current, prepare } = mountHoverRuntime(vi.fn(() => pending));
+    await sample();
+    await vi.advanceTimersByTimeAsync(120);
+    expect(prepare).toHaveBeenCalledOnce();
+    const point = { clientX: 70, clientY: 48, detail: 1 };
+    card.dispatchEvent(new MouseEvent("mousedown", point));
+    resolve(true);
+    await vi.advanceTimersByTimeAsync(50);
+    expect(current()).toBeNull();
+    card.dispatchEvent(new MouseEvent("click", point));
+    expect(runtime.getDiagnosticSnapshot().mode).toBe("feedback-head-pat");
+    runtime.detach();
+  });
+
+  it("ignores overlays, gestures and speaking idle, and cancels a late preload on takeover", async () => {
+    let resolve!: (value: boolean) => void;
+    const pending = new Promise<boolean>(done => { resolve = done; });
+    const { runtime, sample, controlSurface, current, prepare } = mountHoverRuntime(vi.fn(() => pending));
+    controlSurface.isInteractiveOverlayAt.mockReturnValue(true);
+    await sample();
+    await vi.advanceTimersByTimeAsync(150);
+    controlSurface.isInteractiveOverlayAt.mockReturnValue(false);
+    await sample(true, 94);
+    controlSurface.hasActivePointerGesture.mockReturnValue(true);
+    await vi.advanceTimersByTimeAsync(150);
+    controlSurface.hasActivePointerGesture.mockReturnValue(false);
+    await runtime.dispatch({ type: "begin-speech-playback", playbackId: "r" });
+    await sample(true, 75);
+    await vi.advanceTimersByTimeAsync(150);
+    expect(prepare).not.toHaveBeenCalled();
+    await runtime.dispatch({ type: "end-speech-playback", playbackId: "r" });
+    await sample();
+    await vi.advanceTimersByTimeAsync(120);
+    expect(prepare).toHaveBeenCalledOnce();
+    await runtime.dispatch({ type: "open-context-menu-pose" });
+    resolve(true);
+    await vi.advanceTimersByTimeAsync(700);
+    expect(current()).toBeNull();
+    expect(runtime.getDiagnosticSnapshot().mode).toBe("feedback-phone-call");
+    runtime.detach();
+  });
+
   function mountClipRuntime(poseSrc?: string) {
     const harness = createRuntimeHarness();
     const groups = createRuntimeFreeActivityGroups({ durationMs: 5_000 });

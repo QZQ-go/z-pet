@@ -70,7 +70,7 @@ describe('build-lore-zpet ops script', () => {
     expect(manifest.suite.actionGroups).toEqual(canonical.suite.actionGroups);
     expect(manifest.suite.actionRoutes).toEqual(canonical.suite.actionRoutes);
     expect(projectPetTriggerBindingsFromActionRoutes(manifest.suite.actionRoutes))
-      .toEqual(DEFAULT_PET_TRIGGER_BINDINGS);
+      .toEqual({ ...DEFAULT_PET_TRIGGER_BINDINGS, 'pet-hover': 'xiaoz-hover' });
   });
 
   it('imports through the real bundle importer when the lore skill is trusted', async () => {

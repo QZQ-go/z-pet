@@ -30,11 +30,12 @@ describe('pet-suite-package-manifest', () => {
 		const routes = manifest.suite.actionRoutes;
 		expect(groups.groups.map((group) => group.id)).toEqual([
 			'idle', 'rest-phone', 'rest-tiptoe', 'rest-popsicle',
-			'feedback-head-pat', 'feedback-shy', 'feedback-phone-call', 'feedback-thinking',
+			'feedback-head-pat', 'feedback-shy', 'feedback-phone-call', 'feedback-thinking', 'xiaoz-hover',
 			'expression', 'expression-singing', 'expression-crying', 'expression-angry',
 			'expression-happy', 'expression-sleepy', 'expression-smug', 'expression-confused', 'working',
 		]);
 		expect(routes.routes.map((route) => route.id)).toContain('route:scheduler.free-activity');
+		expect(routes.routes.find((route) => route.trigger.token === 'pet-hover')?.selection).toEqual({ type: 'single', actionGroupId: 'xiaoz-hover' });
 		expect(groups.groups.find((group) => group.id === 'rest-phone')?.behavior.trigger.triggerRef)
 			.toBe('scheduler.free-activity');
 		expect(routes.routes.find((route) => route.trigger.token === 'ai.presence.working')?.selection).toEqual({ type: 'single', actionGroupId: 'working' });

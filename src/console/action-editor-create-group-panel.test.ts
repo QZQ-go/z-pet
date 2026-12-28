@@ -380,7 +380,7 @@ describe("action-editor-create-group-panel", () => {
 		expect(updatedForm.dataset.actionEditorCreateGroupPreviewPhase).toBe("action");
 		expect(preview?.dataset.petAppliedActionId).toBe("user/blueprint-cheer");
 		expect(preview?.dataset.petMotionCycleMs).toBe("3000");
-		expect(afterTemplate.createdActionGroups).toEqual([]);
+		expect(afterTemplate.createdActionGroups).toMatchObject(createDefaultPetPreferences().createdActionGroups);
 
 		updatedForm.querySelector<HTMLButtonElement>("[data-action-editor-create-group-submit]")?.click();
 		await flushMicrotasks(14);
@@ -789,7 +789,7 @@ describe("action-editor-create-group-panel", () => {
 		submitButton.click();
 
 		await flushMicrotasks(12);
-		const created = readSandboxPreferences(storage).createdActionGroups[0];
+		const created = readSandboxPreferences(storage).createdActionGroups.find((group) => group.id.startsWith("created-"));
 		expect(created).toMatchObject({
 			stateGroupId: "user-feedback",
 			visualSlot: "feedback-head-pat",
@@ -833,7 +833,7 @@ describe("action-editor-create-group-panel", () => {
 		submitButton.click();
 
 		await flushMicrotasks(12);
-		expect(readSandboxPreferences(storage).createdActionGroups[0]).toMatchObject({
+		expect(readSandboxPreferences(storage).createdActionGroups.find((group) => group.id.startsWith("created-"))).toMatchObject({
 			stateGroupId: "free-activity",
 			visualSlot: "free-activity",
 			selectedAppliedActionId: "expression-angry-pop",
@@ -941,7 +941,7 @@ describe("action-editor-create-group-panel", () => {
 		updatedSubmitButton.click();
 
 		await flushMicrotasks(12);
-		const savedGroup = readSandboxPreferences(storage).createdActionGroups[0];
+		const savedGroup = readSandboxPreferences(storage).createdActionGroups.find((group) => group.id.startsWith("created-"));
 
 		expect(savedGroup).toMatchObject({
 			name: "摸鱼伸展",
@@ -999,7 +999,7 @@ describe("action-editor-create-group-panel", () => {
 		openActionEditorAssetsPanel(root);
 
 		const createdCard = root.querySelector<HTMLElement>(
-			'[data-action-editor-action-card-source="user"]',
+			'[data-action-editor-action-card-id^="created-"][data-action-editor-action-card-source="user"]',
 		);
 
 		if (!createdCard) {
@@ -1007,7 +1007,7 @@ describe("action-editor-create-group-panel", () => {
 		}
 
 		await flushMicrotasks(12);
-		const createdGroup = readSandboxPreferences(storage).createdActionGroups[0];
+		const createdGroup = readSandboxPreferences(storage).createdActionGroups.find((group) => group.id.startsWith("created-"));
 		if (!createdGroup) {
 			throw new Error("Expected created custom action group to persist");
 		}
@@ -1466,7 +1466,7 @@ describe("action-editor-create-group-panel", () => {
 			root.querySelector('[data-action-editor-add-action-group="free-activity"]'),
 		).toBeNull();
 		await flushMicrotasks(12);
-		expect(readSandboxPreferences(storage).createdActionGroups).toHaveLength(0);
+		expect(readSandboxPreferences(storage).createdActionGroups).toEqual(createDefaultPetPreferences().createdActionGroups);
 	});
 
 });

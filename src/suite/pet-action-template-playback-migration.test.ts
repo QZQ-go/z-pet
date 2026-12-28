@@ -110,7 +110,7 @@ describe('explicit action template playback migration', () => {
     suite.actionGroups!.find((group) => group.visualSlot === 'feedback-head-pat')!.selectedAppliedActionId = 'missing/template';
     suite.actionGroups!.push({ ...suite.actionGroups![0], id: 'user/loop', source: 'user', visualSlot: 'feedback-head-pat', selectedAppliedActionId: 'soft-breath' });
     const migrated = sanitizeSuite(suite).suiteLibrary.suites[0];
-    expect(migrated.createdActionGroups[0].selectedAppliedActionId).toMatch(/^user\/legacy-head-pat-loop\//);
+    expect(migrated.createdActionGroups.find((group) => group.id === 'user/head-pat')?.selectedAppliedActionId).toMatch(/^user\/legacy-head-pat-loop\//);
     expect(migrated.actionGroups?.find((group) => group.id === 'feedback-head-pat')?.selectedAppliedActionId).toBe('missing/template');
     expect(migrated.actionGroups?.find((group) => group.id === 'user/loop')?.selectedAppliedActionId).toBe('soft-breath');
     expect(migrated.actionTemplates).toHaveLength(2);
@@ -167,6 +167,9 @@ describe('explicit action template playback migration', () => {
     if (imported.status !== 'imported') throw new Error('Expected package import');
     const result = imported.preferences.suiteLibrary.suites.find((candidate) => candidate.id === imported.importedSuiteId)!;
     expect(result.actionTemplatePlaybackVersion).toBe(2);
+    expect(result.triggerBindings?.['pet-hover']).toBe('xiaoz-hover');
+    expect(result.actionGroupsV2?.groups.find(({ id }) => id === 'xiaoz-hover')?.visual.materialPool)
+      .toEqual(suite.actionGroupsV2?.groups.find(({ id }) => id === 'xiaoz-hover')?.visual.materialPool);
     expect(headSelection(result)).toBe(headSelection(preferences.suiteLibrary.suites[0]));
     expect(result.actionTemplates).toEqual(preferences.suiteLibrary.suites[0].actionTemplates);
   });

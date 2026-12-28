@@ -11,10 +11,12 @@ import {
   type PetTriggerToken,
 } from './pet-trigger-semantics';
 
+type OptionalPetTriggerToken = "ai.presence.working" | "pet-hover";
+
 export type PetTriggerBindings = Record<
-  Exclude<PetTriggerToken, "ai.presence.working">,
+  Exclude<PetTriggerToken, OptionalPetTriggerToken>,
   string | null
-> & Partial<Record<"ai.presence.working", string | null>>;
+> & Partial<Record<OptionalPetTriggerToken, string | null>>;
 
 export const SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID =
   "scheduler.free-activity.pool";
@@ -29,6 +31,7 @@ export const PET_ACTION_DEFAULT_TRIGGER_BINDINGS: Readonly<
   "pet-click.head": "feedback-head-pat",
   "pet-click.body": "feedback-shy",
   "context-menu.feedback": "feedback-phone-call",
+  "pet-hover": null,
   "scheduler.free-activity": "scheduler.free-activity.pool",
   "ai.action.expression": "expression",
   "ai.action.expression-singing": "expression-singing",

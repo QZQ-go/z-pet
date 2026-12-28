@@ -37,12 +37,16 @@ export interface PetHitTestArgs {
   /** The visual actually displayed by the renderer; null means no hittable visual. */
   snapshot?: PetHitTestSnapshot | null;
   image?: HTMLImageElement | null;
+  /** A second still blended over the base image with complementary opacities. */
+  hoverLayer?: { image: HTMLImageElement; snapshot: PetHitTestSnapshot };
   /** Visible clip frame. One bit per source pixel (alpha >= 128), row-major, MSB first. */
   clipFrame?: { canvas: HTMLCanvasElement; mask: Uint8Array } | null;
   transitioning?: boolean;
 }
 
 export interface PetHitTester {
+  /** Warm the same mask cache used by both cursor probes and click guards. */
+  prepare?(snapshot: PetHitTestSnapshot): Promise<boolean>;
   isInteractiveAt(args: PetHitTestArgs): Promise<boolean>;
   /**
    * Returns the settled answer without starting an image decode. An unsettled
@@ -61,7 +65,7 @@ interface CreateAlphaHitTesterOptions {
   onDiagnostic?: (diagnostic: PetHitTestRasterDiagnostic) => void;
 }
 
-type PetHitTestSnapshot = Pick<PetResolvedAppearanceSnapshot, 'assetKey' | 'src' | 'hitTestSrc'>;
+export type PetHitTestSnapshot = Pick<PetResolvedAppearanceSnapshot, 'assetKey' | 'src' | 'hitTestSrc'>;
 
 export interface PetHitTestRasterDiagnostic {
   snapshot: PetHitTestSnapshot;
@@ -146,6 +150,13 @@ export function createAlphaHitTester({
       ? resolveSnapshot(getHitTestTargetMode(args.mode) as PetVisualSlot)
       : args.snapshot;
     return snapshot ? { ...snapshot } : null;
+  }
+
+  // Legacy callers can change their resolver while decoding. The caller's
+  // request generation guards explicit renderer snapshots without re-resolving.
+  function isCurrentSnapshot(args: PetHitTestArgs, snapshot: PetHitTestSnapshot): boolean {
+    return args.snapshot !== undefined
+      || getRasterCacheKey(resolveSnapshot(getHitTestTargetMode(args.mode) as PetVisualSlot)) === getRasterCacheKey(snapshot);
   }
 
   function diagnose(diagnostic: PetHitTestRasterDiagnostic): void {
@@ -244,6 +255,7 @@ export function createAlphaHitTester({
     if (!snapshot) {
       return false;
     }
+    if (args.hoverLayer) return resolveHoverHit(args, snapshot, args.hoverLayer);
     const entry = rasterCache.get(getRasterCacheKey(snapshot));
     if (!entry || entry.status !== 'ready' || !entry.raster) {
       return false;
@@ -252,10 +264,9 @@ export function createAlphaHitTester({
     return resolveRasterHit(args, snapshot, entry.raster);
   }
 
-  function resolveHitGeometry(args: PetHitTestArgs, snapshot: PetHitTestSnapshot) {
+  function resolveHitGeometry(args: PetHitTestArgs, snapshot: PetHitTestSnapshot, image = args.image) {
     if (args.transitioning) return null;
-    if (args.image !== undefined) {
-      const image = args.image;
+    if (image !== undefined) {
       if (!image || !image.complete
         || !Number.isFinite(image.naturalWidth) || !Number.isFinite(image.naturalHeight)
         || image.naturalWidth <= 0 || image.naturalHeight <= 0
@@ -263,9 +274,36 @@ export function createAlphaHitTester({
         || (image.currentSrc && image.currentSrc !== image.src)) return null;
       const card = image.closest<HTMLElement>('.pet-card');
       if (!card) return null;
-      return resolvePetHitTestGeometry({ card, image, point: args.point, alphaThreshold });
+      return resolvePetHitTestGeometry({
+        card, image, point: args.point, alphaThreshold: args.hoverLayer ? 0 : alphaThreshold,
+      });
     }
     return { point: args.point, cardRect: args.cardRect, opacity: 1 };
+  }
+
+  function resolveHoverHit(
+    args: PetHitTestArgs,
+    base: PetHitTestSnapshot,
+    hover: NonNullable<PetHitTestArgs['hoverLayer']>,
+    pending?: Promise<AlphaRaster | null>[],
+  ): boolean {
+    function layerAlpha(snapshot: PetHitTestSnapshot, image: HTMLImageElement | null | undefined): number {
+      const geometry = resolveHitGeometry(args, snapshot, image);
+      if (!geometry) return 0;
+      const entry = pending ? getRasterEntry(snapshot) : rasterCache.get(getRasterCacheKey(snapshot));
+      if (!entry?.raster) {
+        if (entry?.status === 'pending') pending?.push(entry.promise);
+        return 0;
+      }
+      const raster = entry.raster;
+      const pixel = mapViewportPointToImagePixel(geometry.point, geometry.cardRect, raster);
+      return pixel ? raster.alpha[pixel.y * raster.width + pixel.x] * geometry.opacity : 0;
+    }
+
+    // The isolated plus-lighter pair can be opaque even when neither layer
+    // reaches the hit threshold by itself. Unready layers contribute nothing.
+    const alpha = layerAlpha(base, args.image) + layerAlpha(hover.snapshot, hover.image);
+    return alpha > 0 && alpha >= alphaThreshold;
   }
 
   function resolveRasterHit(args: PetHitTestArgs, snapshot: PetHitTestSnapshot, raster: AlphaRaster): boolean {
@@ -275,24 +313,28 @@ export function createAlphaHitTester({
   }
 
   return {
+    async prepare(snapshot): Promise<boolean> {
+      return (await getRasterEntry(snapshot).promise) !== null;
+    },
     async isInteractiveAt(args: PetHitTestArgs): Promise<boolean> {
       if (args.clipFrame) return resolveClipHit(args);
       const snapshot = resolveHitSnapshot(args);
-      if (!snapshot || !resolveHitGeometry(args, snapshot)) {
+      if (!snapshot) return false;
+      if (args.hoverLayer) {
+        const hover = { image: args.hoverLayer.image, snapshot: { ...args.hoverLayer.snapshot } };
+        const pending: Promise<AlphaRaster | null>[] = [];
+        const hit = resolveHoverHit(args, snapshot, hover, pending);
+        if (hit || !pending.length) return hit;
+        await Promise.all(pending);
+        return isCurrentSnapshot(args, snapshot) && resolveHoverHit(args, snapshot, hover);
+      }
+      if (!resolveHitGeometry(args, snapshot)) {
         return false;
       }
-      const cacheKey = getRasterCacheKey(snapshot);
       const entry = getRasterEntry(snapshot);
       const raster = await entry.promise;
 
-      // Legacy callers can change their resolver while decoding. Explicit
-      // renderer snapshots are checked against current visuals by the caller's
-      // request generation, without re-resolving a possibly different material.
-      if (
-        (args.snapshot === undefined && getRasterCacheKey(resolveSnapshot(getHitTestTargetMode(args.mode) as PetVisualSlot)) !== cacheKey)
-        || entry.status !== 'ready'
-        || !raster
-      ) {
+      if (!isCurrentSnapshot(args, snapshot) || entry.status !== 'ready' || !raster) {
         return false;
       }
 

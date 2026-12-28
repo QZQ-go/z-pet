@@ -106,8 +106,8 @@ describe("action-editor-card", () => {
     ).toBeNull();
     expect(
       root.querySelectorAll("[data-action-editor-action-card]"),
-    ).toHaveLength(17);
-    expect(getVisibleActionEditorActionCards(root)).toHaveLength(17);
+    ).toHaveLength(18);
+    expect(getVisibleActionEditorActionCards(root)).toHaveLength(18);
     const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
     const headPatCard = getActionEditorActionCard(root, "feedback-head-pat");
     const expressionCard = getActionEditorActionCard(root, "expression");
@@ -246,7 +246,7 @@ describe("action-editor-card", () => {
     expect(
       root.querySelector("[data-action-editor-list-toolbar]"),
     ).not.toBeNull();
-    expect(getVisibleActionEditorActionCards(root)).toHaveLength(17);
+    expect(getVisibleActionEditorActionCards(root)).toHaveLength(18);
     expect(pageStatus?.textContent).toBe("第 1/1 页");
     expect(previousPage?.disabled).toBe(true);
     expect(nextPage?.disabled).toBe(true);
@@ -344,8 +344,8 @@ describe("action-editor-card", () => {
     filterSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
     expect(filterSelect.value).toBe("all");
-    expect(getVisibleActionEditorActionCards(root)).toHaveLength(17);
-    expect(resultSummary?.textContent).toBe("全部 · 1-17 / 17 项");
+    expect(getVisibleActionEditorActionCards(root)).toHaveLength(18);
+    expect(resultSummary?.textContent).toBe("全部 · 1-18 / 18 项");
     expect(pageStatus?.textContent).toBe("第 1/1 页");
     expect(
       Array.from(filterSelect.options).some((option) =>

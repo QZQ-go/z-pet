@@ -1,5 +1,7 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import { resolvePetFeedbackTarget } from "./pet-feedback-target";
+import { getAppliedPetActionForMode } from "./pet-applied-actions";
+import { createPetHover } from "./pet-hover";
 import type { PetHitTestArgs, PetHitTester } from "./pet-hit-test";
 import type { PetActivityClip } from "./pet-clip-player";
 import {
@@ -125,6 +127,8 @@ export interface CreatePetRuntimeOptions {
   availableActionCapabilities?: readonly string[];
   dividerPercent?: number;
   enableCardClickFeedback?: boolean;
+  /** Opt in on the main WebView only, never in the chat stage or editor preview. */
+  enableHover?: boolean;
   getActivityClips?: () => { suiteId: string; clips: readonly PetActivityClip[] } | undefined;
   performanceProfile?: PetPerformanceProfile;
   resolveIdleAnimationRenderer?: (profile: PetPerformanceProfile) => PetIdleAnimationRenderer;
@@ -187,6 +191,7 @@ export function createPetRuntime({
   availableActionCapabilities: initialAvailableActionCapabilities = [],
   dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   enableCardClickFeedback = true,
+  enableHover = false,
   getActivityClips,
   performanceProfile = DEFAULT_PET_PERFORMANCE_PROFILE,
   resolveIdleAnimationRenderer,
@@ -613,7 +618,52 @@ export function createPetRuntime({
     );
   }
 
+  function canHover(): boolean {
+    return attached && renderingActive && !document.hidden && !overlayHovered
+      && !activeClip && !activePresenceLeaseId && !renderer.getHitTestVisual().transitioning
+      && isRestCycleEligible();
+  }
+
+  // Stay in idle: a hover does not own the action return timer, the speech
+  // lease or the orchestrator's previous mode. Only the visible face changes.
+  const hover = enableHover ? createPetHover({
+    onEnter(point) {
+      if (!canHover()) {
+        hover?.cancel();
+        return;
+      }
+      const target = resolveRuntimeTrigger("pet-hover");
+      const group = target && resolveRuntimeActionGroup(target.actionGroupId, target.actionToken);
+      const selected = group && !group.summary.selectedTemplateFailureReason
+        && (group.materialPool.usesLegacySingleMaterial || group.materialPool.enabledMaterials.some(m => m.src))
+        ? selectMaterial(group) : null;
+      const visual = selected?.resolvedVisual ?? (selected?.materialPool.usesLegacySingleMaterial
+        ? resolveSnapshot(selected.slot) : undefined);
+      const motion = selected && target ? getAppliedPetActionForMode(
+        target.actionToken, selected.summary.runtimeSelectedAppliedActionId, templateDefinitions,
+      ) : null;
+      const rect = card.getBoundingClientRect();
+      void renderer.showHover(
+        point.x < rect.left + rect.width / 2 ? "left" : "right",
+        visual ?? undefined,
+        motion?.playbackMode === "loop" ? motion : null,
+        hitTester,
+      );
+    },
+    onLeave(immediate) {
+      renderer.hideHover(immediate);
+      if (!immediate) scheduler.refresh();
+    },
+  }) : undefined;
+
+  function cancelHover(): void {
+    hover?.cancel();
+    // A fade-out can still be visible after the interaction has ended.
+    if (hover) renderer.clearHover();
+  }
+
   function applyTransitionPlan(plan: PetTransitionPlan, nextClip?: typeof activeClip): void {
+    cancelHover();
     const sourceVisualSlot = resolveCurrentVisualSlot(state.mode);
     const sourceSnapshot = pendingTransitionSourceSnapshot ?? resolveSnapshot(sourceVisualSlot);
     pendingTransitionSourceSnapshot = null;
@@ -781,7 +831,7 @@ export function createPetRuntime({
       activeRuntimeActionToken === "free-activity"
         ? activeRuntimeActionGroup?.editable.durationMs
         : restDurationOverrides[mode],
-    isEligibleForFreeActivity: () => isRestCycleEligible(),
+    isEligibleForFreeActivity: () => !hover?.isActive() && isRestCycleEligible(),
     isFreeActivitySuppressed: () => activeSpeechPlaybackId !== undefined || waitingForVisibilityAfterClip,
     onIntent(intent) {
       if (intent.type === "request-enter-free-activity") {
@@ -856,6 +906,7 @@ export function createPetRuntime({
       point,
       snapshot: visual.snapshot,
       image: visual.image,
+      hoverLayer: visual.hoverLayer,
       clipFrame: visual.clipFrame,
       transitioning: visual.transitioning,
     };
@@ -927,6 +978,7 @@ export function createPetRuntime({
     } catch {
       // Only a captured gesture may keep the window interactive without a hit.
       if (request === interactivityRequest) {
+        cancelHover();
         await setInteractiveState(controlSurface.hasActivePointerGesture(), request).catch(() => {});
       }
     }
@@ -949,6 +1001,7 @@ export function createPetRuntime({
       overlayHovered = Boolean(controlSurface.isInteractiveOverlayAt?.(viewportPoint)) && insideWindow;
     }
     const interactive = cursorInsidePet || overlayHovered;
+    hover?.sample({ ...viewportPoint, inside: cursorInsidePet, eligible: canHover() });
     if (controlSurface.isContextMenuOpen()) {
       controlSurface.syncPointerProtection({ ...viewportPoint, cursorInsidePet: interactive });
     }
@@ -966,6 +1019,12 @@ export function createPetRuntime({
     void syncInteractivityFromCursor({ x: event.clientX, y: event.clientY });
   }
 
+  function handlePointerLeave(): void {
+    if (hover && !controlSurface.hasActivePointerGesture()) {
+      void syncInteractivityFromCursor({ x: -1, y: -1 });
+    }
+  }
+
   function handleImageLoad(): void {
     hitTester.invalidate?.('image-load');
     void syncInteractivityFromCursor();
@@ -975,6 +1034,7 @@ export function createPetRuntime({
     // The host can hide a WebView without changing document.hidden. Only a
     // clip interrupted by hiding needs a fresh wait when both are visible.
     if (!renderingActive || document.hidden) {
+      cancelHover();
       if (activeClip) {
         waitingForVisibilityAfterClip = true;
         returnActiveActionGroupToIdle();
@@ -999,6 +1059,11 @@ export function createPetRuntime({
       event.stopImmediatePropagation();
       void syncInteractivityFromCursor({ x: event.clientX, y: event.clientY });
       return false;
+    }
+    // Don't let a pending pose replace the pixels the user pressed. Keep an
+    // already visible pose hittable through release, until click or drag wins.
+    if (event.type === "mousedown" && hover && (!hover.isActive() || renderer.isHoverPending())) {
+      hover.cancel();
     }
     return true;
   }
@@ -1057,6 +1122,7 @@ export function createPetRuntime({
     bindings: PetRuntimeTriggerBindings | undefined,
   ): PetRuntimeTriggerBindings {
     return {
+      "pet-hover": bindings?.["pet-hover"] ?? null,
       "pet-click.head": bindings
         ? bindings["pet-click.head"]
         : {
@@ -1397,6 +1463,7 @@ export function createPetRuntime({
         );
       }
       window.addEventListener("pointermove", handlePointerMove, { passive: true });
+      if (hover) document.addEventListener("pointerleave", handlePointerLeave);
       card.addEventListener("load", handleImageLoad, true);
       card.addEventListener("mousedown", guardCardPointerEvent, true);
       card.addEventListener("contextmenu", guardCardPointerEvent, true);
@@ -1411,6 +1478,8 @@ export function createPetRuntime({
       renderingActive = false;
       invalidateCursorWindowGeometry();
       window.removeEventListener("pointermove", handlePointerMove);
+      document.removeEventListener("pointerleave", handlePointerLeave);
+      cancelHover();
       card.removeEventListener("load", handleImageLoad, true);
       card.removeEventListener("mousedown", guardCardPointerEvent, true);
       card.removeEventListener("contextmenu", guardCardPointerEvent, true);
@@ -1437,6 +1506,7 @@ export function createPetRuntime({
           return createIgnoredCommandResult({ reason: "stale-snapshot" });
         }
         committedSnapshotGeneration = snapshot.generation;
+        cancelHover();
         setIdleMotionStyle(snapshot.idleMotionStyle);
         if (!areSchedulerConfigsEqual(committedSchedulerConfig, snapshot.schedulerConfig)) {
           scheduler.updateSchedulerConfig(snapshot.schedulerConfig);
@@ -1509,6 +1579,7 @@ export function createPetRuntime({
       }
 
       if (command.type === "interrupt-rest-cycle") {
+        cancelHover();
         const shouldReturn = isTemporaryMode(state.mode) || activePresenceLeaseId !== undefined;
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
@@ -1564,6 +1635,7 @@ export function createPetRuntime({
       }
 
       if (command.type === "open-context-menu-pose") {
+        cancelHover();
         if (activePresenceLeaseId !== undefined) {
           return createIgnoredCommandResult({ reason: "action-not-active" });
         }
@@ -1622,6 +1694,7 @@ export function createPetRuntime({
       }
 
       if (command.type === "begin-speech-playback") {
+        cancelHover();
         const alreadyHeld = activeSpeechPlaybackId !== undefined;
         activeSpeechPlaybackId = command.playbackId;
         // Only a random activity is cut short. Feedback, working and leased
@@ -1689,6 +1762,7 @@ export function createPetRuntime({
       }
 
       if (command.type === "update-trigger-bindings") {
+        cancelHover();
         const previousSchedulerTarget =
           triggerBindings["scheduler.free-activity"];
         triggerBindings = createRuntimeTriggerBindings(command.triggerBindings);
@@ -1714,6 +1788,7 @@ export function createPetRuntime({
       }
 
       if (command.type === "update-action-groups") {
+        cancelHover();
         actionGroups = [...command.actionGroups];
         legacyGroupSelectionOverrides.clear();
         hasActionGroupCatalog = true;
@@ -1876,6 +1951,7 @@ export function createPetRuntime({
       }
 
       if (command.type === "update-appearance") {
+        cancelHover();
         interactivityRequest += 1;
         hitTester.invalidate?.("appearance");
         imageManager?.updateAppearance(command.appearance);
@@ -1906,6 +1982,7 @@ export function createPetRuntime({
     isActionCapabilityAvailable,
     setIdleMotionStyle,
     setPerformanceProfile(profile: PetPerformanceProfile): void {
+      cancelHover();
       activePerformanceProfile = profile;
       if (activeClip && profile.powerMode === "low-power") returnActiveActionGroupToIdle();
       idleAnimationDriver.setPolicy(

@@ -671,6 +671,64 @@
   transform-origin: center;
 }
 
+/* The two motion frames share a single face. Additive blending stays
+   inside that face so opaque pixels stay opaque over any desktop. */
+.pet-card__face:has(> .pet-hover-layer) {
+  isolation: isolate;
+}
+
+.pet-motion-mask:has(> .pet-hover-layer) {
+  position: relative;
+  isolation: isolate;
+}
+
+:is(.pet-motion-frame, .pet-image):has(+ .pet-hover-layer),
+.pet-hover-layer {
+  transition: opacity var(--pet-hover-fade) ease-in-out;
+}
+
+.pet-hover-layer {
+  position: absolute;
+  inset: 0;
+  mix-blend-mode: plus-lighter;
+  opacity: 0;
+}
+
+.pet-stage[data-pet-hover="pose"] :is(.pet-motion-frame, .pet-image):has(+ .pet-hover-layer) {
+  opacity: 0;
+}
+
+.pet-stage[data-pet-hover="pose"] .pet-hover-layer {
+  opacity: 1;
+}
+
+/* Keep breathing on the original frame while its sibling runs a template. */
+.pet-stage[data-pet-idle-motion="active"] .pet-motion-frame:has(+ .pet-hover-layer) {
+  transform: var(--pet-idle-transform, translateY(0) rotate(0deg) scale(1));
+}
+
+.pet-stage.pet--idle[data-pet-hover] .pet-card__face[data-pet-face-visibility="visible"] > .pet-motion-frame:has(+ .pet-hover-layer) * {
+  animation-name: none;
+}
+
+.pet-stage.pet--idle .pet-motion-mask {
+  transition: rotate var(--pet-hover-fade, 150ms) ease-out;
+}
+
+.pet-stage[data-pet-hover="left"] .pet-motion-mask {
+  rotate: -3deg;
+}
+
+.pet-stage[data-pet-hover="right"] .pet-motion-mask {
+  rotate: 3deg;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pet-stage[data-pet-hover] .pet-motion-mask {
+    rotate: none;
+  }
+}
+
 .pet-stage[data-pet-idle-motion="active"]:not([data-pet-effect-presets]) .pet-card__face[data-pet-face-visibility="visible"] .pet-motion-frame {
   transform: var(--pet-idle-transform, translateY(0) rotate(0deg) scale(1));
 }

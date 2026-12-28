@@ -11,7 +11,7 @@ describe('pet trigger semantics', () => {
 		expect(PET_TRIGGER_TOKENS).toEqual(
 			PET_TRIGGER_SEMANTICS.map(({ token }) => token),
 		);
-		expect(PET_TRIGGER_TOKENS).toHaveLength(16);
+		expect(PET_TRIGGER_TOKENS).toHaveLength(17);
 	});
 
 	it('uses the same labels in the editor and interaction blueprint', () => {

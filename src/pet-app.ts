@@ -444,6 +444,7 @@ export async function mountPetApp(
 		initialPreferences,
 		initialRuntimeProjection,
 		performanceProfile,
+		enableHover: !isDcompNativePetSurfaceSpikeMode() && !idleExperiment,
 		getActivityClips: isDcompNativePetSurfaceSpikeMode() || idleExperiment || typeof createImageBitmap !== "function"
 			? undefined
 			: () => {
