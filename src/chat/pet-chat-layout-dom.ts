@@ -1,3 +1,6 @@
+import { captureTextInputSelection, restoreTextInputSelection } from '../text-input';
+import { focusHistorySearchInput } from './pet-chat-history-view';
+
 /** Update the chat around a live stage without disconnecting it or its ancestors.
  * Re-inserting the same DOM nodes would restart their CSS animations.
  */
@@ -67,4 +70,68 @@ function replaceSiblings(
     if (child === next) before = null;
     else parent.insertBefore(child, before);
   }
+}
+
+export function capturePetChatLayoutFocus(root: HTMLElement, previousMessages: HTMLElement | null) {
+  const previousMessageScroll = previousMessages?.scrollTop ?? 0;
+  const active = root.ownerDocument.activeElement;
+  const assistantFocus = (active as HTMLElement | null)?.dataset.assistantFocus;
+  const budgetFocus = active instanceof HTMLElement && active.closest('[data-chat-context-budget-slot]')
+    ? active.matches('[data-chat-context-budget-dismiss]') ? '[data-chat-context-budget-dismiss]' : '[data-chat-context-budget-summary]'
+    : undefined;
+  const composer = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+  const composerSelection = composer && active === composer ? [composer.selectionStart, composer.selectionEnd] as const : undefined;
+  const editor = root.querySelector<HTMLTextAreaElement>('[data-chat-edit-input]');
+  const editorSelection = editor && active === editor ? [editor.selectionStart, editor.selectionEnd] as const : undefined;
+  const hadSearchFocus = active instanceof HTMLElement && active.closest('[data-chat-session-search-dialog]');
+  const searchSelection = active instanceof HTMLInputElement && active.matches('[data-chat-session-search]')
+    ? captureTextInputSelection(active) : undefined;
+
+  return {
+    assistantFocus,
+    restoreComposer(): void {
+      if (budgetFocus) root.querySelector<HTMLElement>(budgetFocus)?.focus({ preventScroll: true });
+      if (!composerSelection) return;
+      const input = root.querySelector<HTMLTextAreaElement>('[data-chat-input]');
+      input?.focus({ preventScroll: true });
+      input?.setSelectionRange(
+        Math.min(composerSelection[0], input.value.length),
+        Math.min(composerSelection[1], input.value.length),
+      );
+    },
+    restoreAssistantFocus(): void {
+      if (assistantFocus) [...root.querySelectorAll<HTMLElement>('[data-assistant-focus]')]
+        .find((element) => element.dataset.assistantFocus === assistantFocus)?.focus({ preventScroll: true });
+    },
+    restoreSearchFocus(): void {
+      if (!hadSearchFocus) return;
+      const input = root.querySelector<HTMLInputElement>('[data-chat-session-search]');
+      if (input && searchSelection) restoreTextInputSelection(input, searchSelection);
+      else focusHistorySearchInput(root);
+    },
+    restoreMessageScroll(): void {
+      const messages = root.querySelector<HTMLElement>('[data-chat-messages]');
+      if (messages) {
+        messages.style.scrollBehavior = 'auto';
+        messages.scrollTop = previousMessageScroll;
+        messages.style.removeProperty('scroll-behavior');
+      }
+      if (!editorSelection) return;
+      const input = root.querySelector<HTMLTextAreaElement>('[data-chat-edit-input]');
+      input?.focus({ preventScroll: true });
+      input?.setSelectionRange(...editorSelection);
+    },
+  };
+}
+
+export function scrollPetChatMessagesToLatest(root: HTMLElement): void {
+const messagesElement = root.querySelector<HTMLElement>('[data-chat-messages]');
+  if (!messagesElement) {
+    return;
+  }
+
+  // A full render replaces the scroller; settle before the next delta/render reads its position.
+  messagesElement.style.scrollBehavior = 'auto';
+  messagesElement.scrollTop = messagesElement.scrollHeight;
+  messagesElement.style.removeProperty('scroll-behavior');
 }

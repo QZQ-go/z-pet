@@ -1,7 +1,7 @@
 import { ChevronDown, X } from 'lucide';
 import { escapeHtml } from './chat-html';
 import type { PetChatMessage, PetChatSession } from './pet-chat-session-state';
-import { getVisibleMessages } from './pet-chat-session-state';
+import { getCurrentMessageId, getVisibleMessages } from './pet-chat-session-state';
 
 export function getLatestContextBudgetMessage(session: PetChatSession): PetChatMessage | undefined {
 	const messages = getVisibleMessages(session);
@@ -37,4 +37,103 @@ export function renderContextBudgetFeedback(
 		</details>
 		<button class="pet-ui-icon-button pet-ui-icon-button--quiet" data-chat-context-budget-dismiss type="button" aria-label="忽略本轮上下文提示" title="忽略本轮上下文提示">${icon(X)}</button>
 	</div>`;
+}
+
+export function createPetChatContextBudgetView(root: HTMLElement, getActiveSession: () => PetChatSession) {
+  const dismissedContextBudgets = new Set<string>();
+  const expandedContextBudgets = new Set<string>();
+
+  function contextBudgetStateKey(sessionId: string, messageId: string): string {
+    return `${sessionId}/${messageId}`;
+  }
+
+  function contextBudgetFeedbackOptions(session: PetChatSession, message: PetChatMessage): { dismissed: boolean; expanded: boolean } {
+    const key = contextBudgetStateKey(session.id, message.id);
+    return { dismissed: dismissedContextBudgets.has(key), expanded: expandedContextBudgets.has(key) };
+  }
+
+  /**
+   * 插槽签名只在"该轮是最近有效用户轮次且实际发生裁剪或摘要"时非空。
+   * 比较签名而不是重写整段 HTML，展开 / 忽略和流式回复都保持同一提示节点。
+   */
+  function contextBudgetSignature(session: PetChatSession, message: PetChatMessage): string {
+    const budget = message.metadata?.contextBudget;
+    if (!budget || budget === 'full') return '';
+    // An older search page can end on a previous compaction. Only the
+    // current turn should surface the one-time feedback.
+    if (session.companionDay && session.currentMessageId !== getCurrentMessageId(session)) return '';
+    if (getLatestContextBudgetMessage(session)?.id !== message.id) return '';
+    const key = contextBudgetStateKey(session.id, message.id);
+    return `${budget}:${dismissedContextBudgets.has(key) ? 'dismissed' : 'shown'}:${expandedContextBudgets.has(key) ? 'expanded' : 'collapsed'}`;
+  }
+
+  function contextBudgetSlotHtml(session: PetChatSession, message: PetChatMessage): string {
+    const signature = contextBudgetSignature(session, message);
+    const html = signature ? renderContextBudgetFeedback(message, contextBudgetFeedbackOptions(session, message)) : '';
+    return `<div class="pet-chat-context-budget-slot" data-chat-context-budget-slot="${escapeHtml(message.id)}" data-chat-context-budget-signature="${signature}">${html}</div>`;
+  }
+
+  const boundContextBudgetControls = new WeakSet<Element>();
+
+  function bindContextBudgetSlot(slot: HTMLElement): void {
+    const key = contextBudgetStateKey(getActiveSession().id, slot.dataset.chatContextBudgetSlot ?? '');
+    const details = slot.querySelector<HTMLDetailsElement>('[data-chat-context-budget-details]');
+    if (details && !boundContextBudgetControls.has(details)) {
+      boundContextBudgetControls.add(details);
+      details.addEventListener('toggle', () => {
+        if (details.open) expandedContextBudgets.add(key);
+        else expandedContextBudgets.delete(key);
+      });
+      details.addEventListener('keydown', (event) => {
+        if (event.key !== 'Escape' || !details.open) return;
+        event.preventDefault();
+        event.stopPropagation();
+        details.open = false;
+        details.querySelector<HTMLElement>('summary')?.focus({ preventScroll: true });
+      });
+    }
+    const dismiss = slot.querySelector<HTMLButtonElement>('[data-chat-context-budget-dismiss]');
+    if (dismiss && !boundContextBudgetControls.has(dismiss)) {
+      boundContextBudgetControls.add(dismiss);
+      dismiss.addEventListener('click', () => {
+        dismissedContextBudgets.add(key);
+        expandedContextBudgets.delete(key);
+        syncContextBudgetFeedback();
+        root.querySelector<HTMLTextAreaElement>('[data-chat-input]')?.focus({ preventScroll: true });
+      });
+    }
+  }
+
+  function bindContextBudgetFeedback(): void {
+    root.querySelectorAll<HTMLElement>('[data-chat-context-budget-slot]').forEach((slot) => bindContextBudgetSlot(slot));
+  }
+
+  /** 只更新对应轮次的插槽：贴底时继续跟随最新消息，回看历史时保留可见阅读锚点。 */
+  function syncContextBudgetFeedback(): void {
+    const session = getActiveSession();
+    const messages = root.querySelector<HTMLElement>('[data-chat-messages]');
+    const scrollTop = messages?.scrollTop ?? 0;
+    const shouldFollow = Boolean(messages && messages.scrollHeight - messages.scrollTop - messages.clientHeight <= 48);
+    let changed = false;
+    root.querySelectorAll<HTMLElement>('[data-chat-context-budget-slot]').forEach((slot) => {
+      const messageId = slot.dataset.chatContextBudgetSlot ?? '';
+      const message = session.messages.find((candidate) => candidate.id === messageId && candidate.role === 'user');
+      const signature = message ? contextBudgetSignature(session, message) : '';
+      if (slot.dataset.chatContextBudgetSignature === signature) return;
+      slot.dataset.chatContextBudgetSignature = signature;
+      slot.innerHTML = message && signature ? renderContextBudgetFeedback(message, contextBudgetFeedbackOptions(session, message)) : '';
+      bindContextBudgetSlot(slot);
+      changed = true;
+    });
+    if (!changed || !messages) return;
+    messages.style.scrollBehavior = 'auto';
+    messages.scrollTop = shouldFollow ? messages.scrollHeight : scrollTop;
+    messages.style.removeProperty('scroll-behavior');
+  }
+
+  return {
+    renderSlot: contextBudgetSlotHtml,
+    bind: bindContextBudgetFeedback,
+    sync: syncContextBudgetFeedback,
+  };
 }

@@ -265,6 +265,8 @@ AI 设置组合入口在 `ai-settings-panel.ts`，表单校验、焦点及草稿
 
 消息编辑、重试、分支和指定轮次停止由 `pet-chat-message-operations.ts` 维护，复用线性历史与会话持久化。
 
+聊天视图中历史、输入框和消息的绑定分别在 `pet-chat-history-view.ts`、`pet-chat-composer-view.ts` 与 `pet-chat-message-view.ts`；布局焦点及滚动快照归 `pet-chat-layout-dom.ts`。
+
 ## 兼容入口
 
 部分旧路径仍作为 re-export 层存在，用来降低迁移风险和保持测试 / 外部引用稳定：
