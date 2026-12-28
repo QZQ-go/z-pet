@@ -129,6 +129,7 @@ function mergeResolvedMaterialSources(
 }
 
 export function createPetRuntimeProjection({
+  suiteId,
   appearanceSources,
   actionEditorActionGroupSettings,
   actionGroups,
@@ -139,6 +140,7 @@ export function createPetRuntimeProjection({
   triggerBindings,
   actionRoutes,
 }: {
+  suiteId?: string;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   actionEditorActionGroupSettings: Partial<
     Record<PetVisualSlot, PetActionGroupSetting>
@@ -240,12 +242,8 @@ export function createPetRuntimeProjection({
   return {
     actionGroups: runtimeActionGroups,
     freeActivityActionGroups,
-    runtimeActionGroups: compilePetRuntimeActionGroups(runtimeActionGroups),
-    runtimeFreeActivityActionGroups: compilePetRuntimeActionGroups(
-      runtimeActionGroups.filter(
-        (actionGroup) => actionGroup.summary.stateGroupId === "free-activity",
-      ),
-    ),
+    runtimeActionGroups: compilePetRuntimeActionGroups(runtimeActionGroups, suiteId),
+    runtimeFreeActivityActionGroups: compilePetRuntimeActionGroups(freeActivityActionGroups, suiteId),
     availableActionGroupModes,
     availableActionCapabilities,
     selectedAppliedActionIds: runtimeActionGroups.reduce<
@@ -456,6 +454,7 @@ export function createPetRuntimeProjectionFromPreferences(
       : undefined);
 
   const projection = createPetRuntimeProjection({
+    suiteId: activeSuite?.id,
     appearanceSources,
     actionEditorActionGroupSettings:
       preferences.actionEditorActionGroupSettings,
@@ -479,6 +478,9 @@ export function createPetRuntimeProjectionFromPreferences(
           return false;
         }
 
+        // Free activities share one slot; resolving them via its fallback
+        // would erase explicit variants when copying or importing the suite.
+        if (actionGroup?.stateGroupId === "free-activity" && pool.materialRefs.length) return true;
         return !(
           actionGroup &&
           appearanceSources[actionGroup.visualSlot] &&

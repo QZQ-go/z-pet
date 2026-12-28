@@ -11,11 +11,13 @@ import type {
  */
 export function compilePetRuntimeActionGroup(
   group: PetActionEditorActionGroup,
+  suiteId?: string,
 ): PetRuntimeActionGroup {
   const compileMaterial = (
     material: PetActionEditorActionGroup["materialPool"]["materials"][number],
   ): PetRuntimeActionGroupMaterial => ({
     id: material.id,
+    ...(material.clipRef ? { clipRef: { ...material.clipRef } } : {}),
     assetRef: material.assetRef,
     src: material.src,
     enabled: material.enabled,
@@ -31,6 +33,7 @@ export function compilePetRuntimeActionGroup(
 
   return {
     id: group.id,
+    ...(suiteId ? { suiteId } : {}),
     slot: group.slot,
     editable: {
       durationMs: group.editable.durationMs,
@@ -68,6 +71,7 @@ export function compilePetRuntimeActionGroup(
 
 export function compilePetRuntimeActionGroups(
   groups: readonly PetActionEditorActionGroup[],
+  suiteId?: string,
 ): PetRuntimeActionGroup[] {
-  return groups.map(compilePetRuntimeActionGroup);
+  return groups.map(group => compilePetRuntimeActionGroup(group, suiteId));
 }

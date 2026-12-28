@@ -325,6 +325,47 @@ describe('action preview session', () => {
 		expect(host.querySelector('.pet-stage')?.classList.contains('pet--idle')).toBe(true);
 	});
 
+	it.each(['once', 'loop'] as const)('pins a %s preview and rejects stale IDs without stopping the current request', (playbackMode) => {
+		const data = createActionWorkflowPreviewData();
+		const group = data.projection.actionGroups.find(candidate => candidate.id === 'feedback-head-pat')!;
+		const materials = ['a', 'b', 'disabled'].map(id => ({
+			...group.materialPool.materials[0]!, id, src: `/${id}.webp`, enabled: id !== 'disabled', isLegacySingleMaterial: false,
+		}));
+		group.materialPool = {
+			...group.materialPool, usesLegacySingleMaterial: false, materials, enabledMaterials: materials.slice(0, 2),
+			coverMaterial: materials[0],
+		};
+		const createRuntime = vi.spyOn(petRuntimeModule, 'createPetRuntime');
+		const session = createActionPreviewSession({
+			host: document.createElement('div'), appearance: data.appearance, projection: data.projection,
+		});
+		destroy = session.destroy;
+		const runtime = createRuntime.mock.results[0]!.value as ReturnType<typeof createPetRuntime>;
+		const dispatch = vi.spyOn(runtime, 'dispatch');
+		const request = { id: 'pinned', actionGroupId: group.id, materialId: 'b', playbackMode };
+		session.play({ ...request, materialId: 'disabled' });
+		expect(session.getState()).toMatchObject({ phase: 'error', message: '指定的动作素材不可用，无法试演', lastRequest: null });
+		session.play(request);
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(runtime.getAnimationProjection()).toMatchObject({
+			backSrc: '/b.webp', selection: { source: 'preview', materialId: 'b' },
+		});
+		dispatch.mockClear();
+		session.play({ ...request, materialId: 'missing' });
+		expect(session.getState()).toMatchObject({
+			phase: 'action', message: '指定的动作素材不可用，无法试演', request, lastRequest: request,
+		});
+		expect(dispatch).not.toHaveBeenCalled();
+		if (playbackMode === 'loop') {
+			vi.advanceTimersByTime(PET_PRESENCE_LEASE_TIMEOUT_MS * 2);
+			expect(session.getState().request).toBe(request);
+		}
+		session.replay();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2);
+		expect(session.getState()).toMatchObject({ request, message: null });
+		expect(runtime.getAnimationProjection().selection?.materialId).toBe('b');
+	});
+
 	it('lets the host gate requests behind its own availability rules', () => {
 		const data = createActionWorkflowPreviewData();
 		const host = document.createElement('div');
@@ -497,14 +538,19 @@ describe('action preview session', () => {
 		}
 	});
 
-	it('recovers a resolver exception after an overridden preview without leaking the previous pool', () => {
+	it('retains the current override when a new pin fails to resolve and restores it on stop', () => {
 		const { host, session, dispatch, resolveActionGroup, projection, request, originalProjection } = mountMaterialPreviewSession();
 		session.play(request('feedback-head-pat', 'disabled'));
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		resolveActionGroup.mockImplementationOnce(() => { throw new Error('Material selection expired'); });
 		session.play(request('feedback-shy', 'disabled'));
 		expect(() => vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS * 2)).not.toThrow();
-		expect(session.getState()).toMatchObject({ phase: 'error', request: null, message: '动作试演失败' });
+		expect(session.getState()).toMatchObject({
+			phase: 'action', request: request('feedback-head-pat', 'disabled'), message: '动作试演失败',
+		});
+		expect(previewImageSources(host)).toContain('/feedback-head-pat-disabled.webp');
+		session.stop();
+		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
 		expectRestoredMaterialPool(dispatch, projection, 'feedback-head-pat');
 		expect(previewImageSources(host)).not.toContain('/feedback-head-pat-disabled.webp');
 		session.play(request('feedback-shy', 'enabled'));

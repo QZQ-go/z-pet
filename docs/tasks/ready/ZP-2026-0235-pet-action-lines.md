@@ -29,7 +29,7 @@ Related: ZP-2026-0167, ZP-2026-0229, ZP-2026-0236, ZP-2026-0231.4, ZP-2026-0231.
 
 ## 套组和开放包
 
-纯图包沿用[开放桌宠包](../../product/开放桌宠包格式.md)的 manifest v3，动作组内层仍为 v2。[含片 v4 包](./ZP-2026-0231.6-portable-clip-packages.md)启用后沿用同一套台词定义。建议以本机 `PetSuite.actionGroupsV2.groups[].lines` 为唯一可写来源，包内对应 `suite.actionGroups.groups[].lines`。下面是一组同时接收摸头和自由活动的动作组字段示例，`ice-01` 必须在本组素材池中存在。
+纯图包沿用[开放桌宠包](../../product/开放桌宠包格式.md)的 manifest v3，动作组内层仍为 v2。[含片 v4 包](../doing/ZP-2026-0231.6-portable-clip-packages.md)启用后沿用同一套台词定义。建议以本机 `PetSuite.actionGroupsV2.groups[].lines` 为唯一可写来源，包内对应 `suite.actionGroups.groups[].lines`。下面是一组同时接收摸头和自由活动的动作组字段示例，`ice-01` 必须在本组素材池中存在。
 
 ```json
 {
@@ -43,7 +43,7 @@ Related: ZP-2026-0167, ZP-2026-0229, ZP-2026-0236, ZP-2026-0231.4, ZP-2026-0231.
 
 - 触发只允许上例两种和 `pet-click.body`。省略 `touch` 适用任意次数，自动活动不得带此字段。省略 `materialId` 表示组内通用。台词不创建绑定，不改 `actionRoutes`、说话池或 AI 人格。没有字段或列表为空时安静，删空后不补默认值。
 - 初始限制为每组 32 句、每句 48 个 Unicode 码点。去首尾空白，拒绝空句、换行、控制字符、非法条件、越界和悬空引用。只渲染纯文本。编辑时定位到问题行，包校验失败指明组和条目。本机读到损坏条目时隔离该条，不误删整组或放宽条件。
-- 引用本组 `visual.materialPool.materials[].id`。与 [0231.4](./ZP-2026-0231.4-material-clip-bindings.md) 共用稳定身份和重排回归，先交付该部分即可接入台词，无需等待视频播放和 v4。禁用素材保留专属句，删除素材同时移除专属句，替换成另一素材前提示受影响的句子。整组删除后不再参与播放。
+- 引用本组 `visual.materialPool.materials[].id`。与 [0231.4](../done/ZP-2026-0231.4-material-clip-bindings.md) 共用稳定身份和重排回归，选材身份已交付，接入台词无需等待视频播放和 v4。禁用素材保留专属句，删除素材同时移除专属句，替换成另一素材前提示受影响的句子。整组删除后不再参与播放。
 - 更新[动作组读写与合并](../../../src/suite/pet-action-group-v2.ts)、[编辑更新](../../../src/suite/pet-action-group-updates.ts)、[套组规范化](../../../src/suite/pet-suite-normalization.ts)、[包校验](../../../src/suite/pet-suite-package-manifest.ts)、[导出](../../../src/suite/pet-suite-package-export.ts)和[导入](../../../src/suite/pet-suite-package-import.ts)。克隆、修改时长、换模板、换封面、重排、重启和[备份恢复](../../../src/backup/backup-suites.ts)都要保留台词。包里只写作者内容和条件，不携带开关、抽取记录、计时器或本地路径。
 - 在[默认小 Z 模板](../../../src/suite/pet-system-suite-template.ts)加入摸头和吃冰棍样例，按现有机制升级模板代次，仅新建和明确恢复默认生效。用模板构造其他角色包时剔除小 Z 专属句。旧 v3 包继续可用，旧客户端重导出可能丢掉新字段。用[统一校验入口](../../../ops/zpet-canonical-validate.mjs)核对同一批样包。首版覆盖应用创作与分享，外部制作工具、Hatch 自动写词另行安排。
 

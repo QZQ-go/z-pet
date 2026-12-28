@@ -1,3 +1,4 @@
+import type { PetMaterialClipRef } from "./pet-material-clip";
 import type { PetAiPersona } from '../ai/pet-ai-persona';
 import type { PetKnowledgeSkill } from '../ai/pet-knowledge-skill';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
@@ -99,11 +100,15 @@ export interface PetSuiteAvatarCrop {
 
 export interface PetActionGroupMaterialPool {
   actionGroupId: string;
+  coverMaterialId?: string;
   coverAssetRef: SuiteAssetRef | null;
   materialRefs: PetActionGroupMaterialRef[];
 }
 
 export interface PetActionGroupMaterialRef {
+  /** Stable within this group. Absent only on legacy inputs. */
+  materialId?: string;
+  clipRef?: PetMaterialClipRef;
   assetRef: SuiteAssetRef;
   enabled: boolean;
   label?: string;

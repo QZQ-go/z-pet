@@ -778,19 +778,24 @@ describe("action-editor-card", () => {
         coverAssetRef: { type: "system", assetId: "default-pet/feedback-shy" },
       }),
     );
+    const phone = preferences.actionGroupsV2!.groups.find(group => group.id === "rest-phone")!.visual.materialPool;
     expect(preferences.actionGroupMaterialPools).toContainEqual({
       actionGroupId: "rest-phone",
+      coverMaterialId: phone.materials[0].id,
       coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
       materialRefs: [
         {
+          materialId: phone.materials[0].id,
           assetRef: { type: "system", assetId: "default-pet/rest-phone" },
           enabled: true,
         },
         {
+          materialId: phone.materials[1].id,
           assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
           enabled: true,
         },
         {
+          materialId: phone.materials[2].id,
           assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
           enabled: true,
         },

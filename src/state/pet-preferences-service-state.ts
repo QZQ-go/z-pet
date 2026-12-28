@@ -13,9 +13,10 @@ import {
   createPortablePetAiPersona,
   type PetAiPersona,
 } from '../ai/pet-ai-persona';
+import { clonePetKnowledgeSkill } from '../ai/pet-knowledge-skill';
 import { clonePetSuiteAvatar } from './pet-suite-avatar';
 import { clonePetChatStageProfile } from './pet-chat-stage-profile';
-import { clonePetActionTemplates } from '../suite/pet-suite-clone';
+import { cloneActionGroupMaterialPools, clonePetActionTemplates } from '../suite/pet-suite-clone';
 import { stripSuiteOwnedOptionalProjections } from './pet-suite-owned-projections';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
@@ -34,7 +35,6 @@ import type {
   PetLocalAppState,
   PetPreferences,
   PetSuite,
-  PetActionGroupMaterialPool,
   SuiteAssetRef,
 } from './pet-preferences-types';
 import {
@@ -271,6 +271,7 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
     // A copy receives public character content, never the source's private legacy memory.
     ...(suite.aiPersona ? { aiPersona: createPortablePetAiPersona(suite.aiPersona) } : {}),
+    ...(suite.knowledgeSkill ? { knowledgeSkill: clonePetKnowledgeSkill(suite.knowledgeSkill) } : {}),
     ...(suite.chatStage ? { chatStage: clonePetChatStageProfile(suite.chatStage) } : {}),
   };
 }
@@ -500,6 +501,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
         galleryItems: cloneGalleryItems(suite.galleryItems),
         ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
         ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
+        ...(suite.knowledgeSkill ? { knowledgeSkill: clonePetKnowledgeSkill(suite.knowledgeSkill) } : {}),
       })),
     },
     localAppState: cloneLocalAppState(preferences.localAppState),
@@ -567,32 +569,6 @@ function cloneActionEditorSuiteActionGroups(
     ...group,
     ...(group.assetRef ? { assetRef: { ...group.assetRef } } : {}),
   }));
-}
-
-function cloneActionGroupMaterialPools(
-  pools: PetActionGroupMaterialPool[],
-): PetActionGroupMaterialPool[] {
-  return pools.map((pool) => {
-    // Sanitize resolves user asset refs to srcs via the installed asset
-    // registry; projections must carry that map along or imported suites
-    // end up with unresolvable (src-less) materials in the editor/runtime.
-    const { resolvedMaterialSources } = pool as PetActionGroupMaterialPool & {
-      resolvedMaterialSources?: Partial<Record<string, string>>;
-    };
-
-    return {
-      actionGroupId: pool.actionGroupId,
-      coverAssetRef: pool.coverAssetRef ? { ...pool.coverAssetRef } : null,
-      materialRefs: pool.materialRefs.map((materialRef) => ({
-        assetRef: { ...materialRef.assetRef },
-        enabled: materialRef.enabled,
-        ...(materialRef.label ? { label: materialRef.label } : {}),
-      })),
-      ...(resolvedMaterialSources
-        ? { resolvedMaterialSources: { ...resolvedMaterialSources } }
-        : {}),
-    };
-  });
 }
 
 function cloneGalleryItems(galleryItems: PetGalleryItem[]): PetGalleryItem[] {

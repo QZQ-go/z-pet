@@ -59,6 +59,7 @@ export type PackageInstallFailureReason =
 	| 'payload-hash-mismatch'
 	| 'required-appearance-missing'
 	| 'legacy-package-version'
+	| 'newer-package-version'
 	| 'missing-action-routes'
 	| 'invalid-action-routes'
 	| 'invalid-speech-pose'
@@ -247,6 +248,7 @@ function failureReasonFromCode(code: string | undefined): PackageInstallFailureR
 		'payload-hash-mismatch',
 		'required-appearance-missing',
 		'legacy-package-version',
+		'newer-package-version',
 		'missing-action-routes',
 		'invalid-action-routes',
 		'invalid-speech-pose',

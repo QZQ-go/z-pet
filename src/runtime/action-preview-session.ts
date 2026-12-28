@@ -24,6 +24,8 @@ export interface ActionPreviewRequest {
 	id: string;
 	/** Runtime action group to perform (`PetRuntimeProjection.actionGroups[].id`). */
 	actionGroupId: string;
+	/** Pin the resolved group's material. Null and omission preserve ordinary selection. */
+	materialId?: string | null;
 	/**
 	 * Playback semantics handed to the runtime preview override. `once` leaves
 	 * completion to the runtime motion lifecycle plus the action group hold;
@@ -53,6 +55,7 @@ export interface ActionPreviewSessionState<TRequest extends ActionPreviewRequest
 
 export interface ActionPreviewSessionMessages {
 	unavailable: string;
+	materialUnavailable: string;
 	idleUnavailable: string;
 	dispatchRejected: string;
 	dispatchFailed: string;
@@ -98,6 +101,7 @@ export interface ActionPreviewSession<TRequest extends ActionPreviewRequest = Ac
 
 const DEFAULT_ACTION_PREVIEW_MESSAGES: ActionPreviewSessionMessages = {
 	unavailable: '该动作暂无可用素材，无法试演',
+	materialUnavailable: '指定的动作素材不可用，无法试演',
 	idleUnavailable: '待机模板暂不支持试演',
 	dispatchRejected: '该动作暂时无法试演',
 	dispatchFailed: '动作试演失败',
@@ -159,7 +163,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	const card = host.querySelector<HTMLElement>('.pet-card')!;
 	let state: ActionPreviewSessionState<TRequest> = { phase: 'idle', request: null, lastRequest: null, message: null };
 	let currentProjection: PetRuntimeAnimationProjection | null = null;
-	let pendingRequest: TRequest | null = null;
+	let pendingRequest: { request: TRequest; prepared?: PetRuntimeActionGroup } | null = null;
 	let transitionPending = false;
 	let mounted = false;
 	let disposed = false;
@@ -210,7 +214,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			emit();
 			const next = pendingRequest;
 			pendingRequest = null;
-			if (next) start(next);
+			if (next) start(next.request, next.prepared);
 		} else if (state.request) {
 			state = { ...state, phase: currentProjection?.actionId ? 'action' : 'hold' };
 			emit();
@@ -295,27 +299,29 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		emit();
 	}
 
-	function start(request: TRequest): void {
-		const generation = ++requestGeneration;
-		stopLoopPresence();
-		restorePreviewActionGroups();
+	function resolvePreviewGroup(request: TRequest): PetRuntimeActionGroup | string {
 		const projectedGroup = previewActionGroups.find((candidate) => candidate.id === request.actionGroupId);
 		// The resolver seam may substitute an in-memory group (for example a
 		// catalog sample asset) when the projected pool has no material, so
 		// material sufficiency is judged on the resolved group.
 		let group: PetRuntimeActionGroup;
 		try {
-			if (!projectedGroup || !isRequestPlayable(request, projectedGroup)) {
-				fail(messages.unavailable);
-				return;
-			}
+			if (!projectedGroup || !isRequestPlayable(request, projectedGroup)) return messages.unavailable;
 			group = resolveActionGroup?.(request, projectedGroup) ?? projectedGroup;
 		} catch {
-			// A page resolver can fail while its material selection is changing.
-			// Keep the session recoverable and leave no previous group override.
-			fail(messages.dispatchFailed);
-			return;
+			return messages.dispatchFailed;
 		}
+		if (request.materialId != null) {
+			const playable = group.materialPool.enabledMaterials.some((material) =>
+				material.id === request.materialId && material.enabled && material.src);
+			if (!playable) return messages.materialUnavailable;
+		}
+		return group;
+	}
+
+	function start(request: TRequest, prepared?: PetRuntimeActionGroup): void {
+		const group = prepared ?? resolvePreviewGroup(request);
+		if (typeof group === 'string') return fail(group);
 		// Idle is a fallback anchor driven by the base idle animation. The
 		// orchestrator deliberately has no idle applied action to preview.
 		if (group.slot === 'idle') {
@@ -328,7 +334,10 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			fail(messages.unavailable);
 			return;
 		}
-		if (group !== projectedGroup) applyPreviewActionGroups(group);
+		const generation = ++requestGeneration;
+		stopLoopPresence();
+		restorePreviewActionGroups();
+		if (!previewActionGroups.includes(group)) applyPreviewActionGroups(group);
 		void runtime.dispatch({
 			type: 'update-selected-applied-actions',
 			selectedAppliedActionIds: { [group.slot]: group.summary.runtimeSelectedAppliedActionId },
@@ -350,11 +359,14 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			type: 'play-action-group',
 			actionToken: slot,
 			actionGroupId: group.id,
+			...(request.materialId != null ? { materialId: request.materialId } : {}),
 			previewPlaybackMode: playbackMode,
 			...(presenceLeaseId !== undefined ? { presenceLeaseId } : {}),
 		}).then((result) => {
 			if (disposed || generation !== requestGeneration) return;
-			if (result.status !== 'accepted') fail(messages.dispatchRejected);
+			if (result.status !== 'accepted') {
+				fail(result.reason === 'unavailable-material' ? messages.materialUnavailable : messages.dispatchRejected);
+			}
 		}).catch(() => {
 			if (!disposed && generation === requestGeneration) fail(messages.dispatchFailed);
 		});
@@ -398,8 +410,16 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		if (disposed) return;
 		if (state.phase === 'error') state = { ...state, phase: 'idle', message: null };
 		if (transitionPending || currentProjection?.visualSlot !== 'idle') {
+			// Validate a pin before releasing the current preview or its loop lease.
+			// Carry a host-provided override through the flip without resolving twice.
+			const prepared = request.materialId != null ? resolvePreviewGroup(request) : undefined;
+			if (typeof prepared === 'string') {
+				state = { ...state, message: prepared };
+				emit();
+				return;
+			}
 			stop();
-			pendingRequest = request;
+			pendingRequest = { request, prepared };
 		} else {
 			start(request);
 		}

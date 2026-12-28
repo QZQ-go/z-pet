@@ -42,6 +42,7 @@ export type PetSuitePackageImportFailureReason =
 	| "archive-invalid"
 	| "required-appearance-missing"
 	| "legacy-package-version"
+	| "newer-package-version"
 	| "missing-action-routes"
 	| "invalid-action-routes"
 	| "invalid-action-templates"
@@ -605,6 +606,7 @@ function resolvePackageImportFailureReason(
 		"archive-invalid",
 		"required-appearance-missing",
 		"legacy-package-version",
+		"newer-package-version",
 		"missing-action-routes",
 		"invalid-action-routes",
 		"invalid-action-templates",

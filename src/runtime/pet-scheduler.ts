@@ -18,7 +18,7 @@ const DEFAULT_PET_SCHEDULER_FREE_ACTIVITY_CANDIDATES: PetSchedulerFreeActivityCa
 const MIN_BLOCKED_FREE_ACTIVITY_RETRY_DELAY_MS = 1_000;
 
 export type PetSchedulerIntent =
-	| { type: 'request-enter-free-activity'; actionGroupId: string }
+	| { type: 'request-enter-free-activity'; actionGroupId: string; source: 'automatic' | 'immediate' }
 	| { type: 'request-return' };
 
 interface CreatePetSchedulerOptions {
@@ -152,7 +152,11 @@ export function createPetScheduler({
 		const candidate = chooseFreeActivityCandidate();
 		if (!candidate) return false;
 		clearIdleFreeActivityTimeout();
-		onIntent({ type: 'request-enter-free-activity', actionGroupId: candidate.actionGroupId });
+		onIntent({
+			type: 'request-enter-free-activity',
+			actionGroupId: candidate.actionGroupId,
+			source: automatic ? 'automatic' : 'immediate',
+		});
 		return true;
 	}
 

@@ -85,13 +85,13 @@ function renderActionEditorMaterialPoolItem({
   catalogItem,
 }: {
   actionGroupId: string;
-  material: PetActionGroupMaterialRef;
+  material: PetActionGroupMaterialRef & { src: string | null };
   isCover: boolean;
   catalogItem: ActionEditorMaterialPoolCatalogItem | null;
 }): string {
   const materialRefId = escapeHtml(formatActionEditorAssetRefId(material.assetRef));
   const label = escapeHtml(material.label ?? catalogItem?.title ?? material.assetRef.assetId);
-  const previewSrc = catalogItem?.src ?? "";
+  const previewSrc = material.src || catalogItem?.src || "";
   const coverActionAttributes = isCover ? " disabled aria-disabled=\"true\"" : "";
   const thumbMarkup = previewSrc
     ? `<button class="pet-action-editor-material-pool__thumb" type="button" title="${label}" aria-label="预览 ${label}" data-action-editor-material-preview-open="${escapeHtml(actionGroupId)}" data-action-editor-material-preview-src="${escapeHtml(previewSrc)}" data-action-editor-material-preview-label="${label}">
@@ -112,9 +112,9 @@ function renderActionEditorMaterialPoolItem({
 				<span>${isCover ? "封面素材" : material.enabled ? "运行时启用" : "已停用"}</span>
 			</div>
 			<div class="pet-action-editor-material-pool__item-actions">
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-material-toggle="${escapeHtml(actionGroupId)}" data-action-editor-material-ref="${materialRefId}">${material.enabled ? "停用" : "启用"}</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-material-cover="${escapeHtml(actionGroupId)}" data-action-editor-material-ref="${materialRefId}"${coverActionAttributes}>设为封面</button>
-				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostDanger}" type="button" data-action-editor-material-remove="${escapeHtml(actionGroupId)}" data-action-editor-material-ref="${materialRefId}">移除</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-material-toggle="${escapeHtml(actionGroupId)}" data-action-editor-material-id="${escapeHtml(material.materialId ?? "")}" data-action-editor-material-ref="${materialRefId}">${material.enabled ? "停用" : "启用"}</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-material-cover="${escapeHtml(actionGroupId)}" data-action-editor-material-id="${escapeHtml(material.materialId ?? "")}" data-action-editor-material-ref="${materialRefId}"${coverActionAttributes}>设为封面</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostDanger}" type="button" data-action-editor-material-remove="${escapeHtml(actionGroupId)}" data-action-editor-material-id="${escapeHtml(material.materialId ?? "")}" data-action-editor-material-ref="${materialRefId}">移除</button>
 			</div>
 		</li>
 	`.trim();
@@ -145,8 +145,7 @@ export function renderActionEditorMaterialPoolPage({
   const persistentMaterials = actionGroup.materialPool.materials.filter(
     (material) => material.assetRef,
   );
-  const coverAssetRef =
-    actionGroup.materialPool.coverMaterial?.assetRef ?? null;
+  const coverId = actionGroup.materialPool.coverMaterial?.id;
   const materialListMarkup =
     persistentMaterials.length === 0
       ? `
@@ -161,13 +160,13 @@ export function renderActionEditorMaterialPoolPage({
               renderActionEditorMaterialPoolItem({
                 actionGroupId: actionGroup.id,
                 material: {
+                  materialId: material.id,
+                  src: material.src,
                   assetRef: material.assetRef as SuiteAssetRef,
                   enabled: material.enabled,
                   ...(material.label ? { label: material.label } : {}),
                 },
-                isCover:
-                  coverAssetRef?.type === material.assetRef?.type &&
-                  coverAssetRef?.assetId === material.assetRef?.assetId,
+                isCover: coverId === material.id,
                 catalogItem: findActionEditorMaterialCatalogItemByRef({
                   assetRef: material.assetRef as SuiteAssetRef,
                   catalogItems,

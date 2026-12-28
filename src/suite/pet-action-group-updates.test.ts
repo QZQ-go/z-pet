@@ -121,6 +121,7 @@ describe('canonical action group updates', () => {
     expect(loaded.actionGroups?.find((group) => group.id === phone.id)?.durationMs).toBe(7300);
     expect(loaded.actionGroupMaterialPools?.find((pool) => pool.actionGroupId === phone.id)?.materialRefs).toEqual([
       {
+        materialId: "material-phone",
         assetRef: phone.visual.materialPool.materials[0].assetRef,
         enabled: false,
         weight: 3,

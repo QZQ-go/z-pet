@@ -589,6 +589,7 @@ describe("action-templates-page", () => {
 		const { host } = mountPage({ initialTemplateId: "expression-singing-pop", getGalleryCatalog: () => catalog, initialViewMode: "all" });
 		selectGalleryItem(host, "gallery-duplicate");
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		expect(stage(host).dataset.petAppliedActionId).toBe("expression-singing-pop");
 		click(host.querySelector("[data-action-templates-material-open]"));
 		expect(host.querySelector('[data-action-editor-picker-item="gallery-duplicate"]')?.getAttribute("data-action-editor-picker-item-current")).toBe("true");
 		expect(host.querySelector('[data-action-editor-picker-item="gallery-duplicate"]')?.getAttribute("data-action-editor-picker-item-applied")).toBe("true");

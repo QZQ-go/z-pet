@@ -100,6 +100,7 @@
 | 行为语义如何解析为图片与素材快照？ | [pet-image-manager-design.done.md](./assets/pet-image-manager-design.done.md) |
 | 素材尺寸、透明边界与缩放几何如何归属？ | [pet-asset-geometry-boundary.done.md](./assets/pet-asset-geometry-boundary.done.md) |
 | 分享包如何携带、安装和恢复素材？ | [pet-suite-package-and-asset-store.done.md](./assets/pet-suite-package-and-asset-store.done.md) |
+| 自定义短片如何绑定、制作样包并预检？ | [pet-clip-package.doing.md](./assets/pet-clip-package.doing.md) |
 | Hatch 生成、独立工具链与主应用消费如何划界？ | [zpet-hatch-authoring-pipeline.done.md](./assets/zpet-hatch-authoring-pipeline.done.md) |
 
 ### `state/`：配置、套组/profile 与控制面

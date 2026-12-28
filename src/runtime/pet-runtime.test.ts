@@ -319,6 +319,83 @@ describe("pet-runtime", () => {
     vi.useFakeTimers();
   });
 
+  function activityGroup(id: string, ids: string[], clipEnabled?: boolean): PetRuntimeActionGroup {
+    const materials = ids.map((materialId) => ({
+      id: materialId, src: `/${materialId}.webp`, enabled: true, isLegacySingleMaterial: false,
+      ...(clipEnabled !== undefined && materialId === "A"
+        ? { clipRef: { id: "stretch", enabled: clipEnabled } } : {}),
+    }));
+    return {
+      suiteId: "suite", id, slot: "free-activity",
+      editable: { durationMs: 1_000, selectedAppliedActionId: null },
+      summary: { stateGroupId: "free-activity", selectedTemplateFailureReason: null, runtimeSelectedAppliedActionId: null },
+      materialPool: {
+        actionGroupId: id, coverMaterial: materials[0], materials, enabledMaterials: materials,
+        usesLegacySingleMaterial: false,
+      },
+    };
+  }
+
+  function mountActivityGroups(groups: PetRuntimeActionGroup[]) {
+    const runtime = createPetRuntime({
+      ...createRuntimeHarness(),
+      appearance: createTestAppearance(),
+      performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
+      actionGroups: groups,
+      freeActivityActionGroups: groups,
+      schedulerConfig: { freeActivityDelayMs: 1_000, freeActivityDelayJitterMs: 0 },
+      random: () => 0.5,
+    });
+    runtime.attach();
+    return runtime;
+  }
+
+  it("uses one group and one material draw across 30 automatic activities with or without a clip", () => {
+    function draw(clipEnabled?: boolean) {
+      const runtime = mountActivityGroups([
+        activityGroup("G", ["A", "B", "C", "D", "E"], clipEnabled),
+        ...["H", "I", "J", "K", "L"].map(id => activityGroup(id, ["A"])),
+      ]);
+      const sequence = Array.from({ length: 30 }, () => {
+        vi.advanceTimersByTime(1_000);
+        const { selection, backSrc } = runtime.getAnimationProjection();
+        expect(selection?.source).toBe("automatic");
+        const { actionGroupId, materialId, kind } = selection!;
+        expect(backSrc).toBe(`/${materialId}.webp`);
+        const bound = actionGroupId === "G" && materialId === "A" && clipEnabled;
+        expect(kind).toBe(bound ? "clip-candidate" : "static");
+        vi.advanceTimersByTime(1_000);
+        expect(runtime.getAnimationProjection().selection).toBeUndefined();
+        return { actionGroupId, materialId };
+      });
+      runtime.detach();
+      return sequence;
+    }
+    const baseline = draw();
+    expect(baseline.filter(row => row.actionGroupId === "G").map(row => row.materialId).sort())
+      .toEqual(["A", "B", "C", "D", "E"]);
+    expect(draw(true)).toEqual(baseline);
+    expect(draw(false)).toEqual(baseline);
+  });
+
+  it("keeps immediate activities static and rejects a stale preview pin without interrupting them", async () => {
+    const runtime = mountActivityGroups([activityGroup("G", ["A"], true)]);
+    await runtime.dispatch({ type: "request-free-activity" });
+    const current = runtime.getAnimationProjection();
+    expect(current.selection).toMatchObject({
+      suiteId: "suite", actionGroupId: "G", materialId: "A", source: "immediate",
+      kind: "static", reason: "source-not-eligible", clipRef: { id: "stretch", enabled: true },
+    });
+    expect(await runtime.dispatch({
+      type: "play-action-group", actionToken: "free-activity", actionGroupId: "G", materialId: "missing",
+      previewPlaybackMode: "once", presenceLeaseId: "preview",
+    })).toMatchObject({ status: "ignored", reason: "unavailable-material" });
+    expect(runtime.getAnimationProjection()).toEqual(current);
+    vi.advanceTimersByTime(2_000);
+    expect(runtime.getAnimationProjection().selection).toMatchObject({ source: "automatic", kind: "clip-candidate" });
+    runtime.detach();
+  });
+
   function mountHoverRuntime(prepare = vi.fn(async () => true)) {
     const harness = createRuntimeHarness();
     const pose: PetRuntimeActionGroup = {

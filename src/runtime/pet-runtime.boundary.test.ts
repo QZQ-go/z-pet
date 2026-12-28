@@ -3,6 +3,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createDefaultPetAppearanceConfig, type PetAppearanceConfig, resolveAssetForSlot } from '../asset-store/pet-appearance';
 import type { PetRuntimeActionGroup, PetRuntimeRestConfig } from './pet-runtime-contract';
+import type { PetSchedulerIntent } from './pet-scheduler';
 import type { PhysicalPoint } from '../shell/pet-window';
 
 function createRuntimeHarness() {
@@ -134,9 +135,9 @@ function createFreeActivityGroup(): PetRuntimeActionGroup {
 afterEach(() => {
   vi.restoreAllMocks();
   vi.resetModules();
-  vi.unmock('./pet-scheduler');
-  vi.unmock('./pet-orchestrator');
-  vi.unmock('../asset-store/pet-image-manager');
+  vi.doUnmock('./pet-scheduler');
+  vi.doUnmock('./pet-orchestrator');
+  vi.doUnmock('../asset-store/pet-image-manager');
 });
 
 describe('pet-runtime boundary composition', () => {
@@ -144,11 +145,7 @@ describe('pet-runtime boundary composition', () => {
     const harness = createRuntimeHarness();
     const appearance = createAppearance();
     const freeActivityGroup = createFreeActivityGroup();
-    type SchedulerIntent =
-      | { type: 'request-enter-free-activity'; actionGroupId: string }
-      | { type: 'request-return' };
-
-    let onIntent!: (intent: SchedulerIntent) => void;
+    let onIntent!: (intent: PetSchedulerIntent) => void;
 
     const scheduler = {
       refresh: vi.fn(),
@@ -183,7 +180,7 @@ describe('pet-runtime boundary composition', () => {
     };
 
     vi.doMock('./pet-scheduler', () => ({
-      createPetScheduler: vi.fn((options: { onIntent: (intent: SchedulerIntent) => void }) => {
+      createPetScheduler: vi.fn((options: { onIntent: (intent: PetSchedulerIntent) => void }) => {
         onIntent = options.onIntent;
         return scheduler;
       }),
@@ -226,7 +223,7 @@ describe('pet-runtime boundary composition', () => {
     runtime.attach();
     expect(scheduler.refresh).toHaveBeenCalledTimes(1);
 
-    onIntent({ type: 'request-enter-free-activity', actionGroupId: 'free-activity' });
+    onIntent({ type: 'request-enter-free-activity', source: 'automatic', actionGroupId: 'free-activity' });
 
     expect(orchestrator.handleIntent).toHaveBeenCalledWith({ type: 'scheduler-enter-free-activity', appliedActionId: null, completion: undefined });
     expect(harness.stage.className).toBe('pet-stage pet--free-activity');

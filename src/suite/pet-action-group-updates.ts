@@ -1,3 +1,4 @@
+import { isPetMaterialClipRef, type PetMaterialClipRef } from './pet-material-clip';
 import {
   clonePetSuiteActionGroupsV2,
   materializePetSuiteActionGroupsV2,
@@ -36,6 +37,33 @@ type ActionGroupState = Pick<
 >;
 
 export type PetActionGroupUpdate = Partial<ActionGroupState>;
+
+/** Update one canonical binding. The caller supplies a reference from its validated clip table.
+ * A null reference detaches the clip; enabled=false still owns that reference. */
+export function setPetActionMaterialClip(
+  state: ActionGroupState,
+  actionGroupId: string,
+  materialId: string,
+  clipRef: PetMaterialClipRef | null,
+) {
+  const group = state.actionGroupsV2?.groups.find(item => item.id === actionGroupId);
+  const target = group?.visual.materialPool.materials.find(item => item.id === materialId);
+  if (!group || group.lifecycle.state !== 'active' || group.behavior.stateGroupId !== 'free-activity'
+    || group.visual.slotRef !== 'free-activity' || !target || (clipRef !== null && !isPetMaterialClipRef(clipRef))) {
+    throw new Error(`Invalid clip binding for ${actionGroupId}/${materialId}`);
+  }
+  const groups = state.actionGroupsV2!.groups.map(item => {
+    if (item !== group) return item;
+    const pool = item.visual.materialPool;
+    const materials = pool.materials.map(material => {
+      if (material !== target) return material;
+      const { clipRef: _previous, ...still } = material;
+      return clipRef ? { ...still, clipRef } : still;
+    });
+    return { ...item, visual: { ...item.visual, materialPool: { ...pool, materials } } };
+  });
+  return updatePetActionGroupState(state, { actionGroupsV2: { version: 2, groups } });
+}
 
 // Old editor commands are accepted here; their unchanged projections never rebuild V2.
 export function updatePetActionGroupState(
@@ -80,6 +108,10 @@ export function updatePetActionGroupState(
           !patch.actionGroupMaterialPools!.some((candidate) => candidate.actionGroupId === pool.actionGroupId)),
       ]
     : patch.actionGroupMaterialPools ?? projection.actionGroupMaterialPools;
+  // Restoring a removed pool must not carry bindings from the old candidates
+  // onto template images (which may have multiple owners in the old pool).
+  const suppliedPools = patch.actionGroupMaterialPools &&
+    new Set(patch.actionGroupMaterialPools.map(pool => pool.actionGroupId));
   const actionGroupsV2 = patch.actionGroupsV2
     ? clonePetSuiteActionGroupsV2(patch.actionGroupsV2)!
     : hasLegacyUpdate
@@ -89,7 +121,12 @@ export function updatePetActionGroupState(
           ...patch,
           actionGroups: sanitizeActionEditorSuiteActionGroups(actionGroups, []),
           actionGroupMaterialPools: materialPools,
-          existingActionGroupsV2: canonical,
+          existingActionGroupsV2: suppliedPools ? {
+            ...canonical,
+            groups: canonical.groups.map(group => suppliedPools.has(group.id) ? group : {
+              ...group, visual: { ...group.visual, materialPool: { materials: [] } },
+            }),
+          } : canonical,
           materializeLegacyMaterialIds: true,
           preserveExistingTriggers: patch.triggerBindings === undefined,
         })

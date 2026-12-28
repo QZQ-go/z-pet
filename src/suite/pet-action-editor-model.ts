@@ -1,3 +1,4 @@
+import type { PetMaterialClipRef } from "./pet-material-clip";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import { resolveSuiteAssetRef } from "./pet-suite-asset-resolver";
 import type { PetActionGroupMaterialPool } from "./pet-suite-model";
@@ -106,6 +107,7 @@ export interface PetActionEditorActionGroupResolvedVisual {
 }
 
 export interface PetActionGroupMaterialProjection {
+	clipRef?: PetMaterialClipRef;
 	id: string;
 	assetRef: PetActionEditorAssetRef | null;
 	src: string | null;
@@ -838,19 +840,20 @@ function createMaterialPoolProjection(
 	}
 
 	const materials = pool.materialRefs.map((materialRef, index) => ({
-		id: `${actionGroupId}:material-${index + 1}`,
+		id: materialRef.materialId ?? `${actionGroupId}:material-${index + 1}`,
+		...(materialRef.clipRef ? { clipRef: { ...materialRef.clipRef } } : {}),
 		assetRef: { ...materialRef.assetRef },
 		src: resolveMaterialProjectionSrc(pool, materialRef.assetRef),
 		enabled: materialRef.enabled,
 		...(materialRef.label ? { label: materialRef.label } : {}),
 		isLegacySingleMaterial: false,
 	}));
-	const coverMaterial = pool.coverAssetRef
-		? (materials.find((material) =>
-				material.assetRef?.type === pool.coverAssetRef?.type &&
-				material.assetRef?.assetId === pool.coverAssetRef?.assetId,
-			) ?? null)
-		: null;
+	const coverMaterial = pool.coverMaterialId
+		? materials.find(material => material.id === pool.coverMaterialId)
+		: materials.find(material =>
+			material.assetRef.type === pool.coverAssetRef?.type &&
+			material.assetRef.assetId === pool.coverAssetRef.assetId,
+		);
 
 	return {
 		actionGroupId,

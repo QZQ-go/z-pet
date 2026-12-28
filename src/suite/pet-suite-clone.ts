@@ -69,8 +69,11 @@ export function cloneActionGroupMaterialPools(
 
     return {
       actionGroupId: pool.actionGroupId,
+      ...(pool.coverMaterialId ? { coverMaterialId: pool.coverMaterialId } : {}),
       coverAssetRef: pool.coverAssetRef ? { ...pool.coverAssetRef } : null,
       materialRefs: pool.materialRefs.map((materialRef) => ({
+        ...(materialRef.materialId ? { materialId: materialRef.materialId } : {}),
+        ...(materialRef.clipRef ? { clipRef: { ...materialRef.clipRef } } : {}),
         assetRef: { ...materialRef.assetRef },
         enabled: materialRef.enabled,
         ...(materialRef.label ? { label: materialRef.label } : {}),

@@ -46,9 +46,48 @@ describe("pet runtime material selector", () => {
     expect(desktop(group, "c")?.resolvedVisual).toEqual({
       src: "/c.webp", hitTestSrc: "/c.webp", assetKey: "c",
     });
-    expect(desktop(group, "missing")?.resolvedVisual?.assetKey).toBe("b");
+    expect(desktop(group, "missing", "presence")?.resolvedVisual?.assetKey).toBe("b");
     expect(desktop(group)?.resolvedVisual?.assetKey).toBe("c");
     expect(random).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects unavailable pins without drawing or changing the next choice", () => {
+    const random = vi.fn(() => 0.99);
+    const select = createPetRuntimeMaterialSelector(random);
+    const group = makeGroup("action", makeMaterial("a"), makeMaterial("b"),
+      makeMaterial("disabled", "/a.webp", false), makeMaterial("unresolved", null));
+    for (const id of ["missing", "disabled", "unresolved"]) {
+      expect(select(group, id)).toBeNull();
+      expect(select(group, id, "preview")).toBeNull();
+    }
+    expect(random).not.toHaveBeenCalled();
+    expect(select(group)?.selection?.materialId).toBe("a");
+  });
+
+  it("keeps the selected binding with its own still even when another candidate uses the same image", () => {
+    const select = createPetRuntimeMaterialSelector(() => 0.99);
+    const a = { ...makeMaterial("a"), clipRef: { id: "stretch", enabled: true } };
+    const b = { ...makeMaterial("b", a.src), clipRef: { id: "sleep", enabled: false } };
+    const group = { ...makeGroup("g", a, b, makeMaterial("c")), suiteId: "suite" };
+    expect(select(group, "a", "preview")).toMatchObject({
+      resolvedVisual: { assetKey: "a", src: "/a.webp" },
+      selection: {
+        suiteId: "suite", actionGroupId: "g", materialId: "a", source: "preview",
+        kind: "clip-candidate", clipRef: a.clipRef,
+      },
+    });
+    expect(select(group, "b", "preview")).toMatchObject({
+      resolvedVisual: { assetKey: "b", src: "/a.webp" },
+      selection: { kind: "static", reason: "disabled", clipRef: b.clipRef },
+    });
+    expect(select(group, "c")?.selection).toMatchObject({ kind: "static", reason: "unbound" });
+    expect(select(group, "a", "pet-click.head")?.selection).toMatchObject({
+      kind: "static", reason: "source-not-eligible", source: "pet-click.head", clipRef: a.clipRef,
+    });
+    expect(select(group)?.selection?.materialId).toBe("a");
+    expect(select({ ...group, suiteId: "copy" })?.selection).toMatchObject({
+      suiteId: "copy", materialId: "a",
+    });
   });
 
   it("restarts a changed pool and retains the previous material for the repeat check", () => {
@@ -61,6 +100,20 @@ describe("pet runtime material selector", () => {
     expect(select(edited)?.resolvedVisual?.assetKey).toBe("a");
     expect(select(edited)?.resolvedVisual?.assetKey).toBe("b");
     expect(select(edited)?.resolvedVisual?.assetKey).toBe("d");
+  });
+
+  it("takes a newly bound clip from the current pool without restarting a round", () => {
+    const random = vi.fn(() => 0.99);
+    const select = createPetRuntimeMaterialSelector(random);
+    const group = makeGroup("g", makeMaterial("a"), makeMaterial("b"), makeMaterial("c"));
+    expect(select(group, undefined, "automatic")?.selection?.materialId).toBe("a");
+    const clipRef = { id: "ice", enabled: true };
+    const edited = makeGroup("g", makeMaterial("a"), { ...makeMaterial("b"), clipRef }, makeMaterial("c"));
+    expect(select(edited, undefined, "automatic")?.selection).toMatchObject({
+      kind: "clip-candidate", materialId: "b", clipRef,
+    });
+    expect(select(group, undefined, "immediate")?.selection?.materialId).toBe("c");
+    expect(random).toHaveBeenCalledTimes(2);
   });
 
   it("leaves legacy and unavailable groups as supplied", () => {

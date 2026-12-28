@@ -387,7 +387,7 @@ function renderActionEditorGalleryMaterialTile({
   const tileLabel = isCover ? `${label}，封面` : `${label}，${status}`;
   const materialRefKey = formatActionEditorMaterialRefKey(material);
   const materialMenuId = materialRefKey
-    ? `${actionGroup.id}:${materialRefKey}`
+    ? JSON.stringify([actionGroup.id, material.id])
     : null;
   const materialMenuOpen =
     materialMenuId !== null && openMaterialMenuId === materialMenuId;
@@ -407,9 +407,9 @@ function renderActionEditorGalleryMaterialTile({
 				<div class="pet-action-editor-gallery-row__material-menu-wrap">
 					<button class="${PET_CONSOLE_UI_CLASSES.button} ${PET_CONSOLE_UI_CLASSES.menuTrigger} pet-action-editor-gallery-row__material-menu-trigger" type="button" data-action-editor-material-menu-trigger="${escapedMaterialMenuId}" aria-haspopup="menu" aria-controls="action-editor-material-menu-${escapedMaterialMenuId}" aria-expanded="${materialMenuOpen ? "true" : "false"}" aria-label="${label}更多操作">⋯</button>
 					<div class="${PET_CONSOLE_UI_CLASSES.menu} pet-action-editor-gallery-row__material-menu" id="action-editor-material-menu-${escapedMaterialMenuId}" data-action-editor-material-menu="${escapedMaterialMenuId}" role="menu"${materialMenuOpen ? "" : " hidden"}>
-						<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-material-toggle="${escapeHtml(actionGroup.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}">${material.enabled ? "停用" : "启用"}</button>
-						<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-material-cover="${escapeHtml(actionGroup.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}"${coverActionAttributes}>设为封面</button>
-						<button class="${PET_CONSOLE_UI_CLASSES.menuItemDanger}" type="button" role="menuitem" data-destructive="true" data-action-editor-material-remove="${escapeHtml(actionGroup.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}">移除</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-material-toggle="${escapeHtml(actionGroup.id)}" data-action-editor-material-id="${escapeHtml(material.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}">${material.enabled ? "停用" : "启用"}</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-action-editor-material-cover="${escapeHtml(actionGroup.id)}" data-action-editor-material-id="${escapeHtml(material.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}"${coverActionAttributes}>设为封面</button>
+						<button class="${PET_CONSOLE_UI_CLASSES.menuItemDanger}" type="button" role="menuitem" data-destructive="true" data-action-editor-material-remove="${escapeHtml(actionGroup.id)}" data-action-editor-material-id="${escapeHtml(material.id)}" data-action-editor-material-ref="${escapedMaterialRefKey}">移除</button>
 					</div>
 				</div>
 			`.trim();

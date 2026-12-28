@@ -373,6 +373,8 @@ function sanitizeManifestSuite(
     return null;
   }
 
+  // Clip payloads require v4. Never normalize a video declaration into a still-only v3 suite.
+  if ('clips' in value) return null;
   const candidate = value as Partial<PetSuitePackageManifestSuite>;
   if (candidate.actionTemplatePlaybackVersion !== undefined && candidate.actionTemplatePlaybackVersion !== 2) {
     return null;
@@ -743,6 +745,7 @@ function sanitizeManifestActionGroupMaterial(
     return null;
   }
 
+  if ('clipRef' in value) return null;
   const candidate = value as Partial<PetSuitePackageActionGroupMaterial>;
   const id = typeof candidate.id === 'string' ? candidate.id.trim() : '';
   const assetRef = sanitizeManifestActionAssetRef(candidate.assetRef, assets);

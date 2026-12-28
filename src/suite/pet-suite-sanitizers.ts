@@ -1,3 +1,4 @@
+import { isPetMaterialClipRef } from './pet-material-clip';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import {
   adaptAppliedPetActionForMode,
@@ -491,6 +492,9 @@ function sanitizeActionGroupMaterialRef(value: unknown): PetActionGroupMaterialR
 		: undefined;
 	return {
 		assetRef,
+		...(typeof candidate.materialId === 'string' && candidate.materialId.trim()
+			? { materialId: candidate.materialId.trim() } : {}),
+		...(isPetMaterialClipRef(candidate.clipRef) ? { clipRef: { ...candidate.clipRef } } : {}),
 		enabled: candidate.enabled,
 		...(label.length > 0 ? { label } : {}),
 		...(weight !== undefined ? { weight } : {}),
@@ -534,6 +538,8 @@ function sanitizeActionGroupMaterialPool(value: unknown): PetActionGroupMaterial
 	}
 	return {
 		actionGroupId,
+		...(typeof candidate.coverMaterialId === 'string' && candidate.coverMaterialId.trim()
+			? { coverMaterialId: candidate.coverMaterialId.trim() } : {}),
 		coverAssetRef,
 		materialRefs,
 		...(Object.keys(resolvedMaterialSources).length > 0 ? { resolvedMaterialSources } : {}),

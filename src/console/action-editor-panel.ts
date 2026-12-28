@@ -15,7 +15,6 @@ import {
   type PetPreferences,
   type PetTriggerToken,
   SCHEDULER_FREE_ACTIVITY_POOL_BINDING_ID,
-  type SuiteAssetRef,
 } from "../state/pet-preferences";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
@@ -52,7 +51,8 @@ import {
   createInitialActionGroupMaterialPool,
   formatSuiteAssetRefKey,
   parseSuiteAssetRefKey,
-  resolveActionGroupMaterialPoolCoverAssetRef,
+  editActionGroupMaterial,
+  type MaterialTarget,
   updateSuiteActionGroupMaterialPools,
   withActionGroupMaterialPoolResolvedSource,
   type ActionGroupInitialSlotMaterial,
@@ -306,77 +306,12 @@ export function mountActionEditorPanelInteractions({
       outcome: resolvedOutcome,
     }));
   };
-  const toggleActionGroupMaterial = ({
-    actionGroupId,
-    assetRef,
-  }: {
-    actionGroupId: string;
-    assetRef: SuiteAssetRef;
-  }): Promise<PetPreferencesSubmitOutcome> => {
-    return upsertActionGroupMaterialPool(actionGroupId, (pool) => {
-      const materialRefs = pool.materialRefs.map((materialRef) =>
-        areSuiteAssetRefsEqual(materialRef.assetRef, assetRef)
-          ? {
-              ...materialRef,
-              enabled: !materialRef.enabled,
-            }
-          : materialRef,
-      );
-      const coverAssetRef = areSuiteAssetRefsEqual(pool.coverAssetRef, assetRef)
-        ? resolveActionGroupMaterialPoolCoverAssetRef({
-            ...pool,
-            materialRefs,
-          })
-        : pool.coverAssetRef;
-
-      return {
-        ...pool,
-        coverAssetRef: coverAssetRef ? { ...coverAssetRef } : null,
-        materialRefs,
-      };
-    });
-  };
-  const setActionGroupMaterialCover = ({
-    actionGroupId,
-    assetRef,
-  }: {
-    actionGroupId: string;
-    assetRef: SuiteAssetRef;
-  }): Promise<PetPreferencesSubmitOutcome> => {
-    return upsertActionGroupMaterialPool(actionGroupId, (pool) => ({
-      ...pool,
-      coverAssetRef: { ...assetRef },
-    }));
-  };
-  const removeActionGroupMaterial = ({
-    actionGroupId,
-    assetRef,
-  }: {
-    actionGroupId: string;
-    assetRef: SuiteAssetRef;
-  }): Promise<PetPreferencesSubmitOutcome> => {
-    return upsertActionGroupMaterialPool(actionGroupId, (pool) => {
-      const materialRefs = pool.materialRefs.filter(
-        (materialRef) =>
-          !areSuiteAssetRefsEqual(materialRef.assetRef, assetRef),
-      );
-      const coverAssetRef = areSuiteAssetRefsEqual(
-        pool.coverAssetRef,
-        assetRef,
-      )
-        ? resolveActionGroupMaterialPoolCoverAssetRef({
-            ...pool,
-            materialRefs,
-          })
-        : pool.coverAssetRef;
-
-      return {
-        ...pool,
-        coverAssetRef: coverAssetRef ? { ...coverAssetRef } : null,
-        materialRefs,
-      };
-    });
-  };
+  const editMaterial = (
+    operation: "toggle" | "cover" | "remove",
+    target: MaterialTarget,
+  ) => upsertActionGroupMaterialPool(target.actionGroupId, pool =>
+    editActionGroupMaterial(pool, target, operation),
+  );
   const persistCreatedActionGroup = createPersistCreatedActionGroup({
     applyLocalPreferenceUpdate,
     getPreferences,
@@ -1073,7 +1008,7 @@ export function mountActionEditorPanelInteractions({
           }
 
           runMaterialMutation(
-            () => toggleActionGroupMaterial({ actionGroupId, assetRef }),
+            () => editMaterial("toggle", { actionGroupId, assetRef, materialId: action.dataset.actionEditorMaterialId }),
             () => {
               state.openMaterialMenuId = null;
               syncMarkupPreservingConsoleScroll();
@@ -1101,7 +1036,7 @@ export function mountActionEditorPanelInteractions({
           }
 
           runMaterialMutation(
-            () => setActionGroupMaterialCover({ actionGroupId, assetRef }),
+            () => editMaterial("cover", { actionGroupId, assetRef, materialId: action.dataset.actionEditorMaterialId }),
             () => {
               state.openMaterialMenuId = null;
               syncMarkupPreservingConsoleScroll();
@@ -1129,7 +1064,7 @@ export function mountActionEditorPanelInteractions({
           }
 
           runMaterialMutation(
-            () => removeActionGroupMaterial({ actionGroupId, assetRef }),
+            () => editMaterial("remove", { actionGroupId, assetRef, materialId: action.dataset.actionEditorMaterialId }),
             () => {
               state.openMaterialMenuId = null;
               if (state.activePreviewActionGroupId === actionGroupId) {
@@ -1452,7 +1387,7 @@ export function mountActionEditorPanelInteractions({
         }
 
         runMaterialMutation(
-          () => toggleActionGroupMaterial({ actionGroupId, assetRef }),
+          () => editMaterial("toggle", { actionGroupId, assetRef, materialId: action.dataset.actionEditorMaterialId }),
           () => {
             syncMarkup();
             toastController.show({
@@ -1477,7 +1412,7 @@ export function mountActionEditorPanelInteractions({
         }
 
         runMaterialMutation(
-          () => setActionGroupMaterialCover({ actionGroupId, assetRef }),
+          () => editMaterial("cover", { actionGroupId, assetRef, materialId: action.dataset.actionEditorMaterialId }),
           () => {
             syncMarkup();
             toastController.show({
@@ -1502,7 +1437,7 @@ export function mountActionEditorPanelInteractions({
         }
 
         runMaterialMutation(
-          () => removeActionGroupMaterial({ actionGroupId, assetRef }),
+          () => editMaterial("remove", { actionGroupId, assetRef, materialId: action.dataset.actionEditorMaterialId }),
           () => {
             syncMarkup();
             toastController.show({

@@ -60,7 +60,7 @@ import {
   type PetPerformanceProfile,
 } from "./pet-performance-profile";
 import { createPetRuntimeRenderer } from "./pet-runtime-renderer";
-import { createPetRuntimeMaterialSelector } from "./pet-runtime-material-selector";
+import { createPetRuntimeMaterialSelector, type SelectedPetRuntimeActionGroup } from "./pet-runtime-material-selector";
 import {
   createPetScheduler,
   type PetSchedulerFreeActivityCandidate,
@@ -239,7 +239,7 @@ export function createPetRuntime({
     ? createAvailableActionGroupModeSet(initialAvailableActionGroupModes)
     : null;
   let availableActionCapabilities = new Set(initialAvailableActionCapabilities);
-  let activeRuntimeActionGroup: PetRuntimeActionGroup | null = null;
+  let activeRuntimeActionGroup: SelectedPetRuntimeActionGroup | null = null;
   let activeRuntimeActionToken: PetRuntimeActionGroupMode | null = null;
   let activeRuntimeActionGroupId: string | undefined;
   // A group can be cleared before the orchestrator emits its return plan.
@@ -433,7 +433,7 @@ export function createPetRuntime({
   }
 
   function createIgnoredCommandResult(input: {
-    reason: "unavailable-action" | "unsupported-command" | "action-not-active" | "speech-playback-not-active" | "stale-snapshot";
+    reason: Extract<PetRuntimeCommandResult, { status: "ignored" }>["reason"];
     actionToken?: PetRuntimeActionGroupMode;
     actionGroupId?: string;
   }): PetRuntimeCommandResult {
@@ -461,9 +461,8 @@ export function createPetRuntime({
 
   function setActiveRuntimeActionGroup(
     actionToken: PetRuntimeActionGroupMode,
-    actionGroup: PetRuntimeActionGroup | null,
+    actionGroup: SelectedPetRuntimeActionGroup | null,
     actionGroupId?: string,
-    materialId?: string,
   ): void {
     if (activeRuntimeActionGroup?.resolvedVisual) {
       pendingTransitionSourceSnapshot = {
@@ -473,7 +472,7 @@ export function createPetRuntime({
     }
     activeRuntimeActionToken = actionToken;
     activePresenceLeaseId = undefined;
-    activeRuntimeActionGroup = selectMaterial(actionGroup, materialId);
+    activeRuntimeActionGroup = actionGroup;
     activeRuntimeActionGroupId = activeRuntimeActionGroup?.id ?? actionGroupId;
   }
 
@@ -636,7 +635,7 @@ export function createPetRuntime({
       const group = target && resolveRuntimeActionGroup(target.actionGroupId, target.actionToken);
       const selected = group && !group.summary.selectedTemplateFailureReason
         && (group.materialPool.usesLegacySingleMaterial || group.materialPool.enabledMaterials.some(m => m.src))
-        ? selectMaterial(group) : null;
+        ? selectMaterial(group, undefined, "pet-hover") : null;
       const visual = selected?.resolvedVisual ?? (selected?.materialPool.usesLegacySingleMaterial
         ? resolveSnapshot(selected.slot) : undefined);
       const motion = selected && target ? getAppliedPetActionForMode(
@@ -719,6 +718,9 @@ export function createPetRuntime({
       ...(activeRuntimeActionGroupId
         ? { actionGroupId: activeRuntimeActionGroupId }
         : {}),
+      ...(activeRuntimeActionGroup?.selection
+        ? { selection: activeRuntimeActionGroup.selection }
+        : {}),
       visualSlot,
       fromVisualSlot,
       frontSrc: sourceSnapshot?.src ?? targetSnapshot?.src ?? "",
@@ -794,15 +796,6 @@ export function createPetRuntime({
     return actionGroups.find((group) => group.id === actionGroupId && group.slot === actionToken) ?? null;
   }
 
-  function prepareFreeActivityTransition({
-    actionGroupId,
-  }: {
-    actionGroupId?: string;
-  }): void {
-    const actionGroup = resolveFreeActivityActionGroup(actionGroupId);
-    setActiveRuntimeActionGroup("free-activity", actionGroup, actionGroupId);
-  }
-
   function tryStartClip(): boolean {
     if (!getActivityClips || !renderingActive || document.hidden || !renderer.getHitTestVisual().image
       || activePerformanceProfile.powerMode === "low-power"
@@ -835,9 +828,10 @@ export function createPetRuntime({
     isFreeActivitySuppressed: () => activeSpeechPlaybackId !== undefined || waitingForVisibilityAfterClip,
     onIntent(intent) {
       if (intent.type === "request-enter-free-activity") {
-        prepareFreeActivityTransition({
-          actionGroupId: intent.actionGroupId,
-        });
+        const group = resolveFreeActivityActionGroup(intent.actionGroupId);
+        setActiveRuntimeActionGroup(
+          "free-activity", selectMaterial(group, undefined, intent.source), intent.actionGroupId,
+        );
       }
 
       const plan = orchestrator.handleIntent(
@@ -1335,6 +1329,7 @@ export function createPetRuntime({
 
   function applyTriggeredActionGroup(
     target: PetRuntimeTriggerBindings[PetRuntimeTriggerToken],
+    source: "pet-click.head" | "pet-click.body" | "context-menu.feedback",
   ): void {
     if (!target) {
       return;
@@ -1342,7 +1337,7 @@ export function createPetRuntime({
 
     setActiveRuntimeActionGroup(
       target.actionToken,
-      resolveRuntimeActionGroup(target.actionGroupId, target.actionToken),
+      selectMaterial(resolveRuntimeActionGroup(target.actionGroupId, target.actionToken), undefined, source),
       target.actionGroupId,
     );
     applyTransitionPlan(
@@ -1412,7 +1407,7 @@ export function createPetRuntime({
     clearContextMenuPoseReturnTimeout();
     scheduler.interrupt();
 
-    applyTriggeredActionGroup(target);
+    applyTriggeredActionGroup(target, triggerToken);
     if (isClickFeedbackMode(target.actionToken)) {
       scheduleClickFeedbackReturn(target.actionToken);
     } else if (isTemporaryMode(target.actionToken)) {
@@ -1652,7 +1647,7 @@ export function createPetRuntime({
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         scheduler.interrupt();
-        applyTriggeredActionGroup(target);
+        applyTriggeredActionGroup(target, "context-menu.feedback");
         return createAcceptedCommandResult({
           actionToken: target.actionToken,
           actionGroupId: target.actionGroupId,
@@ -1892,15 +1887,19 @@ export function createPetRuntime({
           });
         }
 
+        // Validate the pin before canceling the current action or any timers.
+        const source = command.previewPlaybackMode !== undefined ? "preview"
+          : command.presenceLeaseId !== undefined ? "presence" : "command";
+        const selected = selectMaterial(targetActionGroup, command.materialId, source);
+        if (command.materialId !== undefined && !selected) {
+          return createIgnoredCommandResult({
+            reason: "unavailable-material", actionToken: command.actionToken, actionGroupId: command.actionGroupId,
+          });
+        }
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         scheduler.interrupt();
-        setActiveRuntimeActionGroup(
-          targetActionToken,
-          targetActionGroup,
-          command.actionGroupId,
-          command.materialId,
-        );
+        setActiveRuntimeActionGroup(targetActionToken, selected, command.actionGroupId);
         activePreviewPlaybackMode = command.previewPlaybackMode ?? null;
         activePresenceLeaseId = command.presenceLeaseId;
         applyTransitionPlan(

@@ -1,7 +1,13 @@
 import type {
   PetRuntimeActionGroup,
   PetRuntimeActionGroupMaterial,
+  PetRuntimeMaterialSelection,
+  PetRuntimeMaterialSource,
 } from "./pet-runtime-contract";
+
+export interface SelectedPetRuntimeActionGroup extends PetRuntimeActionGroup {
+  selection?: PetRuntimeMaterialSelection;
+}
 
 interface RuntimeMaterialShuffleBag {
   signature: string;
@@ -15,34 +21,47 @@ export function createPetRuntimeMaterialSelector(random: () => number) {
   function selectMaterial(
     actionGroup: PetRuntimeActionGroup | null,
     materialId?: string,
-  ): PetRuntimeActionGroup | null {
-    if (!actionGroup || actionGroup.materialPool.usesLegacySingleMaterial) {
-      return actionGroup;
-    }
+    source: PetRuntimeMaterialSource = "command",
+  ): SelectedPetRuntimeActionGroup | null {
+    if (!actionGroup) return null;
 
     const candidates = actionGroup.materialPool.enabledMaterials.filter(
-      (material) => material.src,
+      (material) => material.enabled && material.src,
     );
-    if (candidates.length === 0) {
-      return actionGroup;
-    }
-
-    // A pinned material is a deliberate replay of an earlier choice. It does
-    // not touch the shuffle bag, so a random draw later is unaffected.
     const pinnedMaterial = materialId === undefined
       ? undefined
       : candidates.find((material) => material.id === materialId);
+    // A speaking lease tolerates a stale preference. An explicit replay must
+    // never substitute another material or consume a random draw on failure.
+    if (materialId !== undefined && !pinnedMaterial && source !== "presence") return null;
+    if (actionGroup.materialPool.usesLegacySingleMaterial || !candidates.length) return actionGroup;
+
     const selectedMaterial = pinnedMaterial
       ?? drawRuntimeMaterialFromShuffleBag({
-        actionGroupId: actionGroup.id,
+        bagKey: JSON.stringify([actionGroup.suiteId, actionGroup.id]),
         candidates,
       });
     if (!selectedMaterial.src) {
       return actionGroup;
     }
 
+    const identity = {
+      suiteId: actionGroup.suiteId,
+      actionGroupId: actionGroup.id,
+      materialId: selectedMaterial.id,
+      source,
+    };
+    const clipRef = selectedMaterial.clipRef;
+    const clipRequested = source === "automatic" || (source === "preview" && pinnedMaterial !== undefined);
     return {
       ...actionGroup,
+      selection: clipRef?.enabled && clipRequested
+        ? { ...identity, kind: "clip-candidate", clipRef: { ...clipRef } }
+        : {
+            ...identity, kind: "static",
+            ...(clipRef ? { clipRef: { ...clipRef } } : {}),
+            reason: !clipRef ? "unbound" : !clipRef.enabled ? "disabled" : "source-not-eligible",
+          },
       resolvedVisual: {
         src: selectedMaterial.src,
         hitTestSrc: selectedMaterial.src,
@@ -52,17 +71,17 @@ export function createPetRuntimeMaterialSelector(random: () => number) {
   }
 
   function drawRuntimeMaterialFromShuffleBag({
-    actionGroupId,
+    bagKey,
     candidates,
   }: {
-    actionGroupId: string;
+    bagKey: string;
     candidates: PetRuntimeActionGroupMaterial[];
   }): PetRuntimeActionGroupMaterial {
     const candidateById = new Map(
       candidates.map((material) => [material.id, material]),
     );
     const signature = createRuntimeMaterialPoolSignature(candidates);
-    const existingBag = materialShuffleBags.get(actionGroupId);
+    const existingBag = materialShuffleBags.get(bagKey);
     const bag =
       existingBag && existingBag.signature === signature
         ? existingBag
@@ -85,7 +104,7 @@ export function createPetRuntimeMaterialSelector(random: () => number) {
       candidates[0];
 
     bag.lastMaterialId = selectedMaterial.id;
-    materialShuffleBags.set(actionGroupId, bag);
+    materialShuffleBags.set(bagKey, bag);
 
     return selectedMaterial;
   }
@@ -93,9 +112,8 @@ export function createPetRuntimeMaterialSelector(random: () => number) {
   function createRuntimeMaterialPoolSignature(
     candidates: PetRuntimeActionGroupMaterial[],
   ): string {
-    return candidates
-      .map((material) => `${material.id}:${material.src ?? ""}`)
-      .join("|");
+    // Editing a binding alone must not restart an in-progress material round.
+    return JSON.stringify(candidates.map(({ id, src }) => [id, src]));
   }
 
   function createShuffledRuntimeMaterialIds({

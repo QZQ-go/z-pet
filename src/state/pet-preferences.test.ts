@@ -3696,11 +3696,16 @@ describe("pet-preferences", () => {
 			(group) => group.id === "rest-phone",
 		);
 
+		const materialId = restPhoneV2?.visual.materialPool.materials[0]?.id;
+		expect(materialId).toBeTruthy();
+		expect(restPhoneV2?.visual.materialPool.coverMaterialId).toBe(materialId);
 		expect(preferences.actionGroupMaterialPools).toContainEqual({
 			actionGroupId: "rest-phone",
+			coverMaterialId: materialId,
 			coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
 			materialRefs: [
 				{
+					materialId,
 					assetRef: { type: "system", assetId: "default-pet/rest-phone" },
 					enabled: true,
 					label: "Phone",

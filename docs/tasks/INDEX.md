@@ -11,14 +11,18 @@
 | --- | --- | --- |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
+## doing
+
+| ID | 任务 | 更新 |
+| --- | --- | --- |
+| [ZP-2026-0231](./doing/ZP-2026-0231-free-activity-clips-roadmap.md) | 自定义桌宠视频演出与分享 | 2026-12-29 |
+| [ZP-2026-0231.6](./doing/ZP-2026-0231.6-portable-clip-packages.md) | 含视频的 v4 桌宠包、制作与跨机分享 | 2026-12-29 |
+
 ## ready
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0231](./ready/ZP-2026-0231-free-activity-clips-roadmap.md) | 自定义桌宠视频演出与分享 | 2026-12-29 |
-| [ZP-2026-0231.4](./ready/ZP-2026-0231.4-material-clip-bindings.md) | 稳定动作素材身份并绑定短片 | 2026-12-29 |
 | [ZP-2026-0231.5](./ready/ZP-2026-0231.5-clip-playback-and-preview.md) | 静息衔接与翻牌演出的桌面播放和蓝图试演 | 2026-12-29 |
-| [ZP-2026-0231.6](./ready/ZP-2026-0231.6-portable-clip-packages.md) | 含视频的 v4 桌宠包、制作与跨机分享 | 2026-12-29 |
 | [ZP-2026-0235](./ready/ZP-2026-0235-pet-action-lines.md) | 动作自带台词 | 2026-12-29 |
 | [ZP-2026-0236](./ready/ZP-2026-0236-interaction-chat-input.md) | 互动成为聊天输入 | 2026-12-29 |
 | [ZP-2026-0234](./ready/ZP-2026-0234-pet-hover-quick-actions.md) | 桌宠悬停时显示快捷输入和聊天入口 | 2026-12-28 |

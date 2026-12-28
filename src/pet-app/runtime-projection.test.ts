@@ -699,6 +699,7 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
 
     expect(createPetRuntimeProjectionFromPreferences(preferences)).toEqual(
       createPetRuntimeProjection({
+        suiteId: preferences.suiteLibrary.activeSuiteId,
         appearanceSources: preferences.appearanceSources,
         actionEditorActionGroupSettings:
           preferences.actionEditorActionGroupSettings,

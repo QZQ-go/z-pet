@@ -11,7 +11,7 @@ import { generateSuiteAvatarImage } from "../asset-store/suite-avatar-image";
 import { readPetImageDataUrl } from "../asset-store/pet-image-data-url";
 import { resolveSuiteAvatarIdleSource } from "./resolve-suite-avatar-src";
 import type { PetGalleryItem, PetSuite, PetSuiteAvatar } from "./pet-suite-model";
-import { createUniquePackageAssetId, ZPET_PACKAGE_LIMITS } from "./pet-suite-package-format";
+import { createUniquePackageAssetId, ZPET_PACKAGE_LIMITS, ZPET_PACKAGE_VERSION } from "./pet-suite-package-format";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
@@ -53,6 +53,7 @@ export interface ImportedPetSuitePackageSummary {
 export type ImportPetSuitePackageArchiveFailureReason =
 	| "required-appearance-missing"
 	| "legacy-package-version"
+	| "newer-package-version"
 	| "missing-action-routes"
 	| "invalid-action-routes"
 	| "invalid-speech-pose"
@@ -118,8 +119,12 @@ export function mapManifestIssueToFailureReason(
 
 	switch (issue.code) {
 		case "unsupported-format":
-		case "unsupported-version":
 			return "legacy-package-version";
+		case "unsupported-version":
+			if (typeof issue.version !== "number" || !Number.isSafeInteger(issue.version) || issue.version < 1) {
+				return "invalid-manifest";
+			}
+			return issue.version > ZPET_PACKAGE_VERSION ? "newer-package-version" : "legacy-package-version";
 		case "missing-action-routes":
 			return "missing-action-routes";
 		case "route-unknown-token":

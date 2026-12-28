@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-29
 - Deciders: qzq
-- Sources: [角色陪伴与自由定制](../../product/角色陪伴与自由定制.md)、[分享与二创调查](../../material/reports/pet-performance-sharing-and-remix-2026-12-29.md)、[短片架构调查](../../material/reports/free-activity-motion-architecture-2026-12-26.md)、[ZP-2026-0231](../../tasks/ready/ZP-2026-0231-free-activity-clips-roadmap.md)
+- Sources: [角色陪伴与自由定制](../../product/角色陪伴与自由定制.md)、[分享与二创调查](../../material/reports/pet-performance-sharing-and-remix-2026-12-29.md)、[短片架构调查](../../material/reports/free-activity-motion-architecture-2026-12-26.md)、[ZP-2026-0231](../../tasks/doing/ZP-2026-0231-free-activity-clips-roadmap.md)
 
 ## Context
 
@@ -25,7 +25,7 @@
 ## Consequences
 
 - 绑定和成品资源随套组复制、导出、再导入。个人开关、调度进度和预读缓存留在本机。复制、换图、重排与停用只影响对应内容。
-- 含片包使用新主版本 v4，保留纯图 v3 输入，统一转换为同一套组模型。延续 [ADR 0009](./0009-no-legacy-data-compatibility.md) 的单一写入事实，不向旧端双写或把含片作品静默降为纯图。版本、安装与恢复验收见 [0231.6](../../tasks/ready/ZP-2026-0231.6-portable-clip-packages.md)。
+- 含片包使用新主版本 v4，保留纯图 v3 输入，统一转换为同一套组模型。延续 [ADR 0009](./0009-no-legacy-data-compatibility.md) 的单一写入事实，不向旧端双写或把含片作品静默降为纯图。版本、安装与恢复验收见 [0231.6](../../tasks/doing/ZP-2026-0231.6-portable-clip-packages.md)。
 - 内置与自定义角色共用同一条路径。待非内置样例通过后撤掉小 Z 专属插播。当前实现仍见[桌面小 Z 的自由活动短片](../../architecture/runtime/pet-runtime.done.md#桌面小-z-的自由活动短片)。
 
 ## Alternatives

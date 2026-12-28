@@ -1,19 +1,75 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultPetPreferences } from './pet-preferences-defaults';
-import { cloneSuite, resetSuiteFromTemplateInPreferences, retainCanonicalLegacyMemory } from './pet-preferences-service-state';
+import {
+  clonePreferences,
+  cloneSuite,
+  getActiveSuite,
+  resetSuiteFromTemplateInPreferences,
+  retainCanonicalLegacyMemory,
+} from './pet-preferences-service-state';
 import { createPetPreferencesOperations } from './pet-preferences-service-operations';
 import { createPetPreferencesRepositoryService } from './pet-preferences-repository-service';
 import { createFakePreferencesRepository } from './pet-preferences-repository-fake';
 
 describe('private memory suite lifecycle', () => {
-  it('strips legacy memory from copies and preserves the source', () => {
-    const suite = createDefaultPetPreferences().suiteLibrary.suites[0];
-    suite.aiPersona = { schemaVersion: 1, identity: { name: '合成角色' }, soul: { personality: '温柔' },
-      speechStyle: { tone: '轻快' }, memorySummary: '只属于原桌宠的合成事实' };
+  const persona = {
+    schemaVersion: 1,
+    identity: { name: '合成角色' },
+    soul: { personality: '温柔' },
+    speechStyle: { tone: '轻快' },
+  } as const;
+  const knowledgeSkill = {
+    schemaVersion: 1, kind: 'lore', text: '曾经在灯塔工作。', source: '作者手记', spoilerPolicy: 'safe',
+  } as const;
+
+  it('copies public lore independently and keeps legacy memory on the source', () => {
+    const preferences = createDefaultPetPreferences();
+    const suite = getActiveSuite(preferences);
+    suite.aiPersona = { ...persona, memorySummary: '只属于原桌宠的合成事实' };
+    suite.knowledgeSkill = { ...knowledgeSkill };
+    const snapshot = getActiveSuite(clonePreferences(preferences));
+    expect(snapshot.knowledgeSkill).not.toBe(suite.knowledgeSkill);
+    expect(snapshot.aiPersona).toEqual(suite.aiPersona);
+
     const copy = cloneSuite(suite, { id: 'copy', name: 'copy' });
-    expect(copy.aiPersona?.identity.name).toBe('合成角色');
+    expect(copy.aiPersona).toEqual(persona);
     expect(copy.aiPersona).not.toHaveProperty('memorySummary');
+    expect(copy.knowledgeSkill).toEqual(knowledgeSkill);
+    copy.knowledgeSkill!.text = '副本的故事';
+    expect(suite.knowledgeSkill).toEqual(knowledgeSkill);
     expect(suite.aiPersona.memorySummary).toBe('只属于原桌宠的合成事实');
+  });
+
+  it('retains the imported public character after duplicating and reloading, without copying local memory', async () => {
+    const repository = createFakePreferencesRepository();
+    const service = createPetPreferencesRepositoryService({ repository });
+    await service.mount();
+    const operations = createPetPreferencesOperations(service);
+    // Simulate an installed suite with legacy data from its own local history.
+    const source = {
+      ...getActiveSuite(createDefaultPetPreferences()),
+      id: 'local-source',
+      provenance: { type: 'imported' as const },
+      aiPersona: { ...persona, memorySummary: '原件私人记忆' },
+      knowledgeSkill,
+    };
+    expect((await operations.appendImportedSuite(source)).status).toBe('committed');
+    expect((await operations.setActiveSuiteId(source.id)).status).toBe('committed');
+    expect((await operations.duplicateActiveSuite('副本')).status).toBe('committed');
+    service.unmount();
+
+    const reloaded = createPetPreferencesRepositoryService({ repository });
+    await reloaded.mount();
+    const saved = reloaded.getSnapshot()!;
+    const copy = getActiveSuite(saved);
+    expect(copy.id).not.toBe(source.id);
+    expect(copy.aiPersona).toEqual(persona);
+    expect(copy.aiPersona).not.toHaveProperty('memorySummary');
+    expect(copy.knowledgeSkill).toEqual(knowledgeSkill);
+    expect(saved.aiPersona).not.toHaveProperty('memorySummary');
+    expect(saved.suiteLibrary.suites.find((suite) => suite.id === source.id))
+      .toMatchObject({ aiPersona: source.aiPersona, knowledgeSkill });
+    reloaded.unmount();
   });
 
   it('keeps unmigrated legacy input when the synchronous projection resets a template', () => {

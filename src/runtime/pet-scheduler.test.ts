@@ -51,6 +51,7 @@ describe('createPetScheduler free-activity cycle', () => {
 			const lastCall = onIntent.mock.calls[onIntent.mock.calls.length - 1];
 			const lastIntent = lastCall?.[0];
 			expect(lastIntent?.type).toBe('request-enter-free-activity');
+			expect(lastIntent?.source).toBe(index % 2 === 0 ? 'immediate' : 'automatic');
 			if (lastIntent?.type === 'request-enter-free-activity') selected.push(lastIntent.actionGroupId);
 			mode = 'idle';
 		}
@@ -74,7 +75,7 @@ describe('createPetScheduler free-activity cycle', () => {
 		expect(scheduler.requestFreeActivity()).toBe(false);
 		eligible = true;
 		expect(scheduler.requestFreeActivity()).toBe(true);
-		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', actionGroupId: 'group-a' });
+		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', source: 'immediate', actionGroupId: 'group-a' });
 	});
 
 	it('starts the updated idle countdown while a gesture is still active', () => {
@@ -184,7 +185,7 @@ describe('createPetScheduler free-activity cycle', () => {
 		vi.advanceTimersByTime(59_999);
 		expect(onIntent).not.toHaveBeenCalled();
 		vi.advanceTimersByTime(1);
-		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', actionGroupId: 'group-a' });
+		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', source: 'automatic', actionGroupId: 'group-a' });
 	});
 
 	it('does not schedule a return for a speaking pose that uses a free-activity template', () => {
@@ -237,7 +238,7 @@ describe('createPetScheduler free-activity cycle', () => {
 		expect(onIntent).not.toHaveBeenCalled();
 		vi.advanceTimersByTime(1);
 		expect(onIntent).toHaveBeenCalledTimes(1);
-		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', actionGroupId: 'group-a' });
+		expect(onIntent).toHaveBeenCalledWith({ type: 'request-enter-free-activity', source: 'automatic', actionGroupId: 'group-a' });
 
 		// A hold that begins mid-activity returns immediately and nothing is drawn afterwards.
 		mode = 'idle';

@@ -82,6 +82,42 @@ describe("action-editor-panel", () => {
     window.history.replaceState({}, "", "http://localhost:3000/");
   });
 
+  it("edits the selected instance of two materials sharing a portrait", async () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
+    const initial = loadPetPreferences(storage);
+    const groups = structuredClone(initial.actionGroupsV2!);
+    const group = groups.groups.find(value => value.id === "rest-phone")!;
+    const { assetRef } = group.visual.materialPool.materials[0];
+    const first = { assetRef, id: "first", enabled: true, clipRef: { id: "sleep", enabled: false } };
+    const second = { assetRef, id: "second", enabled: true, clipRef: { id: "wake", enabled: true } };
+    group.visual.materialPool = { coverMaterialId: first.id, materials: [first, second] };
+    await seedSandboxPreferences(storage, updateActiveSuite(initial, { actionGroupsV2: groups }));
+    const dispose = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    try {
+      openBlueprintMaterialPool(root, group.id);
+      const button = (id: string, operation: string) => root.querySelector<HTMLButtonElement>(
+        `button[data-action-editor-material-${operation}="rest-phone"][data-action-editor-material-id="${id}"]`,
+      )!;
+      const pool = () => readSandboxPreferences(storage).actionGroupsV2!.groups
+        .find(value => value.id === group.id)!.visual.materialPool;
+      expect(button("first", "cover").disabled).toBe(true);
+      expect(button("second", "cover").disabled).toBe(false);
+      button("second", "cover").click();
+      await flushMicrotasks(32);
+      expect(pool().coverMaterialId).toBe("second");
+      button("first", "toggle").click();
+      await flushMicrotasks(32);
+      expect(pool()).toEqual({ coverMaterialId: "second", materials: [{ ...first, enabled: false }, second] });
+      button("first", "remove").click();
+      await flushMicrotasks(32);
+      expect(pool()).toEqual({ coverMaterialId: "second", materials: [second] });
+    } finally {
+      dispose();
+    }
+  });
+
   it.each([
     { label: "imported gallery with differently encoded file URLs", provenance: "imported" as const, membership: true, manager: false },
     { label: "user appearance without gallery membership", provenance: "user" as const, membership: false, manager: false },
@@ -145,7 +181,8 @@ describe("action-editor-panel", () => {
     await flushMicrotasks(32);
     const saved = readSandboxPreferences(storage);
     const pool = getActionGroupMaterialPool(saved, "rest-phone");
-    expect(pool?.materialRefs).toEqual([{ assetRef: { type: "user", assetId }, enabled: true, label: membership ? "鲸鱼娘开心" : "expression-happy" }]);
+    expect(pool?.coverMaterialId).toEqual(expect.any(String));
+    expect(pool?.materialRefs).toEqual([{ materialId: pool?.coverMaterialId, assetRef: { type: "user", assetId }, enabled: true, label: membership ? "鲸鱼娘开心" : "expression-happy" }]);
     expect(pool?.coverAssetRef).toEqual({ type: "user", assetId });
     expect(saved.suiteLibrary.suites[0]?.actionGroupsV2?.groups.find((group) => group.id === "rest-phone")?.visual.materialPool.materials)
       .toEqual([expect.objectContaining({ assetRef: { type: "user", assetId } })]);

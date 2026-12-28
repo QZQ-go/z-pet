@@ -73,8 +73,14 @@ export type PetRuntimeClickFeedbackDurationOverrides = Partial<
  * of this contract: authoring code must compile its read model into this
  * shape before it crosses into the runtime.
  */
+export interface PetRuntimeClipRef {
+  id: string;
+  enabled: boolean;
+}
+
 export interface PetRuntimeActionGroupMaterial {
   id: string;
+  clipRef?: PetRuntimeClipRef;
   assetRef?:
     | { type: "system"; assetId: string }
     | { type: "user"; assetId: string }
@@ -110,6 +116,8 @@ export interface PetRuntimeActionGroupDiagnostics {
 
 export interface PetRuntimeActionGroup {
   id: string;
+  /** Local suite identity. Standalone previews may have no installed suite. */
+  suiteId?: string;
   slot: PetVisualSlot;
   editable: {
     durationMs: number;
@@ -146,6 +154,22 @@ export type PetRuntimeTriggerToken = Extract<
   | "ai.presence.thinking"
   | "ai.presence.working"
 >;
+
+export type PetRuntimeMaterialSource =
+  | "automatic" | "immediate" | "command" | "preview" | "presence"
+  | "pet-click.head" | "pet-click.body" | "context-menu.feedback" | "pet-hover";
+
+/** One draw, shared by the still and its optional clip. Eligibility is not playback. */
+export type PetRuntimeMaterialSelection = {
+  suiteId?: string;
+  actionGroupId: string;
+  materialId: string;
+  source: PetRuntimeMaterialSource;
+} & (
+  | { kind: "clip-candidate"; clipRef: PetRuntimeClipRef }
+  | { kind: "static"; clipRef?: PetRuntimeClipRef; reason: "unbound" | "disabled" | "source-not-eligible" }
+);
+
 export interface PetRuntimeTriggerBindingTarget {
   actionGroupId: string;
   actionToken: PetRuntimeActionGroupMode;
@@ -193,6 +217,7 @@ export interface PetRuntimeAnimationProjection {
   generation: number;
   actionId: string | null;
   actionGroupId?: string;
+  selection?: PetRuntimeMaterialSelection;
   visualSlot: PetVisualSlot;
   fromVisualSlot: PetVisualSlot;
   frontSrc: string;
@@ -257,7 +282,7 @@ export type PetRuntimeCommand =
       type: "play-action-group";
       actionToken: PetRuntimeActionGroupMode;
       actionGroupId?: string;
-      /** Pin one enabled material of the group instead of drawing from its shuffle bag. */
+      /** Invalid pins are rejected. A non-preview presence lease can fall back to a draw. */
       materialId?: string;
       previewPlaybackMode?: "once" | "loop";
       presenceLeaseId?: string;
@@ -308,6 +333,7 @@ export type PetRuntimeCommandResult =
       status: "ignored";
       reason:
         | "unavailable-action"
+        | "unavailable-material"
         | "unsupported-command"
         | "action-not-active"
         | "speech-playback-not-active"

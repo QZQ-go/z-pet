@@ -1877,6 +1877,10 @@ function resolveSuitePackageImportFailureMessage(
 		return copy.failedRequiredAppearanceMessage;
 	}
 
+	if (reason === "newer-package-version") {
+		return "这份桌宠包使用了更新的格式，请升级到支持该格式的 Z-Pet 版本后再导入。";
+	}
+
 	if (reason === "legacy-package-version") {
 		return copy.failedLegacyPackageVersionMessage ??
 			"这份桌宠包是旧版格式（v1/v2），已不再支持直接导入。请使用 ops/convert-legacy-zpet.mjs 转换为当前格式后再导入。";

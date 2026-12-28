@@ -1346,6 +1346,19 @@ describe("pet-suite-package-import", () => {
 		expect(driver.assetWrites).toEqual([]);
 	});
 
+	it("does not direct newer archives to the legacy converter or write any assets", async () => {
+		const driver = createDriver();
+		const bundle = createBundle();
+		const archive = await serializePetSuitePackageArchive({
+			...bundle,
+			manifest: { ...bundle.manifest, version: 4 } as unknown as typeof bundle.manifest,
+		});
+		await expect(importPetSuitePackageArchiveWithResult(
+			sanitizePetPreferences({}), archive, driver, withPackageInstanceId("pkg-1"),
+		)).resolves.toEqual({ status: "failed", reason: "newer-package-version" });
+		expect(driver.assetWrites).toEqual([]);
+	});
+
 	it("refuses v3 packages that lack action routes", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();

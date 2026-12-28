@@ -849,7 +849,8 @@ export function mountActionTemplatesPage(
 		);
 		if (!actionGroupId) return null;
 		const source = state.viewMode === "current-suite" ? "current-pet" : "template-library";
-		const materialId = source === "current-pet" ? state.selectedMaterialId : state.libraryMaterialOverride?.id ?? null;
+		// The picker tracks gallery item IDs. The isolated preview group uses the temporary asset key.
+		const materialId = source === "current-pet" ? state.selectedMaterialId : state.libraryMaterialOverride?.assetKey ?? null;
 		return {
 			id: JSON.stringify([source, template.id, actionGroupId, materialId, source === "template-library" ? state.libraryMaterialOverride?.src ?? null : null]),
 			actionGroupId,

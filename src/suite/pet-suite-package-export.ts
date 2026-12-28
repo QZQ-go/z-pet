@@ -275,6 +275,8 @@ async function packageActionGroupsV2({
   for (const group of actionGroupsV2.groups) {
     const materials = [];
     for (const material of group.visual.materialPool.materials) {
+      // The v3 writer has no clip table. A disabled binding must also survive export.
+      if (material.clipRef) return null;
       const assetRef = await packageMaterialPoolAssetRef({
         ref: material.assetRef,
         installedAssetsById,

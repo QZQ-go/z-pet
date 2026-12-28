@@ -1,3 +1,4 @@
+import { isPetMaterialClipRef, type PetMaterialClipRef } from "./pet-material-clip";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
 	createDefaultPetActionEditorSuiteActionGroups,
@@ -84,6 +85,7 @@ export interface PetActionGroupMaterialPoolV2 {
 
 export interface PetActionGroupMaterialV2 {
 	id: string;
+	clipRef?: PetMaterialClipRef;
 	assetRef: SuiteAssetRef;
 	enabled: boolean;
 	label?: string;
@@ -159,7 +161,8 @@ export function clonePetSuiteActionGroupsV2(
 					materials: group.visual.materialPool.materials.map((material) => ({
 						id: material.id,
 						assetRef: { ...material.assetRef },
-					enabled: material.enabled,
+						enabled: material.enabled,
+						...(material.clipRef ? { clipRef: { ...material.clipRef } } : {}),
 						...(material.label ? { label: material.label } : {}),
 						...(typeof material.weight === "number" ? { weight: material.weight } : {}),
 						...(material.tags ? { tags: [...material.tags] } : {}),
@@ -423,6 +426,7 @@ function sanitizeActionGroupMaterialV2(value: unknown): PetActionGroupMaterialV2
 		id,
 		assetRef,
 		enabled: candidate.enabled,
+		...(isPetMaterialClipRef(candidate.clipRef) ? { clipRef: { ...candidate.clipRef } } : {}),
 		...(label.length > 0 ? { label } : {}),
 		...(weight !== undefined ? { weight } : {}),
 		...(tags && tags.length > 0 ? { tags } : {}),
@@ -544,12 +548,16 @@ export function projectPetActionEditorInputsFromActionGroupsV2(
 		createdActionGroups,
 		actionGroupMaterialPools: actionGroupsV2.groups.map((group) => ({
 			actionGroupId: group.id,
+			...(group.visual.materialPool.coverMaterialId
+				? { coverMaterialId: group.visual.materialPool.coverMaterialId } : {}),
 			coverAssetRef: group.visual.materialPool.materials.find(
 				(material) => material.id === group.visual.materialPool.coverMaterialId,
 			)?.assetRef ?? null,
 			materialRefs: group.visual.materialPool.materials.map((material) => ({
+				materialId: material.id,
 				assetRef: { ...material.assetRef },
-				 enabled: material.enabled,
+				enabled: material.enabled,
+				...(material.clipRef ? { clipRef: { ...material.clipRef } } : {}),
 				...(material.label ? { label: material.label } : {}),
 				...(typeof material.weight === "number" ? { weight: material.weight } : {}),
 				...(material.tags ? { tags: [...material.tags] } : {}),
@@ -610,7 +618,7 @@ export function materializePetSuiteActionGroupsV2(
 		groups: actionGroupsV2.groups.map((group) => {
 			const materialIdMap = new Map<string, string>();
 			const materials = group.visual.materialPool.materials.map((material, index) => {
-				const id = material.id.startsWith("legacy:")
+				const id = material.id === createLegacyMaterialId(group.id, material.assetRef)
 					? createPersistedMaterialId(group.id, material.assetRef, index)
 					: material.id;
 				materialIdMap.set(material.id, id);
@@ -618,6 +626,7 @@ export function materializePetSuiteActionGroupsV2(
 					...material,
 					id,
 					assetRef: { ...material.assetRef },
+					...(material.clipRef ? { clipRef: { ...material.clipRef } } : {}),
 					...(material.tags ? { tags: [...material.tags] } : {}),
 				};
 			});
@@ -659,21 +668,22 @@ export function mergePetSuiteActionGroupsV2FromLegacy({
 	const existingGroupsById = new Map(
 		(existingActionGroupsV2?.groups ?? []).map((group) => [group.id, group]),
 	);
-	const mergedActionGroupsV2: PetSuiteActionGroupsV2 = {
+	const projectedPools = new Map(legacyInput.actionGroupMaterialPools?.map(pool => [pool.actionGroupId, pool]));
+	return {
 		version: 2,
 		groups: projectedActionGroupsV2.groups.map((projectedGroup) => {
 			const existingGroup = existingGroupsById.get(projectedGroup.id);
-			return existingGroup
-				? mergePetSuiteActionGroupV2(existingGroup, projectedGroup, {
-						preserveExistingTriggers,
-					})
-				: projectedGroup;
+			if (!existingGroup) {
+				return materializeLegacyMaterialIds
+					? materializePetSuiteActionGroupsV2({ version: 2, groups: [projectedGroup] }).groups[0]
+					: projectedGroup;
+			}
+			return mergePetSuiteActionGroupV2(existingGroup, projectedGroup, {
+				preserveExistingTriggers,
+				inputPool: projectedPools.get(projectedGroup.id),
+			});
 		}),
 	};
-
-	return materializeLegacyMaterialIds
-		? materializePetSuiteActionGroupsV2(mergedActionGroupsV2)
-		: mergedActionGroupsV2;
 }
 
 function createRemovedBuiltInActionGroup(
@@ -814,7 +824,8 @@ function projectActionGroupMaterialPoolV2({
 }): PetActionGroupMaterialPoolV2 {
 	if (materialPool) {
 		const materials = materialPool.materialRefs.map((materialRef) => ({
-			id: createLegacyMaterialId(actionGroupId, materialRef.assetRef),
+			id: materialRef.materialId ?? createLegacyMaterialId(actionGroupId, materialRef.assetRef),
+			...(materialRef.clipRef ? { clipRef: { ...materialRef.clipRef } } : {}),
 			assetRef: { ...materialRef.assetRef },
 			enabled: materialRef.enabled,
 			...(materialRef.label ? { label: materialRef.label } : {}),
@@ -822,9 +833,9 @@ function projectActionGroupMaterialPoolV2({
 			...(materialRef.tags ? { tags: [...materialRef.tags] } : {}),
 		}));
 		const coverAssetRef = materialPool.coverAssetRef;
-		const coverMaterial = coverAssetRef
-			? materials.find((material) => areSuiteAssetRefsEqual(material.assetRef, coverAssetRef))
-			: undefined;
+		const coverMaterial = materialPool.coverMaterialId
+			? materials.find(material => material.id === materialPool.coverMaterialId)
+			: coverAssetRef && materials.find(material => areSuiteAssetRefsEqual(material.assetRef, coverAssetRef));
 
 		return {
 			...(coverMaterial ? { coverMaterialId: coverMaterial.id } : materials[0] ? { coverMaterialId: materials[0].id } : {}),
@@ -875,7 +886,7 @@ function createPersistedMaterialId(
 function mergePetSuiteActionGroupV2(
 	existingGroup: PetSuiteActionGroupV2,
 	projectedGroup: PetSuiteActionGroupV2,
-	options: { preserveExistingTriggers: boolean },
+	options: { preserveExistingTriggers: boolean; inputPool?: PetActionGroupMaterialPool },
 ): PetSuiteActionGroupV2 {
 	return {
 		...projectedGroup,
@@ -902,6 +913,7 @@ function mergePetSuiteActionGroupV2(
 				existingGroup.visual.materialPool,
 				projectedGroup.visual.materialPool,
 				projectedGroup.id,
+				options.inputPool,
 			),
 		},
 	};
@@ -911,50 +923,47 @@ function mergeActionGroupMaterialPoolV2(
 	existingPool: PetActionGroupMaterialPoolV2,
 	projectedPool: PetActionGroupMaterialPoolV2,
 	actionGroupId: string,
+	inputPool?: PetActionGroupMaterialPool,
 ): PetActionGroupMaterialPoolV2 {
-	const existingMaterialsByAssetRef = new Map(
-		existingPool.materials.map((material) => [
-			createAssetRefKey(material.assetRef),
-			material,
-		]),
-	);
-	const materials = projectedPool.materials.map((projectedMaterial, index) => {
-		const existingMaterial = existingMaterialsByAssetRef.get(
-			createAssetRefKey(projectedMaterial.assetRef),
-		);
-		const id = existingMaterial?.id ??
-			(projectedMaterial.id.startsWith("legacy:")
-				? createPersistedMaterialId(actionGroupId, projectedMaterial.assetRef, index)
-				: projectedMaterial.id);
+	// V2 IDs are scoped to the group. Only pre-ID inputs can use the
+	// compatibility lookup, and only when there is exactly one old owner.
+	const byId = new Map(existingPool.materials.map(material => [material.id, material]));
+	const byAsset = new Map<string, PetActionGroupMaterialV2 | null>();
+	for (const material of existingPool.materials) {
+		const key = createAssetRefKey(material.assetRef);
+		byAsset.set(key, byAsset.has(key) ? null : material);
+	}
 
+	const seen = new Set<string>();
+	let coverMaterialId: string | undefined;
+	const materials = projectedPool.materials.map((projected, index) => {
+		const key = createAssetRefKey(projected.assetRef);
+		// The projection is a 1:1 map of the edit. Never infer whether a
+		// caller supplied an ID from its format (even "legacy:" can be authored).
+		const explicit = inputPool?.materialRefs[index]?.materialId;
+		const previous = explicit ? byId.get(explicit) : byAsset.get(key);
+		if (previous === null) {
+			throw new Error(`Ambiguous material in ${actionGroupId}: ${key} requires a material ID`);
+		}
+		const id = explicit ?? previous?.id ?? createPersistedMaterialId(actionGroupId, projected.assetRef, index);
+		if (seen.has(id)) {
+			throw new Error(`Duplicate material in ${actionGroupId}: ${id}`);
+		}
+		seen.add(id);
+		if (projected.id === projectedPool.coverMaterialId) coverMaterialId = id;
+		// A legacy command may omit metadata it cannot edit. Unbinding a
+		// clip is an explicit canonical edit, never a side effect of a toggle.
+		const clipRef = projected.clipRef ?? previous?.clipRef;
 		return {
-			...projectedMaterial,
+			...projected,
 			id,
-			...(existingMaterial?.weight !== undefined
-				? { weight: existingMaterial.weight }
-				: projectedMaterial.weight !== undefined
-					? { weight: projectedMaterial.weight }
-					: {}),
-			...(existingMaterial?.tags ? { tags: [...existingMaterial.tags] } : {}),
+			...(clipRef ? { clipRef: { ...clipRef } } : {}),
+			...(previous?.weight !== undefined ? { weight: previous.weight } : {}),
+			...(previous?.tags ? { tags: [...previous.tags] } : {}),
 		};
 	});
-	const projectedCoverMaterial = projectedPool.coverMaterialId
-		? projectedPool.materials.find((material) => material.id === projectedPool.coverMaterialId)
-		: undefined;
-	const coverMaterial = projectedCoverMaterial
-		? materials.find((material) =>
-				areSuiteAssetRefsEqual(material.assetRef, projectedCoverMaterial.assetRef),
-			)
-		: undefined;
-
-	return {
-		...(coverMaterial
-			? { coverMaterialId: coverMaterial.id }
-			: materials[0]
-				? { coverMaterialId: materials[0].id }
-				: {}),
-		materials,
-	};
+	coverMaterialId ??= materials[0]?.id;
+	return { ...(coverMaterialId ? { coverMaterialId } : {}), materials };
 }
 
 function createAssetRefKey(assetRef: SuiteAssetRef): string {

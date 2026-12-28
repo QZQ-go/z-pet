@@ -36,6 +36,7 @@ export function createActionWorkflowPreviewData(
 	const triggerBindings = sanitizePetTriggerBindings(suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS);
 	const inputs = {
 		...suite,
+		suiteId: suite.id,
 		actionGroups,
 		createdActionGroups,
 		appearanceSources,

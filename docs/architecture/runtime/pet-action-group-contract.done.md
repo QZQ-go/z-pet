@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-18
+> 最后更新：2026-12-29（ZP-2026-0231.4 素材身份和选材结果）
 > 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影；登记共享预览 session 的受控例外、presence lease 与动作模板库图库临时选图边界；动作模板播放语义、默认候选或退休 ID 兼容边界变化
 
 ## 职责
@@ -115,6 +115,10 @@
 `PetSuite.actionGroupsV2` / `PetPreferences.actionGroupsV2` 是 suite-scoped canonical action group 容器，显式带 `version: 2`；`actionRoutes` 是同一边界上的 canonical trigger / selection / completion 事实。它把动作组 identity、source、lifecycle、trigger、motion、duration、return target、visual slot ref 与 material pool 放在同一份 action group contract 中，routes 则承接多目标、pool 和完成回落。一个动作组的单张素材和多张素材统一使用同一个 material pool；增加素材不会增加 scheduler 候选或改变动作组被选中的概率。
 
 `appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` / `actionGroupMaterialPools` / flat `triggerBindings` 保留为编辑与消费投影；v1 / v2 旧包只经独立离线转换入口读取，普通 importer 不转换旧自由活动槽位。旧 UI 编辑通过 `src/suite/pet-action-group-updates.ts` 转成 V2 + routes 更新，再派生消费字段；读取和无关设置保存不再用整份旧字段覆盖已有 V2。直接 V2 / routes 更新优先于冲突的旧投影，已有素材 ID、描述、权重和标签随局部编辑保留。权重目前只保存元数据，运行时素材选择仍使用原有 shuffle bag。
+
+**素材身份。** 同一套组内由组 ID 与组内素材 ID 联合定位候选。两份候选可以共用立绘。V2 的 `materials[].id` 与 `coverMaterialId` 由[编辑投影](../../../src/suite/pet-action-group-v2.ts)携带到 `materialRefs[].materialId` 和 `coverMaterialId`，再传入运行时。旧输入没有 ID 时只允许用有唯一对应关系的资源恢复身份。重排、封面、禁用和移除不按图片批量匹配。自由活动中的显式素材池在复制或导入后继续按本组选择。
+
+[绑定编辑](../../../src/suite/pet-action-group-updates.ts)按组与素材更新可选 `clipRef`。禁用片段保留静图，传入 `null` 解除绑定。自动与即时请求共用抽组顺序，[运行时选材](../../../src/runtime/pet-runtime-material-selector.ts)按套组和动作组维护轮换。指定素材试演失败返回原因，不改随机进度。说话租约保留旧的失效回退。选材结果与[开发协议](../assets/pet-clip-package.doing.md)相接，当前不负责外部短片解码。
 
 动作组兼容回填不等于素材兼容回填。应用升级可以把新的内置动作组补进旧套组，使触发绑定和 runtime projection 能识别该动作组；但这不能静默把系统默认角色素材借给非默认 / 导入套组。对 `feedback-thinking` 和 `expression-*` 这类可选、套组表现强相关的 slot，如果当前非默认套组没有自己的 `appearanceRefs` / `appearanceSources`，投影层应保持空态，动作编辑显示“未配置素材”，运行时也不应把它解释成默认角色图片。只有 template-seeded 默认套组可以继续使用 system registry 的默认素材 fallback。
 

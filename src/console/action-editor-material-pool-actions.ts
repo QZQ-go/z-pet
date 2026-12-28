@@ -1,4 +1,6 @@
 import type { PetActionEditorActionGroup } from "../suite/pet-action-editor-model";
+import { cloneActionGroupMaterialPools } from "../suite/pet-suite-clone";
+import { PetPreferencesMutationConflictError } from "../state/pet-preferences-repository-service";
 import { updateSuiteById } from "../state/pet-preferences-service-state";
 import type {
   PetActionGroupMaterialPool,
@@ -47,32 +49,47 @@ export function parseSuiteAssetRefKey(
 export function cloneActionGroupMaterialPool(
   pool: PetActionGroupMaterialPool,
 ): PetActionGroupMaterialPool {
-  const { resolvedMaterialSources } = pool as PoolWithResolvedSources;
-  return {
-    ...(resolvedMaterialSources
-      ? { resolvedMaterialSources: { ...resolvedMaterialSources } }
-      : {}),
-    actionGroupId: pool.actionGroupId,
-    coverAssetRef: pool.coverAssetRef ? { ...pool.coverAssetRef } : null,
-    materialRefs: pool.materialRefs.map((materialRef) => ({
-      assetRef: { ...materialRef.assetRef },
-      enabled: materialRef.enabled,
-      ...(materialRef.label ? { label: materialRef.label } : {}),
-    })),
-  };
+  return cloneActionGroupMaterialPools([pool])[0];
 }
 
-export function resolveActionGroupMaterialPoolCoverAssetRef(
-  pool: PetActionGroupMaterialPool,
-): SuiteAssetRef | null {
-  const enabledMaterialRef = pool.materialRefs.find(
-    (materialRef) => materialRef.enabled,
-  );
-  const fallbackMaterialRef = pool.materialRefs[0];
-  const coverAssetRef =
-    enabledMaterialRef?.assetRef ?? fallbackMaterialRef?.assetRef ?? null;
+export interface MaterialTarget {
+  actionGroupId: string;
+  materialId?: string;
+  assetRef: SuiteAssetRef;
+}
 
-  return coverAssetRef ? { ...coverAssetRef } : null;
+/** Resolve against the latest suite on each submit attempt, including CAS retries. */
+export function editActionGroupMaterial(
+  pool: PetActionGroupMaterialPool,
+  target: MaterialTarget,
+  operation: "toggle" | "cover" | "remove",
+): PetActionGroupMaterialPool {
+  const matches = pool.materialRefs.filter(item =>
+    (item.materialId ? item.materialId === target.materialId : true) &&
+    areSuiteAssetRefsEqual(item.assetRef, target.assetRef),
+  );
+  if (matches.length !== 1 || pool.actionGroupId !== target.actionGroupId) {
+    throw new PetPreferencesMutationConflictError("revision-conflict");
+  }
+  const [selected] = matches;
+  const materialRefs = operation === "remove"
+    ? pool.materialRefs.filter(item => item !== selected)
+    : operation === "toggle"
+      ? pool.materialRefs.map(item => item === selected ? { ...item, enabled: !item.enabled } : item)
+      : pool.materialRefs;
+  const wasCover = pool.coverMaterialId
+    ? pool.coverMaterialId === selected.materialId
+    : areSuiteAssetRefsEqual(pool.coverAssetRef, selected.assetRef);
+  if (operation !== "cover" && !wasCover) return { ...pool, materialRefs };
+  const cover = operation === "cover"
+    ? selected
+    : materialRefs.find(item => item.enabled) ?? materialRefs[0];
+  return {
+    ...pool,
+    materialRefs,
+    coverMaterialId: cover?.materialId,
+    coverAssetRef: cover ? { ...cover.assetRef } : null,
+  };
 }
 
 export interface ActionGroupInitialSlotMaterial {
