@@ -133,3 +133,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::assistant:: c
 | 2026-12-28 | 4C 属性检查器和画布手势独立，控制台与 playground 共用工作区 | macOS Chrome DPR 1，控制台 `?view=console&section=blueprint` 和独立 playground `?view=playground&demo=action-orchestration-workflow&frame=standalone` 在 1100×760、820×620、560×420 前后溢出指标一致。实测选择、缩放、拖动、试演停止、Escape 及焦点恢复。Vitest 176 项及控制台补充 86 项通过 | 4D、4E |
 | 2026-12-28 | 1D 宿主快照、去重、未读回执与队列迁入 `pet-chat-hosted-snapshot.ts` | macOS arm64，Node 24，hosted-turns、hosted-default、work-timeline 和挂载定向 169 项通过 | 1E |
 | 2026-12-28 | 4D 拆分表单校验、对话框键盘接线及草稿生命周期 | macOS arm64，AI 设置及边界定向 15 文件 248 项通过。Chrome `?view=console-smoke&scenario=ai-overview` DPR 1，三档布局及草稿保留、恢复、丢弃前后一致，页面宽度与滚动宽度相等。基线与改动后均复现嵌套保留提示的 Tab 可至外表单、删除确认 Escape 未恢复触发按钮焦点 | 两个已有焦点问题独立于拆分 |
+| 2026-12-28 | 1E 历史导航、分页与阅读位置迁入 `pet-chat-history-navigation.ts` | macOS arm64，Node 24，unified-history、locate、companion-timeline 拆分前 15 项，拆分后与真实挂载共 147 项通过 | 1F |

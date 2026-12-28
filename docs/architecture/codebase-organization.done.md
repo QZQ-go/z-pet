@@ -257,6 +257,8 @@ Pi 传输门面在 `commands/ai/pi_transport.rs`，一次性调用、协议与�
 
 AI 设置组合入口在 `ai-settings-panel.ts`，表单校验、焦点及草稿生命周期分别在相邻模块中维护。
 
+主聊天和独立对话的导航、分页、防止旧定位回执和阅读位置由 `pet-chat-history-navigation.ts` 管理，活动会话仍只有组合根的 `switchActiveSession` 入口。
+
 ## 兼容入口
 
 部分旧路径仍作为 re-export 层存在，用来降低迁移风险和保持测试 / 外部引用稳定：
