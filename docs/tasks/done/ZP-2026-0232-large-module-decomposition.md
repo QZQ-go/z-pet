@@ -69,7 +69,7 @@ npx vitest run src/chat/pet-chat-stage-adjustment.test.ts src/chat/pet-chat-comp
 | 2B 宿主覆盖层 | 从 [windowing.rs](../../../src-tauri/src/platform/windowing.rs) 提取 `PetOverlayState`、输入看门狗、工作区同步与会话校验 | 页面重载淘汰旧会话，租约过期恢复点击穿透。保留默认覆盖层和小窗回退 |
 | 2C 窗口交接 | 分别收拢 Rust 聊天显隐交接与前端缩放编辑窗的握手、超时、取消和恢复。保留窗口创建入口 | 旧交接回执不影响新窗口。取消缩放恢复原位置，聊天收起和重开不会留下重复桌宠 |
 
-定向运行 `npx vitest run src/tauri-config.test.ts src/pet-app/ src/shell/pet-resize-editor-window.test.ts src/resize-editor/app.test.ts src/runtime/pet-runtime-hit-test.test.ts` 和下方窗口 Rust 测试。[配置测试](../../../src/tauri-config.test.ts)按源码检查 `build_tool_window` 与拖放设置，移动实现时保持断言有效。用隔离 WebView 覆盖层和小窗复核透明区点击、拖动中断、隐藏恢复和聊天交接，参照 [ZP-2026-0231 的真实点击方法](../proposed/ZP-2026-0231-free-activity-clips-roadmap.md)。
+定向运行 `npx vitest run src/tauri-config.test.ts src/pet-app/ src/shell/pet-resize-editor-window.test.ts src/resize-editor/app.test.ts src/runtime/pet-runtime-hit-test.test.ts` 和下方窗口 Rust 测试。[配置测试](../../../src/tauri-config.test.ts)按源码检查 `build_tool_window` 与拖放设置，移动实现时保持断言有效。用隔离 WebView 覆盖层和小窗复核透明区点击、拖动中断、隐藏恢复和聊天交接，参照 [ZP-2026-0231 的真实点击方法](../ready/ZP-2026-0231-free-activity-clips-roadmap.md)。
 
 ## 第三轮　Pi 传输和 worker
 

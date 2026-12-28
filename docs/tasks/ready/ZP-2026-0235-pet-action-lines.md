@@ -4,7 +4,7 @@ Title: 动作自带台词
 Created: 2026-12-28
 Updated: 2026-12-29
 Scope: action-authoring, pet-runtime, desktop-pet, suite-package
-Related: ZP-2026-0167, ZP-2026-0229, ZP-2026-0236
+Related: ZP-2026-0167, ZP-2026-0229, ZP-2026-0236, ZP-2026-0231.4, ZP-2026-0231.5, ZP-2026-0231.6
 
 # 动作自带台词
 
@@ -29,7 +29,7 @@ Related: ZP-2026-0167, ZP-2026-0229, ZP-2026-0236
 
 ## 套组和开放包
 
-沿用[开放桌宠包](../../product/开放桌宠包格式.md)的 manifest v3，动作组内层仍为 v2。建议以本机 `PetSuite.actionGroupsV2.groups[].lines` 为唯一可写来源，包内对应 `suite.actionGroups.groups[].lines`。下面是一组同时接收摸头和自由活动的动作组字段示例，`ice-01` 必须在本组素材池中存在。
+纯图包沿用[开放桌宠包](../../product/开放桌宠包格式.md)的 manifest v3，动作组内层仍为 v2。[含片 v4 包](./ZP-2026-0231.6-portable-clip-packages.md)启用后沿用同一套台词定义。建议以本机 `PetSuite.actionGroupsV2.groups[].lines` 为唯一可写来源，包内对应 `suite.actionGroups.groups[].lines`。下面是一组同时接收摸头和自由活动的动作组字段示例，`ice-01` 必须在本组素材池中存在。
 
 ```json
 {
@@ -43,7 +43,7 @@ Related: ZP-2026-0167, ZP-2026-0229, ZP-2026-0236
 
 - 触发只允许上例两种和 `pet-click.body`。省略 `touch` 适用任意次数，自动活动不得带此字段。省略 `materialId` 表示组内通用。台词不创建绑定，不改 `actionRoutes`、说话池或 AI 人格。没有字段或列表为空时安静，删空后不补默认值。
 - 初始限制为每组 32 句、每句 48 个 Unicode 码点。去首尾空白，拒绝空句、换行、控制字符、非法条件、越界和悬空引用。只渲染纯文本。编辑时定位到问题行，包校验失败指明组和条目。本机读到损坏条目时隔离该条，不误删整组或放宽条件。
-- 引用本组 `visual.materialPool.materials[].id`。[编辑投影](../../../src/suite/pet-action-editor-model.ts)目前会按下标生成临时 ID。先把稳定身份传到选材结果，旧素材 ID 被重建时同步映射引用，不能按序号、文件名或图片地址猜。禁用素材保留专属句，删除素材同时移除专属句，替换成另一素材前提示受影响的句子。整组删除后不再参与播放。
+- 引用本组 `visual.materialPool.materials[].id`。与 [0231.4](./ZP-2026-0231.4-material-clip-bindings.md) 共用稳定身份和重排回归，先交付该部分即可接入台词，无需等待视频播放和 v4。禁用素材保留专属句，删除素材同时移除专属句，替换成另一素材前提示受影响的句子。整组删除后不再参与播放。
 - 更新[动作组读写与合并](../../../src/suite/pet-action-group-v2.ts)、[编辑更新](../../../src/suite/pet-action-group-updates.ts)、[套组规范化](../../../src/suite/pet-suite-normalization.ts)、[包校验](../../../src/suite/pet-suite-package-manifest.ts)、[导出](../../../src/suite/pet-suite-package-export.ts)和[导入](../../../src/suite/pet-suite-package-import.ts)。克隆、修改时长、换模板、换封面、重排、重启和[备份恢复](../../../src/backup/backup-suites.ts)都要保留台词。包里只写作者内容和条件，不携带开关、抽取记录、计时器或本地路径。
 - 在[默认小 Z 模板](../../../src/suite/pet-system-suite-template.ts)加入摸头和吃冰棍样例，按现有机制升级模板代次，仅新建和明确恢复默认生效。用模板构造其他角色包时剔除小 Z 专属句。旧 v3 包继续可用，旧客户端重导出可能丢掉新字段。用[统一校验入口](../../../ops/zpet-canonical-validate.mjs)核对同一批样包。首版覆盖应用创作与分享，外部制作工具、Hatch 自动写词另行安排。
 
@@ -51,7 +51,7 @@ Related: ZP-2026-0167, ZP-2026-0229, ZP-2026-0236
 
 运行时只报告这次播放的开始、可见和结束。[主窗投影](../../../src/pet-app/runtime-projection.ts)提供只读的台词候选，展示层决定是否占用气泡。播放序号贯穿三个阶段，后续能力可以各自观察同一次互动。运行时无需知道谁会说话，也不等待外部结果。
 
-1. **记录来由。** 在[运行时](../../../src/runtime/pet-runtime.ts)保留实际受理的头部、身体点击以及[调度器](../../../src/runtime/pet-scheduler.ts)自然抽中的活动。区分 `requestFreeActivity(true)` 和共用抽取逻辑的即时请求。排除拖动收尾、悬停、菜单、AI 表情、快捷说话、工作姿态、调试命令、独立短片和聊天舞台。
+1. **记录来由。** 在[运行时](../../../src/runtime/pet-runtime.ts)保留实际受理的头部、身体点击以及[调度器](../../../src/runtime/pet-scheduler.ts)自然抽中的活动。区分 `requestFreeActivity(true)` 和共用抽取逻辑的即时请求。排除拖动收尾、悬停、菜单、AI 表情、快捷说话、工作姿态、调试命令、独立短片和聊天舞台。[动作素材绑定短片](./ZP-2026-0231.5-clip-playback-and-preview.md)后，以本次实际表现为准。播片时不说，首帧前退回对应静图时按普通静图规则处理，片中被打断不补说。
 2. **动作先响应。** 每次真实进入分配播放序号，关联套组、触发、实际组和[选中素材](../../../src/runtime/pet-runtime-material-selector.ts)。先登记再渲染，兼容无翻面时同步完成。仅当图片加载成功、翻面结束、桌宠可见且仍是本次播放才展示。不能从模式名、动画循环、重绘或设置刷新推断一次新触发。
 3. **只选一句。** 初始试调按同一宠、入口和组连续间隔不超过 450 ms 合并，以最后实际画面为准。需区分次数时等停手再选，否则可随画面直接展示，已说过不再补一句。先过滤来源和条件，再按专属素材、精确次数、通用句排序，同级随机避开上一句。自由活动初始按 25% 抽取，展示后 90 秒内不再主动说话。触摸单独冷却 3 秒。用可控时钟和独立随机源验证，不改变原动作抽取顺序。
 4. **保留动作。** 在[主窗装配](../../../src/bootstrap/main-pet-view.ts)复用[脸侧定位](../../../src/pet-app/reply-bubble-placement.ts)和气泡外观。给[正式回复与工作提示](../../../src/pet-app/desktop-reply-bubble-surface.ts)及正在进行的首次引导让位，错过就丢弃。不要调用 `begin-speech-playback`，它会中断自由活动。短句整句出现，初始停留最多 3 秒，不换姿态、不延长动作、不跳转消息、不抢焦点，原生穿透区也不增加命中。动作结束、隐藏、换宠、关闭开关、聊天接管或卸载立即清理，旧回调不能清掉新气泡。

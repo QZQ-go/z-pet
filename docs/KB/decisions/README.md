@@ -26,6 +26,7 @@
 - [0016 — 桌宠体验优先，Agent 能力从属](./0016-desktop-pet-first-agent.md)（accepted，2026-12-19）
 - [0017 — 单屏工作区覆盖层沿用 WebView，暂缓 NSH 迁移](./0017-webview-single-display-overlay.md)（accepted，2026-12-24）
 - [0018 — 每只桌宠一条主聊天，按需另开独立对话](./0018-companion-and-work-chat.md)（accepted，2026-12-24，2026-12-25 修订）
+- [0019 — 自定义桌宠按动作素材携带静息衔接与翻牌演出](./0019-portable-pet-clips.md)（accepted，2026-12-29）
 
 ```text
 NNNN-slug.md
