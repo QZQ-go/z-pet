@@ -165,6 +165,23 @@ describe('chat stage adjustment', () => {
     expect(document.activeElement).toBe(t.stage());
   });
 
+  it('restores the saved position after cancelling a drag preview', async () => {
+    const t = await setup();
+    const stage = () => t.root.querySelector<HTMLElement>('.pet-stage')!;
+    const originalX = stage().style.getPropertyValue('--pet-stage-offset-x');
+    const originalY = t.offsetY();
+    await t.open();
+    t.scale(0.7);
+    t.stage().dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, clientX: 150, clientY: 250 }));
+    t.stage().dispatchEvent(new MouseEvent('pointermove', { bubbles: true, cancelable: true, clientX: 190, clientY: 220 }));
+    t.stage().dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+    expect(t.offsetY()).not.toBe(originalY);
+    t.click('cancel');
+    expect(stage().style.getPropertyValue('--pet-stage-offset-x')).toBe(originalX);
+    expect(t.offsetY()).toBe(originalY);
+    expect(t.save).not.toHaveBeenCalled();
+  });
+
   it('saves dragged normalized offsets and removes the override on restore-default/save', async () => {
     const t = await setup();
     const desktopScale = t.service.getSnapshot()!.petScale;

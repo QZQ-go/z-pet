@@ -12,9 +12,7 @@ Related: ZP-2026-0195, ZP-2026-0223, ZP-2026-0225, ZP-2026-0226, ZP-2026-0231
 
 ## 当前交接摘要
 
-各步交付、验证及后续事项见文末记录。聊天沿 1A–1I 顺序推进，第二、三、四轮的独立模块并行交付。
-
-四轮按优先级排列，共 20 步。每个编号可以单独交接。续做时先看本节与交付记录，按下方边界、对应步骤和文末验收要求执行。用函数名定位当前代码，若前序提交已完成某项，核对行为和测试后记录已有证据，避免重复搬迁。
+四轮 20 步的实现已分别提交，见下方交付记录。窗口与运行时的原生 WebView 回归、聊天分支的八个崩溃恢复断点和 Rust 定向测试已通过。完整聊天 WebView 首次在自动收起快捷回复气泡时超时，复现为指针落在气泡上并触发预期的悬停暂停；移开指针后重跑完整流程。
 
 ## 目标和边界
 
@@ -139,3 +137,12 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::assistant:: c
 | 2026-12-28 | 1G 消息编辑、重试、宿主分支和停止迁入 `pet-chat-message-operations.ts` | macOS arm64，Node 24，消息操作、线性历史、宿主及真实挂载定向 11 文件 174 项通过 | 1H |
 | 2026-12-28 | 1H 历史栏、输入框、消息区的 DOM 接线与流式更新下沉 | macOS arm64，Node 24，集成快照聊天测试 64 文件 856 项通过。Chrome `?view=chat&assistantFixture=companion&summarized` DPR 1 三档前后指标相同，消息宽 749、493、536，均无横向溢出，搜索、Escape 与模拟 IME 确认后保留草稿 | 1I |
 | 2026-12-28 | 1I 挂载集成测试分为 6 个文件，夹具按用例创建和销毁 | 132 个展开用例名及原 124 处测试声明、数据和断言逐一匹配；额外补验旧定位结果和宿主尾页刷新保留早期页，新增两例在基线和拆分版均通过 | 串行实机验收与归档 |
+
+
+## 实机验收
+
+- macOS 27.2.1 arm64，1920×1080 单显示器，DPR 2。隔离 WebView 覆盖层确认透明区真实鼠标按下与松开到达下层 AppKit 窗口、桌宠可拖动、隐藏时打断拖动后可恢复。冻结续租后宿主在最后一次续租 1545 ms 恢复穿透，同点下层窗口收到按下与松开。小窗取消缩放恢复相同坐标和尺寸，两种模式均可收起及重开保留聊天窗口。双屏抓取坐标与过期工作区回执由集成测试复核。窗口定向前端 43 文件 486 项通过，Rust 42 项通过，Windows x64 Rust 交叉检查通过。
+- macOS Chrome 桌宠参考页在 1100×760、820×620、560×420，DPR 2，页面滚动宽高等于视口。四个缩放控制点均在可见区，真实素材可解码，取消缩放恢复原舞台。
+- `npm run ops:hosted-fork-webview-e2e` 在 macOS arm64 使用隔离 WebView 和本地模拟模型通过。验证八个崩溃恢复断点及四种投影重建，创建和重开分支未重复执行工具，删除来源后分支图片仍可读。三档 WebView 的消息区宽依次为 749、493、536，DPR 2。
+- `cargo test --manifest-path src-tauri/Cargo.toml --lib -- platform::windowing:: commands::window:: commands::ai::pi_transport:: commands::ai::streaming:: commands::assistant:: commands::policy::` 最终定向回归 356 项通过、18 项默认忽略。另运行 3 项使用打包 worker 的助理回环用例通过，覆盖文件读取、工作生命周期、改名、命令失败与取消。
+- 补验聊天舞台拖动预览取消后恢复原坐标，全组 10 项通过。依次核对 `switchActiveSession`、`assistant_stop_task`、`dispatchClickAtPoint` 仍满足长期文档锚点。

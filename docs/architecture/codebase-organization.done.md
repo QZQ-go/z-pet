@@ -230,42 +230,25 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 
 ### `src/chat/pet-chat-app.ts`
 
-`src/chat/pet-chat-app.ts` 是聊天窗口的组合根。它保留 `mountPetChatApp` public surface、聊天 surface 装配顺序、顶层 render 输入组织、DOM 事件绑定、session 切换接线、hydrate on demand 接线、composer / message action 接线、AI reply 启动接线和 companion stage 页面级接线；稳定的 session helper、session action helper、会话管理 transient state、持久化队列、session search 状态、companion stage mount lifecycle、attachment conversion、AI message projection、runtime status 推导、reply message mutation、AI reply lifecycle controller、标题生成 task、lifecycle trace input、AI routing state 和 action event persistence 已经下沉到 `src/chat/` 子模块。
+`mountPetChatApp` 组装聊天视图、持久化、共享执行 owner、陪伴舞台等控制器。会话切换经 `switchActiveSession`，窗口负责跨职责协调和释放订阅。会话、草稿、宿主轮次和表现的共享所有权见[会话执行生命周期](ai/conversation-execution-lifecycle.done.md)。
 
-它可以继续保留以下职责：
+- 舞台挂载、交接和 presence listener 由 `pet-chat-companion-stage-lifecycle.ts` 管理，调整面板、预览草稿、操作监听与套组保存由 `pet-chat-stage-adjustment.ts` 管理。
+- 模型池与凭据就绪、配置失效和发送前复核由 `pet-chat-readiness.ts` 管理。连接入口的等待、模型选择、去重与事务回滚由 `pet-chat-connection-entry.ts` 管理。复用 `pet-chat-ai-routing-state.ts` 的路由、模型与视觉能力查询。
+- 宿主快照、历史页合并、未读回执和异步尾页刷新归 `pet-chat-hosted-snapshot.ts`。主聊天和独立对话的导航、定位、分页与阅读位置归 `pet-chat-history-navigation.ts`。会话兼容投影、搜索与持久化仍在各自的 session-state、session-search 和 persistence-controller 模块。
+- `pet-chat-submission.ts` 准备草稿与附件、重试持久化写入并校验提交身份，复用 attachment-flow 与 AI message projection。编辑、重试、分支及指定轮次停止由 `pet-chat-message-operations.ts` 负责，复用线性历史检查及会话持久化。
+- 历史栏、输入框和消息区的 DOM 绑定分别在 `pet-chat-history-view.ts`、`pet-chat-composer-view.ts` 和 `pet-chat-message-view.ts`；消息视图持有流式更新计时和复制反馈，`pet-chat-layout-dom.ts` 管理焦点与滚动快照。跨模块回归共置于 `pet-chat-app*.test.ts`。
 
-- 创建聊天窗口的顶层 controller、attachment draft、companion presence folded state、routing / companion menu 状态与 message edit transient state
-- 调用 `renderPetChatLayout` 与 message / composer / session render helper 生成当前 markup
-- 把 DOM 输入事件、对话框事件、消息操作、composer submit、AI reply controller 和 companion stage lifecycle 串联起来
-- 协调 `ConversationStore` hydrate on demand 与 attachment source resolve，避免异步历史加载覆盖当前窗口内存态
+### 宿主窗口、Pi 与助理
 
-后续聊天改动应优先按职责落到已有模块：session / message model 与兼容投影进入 `pet-chat-session-state.ts`，线性历史 guard 进入 `conversation-linear-history.ts`，消息级 session mutation 进入 `pet-chat-session-actions.ts`，会话菜单 / 重命名 / 删除确认状态进入 `pet-chat-session-dialog-state.ts`，`ConversationStore` 写入进入 `pet-chat-persistence-controller.ts`，session search 状态与过滤进入 `pet-chat-session-search.ts`，companion stage mount / handoff listener / presence command listener 进入 `pet-chat-companion-stage-lifecycle.ts`，舞台调整的面板、草稿、拖动和保存归 `pet-chat-stage-adjustment.ts`，attachment draft 到消息附件的转换进入 `pet-chat-attachment-flow.ts`，AI history / image parts / request summary 投影进入 `pet-chat-ai-message-projection.ts`，runtime status 类型 / 文案 / 推导进入 `pet-chat-runtime-status.ts`，assistant message / error message mutation 与低敏 failure metadata 进入 `pet-chat-reply-message.ts`，AI reply reducer、真实 / 模拟回复 orchestration、responder request assembly 和 provider-unavailable catch fallback 进入 `pet-chat-reply-controller.ts`，标题兜底与生成 task 进入 `pet-chat-title-task.ts`，AI lifecycle / presence trace input 进入 `pet-chat-lifecycle-events.ts`，AI settings / route capability / model switch state 进入 `pet-chat-ai-routing-state.ts`，模型池与凭据就绪检查以及提交前重检归 `pet-chat-readiness.ts`，emotion / action suggestion action event persistence 进入 `pet-chat-action-event-persistence.ts`。只有装配顺序、DOM 事件绑定和跨模块 glue code 应继续留在 `pet-chat-app.ts`。
+- `platform/windowing.rs` 组装窗口并保留公开命令。覆盖层的工作区、会话和输入看门狗由 `platform/windowing/pet_overlay.rs` 管理。聊天窗口显隐与留存由 `platform/windowing/chat_handoff.rs` 管理。前端缩放编辑的握手、预览与恢复在 `src/pet-app/resize-editor-handoff.ts`。
+- `ops/pi/agent.mjs` 保留 `runTurn` 与执行顺序，各步骤的上下文预算、摘要、请求与事件处理在同目录。Rust 的 Pi 传输门面为 `commands/ai/pi_transport.rs`，相邻子模块分别维护一次性调用、协议与工具结果校验、流式生命周期。
+- 助理命令入口和任务锁保留在 `commands/assistant/mod.rs`。套组交接状态与文件操作准备分别由 `suite_handoff.rs` 和 `file_operation.rs` 管理；`app_tools.rs` 调度各工具族的参数与结果校验。
 
-从连接进入聊天的请求去重、选模和持久化回滚由 `pet-chat-connection-entry.ts` 维护，窗口组合根负责切换会话和重置视图。
+### 控制台与桌宠运行时
 
-助理模块的套组交接状态和文件操作准备分别由 `commands/assistant/suite_handoff.rs` 和 `file_operation.rs` 维护，`mod.rs` 保留命令入口和任务锁。
-
-宿主 WebView 覆盖层的工作区、会话和输入看门狗归 `platform/windowing/pet_overlay.rs`。
-
-Pi 传输门面在 `commands/ai/pi_transport.rs`，一次性调用、协议与工具结果校验、流式生命周期分别在相邻子模块。
-
-宿主聊天窗口显隐与留存归 `platform/windowing/chat_handoff.rs`，前端缩放编辑握手及预览与恢复归 `src/pet-app/resize-editor-handoff.ts`。
-
-蓝图工作区由 `action-workflow-workspace.ts` 装配，属性检查器与画布手势分别由 `blueprint-action-inspector.ts` 和 `action-workflow-canvas-gestures.ts` 负责；播放与持久化继续归工作区。
-
-宿主快照、历史页合并、未读回执和异步尾页刷新由 `pet-chat-hosted-snapshot.ts` 维护，执行状态与表现仍经共享执行 owner 投影。
-
-AI 设置组合入口在 `ai-settings-panel.ts`，表单校验、焦点及草稿生命周期分别在相邻模块中维护。
-
-主聊天和独立对话的导航、分页、防止旧定位回执和阅读位置由 `pet-chat-history-navigation.ts` 管理，活动会话仍只有组合根的 `switchActiveSession` 入口。
-
-聊天发送的草稿和附件准备、写入重试、提交身份校验由 `pet-chat-submission.ts` 负责。
-
-同一运行时的动作素材池与洗牌状态归 `pet-runtime-material-selector.ts`，命中投影和短片调度仍经运行时统一 dispatch。
-
-消息编辑、重试、分支和指定轮次停止由 `pet-chat-message-operations.ts` 维护，复用线性历史与会话持久化。
-
-聊天视图中历史、输入框和消息的绑定分别在 `pet-chat-history-view.ts`、`pet-chat-composer-view.ts` 与 `pet-chat-message-view.ts`；布局焦点及滚动快照归 `pet-chat-layout-dom.ts`。
+- `action-workflow-workspace.ts` 组装控制台与 playground 的同一实现，保留播放与持久化，属性检查器与画布手势在 `blueprint-action-inspector.ts` 和 `action-workflow-canvas-gestures.ts`。
+- `ai-settings-panel.ts` 装配 AI 设置，表单校验、对话框焦点及草稿生命周期在相邻模块。
+- 动作素材池与各运行时的洗牌状态由 `pet-runtime-material-selector.ts` 管理，命中投影和短片调度经运行时统一 dispatch。
 
 ## 兼容入口
 
