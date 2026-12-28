@@ -245,6 +245,8 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 
 助理模块的套组交接状态和文件操作准备分别由 `commands/assistant/suite_handoff.rs` 和 `file_operation.rs` 维护，`mod.rs` 保留命令入口和任务锁。
 
+宿主 WebView 覆盖层的工作区、会话和输入看门狗归 `platform/windowing/pet_overlay.rs`。
+
 ## 兼容入口
 
 部分旧路径仍作为 re-export 层存在，用来降低迁移风险和保持测试 / 外部引用稳定：

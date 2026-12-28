@@ -59,7 +59,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 
 #### 默认覆盖层与小窗回退
 
-[ADR 0017](../KB/decisions/0017-webview-single-display-overlay.md) 与 [ZP-2026-0223](../tasks/done/ZP-2026-0223-default-webview-overlay.md) 确定 macOS Apple Silicon、Windows x64 的主 WebView 默认使用单屏工作区覆盖层。窗口按 `create: false` 延迟创建。`platform/windowing.rs` 在创建 `main` 前决定模式，向页面注入 `__zpetPetWindowMode`。窗口铺满角色所在显示器的可用工作区，禁用原生边框缩放。宿主先启用整窗穿透，再显示窗口。浏览器预览和工具窗口没有该模式标记。
+[ADR 0017](../KB/decisions/0017-webview-single-display-overlay.md) 与 [ZP-2026-0223](../tasks/done/ZP-2026-0223-default-webview-overlay.md) 确定 macOS Apple Silicon、Windows x64 的主 WebView 默认使用单屏工作区覆盖层。窗口按 `create: false` 延迟创建。`platform/windowing.rs` 创建 `main` 时调用 `platform/windowing/pet_overlay.rs` 决定模式并注入 `__zpetPetWindowMode`。覆盖层模块统一管理原生工作区、页面会话和租约看门狗。窗口铺满角色所在显示器的可用工作区，禁用原生边框缩放。宿主先启用整窗穿透，再显示窗口。浏览器预览和工具窗口没有该模式标记。
 
 - 日常开发用 `npm run dev:pet`，隔离开发用 `npm run dev:pet:agent`。原 `dev:pet:agent:overlay` 仍可显式选择覆盖层。退出当前实例后，分别用 `npm run dev:pet:small`、`npm run dev:pet:agent:small` 启动小窗。直接启动可执行文件时设 `ZPET_PET_WINDOW_MODE=small-window` 回退，去掉变量重启即可恢复默认。DComp 伴随窗保留小窗宿主，NSH 独立试验不创建主 WebView，性能对照包沿用各自试验臂。
 - `pet-overlay-placement.json` 记录显示器名称、物理原点和角色舞台在工作区内的逻辑坐标。没有该文件时，若小窗记录包含有效布局，读取其主体框原点换算落点。两个文件独立写入。优先恢复名称、原点匹配的显示器，否则回主屏。无匹配落点时角色在工作区下方居中。启动时无法取得有效工作区则使用小窗。

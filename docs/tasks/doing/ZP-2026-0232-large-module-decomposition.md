@@ -125,3 +125,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::assistant:: c
 | 2026-12-28 | 1B 模型就绪和检查版本迁入 `pet-chat-readiness.ts` | macOS arm64，Node 24，readiness、model-selection 和真实挂载共 147 项通过 | 1C |
 | 2026-12-28 | 1C 连接入口的等待、模型选择、去重与回滚迁入 `pet-chat-connection-entry.ts` | macOS arm64，Node 24，connection-entry、connection-intent 和真实挂载共 176 项通过 | 1D |
 | 2026-12-28 | 4A 助理套组交接与文件操作准备 | macOS arm64，Rust 定向前后共 251 项通过、16 项忽略。助理与应用工具 JS 定向共 419 项通过 | 4B |
+| 2026-12-28 | 2B 宿主覆盖层状态、工作区、会话与看门狗 | macOS arm64，窗口 Rust 定向 42 项通过，含新页面使旧会话失效 | 2C |
