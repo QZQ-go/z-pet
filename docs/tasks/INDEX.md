@@ -15,6 +15,8 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0235](./ready/ZP-2026-0235-pet-action-lines.md) | 动作自带台词 | 2026-12-29 |
+| [ZP-2026-0236](./ready/ZP-2026-0236-interaction-chat-input.md) | 互动成为聊天输入 | 2026-12-29 |
 | [ZP-2026-0234](./ready/ZP-2026-0234-pet-hover-quick-actions.md) | 桌宠悬停时显示快捷输入和聊天入口 | 2026-12-28 |
 
 ## proposed
