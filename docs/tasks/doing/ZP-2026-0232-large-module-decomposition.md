@@ -130,3 +130,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::assistant:: c
 | 2026-12-28 | 3C 拆分一次性调用、协议、工具校验与流式管理 | macOS arm64，Pi 传输与流式 Rust 定向 69 项通过、16 项忽略；打包 worker 的三个可选 loopback 测试串行通过，其中诊断断言并发运行有一次未收到 stderr，隔离重跑通过 | Windows 与真实模型服务未覆盖 |
 | 2026-12-28 | 4B 按工具族成对下沉参数与结果校验 | macOS arm64，先验记忆工具 2 项，再验助理 Rust 定向 251 项通过、16 项忽略；应用工具与助理 JS 419 项通过 | 4C |
 | 2026-12-28 | 2C 宿主聊天窗口显隐与留存，前端缩放预览、应用、取消及恢复 | macOS arm64，窗口 Rust 42 项通过；第二轮 JS 含 shell 交接共 485 项通过，新增过期预览回调用例所在文件 35 项通过 | 覆盖层及小窗实机回归 |
+| 2026-12-28 | 4C 属性检查器和画布手势独立，控制台与 playground 共用工作区 | macOS Chrome DPR 1，控制台 `?view=console&section=blueprint` 和独立 playground `?view=playground&demo=action-orchestration-workflow&frame=standalone` 在 1100×760、820×620、560×420 前后溢出指标一致。实测选择、缩放、拖动、试演停止、Escape 及焦点恢复。Vitest 176 项及控制台补充 86 项通过 | 4D、4E |

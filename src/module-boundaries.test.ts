@@ -53,8 +53,8 @@ const allowedContractModules = new Map([
 const allowedEdges = new Set([
 	// Action authoring uses shared console primitives and the suite-to-runtime projection.
 	"src/action-authoring/action-workflow-workspace.ts|src/console/rendering|value",
-	"src/action-authoring/action-workflow-workspace.ts|src/console/select-menu|value",
-	"src/action-authoring/action-workflow-workspace.ts|src/console/select-menu|type",
+	"src/action-authoring/blueprint-action-inspector.ts|src/console/select-menu|value",
+	"src/action-authoring/blueprint-action-inspector.ts|src/console/select-menu|type",
 	"src/action-authoring/action-workflow-workspace.ts|src/console/workspace-header-actions|value",
 	"src/action-authoring/blueprint-action-inspector.ts|src/console/rendering|value",
 	"src/action-authoring/pet-action-workflow-preview.ts|src/pet-app/runtime-projection|value",

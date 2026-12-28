@@ -36,6 +36,7 @@
 - `src/pet-control-surface.ts`：旧路径兼容 re-export，不再承载主实现
 - `src/console/app.ts`：独立控制台界面，当前既是控制表面也是偏好设置编辑面
 - `src/console/app-rendering.ts` / `src/console/app-section-interactions.ts`：控制台 section 渲染与交互挂载，承接 renderer 实验开关、toast 和偏好写入
+- `src/action-authoring/action-workflow-workspace.ts` 装配控制台与 playground 共用的交互蓝图、画布状态及隔离试演。`blueprint-action-inspector.ts` 管理属性卡渲染、控件和菜单焦点，`action-workflow-canvas-gestures.ts` 管理画布拖动、滚轮与捏合手势及监听释放。
 - `src/shell/pet-console-window.ts`：打开或复用控制台窗口
 - `src/shell/pet-lab-window.ts`：实验室入口兼容 helper，当前无用户可见入口调用；历史 Lab route 不再作为产品导航目标
 - `src/shell/pet-chat-window.ts`：打开或复用 AI 聊天窗口
