@@ -243,6 +243,8 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 
 从连接进入聊天的请求去重、选模和持久化回滚由 `pet-chat-connection-entry.ts` 维护，窗口组合根负责切换会话和重置视图。
 
+助理模块的套组交接状态和文件操作准备分别由 `commands/assistant/suite_handoff.rs` 和 `file_operation.rs` 维护，`mod.rs` 保留命令入口和任务锁。
+
 ## 兼容入口
 
 部分旧路径仍作为 re-export 层存在，用来降低迁移风险和保持测试 / 外部引用稳定：

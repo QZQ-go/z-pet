@@ -355,7 +355,10 @@ mod tests {
             cancel_b.clone(),
         );
         let state = a.state.clone();
-        assert!(super::super::active_handoff_request_ids(&state.lock().unwrap()).is_empty());
+        assert!(
+            super::super::suite_handoff::active_handoff_request_ids(&state.lock().unwrap())
+                .is_empty()
+        );
         let read_a = a
             .authorize("read", &json!({"path":note_a}), &mut cancel_a)
             .await

@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-12-25（主聊天标记与按消息日期筛选）
+> 最后更新：2026-12-28（套组交接与文件操作模块）
 
 ## 所有权与入口
 
@@ -205,7 +205,8 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 
 `src/assistant/assistant-operation-presentation.ts` 为聊天与空间提供统一的目标、状态、失败短说明和可选详情。`started` 在终态任务中显示已停止，`cancelled` 和 `user-declined` 不计为失败；生成 `needs-review` 显示待审阅。展示层按真实详情决定 disclosure，文件成果与命令输出继续沿既有验证过的打开入口。验证与用户界面契约见 [ZP-2026-0132](../../tasks/done/ZP-2026-0132-operation-record-disclosure.md) 和[聊天设计](../../design/chat-window-ui-design.md#工作过程时间线)。
 
-- `src-tauri/src/commands/assistant/{mod.rs,files.rs,native.rs,shell.rs}`：持久状态、任务生命周期、文件执行与结果入口；`shell/windows.rs`：PowerShell 与 Job Object 生命周期。
+- `src-tauri/src/commands/assistant/mod.rs` 持有持久状态、任务锁与 IPC 入口。`suite_handoff.rs` 管理同一任务锁下的切宠准入、精确取消与交接恢复。
+- `src-tauri/src/commands/assistant/file_operation.rs` 管理文件参数解析、授权、资源身份复核与操作记录。`files.rs`、`native.rs` 与 `shell.rs` 执行文件与命令操作，`shell/windows.rs` 管理 PowerShell 与 Job Object 生命周期。
 - `src-tauri/src/commands/assistant/{app_tools.rs,inbox.rs}`：应用工具解析、只读执行、宿主转发与结果校验；inbox 投递 / 校验 / 回执协议。
 - `src-tauri/src/commands/chat_database/history_view.rs`、`src-tauri/src/commands/assistant/history.rs`：canonical 聊天库的只读有界查询与虚拟路径任务分流（ZP-2026-0115）。
 - `src-tauri/src/commands/skills/`：Agent Skill 注册表——发现、frontmatter 兼容解析、导入（copy / symlink）、suite 绑定与发送边界快照（ZP-2026-0081）。
