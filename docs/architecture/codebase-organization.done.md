@@ -241,6 +241,8 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 
 后续聊天改动应优先按职责落到已有模块：session / message model 与兼容投影进入 `pet-chat-session-state.ts`，线性历史 guard 进入 `conversation-linear-history.ts`，消息级 session mutation 进入 `pet-chat-session-actions.ts`，会话菜单 / 重命名 / 删除确认状态进入 `pet-chat-session-dialog-state.ts`，`ConversationStore` 写入进入 `pet-chat-persistence-controller.ts`，session search 状态与过滤进入 `pet-chat-session-search.ts`，companion stage mount / handoff listener / presence command listener 进入 `pet-chat-companion-stage-lifecycle.ts`，舞台调整的面板、草稿、拖动和保存归 `pet-chat-stage-adjustment.ts`，attachment draft 到消息附件的转换进入 `pet-chat-attachment-flow.ts`，AI history / image parts / request summary 投影进入 `pet-chat-ai-message-projection.ts`，runtime status 类型 / 文案 / 推导进入 `pet-chat-runtime-status.ts`，assistant message / error message mutation 与低敏 failure metadata 进入 `pet-chat-reply-message.ts`，AI reply reducer、真实 / 模拟回复 orchestration、responder request assembly 和 provider-unavailable catch fallback 进入 `pet-chat-reply-controller.ts`，标题兜底与生成 task 进入 `pet-chat-title-task.ts`，AI lifecycle / presence trace input 进入 `pet-chat-lifecycle-events.ts`，AI settings / route capability / model switch state 进入 `pet-chat-ai-routing-state.ts`，模型池与凭据就绪检查以及提交前重检归 `pet-chat-readiness.ts`，emotion / action suggestion action event persistence 进入 `pet-chat-action-event-persistence.ts`。只有装配顺序、DOM 事件绑定和跨模块 glue code 应继续留在 `pet-chat-app.ts`。
 
+从连接进入聊天的请求去重、选模和持久化回滚由 `pet-chat-connection-entry.ts` 维护，窗口组合根负责切换会话和重置视图。
+
 ## 兼容入口
 
 部分旧路径仍作为 re-export 层存在，用来降低迁移风险和保持测试 / 外部引用稳定：

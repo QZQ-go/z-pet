@@ -265,3 +265,9 @@ export function markSessionMessageAppended(session: PetChatSession): void {
 	session.previewText = session.messages[session.messages.length - 1]?.text;
 	session.isHydrated = true;
 }
+
+export function hasSessionContent(session: PetChatSession): boolean {
+  return session.messages.length > 0
+    || (session.messageCount ?? 0) > 0
+    || Boolean(session.previewText?.trim());
+}

@@ -12,7 +12,7 @@ Related: ZP-2026-0195, ZP-2026-0223, ZP-2026-0225, ZP-2026-0226, ZP-2026-0231
 
 ## 当前交接摘要
 
-**已交付 1A–1B、2A、3A。** 下一步是 1C 连接进入聊天；第二、三、四轮的独立模块同步推进。
+各步交付、验证及后续事项见文末记录。聊天沿 1A–1I 顺序推进，第二、三、四轮的独立模块并行交付。
 
 四轮按优先级排列，共 20 步。每个编号可以单独交接。续做时先看本节与交付记录，按下方边界、对应步骤和文末验收要求执行。用函数名定位当前代码，若前序提交已完成某项，核对行为和测试后记录已有证据，避免重复搬迁。
 
@@ -123,3 +123,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::assistant:: c
 | 2026-12-28 | 3A 拆出 `ops/pi/context-budget.mjs` | macOS arm64，Node 24，拆分前后 Pi 定向测试 22 文件 716 项通过 | 3B 摘要与请求 |
 | 2026-12-28 | 2A 将前端覆盖层的光标采样、工作区、拖动锚点和输入租约迁入 `overlay-controller.ts` | macOS arm64，Node 24，覆盖层定向测试 42 文件 472 项通过，新增跨屏连续与卸载迟到工作区回执用例 | 2B，第二轮结束复核实机 |
 | 2026-12-28 | 1B 模型就绪和检查版本迁入 `pet-chat-readiness.ts` | macOS arm64，Node 24，readiness、model-selection 和真实挂载共 147 项通过 | 1C |
+| 2026-12-28 | 1C 连接入口的等待、模型选择、去重与回滚迁入 `pet-chat-connection-entry.ts` | macOS arm64，Node 24，connection-entry、connection-intent 和真实挂载共 176 项通过 | 1D |
