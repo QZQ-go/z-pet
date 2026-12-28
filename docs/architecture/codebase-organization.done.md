@@ -253,6 +253,8 @@ Pi 传输门面在 `commands/ai/pi_transport.rs`，一次性调用、协议与�
 
 蓝图工作区由 `action-workflow-workspace.ts` 装配，属性检查器与画布手势分别由 `blueprint-action-inspector.ts` 和 `action-workflow-canvas-gestures.ts` 负责；播放与持久化继续归工作区。
 
+宿主快照、历史页合并、未读回执和异步尾页刷新由 `pet-chat-hosted-snapshot.ts` 维护，执行状态与表现仍经共享执行 owner 投影。
+
 ## 兼容入口
 
 部分旧路径仍作为 re-export 层存在，用来降低迁移风险和保持测试 / 外部引用稳定：

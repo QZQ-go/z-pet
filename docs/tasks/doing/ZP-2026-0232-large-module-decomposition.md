@@ -131,3 +131,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::assistant:: c
 | 2026-12-28 | 4B 按工具族成对下沉参数与结果校验 | macOS arm64，先验记忆工具 2 项，再验助理 Rust 定向 251 项通过、16 项忽略；应用工具与助理 JS 419 项通过 | 4C |
 | 2026-12-28 | 2C 宿主聊天窗口显隐与留存，前端缩放预览、应用、取消及恢复 | macOS arm64，窗口 Rust 42 项通过；第二轮 JS 含 shell 交接共 485 项通过，新增过期预览回调用例所在文件 35 项通过 | 覆盖层及小窗实机回归 |
 | 2026-12-28 | 4C 属性检查器和画布手势独立，控制台与 playground 共用工作区 | macOS Chrome DPR 1，控制台 `?view=console&section=blueprint` 和独立 playground `?view=playground&demo=action-orchestration-workflow&frame=standalone` 在 1100×760、820×620、560×420 前后溢出指标一致。实测选择、缩放、拖动、试演停止、Escape 及焦点恢复。Vitest 176 项及控制台补充 86 项通过 | 4D、4E |
+| 2026-12-28 | 1D 宿主快照、去重、未读回执与队列迁入 `pet-chat-hosted-snapshot.ts` | macOS arm64，Node 24，hosted-turns、hosted-default、work-timeline 和挂载定向 169 项通过 | 1E |
