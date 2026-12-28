@@ -12,7 +12,7 @@ Related: ZP-2026-0195, ZP-2026-0223, ZP-2026-0225, ZP-2026-0226, ZP-2026-0231
 
 ## 当前交接摘要
 
-四轮 20 步的实现已分别提交，见下方交付记录。窗口与运行时的原生 WebView 回归、聊天分支的八个崩溃恢复断点和 Rust 定向测试已通过。完整聊天 WebView 首次在自动收起快捷回复气泡时超时，复现为指针落在气泡上并触发预期的悬停暂停；移开指针后重跑完整流程。
+四轮 20 步已分别提交。macOS arm64 的完整聊天和聊天分支 WebView 验收、隔离桌宠覆盖层与小窗验收、前端全量门禁、Rust 定向测试及 Windows x64 Rust 交叉检查均已通过。当前代码位置见[代码组织](../../architecture/codebase-organization.done.md#保留的组合根)，各阶段记录和实机验证范围见文末。
 
 ## 目标和边界
 
@@ -143,6 +143,12 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::assistant:: c
 
 - macOS 27.2.1 arm64，1920×1080 单显示器，DPR 2。隔离 WebView 覆盖层确认透明区真实鼠标按下与松开到达下层 AppKit 窗口、桌宠可拖动、隐藏时打断拖动后可恢复。冻结续租后宿主在最后一次续租 1545 ms 恢复穿透，同点下层窗口收到按下与松开。小窗取消缩放恢复相同坐标和尺寸，两种模式均可收起及重开保留聊天窗口。双屏抓取坐标与过期工作区回执由集成测试复核。窗口定向前端 43 文件 486 项通过，Rust 42 项通过，Windows x64 Rust 交叉检查通过。
 - macOS Chrome 桌宠参考页在 1100×760、820×620、560×420，DPR 2，页面滚动宽高等于视口。四个缩放控制点均在可见区，真实素材可解码，取消缩放恢复原舞台。
+- `npm run ops:hosted-chat-webview-e2e` 在 macOS arm64 使用隔离 WebView 与本地模拟模型通过。回执 `script-question-reopened`、`bubble-open-target`、`pet-switch`、`active-delete`、`force-quit-reopened`、`new-day` 和 `trip-located` 验证窗口重开与接续、精确定位、切宠、活跃对话删除、强退后的部分回复与跨日续聊。三档 WebView 同时核对输入框焦点及消息区宽度。首次超时由指针停在气泡内触发既有悬停暂停，移出气泡后全流程通过。
 - `npm run ops:hosted-fork-webview-e2e` 在 macOS arm64 使用隔离 WebView 和本地模拟模型通过。验证八个崩溃恢复断点及四种投影重建，创建和重开分支未重复执行工具，删除来源后分支图片仍可读。三档 WebView 的消息区宽依次为 749、493、536，DPR 2。
 - `cargo test --manifest-path src-tauri/Cargo.toml --lib -- platform::windowing:: commands::window:: commands::ai::pi_transport:: commands::ai::streaming:: commands::assistant:: commands::policy::` 最终定向回归 356 项通过、18 项默认忽略。另运行 3 项使用打包 worker 的助理回环用例通过，覆盖文件读取、工作生命周期、改名、命令失败与取消。
 - 补验聊天舞台拖动预览取消后恢复原坐标，全组 10 项通过。依次核对 `switchActiveSession`、`assistant_stop_task`、`dispatchClickAtPoint` 仍满足长期文档锚点。
+
+## 收尾记录
+
+- 全量门禁在每次阶段提交前串行运行。最终 macOS arm64、Node 24.22.3 的 `npm test` 通过 469 文件、6765 项，1 项原有跳过；`npm run build`、`npm run docs:check`、`git diff --check` 通过。
+- 长期实现入口同步至代码组织、聊天持久化、宿主窗口、Pi、助理工作空间、AI 设置、控制面与运行时架构。Windows 实机、物理双屏、DComp 和真实模型供应商未纳入这组实机验证；双屏事件由模拟用例覆盖，Windows 通过 Rust 交叉检查。
