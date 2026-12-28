@@ -48,6 +48,7 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [成品桌宠的演出能带走吗？收到后能只改一处吗？](./reports/pet-performance-sharing-and-remix-2026-12-29.md)复核复制与导出再导入时的短片、立绘和角色知识差异，登记换装、局部二创和升级保留修改的待验证问题。
 - [交互蓝图该帮用户做哪些决定](./reports/blueprint-and-pet-authoring-2026-12-28.md)对照小 Z 编辑、复制、分享前后的短片可用性，实测八张图的两种出场节奏，讨论手工微调与 Agent 制作的分工。
 - [桌宠首启与气泡引导调查](./reports/pet-first-meeting-research-2026-12-28.md)核对 Coopanion 的开场脚本、DesktopCat 和 Fureverdock 的互动取舍，并在 z-pet 浏览器预览对照拖动、右键菜单和未配置模型的两个聊天入口。见[小 Z 第一次见面讨论稿](../draft/pet-first-meeting.md)。
 - [自由活动短片接入调查](./reports/free-activity-motion-architecture-2026-12-26.md)对照小 Z 原型与正式运行时，记录分页 WebP、逐帧命中、独立 WKWebView 与 v3 包解析实验，以及内置演出和开放套组各自的改动范围。
