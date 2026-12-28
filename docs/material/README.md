@@ -48,6 +48,8 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
+- [交互蓝图该帮用户做哪些决定](./reports/blueprint-and-pet-authoring-2026-12-28.md)对照小 Z 编辑、复制、分享前后的短片可用性，实测八张图的两种出场节奏，讨论手工微调与 Agent 制作的分工。
+- [桌宠首启与气泡引导调查](./reports/pet-first-meeting-research-2026-12-28.md)核对 Coopanion 的开场脚本、DesktopCat 和 Fureverdock 的互动取舍，并在 z-pet 浏览器预览对照拖动、右键菜单和未配置模型的两个聊天入口。见[小 Z 第一次见面讨论稿](../draft/pet-first-meeting.md)。
 - [自由活动短片接入调查](./reports/free-activity-motion-architecture-2026-12-26.md)对照小 Z 原型与正式运行时，记录分页 WebP、逐帧命中、独立 WKWebView 与 v3 包解析实验，以及内置演出和开放套组各自的改动范围。
 - [小 Z 自由活动短动画原型](./reports/xiaoz-free-activity-motion-prototype-2026-12-26.md)记录用静息或持物立绘约束视频首尾、描述中间表演、抠像和接回待机的方法，以及三个样片的成本和验证范围。接入桌宠需另行立项。
 - [dsh-pet 调查](./reports/dsh-pet-competitor-research-2026-12-26.md)：固定 `v0.4.14` 源码与 2026-12-26 的 GitHub / npm 快照，核对三种运行形态、115 段透明视频素材、自造流程的实际门槛、pet pack 目录约定和没有工具调用的 AI 边界，并记录衍生生态、用户声音以及与 z-pet 的逐项对照。建议待维护者裁决，不构成产品决定。
