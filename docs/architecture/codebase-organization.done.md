@@ -213,6 +213,8 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 
 后续只有当某段逻辑可以独立命名、独立测试，并且不是纯装配顺序本身时，才适合继续下沉到 `src/pet-app/`。
 
+前端 WebView 覆盖层的光标采样、拖动坐标锚点、工作区刷新、输入租约及卸载统一由 `src/pet-app/overlay-controller.ts` 持有。
+
 ### `src/console/app.ts`
 
 `src/console/app.ts` 是独立控制台的组合根。它保留 `mountPetConsoleApp`、控制台顶层状态创建、markup host / toast host 创建、全局 storage reload 接线和 active section 生命周期装配；面板渲染、render model、section interaction context、局部状态 controller 与交互处理已经拆入 `src/console/` 子模块。

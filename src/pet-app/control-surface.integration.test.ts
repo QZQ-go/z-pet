@@ -120,10 +120,10 @@ describe("pet-app control surface", () => {
 			size: { width: window.innerWidth, height: window.innerHeight }, scaleFactor: 1,
 		};
 		vi.spyOn(overlay, "getPetOverlayWorkArea").mockResolvedValue(area);
-		vi.spyOn(overlay, "syncPetOverlayWorkArea").mockResolvedValue(area);
+		const sync = vi.spyOn(overlay, "syncPetOverlayWorkArea").mockResolvedValue(area);
 		vi.spyOn(overlay, "readPetOverlayPlacement").mockResolvedValue(null);
 		const lease = vi.spyOn(overlay, "renewPetOverlayInputLease").mockResolvedValue();
-		return { lease, monitor };
+		return { area, lease, monitor, sync };
 	}
 
 	it("renews only with fresh hit tests and releases a lost press on hide or blur", async () => {
@@ -159,7 +159,11 @@ describe("pet-app control surface", () => {
 		await windowController.triggerVisibilityChange(false);
 		await flushMicrotasks(8);
 		expect(lease).toHaveBeenLastCalledWith(1, false);
+		lease.mockClear();
+		await vi.advanceTimersByTimeAsync(1_500);
+		expect(lease).not.toHaveBeenCalled();
 		expect(windowController.setInteractiveCalls).toEqual([]);
+		window.dispatchEvent(new Event("beforeunload"));
 	});
 
 	it("keeps a visible reply beside the face throughout an overlay drag and after switching sides", async () => {
@@ -213,6 +217,65 @@ describe("pet-app control surface", () => {
 		expect(windowController.startDraggingCalls).toBe(0);
 		expect(windowController.setWindowOuterPositionCalls).toEqual([]);
 		expect(windowController.syncWindowSizeCalls).toEqual([]);
+		window.dispatchEvent(new Event("beforeunload"));
+	});
+
+	it("keeps the cursor grab point when an overlay drag crosses a display", async () => {
+		const { area, sync } = stubOverlayHost();
+		const secondDisplay = { x: window.innerWidth, y: 0 };
+		const save = vi.spyOn(overlay, "writePetOverlayPlacement").mockResolvedValue();
+		sync.mockResolvedValue({
+			...area, monitorName: "second", monitorPosition: secondDisplay, origin: secondDisplay,
+		});
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(), appearance: createTestAppearance(),
+			storage: createStorageStub(), windowController,
+		});
+		const stage = root.querySelector<HTMLElement>(".pet-stage")!;
+		const x = parseFloat(stage.style.getPropertyValue("--pet-overlay-pet-x"));
+		const y = parseFloat(stage.style.getPropertyValue("--pet-overlay-pet-y"));
+		root.querySelector(".pet-card")!.dispatchEvent(new MouseEvent("mousedown", {
+			bubbles: true, clientX: x + 100, clientY: y + 90,
+		}));
+		window.dispatchEvent(new MouseEvent("mousemove", { clientX: window.innerWidth + 300, clientY: 250 }));
+		windowController.cursorPosition = { x: window.innerWidth + 300, y: 250 };
+		await vi.advanceTimersByTimeAsync(32);
+		expect(sync).toHaveBeenCalledWith(1, true);
+		expect(stage.style.getPropertyValue("--pet-overlay-pet-x")).toBe("200px");
+		expect(stage.style.getPropertyValue("--pet-overlay-pet-y")).toBe("160px");
+		window.dispatchEvent(new MouseEvent("mousemove", { clientX: 330, clientY: 255 }));
+		window.dispatchEvent(new MouseEvent("mouseup"));
+		expect(save).toHaveBeenLastCalledWith(1, "second", secondDisplay, { x: 230, y: 165 });
+		window.dispatchEvent(new Event("beforeunload"));
+	});
+
+	it("releases the lease on unload and ignores a late work-area refresh", async () => {
+		const { area, lease, sync } = stubOverlayHost();
+		let finishRefresh!: (value: typeof area) => void;
+		sync.mockImplementation(() => new Promise((resolve) => { finishRefresh = resolve; }));
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(), appearance: createTestAppearance(),
+			storage: createStorageStub(), windowController,
+		});
+		const stage = root.querySelector<HTMLElement>(".pet-stage")!;
+		const x = stage.style.getPropertyValue("--pet-overlay-pet-x");
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(sync).toHaveBeenCalledExactlyOnceWith(1, false);
+		const poll = vi.spyOn(windowController, "getCursorPosition");
+		window.dispatchEvent(new Event("beforeunload"));
+		expect(lease).toHaveBeenLastCalledWith(1, false);
+		finishRefresh({ ...area, origin: { x: 300, y: 0 } });
+		await vi.advanceTimersByTimeAsync(2_000);
+		expect(poll).not.toHaveBeenCalled();
+		vi.stubGlobal("innerWidth", 100);
+		window.dispatchEvent(new Event("resize"));
+		await flushMicrotasks();
+		expect(stage.style.getPropertyValue("--pet-overlay-pet-x")).toBe(x);
+		expect(sync).toHaveBeenCalledTimes(1);
 	});
 
 	it("opens the custom menu on right click and enters resize mode", async () => {
