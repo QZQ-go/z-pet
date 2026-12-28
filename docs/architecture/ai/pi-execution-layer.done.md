@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；全部受支持 AI 路线的唯一默认执行层）
 > 维护人：qzq
-> 最后更新：2026-12-28（更新上下文预算代码位置）
+> 最后更新：2026-12-28（更新上下文预算、摘要请求和事件转发的代码位置）
 
 ## 所有权与支持范围
 
@@ -162,8 +162,9 @@ operation 另外记录 `operation-start` / `operation-end`、worker ready / exit
 - `src-tauri/src/commands/ai.rs` 的 `ai_get_model_catalog`：公共目录查询命令；`src/ai/ai-tauri-model-catalog-runner.ts`：WebView 侧无密钥目录 runner。
 - `src-tauri/src/commands/ai.rs` 的 `ai_get_auth_status`、`src-tauri/src/commands/ai/pi_transport.rs` 的 operation worker helper：auth-status/probe 窄宿主边界；`ops/pi/operation-worker.mjs`、`auth-status-worker.mjs`、`probe-worker.mjs`：protocol 7 工件。
 - `src-tauri/src/commands/ai/streaming/pi.rs`：Channel、取消与原生 TaskGuard 工具桥。
-- `ops/pi/agent.mjs`、`worker-input.mjs`、`worker-runtime.mjs`：SDK 调用、双向输入和 worker 生命周期。
+- `ops/pi/agent.mjs` 装配 SDK 轮次，`worker-input.mjs` 管理双向输入，`worker-runtime.mjs` 管理 worker 生命周期。
 - `ops/pi/context-budget.mjs` 计算输出预留、中文和历史投影估算、压缩触发与原文保留量。会话 worker 按这些预算执行 Pi 原生压缩。
+- `ops/pi/provider-request.mjs` 适配模型请求、流和诊断。 `ops/pi/compaction-summary.mjs` 使用独立的摘要预算、超时和降级合同。 `ops/pi/turn-events.mjs` 负责 SDK 事件转发、持久化接线和输出校验。
 - `ops/pi/model-catalog-core.mjs`、`model-catalog-worker.mjs`、`model-catalog-dev.mjs`：构建快照投影、protocol 7 校验和分页目录。
 - `ops/pi/diagnostics.mjs`：受限 stderr 日志、凭据脱敏、请求正文和 HTTP 错误预览。
 - `src-tauri/src/commands/ai/chat_diagnostics.rs`：请求日志身份、stderr 收集和本机详细日志；`ops/read-chat-diagnostics.mjs` 提供只读查询。

@@ -12,6 +12,10 @@ const COMPACT_TOOL_METADATA_WINDOW = 32_768;
 const COMPANION_HISTORY_BUDGET_TOKENS = 32_000;
 const COMPANION_KEEP_RECENT_TOKENS = 8_000;
 
+export function isPositiveSafeInteger(value) {
+  return Number.isSafeInteger(value) && value > 0;
+}
+
 function automaticOutputBudget(contextWindow) {
   const quarterContext = Math.max(1, Math.floor(contextWindow / 4));
   const tiers = contextWindow >= 400000 ? [64000, 32000, 24000, 16000, 8000] : [32000, 24000, 16000, 8000];
