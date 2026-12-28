@@ -10,6 +10,15 @@ export function createTauriPetSuiteHandoffHooks(
 		begin: (suiteId, targetSuiteId, token) => call<{ token: string; requestIds: string[] }>(
 			'assistant_begin_suite_handoff', { suiteId, targetSuiteId, token },
 		),
+		tryBeginIdle: async (suiteId, targetSuiteId, token) => {
+			try {
+				await call('assistant_begin_suite_handoff', { suiteId, targetSuiteId, token, onlyIfIdle: true });
+				return true;
+			} catch (error) {
+				if (error === 'suite-busy' || error === 'hosted-suite-turns-active') return false;
+				throw error;
+			}
+		},
 		listActiveRequestIds: async (suiteId, targetSuiteId, token) => {
 			const gate = await call<{ token: string; requestIds: string[] }>(
 				'assistant_begin_suite_handoff', { suiteId, targetSuiteId, token },

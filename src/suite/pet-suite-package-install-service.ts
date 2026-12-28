@@ -709,7 +709,9 @@ export function createPackageInstallService<Snapshot extends PackageInstallSnaps
 			await fail(failureReasonFromCode(importResult.reason));
 			return;
 		}
-		const { suite: importedSuite } = importResult;
+		const importedSuite = job.sourceKind === 'zpet' || job.sourceKind === 'zip'
+			? { ...importResult.suite, importedPackageSha256: job.payloadSha256 }
+			: importResult.suite;
 
 		const assetIds = await installedAssetIdsForPackage(job.packageInstanceId);
 		try {

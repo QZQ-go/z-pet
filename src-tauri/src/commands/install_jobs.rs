@@ -470,6 +470,16 @@ pub(crate) struct SubmitRequest<'a> {
 /// Copies one user/agent-submitted package into the job store, hashes what
 /// actually landed on disk and persists the queued job before returning.
 pub(crate) fn submit(root: &Path, request: SubmitRequest<'_>) -> Result<SubmittedJob, String> {
+    submit_checked(root, request, None)
+}
+
+/// Pin an official release to the same on-disk digest used to verify the copied
+/// snapshot. No caller-supplied path or checksum is accepted for hub downloads.
+pub(super) fn submit_checked(
+    root: &Path,
+    request: SubmitRequest<'_>,
+    release: Option<(&str, u64)>,
+) -> Result<SubmittedJob, String> {
     if !is_valid_id(request.operation_id) {
         return Err("invalid-operation-id".to_owned());
     }
@@ -488,9 +498,16 @@ pub(crate) fn submit(root: &Path, request: SubmitRequest<'_>) -> Result<Submitte
         return Err("invalid-arguments".to_owned());
     }
 
+    let checked_source = || {
+        let (kind, hash, bytes) = hash_source(request.source)?;
+        if release.is_some_and(|(digest, size)| digest != hash || size != bytes) {
+            return Err("hub-integrity".to_owned());
+        }
+        Ok((kind, hash, bytes))
+    };
     if let Some(existing) = read_job(root, request.operation_id) {
         // Same operation identity: reuse it only when the input really matches.
-        let (source_kind, payload_sha256, payload_bytes) = hash_source(request.source)?;
+        let (source_kind, payload_sha256, payload_bytes) = checked_source()?;
         if existing.payload_sha256 != payload_sha256
             || request
                 .expected_payload_sha256
@@ -522,7 +539,7 @@ pub(crate) fn submit(root: &Path, request: SubmitRequest<'_>) -> Result<Submitte
         return Err("install-queue-full".to_owned());
     }
 
-    let (source_kind, expected_hash, expected_bytes) = hash_source(request.source)?;
+    let (source_kind, expected_hash, expected_bytes) = checked_source()?;
     if request
         .expected_payload_sha256
         .is_some_and(|hash| hash != expected_hash)
@@ -955,7 +972,7 @@ fn emit_changed(app: &AppHandle, job: &InstallJob) {
     );
 }
 
-fn install_root(app: &AppHandle) -> Result<PathBuf, String> {
+pub(super) fn install_root(app: &AppHandle) -> Result<PathBuf, String> {
     crate::profile::app_support::local_data_dir(app)
         .map(|path| job_root(&path))
         .map_err(|_| "install-root-unavailable".to_owned())
@@ -1064,10 +1081,7 @@ pub(crate) fn install_job_submit(
             &origin,
             input.expected_revision,
         )?;
-        if submitted.created {
-            emit_changed(&app, &submitted.job);
-        }
-        return Ok(summary_of(&submitted.job));
+        return Ok(finish_submission(&app, submitted));
     }
     let submitted = submit(
         &root,
@@ -1084,10 +1098,14 @@ pub(crate) fn install_job_submit(
                 .ok_or_else(|| "invalid-arguments".to_owned())?,
         },
     )?;
+    Ok(finish_submission(&app, submitted))
+}
+
+pub(super) fn finish_submission(app: &AppHandle, submitted: SubmittedJob) -> InstallJobSummary {
     if submitted.created {
-        emit_changed(&app, &submitted.job);
+        emit_changed(app, &submitted.job);
     }
-    Ok(summary_of(&submitted.job))
+    summary_of(&submitted.job)
 }
 
 #[tauri::command]

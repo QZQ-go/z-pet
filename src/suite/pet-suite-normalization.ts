@@ -667,6 +667,9 @@ export function sanitizeSuite(
       ? candidate.name.trim()
       : fallback.name,
     ...(importedAt ? { importedAt } : {}),
+    ...(nextProvenance.type === 'imported' && typeof candidate.importedPackageSha256 === 'string' &&
+      /^[a-f0-9]{64}$/u.test(candidate.importedPackageSha256)
+      ? { importedPackageSha256: candidate.importedPackageSha256 } : {}),
     ...(sanitizePackageMetadata(candidate.packageMetadata)
       ? { packageMetadata: sanitizePackageMetadata(candidate.packageMetadata)! }
       : {}),

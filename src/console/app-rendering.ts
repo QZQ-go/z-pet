@@ -1,5 +1,4 @@
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
-import { ZPET_OFFICIAL_PET_HUB_URL } from "../official-sites";
 import { renderAiSettingsIcon } from "./ai-settings-model-overview";
 import packageMetadata from "../../package.json";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
@@ -671,12 +670,10 @@ function renderConsoleWorkspace({
 			<header class="pet-console-workspace__header" data-console-workspace-header>
 				<div class="pet-console-workspace__heading">
 					${activeSection === "suite" ? `
-						<div class="pet-console-workspace__heading-row">
-							<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>
-							<div class="pet-console-suite-repository-group">
-								<a class="pet-ui-link-action pet-console-suite-repository" href="${ZPET_OFFICIAL_PET_HUB_URL}" target="_blank" rel="noopener noreferrer" aria-label="打开桌宠套组仓库 pet.qzq.zone" data-suite-repository-link>pet.qzq.zone ↗</a>
-								<span class="pet-console-suite-repository-copy" data-suite-repository-copy>前往桌宠仓库，遇见更多桌宠吧！</span>
-							</div>
+						<h1 class="sr-only" id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>
+						<div class="pet-hub-tabs" role="tablist" aria-label="桌宠">
+							<button type="button" role="tab" id="pet-hub-mine" aria-selected="true" aria-controls="pet-hub-local" data-hub-tab="mine">我的桌宠</button>
+							<button type="button" role="tab" id="pet-hub-discover" aria-selected="false" aria-controls="pet-hub-online" tabindex="-1" data-hub-tab="discover">发现桌宠</button>
 						</div>
 					` : `<h1 id="pet-console-workspace-title">${escapeHtml(workspaceMeta.title)}</h1>`}
 				</div>
@@ -763,6 +760,7 @@ function renderConsoleWorkspaceHeaderActions({
 	}
 
 	return `
+		<button type="button" class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill}" data-hub-refresh hidden>刷新</button>
 		<div class="pet-console-workspace-actions" data-suite-library data-console-workspace-actions>
 			${renderConsoleWorkspaceHeaderAction({
 				label: "导入桌宠包",
@@ -774,7 +772,7 @@ function renderConsoleWorkspaceHeaderActions({
 			})}
 			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-space-management-open>空间管理</button>
 			${renderConsoleWorkspaceHeaderMenuAction({
-				label: "管理套组",
+				label: "管理桌宠",
 				icon: null,
 				menuId: "suite-toolbar-menu",
 				menuDataAttribute: "data-suite-toolbar-menu",

@@ -18,6 +18,8 @@ export interface PetSuite {
   name: string;
   /** Local timestamp for when this suite was imported into the current app. */
   importedAt?: string;
+  /** Local archive identity attested by the install job, never read from or written to a portable package. */
+  importedPackageSha256?: string;
   /** Public package metadata retained across package import and re-export. */
   packageMetadata?: PetSuitePackageMetadata;
   interactionProfile?: PetSuitePackageInteractionProfile;

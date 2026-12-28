@@ -94,6 +94,8 @@ export interface PetPreferences {
   freeActivityIntervalSeconds: number;
   /** App-scoped opt-out for automatic desktop clips. Ordinary activities keep their own schedule. */
   freeActivityClipsEnabled: boolean;
+  /** Profile-local, one-way dismissal of the online suggestions beside owned pets. */
+  petRecommendationsDismissed?: boolean;
   /** Native global keyboard shortcuts, independent of suite packages. */
   globalShortcuts: PetGlobalShortcuts;
   suiteLibrary: PetSuiteLibrary;

@@ -2,9 +2,9 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-27（ZP-2026-0231.2 自由活动短片偏好）
+> 最后更新：2026-12-29（ZP-2026-0237 本机推荐偏好）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
-> Verified: 2026-12-27
+> Verified: 2026-12-29
 > Code-Anchor: src/state/pet-free-activity-persistence.ts#persistFreeActivitySetting
 > Code-Anchor: src/state/pet-preferences-types.ts#PetSuiteLibrary
 > Code-Anchor: src/state/pet-preferences-repository.ts#PreferencesSnapshot
@@ -109,6 +109,8 @@
 旧 profile 缺少 `freeActivityIntervalSeconds` 时，偏好迁移从当时激活套组的有效基础间隔取整到秒，兼容旧 `restConfig`。新 profile 初始化为 10 秒。控制台通过 `setFreeActivityIntervalSeconds` 提交 `app-field` mutation。`resolvePetRuntimeSchedulerConfig` 将该值投影到桌面和聊天窗口的桌宠调度器，包含初始参数及后续 revision 快照，并继续沿用套组的随机浮动。切换套组和导入或替换套组时沿用应用偏好。`.zpet` 继续读写套组自己的 `schedulerConfig`、动作池、动作路线及各动作时长。[偏好迁移](../../../src/state/pet-preferences-migration.ts) · [调度投影](../../../src/state/pet-preferences-projection.ts) · [套组导出](../../../src/suite/pet-suite-package-export.ts)
 
 「通用 → 自由活动」通过 `setFreeActivityClipsEnabled` 保存短片偏好。只有布尔值 `false` 关闭，旧数据缺少此字段时按开启读取，无须专门回写。开关与间隔共用[单字段保存](../../../src/state/pet-free-activity-persistence.ts)，遇到并发写入时基于最新修订重试。开关不随套组切换、替换或恢复而改变，也不进入 `.zpet`。只有[桌面短片入口](../runtime/pet-runtime.done.md#桌面小-z-的自由活动短片)消费此偏好。
+
+本机应用偏好 `petRecommendationsDismissed` 仅保存显式的 `true`。用户点 × 时通过 `dismissPetRecommendations` 提交。读取、保存时按[套组数量和既有偏好](../../../src/state/pet-preferences-suite-library.ts)判断是否已收起，保存同时检查变更前的库，覆盖旧用户首次操作即删除的情况。此字段不随单只桌宠导出。
 
 `globalShortcuts` 下的 `quickInput` 和 `togglePet` 保存在本机 canonical preferences。原生启动读取组合，缺失时按平台取默认值，再将注册结果留在宿主状态中。控制台读取实际注册状态并发起改键，注册和动作分发由宿主完成。改键需要成功注册与确认保存，宿主启用新组合后广播偏好修订。失败时控制台依据宿主返回状态反馈可用组合。IPC 策略将快捷键读取、改键和录入模式限制在 `pet-console`。录入模式仅在控制台聚焦时把 Z-Pet 已登记的组合交给录入行，失焦或窗口关闭时退出。macOS 以 Carbon 独占注册结果判断占用，系统未报告的其他应用非独占组合仍可能被接受。[原生快捷键](../../../src-tauri/src/platform/shortcuts.rs) · [命令策略](../../../contracts/tauri-command-policy.v1.json)
 

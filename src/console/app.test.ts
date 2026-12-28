@@ -3,7 +3,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import packageMetadata from "../../package.json";
 import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-credential-store";
-import { ZPET_OFFICIAL_PET_HUB_URL } from "../official-sites";
 import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
 import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
@@ -181,13 +180,9 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
 		expect(root.querySelector('[data-console-nav="suite"]')?.getAttribute("aria-current")).toBe("page");
 		expect(root.querySelector("[data-console-workspace-body] [data-console-panel='suite']")).not.toBeNull();
-		const suiteRepositoryLink = root.querySelector<HTMLAnchorElement>("[data-suite-repository-link]");
-		expect(suiteRepositoryLink?.getAttribute("href")).toBe(ZPET_OFFICIAL_PET_HUB_URL);
-		expect(suiteRepositoryLink?.getAttribute("target")).toBe("_blank");
-		expect(suiteRepositoryLink?.getAttribute("rel")).toBe("noopener noreferrer");
-		const suiteRepositoryCopy = root.querySelector("[data-suite-repository-copy]");
-		expect(suiteRepositoryCopy?.textContent).toBe("前往桌宠仓库，遇见更多桌宠吧！");
-		expect(suiteRepositoryLink?.parentElement).toBe(suiteRepositoryCopy?.parentElement);
+		expect(root.querySelector('[data-hub-tab="mine"]')?.getAttribute("aria-selected")).toBe("true");
+		expect(root.querySelector('[data-hub-tab="discover"]')?.textContent).toBe("发现桌宠");
+		expect(root.querySelector("[data-suite-repository-link]")).toBeNull();
 		const suiteImportTrigger = root.querySelector<HTMLButtonElement>(
 			"[data-console-workspace-header] [data-suite-import]",
 		);
@@ -202,7 +197,7 @@ describe("console app", () => {
 		root
 			.querySelector<HTMLElement>("[data-console-nav='traits']")
 			?.click();
-		expect(root.querySelector("[data-suite-repository-link]")).toBeNull();
+		expect(root.querySelector("[data-hub-tab]")).toBeNull();
 		expect(
 			root.querySelector("[data-console-workspace-header] .pet-console-traits-actions.pet-console-workspace-actions"),
 		).not.toBeNull();
@@ -329,7 +324,7 @@ describe("console app", () => {
 		).toEqual([
 			"通用",
 			"桌宠属性",
-			"桌宠套组",
+			"我的桌宠",
 			"AI 设置",
 			"助理 Skill",
 			"图片库",

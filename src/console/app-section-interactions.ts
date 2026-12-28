@@ -1,3 +1,4 @@
+import type { PetDiscovery } from "./pet-discovery";
 import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
@@ -306,6 +307,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	getRecentlyImportedSuiteId: () => string | null;
 	setRecentlyImportedSuiteId: (suiteId: string | null) => void;
 	actionEditorPanelState: ActionEditorPanelState;
+	petDiscovery: PetDiscovery;
 	suitePackageExporter: PetSuitePackageExporter;
 	suitePackageImporter: PetSuitePackageImporter;
 	getIsImportingSuitePackage: () => boolean;
@@ -405,6 +407,7 @@ export function mountActiveConsoleSectionInteractions({
 	getRecentlyImportedSuiteId,
 	setRecentlyImportedSuiteId,
 	actionEditorPanelState,
+	petDiscovery,
 	suitePackageExporter,
 	suitePackageImporter,
 	getIsImportingSuitePackage,
@@ -858,6 +861,7 @@ export function mountActiveConsoleSectionInteractions({
 			},
 			syncMarkup,
 			toastController,
+			petDiscovery,
 			suitePackageExporter,
 			suitePackageImporter,
 			getIsImportingSuitePackage,

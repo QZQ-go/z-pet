@@ -9,7 +9,7 @@
 }
 
 .pet-console-workspace[data-console-workspace="suite"] .pet-console-workspace__heading {
-  flex: 1 1 340px;
+  flex: 1 1 212px;
 }
 
 .pet-console-workspace[data-console-workspace="suite"] .pet-console-workspace-actions {
@@ -17,41 +17,53 @@
   max-width: 100%;
 }
 
-.pet-console-workspace__heading-row {
+.pet-console-workspace[data-console-workspace="suite"] [hidden] {
+  display: none;
+}
+
+.pet-hub-tabs {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 4px 12px;
-  min-width: 0;
+  align-items: center;
+  gap: 22px;
+  min-height: 36px;
 }
 
-.pet-console-suite-repository-group {
-  display: flex;
-  align-items: baseline;
-  flex: 0 0 auto;
-  gap: 8px;
-  white-space: nowrap;
-}
-
-.pet-console-suite-repository {
-  font-size: 13px;
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.pet-console-suite-repository-copy {
+.pet-hub-tabs button {
+  position: relative;
+  padding: 0 0 5px;
+  border: 0;
+  background: none;
+  font: 600 21px/1.4 var(--pet-ui-font-display);
   color: var(--pet-ui-text-muted);
-  font-size: 13px;
-  line-height: 1.45;
-  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pet-hub-tabs button:hover,
+.pet-hub-tabs button[aria-selected="true"] {
+  color: var(--pet-ui-text);
+}
+
+.pet-hub-tabs button[aria-selected="true"]::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: var(--pet-ui-accent);
+  border-radius: 2px;
+}
+
+.pet-hub-tabs button:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 3px;
 }
 
 .pet-console-suite-workspace {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: start;
-  gap: 12px;
-  margin-top: 14px;
+  gap: 16px;
+  margin-top: 6px;
+  width: min(100%, 1080px);
   min-width: 0;
 }
 
@@ -704,5 +716,175 @@
 
   .pet-console-space-window__body {
     max-height: min(62vh, 520px);
+  }
+}
+
+.pet-hub-local,
+.pet-hub-online {
+  min-width: 0;
+}
+
+.pet-hub-heading,
+.pet-hub-heading h2 {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 6px;
+  color: var(--pet-ui-text);
+  font: 600 15px/1.4 var(--pet-ui-font-display);
+  margin: 0;
+}
+
+.pet-hub-heading {
+  min-height: 30px;
+  margin-bottom: 10px;
+}
+
+.pet-hub-heading h2 {
+  margin-right: auto;
+}
+
+.pet-hub-heading [data-hub-all] {
+  color: var(--pet-ui-accent);
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  text-decoration: none;
+}
+
+.pet-hub-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  min-height: 80px;
+  gap: 8px;
+  color: var(--pet-ui-text-muted);
+  font-size: 13px;
+}
+
+.pet-hub-online .pet-console-suite-card__actions {
+  grid-template-columns: 0.86fr 1.14fr;
+}
+
+.pet-hub-online .pet-console-suite-card__actions button {
+  padding-inline: 4px;
+}
+
+.pet-hub-stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--pet-ui-text-muted);
+  font-size: 13px;
+}
+
+.pet-hub-stage img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pet-hub-dialog {
+  --pet-ui-secondary-window-width: min(480px, calc(100vw - 36px));
+  --pet-ui-secondary-window-max-height: calc(100vh - 36px);
+  position: fixed;
+  margin: auto;
+  color: var(--pet-ui-text);
+}
+
+.pet-hub-dialog::backdrop {
+  background: var(--pet-ui-scrim);
+}
+
+.pet-hub-dialog .pet-ui-secondary-window__body {
+  display: flex;
+  flex-direction: column;
+}
+
+.pet-hub-dialog h2 {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pet-hub-dialog p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+
+.pet-hub-carousel {
+  flex: none;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 34px;
+  align-items: center;
+  height: clamp(138px, 40vh, 320px);
+  background: var(--pet-ui-surface-media-stage);
+  border-radius: var(--pet-ui-radius-control);
+  padding: 10px;
+}
+
+.pet-hub-carousel button {
+  height: 34px;
+  padding: 0;
+  font-size: 22px;
+}
+
+.pet-hub-caption,
+.pet-hub-author {
+  color: var(--pet-ui-text-muted);
+  font-size: 13px;
+}
+
+.pet-hub-caption {
+  text-align: center;
+}
+
+/* 本机与推荐是两个独立列表。宽窗口里对齐原三列，窄窗口优先给本机完整一行。 */
+@media (min-width: 961px) {
+  .pet-console-suite-workspace[data-recommend="1"] {
+    grid-template-columns: minmax(0, 1fr) calc((200% - 16px) / 3);
+  }
+
+  .pet-console-suite-workspace[data-recommend="2"] {
+    grid-template-columns: calc((200% - 16px) / 3) minmax(0, 1fr);
+  }
+
+  [data-recommend="1"] .pet-hub-local .pet-console-suite-list,
+  [data-recommend="2"] .pet-hub-online .pet-console-suite-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-recommend="2"] .pet-hub-local .pet-console-suite-list,
+  [data-recommend="1"] .pet-hub-online .pet-console-suite-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 761px) and (max-width: 960px) {
+  .pet-console-suite-workspace[data-recommend="1"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  [data-recommend="1"] :is(.pet-hub-local, .pet-hub-online) .pet-console-suite-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  [data-recommend="1"] .pet-hub-online article:nth-child(2) {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .pet-hub-heading {
+    max-width: 340px;
+    margin-inline: auto;
   }
 }

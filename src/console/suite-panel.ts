@@ -1,3 +1,4 @@
+import type { PetDiscovery } from "./pet-discovery";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import type {
 	AssistantSpaceAdminClient,
@@ -89,6 +90,7 @@ export interface MountSuitePanelInteractionsOptions {
 	resetActionEditorPickerState: () => void;
 	syncMarkup: () => void;
 	toastController: PetConsoleToastController;
+	petDiscovery: PetDiscovery;
 	suitePackageExporter: PetSuitePackageExporter;
 	suitePackageImporter: PetSuitePackageImporter;
 	getIsImportingSuitePackage: () => boolean;
@@ -134,6 +136,7 @@ export function mountSuitePanelInteractions({
 	resetActionEditorPickerState,
 	syncMarkup,
 	toastController,
+	petDiscovery,
 	suitePackageExporter,
 	suitePackageImporter,
 	getIsImportingSuitePackage,
@@ -205,10 +208,12 @@ export function mountSuitePanelInteractions({
 	const showInstallJobTerminalResult = async (job: InstallJobSummary): Promise<void> => {
 		if (handledInstallJobs.has(job.operationId)) return;
 		handledInstallJobs.add(job.operationId);
+		const download = petDiscovery.finish(job.operationId);
+		if (download === "duplicate") return;
 		if (job.status === "committed") {
 			if (job.operationKind === "upgrade" || job.operationKind === "restore") {
 				try {
-					await refreshSuiteAfterPackageReplacement();
+					await refreshSuiteAfterInstall();
 				} catch {
 					// The persisted job remains authoritative if the view refresh lags.
 				}
@@ -219,20 +224,40 @@ export function mountSuitePanelInteractions({
 				});
 				return;
 			}
+			const suiteId = job.result?.suiteId;
 			try {
-				await refreshPreferences();
-				await refreshPreferences();
-				const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(appDataAssetStoreDriver);
-				if (installedAssetRegistry && refreshDriver) {
-					await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
-				}
-				setRecentlyImportedSuiteId(job.result?.suiteId ?? null);
-				syncMarkup();
-				focusImportedSuiteSwitchAction(root, job.result?.suiteId ?? null);
+				await refreshSuiteAfterInstall();
 			} catch {
-				// The native job is already committed; a delayed view refresh must not
-				// turn the install result into a failure or trigger a second import.
+				// A delayed view refresh must not turn a committed job into a failure.
 			}
+			if (download) {
+				const name = job.result?.suiteName ?? "新桌宠";
+				let message = name;
+				if (suiteId && download.expectedActiveSuiteId) {
+					// Installation never changes the active suite. Only this console's
+					// explicit “下载并换上” intent may attempt one non-interrupting handoff.
+					const result = await applyLocalPreferenceUpdate(() => preferencesService.setActiveSuiteId(suiteId, {
+						onlyIfIdle: true, expectedActiveSuiteId: download.expectedActiveSuiteId,
+					})).catch(() => null);
+					if (getPreferences().suiteLibrary.activeSuiteId === suiteId) {
+						resetActionEditorPickerState();
+						clearGalleryMenu();
+						setOpenSuiteMenuId(null);
+						setPendingDeleteSuiteId(null);
+						petDiscovery.leave();
+						syncMarkup();
+						toastController.show({ title: "已换上" + name, tone: "success" });
+						return;
+					}
+					message = result?.status === "conflict" && result.reason === "suite-busy"
+						? "当前桌宠正在工作，任务结束后可手动切换。"
+						: "已保留当前桌宠，可稍后手动切换。";
+				}
+				toastController.show({ title: "已加入我的桌宠", message, tone: "success" });
+				return;
+			}
+			setRecentlyImportedSuiteId(suiteId ?? null);
+			focusImportedSuiteSwitchAction(root, suiteId ?? null);
 			const suiteName = job.result?.suiteName;
 			toastController.show({
 				title: job.origin === "hatch" ? "Hatch 桌宠已安装" : "套组已导入",
@@ -244,8 +269,10 @@ export function mountSuitePanelInteractions({
 			return;
 		}
 
+		if (download) syncMarkup();
 		toastController.show({
-			title: job.operationKind === "upgrade" ? "桌宠升级失败"
+			title: download ? "桌宠安装失败"
+				: job.operationKind === "upgrade" ? "桌宠升级失败"
 				: job.operationKind === "restore" ? "版本恢复失败"
 					: job.origin === "hatch" ? "Hatch 安装失败" : "套组导入失败",
 			message: resolveInstallJobFailureMessage(job.errorCode, job.operationKind),
@@ -256,7 +283,7 @@ export function mountSuitePanelInteractions({
 		try {
 			if (!suitePackageImporter.getInstallJobStatus) return;
 			const job = await suitePackageImporter.getInstallJobStatus(operationId);
-			if (!job || handledInstallJobs.has(operationId)) return;
+			if (signal.aborted || !job || handledInstallJobs.has(operationId)) return;
 			if (isInstallJobTerminal(job.status)) {
 				activeInstallJobs.delete(operationId);
 				renderInstallJobStatus();
@@ -320,6 +347,18 @@ export function mountSuitePanelInteractions({
 		if (installJobPollTimer) clearInterval(installJobPollTimer);
 		installJobPollTimer = undefined;
 	}, { once: true });
+
+	petDiscovery.mount({
+		root, signal, getPreferences, toast: toastController,
+		async dismiss() {
+			const outcome = await applyLocalPreferenceUpdate(() => preferencesService.dismissPetRecommendations());
+			return outcome.status === "committed" || outcome.status === "unchanged";
+		},
+		track(job) {
+			if (isInstallJobTerminal(job.status)) void showInstallJobTerminalResult(job);
+			else trackInstallJob(job);
+		},
+	});
 
 	const updateSuiteMenuPosition = (): void => {
 		suiteMenus.forEach((menu) => {
@@ -908,7 +947,7 @@ export function mountSuitePanelInteractions({
 		}
 	};
 
-	const refreshSuiteAfterPackageReplacement = async (): Promise<void> => {
+	async function refreshSuiteAfterInstall(): Promise<void> {
 		await refreshPreferences();
 		await refreshPreferences();
 		const refreshDriver = resolveInstalledAssetRegistryRefreshDriver(appDataAssetStoreDriver);
@@ -916,7 +955,7 @@ export function mountSuitePanelInteractions({
 			await refreshInstalledAssetRegistry(installedAssetRegistry, refreshDriver).catch(() => 0);
 		}
 		syncMarkup();
-	};
+	}
 
 	const showPackageReplacementOutcome = async (
 		result: Awaited<ReturnType<NonNullable<PetSuitePackageImporter["confirmSuitePackageUpgrade"]>>>,
@@ -931,7 +970,7 @@ export function mountSuitePanelInteractions({
 			return;
 		}
 		if (result.status !== "imported") return;
-		await refreshSuiteAfterPackageReplacement();
+		await refreshSuiteAfterInstall();
 		toastController.show({
 			title: successTitle,
 			message: result.importedSuiteId ? getPreferences().suiteLibrary.suites.find((suite) => suite.id === result.importedSuiteId)?.name ?? "当前套组" : "当前套组",

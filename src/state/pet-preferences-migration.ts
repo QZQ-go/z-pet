@@ -16,6 +16,7 @@ import {
   sanitizeLocalAppState,
 } from './pet-preferences-projection';
 import {
+  arePetRecommendationsDismissed,
   attachLegacyGalleryItemsToSuites,
   sanitizeSuiteLibrary,
   type PetPreferencesCandidate,
@@ -62,6 +63,7 @@ export function sanitizeSuitePackageReplacementPreferences(
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds,
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds,
     freeActivityClipsEnabled: preferences.freeActivityClipsEnabled,
+    petRecommendationsDismissed: preferences.petRecommendationsDismissed,
     globalShortcuts: preferences.globalShortcuts,
     installedAssetRegistry,
   });
@@ -137,6 +139,8 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
       migratedIntervalSeconds,
     ),
     freeActivityClipsEnabled: preferences.freeActivityClipsEnabled !== false,
+    ...(arePetRecommendationsDismissed({ petRecommendationsDismissed: preferences.petRecommendationsDismissed, suiteLibrary })
+      ? { petRecommendationsDismissed: true } : {}),
     globalShortcuts: sanitizeGlobalShortcuts(preferences.globalShortcuts),
   };
 }

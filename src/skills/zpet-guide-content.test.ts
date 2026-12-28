@@ -31,6 +31,7 @@ describe('zpet-guide bundled content', () => {
   it('documents the official catalog, download route, and install handoff in app-operations', () => {
     const markdown = readFileSync(resolve(GUIDE_ROOT, 'references/app-operations.md'), 'utf8');
 
+    expect(markdown).toContain('我的桌宠 → 发现桌宠');
     expect(markdown).toContain(`official pet hub at ${ZPET_OFFICIAL_PET_HUB_URL}`);
     expect(markdown).toContain('https://pet.qzq.zone/api/v1/public/zpet/pets');
     expect(markdown).toContain('https://pet.qzq.zone/api/v1/public/zpet/releases/<release-id>/download');

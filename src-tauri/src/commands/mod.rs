@@ -14,6 +14,7 @@ pub mod e2e;
 pub mod hatch_tasks;
 pub(crate) mod install_jobs;
 pub mod native_pet_surface;
+pub(crate) mod pet_hub;
 pub(crate) mod pet_management;
 pub mod policy;
 pub mod preferences;

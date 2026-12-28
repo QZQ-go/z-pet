@@ -21,6 +21,38 @@ async function createHarness() {
 }
 
 describe('suite handoff in preferences operations', () => {
+	it('switches after a download only if the expected pet is still active and idle', async () => {
+		const { repository, service } = await createHarness();
+		const hooks = {
+			createToken: () => 'idle-gate',
+			begin: vi.fn(),
+			tryBeginIdle: vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true),
+			listActiveRequestIds: vi.fn(),
+			stopRequest: vi.fn(),
+			end: vi.fn(),
+		};
+		const operations = createPetPreferencesOperations(service, { suiteHandoff: hooks });
+		const options = { onlyIfIdle: true, expectedActiveSuiteId: 'default-suite' };
+		await expect(operations.setActiveSuiteId('suite-b', options)).resolves.toMatchObject({
+			status: 'conflict', reason: 'suite-busy',
+		});
+		expect(hooks.end).not.toHaveBeenCalled();
+		expect(service.getSnapshot()!.suiteLibrary.activeSuiteId).toBe('default-suite');
+		repository.setNextCommitFault('storage-failure');
+		await expect(operations.setActiveSuiteId('suite-b', options)).resolves.toMatchObject({ status: 'storage-failure' });
+		expect(hooks.end).toHaveBeenCalledWith('default-suite', 'idle-gate');
+		await expect(operations.setActiveSuiteId('suite-b', options)).resolves.toMatchObject({ status: 'committed' });
+		expect(hooks.end).toHaveBeenCalledTimes(2);
+		await expect(operations.setActiveSuiteId('default-suite', options)).resolves.toMatchObject({
+			status: 'conflict', reason: 'revision-conflict',
+		});
+		expect(service.getSnapshot()!.suiteLibrary.activeSuiteId).toBe('suite-b');
+		expect(hooks.tryBeginIdle).toHaveBeenCalledTimes(3);
+		expect(hooks.begin).not.toHaveBeenCalled();
+		expect(hooks.stopRequest).not.toHaveBeenCalled();
+		expect(hooks.listActiveRequestIds).not.toHaveBeenCalled();
+	});
+
 	it('drains the active suite before create, duplicate, and active-suite delete changes identity', async () => {
 		const { service } = await createHarness();
 		const transitions: Array<[string, string]> = [];

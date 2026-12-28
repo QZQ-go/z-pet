@@ -623,10 +623,20 @@ pub(crate) async fn assistant_begin_suite_handoff(
     suite_id: String,
     target_suite_id: String,
     token: String,
+    only_if_idle: Option<bool>,
 ) -> Result<SuiteHandoffState, String> {
     suite_handoff::check_suite_handoff_window(window.label())?;
-    let handoff = begin_suite_handoff(&profile_home()?, &suite_id, &target_suite_id, &token)?;
-    crate::commands::chat_turns::drain_suite(&suite_id).await?;
+    let only_if_idle = only_if_idle.unwrap_or(false);
+    let handoff = begin_suite_handoff(
+        &profile_home()?,
+        &suite_id,
+        &target_suite_id,
+        &token,
+        only_if_idle,
+    )?;
+    if !only_if_idle {
+        crate::commands::chat_turns::drain_suite(&suite_id).await?;
+    }
     Ok(handoff)
 }
 

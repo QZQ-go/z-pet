@@ -102,7 +102,14 @@ export interface PetPreferencesOperations {
       recoverySuiteId?: string;
     },
   ): Promise<PetPreferencesSubmitOutcome>;
-  setActiveSuiteId(suiteId: string, options?: { initiatingTaskId?: string; handoffToken?: string; operationId?: string }): Promise<PetPreferencesSubmitOutcome>;
+  setActiveSuiteId(suiteId: string, options?: {
+    initiatingTaskId?: string;
+    handoffToken?: string;
+    operationId?: string;
+    /** Delayed install requests must not stop tasks or supersede another selection. */
+    onlyIfIdle?: boolean;
+    expectedActiveSuiteId?: string;
+  }): Promise<PetPreferencesSubmitOutcome>;
   runSuiteHandoff(
 		oldSuiteId: string,
 		targetSuiteId: string,
@@ -121,6 +128,7 @@ export interface PetPreferencesOperations {
   setReplyBubbleDurationSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
   setFreeActivityIntervalSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
   setFreeActivityClipsEnabled(enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
+  dismissPetRecommendations(): Promise<PetPreferencesSubmitOutcome>;
   setGlobalShortcuts(shortcuts: PetGlobalShortcuts): Promise<PetPreferencesSubmitOutcome>;
   setSchedulerConfig(schedulerConfig: PetSchedulerConfig): Promise<PetPreferencesSubmitOutcome>;
   setSuiteIdleMotionStyle(suiteId: string, style: PetIdleMotionStyle): Promise<PetPreferencesSubmitOutcome>;
@@ -154,6 +162,8 @@ export interface PetSuiteHandoffHooks {
 	createToken?: () => string;
 	/** Atomically blocks new work and resumes an existing handoff to the same target. */
 	begin(oldSuiteId: string, targetSuiteId: string, token: string): Promise<{ token: string; requestIds: readonly string[] }>;
+	/** Acquires a fresh gate only when idle. Unlike begin, this never drains any tasks. */
+	tryBeginIdle?(oldSuiteId: string, targetSuiteId: string, token: string): Promise<boolean>;
 	/** Returns the old suite's currently active task IDs while the gate is held. */
 	listActiveRequestIds(oldSuiteId: string, targetSuiteId: string, token: string): Promise<readonly string[]>;
 	stopRequest(oldSuiteId: string, requestId: string, token: string): Promise<void>;
@@ -202,6 +212,25 @@ export function createPetPreferencesOperations(
   const installedAssetRegistry = options.installedAssetRegistry;
 	const suiteHandoff = options.suiteHandoff;
 	const pendingHandoffs = new Map<string, { token: string; targetSuiteId: string }>();
+
+	async function switchIfIdle(
+		oldSuiteId: string,
+		targetSuiteId: string,
+		commit: () => Promise<PetPreferencesSubmitOutcome>,
+	): Promise<PetPreferencesSubmitOutcome> {
+		if (!suiteHandoff) return commit();
+		const token = suiteHandoff.createToken?.() ?? createDefaultSuiteHandoffToken();
+		if (!await suiteHandoff.tryBeginIdle?.(oldSuiteId, targetSuiteId, token)) {
+			return { status: 'conflict', reason: 'suite-busy', snapshot: requireSnapshot() };
+		}
+		// An automatic switch is one-shot. Never leave the previous pet blocked
+		// waiting for a manual retry if the selection changed or the write failed.
+		try {
+			return await commit();
+		} finally {
+			await suiteHandoff.end(oldSuiteId, token);
+		}
+	}
 
 	async function runSuiteHandoffInternal(
 		oldSuiteId: string,
@@ -544,24 +573,29 @@ export function createPetPreferencesOperations(
       });
     },
 
-			setActiveSuiteId(suiteId, handoffOptions) {
-				const oldSuiteId = requireActiveSuiteId();
-				const commit = () => submit({
+    setActiveSuiteId(suiteId, handoffOptions) {
+      const oldSuiteId = requireActiveSuiteId();
+      if (handoffOptions?.expectedActiveSuiteId !== undefined && handoffOptions.expectedActiveSuiteId !== oldSuiteId) {
+        return Promise.resolve({ status: 'conflict', reason: 'revision-conflict', snapshot: requireSnapshot() });
+      }
+      const commit = () => submit({
         kind: 'app-field',
         ...(handoffOptions?.operationId ? { operationId: handoffOptions.operationId } : {}),
         fingerprintSource: { operation: 'set-active-suite', suiteId },
         recompute: (current) => {
-					if (current.suiteLibrary.activeSuiteId !== oldSuiteId) {
-						throw new PetPreferencesMutationConflictError('revision-conflict');
-					}
-					return setActiveSuiteInPreferences(current, suiteId);
-				},
+          if (current.suiteLibrary.activeSuiteId !== oldSuiteId) {
+            throw new PetPreferencesMutationConflictError('revision-conflict');
+          }
+          if (handoffOptions?.onlyIfIdle) requireSuiteById(current, suiteId);
+          return setActiveSuiteInPreferences(current, suiteId);
+        },
       });
-			if (oldSuiteId === suiteId) {
-				return releaseCommittedHandoffs(suiteId).then(commit);
-			}
-			return releaseCommittedHandoffs(oldSuiteId)
-				.then(() => runSuiteHandoffInternal(oldSuiteId, suiteId, handoffOptions, commit));
+      if (oldSuiteId === suiteId) {
+        return releaseCommittedHandoffs(suiteId).then(commit);
+      }
+      if (handoffOptions?.onlyIfIdle) return switchIfIdle(oldSuiteId, suiteId, commit);
+      return releaseCommittedHandoffs(oldSuiteId)
+        .then(() => runSuiteHandoffInternal(oldSuiteId, suiteId, handoffOptions, commit));
     },
 			runSuiteHandoff(oldSuiteId, targetSuiteId, handoffOptions, commit) {
 				return releaseCommittedHandoffs(oldSuiteId)
@@ -760,6 +794,15 @@ export function createPetPreferencesOperations(
 
     setFreeActivityClipsEnabled(enabled) {
       return setFreeActivitySetting({ key: 'freeActivityClipsEnabled', value: enabled });
+    },
+
+    dismissPetRecommendations() {
+      return submit({
+        kind: 'app-field',
+        fingerprintSource: { operation: 'dismiss-pet-recommendations' },
+        recompute: (current) => current.petRecommendationsDismissed === true
+          ? current : { ...current, petRecommendationsDismissed: true },
+      });
     },
 
     setGlobalShortcuts(shortcuts) {
