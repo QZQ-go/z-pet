@@ -9,7 +9,7 @@ export interface PetContextControlsLayout {
   position: LogicalPointValue;
   size: LogicalSizeValue;
   buttonSize: number;
-  offsets: LogicalPointValue[];
+  offsets: Array<LogicalPointValue & { from: LogicalPointValue; order: number }>;
 }
 
 /** The stage publishes the current sprite's alpha bounds relative to its subject frame. */
@@ -111,11 +111,24 @@ export function resolvePetContextControlsLayout(
   const ys = points.map(p => p.y);
   const x = Math.min(...xs);
   const y = Math.min(...ys);
+  // A column can swap sides or become a row. Fold towards the silhouette
+  // from the final placement, staggering each column independently.
+  const row = count > 1 && ys.every(top => top === y);
+  const distance = buttonSize * 0.4;
+  const orders = new Map<number, number>();
   return {
     position: { x, y },
     size: { width: Math.max(...xs) - x + buttonSize, height: Math.max(...ys) - y + buttonSize },
     buttonSize,
-    offsets: points.map(p => ({ x: p.x - x, y: p.y - y })),
+    offsets: points.map(p => {
+      const column = row ? 0 : p.x;
+      const order = orders.get(column) ?? 0;
+      orders.set(column, order + 1);
+      const from = row
+        ? { x: 0, y: p.y < centerY ? distance : -distance }
+        : { x: p.x < centerX ? distance : -distance, y: 0 };
+      return { x: p.x - x, y: p.y - y, from, order };
+    }),
   };
 }
 

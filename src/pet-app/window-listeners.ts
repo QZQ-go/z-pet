@@ -77,7 +77,7 @@ export function attachPetWindowListeners({
 		if (overlayWindow && !focused) controlSurface.cancelOverlayGesture();
 	});
 	void windowController.onVisibilityChanged?.((visible) => {
-		if (!visible) controlSurface.closeContextMenu?.();
+		if (!visible) controlSurface.closeContextMenu?.({ immediate: true });
 		runtime.setRenderingActive(visible);
 		// Deactivation invalidates pending hit tests, including queued writes.
 		if (overlayWindow && !visible) controlSurface.cancelOverlayGesture();
@@ -107,7 +107,7 @@ export function attachPetWindowListeners({
 		runtime.invalidateCursorWindowGeometry();
 		onWindowGeometryChange?.();
 		if (controlSurface.isContextMenuLayoutActive?.()) {
-			controlSurface.closeContextMenu();
+			controlSurface.closeContextMenu({ immediate: true });
 			return;
 		}
 		const currentMode = getCurrentMode();

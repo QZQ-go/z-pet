@@ -25,6 +25,19 @@ describe('desktop pet context controls layout', () => {
     expect(positions.slice(3).every(({ x }) => x >= 322)).toBe(true);
     expect(new Set(positions.map(({ x }) => x)).size).toBe(2);
     expect(positions.every(({ y }) => y >= -82 && y + layout.buttonSize <= 962)).toBe(true);
+    expect(layout.offsets.map(point => point.order)).toEqual([0, 1, 2, 0, 1]);
+    expect(layout.offsets.map(point => Math.sign(point.from.x))).toEqual([1, 1, 1, -1, -1]);
+  });
+
+  it('folds towards the pet after switching to a single column or a horizontal row', () => {
+    const pet = { x: 10, y: 20, width: 300, height: 340 };
+    const column = resolvePetContextControlsLayout(pet, { x: 0, y: 0, width: 500, height: 500 }, 5);
+    expect(column.offsets.every(({ from }) => from.x < 0 && from.y === 0)).toBe(true);
+    expect(column.offsets.map(point => point.order)).toEqual([0, 1, 2, 3, 4]);
+
+    const row = resolvePetContextControlsLayout(pet, { x: 0, y: 0, width: 320, height: 500 }, 5);
+    expect(row.offsets.every(({ from }) => from.y < 0 && from.x === 0)).toBe(true);
+    expect(row.offsets.map(point => point.order)).toEqual([0, 1, 2, 3, 4]);
   });
 
   it('anchors from the measured sprite silhouette inside the subject frame', () => {

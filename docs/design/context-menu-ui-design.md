@@ -222,6 +222,8 @@ action model 的 `Chat`、`Pet settings` 与 `Session exit` 分组仍为聊天�
 4. 透明菜单宿主只为各圆形动作按钮提供命中区域，按钮之间和菜单其余透明区域不计入命中范围
 5. 测量与扩窗过程中不显示错误位置的控件；关闭时恢复画布，不能让主体因重新居中而跳位
 
+桌面态按钮定位完成后，从靠近角色的一侧放大、淡入，略微回弹再落稳。两列同时开始，各列从上到下每项错开 22 ms，单项约 280 ms。靠边换侧或改成横排时，动效方向跟随实际布局。右键反馈姿态引起的重排不重播入场。
+
 打开后焦点落在首项。方向键和 Tab 按动作顺序循环，Home、End 跳至首尾，Enter 或空格执行。键盘浏览时暂停离开计时，指针重新移动后恢复。按 Escape 关闭并将焦点还给桌宠。
 
 ### 7.2 Close Behavior
@@ -235,6 +237,8 @@ action model 的 `Chat`、`Pet settings` 与 `Session exit` 分组仍为聊天�
 - 用户进入缩放编辑等接管式交互
 
 关闭应是可靠且干净的，不允许留下半开浮层、幽灵 hover 或需要二次点击清理的状态。
+
+桌面态开始收起时立即释放按钮命中和键盘交互。所有按钮一起向角色缩回并淡出，约 160 ms 后再回收临时画布。取消菜单后立即重新打开时，从当前帧展开。系统开启“减少动态效果”时直接显示和隐藏。
 
 ### 7.3 Transition to Editing Surface
 
@@ -317,6 +321,7 @@ action model 的 `Chat`、`Pet settings` 与 `Session exit` 分组仍为聊天�
 - `src/runtime/pet-stage.ts`：负责主桌宠舞台结构渲染
 - `src/pet-app/pet-context-menu-actions.ts`：负责桌面态与聊天态共用的菜单 action model、label 和 availability 映射
 - `src/pet-app/control-surface-menu.ts`：从实测视觉边界布置桌面态圆形控件、按工作区换侧或收纳，并计算窗口扩展范围
+- `src/pet-app/control-surface-menu-motion.ts`：负责圆钮的入场、退场、中途反向和入场时的小幅位置修正
 - `src/pet-app/control-surface.ts`：负责右键打开、关闭、边界回收、键盘焦点和动作衔接
 - `src/pet-app/runtime.ts`、`src/runtime/pet-runtime.ts`：负责按钮圆形命中、悬停状态和桌面态透明区交互性
 - `src/chat/pet-chat-app.ts`：负责聊天态 companion stage 的桌宠本体右键 host、舞台右上角齿轮入口、菜单定位和聊天态动作分派

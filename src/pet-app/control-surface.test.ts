@@ -14,6 +14,7 @@ import { createPetWindowLayoutSyncController } from './window-layout-sync';
 import { applyPetScaleStyle } from './scale-style';
 import type { ReplyBubbleLayoutHost } from './reply-bubble-placement';
 import { fitPetOverlayInWindow } from './control-surface-menu';
+import { createInteractiveOverlayHitTest } from './runtime';
 
 /**
  * 控制台面测试用的同步偏好桩：提供 repository service 的读取/订阅切片与
@@ -193,6 +194,17 @@ function createElements() {
   };
 }
 
+function mockMenuMotion(menu: HTMLElement) {
+  vi.stubGlobal('matchMedia', () => ({ matches: true }));
+  const animate = vi.fn(() => {
+    let finish!: () => void;
+    const finished = new Promise<void>(resolve => { finish = resolve; });
+    return { finished, finish, cancel: finish };
+  });
+  for (const button of menu.querySelectorAll('button')) Object.assign(button, { animate });
+  return { animate, finish: () => animate.mock.results.forEach(result => result.value.finish()) };
+}
+
 function getResizeHandle(elements: ReturnType<typeof createElements>, corner: string = 'bottom-right'): HTMLElement {
   const resizeHandle = elements.resizeHandles.find((handle) => handle.dataset.resizeCorner === corner);
 
@@ -337,6 +349,46 @@ describe('pet-control-surface', () => {
     expect(windowController.closeWindowCalls).toBe(1);
     expect(windowController.hideWindowCalls).toBe(0);
     expect(elements.contextMenu.hidden).toBe(true);
+  });
+
+  it('releases hits and focus at the start of the fold and lets a new opening supersede it', async () => {
+    const elements = createElements();
+    const menu = elements.contextMenu;
+    menu.dataset.petOverlayHit = 'controls';
+    const motion = mockMenuMotion(menu);
+    const hitTest = createInteractiveOverlayHitTest(() => [menu]);
+    const point = { x: 20, y: 20 };
+    elements.chatAction.getBoundingClientRect = () => new DOMRect(0, 0, 40, 40);
+    const commands = vi.fn();
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(), applyPetScale() {}, dispatchRuntimeCommand: commands,
+    });
+    surface.attach();
+    surface.openContextMenuAt(point);
+    expect(hitTest(point)).toBe(true);
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(surface.isContextMenuOpen()).toBe(false);
+    expect(menu.hidden).toBe(false);
+    expect(menu.inert).toBe(true);
+    expect(hitTest(point)).toBe(false);
+    expect(document.activeElement).toBe(elements.card);
+
+    surface.openContextMenuAt(point);
+    motion.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(menu.hidden).toBe(false);
+    expect(menu.inert).toBe(false);
+    expect(hitTest(point)).toBe(true);
+    expect(document.activeElement).toBe(elements.chatAction);
+    expect(commands).not.toHaveBeenCalledWith({ type: 'refresh-rest-cycle' });
+
+    elements.resizeAction.click();
+    expect(elements.resizeOverlay.hidden).toBe(true);
+    motion.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(menu.hidden).toBe(true);
+    expect(elements.resizeOverlay.hidden).toBe(false);
   });
 
   it('keeps the menu open during keyboard navigation until the pointer moves again', async () => {
@@ -508,6 +560,7 @@ describe('pet-control-surface', () => {
 
   it('moves controls clear of a wider menu pose without restarting it or losing focus', async () => {
     const elements = createElements();
+    const motion = mockMenuMotion(elements.contextMenu);
     const stage = elements.card.closest<HTMLElement>('.pet-stage')!;
     const idle = resolvePetLayoutContract(1, false);
     let layout = idle;
@@ -549,6 +602,7 @@ describe('pet-control-surface', () => {
     });
     surface.attach();
     surface.openContextMenuAt({ x: 196, y: 256 });
+    expect(motion.animate).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(32);
     expect(elements.contextMenu.style.visibility).toBe('');
     buttons[1].focus();
@@ -562,8 +616,14 @@ describe('pet-control-surface', () => {
     expect(commands.filter(command => command.type === 'open-context-menu-pose')).toHaveLength(1);
     expect(document.activeElement).toBe(buttons[1]);
     expect(elements.contextMenu.hidden).toBe(false);
+    expect(motion.animate).toHaveBeenCalledTimes(buttons.length);
     surface.closeContextMenu();
+    expect(surface.hasActivePointerGesture()).toBe(false);
+    expect(surface.isContextMenuLayoutActive()).toBe(true);
+    expect(elements.contextMenu.hidden).toBe(false);
+    motion.finish();
     await vi.advanceTimersByTimeAsync(32);
+    expect(elements.contextMenu.hidden).toBe(true);
     expect(origin).toEqual({ x: 500, y: 100 });
   });
 

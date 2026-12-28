@@ -23,10 +23,12 @@ import {
 import type { ReplyBubbleLayoutHost } from "./reply-bubble-placement";
 import {
   type ContextMenuWorkArea,
+  type PetContextControlsLayout,
   fitPetOverlayInWindow,
   readMenuVisualBounds,
   resolvePetContextControlsLayout,
 } from "./control-surface-menu";
+import { createContextMenuMotion } from './control-surface-menu-motion';
 import {
   clampConfiguredScaleForResizeEditing,
   formatResizeScaleLabel,
@@ -122,7 +124,7 @@ export interface PetControlSurface {
   isReplyBubbleWindowTransitioning?(): boolean;
   getReplyBubbleLayoutVersion?(): number;
   hasReplyBubbleLayout?(): boolean;
-  closeContextMenu(): void;
+  closeContextMenu(options?: { immediate?: boolean }): void;
   openContextMenuAt(position: { x: number; y: number }): void;
   onContextMenuVisibilityChange(listener: (isOpen: boolean) => void): () => void;
   isResizeEditing(): boolean;
@@ -209,6 +211,9 @@ export function createPetControlSurface({
   const browserPreview = !canExpandMenuWindow && !isTauriRuntime();
   const stage = card.closest<HTMLElement>('.pet-stage');
   const menuButtons = Array.from(contextMenu.querySelectorAll<HTMLButtonElement>('button[data-action]'));
+  const menuMotion = createContextMenuMotion(menuButtons);
+  let menuControls: PetContextControlsLayout | undefined;
+  let isContextMenuLeaving = false;
   let isResizeEditing = false;
   let isResizeExitSettling = false;
   let isResizeExitClosing = false;
@@ -295,7 +300,7 @@ export function createPetControlSurface({
       return 'resize-editing';
     }
 
-    return isContextMenuOpen && (!canExpandMenuWindow || contextMenuLayout)
+    return (isContextMenuOpen || isContextMenuLeaving) && (!canExpandMenuWindow || contextMenuLayout)
       ? 'interactive-overlay'
       : 'idle';
   }
@@ -495,7 +500,7 @@ export function createPetControlSurface({
       layoutTransitionFrom: transitionFrom,
     });
 
-    contextMenu.hidden = !isContextMenuOpen;
+    contextMenu.hidden = !isContextMenuOpen && !isContextMenuLeaving;
     contextMenu.style.visibility = isContextMenuPositioning ? 'hidden' : '';
     contextMenu.style.left = `${contextMenuPosition.x}px`;
     contextMenu.style.top = `${contextMenuPosition.y}px`;
@@ -563,50 +568,70 @@ export function createPetControlSurface({
     return () => contextMenuVisibilityListeners.delete(listener);
   }
 
-  function closeContextMenu(options: { refreshRestCycle?: boolean; restoreFocus?: boolean } = { refreshRestCycle: true }): void {
+  function closeContextMenu(options: { refreshRestCycle?: boolean; restoreFocus?: boolean; immediate?: boolean } = {}): void {
     const refreshRestCycle = options.refreshRestCycle ?? true;
     cancelScheduledContextMenuClose();
 
     if (!isContextMenuOpen && !isContextMenuHovered) {
+      if (options.immediate && isContextMenuLeaving) menuMotion.cancel();
       return;
     }
 
     const previousState = captureUiState();
-    ++contextMenuRequestId;
+    const requestId = ++contextMenuRequestId;
+    const exit = !options.immediate && !isContextMenuPositioning && menuControls
+      ? menuMotion.play(menuControls, 'out') : undefined;
+    isContextMenuLeaving = Boolean(exit);
     isContextMenuPositioning = false;
-    contextMenuLayout = undefined;
     const wasContextMenuOpen = isContextMenuOpen;
     isContextMenuOpen = false;
     isContextMenuHovered = false;
     contextMenuKeyboardMode = false;
     lastPointerProtectionPoint = null;
     if (!browserPreview) menuBoundsObserver?.disconnect();
+    if (options.restoreFocus && card.isConnected) card.focus({ preventScroll: true });
+    if (exit) {
+      // Release DOM focus and native circular hits immediately, but keep
+      // the expanded canvas until the last disc has folded away.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && contextMenu.contains(focused)) focused.blur();
+      contextMenu.inert = true;
+      contextMenu.setAttribute('aria-hidden', 'true');
+    }
+    const restore = (): Promise<void> => {
+      if (requestId !== contextMenuRequestId) return Promise.resolve();
+      isContextMenuLeaving = false;
+      menuMotion.cancel();
+      menuControls = undefined;
+      contextMenuLayout = undefined;
+      return syncUi(previousState);
+    };
     // Mark restoration before syncUi applies styles or native move events fire.
     menuWindowTransition = Promise.resolve();
-    const closing = syncUi(previousState);
+    const closing = exit ? exit.then(restore) : restore();
     menuWindowTransition = closing;
     void closing.finally(() => {
       if (menuWindowTransition !== closing) return;
       menuWindowTransition = null;
-      // The native frame restoration blocks the idle scheduler until it settles.
-      if (canExpandMenuWindow && refreshRestCycle && !isContextMenuOpen && !isResizeChromeVisible()) {
+      // Returning to idle can flip the pet and temporarily disable its hits.
+      // Let the discs finish first so a second right-click can reverse them.
+      if ((canExpandMenuWindow || exit) && refreshRestCycle && !isContextMenuOpen && !isResizeChromeVisible()) {
         void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
       }
     }).catch(reportContextMenuFailure);
     if (wasContextMenuOpen) {
       notifyContextMenuVisibility(false);
     }
-    if (options.restoreFocus && card.isConnected) card.focus({ preventScroll: true });
     void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
     void dispatchRuntimeCommand({ type: 'close-context-menu-pose', delayMs: PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS });
 
-    if (!canExpandMenuWindow && refreshRestCycle && !isResizeEditing) {
+    if (!canExpandMenuWindow && !exit && refreshRestCycle && !isResizeEditing) {
       void dispatchRuntimeCommand({ type: 'refresh-rest-cycle' });
     }
   }
 
   function afterMenuWindowRestored(action: () => void | Promise<void>): void {
-    if (canExpandMenuWindow && menuWindowTransition) {
+    if ((canExpandMenuWindow || isContextMenuLeaving) && menuWindowTransition) {
       void menuWindowTransition.then(action).catch(reportContextMenuFailure);
     } else {
       void action();
@@ -644,6 +669,8 @@ export function createPetControlSurface({
   function applyContextControlsLayout(workArea: ContextMenuWorkArea, layout: PetLayoutContract) {
     const pet = readMenuVisualBounds(card, layout, getActiveScale());
     const controls = resolvePetContextControlsLayout(pet, workArea, menuButtons.length);
+    if (menuControls && !canExpandMenuWindow) menuMotion.reflow(menuControls, controls);
+    menuControls = controls;
     contextMenu.style.width = `${controls.size.width}px`;
     contextMenu.style.height = `${controls.size.height}px`;
     contextMenu.style.setProperty('--pet-menu-button-size', `${controls.buttonSize}px`);
@@ -744,6 +771,7 @@ export function createPetControlSurface({
       if (menuWindowTransition !== transition) return;
       menuWindowTransition = null;
       if (!isContextMenuOpen || requestId !== contextMenuRequestId) return;
+      if (opening && menuControls) menuMotion.play(menuControls, 'in');
       focused?.focus({ preventScroll: true });
       if (opening) void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
       void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
@@ -761,14 +789,16 @@ export function createPetControlSurface({
       placeContextControlsInBrowserWindow();
       return;
     }
-    if (!contextMenuLayout) return;
+    if (!contextMenuLayout || !menuControls) return;
     const pet = readMenuVisualBounds(card, contextMenuLayout, getActiveScale());
     menuBoundsSignature = signature;
-    // Keep the targets still if the new pose already fits between them.
-    if (menuButtons.some(button => {
-      const rect = button.getBoundingClientRect();
-      return rect.left < pet.x + pet.width && rect.right > pet.x
-        && rect.top < pet.y + pet.height && rect.bottom > pet.y;
+    // Compare the settled layout, not the animated discs' transient bounds.
+    const { buttonSize, offsets } = menuControls;
+    if (offsets.some(offset => {
+      const left = contextMenuPosition.x + offset.x;
+      const top = contextMenuPosition.y + offset.y;
+      return left < pet.x + pet.width && left + buttonSize > pet.x
+        && top < pet.y + pet.height && top + buttonSize > pet.y;
     })) {
       positionNativeMenu(contextMenuLayout.subjectFrameCenter, captureUiState(), contextMenuLayout, false);
     }
@@ -777,8 +807,19 @@ export function createPetControlSurface({
   function openContextMenuAt(position: { x: number; y: number }): void {
     // Ignore re-entry during the short native frame handoff. Closing still
     // cancels the request immediately and queues restoration after that write.
-    if (!menuButtons.length || isContextMenuPositioning || (canExpandMenuWindow && menuWindowTransition)) return;
+    if (!menuButtons.length || isContextMenuPositioning) return;
+    if (isContextMenuLeaving && contextMenuActionHandled) return;
+    if (canExpandMenuWindow && menuWindowTransition && !isContextMenuLeaving) return;
+    if (isContextMenuOpen) {
+      cancelScheduledContextMenuClose();
+      menuButtons[0].focus({ preventScroll: true });
+      return;
+    }
     const previousState = captureUiState();
+    isContextMenuLeaving = false;
+    menuWindowTransition = null;
+    contextMenu.inert = false;
+    contextMenu.removeAttribute('aria-hidden');
     const currentLayout = replyLayout ?? contextMenuLayout ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode, getVisualCalibration?.());
     if (replyLayout) ++replyLayoutVersion;
     replyLayout = undefined;
@@ -809,6 +850,7 @@ export function createPetControlSurface({
 
     void syncUi(previousState);
     placeContextControlsInBrowserWindow();
+    if (menuControls) menuMotion.play(menuControls, 'in');
     void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
     menuButtons[0].focus({ preventScroll: true });
   }
@@ -855,12 +897,10 @@ export function createPetControlSurface({
     window.addEventListener('mouseup', handleWindowMouseUp);
   }
 
-		function enterResizeEditing(): void {
-    const previousState = captureUiState();
+  function enterResizeEditing(previousState = captureUiState()): void {
     clearDocumentSelection();
-    closeContextMenu({ refreshRestCycle: false });
-	    isResizeEditing = true;
-	    resizeStartingOverlayAnchor = overlayPetPosition?.getAnchor() ?? null;
+    isResizeEditing = true;
+    resizeStartingOverlayAnchor = overlayPetPosition?.getAnchor() ?? null;
     activeResizeCorner = null;
     lastResizeCorner = null;
     pendingResizeExitCorner = null;
@@ -870,22 +910,20 @@ export function createPetControlSurface({
     void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
   }
 
-	function handleResizeAction(): void {
-	    if (openResizeEditor && resolvePetResizeStrategy() === "isolated-resize-editor") {
+  function handleResizeAction(): void {
+    // Only the expandable native window rebases to idle before editing.
+    // On a fixed canvas, keep the subject anchored to its menu layout.
+    const previousState = canExpandMenuWindow ? undefined : captureUiState();
+    closeContextMenu({ refreshRestCycle: false });
+    if (openResizeEditor && resolvePetResizeStrategy() === "isolated-resize-editor") {
       clearDocumentSelection();
-      closeContextMenu({ refreshRestCycle: false });
-	      void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
+      void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
       afterMenuWindowRestored(openResizeEditor);
       return;
     }
 
-    if (canExpandMenuWindow) {
-      closeContextMenu({ refreshRestCycle: false });
-      afterMenuWindowRestored(enterResizeEditing);
-    } else {
-      enterResizeEditing();
-    }
-	}
+    afterMenuWindowRestored(() => enterResizeEditing(previousState));
+  }
 
   function startResizeScaleInputEditing(event: MouseEvent): void {
     if (!isResizeEditing) {
@@ -1045,6 +1083,7 @@ export function createPetControlSurface({
   }
 
   function handleContextMenuMouseEnter(): void {
+    if (!isContextMenuOpen) return;
     isContextMenuHovered = true;
     cancelScheduledContextMenuClose();
     void dispatchRuntimeCommand({ type: 'set-interactive', interactive: true });
@@ -1288,6 +1327,7 @@ export function createPetControlSurface({
       });
       return;
     }
+    if (isContextMenuLeaving) menuMotion.cancel();
     afterMenuWindowRestored(() => {
       if (dragTriggered && dragStartPosition) return windowController.startDragging();
     });
@@ -1359,7 +1399,8 @@ export function createPetControlSurface({
       cancelScheduledContextMenuClose();
       const requestId = contextMenuRequestId;
       action.dataset.activated = 'true';
-      if (event.isTrusted) {
+      // The fold already shows the activated surface during its first frames.
+      if (event.isTrusted && !menuMotion.enabled()) {
         window.setTimeout(() => {
           if (contextMenuRequestId === requestId) handler();
         }, CONTEXT_MENU_ACTIVATION_MS);
@@ -1510,7 +1551,7 @@ export function createPetControlSurface({
         || manualResizeSession !== null
         || isResizePointerSessionActive
         || (!isOverlayWindow && (isResizeScaleInputEditing || isResizeExitSettling || isResizeExitClosing))
-        || Boolean(canExpandMenuWindow && menuWindowTransition);
+        || Boolean(canExpandMenuWindow && menuWindowTransition && !isContextMenuLeaving);
     },
     isContextMenuOpen(): boolean {
       return isContextMenuOpen;

@@ -174,7 +174,7 @@ resize 入口必须先经过 `src/pet-app/resize-strategy.ts` 的策略判断。
 
 主窗口菜单测量、扩窗、坐标重基准和显示由 control surface 编排，窗口几何能力仍由 Host Shell 执行。右键落点用于选择显示器。菜单按当前立绘的可见边界分列，靠边时优先移至另一侧。反馈姿态变宽并与按钮相交时，重新安排控件并保留当前焦点。动态画布允许不对称扩展，主体框保持屏幕坐标。浏览器预览的主体始终使用普通画布边距，短窗口只调整本次显示比例。
 
-关闭会使未完成的打开请求失效；聊天、控制台、resize 等后续表面需在菜单画布恢复后接管。隐藏和 DPI 变化会清理菜单，临时 frame 移动不进入启动位置持久化。既有运行时反馈动作仍通过 command 分发，菜单位置算法不决定反馈素材。双侧布局验收见 [ZP-2026-0211](../../tasks/done/ZP-2026-0211-desktop-pet-context-controls.md)。早期窗口定位验证见 [ZP-2026-0025](../../tasks/done/ZP-2026-0025-context-menu-window-placement.md)。
+关闭会使未完成的打开请求失效。退场开始即释放 DOM 和原生按钮命中，保留当前画布至[圆钮动效](../../design/context-menu-ui-design.md#72-close-behavior)结束。退场期间重新打开会使旧的画布恢复请求失效。聊天、控制台、resize 等后续表面在菜单画布恢复后接管。隐藏窗口和 DPI 变化直接清理菜单，临时 frame 移动不进入启动位置持久化。既有运行时反馈动作仍通过 command 分发，菜单位置算法不决定反馈素材。双侧布局验收见 [ZP-2026-0211](../../tasks/done/ZP-2026-0211-desktop-pet-context-controls.md)。早期窗口定位验证见 [ZP-2026-0025](../../tasks/done/ZP-2026-0025-context-menu-window-placement.md)。
 
 ## 当前边界判断
 
