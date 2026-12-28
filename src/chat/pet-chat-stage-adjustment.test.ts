@@ -200,6 +200,33 @@ describe('chat stage adjustment', () => {
     await vi.waitFor(() => expect(t.profile()?.scaleMultiplier).toBe(0.8));
   });
 
+  it('submits once after repeated renders', async () => {
+    const t = await setup();
+    await t.open();
+    t.scale(0.8);
+    t.controller.setCompanionStagePreferences(t.service.getSnapshot()!);
+    t.controller.setCompanionStagePreferences(t.service.getSnapshot()!);
+    t.click('save');
+    await vi.waitFor(() => expect(t.profile()?.scaleMultiplier).toBe(0.8));
+    expect(t.save).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not refresh a disposed view when its save resolves', async () => {
+    const t = await setup();
+    const snapshot = t.service.getSnapshot()!;
+    let finish!: (result: Awaited<ReturnType<typeof t.operations.setActiveSuiteChatStage>>) => void;
+    t.save.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    await t.open();
+    t.scale(0.8);
+    t.click('save');
+    const panel = t.root.querySelector('[data-chat-stage-adjustment]');
+    t.controller.dispose();
+    finish({ status: 'committed', snapshot, committedRevision: 1 });
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(t.root.querySelector('[data-chat-stage-adjustment]')).toBe(panel);
+  });
+
   it('pins a pending save to the editing suite and ignores its late UI response after a switch', async () => {
     const t = await setup();
     const firstId = t.service.getSnapshot()!.suiteLibrary.activeSuiteId;
