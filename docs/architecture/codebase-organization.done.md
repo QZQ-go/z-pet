@@ -255,6 +255,8 @@ Pi 传输门面在 `commands/ai/pi_transport.rs`，一次性调用、协议与�
 
 宿主快照、历史页合并、未读回执和异步尾页刷新由 `pet-chat-hosted-snapshot.ts` 维护，执行状态与表现仍经共享执行 owner 投影。
 
+AI 设置组合入口在 `ai-settings-panel.ts`，表单校验、焦点及草稿生命周期分别在相邻模块中维护。
+
 ## 兼容入口
 
 部分旧路径仍作为 re-export 层存在，用来降低迁移风险和保持测试 / 外部引用稳定：

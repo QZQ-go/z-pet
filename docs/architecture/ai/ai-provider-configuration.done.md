@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-08（ZP-2026-0206 模型池优先级）
+> 最后更新：2026-12-28（ZP-2026-0232 AI 设置表单代码地图）
 > 更新触发：AI provider 设置、模型选择、连接与模型分层、连接测试、emoji 情绪路由、图像理解、诊断字段或配置归属变化
 
 ## 职责
@@ -332,7 +332,8 @@ UI 文案应面向普通用户，诊断详情面向排障，但两者都必须�
 - `src/console/ai-settings-state.ts`：模型池、次级服务窗口、搜索筛选、连续编辑和测试目标的窗口级状态
 - `src/console/ai-settings-model-overview.ts`：已添加成员投影（含停用项）、显式服务归属、服务商筛选和逐模型状态
 - `src/console/ai-settings-model-overview-interactions.ts`：模型总览导航、筛选、指定模型聊天与重绘焦点 / 滚动保留
-- `src/console/ai-settings-panel.ts`、`src/console/ai-settings-form-dialog.ts`：统一模型添加 / 编辑、共享服务维护、停用 / 删除、内存草稿冲突与二级窗口焦点恢复
+- `src/console/ai-settings-panel.ts` 装配模型添加 / 编辑、共享服务维护、停用与删除，`src/console/ai-settings-form-dialog.ts` 渲染表单。
+- `src/console/ai-settings-form-validation.ts` 校验模型、凭据状态与 API 地址。`src/console/ai-settings-draft-lifecycle.ts` 管理内存草稿、冲突与表单会话身份。`src/console/ai-settings-dialog-interactions.ts` 管理二级窗口焦点与滚动恢复。
 - `src/console/ai-settings-connection-test-actions.ts`：保留认证策略、凭据与模型 metadata 的指定模型测试快照
 - `src/shell/pet-chat-window.ts`、`src/chat/pet-chat-connection-intent.ts`：连接与可选模型意图的跨窗口传递、重试和目标解析
 - `src/chat/pet-chat-ai-routing-state.ts`：按连接与模型身份生成候选、初始化会话选择与解析能力
