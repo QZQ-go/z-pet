@@ -249,6 +249,8 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 
 Pi 传输门面在 `commands/ai/pi_transport.rs`，一次性调用、协议与工具结果校验、流式生命周期分别在相邻子模块。
 
+宿主聊天窗口显隐与留存归 `platform/windowing/chat_handoff.rs`，前端缩放编辑握手及预览与恢复归 `src/pet-app/resize-editor-handoff.ts`。
+
 ## 兼容入口
 
 部分旧路径仍作为 re-export 层存在，用来降低迁移风险和保持测试 / 外部引用稳定：

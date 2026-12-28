@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-24
-> 更新触发：ZP-2026-0223 默认单屏工作区覆盖层
+> 最后更新：2026-12-28
+> 更新触发：ZP-2026-0232 拆分覆盖层与窗口交接
 
 ## 职责
 
@@ -79,7 +79,7 @@ Host Shell / Windowing 负责“Web 前端如何被桌面宿主承载，以及�
 - 显示器优先匹配名称与完整几何；名称唯一时允许尺寸 / DPI / 位置变化，同名时以几何消歧。原显示器断开或匹配仍有歧义时回主屏。名称不是硬件序列号，不承诺同名同尺寸显示器互换后的物理身份识别。
 - 旧文件的 `{position}` 和旧偏好中的物理坐标仍可使用；完全离屏或首次启动时按原生主屏工作区居中。可选 placement 字段损坏、未知版本或参数无效时丢弃该扩展，保留可用的旧坐标。
 
-Rust `setup` 只提前应用可解析的位置，不写回文件；旧记录在此阶段不依赖隐藏启动尺寸判定完整窗口可见性。前端 `window-layout-sync` 提供实际主体布局重新解析原始记录，完成首轮尺寸同步后应用位置、补全 / 更新元数据，最后显示窗口。启动中间的 move 事件不允许保存；`mountPetApp` 返回首轮布局完成的 Promise。独立 resize editor 应用新大小的路径同样必须更新定位布局缓存。主体锚点使用稳定的 layout contract，不随动作帧或透明像素边界变化。
+Rust `setup` 只提前应用可解析的位置，不写回文件；旧记录在此阶段不依赖隐藏启动尺寸判定完整窗口可见性。前端 `window-layout-sync` 提供实际主体布局重新解析原始记录，完成首轮尺寸同步后应用位置、补全 / 更新元数据，最后显示窗口。启动中间的 move 事件不允许保存；`mountPetApp` 返回首轮布局完成的 Promise。`src/pet-app/resize-editor-handoff.ts` 管理独立缩放编辑窗的打开、预览握手、超时、取消及恢复，应用新大小时更新定位布局缓存。主体锚点使用稳定的 layout contract，不随动作帧或透明像素边界变化。
 
 macOS 中窗口坐标使用窗口当前 DPI，而各显示器范围使用各自 DPI；混合缩放时不能直接比较这些物理矩形。捕获先统一到逻辑桌面空间选屏和计算比例，再把绝对位置规范为目标屏幕的物理坐标。恢复返回目标 scale factor，Rust setup 与前端首次定位均使用目标比例转换为逻辑位置，避免 Tauri 按启动窗口当前比例解释另一个显示器上的位置。Windows 继续使用统一的物理桌面坐标。
 
@@ -242,7 +242,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 
 Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：当前 active presence 可见时显示 `隐藏桌宠`，当前 active presence 被用户隐藏 / 折叠时显示 `显示桌宠`，主窗口对象不可用且聊天态也不可用时保留对应找回 / 隐藏语义但置灰。`open-chat` 固定显示为 `打开聊天窗口`，如果 `pet-chat` 已存在则显示并聚焦既有窗口，不切换成关闭聊天。macOS 通过 Carbon 独占注册全局快捷键，Windows 通过 Tauri v2 `global-shortcut` Rust 插件注册。两个平台均在 visibility state 与 tray setup 建立后注册；注册失败时保留宿主状态并照常启动。
 
-当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs`、`src-tauri/src/platform/shortcuts.rs` 与 `src-tauri/src/platform/windowing.rs`：`tray.rs` 负责原生菜单注册、稳定 item id 解析、从 `PetPresenceSnapshot` 选择显示 / 隐藏动作和事件分派；`shortcuts.rs` 负责注册用户偏好或平台默认组合，在宿主收到按下事件时分发快捷输入或桌宠显隐动作；`windowing.rs` 负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件、可见性 reason、presence snapshot 与聊天态 presence command。系统级入口打开或聚焦聊天窗口时，Rust 侧也会生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。聊天窗口默认尺寸同样在这里落地，当前应与前端 helper 保持 `1040 × 640` 默认、`760 × 560` 最小、`1080 × 780` 最大。控制台窗口尺寸也必须保持前端 helper 与 Rust recovery surface 等价，当前为 `1180 × 720` 默认、`960 × 600` 最小、`1280 × 860` 最大；前端 helper 只把屏幕尺寸用于小屏保护，不再按大屏比例放大初始控制台。`src-tauri/src/commands/presence.rs` 承接 presence 相关 IPC 及控制台的快捷键状态和改键命令。命令策略限定快捷键调用方为 `pet-console`。
+当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs`、`src-tauri/src/platform/shortcuts.rs` 与 `src-tauri/src/platform/windowing.rs`：`tray.rs` 负责原生菜单注册、稳定 item id 解析、从 `PetPresenceSnapshot` 选择显示 / 隐藏动作和事件分派；`shortcuts.rs` 负责注册用户偏好或平台默认组合，在宿主收到按下事件时分发快捷输入或桌宠显隐动作；`windowing.rs` 负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件、可见性 reason、presence snapshot 与聊天态 presence command。系统级入口打开或聚焦聊天窗口时，`src-tauri/src/platform/windowing/chat_handoff.rs` 管理显隐版本、超时及交接监听。它生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。聊天窗口默认尺寸同样在这里落地，当前应与前端 helper 保持 `1040 × 640` 默认、`760 × 560` 最小、`1080 × 780` 最大。控制台窗口尺寸也必须保持前端 helper 与 Rust recovery surface 等价，当前为 `1180 × 720` 默认、`960 × 600` 最小、`1280 × 860` 最大；前端 helper 只把屏幕尺寸用于小屏保护，不再按大屏比例放大初始控制台。`src-tauri/src/commands/presence.rs` 承接 presence 相关 IPC 及控制台的快捷键状态和改键命令。命令策略限定快捷键调用方为 `pet-console`。
 
 同一文件还承接本机素材读写、套组包读写和 AI credential / connection test 等命令。它们属于 Rust 原生命令层，但其领域归属分别由 assets、state/profile 和 AI Gateway 文档约束；不要因为它们同在 `lib.rs` 就把业务职责并入 Host Shell。
 

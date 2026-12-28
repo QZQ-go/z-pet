@@ -1,5 +1,4 @@
 import type { PetAppearanceConfig } from "./asset-store/pet-appearance";
-import { invoke } from "@tauri-apps/api/core";
 import type { PetAssetGeometryResolver } from "./asset-store/pet-asset-geometry";
 import type { PetVisualCalibration } from "./asset-store/pet-visual-scaling";
 import type { InstalledAssetRegistry } from "./asset-store/pet-asset-registry";
@@ -37,10 +36,7 @@ import {
 	type PetLayoutContract,
 	type PetWindowLayoutMode,
 	resolvePetLayoutContract,
-	resolvePetResizeEditorSliderWindowLayout,
-	resolvePetWindowLayout,
 } from "./pet-app/layout";
-import { resolveSubjectFrameAnchorPoint } from "./pet-app/window-layout";
 import type { PetHitTester } from "./runtime/pet-hit-test";
 import type { PetRuntime } from "./runtime/pet-runtime";
 import type { PetSuite } from "./suite/pet-suite-model";
@@ -51,7 +47,6 @@ import {
 } from "./runtime/pet-performance-profile";
 import type { PetMode } from "./runtime/pet-state";
 import type { PetControlSurface } from "./pet-app/control-surface";
-import { clampPetScale } from "./state/pet-preferences";
 import {
 	createPetWindowController,
 	type PetWindowController,
@@ -61,32 +56,8 @@ import {
 	isDcompNativePetSurfaceSpikeMode,
 } from "./shell/native-pet-surface-spike";
 import { defaultPetChatHandoffController } from "./shell/pet-chat-handoff";
-import {
-	closePetResizeEditorWindow,
-	emitPetResizeEditorInitPayload,
-	isPetResizeEditorWindowOpen,
-	openPetResizeEditorWindow,
-	resolveResizeEditorOverlayMetrics,
-} from "./shell/pet-resize-editor-window";
-import {
-	arePhysicalPointsEqual,
-	DEFAULT_RESIZE_EDITOR_VISIBLE_VIEWPORT_INSET_LOGICAL_PX,
-	resolveResizeEditorSafeMainWindowPosition,
-} from "./shell/pet-resize-editor-geometry";
-import { createPetResizeEditorSession } from "./pet-app/resize-editor-session";
-import { createWindowHandoffId } from "./shell/window-handoff-id";
-import {
-	listenPetResizeEditorEvent as listen,
-	PET_RESIZE_EDITOR_APPLY_EVENT,
-	PET_RESIZE_EDITOR_CANCEL_EVENT,
-	PET_RESIZE_EDITOR_CLOSED_EVENT,
-	PET_RESIZE_EDITOR_READY_EVENT,
-	type PetResizeEditorApplyPayload,
-	type PetResizeEditorCancelPayload,
-	type PetResizeEditorInitPayload,
-	type PetResizeEditorReadyPayload,
-	type PetResizeEditorVisualGeometryPayload,
-} from "./resize-editor/events";
+import { createPetResizeEditorHandoff } from "./pet-app/resize-editor-handoff";
+import type { PetResizeEditorVisualGeometryPayload } from "./resize-editor/events";
 
 interface MountPetAppOptions {
 	onReplyBubblePlacementReady?: (setBubble: SetReplyBubble) => void;
@@ -420,468 +391,39 @@ export async function mountPetApp(
 		visualGeometryController.refreshVisualBounds(mode);
 	}
 
-	function createResizeEditorHandoffId(): string {
-		return createWindowHandoffId();
-	}
-
-	async function listenForResizeEditorPreviewReady(
-		handoffId: string,
-		onBootReady: () => void | Promise<void>,
-	): Promise<{
-		previewReady: Promise<boolean>;
-		unlisten: () => void;
-	}> {
-		let settled = false;
-		let timeoutId: number | null = null;
-		let resolvePreviewReady: (isReady: boolean) => void = () => {};
-		const previewReady = new Promise<boolean>((resolve) => {
-			resolvePreviewReady = resolve;
-		});
-
-		const settle = (isReady: boolean): void => {
-			if (settled) {
-				return;
-			}
-
-			settled = true;
-			if (timeoutId !== null) {
-				window.clearTimeout(timeoutId);
-				timeoutId = null;
-			}
-			unlisten();
-			resolvePreviewReady(isReady);
-		};
-
-		const unlisten = await listen<PetResizeEditorReadyPayload>(
-			PET_RESIZE_EDITOR_READY_EVENT,
-			(event) => {
-				if (settled) {
-					return;
-				}
-
-				if (event.payload.phase === "boot") {
-					void onBootReady();
-					return;
-				}
-
-				if (
-					event.payload.phase !== "preview" ||
-					event.payload.handoffId !== handoffId
-				) {
-					return;
-				}
-
-				settle(true);
-			},
-		);
-
-		timeoutId = window.setTimeout(() => {
-			settle(false);
-		}, 1500);
-
-		return {
-			previewReady,
-			unlisten() {
-				if (timeoutId !== null) {
-					window.clearTimeout(timeoutId);
-					timeoutId = null;
-				}
-				unlisten();
-			},
-		};
-	}
-
-	async function syncFinalPetScaleKeepingBottomCenter(
-		nextScale: number,
-		previousScale: number,
-		nextBottomCenterPhysicalPx?: { x: number; y: number },
-	): Promise<void> {
-		if (overlayWindow) return;
-		windowController.setWindowPlacementLayout?.(resolvePetLayoutContract(nextScale, false, undefined, visualCalibrationState.value));
-		const nextLayout = resolvePetWindowLayout(nextScale, false, undefined, visualCalibrationState.value);
-
-		if (
-			nextBottomCenterPhysicalPx &&
-			windowController.setWindowOuterPosition
-		) {
-			const scaleFactor = await windowController.getScaleFactor();
-			const nextBottomCenterAnchor = resolveSubjectFrameAnchorPoint(
-				nextScale,
-				false,
-				"bottom-center",
-				undefined,
-				visualCalibrationState.value,
-			);
-			const nextPosition = {
-				x: Math.round(
-					nextBottomCenterPhysicalPx.x - nextBottomCenterAnchor.x * scaleFactor,
-				),
-				y: Math.round(
-					nextBottomCenterPhysicalPx.y - nextBottomCenterAnchor.y * scaleFactor,
-				),
-			};
-			await windowController.syncWindowSizeKeepingCenter?.(nextLayout);
-			await windowController.setWindowOuterPosition(nextPosition);
-			await windowController.saveWindowOuterPosition?.(nextPosition);
-			windowLayoutSync.setLastAppliedWindowLayout(nextLayout);
-			return;
-		}
-
-		if (windowController.syncWindowSizeKeepingPoint) {
-			await windowController.syncWindowSizeKeepingPoint(nextLayout, {
-				current: resolveSubjectFrameAnchorPoint(
-					previousScale,
-					false,
-					"bottom-center",
-					undefined,
-				visualCalibrationState.value,
-				),
-				next: resolveSubjectFrameAnchorPoint(nextScale, false, "bottom-center", undefined, visualCalibrationState.value),
-			});
-			windowLayoutSync.setLastAppliedWindowLayout(nextLayout);
-			return;
-		}
-
-		await windowController.syncWindowSizeKeepingBottomCenter(nextLayout);
-		windowLayoutSync.setLastAppliedWindowLayout(nextLayout);
-	}
-
-	const resizeEditorSession = createPetResizeEditorSession();
-	let resizeEditorDcompSuspended = false;
-
-	async function suspendDcompForResizeEditor(): Promise<void> {
-		if (!isDcompNativePetSurfaceSpikeMode() || resizeEditorDcompSuspended) {
-			return;
-		}
-
-		resizeEditorDcompSuspended = true;
-		await invoke("hide_native_pet_dcomp_surface_spike").catch(() => undefined);
-	}
-
-	async function resumeDcompAfterResizeEditor(): Promise<void> {
-		if (!isDcompNativePetSurfaceSpikeMode() || !resizeEditorDcompSuspended) {
-			return;
-		}
-
-		await invoke("show_native_pet_dcomp_surface_spike").catch(() => undefined);
-		resizeEditorDcompSuspended = false;
-	}
-
-	async function openIsolatedResizeEditor(): Promise<void> {
-		if (!resizeEditorSession.beginOpen()) {
-			return;
-		}
-
-		try {
-			const failOpeningSession = async (): Promise<void> => {
-				await resumeDcompAfterResizeEditor();
-				resizeEditorSession.finish();
-			};
-			const [outerPositionPhysicalPx, outerSizeLogicalPx, scaleFactor] =
-			await Promise.all([
-				windowController.getWindowOuterPosition(),
-				windowController.getWindowOuterSize?.() ?? Promise.resolve(null),
-				windowController.getScaleFactor(),
-			]);
-
-			if (!outerPositionPhysicalPx || !outerSizeLogicalPx) {
-				await failOpeningSession();
-				return;
-			}
-
-
-		const outerSizePhysicalPx = {
-			width: Math.round(outerSizeLogicalPx.width * scaleFactor),
-			height: Math.round(outerSizeLogicalPx.height * scaleFactor),
-		};
-		const handoffId = createResizeEditorHandoffId();
+	async function resolveResizeEditorPreview() {
 		const idleAsset = activeImageManager.resolveSnapshot("idle");
 		const idleMetadataKey = resolveIdleGeometryMetadataKey(idleAsset.src);
 		if (calibratedIdleAssetSrc !== idleAsset.src || calibratedIdleMetadataKey !== idleMetadataKey) {
-			const refresh = refreshVisualCalibration();
 			await Promise.race([
-				refresh,
+				refreshVisualCalibration(),
 				new Promise<void>((resolve) => window.setTimeout(resolve, 80)),
 			]);
 		}
-		const hasResolvedIdleGeometry = calibratedIdleAssetSrc === idleAsset.src
+		const ready = calibratedIdleAssetSrc === idleAsset.src
 			&& calibratedIdleMetadataKey === idleMetadataKey;
-		const editorVisualScale = hasResolvedIdleGeometry ? petVisualScale : 1;
-		const editorCalibration = hasResolvedIdleGeometry ? visualCalibrationState.value : undefined;
-		const idleGeometry = hasResolvedIdleGeometry
-			? petResizeEditorVisualGeometry
-			: { status: "pending" as const };
-		const editorSizeLogicalPx = resolvePetResizeEditorSliderWindowLayout(
-			Math.max(currentEffectivePetScale, maxPetScale),
-			editorCalibration,
-		);
-		const resizeEditorMaxScale = Math.max(currentEffectivePetScale, maxPetScale);
-		const resizeEditorMaxLayout = resolvePetLayoutContract(
-			resizeEditorMaxScale,
-			false,
-			undefined,
-			editorCalibration,
-		);
-		const subjectBottomCenterAnchor = resolveSubjectFrameAnchorPoint(
-			currentEffectivePetScale,
-			false,
-			"bottom-center",
-			undefined,
-			editorCalibration,
-		);
-		let overlay = null as Awaited<ReturnType<typeof resolveResizeEditorOverlayMetrics>>;
-		let visibleOuterPositionPhysicalPx = outerPositionPhysicalPx;
-
-		for (let iteration = 0; iteration < 4; iteration += 1) {
-			const candidateMainWindow = {
-				outerPositionPhysicalPx: visibleOuterPositionPhysicalPx,
-				outerSizePhysicalPx,
-				outerSizeLogicalPx,
-				scaleFactor,
-			};
-			overlay = await resolveResizeEditorOverlayMetrics(
-				candidateMainWindow,
-				"work-area",
-				editorSizeLogicalPx,
-			);
-
-			if (!overlay) {
-				await failOpeningSession();
-				return;
-			}
-
-			const nextSafeOuterPositionPhysicalPx =
-				resolveResizeEditorSafeMainWindowPosition({
-					mainWindowPositionPhysicalPx: visibleOuterPositionPhysicalPx,
-					overlay,
-					subjectAnchorLogicalPx: subjectBottomCenterAnchor,
-					subjectSizeLogicalPx: resizeEditorMaxLayout.subjectFrameSize,
-				});
-
-			if (
-				arePhysicalPointsEqual(
-					nextSafeOuterPositionPhysicalPx,
-					visibleOuterPositionPhysicalPx,
-				)
-			) {
-				break;
-			}
-
-			visibleOuterPositionPhysicalPx = nextSafeOuterPositionPhysicalPx;
-		}
-
-		if (!overlay) {
-			return;
-		}
-
-		const shouldRestoreOriginalPosition =
-			!arePhysicalPointsEqual(
-				visibleOuterPositionPhysicalPx,
-				outerPositionPhysicalPx,
-			);
-		const visibleMainWindow = {
-			outerPositionPhysicalPx: visibleOuterPositionPhysicalPx,
-			outerSizePhysicalPx,
-			outerSizeLogicalPx,
-			scaleFactor,
+		return {
+			src: idleAsset.src,
+			visualScale: ready ? petVisualScale : 1,
+			calibration: ready ? visualCalibrationState.value : undefined,
+			geometry: ready ? petResizeEditorVisualGeometry : { status: "pending" as const },
 		};
-		if (shouldRestoreOriginalPosition) {
-			await windowController.setWindowOuterPosition?.(visibleOuterPositionPhysicalPx);
-		}
-		recordRendererDiagnostic({
-			surface: "main",
-			category: "resize-editor-handoff-geometry",
-			severity: "info",
-			message: "resolved isolated resize editor handoff geometry",
-			payload: {
-				petScale: currentEffectivePetScale,
-				maxPetScale,
-				originalWindowX: outerPositionPhysicalPx.x,
-				originalWindowY: outerPositionPhysicalPx.y,
-				visibleWindowX: visibleOuterPositionPhysicalPx.x,
-				visibleWindowY: visibleOuterPositionPhysicalPx.y,
-				windowWidth: outerSizeLogicalPx.width,
-				windowHeight: outerSizeLogicalPx.height,
-				overlayX: overlay.originPhysicalPx.x,
-				overlayY: overlay.originPhysicalPx.y,
-				overlayWidth: overlay.sizeLogicalPx.width,
-				overlayHeight: overlay.sizeLogicalPx.height,
-				overlayScaleFactor: overlay.scaleFactor,
-				visibleViewportInsetX:
-					DEFAULT_RESIZE_EDITOR_VISIBLE_VIEWPORT_INSET_LOGICAL_PX.x,
-				visibleViewportInsetY:
-					DEFAULT_RESIZE_EDITOR_VISIBLE_VIEWPORT_INSET_LOGICAL_PX.y,
-				didMove: shouldRestoreOriginalPosition,
-			},
-		});
-
-		const initPayload: PetResizeEditorInitPayload = {
-			handoffId,
-			petScale: currentEffectivePetScale,
-			visualScale: editorVisualScale,
-			visualCalibration: editorCalibration,
-			maxPetScale,
-			visualSnapshot: {
-				mode: "idle",
-				frontAssetSrc: idleAsset.src,
-				backAssetSrc: idleAsset.src,
-			},
-			mainWindow: {
-				...visibleMainWindow,
-			},
-			overlay,
-			visualGeometry: idleGeometry,
-		};
-		let restored = false;
-		const restoreMainWindow = async (): Promise<void> => {
-			if (restored) {
-				return;
-			}
-
-			restored = true;
-			await windowController.showWindowTransient?.();
-		};
-		const restoreOriginalPosition = async (): Promise<void> => {
-			if (!shouldRestoreOriginalPosition) {
-				return;
-			}
-
-			await windowController.setWindowOuterPosition?.(outerPositionPhysicalPx);
-		};
-			const unlisteners: Array<() => void> = [];
-			let editorPresenceWatchdog: number | null = null;
-			const stopEditorPresenceWatchdog = (): void => {
-				if (editorPresenceWatchdog === null) {
-					return;
-				}
-				window.clearInterval(editorPresenceWatchdog);
-				editorPresenceWatchdog = null;
-			};
-			const cleanup = (): void => {
-				stopEditorPresenceWatchdog();
-				while (unlisteners.length > 0) {
-					unlisteners.pop()?.();
-				}
-			};
-			const finishTerminalSession = async (): Promise<void> => {
-				await resumeDcompAfterResizeEditor();
-				resizeEditorSession.finish();
-			};
-
-			await suspendDcompForResizeEditor();
-
-
-		unlisteners.push(
-			await listen<PetResizeEditorApplyPayload>(
-				PET_RESIZE_EDITOR_APPLY_EVENT,
-				(event) => {
-						if (event.payload.handoffId !== handoffId) {
-							return;
-						}
-						if (!resizeEditorSession.beginTerminal("apply")) {
-							return;
-						}
-
-						cleanup();
-
-					const previousScale = currentEffectivePetScale;
-					const nextScale = clampPetScale(event.payload.petScale, {
-						max: maxPetScale,
-					});
-					applyPetScale(nextScale);
-					void syncFinalPetScaleKeepingBottomCenter(
-						nextScale,
-						previousScale,
-						event.payload.previewBottomCenterPhysicalPx,
-					)
-						.then(() => {
-							void persistPetHostPreferenceCommit(
-								() => preferencesOperations.setConfiguredPetScale(nextScale),
-								'resize-scale',
-							);
-						})
-							.finally(async () => {
-								await restoreMainWindow();
-								await finishTerminalSession();
-							});
-
-				},
-			),
-		);
-			const handleCancel = (payloadHandoffId?: string): void => {
-				if (payloadHandoffId !== handoffId) {
-					return;
-				}
-				if (!resizeEditorSession.beginTerminal("cancel")) {
-					return;
-				}
-
-				cleanup();
-				void restoreOriginalPosition().finally(async () => {
-					await restoreMainWindow();
-					await finishTerminalSession();
-				});
-			};
-
-		unlisteners.push(
-			await listen<PetResizeEditorCancelPayload>(
-				PET_RESIZE_EDITOR_CANCEL_EVENT,
-				(event) => {
-					handleCancel(event.payload.handoffId);
-				},
-			),
-		);
-		unlisteners.push(
-			await listen<PetResizeEditorCancelPayload>(
-				PET_RESIZE_EDITOR_CLOSED_EVENT,
-				(event) => {
-					handleCancel(event.payload.handoffId);
-				},
-			),
-		);
-
-		const readyListener = await listenForResizeEditorPreviewReady(handoffId, () => {
-			void emitPetResizeEditorInitPayload(initPayload);
-		});
-		const openedOverlay = await openPetResizeEditorWindow({
-			mainWindow: visibleMainWindow,
-			initPayload,
-			editorSizeLogicalPx,
-		});
-
-			if (!openedOverlay) {
-				cleanup();
-				readyListener.unlisten();
-				await restoreOriginalPosition();
-				await failOpeningSession();
-				return;
-			}
-
-			if (await readyListener.previewReady) {
-				resizeEditorSession.markEditing();
-				editorPresenceWatchdog = window.setInterval(() => {
-					void isPetResizeEditorWindowOpen().then((isOpen) => {
-						if (!isOpen) {
-							handleCancel(handoffId);
-						}
-					});
-				}, 250);
-				await windowController.hideWindowTransient?.();
-				return;
-			}
-
-			cleanup();
-			void closePetResizeEditorWindow();
-			await restoreOriginalPosition();
-			void restoreMainWindow();
-			await failOpeningSession();
-		} catch (error) {
-			await resumeDcompAfterResizeEditor();
-			resizeEditorSession.finish();
-			throw error;
-		}
 	}
 
+	const resizeEditor = createPetResizeEditorHandoff({
+		windowController,
+		overlayWindow,
+		maxPetScale,
+		getCurrentScale: () => currentEffectivePetScale,
+		getVisualCalibration: () => visualCalibrationState.value,
+		resolvePreview: resolveResizeEditorPreview,
+		applyScale: applyPetScale,
+		persistScale: (scale) => persistPetHostPreferenceCommit(
+			() => preferencesOperations.setConfiguredPetScale(scale),
+			"resize-scale",
+		),
+		setLastAppliedWindowLayout: windowLayoutSync.setLastAppliedWindowLayout,
+	});
 
 	let runtime: PetRuntime;
 	let controlSurface: PetControlSurface;
@@ -1081,7 +623,7 @@ export async function mountPetApp(
 		configureReplyBubbleLayout: onReplyBubblePlacementReady && ((host) => {
 			const placement = createReplyBubblePlacement(root, windowController, {
 				...host,
-				blocked: () => host.blocked() || resizeEditorSession.isActive(),
+				blocked: () => host.blocked() || resizeEditor.isActive(),
 			});
 			refreshBubblePlacement = placement.schedule;
 			reflowReplyScale = placement.reflowScale;
@@ -1097,7 +639,7 @@ export async function mountPetApp(
 		applyPetScale,
 		syncWindowLayout: windowLayoutSync.syncWindowLayout,
 		overlayPetPosition,
-		openResizeEditor: openIsolatedResizeEditor,
+		openResizeEditor: resizeEditor.open,
 		dispatchRuntimeCommand(command) {
 			void dispatchRuntimeCommand(command);
 		},

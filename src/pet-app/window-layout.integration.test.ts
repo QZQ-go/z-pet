@@ -622,6 +622,47 @@ describe("pet-app window layout", () => {
 		expect(windowController.showWindowCalls).toBeGreaterThan(0);
 	});
 
+	it("ignores preview callbacks from a cancelled resize handoff after the editor reopens", async () => {
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		vi.spyOn(window.navigator, "platform", "get").mockReturnValue("MacIntel");
+		const readyListeners: Array<(event: { payload: PetResizeEditorReadyPayload }) => void> = [];
+		const cancelListeners: Array<(event: { payload: PetResizeEditorCancelPayload }) => void> = [];
+		setListenMockImplementation(async (name, handler) => {
+			if (name === "pet-resize-editor:ready") readyListeners.push(handler as typeof readyListeners[number]);
+			if (name === PET_RESIZE_EDITOR_CANCEL_EVENT) cancelListeners.push(handler as typeof cancelListeners[number]);
+			return () => {};
+		});
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		await mountPetApp(root, {
+			appearance: createTestAppearance(), hitTester: createHitTesterSpy(), windowController,
+			storage: createStorageStub(),
+		});
+
+		enterResizeMode(root);
+		await vi.waitFor(() => expect(openPetResizeEditorWindowMock).toHaveBeenCalledTimes(1));
+		const first = getFirstResizeEditorOpenOptions()?.initPayload as PetResizeEditorInitPayload;
+		cancelListeners[0]({ payload: { handoffId: first.handoffId } });
+		await flushMicrotasks(12);
+		await vi.advanceTimersByTimeAsync(1_100);
+
+		enterResizeMode(root);
+		await vi.waitFor(() => expect(openPetResizeEditorWindowMock).toHaveBeenCalledTimes(2));
+		const [secondOpen] = openPetResizeEditorWindowMock.mock.lastCall as unknown as [OpenPetResizeEditorWindowOptions];
+		const second = secondOpen.initPayload as PetResizeEditorInitPayload;
+		readyListeners[0]({ payload: { handoffId: first.handoffId, phase: "preview" } });
+		cancelListeners[0]({ payload: { handoffId: first.handoffId } });
+		await vi.advanceTimersByTimeAsync(500);
+		expect(closePetResizeEditorWindowMock).not.toHaveBeenCalled();
+		expect(windowController.hideWindowCalls).toBe(0);
+
+		readyListeners[1]({ payload: { handoffId: second.handoffId, phase: "preview" } });
+		await flushMicrotasks(8);
+		expect(windowController.hideWindowCalls).toBe(1);
+		cancelListeners[1]({ payload: { handoffId: second.handoffId } });
+		await flushMicrotasks(12);
+	});
+
 	it("budgets the isolated resize editor entry position for the max editable scale even when the current pet is smaller", async () => {
 		Object.defineProperty(window, "__TAURI_INTERNALS__", {
 			configurable: true,
