@@ -247,6 +247,8 @@ Tauri 侧当前以 `src-tauri/src/lib.rs` 作为 builder 与命令注册组合�
 
 宿主 WebView 覆盖层的工作区、会话和输入看门狗归 `platform/windowing/pet_overlay.rs`。
 
+Pi 传输门面在 `commands/ai/pi_transport.rs`，一次性调用、协议与工具结果校验、流式生命周期分别在相邻子模块。
+
 ## 兼容入口
 
 部分旧路径仍作为 re-export 层存在，用来降低迁移风险和保持测试 / 外部引用稳定：

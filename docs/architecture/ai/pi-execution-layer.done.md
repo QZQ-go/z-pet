@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用操作助理；全部受支持 AI 路线的唯一默认执行层）
 > 维护人：qzq
-> 最后更新：2026-12-28（更新上下文预算、摘要请求和事件转发的代码位置）
+> 最后更新：2026-12-28（更新 worker 与宿主传输代码地图）
 
 ## 所有权与支持范围
 
@@ -158,9 +158,10 @@ operation 另外记录 `operation-start` / `operation-end`、worker ready / exit
 ## 代码地图
 
 - `src-tauri/src/commands/ai/pi_runtime.rs`：本机配置、Node 探测和打包资源校验。
-- `src-tauri/src/commands/ai/pi_transport.rs`：路由、请求 / JSONL 协议、进程启动和完整退出。
+- `src-tauri/src/commands/ai/pi_transport.rs` 保留宿主调用入口、路由和请求组装。`pi_transport/operations.rs` 管理目录、认证状态、探测和会话分支等一次性操作。
+- `pi_transport/protocol.rs` 校验流帧、预算和会话提交。`pi_transport/tool_protocol.rs` 校验工具结果及随帧图像。`pi_transport/stream.rs` 管理流式子进程的握手、读写和退出。
 - `src-tauri/src/commands/ai.rs` 的 `ai_get_model_catalog`：公共目录查询命令；`src/ai/ai-tauri-model-catalog-runner.ts`：WebView 侧无密钥目录 runner。
-- `src-tauri/src/commands/ai.rs` 的 `ai_get_auth_status`、`src-tauri/src/commands/ai/pi_transport.rs` 的 operation worker helper：auth-status/probe 窄宿主边界；`ops/pi/operation-worker.mjs`、`auth-status-worker.mjs`、`probe-worker.mjs`：protocol 7 工件。
+- `src-tauri/src/commands/ai.rs` 的 `ai_get_auth_status` 和 `pi_transport/operations.rs` 承接 auth-status/probe 宿主入口。`ops/pi/operation-worker.mjs`、`auth-status-worker.mjs`、`probe-worker.mjs` 是 protocol 7 工件。
 - `src-tauri/src/commands/ai/streaming/pi.rs`：Channel、取消与原生 TaskGuard 工具桥。
 - `ops/pi/agent.mjs` 装配 SDK 轮次，`worker-input.mjs` 管理双向输入，`worker-runtime.mjs` 管理 worker 生命周期。
 - `ops/pi/context-budget.mjs` 计算输出预留、中文和历史投影估算、压缩触发与原文保留量。会话 worker 按这些预算执行 Pi 原生压缩。

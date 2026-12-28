@@ -1,5 +1,10 @@
 use super::super::loopback_tests::{message, serve, sse_headers};
+use super::operations::{parse_operation_output, run_operation_worker_at, OPERATION_PROTOCOL_VERSION};
+use super::protocol::valid_commit;
+use super::tool_protocol::{parse_image_tool_reply, valid_tool_result, ImageToolReply, PendingToolKind};
 use super::*;
+use crate::commands::assistant::ImagePayload;
+use std::path::Path;
 use serde_json::Value;
 
 pub(in crate::commands::ai) async fn fixture(mode: &str) -> TextStream {
@@ -15,7 +20,7 @@ pub(in crate::commands::ai) async fn fixture(mode: &str) -> TextStream {
 
 #[cfg(unix)]
 pub(in crate::commands::ai) fn child_pid(stream: &TextStream) -> u32 {
-    stream.child.id().unwrap()
+    stream.child_id().unwrap()
 }
 
 #[cfg(unix)]
@@ -281,7 +286,7 @@ async fn turn_tool_capabilities_match_worker_declarations_and_reject_unlisted_ca
         let error = stream.next_item().await.err().expect(name);
         assert_eq!(error.kind, "unsupported-capability", "{name}");
         assert_eq!(error.failure_stage, "worker-protocol", "{name}");
-        assert!(stream.pending_tool.is_none());
+        assert!(!stream.has_pending_tool());
         stream.cancel().await;
     }
 }
@@ -1552,8 +1557,8 @@ async fn cancellation_kills_and_reaps_a_silent_child() {
     tokio::time::timeout(Duration::from_secs(2), stream.cancel())
         .await
         .unwrap();
-    assert!(stream.child.id().is_none());
-    assert!(!stream.child.try_wait().unwrap().unwrap().success());
+    assert!(stream.child_id().is_none());
+    assert!(!stream.child_exit_status().unwrap().unwrap().success());
     assert!(stream.next_item().await.unwrap().is_none());
     assert!(stream
         .reply_tool(
@@ -1628,7 +1633,7 @@ async fn live_pi_opencode_go_chat() {
         #[cfg(target_os = "macos")]
         {
             let output = std::process::Command::new("ps")
-                .args(["-o", "rss=", "-p", &stream.child.id().unwrap().to_string()])
+                .args(["-o", "rss=", "-p", &stream.child_id().unwrap().to_string()])
                 .output()
                 .unwrap();
             let rss = String::from_utf8_lossy(&output.stdout)
@@ -2069,7 +2074,7 @@ async fn search_protocol_rejects_unsolicited_invalid_and_over_budget_calls() {
     stream.cancel().await;
     std::fs::remove_dir_all(directory).unwrap();
     let (mut stream, directory) = search_fixture(json!({"query":"hello"}), true).await;
-    stream.file_tool_count = MAX_WORK_CALLS - 1;
+    stream.set_file_tool_count(MAX_WORK_CALLS - 1);
     assert!(matches!(
         stream.next_item().await.unwrap(),
         Some(StreamItem::SearchToolCall { .. })
