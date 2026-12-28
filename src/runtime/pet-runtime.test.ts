@@ -404,6 +404,28 @@ describe("pet-runtime", () => {
     play.mockRestore();
   });
 
+  it("interrupts a clip at drag start and schedules ordinary activity after release", async () => {
+    const { runtime, play, cancel, stage } = mountClipRuntime();
+    try {
+      vi.advanceTimersByTime(1_000);
+      expect(play).toHaveBeenCalledOnce();
+      await runtime.dispatch({ type: "interrupt-rest-cycle" });
+      expect(cancel).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(2_000);
+      expect(stage.classList.contains("pet--idle")).toBe(true);
+
+      await runtime.dispatch({ type: "refresh-rest-cycle" });
+      vi.advanceTimersByTime(999);
+      expect(stage.classList.contains("pet--idle")).toBe(true);
+      vi.advanceTimersByTime(1);
+      expect(stage.classList.contains("pet--free-activity")).toBe(true);
+      expect(play).toHaveBeenCalledOnce();
+    } finally {
+      runtime.detach();
+      play.mockRestore();
+    }
+  });
+
   it.each(["host", "page"])("waits a full interval after the %s hides a clip and both become visible", (source) => {
     const { runtime, play, cancel, stage } = mountClipRuntime();
     const hidden = vi.spyOn(document, "hidden", "get");

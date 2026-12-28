@@ -50,7 +50,6 @@ import {
   type PetRuntimeTriggerBindings,
   type PetRuntimeTriggerToken,
   type PetRuntimeActionGroup,
-  type PetRuntimeActionGroupMaterial,
   type PetRuntimeSnapshot,
 } from "./pet-runtime-contract";
 import type { PetVisualSlot } from "../asset-store/pet-visual-slots";
@@ -59,6 +58,7 @@ import {
   type PetPerformanceProfile,
 } from "./pet-performance-profile";
 import { createPetRuntimeRenderer } from "./pet-runtime-renderer";
+import { createPetRuntimeMaterialSelector } from "./pet-runtime-material-selector";
 import {
   createPetScheduler,
   type PetSchedulerFreeActivityCandidate,
@@ -133,12 +133,6 @@ export interface CreatePetRuntimeOptions {
   onAnimationProjectionChanged?: (projection: PetRuntimeAnimationProjection) => void;
   onVisualTransitionComplete?: () => void;
   random?: () => number;
-}
-
-interface RuntimeMaterialShuffleBag {
-  signature: string;
-  remainingMaterialIds: string[];
-  lastMaterialId: string | null;
 }
 
 function areSchedulerConfigsEqual(
@@ -253,7 +247,7 @@ export function createPetRuntime({
   let activeSpeechPlaybackId: string | undefined;
   let committedSnapshotGeneration = -1;
   let animationGeneration = 0;
-  const materialShuffleBags = new Map<string, RuntimeMaterialShuffleBag>();
+  const selectMaterial = createPetRuntimeMaterialSelector(random);
   let lastVisualSlot: PetVisualSlot = initialState.mode as PetVisualSlot;
   let lastDiagnosticSnapshot: PetRuntimeDiagnosticSnapshot;
   let activeClickFeedbackTimer: {
@@ -460,122 +454,6 @@ export function createPetRuntime({
     activePreviewPlaybackMode = null;
   }
 
-  function selectRuntimeMaterialForActionGroup(
-    actionGroup: PetRuntimeActionGroup | null,
-    materialId?: string,
-  ): PetRuntimeActionGroup | null {
-    if (!actionGroup || actionGroup.materialPool.usesLegacySingleMaterial) {
-      return actionGroup;
-    }
-
-    const candidates = actionGroup.materialPool.enabledMaterials.filter(
-      (material) => material.src,
-    );
-    if (candidates.length === 0) {
-      return actionGroup;
-    }
-
-    // A pinned material is a deliberate replay of an earlier choice. It does
-    // not touch the shuffle bag, so a random draw later is unaffected.
-    const pinnedMaterial = materialId === undefined
-      ? undefined
-      : candidates.find((material) => material.id === materialId);
-    const selectedMaterial = pinnedMaterial
-      ?? drawRuntimeMaterialFromShuffleBag({
-        actionGroupId: actionGroup.id,
-        candidates,
-      });
-    if (!selectedMaterial.src) {
-      return actionGroup;
-    }
-
-    return {
-      ...actionGroup,
-      resolvedVisual: {
-        src: selectedMaterial.src,
-        hitTestSrc: selectedMaterial.src,
-        assetKey: selectedMaterial.id,
-      },
-    };
-  }
-
-  function drawRuntimeMaterialFromShuffleBag({
-    actionGroupId,
-    candidates,
-  }: {
-    actionGroupId: string;
-    candidates: PetRuntimeActionGroupMaterial[];
-  }): PetRuntimeActionGroupMaterial {
-    const candidateById = new Map(
-      candidates.map((material) => [material.id, material]),
-    );
-    const signature = createRuntimeMaterialPoolSignature(candidates);
-    const existingBag = materialShuffleBags.get(actionGroupId);
-    const bag =
-      existingBag && existingBag.signature === signature
-        ? existingBag
-        : {
-            signature,
-            remainingMaterialIds: [],
-            lastMaterialId: existingBag?.lastMaterialId ?? null,
-          };
-
-    if (bag.remainingMaterialIds.length === 0) {
-      bag.remainingMaterialIds = createShuffledRuntimeMaterialIds({
-        candidates,
-        previousMaterialId: bag.lastMaterialId,
-      });
-    }
-
-    const selectedMaterialId = bag.remainingMaterialIds.shift();
-    const selectedMaterial =
-      (selectedMaterialId ? candidateById.get(selectedMaterialId) : undefined) ??
-      candidates[0];
-
-    bag.lastMaterialId = selectedMaterial.id;
-    materialShuffleBags.set(actionGroupId, bag);
-
-    return selectedMaterial;
-  }
-
-  function createRuntimeMaterialPoolSignature(
-    candidates: PetRuntimeActionGroupMaterial[],
-  ): string {
-    return candidates
-      .map((material) => `${material.id}:${material.src ?? ""}`)
-      .join("|");
-  }
-
-  function createShuffledRuntimeMaterialIds({
-    candidates,
-    previousMaterialId,
-  }: {
-    candidates: PetRuntimeActionGroupMaterial[];
-    previousMaterialId: string | null;
-  }): string[] {
-    const materialIds = candidates.map((material) => material.id);
-    for (let index = materialIds.length - 1; index > 0; index -= 1) {
-      const swapIndex = Math.min(
-        index,
-        Math.max(0, Math.floor(random() * (index + 1))),
-      );
-      [materialIds[index], materialIds[swapIndex]] = [
-        materialIds[swapIndex],
-        materialIds[index],
-      ];
-    }
-
-    if (
-      materialIds.length > 1 &&
-      previousMaterialId !== null &&
-      materialIds[0] === previousMaterialId
-    ) {
-      [materialIds[0], materialIds[1]] = [materialIds[1], materialIds[0]];
-    }
-
-    return materialIds;
-  }
-
   function setActiveRuntimeActionGroup(
     actionToken: PetRuntimeActionGroupMode,
     actionGroup: PetRuntimeActionGroup | null,
@@ -590,7 +468,7 @@ export function createPetRuntime({
     }
     activeRuntimeActionToken = actionToken;
     activePresenceLeaseId = undefined;
-    activeRuntimeActionGroup = selectRuntimeMaterialForActionGroup(actionGroup, materialId);
+    activeRuntimeActionGroup = selectMaterial(actionGroup, materialId);
     activeRuntimeActionGroupId = activeRuntimeActionGroup?.id ?? actionGroupId;
   }
 

@@ -135,3 +135,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::assistant:: c
 | 2026-12-28 | 4D 拆分表单校验、对话框键盘接线及草稿生命周期 | macOS arm64，AI 设置及边界定向 15 文件 248 项通过。Chrome `?view=console-smoke&scenario=ai-overview` DPR 1，三档布局及草稿保留、恢复、丢弃前后一致，页面宽度与滚动宽度相等。基线与改动后均复现嵌套保留提示的 Tab 可至外表单、删除确认 Escape 未恢复触发按钮焦点 | 两个已有焦点问题独立于拆分 |
 | 2026-12-28 | 1E 历史导航、分页与阅读位置迁入 `pet-chat-history-navigation.ts` | macOS arm64，Node 24，unified-history、locate、companion-timeline 拆分前 15 项，拆分后与真实挂载共 147 项通过 | 1F |
 | 2026-12-28 | 1F 草稿校验、附件准备、写入重试及宿主提交迁入 `pet-chat-submission.ts` | macOS arm64，Node 24，附件、持久化、宿主、bootstrap 和真实挂载共 186 项通过 | 1G |
+| 2026-12-28 | 4E 素材池分配、指定素材与现有洗牌迁入 `pet-runtime-material-selector.ts` | macOS arm64，运行时定向基线 518 项；含蓝图、playground 及边界的拆分后定向 716 项通过，新增拖动中断和定时恢复场景 | 第二轮桌面证据补记于收尾 |

@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-27（ZP-2026-0231 自动短片开关、挥手及隐藏和拖动后的调度）
+> 最后更新：2026-12-28（ZP-2026-0232 动作素材选择与覆盖层输入职责）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
 > Verified: 2026-12-27
 > Code-Anchor: `src/runtime/pet-clip-player.ts#playPetClip`
@@ -33,6 +33,7 @@
 - `src/runtime/pet-scheduler.ts`：空闲后自由活动触发、rest target candidate、持续时间与 return timer 管理
 - `src/runtime/pet-orchestrator.ts`：把 scheduler / user / AI / control command intent 组织成 transition plan
 - `src/runtime/pet-runtime-renderer.ts`：把运行时给出的视觉结果落到 DOM 与双面翻牌结构上
+- `src/runtime/pet-runtime-material-selector.ts`：每个运行时实例持有一份分动作组的素材洗牌。优先使用可用的指定素材，缺失时按原有池抽取，旧单素材兼容路径沿用已解析视觉。独立试演使用自己的运行时实例和素材池状态。
 - `src/runtime/pet-performance-profile.ts`：定义跨平台 performance profile，当前承接基础 idle motion 的目标帧率 / 幅度参数、profile power mode 与主桌宠视觉效果降级策略
 - `src/runtime/pet-idle-animation-driver.ts`：驱动没有 applied action 时的基础持续生命感，把节奏写入 motion layer CSS 变量，并在 detach / hidden / shell rendering inactive 时清理 frame
 - `src/runtime/pet-motion-lifecycle.ts`：管理 applied action 的 live playback mode、once completion timer、stale completion token 和完成回调
@@ -173,7 +174,7 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 
 alpha 图片在设置 `src` 前使用 anonymous CORS。decode、加载超时、尺寸未就绪、Canvas context / draw / getImageData 与 SecurityError 分别诊断，失败不回退为整卡矩形。临时失败以 1 秒到 30 秒退避重试，稳定不支持等待显式失效；appearance 更新、图片 load、页面恢复可见或 shell rendering-active 恢复会使失败可立即重试。成功 raster 继续缓存。持久诊断只记录素材身份指纹、来源种类和失败阶段，不保存原始 URL、本机路径或浏览器错误正文；可选内存 observer 接收原始 snapshot 供调试。
 
-小窗每 100 ms 轮询原生指针。覆盖层可见时每 25 ms 在工作区坐标中采样，宿主另行管理交互租约。两种模式都用 `pointermove` 即时刷新。每轮采样、异步解码与串行原生写入队列都检查请求代次；可见素材 revision 改变时重新采样，detach / 隐藏使在途结果失效。待解码状态先按同步缓存结果释放旧 interactive 状态。菜单、拖拽、resize 和独立 overlay 仍按各自控制面命中规则参与交互。
+小窗每 100 ms 轮询原生指针。`src/pet-app/overlay-controller.ts` 在覆盖层可见时每 25 ms 采样并换算到工作区，按有效采样续期，宿主负责租约看门狗。两种模式都用 `pointermove` 即时刷新。运行时拥有命中裁决及串行交互写入，按请求代次和可见素材 revision 淘汰旧结果，detach / 隐藏使在途结果失效。待解码状态先按同步缓存结果释放旧 interactive 状态。菜单、拖拽、resize 和独立 overlay 按各自控制面命中规则参与交互。
 
 Windows 小窗交给系统拖动后，WebView2 可能收不到 `mouseup`。`pet-app/control-surface.ts` 在已触发原生拖动时，也接受恢复接收的 `mousemove` 中主键已松开的信号，结束手势、重新等待自由活动并清除遗留的点击抑制。覆盖层仍由页面跟踪拖动，正常收到 `mouseup` 的路径继续抑制拖动末尾的点击。
 
