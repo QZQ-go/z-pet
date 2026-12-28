@@ -6,25 +6,26 @@
 //! command after verifying the pending request belongs to the active chat turn.
 use super::inbox;
 use super::{fail, valid_id, Suite};
-use crate::commands::ai::credentials::MAX_AI_CONNECTION_ID_BYTES;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use tokio::sync::oneshot;
 
 pub(crate) mod authoring;
 pub(crate) mod authoring_attach;
+mod authoring_contract;
+mod discovery_contract;
+mod hatch_contract;
 pub(crate) mod hatch_start;
+mod memory_contract;
+mod package_contract;
+mod skill_contract;
+pub(crate) use memory_contract::MemoryToolCall;
 pub(crate) mod skill_run;
 
 // v19 executes host requests automatically while preserving scoped claims and receipts.
 pub(crate) const APP_TOOL_CONTRACT_VERSION: u64 = 19;
 const MAX_RESULT_BYTES: usize = 64 * 1024;
-const MAX_SKILL_BODY_BYTES: usize = 48 * 1024;
-const MAX_SKILL_REFERENCE_BYTES: usize = 16 * 1024;
-const MAX_SKILL_ENTRY_BYTES: u64 = 256 * 1024;
-const MAX_CAPABILITY_ENTRIES: usize = 64;
-const MAX_ARRAY_ITEMS: usize = 128;
 const MAX_INBOX_TOOL_CALLS: usize = 16;
 
 pub(crate) const APP_TOOL_NAMES: &[&str] = &[
@@ -190,64 +191,7 @@ pub(crate) enum LocalExecution {
     },
 }
 
-/// The model can choose only an operation on the task's suite, never a path
-/// or suite identity. All write fields are validated before classifying effects.
-#[derive(Clone, Debug)]
-pub(crate) struct MemoryToolCall {
-    pub operation: String,
-    pub expected_revision: Option<u64>,
-    pub content: Option<String>,
-    pub target: Option<String>,
-}
-impl MemoryToolCall {
-    fn parse(args: &Value) -> Result<Self, &'static str> {
-        let fields: &[&str] = match args["operation"].as_str() {
-            Some("read") => &["operation"],
-            Some("add") => &["operation", "expectedRevision", "content"],
-            Some("patch") => &["operation", "expectedRevision", "target", "content"],
-            Some("remove") => &["operation", "expectedRevision", "target"],
-            _ => return Err("invalid-arguments"),
-        };
-        let object = args.as_object().ok_or("invalid-arguments")?;
-        if object.len() != fields.len() || object.keys().any(|key| !fields.contains(&key.as_str()))
-        {
-            return Err("invalid-arguments");
-        }
-        let operation = args["operation"].as_str().unwrap().to_owned();
-        let expected_revision = if operation == "read" {
-            None
-        } else {
-            Some(
-                args["expectedRevision"]
-                    .as_u64()
-                    .filter(|revision| *revision <= 9_007_199_254_740_991)
-                    .ok_or("invalid-arguments")?,
-            )
-        };
-        let text = |field: &str| -> Result<Option<String>, &'static str> {
-            if !fields.contains(&field) {
-                return Ok(None);
-            }
-            let value = args[field].as_str().ok_or("invalid-arguments")?;
-            if value.chars().count() > 4000
-                || value.chars().any(|character| {
-                    character.is_control() && !matches!(character, '\n' | '\r' | '\t')
-                })
-                || ((field == "target" || operation == "add") && value.trim().is_empty())
-            {
-                return Err("invalid-arguments");
-            }
-            Ok(Some(value.to_owned()))
-        };
-        Ok(Self {
-            expected_revision,
-            content: text("content")?,
-            target: text("target")?,
-            operation,
-        })
-    }
-}
-
+#[derive(Default)]
 pub(crate) struct ParsedAppTool {
     pub name: String,
     pub memory: Option<MemoryToolCall>,
@@ -285,6 +229,48 @@ pub(crate) struct ParsedAppTool {
     pub inputs: Vec<String>,
     pub attachment_id: Option<String>,
     pub attachment_storage_ref: Option<String>,
+}
+
+enum ToolFamily {
+    Discovery,
+    Package,
+    Skill,
+    Hatch,
+    Authoring,
+    Memory,
+}
+
+impl ToolFamily {
+    fn of(name: &str) -> Option<Self> {
+        match name {
+            "app_list_capabilities"
+            | "app_explain_workflow"
+            | "suite_list"
+            | "ai_connection_list" => Some(Self::Discovery),
+            "inbox_status"
+            | "suite_package_select"
+            | "suite_package_inspect"
+            | "suite_package_preview_install"
+            | "suite_package_install"
+            | "suite_package_upgrade"
+            | "suite_package_restore"
+            | "suite_activate"
+            | "suite_package_status" => Some(Self::Package),
+            "skills_list"
+            | "skills_load"
+            | "skills_read_reference"
+            | "skills_set_external_discovery"
+            | "skill_run" => Some(Self::Skill),
+            "pet_hatch_start"
+            | "pet_hatch_status"
+            | "pet_hatch_cancel"
+            | "pet_hatch_retry"
+            | "pet_hatch_prepare_install" => Some(Self::Hatch),
+            "authoring_check" | "authoring_attach_image" => Some(Self::Authoring),
+            "memory" => Some(Self::Memory),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Default)]
@@ -341,736 +327,57 @@ impl ParsedAppTool {
     }
 
     pub(crate) fn new(name: &str, args: &Value) -> Result<Self, &'static str> {
-        let object = args.as_object().ok_or("invalid-arguments")?;
-        if !APP_TOOL_NAMES.contains(&name) {
-            return Err("unsupported-tool");
-        }
-        let memory = (name == "memory")
-            .then(|| MemoryToolCall::parse(args))
-            .transpose()?;
-        let fields: &[&str] = match name {
-            "memory" => &["operation", "expectedRevision", "target", "content"],
-            "app_list_capabilities"
-            | "suite_list"
-            | "ai_connection_list"
-            | "inbox_status"
-            | "skills_list" => &[],
-            "authoring_check" => &["imageProvider"],
-            "suite_package_status" => &["operationId"],
-            "authoring_attach_image" => &[
-                "attachmentId",
-                "storageRef",
-                "path",
-                "hatchTaskId",
-                "slotId",
-            ],
-            "app_explain_workflow" => &["workflow"],
-            "suite_package_select" => &["path", "sourceKind"],
-            "suite_package_inspect" | "suite_package_preview_install" => &["requestId"],
-            "suite_package_install" => &["requestId", "path"],
-            "suite_package_upgrade" => &["requestId", "path", "suiteId"],
-            "suite_package_restore" => &["suiteId"],
-            "suite_activate" => &["suiteId"],
-            "skills_load" => &["skillId", "offset", "expectedFingerprint"],
-            "skills_read_reference" => &[
-                "skillId",
-                "path",
-                "offset",
-                "limit",
-                "expectedHash",
-                "expectedFingerprint",
-            ],
-            "skills_set_external_discovery" => &["enabled"],
-            "pet_hatch_start" => &[
-                "petName",
-                "description",
-                "style",
-                "idleMotionStyle",
-                "referencePath",
-                "interactionProfile",
-                "actionPlan",
-                "generationPlan",
-                "projectId",
-                "projectPath",
-            ],
-            "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => &["taskId"],
-            "pet_hatch_retry" => &["taskId", "slotId", "retryKind"],
-            "skill_run" => &[
-                "skillId",
-                "revision",
-                "entrypoint",
-                "args",
-                "resources",
-                "runtime",
-                "timeout",
-                "inputs",
-                "project",
-            ],
-            _ => return Err("unsupported-tool"),
-        };
-        if object.keys().any(|key| !fields.contains(&key.as_str())) {
-            return Err("invalid-arguments");
-        }
-        let valid_id_arg = |value: Option<&Value>| -> Result<Option<String>, &'static str> {
-            match value {
-                None | Some(Value::Null) => Ok(None),
-                Some(Value::String(value)) if valid_id(value) => Ok(Some(value.clone())),
-                _ => Err("invalid-arguments"),
-            }
-        };
-        // Skill ids carry a source prefix (`builtin/`, `import/`, `global:<eco>/`)
-        // so they need their own bounded charset instead of the shared id rule.
-        let valid_skill_id_arg = |value: Option<&Value>| -> Result<Option<String>, &'static str> {
-            match value {
-                None | Some(Value::Null) => Ok(None),
-                Some(Value::String(value)) if crate::commands::skills::valid_skill_id(value) => {
-                    Ok(Some(value.clone()))
-                }
-                _ => Err("invalid-arguments"),
-            }
-        };
-        // Hatch task ids are opaque `hatch-<hex>` tokens from the facade.
-        let valid_hatch_task_id_arg =
-            |value: Option<&Value>| -> Result<Option<String>, &'static str> {
-                match value {
-                    None | Some(Value::Null) => Ok(None),
-                    Some(Value::String(value)) if valid_hatch_task_id(value) => {
-                        Ok(Some(value.clone()))
-                    }
-                    _ => Err("invalid-arguments"),
-                }
-            };
-        let bounded_hatch_text =
-            |value: Option<&Value>, max: usize| -> Result<Option<String>, &'static str> {
-                match value {
-                    None | Some(Value::Null) => Ok(None),
-                    Some(Value::String(value)) => {
-                        let trimmed = value.trim();
-                        if trimmed.chars().any(|c| c.is_control()) || trimmed.len() > max {
-                            Err("invalid-arguments")
-                        } else if trimmed.is_empty() {
-                            // Optional hatch texts collapse to absent; required
-                            // fields reject absence at the required-argument gate.
-                            Ok(None)
-                        } else {
-                            Ok(Some(value.clone()))
-                        }
-                    }
-                    _ => Err("invalid-arguments"),
-                }
-            };
-        let request_id = valid_id_arg(args.get("requestId"))?;
-        // suite_package_status carries the install job identity as
-        // `operationId`; it flows through the shared request-id field.
-        let request_id = match name {
-            "suite_package_status" => valid_id_arg(args.get("operationId"))?.or(request_id),
-            _ => request_id,
-        };
-        let suite_id = valid_id_arg(args.get("suiteId"))?;
-        let attachment_id = valid_id_arg(args.get("attachmentId"))?;
-        let attachment_storage_ref = match args.get("storageRef") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(value))
-                if !value.is_empty()
-                    && value.len() <= 512
-                    && !value.contains('\0')
-                    && !value.chars().any(char::is_control) =>
-            {
-                Some(value.clone())
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        let skill_id = valid_skill_id_arg(args.get("skillId"))?;
-        let skill_offset_bounds = if name == "skills_load" {
-            0..=MAX_SKILL_ENTRY_BYTES
-        } else {
-            1..=100_000_000
-        };
-        let skill_offset = match args.get("offset") {
-            None => None,
-            Some(Value::Null) => return Err("invalid-arguments"),
-            Some(Value::Number(value)) => value
-                .as_u64()
-                .filter(|value| skill_offset_bounds.contains(value))
-                .and_then(|value| usize::try_from(value).ok())
-                .ok_or("invalid-arguments")
-                .map(Some)?,
-            _ => return Err("invalid-arguments"),
-        };
-        let reference_limit = match args.get("limit") {
-            None => None,
-            Some(Value::Null) => return Err("invalid-arguments"),
-            Some(Value::Number(value)) => value
-                .as_u64()
-                .and_then(|value| usize::try_from(value).ok())
-                .filter(|value| (1..=100_000).contains(value))
-                .ok_or("invalid-arguments")
-                .map(Some)?,
-            _ => return Err("invalid-arguments"),
-        };
-        let hash_arg = |field| match args.get(field) {
-            None => Ok(None),
-            Some(Value::String(value)) if valid_skill_hash(value) => Ok(Some(value.clone())),
-            _ => Err("invalid-arguments"),
-        };
-        let reference_expected_hash = hash_arg("expectedHash")?;
-        let skill_expected_fingerprint = hash_arg("expectedFingerprint")?;
-        let pet_name = bounded_hatch_text(args.get("petName"), 80)?;
-        let project_id = match args.get("projectId") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(value)) if super::projects::is_safe_component(value) => {
-                Some(value.clone())
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        let project_path = match args.get("projectPath") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(value))
-                if !value.is_empty()
-                    && value.len() <= 4096
-                    && !value.contains('\0')
-                    && !value.chars().any(char::is_control) =>
-            {
-                Some(value.clone())
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        let hatch_description = bounded_hatch_text(args.get("description"), 500)?;
-        let style = bounded_hatch_text(args.get("style"), 240)?;
-        let idle_motion_style = match args.get("idleMotionStyle") {
-            None => None,
-            Some(Value::String(value)) if matches!(value.as_str(), "sway" | "vertical") => {
-                Some(value.clone())
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        let hatch_task_id =
-            valid_hatch_task_id_arg(args.get(if name == "authoring_attach_image" {
-                "hatchTaskId"
-            } else {
-                "taskId"
-            }))?;
-        let hatch_slot_id = match args.get("slotId") {
-            None => None,
-            Some(Value::String(slot)) if valid_hatch_slot_id(slot) => Some(slot.clone()),
-            _ => return Err("invalid-arguments"),
-        };
-        let hatch_retry_kind = match args.get("retryKind") {
-            None => None,
-            Some(Value::String(kind))
-                if matches!(
-                    kind.as_str(),
-                    "retry-slot" | "resume-submission" | "rerun-qa" | "repackage"
-                ) =>
-            {
-                Some(kind.clone())
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        let skill_revision = match args.get("revision") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(value))
-                if value.len() == 64
-                    && value
-                        .chars()
-                        .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f')) =>
-            {
-                Some(value.to_ascii_lowercase())
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        let entrypoint = match args.get("entrypoint") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(value)) if skill_run::valid_entrypoint(value) => Some(value.clone()),
-            _ => return Err("invalid-arguments"),
-        };
-        let script_args = match args.get("args") {
-            None | Some(Value::Null) => Vec::new(),
-            Some(Value::Array(items)) if items.len() <= skill_run::MAX_SCRIPT_ARGS => {
-                let mut parsed = Vec::with_capacity(items.len());
-                for item in items {
-                    let Some(value) = item.as_str() else {
-                        return Err("invalid-arguments");
-                    };
-                    if value.len() > 4096 || value.contains('\0') {
-                        return Err("invalid-arguments");
-                    }
-                    parsed.push(value.to_owned());
-                }
-                parsed
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        let resources = match args.get("resources") {
-            None | Some(Value::Null) => Vec::new(),
-            Some(Value::Array(items)) if items.len() <= skill_run::MAX_RESOURCE_ARGS => {
-                let mut parsed = Vec::with_capacity(items.len());
-                for item in items {
-                    let Some(value) = item.as_str() else {
-                        return Err("invalid-arguments");
-                    };
-                    if !skill_run::valid_relative_path(value) {
-                        return Err("invalid-arguments");
-                    }
-                    parsed.push(value.to_owned());
-                }
-                parsed
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        // 工程模式（ZP-2026-0181）：skill_run 的 `project` 指向创作工程；pet_hatch_start
-        // 用 `projectId` / `projectPath`（二者互斥）。
-        let project_path = match name {
-            "skill_run" => match args.get("project") {
-                None | Some(Value::Null) => None,
-                Some(Value::String(value)) if skill_run::valid_project_reference(value) => {
-                    Some(value.clone())
-                }
-                _ => return Err("invalid-arguments"),
+        args.as_object().ok_or("invalid-arguments")?;
+        let parsed = match ToolFamily::of(name).ok_or("unsupported-tool")? {
+            ToolFamily::Discovery => discovery_contract::parse(name, args)?,
+            ToolFamily::Package => package_contract::parse(name, args)?,
+            ToolFamily::Skill => skill_contract::parse(name, args)?,
+            ToolFamily::Hatch => hatch_contract::parse(name, args)?,
+            ToolFamily::Authoring => authoring_contract::parse(name, args)?,
+            ToolFamily::Memory => ParsedAppTool {
+                memory: Some(MemoryToolCall::parse(args)?),
+                ..Default::default()
             },
-            _ => project_path,
         };
-        // Workspace inputs handed to the script: artifacts under the pet's own
-        // authoring/inputs handoff directory (ZP-2026-0158 D) or, in project
-        // mode, regular files inside the target project.
-        let inputs = match args.get("inputs") {
-            None | Some(Value::Null) => Vec::new(),
-            Some(Value::Array(items)) if items.len() <= skill_run::MAX_INPUT_ARGS => {
-                let mut parsed = Vec::with_capacity(items.len());
-                for item in items {
-                    let Some(value) = item.as_str() else {
-                        return Err("invalid-arguments");
-                    };
-                    let inside_external_project = project_path
-                        .as_deref()
-                        .filter(|project| Path::new(project).is_absolute())
-                        .is_some_and(|project| {
-                            value
-                                .strip_prefix(project)
-                                .and_then(|rest| rest.strip_prefix('/'))
-                                .is_some_and(skill_run::valid_relative_path)
-                        });
-                    if !(skill_run::valid_input_path(value)
-                        || skill_run::valid_project_input_path(value)
-                        || inside_external_project)
-                    {
-                        return Err("invalid-arguments");
-                    }
-                    parsed.push(value.to_owned());
-                }
-                parsed
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        let skill_runtime = match args.get("runtime") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(value)) if matches!(value.as_str(), "node" | "python") => {
-                Some(value.clone())
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        let timeout_secs = match args.get("timeout") {
-            None | Some(Value::Null) => None,
-            Some(Value::Number(value)) => value
-                .as_u64()
-                .filter(|value| (1..=skill_run::MAX_TIMEOUT_SECS).contains(value))
-                .map(Some)
-                .ok_or("invalid-arguments")?,
-            _ => return Err("invalid-arguments"),
-        };
-        let payload_path = match args.get("path") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(value))
-                if !value.trim().is_empty() && !value.contains('\0') && value.len() <= 4096 =>
-            {
-                Some(value.clone())
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        let source_kind = if name == "suite_package_select" {
-            match (args.get("path"), args.get("sourceKind")) {
-                (None, None) => Some(PackagePickerKind::File),
-                (None, Some(value)) => {
-                    Some(serde_json::from_value(value.clone()).map_err(|_| "invalid-arguments")?)
-                }
-                (Some(Value::String(_)), None) => None,
-                _ => return Err("invalid-arguments"),
-            }
-        } else {
-            None
-        };
-        let reference_path = match args.get("referencePath") {
-            None | Some(Value::Null) => None,
-            Some(Value::String(value))
-                if !value.trim().is_empty() && !value.contains('\0') && value.len() <= 4096 =>
-            {
-                Some(value.clone())
-            }
-            _ => return Err("invalid-arguments"),
-        };
-        if name == "skills_read_reference"
-            && (skill_id.is_none()
-                || payload_path.is_none()
-                || !payload_path.as_deref().is_some_and(valid_reference_path)
-                || skill_offset.is_some_and(|offset| offset > 1)
-                    && reference_expected_hash.is_none())
-        {
-            return Err("invalid-arguments");
-        }
-        let interaction_profile = match args.get("interactionProfile") {
-            None | Some(Value::Null) => None,
-            Some(profile) => Some(
-                crate::commands::hatch_tasks::interaction::validate_interaction_profile(profile)
-                    .map_err(|_| "invalid-arguments")?,
-            ),
-        };
-        let action_plan = match args.get("actionPlan") {
-            None | Some(Value::Null) => None,
-            Some(plan) => {
-                let normalized =
-                    crate::commands::hatch_tasks::action_plan::validate_action_plan(plan)
-                        .map_err(|_| "invalid-arguments")?;
-                if let Some(profile) = interaction_profile.as_ref() {
-                    crate::commands::hatch_tasks::action_plan::validate_plan_interaction(
-                        profile,
-                        &normalized,
-                    )
-                    .map_err(|_| "invalid-arguments")?;
-                }
-                Some(normalized)
-            }
-        };
-        let image_provider = match args.get("imageProvider") {
-            None => None,
-            Some(provider) => Some(
-                authoring::validate_image_provider(provider).map_err(|_| "invalid-arguments")?,
-            ),
-        };
-        let generation_plan = match args.get("generationPlan") {
-            None | Some(Value::Null) => None,
-            Some(plan) => Some(
-                crate::commands::hatch_tasks::generation_plan::validate(
-                    plan,
-                    action_plan.as_ref().ok_or("invalid-arguments")?,
-                    false,
-                )
-                .map_err(|_| "invalid-arguments")?,
-            ),
-        };
-        if action_plan.is_none()
-            && interaction_profile
-                .as_ref()
-                .and_then(|profile| profile.get("freeActivity"))
-                .and_then(Value::as_array)
-                .is_some_and(|groups| !groups.is_empty())
-        {
-            return Err("invalid-arguments");
-        }
-        let enabled = match args.get("enabled") {
-            None | Some(Value::Null) => None,
-            Some(Value::Bool(value)) => Some(*value),
-            _ => return Err("invalid-arguments"),
-        };
-        let workflow = match name {
-            "app_explain_workflow" => match args.get("workflow").and_then(Value::as_str) {
-                Some("import-pet-package") => Some("import-pet-package"),
-                Some("upgrade-pet-package") => Some("upgrade-pet-package"),
-                Some("activate-suite") => Some("activate-suite"),
-                _ => return Err("invalid-arguments"),
-            },
-            _ => None,
-        };
-        // Required arguments are enforced here so the plan stage only sees
-        // structurally complete calls, mirroring the worker contract.
-        match name {
-            "suite_package_inspect" | "suite_package_preview_install" => {
-                if request_id.is_none() {
-                    return Err("invalid-arguments");
-                }
-            }
-            "suite_package_install" => {
-                // A known package path uses the same inbox handoff as a staged request.
-                if request_id.is_none() && payload_path.is_none() {
-                    return Err("invalid-arguments");
-                }
-            }
-            "suite_package_upgrade" => {
-                if suite_id.is_none() || (request_id.is_none() && payload_path.is_none()) {
-                    return Err("invalid-arguments");
-                }
-            }
-            "suite_package_restore" => {
-                if suite_id.is_none() {
-                    return Err("invalid-arguments");
-                }
-            }
-            "suite_activate" => {
-                if suite_id.is_none() {
-                    return Err("invalid-arguments");
-                }
-            }
-            "skills_load" => {
-                if skill_id.is_none()
-                    || skill_offset.is_some() != skill_expected_fingerprint.is_some()
-                {
-                    return Err("invalid-arguments");
-                }
-            }
-            "skills_read_reference" => {
-                if skill_id.is_none() || payload_path.is_none() {
-                    return Err("invalid-arguments");
-                }
-            }
-            "skills_set_external_discovery" => {
-                if enabled.is_none() {
-                    return Err("invalid-arguments");
-                }
-            }
-            "pet_hatch_start" => {
-                if pet_name.is_none()
-                    || (reference_path.is_none() && generation_plan.is_none())
-                    || (project_id.is_some() && project_path.is_some())
-                {
-                    return Err("invalid-arguments");
-                }
-            }
-            "pet_hatch_status" | "pet_hatch_cancel" | "pet_hatch_prepare_install" => {
-                if hatch_task_id.is_none() {
-                    return Err("invalid-arguments");
-                }
-            }
-            "pet_hatch_retry" => {
-                if hatch_task_id.is_none()
-                    || hatch_retry_kind.is_none()
-                    || matches!(
-                        hatch_retry_kind.as_deref(),
-                        Some("retry-slot" | "resume-submission")
-                    ) != hatch_slot_id.is_some()
-                {
-                    return Err("invalid-arguments");
-                }
-            }
-            "skill_run" => {
-                if skill_id.is_none() || skill_revision.is_none() || entrypoint.is_none() {
-                    return Err("invalid-arguments");
-                }
-            }
-            "suite_package_status" => {
-                if request_id.is_none() {
-                    return Err("invalid-arguments");
-                }
-            }
-            "authoring_attach_image" => {
-                if object.values().any(Value::is_null) {
-                    return Err("invalid-arguments");
-                }
-                let attachment = attachment_id.is_some()
-                    && attachment_storage_ref.is_some()
-                    && payload_path.is_none()
-                    && hatch_task_id.is_none()
-                    && hatch_slot_id.is_none();
-                let external = attachment_id.is_none()
-                    && attachment_storage_ref.is_none()
-                    && hatch_task_id.is_none()
-                    && hatch_slot_id.is_none()
-                    && payload_path
-                        .as_ref()
-                        .is_some_and(|path| !path.chars().any(char::is_control));
-                let hatch = hatch_task_id.is_some()
-                    && hatch_slot_id.is_some()
-                    && attachment_id.is_none()
-                    && attachment_storage_ref.is_none()
-                    && payload_path.is_none();
-                if !attachment && !external && !hatch {
-                    return Err("invalid-arguments");
-                }
-            }
-            _ => {}
-        }
         Ok(Self {
             name: name.to_owned(),
-            memory,
-            request_id,
-            suite_id,
-            payload_path,
-            source_kind,
-            workflow,
-            skill_id,
-            enabled,
-            pet_name,
-            hatch_description,
-            style,
-            idle_motion_style,
-            reference_path,
-            skill_offset,
-            reference_limit,
-            reference_expected_hash,
-            skill_expected_fingerprint,
-            interaction_profile,
-            action_plan,
-            generation_plan,
-            image_provider,
-            hatch_task_id,
-            hatch_slot_id,
-            hatch_retry_kind,
-            project_id,
-            project_path,
-            skill_revision,
-            entrypoint,
-            script_args,
-            resources,
-            skill_runtime,
-            timeout_secs,
-            inputs,
-            attachment_id,
-            attachment_storage_ref,
+            ..parsed
         })
     }
 }
 
-fn valid_skill_hash(hash: &str) -> bool {
-    hash.len() == 64
-        && hash
-            .bytes()
-            .all(|byte| byte.is_ascii_digit() || matches!(byte, b'a'..=b'f'))
+/// Shared request checks and argument forms used by several tool families.
+fn check_request_fields(args: &Value, allowed: &[&str]) -> Result<(), &'static str> {
+    let object = args.as_object().ok_or("invalid-arguments")?;
+    if object.keys().any(|key| !allowed.contains(&key.as_str())) {
+        return Err("invalid-arguments");
+    }
+    Ok(())
 }
 
-/// Hatch task ids are opaque `hatch-<hex>` tokens shared by the parser and
-/// the result validator.
-fn valid_hatch_task_id(task_id: &str) -> bool {
-    task_id.len() > 6
-        && task_id.len() <= 96
-        && task_id.starts_with("hatch-")
-        && task_id[6..].chars().all(|c| c.is_ascii_hexdigit())
+fn optional_id(value: Option<&Value>) -> Result<Option<String>, &'static str> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value)) if valid_id(value) => Ok(Some(value.clone())),
+        _ => Err("invalid-arguments"),
+    }
 }
 
-/// 工程位置：工作区相对路径（`/` 分隔，不含 `..` 或空段）或绝对路径。
-fn valid_project_path(path: &str) -> bool {
-    !path.is_empty()
-        && path.len() <= 4096
-        && !path.contains('\\')
-        && !path.chars().any(char::is_control)
-        && !path
-            .strip_prefix('/')
-            .unwrap_or(path)
-            .split('/')
-            .any(|segment| segment.is_empty() || segment == "..")
-        && (Path::new(path).is_absolute() || skill_run::valid_relative_path(path))
+fn optional_path(value: Option<&Value>) -> Result<Option<String>, &'static str> {
+    match value {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(value))
+            if !value.trim().is_empty() && !value.contains('\0') && value.len() <= 4096 =>
+        {
+            Ok(Some(value.clone()))
+        }
+        _ => Err("invalid-arguments"),
+    }
 }
 
-/// 工程结果字段成对出现：ID 是目录名，位置是工作区相对路径或绝对路径，并以同一个
-/// 目录名结尾。
-fn valid_project_location(id: &Value, path: &Value) -> bool {
-    let (Some(id), Some(path)) = (id.as_str(), path.as_str()) else {
-        return false;
-    };
-    super::projects::is_safe_component(id)
-        && path.len() <= 4096
-        && !path.contains('\\')
-        && !path.chars().any(char::is_control)
-        && !path
-            .strip_prefix('/')
-            .unwrap_or(path)
-            .split('/')
-            .any(|segment| segment.is_empty() || segment == "..")
-        && path.rsplit('/').next() == Some(id)
-}
-
-fn valid_hatch_slot_id(slot_id: &str) -> bool {
-    !slot_id.is_empty()
-        && slot_id.len() <= 161
-        && slot_id.as_bytes()[0].is_ascii_alphanumeric()
-        && slot_id
-            .chars()
-            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '~' | ':'))
-}
-
-fn valid_available_hatch_images(value: &Value) -> bool {
-    value.as_array().is_some_and(|images| {
-        images.len() <= 16
-            && images.iter().all(|image| {
-                image.as_object().is_some_and(|entry| {
-                    entry.len() == 5
-                        && entry.keys().all(|key| {
-                            matches!(
-                                key.as_str(),
-                                "slotId" | "stage" | "bytes" | "sha256" | "mediaType"
-                            )
-                        })
-                }) && image["slotId"].as_str().is_some_and(valid_hatch_slot_id)
-                    && matches!(image["stage"].as_str(), Some("raw" | "final"))
-                    && image["bytes"]
-                        .as_u64()
-                        .is_some_and(|n| n > 0 && n <= 8 * 1024 * 1024)
-                    && image["sha256"].as_str().is_some_and(|hash| {
-                        hash.len() == 64
-                            && hash
-                                .chars()
-                                .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
-                    })
-                    && matches!(
-                        image["mediaType"].as_str(),
-                        Some("image/png" | "image/jpeg" | "image/webp")
-                    )
-            })
-    })
-}
-
-fn valid_hatch_retry_actions(value: &Value) -> bool {
-    value.as_array().is_some_and(|actions| {
-        actions.len() <= 16
-            && actions.iter().all(|action| {
-                action.as_object().is_some_and(|action| {
-                    let kind = action.get("kind").and_then(Value::as_str);
-                    let slot_id = action.get("slotId").and_then(Value::as_str);
-                    let id = action.get("id").and_then(Value::as_str);
-                    let has_slot = matches!(kind, Some("retry-slot" | "resume-submission"));
-                    let id_matches_target = match kind {
-                        Some("retry-slot") => {
-                            slot_id.map(|slot| format!("retry-slot:{slot}")).as_deref() == id
-                        }
-                        Some("resume-submission") => {
-                            slot_id
-                                .map(|slot| format!("resume-submission:{slot}"))
-                                .as_deref()
-                                == id
-                        }
-                        Some("rerun-qa" | "repackage") => id == kind,
-                        _ => false,
-                    };
-                    action.len() == if has_slot { 3 } else { 2 }
-                        && id.is_some_and(|id| {
-                            !id.is_empty() && id.len() <= 256 && !id.chars().any(char::is_control)
-                        })
-                        && id_matches_target
-                        && if has_slot {
-                            slot_id.is_some_and(valid_hatch_slot_id)
-                        } else {
-                            slot_id.is_none() && matches!(kind, Some("rerun-qa" | "repackage"))
-                        }
-                })
-            })
-    })
-}
-
-fn valid_reference_path(path: &str) -> bool {
-    let mut parts = path.split('/');
-    matches!(parts.next(), Some("references"))
-        && parts.clone().next().is_some()
-        && !path.contains('\\')
-        && !path.contains(':')
-        && !path.chars().any(char::is_control)
-        && !parts
-            .clone()
-            .any(|part| part.is_empty() || part == "." || part == "..")
-        && matches!(
-            Path::new(path)
-                .extension()
-                .and_then(|extension| extension.to_str())
-                .map(str::to_ascii_lowercase)
-                .as_deref(),
-            Some("md" | "markdown" | "txt")
-        )
+fn valid_result_fields(keys: &[&str], allowed: &[&str], missing_optional_fields: usize) -> bool {
+    keys.len() == allowed.len() - missing_optional_fields
+        && keys.iter().all(|key| allowed.contains(key))
 }
 
 pub(crate) fn now_ms() -> u64 {
@@ -1807,37 +1114,6 @@ fn workflow_steps(workflow: &str) -> Vec<Value> {
     }
 }
 
-fn valid_connection_list(connections: &Value) -> bool {
-    let bounded = |value: &Value, max_bytes| {
-        value.as_str().is_some_and(|text| {
-            !text.is_empty()
-                && text.len() <= max_bytes
-                && !text
-                    .bytes()
-                    .any(|byte| matches!(byte, 0..=8 | 11..=12 | 14..=31))
-        })
-    };
-    connections.as_array().is_some_and(|entries| {
-        entries.len() <= 32
-            && entries.iter().all(|entry| {
-                entry.as_object().is_some_and(|fields| {
-                    fields.len() == 7
-                        && bounded(&entry["connectionId"], MAX_AI_CONNECTION_ID_BYTES)
-                        && bounded(&entry["name"], 200)
-                        && bounded(&entry["provider"], 64)
-                        && fields
-                            .get("defaultModel")
-                            .is_some_and(|value| value.is_null() || bounded(value, 256))
-                        && entry["credentialPresent"].is_boolean()
-                        && entry["available"].is_boolean()
-                        && fields
-                            .get("reason")
-                            .is_some_and(|value| value.is_null() || bounded(value, 64))
-                })
-            })
-    })
-}
-
 /// Strict result validation mirrored from the worker contract. The resolve
 /// boundary rejects anything the model must not read back.
 pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
@@ -1871,636 +1147,24 @@ pub(crate) fn valid_result(name: &str, value: &Value) -> bool {
     }
     if ok == Some(false) {
         if name == "skills_load" && code == "skill-too-large" {
-            return keys.len() == 4
-                && value["entryBytes"].as_u64().is_some_and(|bytes| {
-                    bytes > MAX_SKILL_ENTRY_BYTES && bytes <= 9_007_199_254_740_991
-                })
-                && value["maxEntryBytes"].as_u64() == Some(MAX_SKILL_ENTRY_BYTES);
+            return skill_contract::valid_too_large(value, &keys);
         }
         return keys.len() == 2;
     }
-    let allowed: &[&str] = match name {
-        "app_list_capabilities" => &[
-            "ok",
-            "code",
-            "toolVersion",
-            "appVersion",
-            "platform",
-            "capabilities",
-        ],
-        "app_explain_workflow" => &["ok", "code", "workflow", "steps"],
-        "suite_list" => &["ok", "code", "suites"],
-        "ai_connection_list" => &["ok", "code", "connections"],
-        "inbox_status" => &["ok", "code", "requests"],
-        "suite_package_select" => &[
-            "ok",
-            "code",
-            "requestId",
-            "sourceKind",
-            "payloadBytes",
-            "payloadSha256",
-        ],
-        "suite_package_inspect" => &[
-            "ok",
-            "code",
-            "requestId",
-            "packageName",
-            "packageId",
-            "author",
-            "version",
-            "assetCount",
-            "routeCount",
-            "personaSummary",
-            "interactionOrigin",
-            "interactionRoutes",
-            "warnings",
-        ],
-        "suite_package_preview_install" => &[
-            "ok",
-            "code",
-            "requestId",
-            "suiteId",
-            "suiteName",
-            "assetCount",
-            "routeCount",
-            "personaImported",
-            "knowledgeSkillImported",
-            "interactionOrigin",
-            "interactionRoutes",
-            "risks",
-        ],
-        "suite_package_install" => &[
-            "ok",
-            "code",
-            "operationId",
-            "requestId",
-            "status",
-            "suiteId",
-            "suiteName",
-            "assetCount",
-        ],
-        "suite_package_upgrade" | "suite_package_restore" => &[
-            "ok",
-            "code",
-            "operationId",
-            "operationKind",
-            "requestId",
-            "status",
-            "suiteId",
-            "suiteName",
-            "assetCount",
-        ],
-        "suite_activate" => &["ok", "code", "suiteId", "previousSuiteId"],
-        "memory" => &["ok", "code", "content", "revision", "used", "limit"],
-        "skills_list" => &[
-            "ok",
-            "code",
-            "externalDiscovery",
-            "skills",
-            "sources",
-            "omittedCount",
-        ],
-        "skills_load" => &[
-            "ok",
-            "code",
-            "skillId",
-            "name",
-            "description",
-            "sourceKind",
-            "diagnostic",
-            "fingerprint",
-            "body",
-            "bodyTruncated",
-            "nextOffset",
-        ],
-        "skills_read_reference" => &[
-            "ok",
-            "code",
-            "skillId",
-            "path",
-            "fingerprint",
-            "hash",
-            "content",
-            "totalLines",
-            "nextOffset",
-            "truncated",
-        ],
-        "skills_set_external_discovery" => &["ok", "code", "externalDiscovery"],
-        "pet_hatch_start" => &[
-            "ok",
-            "code",
-            "taskId",
-            "status",
-            "phase",
-            "petName",
-            "projectId",
-            "projectPath",
-        ],
-        "pet_hatch_retry" => &["ok", "code", "taskId", "status", "phase", "petName"],
-        "pet_hatch_status" | "pet_hatch_cancel" => &["ok", "code", "task"],
-        "pet_hatch_prepare_install" => &[
-            "ok",
-            "code",
-            "requestId",
-            "sourceKind",
-            "payloadBytes",
-            "payloadSha256",
-        ],
-        "authoring_check" => &["ok", "code", "readinessVersion", "phases"],
-        "authoring_attach_image" => &[
-            "ok",
-            "code",
-            "attachmentId",
-            "artifactPath",
-            "sha256",
-            "bytes",
-            "mediaType",
-            "slotId",
-            "stage",
-        ],
-        "suite_package_status" => &[
-            "ok",
-            "code",
-            "operationId",
-            "operationKind",
-            "status",
-            "suiteId",
-            "suiteName",
-            "assetCount",
-            "errorCode",
-            "updatedAt",
-        ],
-        "skill_run" => &[
-            "ok",
-            "code",
-            "skillId",
-            "revision",
-            "runtime",
-            "entrypoint",
-            "runDirectory",
-            "exitCode",
-            "durationMs",
-            "content",
-            "truncated",
-            "resourceCount",
-            "projectPath",
-        ],
-        _ => return false,
-    };
-    let optional_operation_kind = allowed.contains(&"operationKind")
-        && matches!(name, "suite_package_install" | "suite_package_status")
-        && value.get("operationKind").is_none();
-    // 经由旧版宿主路线启动的生成任务没有工程字段；有工程时两个字段成对出现。
-    let optional_project = name == "pet_hatch_start"
-        && value.get("projectId").is_none()
-        && value.get("projectPath").is_none();
-    // 工程模式下的 skill_run 带工程位置；旧路线没有。
-    let optional_run_project = name == "skill_run" && value.get("projectPath").is_none();
-    let optional_skill_omissions = name == "skills_list" && value.get("omittedCount").is_none();
-    let expected_fields = if name == "authoring_attach_image"
-        && value.get("slotId").is_none()
-        && value.get("stage").is_none()
-    {
-        allowed.len() - 2
-    } else if optional_run_project || optional_skill_omissions {
-        allowed.len() - 1
-    } else if optional_project {
-        allowed.len() - 2
-    } else if optional_operation_kind {
-        allowed.len() - 1
-    } else {
-        allowed.len()
-    };
-    if keys.len() != expected_fields || keys.iter().any(|key| !allowed.contains(key)) {
-        return false;
-    }
-    // Success payloads always use the shared ok code and bounded scalars.
     if value["code"] != "ok" {
         return false;
     }
-    let bounded = |field: &str, max: usize| -> bool {
-        value[field].is_null()
-            || value[field]
-                .as_str()
-                .is_some_and(|text| !text.is_empty() && text.len() <= max)
-    };
-    let count =
-        |field: &str| -> bool { value[field].as_u64().is_some_and(|count| count <= 100_000) };
-    let array = |field: &str, max: usize| -> bool {
-        value[field]
-            .as_array()
-            .is_some_and(|items| items.len() <= max)
-    };
-    match name {
-        "memory" => {
-            value["content"].as_str().is_some_and(|content| {
-                content.chars().count() <= 4000
-                    && !content.chars().any(|character| {
-                        character.is_control() && !matches!(character, '\n' | '\r' | '\t')
-                    })
-                    && value["used"].as_u64() == Some(content.chars().count() as u64)
-            }) && value["revision"]
-                .as_u64()
-                .is_some_and(|revision| revision <= 9_007_199_254_740_991)
-                && value["limit"] == 4000
+    match ToolFamily::of(name) {
+        Some(ToolFamily::Discovery) => discovery_contract::valid_success(name, value, &keys),
+        Some(ToolFamily::Package) => package_contract::valid_success(name, value, &keys),
+        Some(ToolFamily::Skill) => skill_contract::valid_success(name, value, &keys),
+        Some(ToolFamily::Hatch) => hatch_contract::valid_success(name, value, &keys),
+        Some(ToolFamily::Authoring) => authoring_contract::valid_success(name, value, &keys),
+        Some(ToolFamily::Memory) => {
+            valid_result_fields(&keys, memory_contract::RESULT_FIELDS, 0)
+                && memory_contract::valid_success(value)
         }
-        "app_list_capabilities" => {
-            value["toolVersion"].as_u64().is_some_and(|v| v > 0)
-                && value["capabilities"].as_array().is_some_and(|items| {
-                    items.len() <= MAX_CAPABILITY_ENTRIES
-                        && items.iter().all(|entry| {
-                            entry["name"].is_string()
-                                && entry["available"].is_boolean()
-                                && entry["permissions"].is_string()
-                                && entry["sideEffects"].is_string()
-                                && entry["reversible"].is_boolean()
-                                && (entry["reason"].is_null() || entry["reason"].is_string())
-                        })
-                })
-        }
-        "app_explain_workflow" => value["workflow"].is_string() && array("steps", 16),
-        "suite_list" => array("suites", MAX_ARRAY_ITEMS),
-        "ai_connection_list" => valid_connection_list(&value["connections"]),
-        "inbox_status" => array("requests", 16),
-        "suite_package_select" => {
-            value["requestId"].is_string()
-                && value["sourceKind"]
-                    .as_str()
-                    .is_some_and(|kind| matches!(kind, "zpet" | "zip" | "directory"))
-                && value["payloadBytes"].as_u64().is_some_and(|v| v > 0)
-                && value["payloadSha256"].as_str().is_some_and(|hash| {
-                    hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
-                })
-        }
-        "suite_package_inspect" => {
-            value["requestId"].is_string()
-                && value["packageId"].is_string()
-                && bounded("packageName", 200)
-                && bounded("author", 200)
-                && bounded("version", 64)
-                && bounded("personaSummary", 1000)
-                && count("assetCount")
-                && count("routeCount")
-                && valid_interaction_routes_result(
-                    &value["interactionOrigin"],
-                    &value["interactionRoutes"],
-                )
-                && array("warnings", 16)
-        }
-        "suite_package_preview_install" => {
-            value["requestId"].is_string()
-                && (value["suiteId"].is_null() || value["suiteId"].is_string())
-                && value["suiteName"].is_string()
-                && value["personaImported"].is_boolean()
-                && value["knowledgeSkillImported"].is_boolean()
-                && count("assetCount")
-                && count("routeCount")
-                && valid_interaction_routes_result(
-                    &value["interactionOrigin"],
-                    &value["interactionRoutes"],
-                )
-                && array("risks", 16)
-        }
-        "suite_package_install" | "suite_package_upgrade" | "suite_package_restore" => {
-            // `committed` carries the real suite facts; `pending` only carries
-            // the accepted operation identity and must never be reported as a
-            // finished install.
-            value["operationId"].as_str().is_some_and(valid_id)
-                && (value["requestId"].is_null() || value["requestId"].is_string())
-                && (value.get("operationKind").is_none()
-                    || value["operationKind"].as_str()
-                        == Some(match name {
-                            "suite_package_install" => "install",
-                            "suite_package_upgrade" => "upgrade",
-                            _ => "restore",
-                        }))
-                && match value["status"].as_str() {
-                    Some("committed") => {
-                        value["suiteId"].as_str().is_some_and(valid_id)
-                            && bounded("suiteName", 200)
-                            && count("assetCount")
-                    }
-                    Some("pending") => {
-                        value["suiteId"].is_null()
-                            && value["suiteName"].is_null()
-                            && value["assetCount"].is_null()
-                    }
-                    _ => false,
-                }
-        }
-        "suite_activate" => value["suiteId"].is_string() && value["previousSuiteId"].is_string(),
-        "skills_list" => {
-            value["externalDiscovery"].is_boolean()
-                && value.get("omittedCount").is_none_or(|count| {
-                    count
-                        .as_u64()
-                        .is_some_and(|count| (1..=9_007_199_254_740_991).contains(&count))
-                })
-                && value["skills"].as_array().is_some_and(|items| {
-                    items.len() <= 512
-                        && items.iter().all(|entry| {
-                            entry["skillId"].is_string()
-                                && entry["name"].is_string()
-                                && entry["description"].is_string()
-                                && entry["sourceKind"].is_string()
-                                && entry["diagnostic"].is_string()
-                                && entry["hasScripts"].is_boolean()
-                        })
-                })
-                && array("sources", 32)
-        }
-        "skills_load" => {
-            let text = |field: &str, max: usize| {
-                value[field].as_str().is_some_and(|value| {
-                    !value.is_empty() && value.len() <= max && !value.chars().any(|c| {
-                        matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}')
-                    })
-                })
-            };
-            value["skillId"]
-                .as_str()
-                .is_some_and(crate::commands::skills::valid_skill_id)
-                && text("name", 96)
-                && text("description", 1024)
-                && value["sourceKind"]
-                    .as_str()
-                    .is_some_and(|kind| matches!(kind, "builtin" | "import" | "global"))
-                && value["diagnostic"] == "ready"
-                && value["fingerprint"].as_str().is_some_and(valid_skill_hash)
-                && value["body"].as_str().is_some_and(|body| {
-                    body.len() <= MAX_SKILL_BODY_BYTES
-                        && !body
-                            .chars()
-                            .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
-                })
-                && match value["bodyTruncated"].as_bool() {
-                    Some(true) => value["nextOffset"].as_u64().is_some_and(|offset| {
-                        offset >= value["body"].as_str().unwrap_or_default().len() as u64
-                            && (1..=MAX_SKILL_ENTRY_BYTES).contains(&offset)
-                            && value["body"].as_str().is_some_and(|body| !body.is_empty())
-                    }),
-                    Some(false) => value.get("nextOffset") == Some(&Value::Null),
-                    None => false,
-                }
-        }
-        "skills_read_reference" => {
-            let text = |field: &str, max: usize| {
-                value[field].as_str().is_some_and(|value| {
-                    !value.is_empty()
-                        && value.len() <= max
-                        && !value.chars().any(|c| {
-                            matches!(c, '\u{0}'..='\u{8}' | '\u{b}' | '\u{c}' | '\u{e}'..='\u{1f}')
-                        })
-                })
-            };
-            value["skillId"]
-                .as_str()
-                .is_some_and(crate::commands::skills::valid_skill_id)
-                && text("path", 4096)
-                && value["path"].as_str().is_some_and(valid_reference_path)
-                && text("fingerprint", 64)
-                && value["fingerprint"].as_str().is_some_and(|hash| {
-                    hash.len() == 64
-                        && hash
-                            .chars()
-                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
-                })
-                && value["hash"].as_str().is_some_and(|hash| {
-                    hash.len() == 64
-                        && hash
-                            .chars()
-                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
-                })
-                && value["content"].as_str().is_some_and(|content| {
-                    content.len() <= MAX_SKILL_REFERENCE_BYTES
-                        && !content
-                            .chars()
-                            .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
-                })
-                && value["totalLines"]
-                    .as_u64()
-                    .is_some_and(|lines| lines <= 100_000_000)
-                && value["truncated"].is_boolean()
-                && if value["truncated"] == true {
-                    value["nextOffset"].as_u64().is_some_and(|offset| {
-                        offset >= 1
-                            && value["totalLines"]
-                                .as_u64()
-                                .is_some_and(|lines| offset <= lines)
-                    })
-                } else {
-                    value["nextOffset"].is_null()
-                }
-        }
-        "skills_set_external_discovery" => value["externalDiscovery"].is_boolean(),
-        "pet_hatch_start" | "pet_hatch_retry" => {
-            value["taskId"]
-                .as_str()
-                .is_some_and(|task_id| valid_hatch_task_id(task_id))
-                && bounded("status", 32)
-                && bounded("phase", 64)
-                && bounded("petName", 80)
-                && (name != "pet_hatch_start"
-                    || (value["projectId"].is_null() && value["projectPath"].is_null())
-                    || valid_project_location(&value["projectId"], &value["projectPath"]))
-        }
-        "pet_hatch_status" | "pet_hatch_cancel" => value["task"].as_object().is_some_and(|task| {
-            task.len() <= 11
-                && task.keys().all(|key| {
-                    matches!(
-                        key.as_str(),
-                        "taskId"
-                            | "status"
-                            | "phase"
-                            | "petName"
-                            | "interaction"
-                            | "progress"
-                            | "failure"
-                            | "artifact"
-                            | "availableImages"
-                            | "availableImagesTruncated"
-                            | "retryActions"
-                    )
-                })
-                && task.get("taskId").is_some_and(Value::is_string)
-                && task.get("status").is_some_and(Value::is_string)
-                && task.get("phase").is_some_and(Value::is_string)
-                && task
-                    .get("availableImages")
-                    .map_or(true, valid_available_hatch_images)
-                && task
-                    .get("availableImagesTruncated")
-                    .map_or(true, Value::is_boolean)
-                && task
-                    .get("retryActions")
-                    .map_or(true, valid_hatch_retry_actions)
-                && (task.get("petName").is_none() || task["petName"].is_string())
-                && (task.get("interaction").map_or(true, |interaction| {
-                    interaction.is_null()
-                        || interaction.as_object().is_some_and(|interaction| {
-                            interaction.len() <= 7
-                                && interaction
-                                    .get("origin")
-                                    .and_then(Value::as_str)
-                                    .is_some_and(|origin| {
-                                        origin == "hatch-profile" || origin == "hatch-default"
-                                    })
-                                && interaction.values().all(|field| {
-                                    field.is_string()
-                                        || field.is_null()
-                                        || field.as_array().is_some_and(|items| items.len() <= 20)
-                                })
-                        })
-                }))
-                && (task
-                    .get("progress")
-                    .map_or(true, |v| v.is_null() || v.is_object()))
-                && (task
-                    .get("failure")
-                    .map_or(true, |v| v.is_null() || v.is_object()))
-                && (task
-                    .get("artifact")
-                    .map_or(true, |v| v.is_null() || v.is_object()))
-        }),
-        "pet_hatch_prepare_install" => {
-            value["requestId"].is_string()
-                && value["sourceKind"].as_str() == Some("zpet")
-                && value["payloadBytes"]
-                    .as_u64()
-                    .is_some_and(|bytes| bytes > 0)
-                && value["payloadSha256"].as_str().is_some_and(|hash| {
-                    hash.len() == 64 && hash.chars().all(|c| c.is_ascii_hexdigit())
-                })
-        }
-        "authoring_check" => {
-            value["readinessVersion"].as_u64() == Some(authoring::AUTHORING_READINESS_VERSION)
-                && value["phases"].as_array().is_some_and(|phases| {
-                    phases.len() == authoring::AUTHORING_PHASES.len()
-                        && phases
-                            .iter()
-                            .zip(authoring::AUTHORING_PHASES)
-                            .all(|(phase, expected)| authoring::valid_phase(expected, phase))
-                })
-        }
-        "authoring_attach_image" => {
-            value["attachmentId"].as_str().is_some_and(valid_id)
-                && match (value.get("slotId"), value.get("stage")) {
-                    (None, None) => true,
-                    (Some(slot), Some(stage)) => {
-                        slot.as_str().is_some_and(valid_hatch_slot_id)
-                            && matches!(stage.as_str(), Some("raw" | "final"))
-                    }
-                    _ => false,
-                }
-                && value["artifactPath"].as_str().is_some_and(|path| {
-                    path.starts_with("authoring/inputs/")
-                        && path.len() <= 512
-                        && !path.contains('\\')
-                        && !path.contains("..")
-                })
-                && value["sha256"].as_str().is_some_and(|hash| {
-                    hash.len() == 64
-                        && hash
-                            .chars()
-                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
-                })
-                && value["bytes"]
-                    .as_u64()
-                    .is_some_and(|n| n > 0 && n <= 8 * 1024 * 1024)
-                && matches!(
-                    value["mediaType"].as_str(),
-                    Some("image/png" | "image/jpeg" | "image/webp")
-                )
-        }
-        "suite_package_status" => {
-            let status = value["status"].as_str();
-            value["operationId"].as_str().is_some_and(valid_id)
-                && (value.get("operationKind").is_none()
-                    || matches!(
-                        value["operationKind"].as_str(),
-                        Some("install" | "upgrade" | "restore")
-                    ))
-                && matches!(
-                    status,
-                    Some(
-                        "received"
-                            | "validating"
-                            | "queued"
-                            | "installing"
-                            | "committed"
-                            | "failed"
-                    )
-                )
-                && match status {
-                    Some("committed") => {
-                        value["suiteId"].as_str().is_some_and(valid_id)
-                            && bounded("suiteName", 200)
-                            && count("assetCount")
-                    }
-                    _ => {
-                        value["suiteId"].is_null()
-                            && value["suiteName"].is_null()
-                            && value["assetCount"].is_null()
-                    }
-                }
-                && (value["errorCode"].is_null()
-                    || value["errorCode"].as_str().is_some_and(|code| {
-                        !code.is_empty()
-                            && code.len() <= 64
-                            && code.chars().enumerate().all(|(index, c)| {
-                                c.is_ascii_lowercase()
-                                    || c.is_ascii_digit()
-                                    || (index > 0 && c == '-')
-                            })
-                    }))
-                && value["updatedAt"].as_u64().is_some()
-        }
-        "skill_run" => {
-            let hex64 = |field: &str| {
-                value[field].as_str().is_some_and(|hash| {
-                    hash.len() == 64
-                        && hash
-                            .chars()
-                            .all(|c| c.is_ascii_digit() || matches!(c, 'a'..='f'))
-                })
-            };
-            value["skillId"]
-                .as_str()
-                .is_some_and(crate::commands::skills::valid_skill_id)
-                && hex64("revision")
-                && matches!(value["runtime"].as_str(), Some("node" | "python"))
-                && value["entrypoint"]
-                    .as_str()
-                    .is_some_and(skill_run::valid_entrypoint)
-                && value["runDirectory"].as_str().is_some_and(|directory| {
-                    directory.starts_with("authoring/")
-                        && directory.len() <= 512
-                        && !directory.contains('\\')
-                        && !directory.chars().any(char::is_control)
-                })
-                && (value["projectPath"].is_null()
-                    || value["projectPath"]
-                        .as_str()
-                        .is_some_and(valid_project_path))
-                && (value["exitCode"].is_null()
-                    || value["exitCode"]
-                        .as_i64()
-                        .is_some_and(|code| (0..=255).contains(&code)))
-                && value["durationMs"]
-                    .as_u64()
-                    .is_some_and(|ms| ms <= skill_run::MAX_TIMEOUT_SECS * 1000)
-                && value["content"].as_str().is_some_and(|content| {
-                    content.len() <= 32 * 1024 + 16 * 1024
-                        && !content
-                            .chars()
-                            .any(|c| c.is_ascii_control() && !matches!(c, '\t' | '\n' | '\r'))
-                })
-                && value["truncated"].is_boolean()
-                && value["resourceCount"]
-                    .as_u64()
-                    .is_some_and(|count| count <= 1024)
-        }
-        _ => false,
+        None => false,
     }
 }
 
@@ -2652,34 +1316,6 @@ fn app_operation_summary(
 
 /// Bounded check for the interaction summary fields host executors attach to
 /// package inspect/preview results (ZP-2026-0083).
-fn valid_interaction_routes_result(origin: &Value, routes: &Value) -> bool {
-    let origin_ok = origin.is_null()
-        || origin
-            .as_str()
-            .is_some_and(|origin| origin == "hatch-profile" || origin == "hatch-default");
-    let routes_ok = routes.as_array().is_some_and(|entries| {
-        entries.len() <= 16
-            && entries.iter().all(|entry| {
-                let object = entry.as_object();
-                object.is_some_and(|object| {
-                    object.len() == 2
-                        && object
-                            .get("token")
-                            .and_then(Value::as_str)
-                            .is_some_and(|token| !token.is_empty() && token.len() <= 32)
-                        && match object.get("actionGroupId") {
-                            Some(Value::Null) => true,
-                            Some(Value::String(action_group_id)) => {
-                                !action_group_id.is_empty() && action_group_id.len() <= 128
-                            }
-                            _ => false,
-                        }
-                })
-            })
-    });
-    origin_ok && routes_ok
-}
-
 /// One authorized application tool execution. Local tools run inline; host
 /// tools await the chat window's resolve result while the task shows
 /// `waiting-host`.

@@ -128,3 +128,4 @@ cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::assistant:: c
 | 2026-12-28 | 2B 宿主覆盖层状态、工作区、会话与看门狗 | macOS arm64，窗口 Rust 定向 42 项通过，含新页面使旧会话失效 | 2C |
 | 2026-12-28 | 3B 提取摘要、请求适配和事件转发 | macOS arm64，Node 24，Pi 定向 22 文件 716 项通过，`npm run build:pi` 构建五个入口 | 3C |
 | 2026-12-28 | 3C 拆分一次性调用、协议、工具校验与流式管理 | macOS arm64，Pi 传输与流式 Rust 定向 69 项通过、16 项忽略；打包 worker 的三个可选 loopback 测试串行通过，其中诊断断言并发运行有一次未收到 stderr，隔离重跑通过 | Windows 与真实模型服务未覆盖 |
+| 2026-12-28 | 4B 按工具族成对下沉参数与结果校验 | macOS arm64，先验记忆工具 2 项，再验助理 Rust 定向 251 项通过、16 项忽略；应用工具与助理 JS 419 项通过 | 4C |

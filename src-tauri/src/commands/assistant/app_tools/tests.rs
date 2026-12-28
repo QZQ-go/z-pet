@@ -1,4 +1,5 @@
 use super::*;
+use std::path::Path;
 
 fn arguments(name: &str) -> Value {
     match name {
@@ -275,7 +276,10 @@ fn validates_success_and_failure_result_contracts() {
     assert!(valid_result("app_list_capabilities", &capabilities));
     assert!(!valid_result("suite_list", &capabilities));
     let entry = capabilities["capabilities"][0].clone();
-    capabilities["capabilities"] = json!(vec![entry.clone(); MAX_CAPABILITY_ENTRIES]);
+    capabilities["capabilities"] = json!(vec![
+        entry.clone();
+        discovery_contract::MAX_CAPABILITY_ENTRIES
+    ]);
     assert!(valid_result("app_list_capabilities", &capabilities));
     capabilities["capabilities"]
         .as_array_mut()
@@ -372,7 +376,10 @@ fn validates_success_and_failure_result_contracts() {
         ("sourceKind", json!("other")),
         ("fingerprint", Value::Null),
         ("name", Value::Null),
-        ("body", json!("界".repeat(MAX_SKILL_BODY_BYTES))),
+        (
+            "body",
+            json!("界".repeat(skill_contract::MAX_SKILL_BODY_BYTES)),
+        ),
         ("body", json!("guide\u{0}text")),
         ("directoryPath", json!("/private/skills/guide")),
     ] {

@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-12-28（套组交接与文件操作模块）
+> 最后更新：2026-12-28（套组交接、文件操作与应用工具校验）
 
 ## 所有权与入口
 
@@ -207,7 +207,7 @@ Skill flat-scalar frontmatter 的 TS/Rust 共享子集由 `contracts/skill-front
 
 - `src-tauri/src/commands/assistant/mod.rs` 持有持久状态、任务锁与 IPC 入口。`suite_handoff.rs` 管理同一任务锁下的切宠准入、精确取消与交接恢复。
 - `src-tauri/src/commands/assistant/file_operation.rs` 管理文件参数解析、授权、资源身份复核与操作记录。`files.rs`、`native.rs` 与 `shell.rs` 执行文件与命令操作，`shell/windows.rs` 管理 PowerShell 与 Job Object 生命周期。
-- `src-tauri/src/commands/assistant/{app_tools.rs,inbox.rs}`：应用工具解析、只读执行、宿主转发与结果校验；inbox 投递 / 校验 / 回执协议。
+- `src-tauri/src/commands/assistant/app_tools.rs` 管理应用工具版本、计划、宿主转发、公共结果约束与审计；`app_tools/*_contract.rs` 按工具族定义输入、成功结果和特有错误字段。`inbox.rs` 承接投递、校验与回执协议。
 - `src-tauri/src/commands/chat_database/history_view.rs`、`src-tauri/src/commands/assistant/history.rs`：canonical 聊天库的只读有界查询与虚拟路径任务分流（ZP-2026-0115）。
 - `src-tauri/src/commands/skills/`：Agent Skill 注册表——发现、frontmatter 兼容解析、导入（copy / symlink）、suite 绑定与发送边界快照（ZP-2026-0081）。
 - `src-tauri/src/commands/ai/streaming/{mod.rs,pi.rs}`：任务创建、宿主请求、取消及工作事件。
