@@ -11,6 +11,7 @@
 | 任务 | 先读文档 | 主要代码区域 |
 | --- | --- | --- |
 | 建立项目整体心智模型 | [architecture/overview.md](./architecture/overview.md) | [src/main.ts](../src/main.ts)、[src/bootstrap/](../src/bootstrap/) |
+| 判断桌宠陪伴、创作和分享体验的优先级 | [角色陪伴与自由定制](./product/角色陪伴与自由定制.md)、[ADR 0016](./KB/decisions/0016-desktop-pet-first-agent.md) | 具体能力见[产品索引](./product/INDEX.md) |
 | 找源码目录和组合根 | [architecture/codebase-organization.done.md](./architecture/codebase-organization.done.md) | [src/](../src/)、[src-tauri/src/](../src-tauri/src/) |
 | 判断文档目录归属 | [README.md](./README.md) | `docs/architecture/`、`docs/product/`、`docs/design/`、`docs/development/` |
 | 制作桌宠、继续创作工程或维护制作方法 | [公共制作 skill](../.agents/skills/zpet-character-production/SKILL.md)、[创作工程规范](./product/桌宠创作工程规范.md) | 公共方法在 `.agents/skills/`；应用与个人副本由同步脚本产生 |
