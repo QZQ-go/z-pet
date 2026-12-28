@@ -11,6 +11,12 @@
 | --- | --- | --- |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
+## ready
+
+| ID | 任务 | 更新 |
+| --- | --- | --- |
+| [ZP-2026-0232](./ready/ZP-2026-0232-large-module-decomposition.md) | 分步拆分聊天窗口、桌宠窗口、Pi 与助理等大模块 | 2026-12-28 |
+
 ## proposed
 
 | ID | 任务 | 更新 |

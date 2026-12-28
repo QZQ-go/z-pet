@@ -1,0 +1,121 @@
+ID: ZP-2026-0232
+Kind: maintenance
+Priority: P1
+Title: 分步拆分聊天窗口、桌宠窗口、Pi 与助理等大模块
+Created: 2026-12-28
+Updated: 2026-12-28
+Scope: chat, pet-app, windowing, pi, assistant, action-authoring, console, runtime
+Source: 维护者要求把大文件审查结论整理成可分轮交接的重构任务
+Related: ZP-2026-0195, ZP-2026-0223, ZP-2026-0225, ZP-2026-0226, ZP-2026-0231
+
+# 分步拆分聊天窗口、桌宠窗口、Pi 与助理等大模块
+
+## 当前交接摘要
+
+**已完成代码审查和第一步的测试基线，尚未拆改代码。下一步从 1A 聊天舞台调整开始。** 先读 [仓库指南](../../../AGENTS.md)、[文档入口](../../README.md) 和 [组合根的职责](../../architecture/codebase-organization.done.md#保留的组合根)。开工时用 `git mv` 将本文件移到 `doing/`，按[任务规则](../README.md)更新日期和索引。
+
+四轮按优先级排列，共 20 步。每个编号可以单独交接。续做时先看本节与交付记录，按下方边界、对应步骤和文末验收要求执行。用函数名定位当前代码，若前序提交已完成某项，核对行为和测试后记录已有证据，避免重复搬迁。
+
+## 目标和边界
+
+让每块业务规则与它维护的状态、清理逻辑和测试放在一起。窗口入口保留依赖创建、挂载顺序、跨模块协调和卸载。**拆完后，改一条局部规则应当能在对应模块及其测试内完成。**
+
+- 保留现有公开导出、调用参数、DOM 交互、持久化格式、IPC 和 worker 协议。沿用已有模块，下面的新文件名仅为建议。禁止把整个挂载函数的变量装进共享可写对象，或通过成批 getter / setter 把状态管理留在原处。
+- 每步先跑现有用例。缺少关键回归时，先为现有行为补测试，再移动实现并删除旧实现。一个提交聚焦一项职责，避免混入格式化、功能变更或依赖升级。发现独立缺陷时记录复现条件，另行处理。
+- 本任务不调整凭据、权限策略、数据布局、发布流程或渲染模式。若确需改变这些边界，单列风险并按仓库规则由维护者确认。无需为行数目标拆散核心状态机，也不增加文件长度门禁。
+
+## 第一轮　聊天窗口
+
+审查基线 `bb9a4616` 下，[pet-chat-app.ts](../../../src/chat/pet-chat-app.ts) 共 5,442 行，`mountPetChatApp` 占 4,922 行，直接声明 178 个内部函数。[集成测试](../../../src/chat/pet-chat-app.test.ts) 共 7,038 行。以下行号仅用于识别首步的分散入口。
+
+保留 `mountPetChatApp` 和 `PetChatAppController`。桌面真实轮次继续由宿主执行。视图销毁时解除订阅并释放视图资源，切换会话不停止后台回复。沿用 [PetChatExecutionOwner](../../../src/chat/pet-chat-execution-owner.ts) 的共享状态，不在新模块复制会话、草稿或轮次。参见[会话生命周期](../../architecture/ai/conversation-execution-lifecycle.done.md)和[持久化边界](../../architecture/ai/chat-persistence-boundary.done.md)。
+
+### 1A　第一份可独立交付的改动
+
+在 `src/chat/` 下新建 `pet-chat-stage-adjustment.ts`，由它管理舞台调整。此步只动调整交互及其接线，发送、选模、历史和宿主订阅保持原样。
+
+1. 从 `displayedChatStageDraft` 到 `moveChatStage`（974–1147）找出预览、缩放、移动、重置、取消和保存逻辑。把已存配置、草稿、编辑套组、编辑版本、拖动及保存状态（618–631）与调整面板渲染一起归入新模块。
+2. 检查 `bindCompanionPresenceInteractions`、侧栏折叠、Escape、`setCompanionStagePreferences` 和 `teardownView`。通过明确的开始、取消、同步偏好和释放操作接入窗口。保留已有监听解绑机制、拖动后的点击抑制和[舞台挂载生命周期](../../../src/chat/pet-chat-companion-stage-lifecycle.ts)。
+3. **验收**　未配置时自动定位不写入。键盘和拖动预览可取消，保存失败后草稿可重试。A 套组保存期间切到 B，迟到结果至多更新 A 的配置，不能改写 B 的画面。重复渲染后单击保存仍只调用一次，卸载后旧回调不刷新视图。
+
+在仓库根目录运行以下命令。2026-12-28 在 `bb9a4616`、macOS、Node 24.21.0 上实跑 3 个文件、147 项通过。新增或移动测试后按用例覆盖核对，数量仅供对照。
+
+```sh
+npx vitest run src/chat/pet-chat-stage-adjustment.test.ts src/chat/pet-chat-companion-stage-lifecycle.test.ts src/chat/pet-chat-app.test.ts
+```
+
+### 1B–1I　按职责继续
+
+表中测试位于 `src/chat/`，文件名省略前缀 `pet-chat-` 和后缀 `.test.ts`。每步同时保留从真实挂载入口验证的用例，先做局部提取，最后收拢视图接线。
+
+| 步骤 | 从哪里拆，状态归谁 | 必须保持的行为 | 定向测试 |
+| --- | --- | --- | --- |
+| 1B 模型就绪 | 从 `getReadiness`、`refreshReadiness`、`prepareChatSubmission` 提取检查状态与异步版本。复用 `pet-chat-ai-routing-state.ts` 和 AI 层的模型池规则 | 同名模型按账号区分，旧检查结果不覆盖新选择。配置失效阻止发送并保留草稿，状态不变时不重建输入框 | `readiness`、`model-selection` |
+| 1C 从连接进入聊天 | 从 `applyConnectionIntent`、`commitConnectionIntent` 提取等待、选模、提交、去重与回滚。保留 `pet-chat-connection-intent.ts` 的解析职责 | 同一请求只应用一次。拒绝或保存失败保留原会话，迟到失败不能撤销新窗口的选择 | `connection-entry`、`connection-intent` |
+| 1D 宿主快照 | 先提取 `mergeHostedTurns` 和快照差异计算，再收拢 `applyHostedSnapshot`、未读回执及 `queueHostedHistoryRead`。复用 `pet-chat-hosted-turns.ts` | 同一次尝试去重，工作过程跟随自己的回复。后台完成不抢焦点，刷新末页保留已加载的早期消息，旧套组结果失效 | `hosted-turns`、`hosted-default`、`work-timeline` |
+| 1E 历史与定位 | 由导航模块管理 `hydrateDualHistory`、`navigate`、`showEarlier` 的导航序号、页游标和阅读位置。活动会话切换保持单一入口 | 搜索定位到原消息，旧请求晚到不跳转。快捷输入不覆盖独立对话草稿，删除主聊天不新建无关对话 | `unified-history`、`locate`、`companion-timeline` |
+| 1F 发送 | 拆出 `submitMessage`、`submitHostedChat` 的准备、附件保存、失败写入重试及提交。复用现有附件和持久化模块 | 异步返回后复核原套组、会话、草稿、附件和模型。失败保留草稿，只重试当前会话，不重复发送，宿主失败不切到本地执行 | `attachment-flow`、`persistence-controller`、`hosted-default`、`app` |
+| 1G 消息操作 | 从 `retryFromMessage`、`saveMessageEditing`、`forkFromMessage` 提取操作流程。复用消息操作和线性历史判断 | 编辑、重试指向原消息和尝试，主聊天不能分支，未读至末页不能重写历史，停止只影响指定轮次 | `message-actions`、`message-editing`、`linear-history`、`unified-history` |
+| 1H 视图与事件 | 按历史栏、输入框、消息区分开 `render`、`bindHistory`、`bindComposer` 和对应解绑。沿用已有 layout、message、composer 渲染函数 | 流式更新不替换输入节点，焦点、中文输入、滚动位置和舞台保持稳定。重挂后快捷键只触发一次 | `app`、`layout-variant`、`message-rendering`、`sidebar-resize` |
+| 1I 测试收尾 | 1A–1H 随实现迁移对应断言。最后按场景整理 `pet-chat-app.test.ts`，提取无共享可变状态的夹具，保留跨模块集成场景 | 测试可独立运行，DOM 文件保留 jsdom 标记，清理计时器、监听和控制器。核对迁移前后的用例名及断言，不能只看总数 | `npx vitest run src/chat/` |
+
+**第一轮完成条件**　入口可以顺序读出控制器装配与释放关系，业务模块能单独验证过期结果和错误路径。保留跨模块的并发会话、切宠、草稿恢复及流式输入回归。用 `npm run ops:hosted-chat-webview-e2e` 验证窗口重开和接续，涉及分支时运行 `npm run ops:hosted-fork-webview-e2e`。记录实际平台和未覆盖项。
+
+## 第二轮　桌宠主窗口与覆盖层
+
+参照[宿主窗口架构](../../architecture/host-shell-windowing.done.md)和[运行时命中规则](../../architecture/runtime/pet-runtime.done.md#webview-透明像素命中与输入同步)。前后端分开提交，沿用现有 IPC。
+
+| 步骤 | 拆分范围 | 验收 |
+| --- | --- | --- |
+| 2A 前端覆盖层 | 从 [pet-app.ts](../../../src/pet-app.ts) 提取 `pollCursor`、`renewLease`、`refreshOverlayWorkArea` 和卸载清理，放入 `src/pet-app/` | 仅在光标采样仍有效且需要交互时续租。隐藏时暂停续租，卸载时清除定时器和监听并释放租约。跨屏拖动时坐标连续，过期结果不覆盖当前屏幕 |
+| 2B 宿主覆盖层 | 从 [windowing.rs](../../../src-tauri/src/platform/windowing.rs) 提取 `PetOverlayState`、输入看门狗、工作区同步与会话校验 | 页面重载淘汰旧会话，租约过期恢复点击穿透。保留默认覆盖层和小窗回退 |
+| 2C 窗口交接 | 分别收拢 Rust 聊天显隐交接与前端缩放编辑窗的握手、超时、取消和恢复。保留窗口创建入口 | 旧交接回执不影响新窗口。取消缩放恢复原位置，聊天收起和重开不会留下重复桌宠 |
+
+定向运行 `npx vitest run src/tauri-config.test.ts src/pet-app/ src/shell/pet-resize-editor-window.test.ts src/resize-editor/app.test.ts src/runtime/pet-runtime-hit-test.test.ts` 和下方窗口 Rust 测试。[配置测试](../../../src/tauri-config.test.ts)按源码检查 `build_tool_window` 与拖放设置，移动实现时保持断言有效。用隔离 WebView 覆盖层和小窗复核透明区点击、拖动中断、隐藏恢复和聊天交接，参照 [ZP-2026-0231 的真实点击方法](../proposed/ZP-2026-0231-free-activity-clips-roadmap.md)。
+
+## 第三轮　Pi 传输和 worker
+
+先读 [Pi 执行层](../../architecture/ai/pi-execution-layer.done.md)。固定输入和模拟响应可验证这轮行为，无需真实订阅。
+
+| 步骤 | 拆分范围 | 验收 |
+| --- | --- | --- |
+| 3A 上下文计算 | 从 [agent.mjs](../../../ops/pi/agent.mjs) 提取输出预算、中文估算、历史投影估算和保留量计算 | 相同输入下主聊天与独立对话的触发条件、切点、输出预留不变，工具调用与结果仍配对 |
+| 3B 摘要和调用 | 提取 `summaryStreamFn`、`summarizeCompaction`，再分离请求适配与事件转发。保留 `runTurn` 的公开接口及执行顺序 | 摘要失败沿用原降级行为，取消和超时按原路径清理。摘要与主请求的预算、诊断归属互不污染 |
+| 3C Rust 传输 | 从 [pi_transport.rs](../../../src-tauri/src/commands/ai/pi_transport.rs) 依次分离一次性操作、协议帧与工具结果校验、流式进程管理。保留原模块的调用入口 | 协议版本、帧大小限制、握手、错误映射、提交顺序和取消后子进程回收不变。普通 worker 与会话 worker 仍各用原入口 |
+
+定向运行 `npx vitest run ops/pi/`、`npm run build:pi` 和下方 Pi Rust 测试。检查[构建脚本](../../../ops/pi/build-runtime.mjs)的五个入口都能打包，新增本地依赖由构建生成清单，不手改生成物。保留 `ai.rs` 引用的协议常量和测试导出。
+
+## 第四轮　助理工具、控制台和运行时
+
+各项可独立交付。优先做下一次功能改动会触及的模块。
+
+| 步骤 | 拆分范围 | 验收 |
+| --- | --- | --- |
+| 4A 助理任务 | 从 [assistant/mod.rs](../../../src-tauri/src/commands/assistant/mod.rs) 分离套组交接，再分离文件操作准备。保留命令入口和任务锁所有权 | 切宠期间准入、精确停止、失败解除和并发顺序不变。保留[工作空间边界](../../architecture/ai/companion-assistant-workspace.done.md)与 `policy.rs` 的命令覆盖检查 |
+| 4B 应用工具 | 对 [app_tools.rs](../../../src-tauri/src/commands/assistant/app_tools.rs) 的 `ParsedAppTool::new` 和 `valid_result` 按工具族成对提取入参与结果校验，先选一族验证 | 合法与非法样例的结论相同，未知字段、大小限制、错误码、审计和调度规则不变 |
+| 4C 交互蓝图 | 将 [工作区](../../../src/action-authoring/action-workflow-workspace.ts) 的 `renderInspector` 及关联控件与画布手势分别提取 | 控制台和 playground 共用同一实现。缩放、拖动、选择、试演和取消一致，保留跨域导入限制 |
+| 4D AI 设置 | 从 [ai-settings-panel.ts](../../../src/console/ai-settings-panel.ts) 提取表单校验，再整理对话框焦点与草稿生命周期 | 编辑、取消、保存失败、删除模型和键盘焦点行为一致，不改变凭据读写或删除范围 |
+| 4E 运行时 | 从 [pet-runtime.ts](../../../src/runtime/pet-runtime.ts) 提取素材洗牌及指定素材选择，再检查光标命中同步与 2A 的分工。保留统一的 `dispatch` | 一轮洗牌无重复，指定素材和试演不消耗桌面随机池。隐藏或拖动中断短片后正常恢复调度 |
+
+4A–4B 运行下方助理 Rust 测试和 `npx vitest run ops/pi/app-tools.test.mjs src/assistant/`。4C–4E 按范围运行 `npx vitest run src/action-authoring/ src/playground/ src/console/ai-settings-panel.test.ts src/console/ai-settings-editor-workflow.test.ts src/console/ai-settings-provider-delete.test.ts src/runtime/ src/module-boundaries.test.ts`。不得通过扩大导入白名单或删断言让回归通过。
+
+## 共同验收与交接
+
+所有命令从仓库根目录执行。涉及 Rust 时按改动选择对应行，核对筛选命中了预期测试。下列命令适用于 macOS，Windows 按[发行检查清单的仓库通用门禁](../../ops/release-checklist.md)先生成测试二进制并放置清单，再向二进制传入相同筛选词。
+
+```sh
+cargo test --manifest-path src-tauri/Cargo.toml --lib -- platform::windowing:: commands::window::
+cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::ai::pi_transport:: commands::ai::streaming::
+cargo test --manifest-path src-tauri/Cargo.toml --lib -- commands::assistant:: commands::policy:: commands::ai::streaming::pi::assistant_integration::
+```
+
+- **每次交接**　更新顶部摘要、`Updated` 和下表，写明已完成的编号、变更位置、实际执行的命令与结果、未覆盖场景和下一步。跨会话只续做未完成项。出现行为差异时先定位本步改动，必要时单独回退该提交，保留其他工作。
+- **每次提交前**　按变更更新[代码组织](../../architecture/codebase-organization.done.md)及对应长期架构文档。移动声明时检索 `Code-Anchor` 和源码断言，尤其是 `switchActiveSession`、`assistant_stop_task`、`dispatchClickAtPoint`。运行 `npm run docs:index`，串行通过 `npm test`、`npm run build`、`npm run docs:check`，检查 `git diff --check`。
+- **界面与桌面**　涉及渲染或交互时按 [UI 工作流](../../../.agents/skills/z-pet-ui-workflow/SKILL.md)做视觉回归。桌面使用 `npm run dev:pet:agent` 或 `npm run dev:pet:agent:small`，不写日常 profile。记录平台、场景和观察结果，无需提交本机截图。默认只验 WebView。
+- **收尾**　四轮实现完成后移到 `verifying/`。逐项核对测试与实机证据，确认长期文档和索引已同步，再移入 `done/`。缺少的验证明确留待补验，不用文件行数下降代替行为验收。
+
+## 交付记录
+
+| 日期 | 步骤与依据 | 已核实 | 下一步 |
+| --- | --- | --- | --- |
+| 2026-12-28 | 建档，基线 `bb9a4616` | 1A 改动前三份测试共 147 项通过，尚无重构交付 | 1A |
