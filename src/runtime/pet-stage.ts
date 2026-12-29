@@ -2,6 +2,7 @@ import {
   BookOpen,
   Ellipsis,
   EyeOff,
+  Keyboard,
   Maximize2,
   MessageCircle,
   Power,
@@ -119,6 +120,17 @@ function renderPetContextMenuGroups(groups: readonly PetStageContextMenuGroup[] 
       `.trim()).join('');
 }
 
+function renderPetHoverQuickActions(): string {
+  return `
+      <div class="pet-hover-actions" role="group" aria-label="桌宠快捷操作" data-pet-overlay-hit="controls" hidden inert aria-hidden="true">
+        <button class="pet-hover-actions__button" type="button" data-action="open-quick-input" aria-label="快捷输入" title="快捷输入" tabindex="-1" data-tauri-drag-region="false">
+          ${renderPetContextMenuIcon(Keyboard)}
+        </button>
+        <span class="pet-hover-actions__hint" aria-hidden="true" hidden>和我说句话</span>
+      </div>
+  `.trim();
+}
+
 export function renderPetSubjectStage({
   visualSnapshot,
   petScale = 1,
@@ -170,6 +182,7 @@ export function renderPetStage({
       <div class="pet-context-menu" role="menu" aria-label="Pet options" aria-orientation="vertical"${isMenuOpen ? '' : ' hidden'} data-pet-overlay-hit="controls" style="left: ${menuX}px; top: ${menuY}px;">
         ${renderPetContextMenuGroups(contextMenuGroups)}
       </div>
+      ${renderPetHoverQuickActions()}
       <div class="pet-stage ${getPetModeClass(visualSnapshot)}" data-tauri-drag-region style="${stageStyle}">
         <div class="pet-central-stage">
           <div class="pet-subject-frame" data-pet-subject-frame>

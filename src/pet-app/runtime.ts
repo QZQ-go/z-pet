@@ -85,7 +85,7 @@ export function createInteractiveOverlayHitTest(
 interface CreateMountedPetRuntimeOptions {
 	elements: Pick<
 		MountedPetAppElements,
-		"stage" | "card" | "frontFace" | "backFace" | "contextMenu"
+		"stage" | "card" | "frontFace" | "backFace" | "contextMenu" | "hoverActions"
 	>;
 	windowController: PetWindowController;
 	state: PetState;
@@ -132,6 +132,11 @@ export function createMountedPetRuntime({
 				getControlSurface().hasActivePointerGesture(),
 			isContextMenuOpen: () => getControlSurface().isContextMenuOpen(),
 			isResizeEditing: () => getControlSurface().isResizeEditing(),
+			sampleHoverQuickActions: (sample) => getControlSurface().sampleHoverQuickActions(sample),
+			cancelHoverQuickActions: (blockUntilPointerExit) =>
+				getControlSurface().cancelHoverQuickActions(blockUntilPointerExit),
+			disposeHoverQuickActions: () => getControlSurface().disposeHoverQuickActions(),
+			canShowHoverQuickActions: () => getControlSurface().canShowHoverQuickActions(),
 			consumeSuppressedClick: () => getControlSurface().consumeSuppressedClick(),
 			isResizeInteractiveAt: (pointer) =>
 				getControlSurface().isResizeInteractiveAt(pointer),
@@ -139,6 +144,7 @@ export function createMountedPetRuntime({
 				getControlSurface().syncPointerProtection(pointer),
 			isInteractiveOverlayAt: createInteractiveOverlayHitTest(() => [
 				elements.contextMenu,
+				elements.hoverActions,
 				...(getInteractiveOverlays?.() ?? []),
 			]),
 		},

@@ -71,6 +71,7 @@ describe('pet-stage', () => {
 
   it('renders the pet card inside a centered subject frame within the stage', () => {
     const markup = renderPetStage({
+      contextMenuGroups: desktopContextMenuGroups,
       visualSnapshot: createPetStageVisualSnapshot({
         mode: 'idle',
         frontAssetSrc: '/src/assets/pet-idle.webp',
@@ -85,6 +86,9 @@ describe('pet-stage', () => {
 
     expect(markup).toContain('class="pet-shell"');
     expect(markup).toContain('class="pet-stage pet--idle"');
+    expect(markup).toContain('class="pet-hover-actions"');
+    expect(markup).toContain('data-action="open-quick-input"');
+    expect(markup.match(/data-action="open-chat"/g)?.length).toBe(1);
     expect(markup).toContain('class="pet-central-stage"');
     expect(markup).toContain('class="pet-subject-frame" data-pet-subject-frame');
     expect(markup).not.toContain('pet-settings-panel');

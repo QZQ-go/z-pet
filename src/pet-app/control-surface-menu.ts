@@ -12,6 +12,11 @@ export interface PetContextControlsLayout {
   offsets: Array<LogicalPointValue & { from: LogicalPointValue; order: number }>;
 }
 
+export interface PetContextControlsLayoutOptions {
+  arrangement?: 'automatic' | 'single-column';
+  preferSide?: 'left' | 'right';
+}
+
 /** The stage publishes the current sprite's alpha bounds relative to its subject frame. */
 export function readMenuVisualBounds(
   card: HTMLElement,
@@ -40,6 +45,7 @@ export function resolvePetContextControlsLayout(
   pet: ContextMenuWorkArea,
   work: ContextMenuWorkArea,
   count: number,
+  options: PetContextControlsLayoutOptions = {},
 ): PetContextControlsLayout {
   const inset = CONTEXT_MENU_SHADOW_SAFE_INSET_PX;
   const left = work.x + inset;
@@ -67,7 +73,19 @@ export function resolvePetContextControlsLayout(
     const rightX = Math.max(pet.x + pet.width + clearance, left);
     const fitsLeft = spaceLeft >= clearance + size;
     const fitsRight = spaceRight >= clearance + size;
+    const fitsPreferred = options.preferSide === 'left' ? fitsLeft : fitsRight;
+    const canUsePreferred = options.preferSide !== undefined && fitsPreferred;
     const split = Math.ceil(count / 2);
+    if (options.arrangement === 'single-column') {
+      if (extent(count) > bottom - top) return;
+      const useRight = canUsePreferred
+        ? options.preferSide === 'right'
+        : fitsRight && (!fitsLeft || spaceRight >= spaceLeft);
+      const x = fitsLeft || fitsRight
+        ? (useRight ? rightX : leftX)
+        : clamp(centerX - size / 2, left, right - size);
+      return column(x, count);
+    }
     if (fitsLeft && fitsRight && count > 1 && extent(split) <= bottom - top) {
       return [...column(leftX, split), ...column(rightX, count - split)];
     }
@@ -91,6 +109,10 @@ export function resolvePetContextControlsLayout(
   if (!points) {
     buttonSize = 32;
     points = arrange(buttonSize, 6, 6);
+  }
+  if (!points && options.arrangement === 'single-column') {
+    buttonSize = Math.max(1, Math.min(32, Math.floor((bottom - top - (count - 1) * 2) / count)));
+    points = arrange(buttonSize, 2, 0);
   }
   if (!points) {
     // An oversized sprite can leave only a sliver on all four edges. Fit

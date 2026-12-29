@@ -1,15 +1,16 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
+import { invokeTauriCommand } from './tauri-command-policy';
 
 /**
  * ZP-2026-0076 Wave 2: lightweight quick companion input surface.
  *
- * The window itself is created by the Rust host shell (global shortcut), so
- * this helper only owns the shared label / view contract and the in-window
- * hide / close helpers used by the quick input view. It must stay in sync
- * with `ToolWindowKind::QuickInput` in `src-tauri/src/platform/windowing.rs`
- * and never runs the chat companion handoff.
+ * The window itself is created by the Rust host shell (global shortcut or
+ * main-window request), so this helper owns its shared label / view contract
+ * and the in-window hide / focus helpers. It must stay in sync with
+ * `ToolWindowKind::QuickInput` in `src-tauri/src/platform/windowing.rs` and
+ * never runs the chat companion handoff.
  */
 export const PET_QUICK_INPUT_WINDOW_LABEL = 'pet-quick-input';
 export const PET_QUICK_INPUT_VIEW = 'quick-input';
@@ -18,6 +19,10 @@ export function buildPetQuickInputUrl(): string {
 	const url = new URL(window.location.href);
 	url.searchParams.set('view', PET_QUICK_INPUT_VIEW);
 	return url.toString();
+}
+
+export function openPetQuickInputSurface(): Promise<void> {
+	return invokeTauriCommand('open_pet_quick_input_surface');
 }
 
 /** Hiding keeps the WebView alive so a submitted turn keeps running. */

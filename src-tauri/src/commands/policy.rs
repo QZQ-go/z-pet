@@ -347,6 +347,25 @@ mod tests {
     }
 
     #[test]
+    fn pet_quick_input_open_command_is_main_window_only() {
+        let command = "open_pet_quick_input_surface";
+        assert!(authorize_command(command, "main").is_ok());
+        for label in [
+            "tray",
+            "pet-chat",
+            "pet-console",
+            "pet-quick-input",
+            "untrusted",
+        ] {
+            assert_eq!(
+                authorize_command(command, label).unwrap_err().code,
+                "caller-window-not-allowed",
+                "{command} / {label}"
+            );
+        }
+    }
+
+    #[test]
     fn assistant_space_management_commands_have_narrow_window_access() {
         for command in ["assistant_spaces_list", "assistant_suite_space_probe"] {
             assert!(authorize_command(command, "pet-console").is_ok());

@@ -231,6 +231,10 @@ function createRuntimeHarness() {
     consumeSuppressedClick: vi.fn(() => false),
     syncPointerProtection: vi.fn(),
     isInteractiveOverlayAt: vi.fn((_point: { x: number; y: number }) => false),
+    sampleHoverQuickActions: vi.fn(),
+    cancelHoverQuickActions: vi.fn(),
+    disposeHoverQuickActions: vi.fn(),
+    canShowHoverQuickActions: vi.fn(() => true),
   };
 
   return {
@@ -466,6 +470,22 @@ describe("pet-runtime", () => {
     await vi.advanceTimersByTimeAsync(1_150);
     expect(runtime.getDiagnosticSnapshot().mode).toBe("free-activity");
     runtime.detach();
+  });
+
+  it("feeds quick actions from the same pixel-hit sample used by the pet hover", async () => {
+    const harness = mountHoverRuntime();
+    harness.hitTester.responses.idle = true;
+    harness.controlSurface.sampleHoverQuickActions.mockClear();
+    await harness.runtime.syncInteractivityFromCursor({ x: 74, y: 92 });
+
+    expect(harness.controlSurface.sampleHoverQuickActions).toHaveBeenLastCalledWith({
+      x: 74, y: 92, insidePet: true, eligible: true,
+    });
+    await vi.advanceTimersByTimeAsync(120);
+    expect(harness.current()?.getAttribute('src')).toBe('/b.png');
+    expect(harness.controlSurface.sampleHoverQuickActions).toHaveBeenCalledTimes(1);
+    harness.runtime.detach();
+    expect(harness.controlSurface.disposeHoverQuickActions).toHaveBeenCalledOnce();
   });
 
   it("leaves unconfigured pets on their own image and yields immediately to clicks", async () => {

@@ -73,6 +73,12 @@ pub(crate) fn cursor_position(
     result
 }
 
+#[tauri::command]
+pub(crate) fn open_pet_quick_input_surface(window: WebviewWindow) -> Result<(), String> {
+    policy::require_window_label(&window, &["main"], "open_pet_quick_input_surface")?;
+    crate::platform::windowing::open_quick_input_surface(window.app_handle())
+}
+
 fn require_pet_overlay_command(
     window: &WebviewWindow,
     command: &str,

@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-24
-> 更新触发：ZP-2026-0223 覆盖层默认同窗编辑和工作区边缘避让
+> 最后更新：2026-12-28
+> 更新触发：ZP-2026-0234 桌宠悬停快捷操作
 
 ## 职责
 
@@ -27,10 +27,12 @@
 ## 当前代码位置
 
 - `src/pet-app/control-surface.ts`：主桌宠窗口内的控制入口 controller，保留右键菜单、缩放编辑、命令分发、窗口交互和 mount 装配接线
-- `src/pet-app/control-surface-menu.ts`：右键菜单屏幕工作区放置、联合画布及浏览器 viewport fallback helper
+- `src/pet-app/control-surface-menu.ts`：右键菜单与悬停入口的屏幕工作区放置、联合画布及浏览器 viewport fallback helper
+- `src/pet-app/pet-hover-quick-actions.ts`：复用 runtime 命中采样的悬停入口等待、保留、退场反转及取消状态
 - `src/pet-app/control-surface-resize-actions.ts`：主窗口 resize 编辑的 scale label、百分比解析、可编辑范围、手动角点拖拽 scale 计算和 `ResizeCorner` 类型
 - `src/pet-app/preferences-persistence.ts`：主窗口缩放和旧位置兼容写入的失败边界，仅捕获偏好持久化异常并记录本机诊断
-- `src/pet-app/control-surface-window-actions.ts`：主桌宠控制入口到默认聊天窗口和控制台窗口的 shell action adapter
+- `src/pet-app/control-surface-window-actions.ts`：主桌宠控制入口到快捷输入、聊天和控制台窗口的 shell action adapter
+- `src/shell/pet-quick-input-window.ts`：快捷输入窗口的打开 / 聚焦 helper，主窗调用窄范围宿主命令
 - `src/pet-app/pet-context-menu-actions.ts`：桌面态与聊天态共用的菜单 action model、label 和 availability 映射
 - `src/chat/pet-chat-app.ts`：聊天窗口 companion stage 的桌宠本体右键 host、聊天态菜单动作分派和触摸事件 host
 - `src/pet-control-surface.ts`：旧路径兼容 re-export，不再承载主实现
@@ -63,6 +65,8 @@
 - 处理拖拽、缩放编辑、保存和取消
 - 保证拖拽只从 `.pet-card` 本体起手，而不是从居中的留白或缩放浮层留白误触发
 - 主桌宠右键通过 `src/pet-app/control-surface-menu.ts` 以 sprite 可见边界锚定左右圆形动作控件；按显示器工作区换侧或调整排列，并保持主体屏幕坐标
+- `src/runtime/pet-runtime.ts` 在已有像素命中采样上触发悬停入口。连续命中角色 400 ms 后显示快捷输入和聊天两个同侧圆钮；离开入口 800 ms 后退场，焦点保持、退场中返回、Esc 与右键重新入场保护由 `src/pet-app/pet-hover-quick-actions.ts` / `control-surface.ts` 承接
+- 完整菜单复用悬停入口中的聊天按钮节点，右键打开时由悬停位置过渡到菜单位置。按钮圆形参与窗口交互命中，按钮间隙继续透传；原生小窗扩展临时画布时沿用主体锚点，不写入保存位置
 - 按 action model 顺序将可访问图标按钮接入既有动作路由；菜单打开后提供键盘焦点浏览，Escape 关闭后把焦点还给桌宠，并阻止重复点击再次调用动作
 - 桌面态菜单仅将圆形控件纳入独立 overlay 命中区域，菜单宿主外框与按钮间隙不扩大该命中范围；最终输入仍由 runtime 的 alpha 判定和 Tauri ignore-cursor 状态共同决定
 - 浏览器 fallback 在短 viewport 下仅为显示适配当前桌宠画布，不改写用户保存的缩放值；窗口宽度变化时重排菜单按钮

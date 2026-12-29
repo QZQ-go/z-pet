@@ -80,6 +80,20 @@ describe("createInteractiveOverlayHitTest", () => {
 		expect(button.hasAttribute("data-pet-overlay-hover")).toBe(false);
 	});
 
+	it("uses only circular hover-action buttons as interactive overlay pixels", () => {
+		const actions = createOverlay({ left: 100, right: 200, top: 100, bottom: 200 });
+		actions.dataset.petOverlayHit = "controls";
+		const button = document.createElement("button");
+		button.dataset.action = "open-quick-input";
+		stubRect(button, { left: 100, right: 140, top: 100, bottom: 140 });
+		actions.append(button);
+		const hitTest = createInteractiveOverlayHitTest(() => [actions]);
+
+		expect(hitTest({ x: 120, y: 120 })).toBe(true);
+		expect(hitTest({ x: 100, y: 100 })).toBe(false);
+		expect(hitTest({ x: 150, y: 120 })).toBe(false);
+	});
+
 	it("hits the overlay's own rect and mirrors hover state onto the host", () => {
 		const host = createOverlay({ left: 100, right: 300, top: 50, bottom: 150 });
 		const hitTest = createInteractiveOverlayHitTest(() => [host]);

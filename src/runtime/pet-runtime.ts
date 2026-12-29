@@ -97,6 +97,10 @@ interface PetRuntimeControlSurface {
     cursorInsidePet: boolean;
   }): void;
   isInteractiveOverlayAt?(point: { x: number; y: number }): boolean;
+  sampleHoverQuickActions?(sample: { x: number; y: number; insidePet: boolean; eligible: boolean }): void;
+  cancelHoverQuickActions?(blockUntilPointerExit?: boolean): void;
+  disposeHoverQuickActions?(): void;
+  canShowHoverQuickActions?(): boolean;
 }
 
 export interface CreatePetRuntimeOptions {
@@ -623,6 +627,12 @@ export function createPetRuntime({
       && isRestCycleEligible();
   }
 
+  function canShowHoverQuickActions(): boolean {
+    return attached && renderingActive && !document.hidden
+      && !activeClip && !activePresenceLeaseId && !renderer.getHitTestVisual().transitioning
+      && isRestCycleEligible() && (controlSurface.canShowHoverQuickActions?.() ?? true);
+  }
+
   // Stay in idle: a hover does not own the action return timer, the speech
   // lease or the orchestrator's previous mode. Only the visible face changes.
   const hover = enableHover ? createPetHover({
@@ -657,6 +667,7 @@ export function createPetRuntime({
 
   function cancelHover(): void {
     hover?.cancel();
+    controlSurface.cancelHoverQuickActions?.();
     // A fade-out can still be visible after the interaction has ended.
     if (hover) renderer.clearHover();
   }
@@ -996,6 +1007,11 @@ export function createPetRuntime({
     }
     const interactive = cursorInsidePet || overlayHovered;
     hover?.sample({ ...viewportPoint, inside: cursorInsidePet, eligible: canHover() });
+    controlSurface.sampleHoverQuickActions?.({
+      ...viewportPoint,
+      insidePet: cursorInsidePet,
+      eligible: canShowHoverQuickActions(),
+    });
     if (controlSurface.isContextMenuOpen()) {
       controlSurface.syncPointerProtection({ ...viewportPoint, cursorInsidePet: interactive });
     }
@@ -1487,6 +1503,7 @@ export function createPetRuntime({
       activeClip = undefined;
       waitingForVisibilityAfterClip = false;
       motionLifecycle.clear();
+      controlSurface.disposeHoverQuickActions?.();
       renderer.dispose();
       stopIdleBreathingSample?.();
       idleAnimationDriver.detach();

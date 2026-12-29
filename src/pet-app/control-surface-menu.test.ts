@@ -90,6 +90,52 @@ describe('desktop pet context controls layout', () => {
       && y >= work.y + 18 && y + layout.buttonSize <= work.y + work.height - 18)).toBe(true);
   });
 
+  it('keeps the two hover actions in one column and switches to the other side when constrained', () => {
+    const centeredPet = { x: 180, y: 100, width: 240, height: 360 };
+    const centeredWork = { x: 0, y: 0, width: 800, height: 620 };
+    const right = resolvePetContextControlsLayout(centeredPet, centeredWork, 2, {
+      arrangement: 'single-column', preferSide: 'right',
+    });
+    expect(new Set(right.offsets.map(({ x }) => x)).size).toBe(1);
+    expect(right.position.x).toBeGreaterThanOrEqual(centeredPet.x + centeredPet.width);
+    expect(right.offsets.map(({ order }) => order)).toEqual([0, 1]);
+
+    const edgePet = { ...centeredPet, x: 540 };
+    const switched = resolvePetContextControlsLayout(edgePet, centeredWork, 2, {
+      arrangement: 'single-column', preferSide: 'right',
+    });
+    expect(switched.position.x + switched.size.width).toBeLessThanOrEqual(edgePet.x);
+    expect(new Set(switched.offsets.map(({ x }) => x)).size).toBe(1);
+  });
+
+  it.each([
+    [1100, 760],
+    [820, 620],
+    [560, 420],
+  ])('fits the hover action pair inside a %i × %i browser viewport', (width, height) => {
+    const petWidth = Math.min(242, width - 64);
+    const petHeight = Math.min(360, height - 72);
+    const pet = {
+      x: (width - petWidth) / 2,
+      y: (height - petHeight) / 2,
+      width: petWidth,
+      height: petHeight,
+    };
+    const work = { x: 0, y: 0, width, height };
+    const placement = resolvePetContextControlsLayout(pet, work, 2, {
+      arrangement: 'single-column', preferSide: 'right',
+    });
+    expect(new Set(placement.offsets.map(({ x }) => x)).size).toBe(1);
+    for (const offset of placement.offsets) {
+      const left = placement.position.x + offset.x;
+      const top = placement.position.y + offset.y;
+      expect(left).toBeGreaterThanOrEqual(18);
+      expect(left + placement.buttonSize).toBeLessThanOrEqual(width - 18);
+      expect(top).toBeGreaterThanOrEqual(18);
+      expect(top + placement.buttonSize).toBeLessThanOrEqual(height - 18);
+    }
+  });
+
   it('keeps the pet screen point fixed while the button union expands the native window', () => {
     const current = resolvePetLayoutContract(1, false, 'idle', {
       visibleWidth: 242,

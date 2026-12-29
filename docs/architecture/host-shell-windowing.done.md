@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-12-28
-> 更新触发：ZP-2026-0232 拆分覆盖层与窗口交接
+> 更新触发：ZP-2026-0234 主桌宠悬停快捷输入入口
 
 ## 职责
 
@@ -237,12 +237,13 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - `read_performance_power_mode_override`：读取进程环境变量中的本次启动诊断性能模式 override，供 Windows production 测量临时进入低功耗 profile；该命令不写入用户偏好，也不改变主窗口入口 URL 或窗口恢复流程
 - `read_pet_visibility_reason` / `write_pet_visibility_reason` / `mark_pet_hidden_by_chat_handoff` / `clear_pet_chat_handoff_visibility_reason`：读写 shell 层主桌宠可见性意图，供系统级入口与聊天 handoff 共享
 - `read_pet_presence_snapshot`：读取 shell 层低敏 presence fact，供前端诊断、未来 unified presence controller 和系统入口语义对齐使用
+- `open_pet_quick_input_surface`：只允许 `main` caller，复用 `open_quick_input_surface` 打开快捷输入窗；若完整聊天可见则聚焦聊天输入框。此 IPC caller policy 未扩展 Tauri capability。
 
 小窗模式下，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标交给 native resolver 兼容并补全 placement，但启动恢复优先以 shell 状态为准；旧坐标没有原屏幕与 DPI 元数据，跨混合缩放屏幕的首次升级只能尽力恢复。
 
 Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id 应使用稳定英文 id，例如 `show-pet`、`hide-pet`、`open-chat`、`open-console`、`open-ai-settings` 和 `quit`；这些 id 与用户可见中文菜单文案分离，避免后续 copy 调整影响动作分派。用户可见菜单中 `show-pet` 与 `hide-pet` 互斥显示：当前 active presence 可见时显示 `隐藏桌宠`，当前 active presence 被用户隐藏 / 折叠时显示 `显示桌宠`，主窗口对象不可用且聊天态也不可用时保留对应找回 / 隐藏语义但置灰。`open-chat` 固定显示为 `打开聊天窗口`，如果 `pet-chat` 已存在则显示并聚焦既有窗口，不切换成关闭聊天。macOS 通过 Carbon 独占注册全局快捷键，Windows 通过 Tauri v2 `global-shortcut` Rust 插件注册。两个平台均在 visibility state 与 tray setup 建立后注册；注册失败时保留宿主状态并照常启动。
 
-当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs`、`src-tauri/src/platform/shortcuts.rs` 与 `src-tauri/src/platform/windowing.rs`：`tray.rs` 负责原生菜单注册、稳定 item id 解析、从 `PetPresenceSnapshot` 选择显示 / 隐藏动作和事件分派；`shortcuts.rs` 负责注册用户偏好或平台默认组合，在宿主收到按下事件时分发快捷输入或桌宠显隐动作；`windowing.rs` 负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` 创建或聚焦、`pet-console:navigate-section` 事件、可见性 reason、presence snapshot 与聊天态 presence command。系统级入口打开或聚焦聊天窗口时，`src-tauri/src/platform/windowing/chat_handoff.rs` 管理显隐版本、超时及交接监听。它生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。聊天窗口默认尺寸同样在这里落地，当前应与前端 helper 保持 `1040 × 640` 默认、`760 × 560` 最小、`1080 × 780` 最大。控制台窗口尺寸也必须保持前端 helper 与 Rust recovery surface 等价，当前为 `1180 × 720` 默认、`960 × 600` 最小、`1280 × 860` 最大；前端 helper 只把屏幕尺寸用于小屏保护，不再按大屏比例放大初始控制台。`src-tauri/src/commands/presence.rs` 承接 presence 相关 IPC 及控制台的快捷键状态和改键命令。命令策略限定快捷键调用方为 `pet-console`。
+当前系统级入口实现落点是 `src-tauri/src/platform/tray.rs`、`src-tauri/src/platform/shortcuts.rs` 与 `src-tauri/src/platform/windowing.rs`：`tray.rs` 负责原生菜单注册、稳定 item id 解析、从 `PetPresenceSnapshot` 选择显示 / 隐藏动作和事件分派；`shortcuts.rs` 负责注册用户偏好或平台默认组合，在宿主收到按下事件时分发快捷输入或桌宠显隐动作；`windowing.rs` 负责主窗口显示 / 隐藏、`pet-chat` / `pet-console` / `pet-quick-input` 创建或聚焦、`pet-console:navigate-section` 事件、可见性 reason、presence snapshot 与聊天态 presence command。主桌宠悬停快捷输入由 `src-tauri/src/commands/window.rs` 的 `open_pet_quick_input_surface` 进入既有窗口 helper，并由 `contracts/tauri-command-policy.v1.json` 限定为 main caller。系统级入口打开或聚焦聊天窗口时，`src-tauri/src/platform/windowing/chat_handoff.rs` 管理显隐版本、超时及交接监听。它生成 `handoffId`、注册 companion stage ready / failed / closing 监听，并复用 `hidden-by-chat-handoff` 与 `hidden-by-user` 的恢复规则；如果聊天窗口创建或事件投递失败，必须清理已注册监听，避免 recovery surface 留下失效全局 listener。聊天窗口默认尺寸同样在这里落地，当前应与前端 helper 保持 `1040 × 640` 默认、`760 × 560` 最小、`1080 × 780` 最大。控制台窗口尺寸也必须保持前端 helper 与 Rust recovery surface 等价，当前为 `1180 × 720` 默认、`960 × 600` 最小、`1280 × 860` 最大；前端 helper 只把屏幕尺寸用于小屏保护，不再按大屏比例放大初始控制台。`src-tauri/src/commands/presence.rs` 承接 presence 相关 IPC 及控制台的快捷键状态和改键命令。命令策略限定快捷键调用方为 `pet-console`。
 
 同一文件还承接本机素材读写、套组包读写和 AI credential / connection test 等命令。它们属于 Rust 原生命令层，但其领域归属分别由 assets、state/profile 和 AI Gateway 文档约束；不要因为它们同在 `lib.rs` 就把业务职责并入 Host Shell。
 
@@ -276,7 +277,7 @@ Rust `setup` 也是系统级常驻入口的注册位置。tray / menu item id �
 | `pet-console` | 独立控制台 / 长期 authoring 表面；不再包含 Lab 产品入口 | `src/shell/pet-console-window.ts`、`src/console/app.ts` |
 | `pet-chat` | AI 聊天窗口与聊天内 companion stage | `src/shell/pet-chat-window.ts`、`src/shell/pet-chat-handoff.ts`、`src/chat/pet-chat-app.ts` |
 | `pet-gallery-preview` | 图库素材预览窗口 | `src/shell/pet-gallery-preview-window.ts`、`src/gallery/pet-gallery-preview-app.ts` |
-| `pet-quick-input` | 快捷输入轻量浮层（Rust 全局快捷键创建，不做聊天 handoff） | `src-tauri/src/platform/windowing.rs`（`ToolWindowKind::QuickInput`）、`src/shell/pet-quick-input-window.ts`、`src/bootstrap/quick-input-view.ts` |
+| `pet-quick-input` | 快捷输入轻量浮层（Rust 全局快捷键或 main 请求创建，不做聊天 handoff） | `src-tauri/src/platform/windowing.rs`（`ToolWindowKind::QuickInput`）、`src/shell/pet-quick-input-window.ts`、`src/bootstrap/quick-input-view.ts` |
 
 长期约束：
 

@@ -7,6 +7,9 @@ export interface MountedPetAppElements {
 	frontImage: HTMLImageElement | null;
 	backImage: HTMLImageElement | null;
 	contextMenu: HTMLElement;
+	hoverActions: HTMLElement;
+	quickInputAction: HTMLElement;
+	quickInputHint: HTMLElement;
 	chatAction: HTMLElement;
 	labAction: HTMLElement | null;
 	resizeAction: HTMLElement;
@@ -35,6 +38,11 @@ export function collectMountedPetAppElements(
 	const backImage =
 		backFace?.querySelector<HTMLImageElement>(".pet-image") ?? null;
 	const contextMenu = root.querySelector<HTMLElement>(".pet-context-menu");
+	const hoverActions = root.querySelector<HTMLElement>(".pet-hover-actions");
+	const quickInputAction = root.querySelector<HTMLElement>(
+		'[data-action="open-quick-input"]',
+	);
+	const quickInputHint = root.querySelector<HTMLElement>(".pet-hover-actions__hint");
 	const chatAction = root.querySelector<HTMLElement>(
 		'[data-action="open-chat"]',
 	);
@@ -72,6 +80,9 @@ export function collectMountedPetAppElements(
 		!card ||
 		!subjectFrame ||
 		!contextMenu ||
+		!hoverActions ||
+		!quickInputAction ||
+		!quickInputHint ||
 		!chatAction ||
 		!resizeAction ||
 		!settingsAction ||
@@ -95,6 +106,9 @@ export function collectMountedPetAppElements(
 		frontImage,
 		backImage,
 		contextMenu,
+		hoverActions,
+		quickInputAction,
+		quickInputHint,
 		chatAction,
 		labAction,
 		resizeAction,

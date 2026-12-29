@@ -116,6 +116,10 @@ function createElements() {
           <button type="button" data-action="close-window">关闭桌宠</button>
         </div>
       </div>
+      <div class="pet-hover-actions" role="group" hidden inert aria-hidden="true" data-pet-overlay-hit="controls">
+        <button type="button" class="pet-hover-actions__button" data-action="open-quick-input" tabindex="-1">快捷输入</button>
+        <span class="pet-hover-actions__hint" hidden>和我说句话</span>
+      </div>
       <div class="pet-stage" style="--pet-scale: 1">
         <div class="pet-central-stage">
           <div class="pet-subject-frame" data-pet-subject-frame>
@@ -146,6 +150,9 @@ function createElements() {
   const subjectFrame = document.body.querySelector<HTMLElement>('.pet-subject-frame');
   const card = document.body.querySelector<HTMLElement>('.pet-card');
   const contextMenu = document.body.querySelector<HTMLElement>('.pet-context-menu');
+  const hoverActions = document.body.querySelector<HTMLElement>('.pet-hover-actions');
+  const quickInputAction = document.body.querySelector<HTMLElement>('[data-action="open-quick-input"]');
+  const quickInputHint = document.body.querySelector<HTMLElement>('.pet-hover-actions__hint');
   const chatAction = document.body.querySelector<HTMLElement>('[data-action="open-chat"]');
   const resizeAction = document.body.querySelector<HTMLElement>('[data-action="resize"]');
   const settingsAction = document.body.querySelector<HTMLElement>('[data-action="open-settings"]');
@@ -161,6 +168,9 @@ function createElements() {
     || !subjectFrame
     || !card
     || !contextMenu
+    || !hoverActions
+    || !quickInputAction
+    || !quickInputHint
     || !chatAction
     || !resizeAction
     || !settingsAction
@@ -181,6 +191,9 @@ function createElements() {
     subjectFrame,
     card,
     contextMenu,
+    hoverActions,
+    quickInputAction,
+    quickInputHint,
     chatAction,
     resizeAction,
     settingsAction,
@@ -224,6 +237,143 @@ describe('pet-control-surface', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('shows two discoverable actions after 400 ms and opens quick input once', () => {
+    const elements = createElements();
+    const openQuickInputWindow = vi.fn();
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(), applyPetScale() {}, openQuickInputWindow,
+      dispatchRuntimeCommand() {},
+    });
+    surface.attach();
+
+    surface.sampleHoverQuickActions({ x: 200, y: 200, insidePet: true, eligible: true });
+    vi.advanceTimersByTime(399);
+    expect(elements.hoverActions.hidden).toBe(true);
+    vi.advanceTimersByTime(1);
+
+    expect(elements.hoverActions.hidden).toBe(false);
+    expect(elements.hoverActions.getAttribute('aria-hidden')).toBeNull();
+    expect(elements.quickInputAction.getAttribute('aria-label')).toBe('快捷输入');
+    expect(elements.chatAction.getAttribute('aria-label')).toBe('打开聊天');
+    expect(elements.chatAction.parentElement).toBe(elements.hoverActions);
+
+    elements.quickInputAction.click();
+    elements.quickInputAction.click();
+    expect(openQuickInputWindow).toHaveBeenCalledOnce();
+    expect(elements.hoverActions.hidden).toBe(true);
+    expect(elements.chatAction.parentElement).toBe(elements.contextMenu.querySelector('.pet-context-menu__group'));
+  });
+
+  it('holds focused actions, closes on Escape, and rearms after a right-click only once the pointer leaves', () => {
+    const elements = createElements();
+    const openChatWindow = vi.fn();
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(), applyPetScale() {}, openChatWindow,
+      dispatchRuntimeCommand() {},
+    });
+    surface.attach();
+    surface.sampleHoverQuickActions({ x: 200, y: 200, insidePet: true, eligible: true });
+    vi.advanceTimersByTime(400);
+
+    elements.chatAction.focus();
+    surface.sampleHoverQuickActions({ x: 800, y: 600, insidePet: false, eligible: true });
+    vi.advanceTimersByTime(1_000);
+    expect(elements.hoverActions.hidden).toBe(false);
+    elements.chatAction.click();
+    expect(openChatWindow).toHaveBeenCalledOnce();
+    expect(elements.hoverActions.hidden).toBe(true);
+
+    surface.sampleHoverQuickActions({ x: -1, y: -1, insidePet: false, eligible: true });
+    surface.sampleHoverQuickActions({ x: 200, y: 200, insidePet: true, eligible: true });
+    vi.advanceTimersByTime(400);
+    elements.quickInputAction.focus();
+    elements.quickInputAction.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    expect(elements.hoverActions.hidden).toBe(true);
+
+    surface.sampleHoverQuickActions({ x: -1, y: -1, insidePet: false, eligible: true });
+    surface.sampleHoverQuickActions({ x: 200, y: 200, insidePet: true, eligible: true });
+    vi.advanceTimersByTime(400);
+    expect(elements.hoverActions.hidden).toBe(false);
+  });
+
+  it('hands the shared chat button to the full menu and rearms only after pointer exit', () => {
+    const elements = createElements();
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
+      windowController: createWindowControllerSpy(), applyPetScale() {}, dispatchRuntimeCommand() {},
+    });
+    surface.attach();
+    surface.sampleHoverQuickActions({ x: 200, y: 200, insidePet: true, eligible: true });
+    vi.advanceTimersByTime(400);
+    expect(elements.hoverActions.hidden).toBe(false);
+
+    surface.openContextMenuAt({ x: 300, y: 220 });
+    expect(elements.hoverActions.hidden).toBe(true);
+    expect(elements.chatAction.parentElement).toBe(elements.contextMenu.querySelector('.pet-context-menu__group'));
+    surface.closeContextMenu({ immediate: true });
+    expect(surface.canShowHoverQuickActions()).toBe(true);
+    surface.sampleHoverQuickActions({ x: 200, y: 200, insidePet: true, eligible: true });
+    vi.advanceTimersByTime(500);
+    expect(elements.hoverActions.hidden).toBe(true);
+    surface.sampleHoverQuickActions({ x: -1, y: -1, insidePet: false, eligible: true });
+    surface.sampleHoverQuickActions({ x: 200, y: 200, insidePet: true, eligible: true });
+    vi.advanceTimersByTime(400);
+    expect(elements.hoverActions.hidden).toBe(false);
+  });
+
+  it('expands and restores a native small window around the pet without writing a saved position', async () => {
+    const elements = createElements();
+    const layouts: Array<{ layoutMode?: string; layoutContract?: { subjectFrameCenter: { x: number; y: number } } }> = [];
+    const outerPosition = { x: 400, y: 240 };
+    const baseLayout = resolvePetLayoutContract(1, false, 'idle');
+    const windowController = {
+      ...createWindowControllerSpy(),
+      async getWindowOuterPosition() { return outerPosition; },
+      async getScaleFactor() { return 1; },
+      async getWorkAreaAt() {
+        return { position: { x: 0, y: 0 }, size: { width: 1920, height: 1080 } };
+      },
+    };
+    const syncWindowLayout = vi.fn(async (layout: {
+      layoutMode?: string;
+      layoutContract?: { windowSize: { width: number; height: number }; subjectFrameCenter: { x: number; y: number } };
+    }) => {
+      layouts.push(layout);
+      if (layout.layoutContract) {
+        vi.stubGlobal('innerWidth', layout.layoutContract.windowSize.width);
+        vi.stubGlobal('innerHeight', layout.layoutContract.windowSize.height);
+      } else if (layout.layoutMode === 'idle') {
+        vi.stubGlobal('innerWidth', baseLayout.windowSize.width);
+        vi.stubGlobal('innerHeight', baseLayout.windowSize.height);
+      }
+    });
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(),
+      windowController, applyPetScale() {}, syncWindowLayout, dispatchRuntimeCommand() {},
+    });
+    surface.attach();
+    layouts.length = 0;
+    surface.sampleHoverQuickActions({ x: 200, y: 200, insidePet: true, eligible: true });
+    await vi.advanceTimersByTimeAsync(400);
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
+
+    expect(elements.hoverActions.hidden).toBe(false);
+    expect(layouts.some(({ layoutMode, layoutContract }) =>
+      layoutMode === 'interactive-overlay' && layoutContract !== undefined)).toBe(true);
+    expect(outerPosition).toEqual({ x: 400, y: 240 });
+
+    surface.cancelHoverQuickActions();
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
+    expect(elements.hoverActions.hidden).toBe(true);
+    expect(layouts[layouts.length - 1]?.layoutMode).toBe('idle');
+    expect(layouts[layouts.length - 1]?.layoutContract).toBeUndefined();
+    expect(outerPosition).toEqual({ x: 400, y: 240 });
   });
 
   it('opens stories independently without hiding the pet or changing work mode', async () => {

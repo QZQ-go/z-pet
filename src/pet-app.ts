@@ -640,6 +640,7 @@ export async function mountPetApp(
 		applyPetScale,
 		syncWindowLayout: windowLayoutSync.syncWindowLayout,
 		overlayPetPosition,
+		getInteractiveOverlays: () => Array.from(interactiveOverlays),
 		openResizeEditor: resizeEditor.open,
 		dispatchRuntimeCommand(command) {
 			void dispatchRuntimeCommand(command);

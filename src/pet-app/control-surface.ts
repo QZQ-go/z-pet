@@ -29,6 +29,7 @@ import {
   resolvePetContextControlsLayout,
 } from "./control-surface-menu";
 import { createContextMenuMotion } from './control-surface-menu-motion';
+import { createPetHoverQuickActions } from './pet-hover-quick-actions';
 import {
   clampConfiguredScaleForResizeEditing,
   formatResizeScaleLabel,
@@ -62,6 +63,9 @@ function shouldUseManualResize(): boolean {
 interface PetControlSurfaceElements {
   card: HTMLElement;
   contextMenu: HTMLElement;
+  hoverActions: HTMLElement;
+  quickInputAction: HTMLElement;
+  quickInputHint: HTMLElement;
   chatAction?: HTMLElement;
   labAction?: HTMLElement;
   resizeAction: HTMLElement;
@@ -107,7 +111,9 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
     setAnchor(anchor: { x: number; y: number }): void;
     saveAnchor(): void;
   };
+  getInteractiveOverlays?: () => readonly HTMLElement[];
   openChatWindow?: () => void | Promise<void>;
+  openQuickInputWindow?: () => void | Promise<void>;
   openStoryWindow?: () => void | Promise<void>;
   openLabWindow?: () => void | Promise<void>;
   openSettingsWindow?: () => void | Promise<void>;
@@ -120,6 +126,10 @@ export interface PetControlSurface {
   consumeSuppressedClick(): boolean;
   hasActivePointerGesture(): boolean;
   isContextMenuOpen(): boolean;
+  canShowHoverQuickActions(): boolean;
+  sampleHoverQuickActions(sample: { x: number; y: number; insidePet: boolean; eligible: boolean }): void;
+  cancelHoverQuickActions(blockUntilPointerExit?: boolean): void;
+  disposeHoverQuickActions(): void;
   isContextMenuLayoutActive(): boolean;
   isReplyBubbleWindowTransitioning?(): boolean;
   getReplyBubbleLayoutVersion?(): number;
@@ -159,6 +169,9 @@ function resolveDragOriginElement(card: HTMLElement): HTMLElement | null {
 export function createPetControlSurface({
   card,
   contextMenu,
+  hoverActions,
+  quickInputAction,
+  quickInputHint,
   chatAction,
   labAction,
   resizeAction,
@@ -181,11 +194,13 @@ export function createPetControlSurface({
   syncWindowLayout,
   overlayPetPosition,
   openChatWindow,
+  openQuickInputWindow,
   openStoryWindow,
   openLabWindow,
   openSettingsWindow,
   openResizeEditor,
   dispatchRuntimeCommand,
+  getInteractiveOverlays,
 }: CreatePetControlSurfaceOptions): PetControlSurface {
   let dragStartPosition: { x: number; y: number } | null = null;
   let overlayDragStartAnchor: { x: number; y: number } | null = null;
@@ -198,7 +213,11 @@ export function createPetControlSurface({
   let isContextMenuOpen = false;
   let isContextMenuHovered = false;
   let contextMenuLayout: PetLayoutContract | undefined;
+  let quickActionLayout: PetLayoutContract | undefined;
   let contextMenuRequestId = 0;
+  let quickActionPresentationRevision = 0;
+  let quickActionWindowTransition: Promise<void> | null = null;
+  let preserveQuickActionLayoutOnHide = false;
   let isContextMenuPositioning = false;
   let menuWindowTransition: Promise<void> | null = null;
   let replyLayout: PetLayoutContract | undefined;
@@ -211,7 +230,25 @@ export function createPetControlSurface({
   const browserPreview = !canExpandMenuWindow && !isTauriRuntime();
   const stage = card.closest<HTMLElement>('.pet-stage');
   const menuButtons = Array.from(contextMenu.querySelectorAll<HTMLButtonElement>('button[data-action]'));
+  const hoverActionButtons = [quickInputAction, chatAction]
+    .filter((button): button is HTMLElement => button !== undefined);
   const menuMotion = createContextMenuMotion(menuButtons);
+  const hoverActionsMotion = createContextMenuMotion(hoverActionButtons as HTMLButtonElement[]);
+  let hoverActionControls: PetContextControlsLayout | undefined;
+  const contextChatActionHome = chatAction?.parentNode
+    ? { parent: chatAction.parentNode, nextSibling: chatAction.nextSibling }
+    : undefined;
+  const contextChatActionAttributes = chatAction ? {
+    className: chatAction.className,
+    role: chatAction.getAttribute('role'),
+    ariaLabel: chatAction.getAttribute('aria-label'),
+    title: chatAction.getAttribute('title'),
+    tabIndex: chatAction.getAttribute('tabindex'),
+    style: chatAction.getAttribute('style'),
+  } : undefined;
+  let pendingQuickChatRect: DOMRect | undefined;
+  let quickActionHintTimer: number | undefined;
+  let quickActionHintUsed = false;
   let menuControls: PetContextControlsLayout | undefined;
   let isContextMenuLeaving = false;
   let isResizeEditing = false;
@@ -293,6 +330,289 @@ export function createPetControlSurface({
     }
     // A width-only resize can move the card without changing its scale.
     if (isContextMenuOpen) placeContextControlsInBrowserWindow();
+    else if (!hoverActions.hidden) positionHoverActions();
+  }
+
+  function restoreChatActionAttribute(name: string, value: string | null): void {
+    if (!chatAction) return;
+    if (value === null) chatAction.removeAttribute(name);
+    else chatAction.setAttribute(name, value);
+  }
+
+  function returnChatActionToMenu(): void {
+    if (!chatAction || !contextChatActionHome || !contextChatActionAttributes) return;
+    if (chatAction.parentNode !== contextChatActionHome.parent) {
+      const nextSibling = contextChatActionHome.nextSibling?.parentNode === contextChatActionHome.parent
+        ? contextChatActionHome.nextSibling : null;
+      contextChatActionHome.parent.insertBefore(chatAction, nextSibling);
+    }
+    chatAction.className = contextChatActionAttributes.className;
+    restoreChatActionAttribute('role', contextChatActionAttributes.role);
+    restoreChatActionAttribute('aria-label', contextChatActionAttributes.ariaLabel);
+    restoreChatActionAttribute('title', contextChatActionAttributes.title);
+    restoreChatActionAttribute('tabindex', contextChatActionAttributes.tabIndex);
+    restoreChatActionAttribute('style', contextChatActionAttributes.style);
+  }
+
+  function prepareChatActionForHover(): void {
+    if (!chatAction || chatAction.parentNode === hoverActions) return;
+    hoverActions.append(chatAction);
+    chatAction.className = 'pet-hover-actions__button';
+    chatAction.setAttribute('role', 'button');
+    chatAction.setAttribute('aria-label', '打开聊天');
+    chatAction.setAttribute('title', '打开聊天');
+    chatAction.setAttribute('tabindex', '0');
+    chatAction.removeAttribute('data-activated');
+  }
+
+  function overlapArea(
+    left: number,
+    top: number,
+    width: number,
+    height: number,
+    other: DOMRect,
+  ): number {
+    const intersectionWidth = Math.max(0, Math.min(left + width, other.right) - Math.max(left, other.left));
+    const intersectionHeight = Math.max(0, Math.min(top + height, other.bottom) - Math.max(top, other.top));
+    return intersectionWidth * intersectionHeight;
+  }
+
+  function positionHoverActions(): boolean {
+    const layout = appliedLayout ?? resolvePetLayoutContract(
+      getActiveScale(), false, getWindowLayoutMode(), getVisualCalibration?.(),
+    );
+    const pet = readMenuVisualBounds(card, layout, getActiveScale());
+    const workArea = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+    const candidates = (['left', 'right'] as const).map((preferSide) => ({
+      preferSide,
+      controls: resolvePetContextControlsLayout(pet, workArea, hoverActionButtons.length, {
+        arrangement: 'single-column',
+        preferSide,
+      }),
+    }));
+    const replyRects = (getInteractiveOverlays?.() ?? [])
+      .filter((overlay) => overlay.hasAttribute('data-pet-reply-bubble-host') && isVisibleElement(overlay))
+      .map((overlay) => overlay.getBoundingClientRect());
+    const candidateScore = ({ controls }: typeof candidates[number]) => {
+      return controls.offsets.reduce((score, offset) => score + replyRects.reduce((overlap, rect) =>
+        overlap + overlapArea(controls.position.x + offset.x, controls.position.y + offset.y,
+          controls.buttonSize, controls.buttonSize, rect), 0), 0);
+    };
+    const selected = candidates.reduce((best, candidate) =>
+      candidateScore(candidate) < candidateScore(best) ? candidate : best);
+    const { controls } = selected;
+    hoverActions.style.left = `${controls.position.x}px`;
+    hoverActions.style.top = `${controls.position.y}px`;
+    hoverActions.style.width = `${controls.size.width}px`;
+    hoverActions.style.height = `${controls.size.height}px`;
+    hoverActions.style.setProperty('--pet-menu-button-size', `${controls.buttonSize}px`);
+    hoverActions.dataset.side = controls.position.x < pet.x + pet.width / 2 ? 'left' : 'right';
+    hoverActionButtons.forEach((button, index) => {
+      const offset = controls.offsets[index];
+      button.style.left = `${offset.x}px`;
+      button.style.top = `${offset.y}px`;
+    });
+    hoverActionControls = controls;
+
+    const firstButtonX = controls.position.x + controls.offsets[0].x;
+    const hintInset = controls.buttonSize + 150;
+    const hintFits = hoverActions.dataset.side === 'right'
+      ? workArea.width - firstButtonX - controls.buttonSize >= 150
+      : firstButtonX >= hintInset;
+    quickInputHint.hidden = quickActionHintUsed || !hintFits;
+    if (!quickInputHint.hidden) {
+      quickActionHintUsed = true;
+      window.clearTimeout(quickActionHintTimer);
+      quickActionHintTimer = window.setTimeout(() => {
+        quickInputHint.hidden = true;
+        quickActionHintTimer = undefined;
+      }, 1_800);
+    }
+    return true;
+  }
+
+  async function expandWindowForHoverActions(revision: number): Promise<void> {
+    if (!canExpandMenuWindow || !windowController.getWindowOuterPosition
+      || !windowController.getScaleFactor || !windowController.getWorkAreaAt || !syncWindowLayout) {
+      positionHoverActions();
+      return;
+    }
+    const previousState = captureUiState();
+    const currentLayout = appliedLayout ?? resolvePetLayoutContract(
+      getActiveScale(), false, previousState.layoutMode, getVisualCalibration?.(),
+    );
+    const [origin, scale] = await Promise.all([
+      windowController.getWindowOuterPosition(), windowController.getScaleFactor(),
+    ]);
+    if (revision !== quickActionPresentationRevision) return;
+    if (!origin || !Number.isFinite(scale) || scale <= 0) throw new Error('Quick-action window geometry unavailable');
+    const pointer = {
+      x: origin.x + currentLayout.subjectFrameCenter.x * scale,
+      y: origin.y + currentLayout.subjectFrameCenter.y * scale,
+    };
+    const workArea = await windowController.getWorkAreaAt(pointer);
+    if (revision !== quickActionPresentationRevision) return;
+    if (!workArea) throw new Error('Quick-action monitor work area unavailable');
+    const localWorkArea = {
+      x: (workArea.position.x - origin.x) / scale,
+      y: (workArea.position.y - origin.y) / scale,
+      width: workArea.size.width / scale,
+      height: workArea.size.height / scale,
+    };
+    const pet = readMenuVisualBounds(card, currentLayout, getActiveScale());
+    const replyRects = (getInteractiveOverlays?.() ?? [])
+      .filter((overlay) => overlay.hasAttribute('data-pet-reply-bubble-host') && isVisibleElement(overlay))
+      .map((overlay) => overlay.getBoundingClientRect());
+    const candidates = (['left', 'right'] as const).map((preferSide) => ({
+      preferSide,
+      controls: resolvePetContextControlsLayout(pet, localWorkArea, hoverActionButtons.length, {
+        arrangement: 'single-column', preferSide,
+      }),
+    }));
+    const score = (candidate: typeof candidates[number]) => candidate.controls.offsets.reduce(
+      (total, offset) => total + replyRects.reduce((overlap, rect) => overlap + overlapArea(
+        candidate.controls.position.x + offset.x,
+        candidate.controls.position.y + offset.y,
+        candidate.controls.buttonSize,
+        candidate.controls.buttonSize,
+        rect,
+      ), 0),
+      0,
+    );
+    const selected = candidates.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best);
+    const controls = selected.controls;
+    const plan = fitPetOverlayInWindow(controls.position, controls.size, currentLayout, getActiveScale());
+    quickActionLayout = plan.layout;
+    await syncUi(previousState);
+    if (revision !== quickActionPresentationRevision) return;
+    positionHoverActions();
+  }
+
+  function revealHoverQuickActions(): void {
+    hoverActions.hidden = false;
+    hoverActions.inert = false;
+    hoverActions.removeAttribute('aria-hidden');
+    quickInputAction.setAttribute('tabindex', '0');
+    quickInputAction.setAttribute('aria-label', '快捷输入');
+    quickInputAction.setAttribute('title', '快捷输入');
+    hoverActions.dataset.visible = 'true';
+    delete hoverActions.dataset.leaving;
+    if (hoverActionControls) hoverActionsMotion.play(hoverActionControls, 'in');
+  }
+
+  function showHoverQuickActions(): void {
+    const isReturningDuringExit = !hoverActions.hidden && hoverActions.dataset.leaving === 'true';
+    if (hoverActions.hidden) {
+      prepareChatActionForHover();
+      const revision = ++quickActionPresentationRevision;
+      if (!canExpandMenuWindow) {
+        positionHoverActions();
+        revealHoverQuickActions();
+        return;
+      }
+      void expandWindowForHoverActions(revision).then(() => {
+        if (revision === quickActionPresentationRevision && hoverQuickActions.isVisible()) {
+          revealHoverQuickActions();
+        }
+      }).catch((error) => {
+        if (revision === quickActionPresentationRevision) {
+          recordRendererDiagnostic({
+            surface: 'main', category: 'pet-hover-actions-placement-failed', severity: 'warn',
+            message: 'failed to place pet hover actions', error,
+          });
+          positionHoverActions();
+          revealHoverQuickActions();
+        }
+      });
+      return;
+    }
+    if (isReturningDuringExit) {
+      hoverActions.inert = false;
+      hoverActions.removeAttribute('aria-hidden');
+      revealHoverQuickActions();
+      return;
+    }
+    revealHoverQuickActions();
+  }
+
+  function hideHoverQuickActions(): void {
+    const revision = ++quickActionPresentationRevision;
+    const previousState = captureUiState();
+    const shouldRestoreWindow = Boolean(quickActionLayout) && !preserveQuickActionLayoutOnHide;
+    quickActionLayout = undefined;
+    window.clearTimeout(quickActionHintTimer);
+    quickActionHintTimer = undefined;
+    quickInputHint.hidden = true;
+    const active = document.activeElement;
+    if (active instanceof HTMLElement && hoverActions.contains(active)) {
+      active.blur();
+      hoverQuickActions.setFocused(false);
+    }
+    hoverActions.hidden = true;
+    hoverActions.inert = true;
+    hoverActions.setAttribute('aria-hidden', 'true');
+    delete hoverActions.dataset.visible;
+    delete hoverActions.dataset.leaving;
+    hoverActionsMotion.cancel();
+    quickInputAction.removeAttribute('style');
+    quickInputAction.setAttribute('tabindex', '-1');
+    returnChatActionToMenu();
+    if (shouldRestoreWindow) {
+      const transition = syncUi(previousState);
+      quickActionWindowTransition = transition;
+      void transition.catch((error) => {
+        if (quickActionPresentationRevision === revision) {
+          recordRendererDiagnostic({
+            surface: 'main', category: 'pet-hover-actions-layout-restore-failed', severity: 'warn',
+            message: 'failed to restore the pet window after hover actions closed', error,
+          });
+        }
+      }).finally(() => {
+        if (quickActionWindowTransition === transition) quickActionWindowTransition = null;
+      });
+    }
+  }
+
+  function afterHoverActionsRestored(action: () => void | Promise<void>): void {
+    const report = (error: unknown) => recordRendererDiagnostic({
+      surface: 'main', category: 'pet-hover-action-dispatch-failed', severity: 'warn',
+      message: 'failed to open a surface from the pet hover actions', error,
+    });
+    const transition = quickActionWindowTransition;
+    if (!transition) {
+      try {
+        void Promise.resolve(action()).catch(report);
+      } catch (error) {
+        report(error);
+      }
+      return;
+    }
+    void transition.catch(() => {}).then(action).catch(report);
+  }
+
+  const hoverQuickActions = createPetHoverQuickActions({
+    onShow: showHoverQuickActions,
+    onBeginLeave: () => {
+      hoverActions.dataset.leaving = 'true';
+      if (hoverActionControls) hoverActionsMotion.play(hoverActionControls, 'out');
+    },
+    onHide: hideHoverQuickActions,
+    exitDurationMs: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : undefined,
+  });
+
+  function animateChatActionFromHoverPosition(): void {
+    const start = pendingQuickChatRect;
+    pendingQuickChatRect = undefined;
+    if (!start || !chatAction || !window.matchMedia?.('(prefers-reduced-motion: no-preference)').matches
+      || typeof chatAction.animate !== 'function') return;
+    const target = chatAction.getBoundingClientRect();
+    const x = start.left - target.left;
+    const y = start.top - target.top;
+    if (!x && !y) return;
+    chatAction.animate([
+      { transform: `translate(${x}px, ${y}px)` },
+      { transform: 'none' },
+    ], { duration: 180, easing: 'ease-out' });
   }
 
   function getWindowLayoutMode(): PetWindowLayoutMode {
@@ -300,7 +620,8 @@ export function createPetControlSurface({
       return 'resize-editing';
     }
 
-    return (isContextMenuOpen || isContextMenuLeaving) && (!canExpandMenuWindow || contextMenuLayout)
+    return (isContextMenuOpen || isContextMenuLeaving || quickActionLayout)
+      && (!canExpandMenuWindow || contextMenuLayout || quickActionLayout)
       ? 'interactive-overlay'
       : 'idle';
   }
@@ -487,7 +808,8 @@ export function createPetControlSurface({
     const resizeLayoutActive = isResizeLayoutActive();
     const layoutMode = getWindowLayoutMode();
     const syncVersion = ++uiSyncVersion;
-    const targetMenuLayout = contextMenuLayout ?? (isContextMenuOpen || resizeLayoutActive ? undefined : replyLayout);
+    const targetMenuLayout = contextMenuLayout ?? quickActionLayout
+      ?? (isContextMenuOpen || resizeLayoutActive ? undefined : replyLayout);
     const transitionFrom = canExpandMenuWindow && (targetMenuLayout || menuWindowTransition || replyTransitioning)
       ? appliedLayout : undefined;
     appliedLayout = targetMenuLayout ?? resolvePetLayoutContract(nextScale, resizeLayoutActive, layoutMode, getVisualCalibration?.());
@@ -771,7 +1093,10 @@ export function createPetControlSurface({
       if (menuWindowTransition !== transition) return;
       menuWindowTransition = null;
       if (!isContextMenuOpen || requestId !== contextMenuRequestId) return;
-      if (opening && menuControls) menuMotion.play(menuControls, 'in');
+      if (opening && menuControls) {
+        menuMotion.play(menuControls, 'in');
+        animateChatActionFromHoverPosition();
+      }
       focused?.focus({ preventScroll: true });
       if (opening) void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
       void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
@@ -816,11 +1141,19 @@ export function createPetControlSurface({
       return;
     }
     const previousState = captureUiState();
+    const currentLayout = replyLayout ?? contextMenuLayout ?? quickActionLayout
+      ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode, getVisualCalibration?.());
+    if (hoverQuickActions.isVisible()) {
+      if (chatAction?.parentNode === hoverActions) pendingQuickChatRect = chatAction.getBoundingClientRect();
+      preserveQuickActionLayoutOnHide = true;
+      hoverQuickActions.cancel({ blockUntilPointerExit: true });
+      preserveQuickActionLayoutOnHide = false;
+    }
     isContextMenuLeaving = false;
     menuWindowTransition = null;
     contextMenu.inert = false;
     contextMenu.removeAttribute('aria-hidden');
-    const currentLayout = replyLayout ?? contextMenuLayout ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode, getVisualCalibration?.());
+    quickActionLayout = undefined;
     if (replyLayout) ++replyLayoutVersion;
     replyLayout = undefined;
     ++contextMenuRequestId;
@@ -850,7 +1183,10 @@ export function createPetControlSurface({
 
     void syncUi(previousState);
     placeContextControlsInBrowserWindow();
-    if (menuControls) menuMotion.play(menuControls, 'in');
+    if (menuControls) {
+      menuMotion.play(menuControls, 'in');
+      animateChatActionFromHoverPosition();
+    }
     void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
     menuButtons[0].focus({ preventScroll: true });
   }
@@ -1060,6 +1396,40 @@ export function createPetControlSurface({
   function handleChatAction(): void {
     closeContextMenu();
     afterMenuWindowRestored(() => openChatWindow?.());
+  }
+
+  function handleQuickInputAction(event: MouseEvent): void {
+    event.preventDefault();
+    event.stopPropagation();
+    if (hoverActions.hidden || !hoverQuickActions.isVisible()) return;
+    hoverQuickActions.cancel({ blockUntilPointerExit: true });
+    afterHoverActionsRestored(() => openQuickInputWindow?.());
+  }
+
+  function handleHoverChatAction(event: MouseEvent): void {
+    if (chatAction?.parentNode !== hoverActions || !hoverQuickActions.isVisible()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    hoverQuickActions.cancel({ blockUntilPointerExit: true });
+    afterHoverActionsRestored(() => openChatWindow?.());
+  }
+
+  function handleHoverActionsKeyDown(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || !hoverQuickActions.isVisible()) return;
+    event.preventDefault();
+    event.stopPropagation();
+    hoverQuickActions.cancel({ blockUntilPointerExit: true });
+  }
+
+  function handleHoverActionsFocusOut(): void {
+    queueMicrotask(() => hoverQuickActions.setFocused(hoverActions.contains(document.activeElement)));
+  }
+
+  function canShowHoverQuickActions(): boolean {
+    return !isContextMenuOpen && !isContextMenuLeaving && !isContextMenuPositioning
+      && !isResizeLayoutActive() && !isResizeExitClosing
+      && dragStartPosition === null && activeResizeCorner === null && manualResizeSession === null
+      && !isResizePointerSessionActive;
   }
 
   function handleStoryAction(): void {
@@ -1472,6 +1842,11 @@ export function createPetControlSurface({
       contextMenu.addEventListener('mouseenter', handleContextMenuMouseEnter);
       contextMenu.addEventListener('mouseleave', handleContextMenuMouseLeave);
       bindContextMenuAction(chatAction, handleChatAction);
+      quickInputAction.addEventListener('click', handleQuickInputAction);
+      chatAction?.addEventListener('click', handleHoverChatAction);
+      hoverActions.addEventListener('focusin', () => hoverQuickActions.setFocused(true));
+      hoverActions.addEventListener('focusout', handleHoverActionsFocusOut);
+      hoverActions.addEventListener('keydown', handleHoverActionsKeyDown);
       bindContextMenuAction(contextMenu.querySelector<HTMLElement>('[data-action="open-story"]') ?? undefined, handleStoryAction);
       bindContextMenuAction(resizeAction, handleResizeAction);
       bindContextMenuAction(settingsAction, handleSettingsAction);
@@ -1556,10 +1931,35 @@ export function createPetControlSurface({
     isContextMenuOpen(): boolean {
       return isContextMenuOpen;
     },
+    canShowHoverQuickActions(): boolean {
+      return canShowHoverQuickActions();
+    },
+    sampleHoverQuickActions({ x, y, insidePet, eligible }): void {
+      let insideActions = false;
+      if (!hoverActions.hidden && hoverActions.style.visibility !== 'hidden') {
+        for (const button of hoverActionButtons) {
+          const rect = button.getBoundingClientRect();
+          const radius = Math.min(rect.width, rect.height) / 2;
+          const hit = radius > 0 && Math.hypot(
+            x - (rect.left + rect.width / 2), y - (rect.top + rect.height / 2),
+          ) <= radius;
+          button.toggleAttribute('data-pet-overlay-hover', hit);
+          insideActions ||= hit;
+        }
+      }
+      hoverQuickActions.sample({ insidePet, insideActions, eligible: eligible && canShowHoverQuickActions() });
+    },
+    cancelHoverQuickActions(blockUntilPointerExit = false): void {
+      hoverQuickActions.cancel({ blockUntilPointerExit });
+    },
+    disposeHoverQuickActions(): void {
+      hoverQuickActions.dispose();
+    },
     isReplyBubbleWindowTransitioning: () => replyTransitioning,
     getReplyBubbleLayoutVersion: () => replyLayoutVersion,
     hasReplyBubbleLayout: () => Boolean(replyLayout),
-    isContextMenuLayoutActive: () => Boolean(contextMenuLayout || (canExpandMenuWindow && menuWindowTransition)),
+    isContextMenuLayoutActive: () => Boolean(contextMenuLayout || quickActionLayout
+      || (canExpandMenuWindow && menuWindowTransition) || quickActionWindowTransition),
     closeContextMenu,
     openContextMenuAt,
     onContextMenuVisibilityChange,
@@ -1656,6 +2056,7 @@ interface CreateMountedPetControlSurfaceOptions {
 		setAnchor(anchor: { x: number; y: number }): void;
 		saveAnchor(): void;
 	};
+	getInteractiveOverlays?: () => readonly HTMLElement[];
 	dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 	openResizeEditor?: () => void | Promise<void>;
 }
@@ -1674,6 +2075,7 @@ export function createMountedPetControlSurface({
 	overlayPetPosition,
 	dispatchRuntimeCommand,
 	openResizeEditor,
+  getInteractiveOverlays,
 }: CreateMountedPetControlSurfaceOptions): PetControlSurface {
 	const defaultWindowActions = createDefaultControlSurfaceWindowActions();
 
@@ -1681,6 +2083,9 @@ export function createMountedPetControlSurface({
 		configureReplyBubbleLayout,
 		card: elements.card,
 		contextMenu: elements.contextMenu,
+    hoverActions: elements.hoverActions,
+    quickInputAction: elements.quickInputAction,
+    quickInputHint: elements.quickInputHint,
 		chatAction: elements.chatAction,
 		labAction: elements.labAction ?? undefined,
 		resizeAction: elements.resizeAction,
@@ -1702,9 +2107,13 @@ export function createMountedPetControlSurface({
 		applyPetScale,
 		syncWindowLayout,
 		overlayPetPosition,
+    getInteractiveOverlays,
 		openChatWindow() {
 			return defaultWindowActions.openChatWindow();
 		},
+    openQuickInputWindow() {
+      return defaultWindowActions.openQuickInputWindow();
+    },
 		openStoryWindow() {
 			return defaultWindowActions.openStoryWindow();
 		},

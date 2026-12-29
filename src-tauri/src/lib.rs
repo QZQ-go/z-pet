@@ -598,6 +598,7 @@ pub fn run() {
                 commands::chat_event_relay::cancel_chat_runtime_handoff,
                 commands::chat_event_relay::verify_chat_runtime_event,
                 window::cursor_position,
+                window::open_pet_quick_input_surface,
                 window::get_pet_overlay_work_area,
                 window::sync_pet_overlay_work_area,
                 window::renew_pet_overlay_input_lease,
