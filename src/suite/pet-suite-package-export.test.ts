@@ -289,6 +289,7 @@ describe('pet-suite-package-export', () => {
 		});
 	});
 
+	// This full-template round trip includes pixel validation of all 135 bundled sheets.
 	it('exports the suite speech pose config and keeps it through an import roundtrip', async () => {
 		const base = sanitizePetPreferences({});
 		const template = base.suiteLibrary.suites[0];
@@ -322,7 +323,7 @@ describe('pet-suite-package-export', () => {
 		expect(received.clips!.butterfly.entryIdleSha256).toBe(template.clips!.sleep.idleSha256);
 		expect(received.clips!.ice.pages.every(page => page.type === 'user')).toBe(true);
 		expect(received.galleryItems).toHaveLength(template.galleryItems.length);
-	}, 20_000);
+	}, 60_000);
 
 	it('leaves the speech pose absent when the suite never configured one', async () => {
 		const archiveBytes = await exportActivePetSuitePackageArchive(sanitizePetPreferences({}), createDriver());

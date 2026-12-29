@@ -1402,12 +1402,43 @@ describe('shared UI styles contract', () => {
     expect(styles).toMatch(/--pet-context-menu-fill:\s*color-mix\(in srgb, var\(--pet-ui-surface\)\s+78%,\s*transparent\);/);
     expect(styles).toMatch(/--pet-context-menu-border:\s*var\(--pet-ui-border\);/);
     expect(styles).toMatch(/--pet-context-menu-shadow:\s*var\(--pet-ui-shadow-soft\),\s*var\(--pet-ui-shadow-tooltip\);/);
-    expect(styles).toMatch(/\.pet-context-menu\s*{[\s\S]*min-width:\s*156px;[\s\S]*padding:\s*4px;[\s\S]*border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);[\s\S]*border-radius:\s*12px;[\s\S]*background:\s*[\s\S]*var\(--pet-context-menu-fill\);[\s\S]*backdrop-filter:\s*blur\(16px\)\s+saturate\(135%\);/);
-    expect(styles).toMatch(/\.pet-context-menu__group\s*{[\s\S]*display:\s*flex;[\s\S]*flex-direction:\s*column;[\s\S]*gap:\s*0;/);
-    expect(styles).toMatch(/\.pet-context-menu__action\s*{[\s\S]*justify-content:\s*flex-start;[\s\S]*min-height:\s*28px;[\s\S]*padding:\s*4px\s+9px;[\s\S]*font-size:\s*13px;[\s\S]*font-weight:\s*500;[\s\S]*line-height:\s*1\.2;[\s\S]*letter-spacing:\s*0;[\s\S]*text-align:\s*left;/);
-    expect(styles).toMatch(/\.pet-context-menu__action:hover\s*{[\s\S]*background:\s*var\(--pet-context-menu-hover-fill\);[\s\S]*border-color:\s*transparent;/);
-    expect(styles).toMatch(/\.pet-context-menu__action:focus-visible\s*{[\s\S]*background:\s*var\(--pet-ui-focus-quiet-bg\);[\s\S]*border-color:\s*var\(--pet-context-menu-border-strong\);[\s\S]*box-shadow:\s*var\(--pet-ui-focus-quiet-ring\);/);
-    expect(styles).toMatch(/\.pet-context-menu__separator\s*{[\s\S]*height:\s*1px;[\s\S]*margin:\s*3px\s+6px;[\s\S]*background:\s*var\(--pet-ui-border\);/);
+    expectRuleContains('.pet-context-menu', [
+      /^\s*min-width:\s*156px;/m,
+      /^\s*padding:\s*4px;/m,
+      /^\s*border:\s*1px\s+solid\s+var\(--pet-context-menu-border\);/m,
+      /^\s*border-radius:\s*12px;/m,
+      /^\s*background:[^;]*var\(--pet-context-menu-fill\);/m,
+      /^\s*backdrop-filter:\s*blur\(16px\)\s+saturate\(135%\);/m,
+    ]);
+    expectRuleContains('.pet-context-menu__group', [
+      /^\s*display:\s*flex;/m,
+      /^\s*flex-direction:\s*column;/m,
+      /^\s*gap:\s*0;/m,
+    ]);
+    expectRuleContains('.pet-context-menu__action', [
+      /^\s*justify-content:\s*flex-start;/m,
+      /^\s*min-height:\s*28px;/m,
+      /^\s*padding:\s*4px\s+9px;/m,
+      /^\s*font-size:\s*13px;/m,
+      /^\s*font-weight:\s*500;/m,
+      /^\s*line-height:\s*1\.2;/m,
+      /^\s*letter-spacing:\s*0;/m,
+      /^\s*text-align:\s*left;/m,
+    ]);
+    expectRuleContains('.pet-context-menu__action:hover', [
+      /^\s*background:\s*var\(--pet-context-menu-hover-fill\);/m,
+      /^\s*border-color:\s*transparent;/m,
+    ]);
+    expectRuleContains('.pet-context-menu__action:focus-visible', [
+      /^\s*background:\s*var\(--pet-ui-focus-quiet-bg\);/m,
+      /^\s*border-color:\s*var\(--pet-context-menu-border-strong\);/m,
+      /^\s*box-shadow:\s*var\(--pet-ui-focus-quiet-ring\);/m,
+    ]);
+    expectRuleContains('.pet-context-menu__separator', [
+      /^\s*height:\s*1px;/m,
+      /^\s*margin:\s*3px\s+6px;/m,
+      /^\s*background:\s*var\(--pet-ui-border\);/m,
+    ]);
   });
 
 	it('keeps shared button interaction states guarded and retires console primary/ghost/danger adapters', () => {

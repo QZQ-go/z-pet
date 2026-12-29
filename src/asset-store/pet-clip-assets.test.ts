@@ -42,6 +42,7 @@ describe('bundled performances', () => {
     }));
   });
 
+  // The longest case decodes 40 full WebP sheets (67 million pixels) in WASM.
   it.each([
     ['sleep', 120], ['stretch', 120], ['ice', 120], ['look', 120], ['phone', 120], ['butterfly', 240],
   ])('derives every %s mask from its final WebP alpha', async (name, frameCount) => {
@@ -64,5 +65,5 @@ describe('bundled performances', () => {
       const expected = reference.subarray(index * 6 * stride, (index + 1) * 6 * stride);
       expect(Buffer.compare(expected, masks)).toBe(0);
     }
-  });
+  }, 20_000);
 });
