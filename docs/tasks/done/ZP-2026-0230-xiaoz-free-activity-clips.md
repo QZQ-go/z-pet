@@ -11,7 +11,7 @@ Scope: desktop-pet, pet-runtime, WebView
 
 ## 交付与复现
 
-用 `npm run dev:pet:agent` 启动隔离 WebView。默认小 Z 在正常功耗下待机约 8 至 12 秒，第一次自由活动打瞌睡。之后每三次普通活动穿插一段，依次吃冰棍、伸懒腰、打瞌睡。单段 5 秒。换宠、改掉默认活动绑定或启用低功耗后回到普通活动。行为和命中细节见[桌宠运行时](../../architecture/runtime/pet-runtime.done.md#桌面小-z-的自由活动短片)。
+用 `npm run dev:pet:agent` 启动隔离 WebView。默认小 Z 在正常功耗下待机约 8 至 12 秒，第一次自由活动打瞌睡。之后每三次普通活动穿插一段，依次吃冰棍、伸懒腰、打瞌睡。单段 5 秒。换宠、改掉默认活动绑定或启用低功耗后回到普通活动。行为和命中细节见[桌宠运行时](https://github.com/QZQ-go/z-pet/blob/299fdaeb82e79cb4ddc5e5ee09aa9d657bbb4b95/docs/architecture/runtime/pet-runtime.done.md#桌面小-z-的自由活动短片)。
 
 复核时可以等小 Z 伸懒腰，点抬高的手，或在打瞌睡时拖走。靠近动作边缘时，原生窗口切换仍受既有指针采样间隔影响。
 

@@ -8,6 +8,7 @@ import type {
 } from "../suite/pet-action-editor-model";
 import type { PetActionRouteDiagnostic } from "../suite/pet-action-routes";
 import type {
+	PetRuntimeClipSource,
 	PetRuntimeActionGroup,
 	PetRuntimeActionGroupMode,
 	PetRuntimeAvailableActionGroupMode,
@@ -32,6 +33,7 @@ export interface PetRuntimeSpeechPoseConfig {
 
 /** Runtime-facing suite projection assembled by the pet-app application layer. */
 export interface PetRuntimeProjection {
+	clipSource?: PetRuntimeClipSource;
 	actionGroups: PetActionEditorActionGroup[];
 	freeActivityActionGroups: PetActionEditorActionGroup[];
 	runtimeActionGroups: PetRuntimeActionGroup[];

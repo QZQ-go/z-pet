@@ -1,4 +1,4 @@
-import { createFallbackSuite } from '../suite/pet-suite-normalization';
+import { createFallbackSuite, sanitizeSuite } from '../suite/pet-suite-normalization';
 import {
   clampDividerPercent,
   clampPetScale,
@@ -168,11 +168,17 @@ function sanitizeSuiteRecoverySlots(
       corruptSuiteIds.push(suiteId);
       continue;
     }
-    const normalized = sanitizeSuiteLibrary(
-      { activeSuiteId: suiteId, suites: [slot.suite] },
-      currentSuite,
-      installedAssetRegistry,
-    ).suites[0];
+    // The two versions share an ID. A missing field in the saved snapshot
+    // must stay empty even when the current version supplies it. Sanitize
+    // the slot directly so a rejected snapshot cannot become the current pet.
+    const normalized = sanitizeSuite(slot.suite, {
+      ...currentSuite,
+      aiPersona: undefined,
+      knowledgeSkill: undefined,
+      chatStage: undefined,
+      avatar: undefined,
+      galleryItems: [],
+    }, installedAssetRegistry);
     if (!normalized || normalized.id !== suiteId) {
       corruptSuiteIds.push(suiteId);
       continue;

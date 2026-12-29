@@ -11,18 +11,19 @@ import type { PetChatStageProfile } from './pet-chat-stage-profile';
 import type { PetSuitePackageInteractionProfile } from './pet-suite-interaction-profile';
 import type { PetSuitePackageMetadata } from './pet-suite-package-metadata';
 import type { PetSpeechPoseConfig } from './pet-speech-pose';
-import type { PetActionGroupMaterialPool, PetGalleryItem, PetSuiteAvatar, PetSuiteProvenance, SuiteAppearanceRefs } from './pet-suite-model';
+import type { PetActionGroupMaterialPool, PetGalleryItem, PetSuiteAvatar, PetSuiteClip, PetSuiteProvenance, SuiteAppearanceRefs } from './pet-suite-model';
 import type { PetTriggerBindings } from './pet-trigger-bindings';
 
 /** Compatibility DTO for the inline preferences import/export adapter. */
 export interface PetSuitePackage {
   format: 'zpet';
-  version: 3;
+  version: 3 | 4;
   metadata: PetSuitePackageMetadata;
   suite: PetPortableSuite;
 }
 
 export interface PetPortableSuite {
+  clips?: Record<string, PetSuiteClip>;
   name: string;
   interactionProfile?: PetSuitePackageInteractionProfile;
   /** Suite-owned speaking poses; absent means never configured. Older clients drop the unknown field. */

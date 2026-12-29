@@ -4,10 +4,10 @@ use std::{
     sync::Mutex,
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
-use tauri::ipc::Response;
+use tauri::ipc::{Request, Response};
 use tauri::WebviewWindow;
 
-use super::{diagnostics, policy};
+use super::{binary_write, diagnostics, policy};
 
 const APP_DATA_ASSET_INDEX_FILE: &str = "installed-assets.json";
 const APP_DATA_ASSET_STAGING_DIRECTORY: &str = ".staging";
@@ -196,17 +196,15 @@ fn write_asset_index(
 #[tauri::command]
 pub(crate) fn write_app_data_asset_file(
     window: WebviewWindow,
-    path: String,
-    bytes: Vec<u8>,
+    request: Request<'_>,
 ) -> Result<String, String> {
     asset_store_owner(&window, "write_app_data_asset_file")?;
+    let path = binary_write::metadata(request.headers())?.path;
+    let bytes = binary_write::bytes(request.body(), MAX_APP_DATA_ASSET_FILE_BYTES as usize)?;
     let started_at = Instant::now();
     let byte_len = bytes.len();
     let result: Result<String, String> = (|| {
-        if bytes.is_empty()
-            || bytes.len() as u64 > MAX_APP_DATA_ASSET_FILE_BYTES
-            || !is_safe_app_data_asset_path(&path)
-        {
+        if !is_valid_asset_write(&path, byte_len) {
             return Err("Invalid app data asset path or empty asset payload".to_string());
         }
 
@@ -273,18 +271,17 @@ pub(crate) fn create_app_data_asset_staging_directory(
 #[tauri::command]
 pub(crate) fn write_app_data_staged_asset_file(
     window: WebviewWindow,
-    staging_id: String,
-    path: String,
-    bytes: Vec<u8>,
+    request: Request<'_>,
 ) -> Result<(), String> {
     asset_store_owner(&window, "write_app_data_staged_asset_file")?;
+    let metadata = binary_write::metadata(request.headers())?;
+    let path = metadata.path;
+    let staging_id = metadata.staging_id.unwrap_or_default();
+    let bytes = binary_write::bytes(request.body(), MAX_APP_DATA_ASSET_FILE_BYTES as usize)?;
     let started_at = Instant::now();
     let byte_len = bytes.len();
     let result: Result<(), String> = (|| {
-        if bytes.is_empty()
-            || bytes.len() as u64 > MAX_APP_DATA_ASSET_FILE_BYTES
-            || !is_safe_app_data_asset_path(&path)
-            || !is_safe_app_data_asset_staging_id(&staging_id)
+        if !is_valid_asset_write(&path, byte_len) || !is_safe_app_data_asset_staging_id(&staging_id)
         {
             return Err("Invalid app data staged asset path or empty asset payload".to_string());
         }
@@ -521,6 +518,12 @@ fn app_data_asset_root() -> Result<PathBuf, String> {
     crate::profile::Profile::detect()
         .map(|profile| profile.assets_root())
         .map_err(str::to_owned)
+}
+
+fn is_valid_asset_write(path: &str, byte_len: usize) -> bool {
+    byte_len > 0
+        && byte_len as u64 <= MAX_APP_DATA_ASSET_FILE_BYTES
+        && is_safe_app_data_asset_path(path)
 }
 
 fn is_safe_app_data_asset_path(path: &str) -> bool {
@@ -830,6 +833,25 @@ mod tests {
         let root = std::env::temp_dir().join(unique_name);
         fs::create_dir_all(&root).expect("test root should be created");
         root
+    }
+
+    #[test]
+    fn asset_write_rejects_empty_oversize_and_unsafe_targets() {
+        let limit = MAX_APP_DATA_ASSET_FILE_BYTES as usize;
+        assert!(is_valid_asset_write("uploads/idle.webp", limit));
+        assert!(!is_valid_asset_write("uploads/idle.webp", 0));
+        assert!(!is_valid_asset_write("uploads/idle.webp", limit + 1));
+        for path in [
+            "../idle.webp",
+            "/idle.webp",
+            "uploads/idle.jpg",
+            "idle\0.webp",
+        ] {
+            assert!(!is_valid_asset_write(path, 1));
+        }
+        for id in ["", "../stage-1", "stage 1", "stage/1"] {
+            assert!(!is_safe_app_data_asset_staging_id(id));
+        }
     }
 
     #[test]

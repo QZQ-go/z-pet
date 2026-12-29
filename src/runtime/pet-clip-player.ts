@@ -1,138 +1,134 @@
-import { unzlibSync } from 'fflate';
+import type { PetClipDescription } from './pet-runtime-contract';
 
-/** Bundled 24 fps clip. Each WebP page contains six frames in row-major order. */
-export interface PetClip {
-	id: string;
-	width: number;
-	height: number;
-	pages: readonly string[];
-	/** Zlib-compressed, one bit per pixel, most significant bit first. */
-	hitUrl: string;
-}
-
-export interface PetActivityClip extends PetClip {
-	/** Flip to this pose first. Otherwise the clip shares the idle pose. */
-	poseSrc?: string;
-}
-
-const COLUMNS = 3;
-const ROWS = 2;
-const PAGE_FRAMES = COLUMNS * ROWS;
-const FPS = 24;
 const LOAD_TIMEOUT_MS = 2_000;
 
-async function readAsset(url: string, signal: AbortSignal): Promise<Response> {
-	const response = await fetch(url, { signal });
-	if (!response.ok) throw new Error('Clip asset unavailable');
-	return response;
+export interface PreparedPetClip {
+	/** Single-use clock. The painted first frame can wait for a flip indefinitely. */
+	start(): Promise<'ended' | 'failed' | 'cancelled'>;
 }
 
-/** The caller owns the canvas. Cancellation is silent, including during decode. */
-export function playPetClip(
-	clip: PetClip,
+/** Decode only the current and next page. The canvas outlives the bitmaps so the
+ * outgoing face can retain the last painted frame through its return flip. */
+export async function prepareClip(
+	clip: PetClipDescription,
 	canvas: HTMLCanvasElement,
+	signal: AbortSignal,
 	onFrame: (mask: Uint8Array, frame: number) => void,
-	onEnd: (reason: 'ended' | 'failed') => void,
-): () => void {
-	const { width, height } = clip;
-	const frameCount = clip.pages.length * PAGE_FRAMES;
-	const maskBytes = width * height / 8;
-	const duration = frameCount * 1_000 / FPS;
+): Promise<PreparedPetClip> {
+	signal.throwIfAborted();
+	const { width, height, columns, rows, fps, frameCount, pageCount } = clip;
+	const cells = columns * rows;
+	const stride = Math.ceil(width * height / 8);
+	if (![width, height, frameCount].every(value => Number.isSafeInteger(value) && value > 0)
+		|| columns !== 3 || rows !== 2 || fps !== 24 || pageCount !== Math.ceil(frameCount / cells)
+		|| !Number.isSafeInteger(stride * frameCount)) throw new Error('Invalid clip geometry');
 	const ctx = canvas.getContext('2d');
+	if (!ctx) throw new Error('Missing clip canvas context');
+	const duration = frameCount * 1_000 / fps;
 	const controller = new AbortController();
 	const pages = new Map<number, ImageBitmap | null>();
 	let masks: Uint8Array | undefined;
-	let started: number | undefined;
-	let shown = -1;
 	let animation = 0;
+	let shown = -1;
+	let started: number | undefined;
+	let resolveEnd!: (reason: 'ended' | 'failed' | 'cancelled') => void;
+	const done = new Promise<'ended' | 'failed' | 'cancelled'>(resolve => { resolveEnd = resolve; });
 	let timeout = setTimeout(fail, LOAD_TIMEOUT_MS);
+	signal.addEventListener('abort', cancel, { once: true });
 
-	function finish(reason?: 'ended' | 'failed') {
+	function finish(reason: 'ended' | 'failed' | 'cancelled') {
 		if (controller.signal.aborted) return;
+		signal.removeEventListener('abort', cancel);
 		controller.abort();
-		cancelAnimationFrame(animation);
 		clearTimeout(timeout);
+		if (animation) cancelAnimationFrame(animation);
 		for (const image of pages.values()) image?.close();
 		pages.clear();
 		masks = undefined;
-		if (reason) onEnd(reason);
+		resolveEnd(reason);
 	}
+	function fail() { finish('failed'); }
+	function cancel() { finish('cancelled'); }
 
-	function fail() {
-		finish('failed');
-	}
-
-	function preparePage(index: number) {
-		if (pages.has(index) || index >= clip.pages.length) return;
+	async function load(index: number) {
+		if (pages.has(index) || index >= pageCount) return;
 		pages.set(index, null);
-		void readAsset(clip.pages[index], controller.signal)
-			.then(response => response.blob())
-			.then(blob => createImageBitmap(blob))
-			.then(image => {
-				// createImageBitmap can settle after cancellation or a skipped page.
-				if (!pages.has(index)) return image.close();
-				if (image.width !== width * COLUMNS || image.height !== height * ROWS) {
-					image.close();
-					return fail();
-				}
-				pages.set(index, image);
-			})
-			.catch(() => { if (pages.has(index)) fail(); });
+		try {
+			const blob = await clip.readPage(index, controller.signal);
+			if (!pages.has(index)) return;
+			const image = await createImageBitmap(blob);
+			if (!pages.has(index)) return image.close();
+			if (image.width !== width * columns || image.height !== height * rows) {
+				image.close();
+				return fail();
+			}
+			pages.set(index, image);
+		} catch {
+			// A skipped page no longer owns the timeline.
+			if (pages.has(index)) fail();
+		}
+	}
+
+	function paint(frame: number) {
+		const image = pages.get(Math.floor(frame / cells));
+		if (!image || !masks || !ctx || shown === frame) return;
+		const cell = frame % cells;
+		// Replace translucent pixels in one operation. A failed draw leaves the
+		// previous frame intact for handoff, unlike clearRect + drawImage.
+		ctx.drawImage(image, cell % columns * width, Math.floor(cell / columns) * height,
+			width, height, 0, 0, width, height);
+		shown = frame;
+		onFrame(masks.subarray(frame * stride, (frame + 1) * stride), frame);
 	}
 
 	function tick(now: number) {
-		if (controller.signal.aborted) return;
-		const elapsed = now - (started ?? now);
-		// Even when a late tick skips to the last frame, let it paint before handoff.
+		if (controller.signal.aborted || started === undefined) return;
+		const elapsed = Math.max(0, now - started);
+		// Always leave the last frame on screen for at least one paint.
 		if (elapsed >= duration && shown === frameCount - 1) return finish('ended');
-		const frame = Math.min(frameCount - 1, Math.floor(elapsed * FPS / 1_000));
-		const page = Math.floor(frame / PAGE_FRAMES);
+		const frame = Math.min(frameCount - 1, Math.floor(elapsed * fps / 1_000));
+		const page = Math.floor(frame / cells);
 		for (const [index, image] of pages) {
-			if (index < page) {
-				image?.close();
-				pages.delete(index);
-			}
+			if (index >= page) continue;
+			image?.close();
+			pages.delete(index);
 		}
-		preparePage(page);
-		preparePage(page + 1);
-		const image = pages.get(page);
-		if (image && masks && frame !== shown) {
-			try {
-				if (started === undefined) {
-					started = now;
-					clearTimeout(timeout);
-					timeout = setTimeout(fail, duration + LOAD_TIMEOUT_MS);
-					canvas.width = width;
-					canvas.height = height;
-				}
-				if (!ctx) return fail();
-				const cell = frame % PAGE_FRAMES;
-				ctx.clearRect(0, 0, width, height);
-				ctx.drawImage(image, cell % COLUMNS * width, Math.floor(cell / COLUMNS) * height,
-					width, height, 0, 0, width, height);
-				shown = frame;
-				onFrame(masks.subarray(frame * maskBytes, (frame + 1) * maskBytes), frame);
-			} catch {
-				return fail();
-			}
-		}
-		if (!controller.signal.aborted) animation = requestAnimationFrame(tick);
+		void load(page);
+		void load(page + 1);
+		try {
+			paint(frame);
+			if (!controller.signal.aborted) animation = requestAnimationFrame(tick);
+		} catch { fail(); }
 	}
 
-	async function start() {
-		if (!frameCount || !Number.isInteger(maskBytes) || maskBytes <= 0) throw new Error('Invalid clip size');
-		preparePage(0);
-		const response = await readAsset(clip.hitUrl, controller.signal);
-		const bytes = await response.arrayBuffer();
-		if (controller.signal.aborted) return;
-		// unzlibSync truncates to the supplied buffer. Reserve one extra byte to detect oversized data.
-		const expected = frameCount * maskBytes;
-		const decoded = unzlibSync(new Uint8Array(bytes), { out: new Uint8Array(expected + 1) });
-		if (decoded.length !== expected) return fail();
-		masks = decoded;
-		animation = requestAnimationFrame(tick);
+	try {
+		// Race the clock against uninterruptible bitmap decode as well as I/O.
+		const ready = await Promise.race([
+			Promise.all([load(0), clip.readMasks(controller.signal)]),
+			done.then(() => undefined),
+		]);
+		controller.signal.throwIfAborted();
+		if (!ready || ready[1].byteLength !== stride * frameCount) throw new Error('Invalid clip mask size');
+		masks = ready[1];
+		canvas.width = width;
+		canvas.height = height;
+		ctx.globalCompositeOperation = 'copy';
+		paint(0);
+		controller.signal.throwIfAborted();
+		clearTimeout(timeout);
+	} catch (error) {
+		fail();
+		throw error;
 	}
 
-	void start().catch(fail);
-	return () => finish();
+	return {
+		start() {
+			if (started !== undefined || controller.signal.aborted) return done;
+			started = performance.now();
+			timeout = setTimeout(fail, duration + LOAD_TIMEOUT_MS);
+			void load(1);
+			animation = requestAnimationFrame(tick);
+			return done;
+		},
+	};
 }

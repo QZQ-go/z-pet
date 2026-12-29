@@ -9,8 +9,10 @@ import { fileURLToPath } from 'node:url';
 // and import the output as a data URL, so every consumer shares a single
 // instance of the src modules instead of one copy per build.
 const entrySource = `
-export { parsePetSuitePackageArchive, readPetSuitePackageArchiveManifestJson, serializePetSuitePackageArchive } from '../src/suite/pet-suite-package-archive';
+export { parsePetSuitePackageArchive, readPetSuitePackageArchiveEntries, readPetSuitePackageArchiveManifestJson, serializePetSuitePackageArchive } from '../src/suite/pet-suite-package-archive';
+export { validatePetSuiteClipBundlePixels, validatePetSuiteClipPackage } from '../src/suite/pet-suite-clip-package';
 export { createPetSuitePackageBundleFromEntries } from '../src/suite/pet-suite-package-source';
+export { isSupportedZpetPackageVersion } from '../src/suite/pet-suite-package-format';
 export { importPetSuitePackageBundleWithResult } from '../src/state/pet-preferences-package-io';
 export { mapManifestIssueToFailureReason } from '../src/suite/pet-suite-package-import';
 export { diagnosePetSuitePackageManifest } from '../src/suite/pet-suite-package-manifest';
@@ -42,9 +44,13 @@ const build = buildSync({
 
 export const {
   parsePetSuitePackageArchive,
+  readPetSuitePackageArchiveEntries,
   readPetSuitePackageArchiveManifestJson,
   serializePetSuitePackageArchive,
+  validatePetSuiteClipPackage,
   createPetSuitePackageBundleFromEntries,
+  isSupportedZpetPackageVersion,
+  validatePetSuiteClipBundlePixels,
   importPetSuitePackageBundleWithResult,
   mapManifestIssueToFailureReason,
   diagnosePetSuitePackageManifest,

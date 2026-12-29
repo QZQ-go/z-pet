@@ -1,4 +1,4 @@
-"""Bounded app adapter for the pinned standard-library zpet v2 assembler.
+"""Bounded app adapter for the pinned v3/v4 package assembler.
 
 Project mode (ZP-2026-0181): when the host sets ``ZPET_AUTHORING_PROJECT_ROOT``
 to an authorized creative project, the editable project is written in place —
@@ -63,22 +63,11 @@ def _write_project(root: Path, config: dict[str, object], export_name: str) -> s
     try:
         for directory in ("assets/source", "picture", "planning", "records", "exports"):
             (temporary / directory).mkdir(parents=True, exist_ok=True)
-        current = json.loads(json.dumps(config))
-        paths = set(config.get("images", {}).values()) | set(config.get("assets", {}).values())
-        avatar = config.get("avatar")
-        if isinstance(avatar, dict):
-            paths.update(avatar[key] for key in ("image", "sourceImage") if avatar.get(key) is not None)
-        for source in sorted(paths):
+        current = _with_picture_paths(config)
+        for source in _image_paths(config):
             name = PurePosixPath(source).name
             for directory in ("assets/source", "picture"):
                 shutil.copyfile(root / source, temporary / directory / name)
-        for field in ("images", "assets"):
-            if field in config:
-                current[field] = {key: f"picture/{PurePosixPath(value).name}" for key, value in config[field].items()}
-        if isinstance(current.get("avatar"), dict):
-            for key in ("image", "sourceImage"):
-                if current["avatar"].get(key) is not None:
-                    current["avatar"][key] = f"picture/{PurePosixPath(current['avatar'][key]).name}"
         (temporary / "authoring.json").write_text(json.dumps(current, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         (temporary / "planning/README.md").write_text("# 当前设定\n\n当前角色、动作和个性配置见 `../authoring.json`；继续制作时先阅读该文件与工作记录。\n", encoding="utf-8")
         (temporary / "README.md").write_text(
@@ -225,11 +214,29 @@ def _write_if_changed(path: Path, text: str) -> None:
         temporary.unlink(missing_ok=True)
 
 
+def _clip_pages(config: dict[str, object]) -> list[list[str]]:
+    """Only inline declarations can refer to files in the authorized snapshot.
+    Reading an external clip.json is a feature of the standalone CLI only.
+    """
+    clips = config.get("clips", {})
+    if not isinstance(clips, dict):
+        raise AdapterError("invalid-config")
+    result = []
+    for clip in clips.values():
+        pages = clip.get("pages") if isinstance(clip, dict) else None
+        if not isinstance(pages, list) or not pages or not all(isinstance(page, str) for page in pages):
+            raise AdapterError("invalid-config")
+        result.append(pages)
+    return result
+
+
 def _image_paths(config: dict[str, object]) -> list[str]:
     paths = set(config.get("images", {}).values()) | set(config.get("assets", {}).values())
     avatar = config.get("avatar")
     if isinstance(avatar, dict):
         paths.update(avatar[key] for key in ("image", "sourceImage") if avatar.get(key) is not None)
+    for pages in _clip_pages(config):
+        paths.update(pages)
     return sorted(paths)
 
 
@@ -243,6 +250,8 @@ def _with_picture_paths(config: dict[str, object]) -> dict[str, object]:
         for key in ("image", "sourceImage"):
             if current["avatar"].get(key) is not None:
                 current["avatar"][key] = f"picture/{PurePosixPath(current['avatar'][key]).name}"
+    for pages in _clip_pages(current):
+        pages[:] = [f"picture/{PurePosixPath(page).name}" for page in pages]
     return current
 
 
@@ -352,10 +361,18 @@ def _write_public_report(
                 for key, value in metadata.items()
                 if key in {"id", "name", "version"} and isinstance(value, str)
             }
-        for key in ("bytes", "assetCount", "actionGroupCount", "routeCount", "galleryCount"):
+        for key in ("packageVersion", "bytes", "assetCount", "actionGroupCount", "routeCount", "galleryCount"):
             value = source.get(key)
             if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 2**53 - 1:
                 report[key] = value
+        budget = source.get("clipBudget")
+        if isinstance(budget, dict):
+            report["clipBudget"] = {
+                key: budget[key] for key in (
+                    "portraitCount", "portraitBytes", "pageCount", "pageBytes", "frameCount",
+                    "pagePixels", "peakDecodedPageBytes", "maskBytes",
+                ) if type(budget.get(key)) is int and 0 <= budget[key] <= 2**53 - 1
+            }
         digest = source.get("sha256")
         if isinstance(digest, str) and len(digest) == 64 and all(char in "0123456789abcdef" for char in digest):
             report["sha256"] = digest
@@ -426,9 +443,22 @@ def _validate_images(config: dict[str, object], root: Path, project: Path | None
             if avatar.get(key) is not None:
                 paths.append((f"avatar.{key}", avatar[key]))
 
+    for pages in _clip_pages(config):
+        for value in pages:
+            if PurePosixPath(value).suffix.lower() != ".webp":
+                raise AdapterError("unsupported-image")
+            paths.append(("clip-page", value))
+    if len(paths) > 64 and "clips" in config:
+        raise AdapterError("invalid-config")
+
     total = 0
+    names = {}
     for label, value in paths:
         _, size = _safe_image_path(value, label, root, project)
+        # Project snapshots flatten inputs/ and picture/ into the same directory.
+        name = PurePosixPath(value).name.casefold()
+        if names.setdefault(name, value) != value:
+            raise AdapterError("image-name-conflict")
         total += size
         if total > MAX_TOTAL_IMAGE_BYTES:
             raise AdapterError("assets-too-large")

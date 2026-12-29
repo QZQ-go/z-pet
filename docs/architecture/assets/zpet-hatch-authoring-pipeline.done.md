@@ -2,9 +2,9 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-08（ZP-2026-0205：Hatch 多素材动作组与构包组件 0.3.4）
+> 最后更新：2026-12-29（ZP-2026-0231：v4 短片构包与工具 0.3.5）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值；Hatch 输入与包契约变化
-> Verified: 2026-12-08
+> Verified: 2026-12-29
 > Code-Anchor: `src/hatch/hatch-generation-task.ts#parseHatchGenerationTaskSnapshot`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks.rs#hatch_task_get_status`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks/reference.rs#read_hatch_create_request`
@@ -39,21 +39,22 @@ prepare run
 
 ## 当前代码位置
 
-创作工具链的维护源位于独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`，2026-10 起独立维护）。主应用发行包内置标准库 v2 构包核心的白名单文件，组件版本为 `0.3.4`，固定 commit 为 `75c165cd4e3f9dc0cca8a0af12117a233caa9737`。组件输出 manifest v3，支持 interaction profile 合同 v2。authoring config 可选根字段 `idleMotionStyle` 在 Hatch 与通用组包中共用写入逻辑。显式组装支持 `feedback-thinking` 作为 `user-feedback` 组的专用视觉槽。文件字节数和 SHA-256 由 `ops/authoring/zpet-tool-v2.lock.json` 锁定。
+创作工具链在独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`）维护。0.3.5 支持短片制页与 v4 构包。主应用只打包构包核心的白名单文件，实际捆绑的版本、提交、文件及摘要以[作者组件锁](../../../ops/authoring/zpet-tool-v2.lock.json)为准。由 Hatch 和通用组包共用的构包核心支持 interaction profile 合同 v2 和 `idleMotionStyle`，显式组装支持 `feedback-thinking` 作为 `user-feedback` 组的专用视觉槽。
 
 - `bgremove/zpet_v2.py`：v2 构包共享核心——有界 interaction profile、trigger 绑定 / 路由推导、portable action group、确定性 archive writer（hatch 与通用装配器共用同一实现），以及 `zpet assemble` 的 authoring-config 装配器（ZP-2026-0152）。
 - `bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排；v2 构建块从 `zpet_v2.py` 导入，并支持 `prepare --package-version` 写入包内 `metadata.version`。
 - `bgremove/hatch_cli.py`：`zpet-hatch prepare` / `generate` / `bgremove` / `qa` / `package` / `status` CLI 入口。
-- `bgremove/zpet_cli.py`：`zpet` CLI——v1 `package/validate/preview/convert-legacy` 保持本地校验；新增 `assemble`（config 驱动 v2 构包）、v2 感知的 `validate` / `package`（canonical 判定门）与 `doctor` 就绪检查（ZP-2026-0152）。
+- `bgremove/zpet_cli.py`：`zpet` CLI。通用 `assemble` 生成纯图 v3 或短片 v4。`validate`、`package` 对这两版调用 canonical 校验，`doctor` 检查就绪状态。历史 v1 仍由外部工具的本地校验与转换入口处理。
+- `tools/build_xiaoz_motion.py`：工具仓库的离线短片制页脚本，可用于自定义角色。生成透明 WebP 分页、短片描述、代表图与制作报告。
 - `tests/test_hatch.py`、`tests/test_zpet_v2.py`：run manifest、敏感信息隔离、provider generate、background removal / final export、QA report、contact sheet、`.zpet` package builder、低敏 task snapshot、authoring config 装配与 canonical 校验交接的测试。
 - `README.md`：当前工具链使用说明。
 
 主仓库还提供 canonical 校验适配（ZP-2026-0152，Python 工具判定合法性的唯一入口）：
 
-- `ops/zpet-canonical-validate-core.mjs` + `ops/zpet-canonical-validate.mjs`：把 canonical parser（`parsePetSuitePackageArchive` / `createPetSuitePackageBundleFromEntries`）与 `diagnosePetSuitePackageManifest` 包装为版本化 JSON 结果（`contracts/zpet-canonical-validation.v1.json`：`ok` 为唯一判定，`issue` 为被拒原因分类，附低敏投影）。
-- `npm run build:authoring`：esbuild 产出自包含 `dist-authoring/zpet-canonical-validate.mjs`，校验并镜像上述四个 Python 源文件，生成含 canonical adapter 与 `zpet-v2-assembler` 的 SHA-256 组件清单，再同步至 `src-tauri/resources/authoring/components/`。`npm run build` 会执行此步骤，Tauri 将资源根映射为 `authoring/`；运行时无需 checkout、esbuild 或 npm install。native readiness 会核对组件版本和每个锁定文件，`skill_run` 只在 Python、Node 与作者组件均就绪时注入这些绝对资源路径。
+- `ops/zpet-canonical-validate-core.mjs` 与 `ops/zpet-canonical-validate.mjs` 复用应用的包解析、清单诊断和 v4 分页像素检查，输出版本化 JSON。`contracts/zpet-canonical-validation.v1.json` 定义结果，`ok` 为合法性判定，`issue` 为清单拒绝原因或像素错误。
+- `npm run build:authoring` 通过 esbuild 产出自包含 `dist-authoring/zpet-canonical-validate.mjs`，内联 Node 侧 WebP 解码所需的 Photon WebAssembly，校验并镜像锁定文件，生成含 canonical adapter 与 `zpet-v2-assembler` 的 SHA-256 组件清单，再同步至 `src-tauri/resources/authoring/components/`。`npm run build` 会执行此步骤，Tauri 将资源根映射为 `authoring/`。native readiness 会核对组件版本和锁定文件，`skill_run` 在 Python、Node 与作者组件均就绪时注入资源路径。
 
-内置制作 Skill 的 `scripts/assemble.py` 是受管 Python 适配层：只接受本次脚本快照 `inputs/` 中的 PNG/WebP，限制配置与图片预算，固定写入 `package.zpet`，强制调用随包 canonical Node validator 并只在其 `passed` 后报告成功。成功后交付导出包。用户明确要求安装时，Agent 用导出路径直接调用 `suite_package_install({path})`，由宿主投递 inbox 并提交在线安装 job。详见 [ZP-2026-0158](../../tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md)。
+内置制作 Skill 的 `scripts/assemble.py` 是受管 Python 适配层，接受已授权快照中的 PNG/WebP 或由创作工程暂存到本次构包目录的图片。短片需用内嵌声明，分页同样受输入及预算约束。脚本固定写入 `package.zpet`，强制调用随包 canonical Node validator，只在 `passed` 后交付成品。用户明确要求安装时，Agent 用导出路径调用 `suite_package_install({path})`，由宿主投递 inbox 并提交在线安装 job。详见 [ZP-2026-0158](../../tasks/done/ZP-2026-0158-skill-execution-and-pet-authoring.md)。
 
 Windows 的包读取、inbox 投递和安装提交在授权前统一正规化路径分隔符，以兼容 canonical `\\?\` workspace 与 renderer 的 `/` 拼接；之后仍执行原有 scope、遍历/链接拒绝与载荷哈希检查。原生 Grsai 构包清空子进程环境时仅补回 Windows `SystemRoot`，供随包 Node 的系统随机数初始化使用；不依赖系统 Node/Python 或继承用户 provider 环境。
 
@@ -149,7 +150,7 @@ The host DTO accepts a JSON object up to 48 KiB with 1–64 groups, 0–32 expli
 
 The native host derives jobs, prompt files and required coverage from `actionPlan.groups[].visual.materials`; it does not add a hidden preset. The normalized plan is persisted in the private run manifest so the external CLI can package the same IDs, display fields, behavior, material membership, and routes. Public task snapshots expose only low-sensitive summaries and do not include the prompts or full plan.
 
-`interactionProfile.freeActivity` is optional: omission selects every planned `free-activity` group, an ID list selects the declared subset, and `[]` disables the scheduler route. This only changes route membership; planned materials still remain required unless the action plan itself changes them. The external tool validates the complete generated result against the main app's canonical v3 package validator.
+`interactionProfile.freeActivity` is optional: omission selects every planned `free-activity` group, an ID list selects the declared subset, and `[]` disables the scheduler route. This only changes route membership; planned materials still remain required unless the action plan itself changes them. The external tool validates the complete generated result with the main app's canonical package validator. This still-image path produces v3.
 
 ## Interaction Profile
 
@@ -204,7 +205,7 @@ assets/*.png
 thumbnails/preview.webp
 ```
 
-`manifest.json` 使用当前主应用 `.zpet` v3 schema（`actionGroups` v2；旧 v1/v2 输出与现行导入器不兼容的缺口由 legacy converter 处理）：
+Hatch 纯图生成路径的 `manifest.json` 使用主应用的 `.zpet` v3 schema，`actionGroups` 独立使用 v2。旧 v1/v2 输出由 legacy converter 处理。成品字段如下。
 
 - `format: "zpet"`；
 - `version: 3`；
@@ -222,15 +223,23 @@ thumbnails/preview.webp
 
 ## 通用构包（zpet assemble）
 
-`zpet assemble` 支持“已有透明图 → 可安装 v3 包”，不依赖本地生成服务，也不需要手写 manifest：
+`zpet assemble` 从已有透明立绘与可选短片分页构建可安装的 v3 或 v4 包。
 
 - 输入是 `zpet-authoring-config` v1 JSON：必填 `metadata.name/version`；传统 `images` 模式按图片键推导组并要求 `idle`；显式模式使用 `assets`（asset ID → PNG/WebP 路径）、`actionGroups`（稳定组 ID、display、behavior、visual.materials）和可选 `actionRoutes`，以支持显式组身份、多素材池与行为配置。显式组必须恰有一个 idle，所有 assets 必须被素材池引用；`interaction.freeActivity` 按稳定组 ID 选择 scheduler pool，空数组表示空池。根字段 `idleMotionStyle` 省略或设为 `sway` 时使用呼吸轻摆，设为 `vertical` 时写入包内 `suite.idleMotionStyle`；未知值产生字段级配置错误。该逻辑由显式组与传统图片组共用的 v2 suite builder 处理。可选有界 interaction profile、persona / lore（`knowledgeSkill`）/ avatar 透传字段。
 - 显式组内至少有一个素材，所有动作组合计最多 128 个素材引用。一个自由活动组可以容纳 19 张共用行为的表情。
 - v2 suite / 路由 / 组由 `zpet_v2.build_v2_suite` 构造——与 hatch package builder 同一实现，不允许出现第二种 v2 方言。带显式 profile 的包沿用 hatch 来源词表写 `interactionProfile.origin: "hatch-profile"`；无 profile 的作者包不写该摘要块（词表属于 hatch 合同，路由本体以 `actionRoutes` 为准）。
-- Python 只做作者输入检查（槽位、文件头、config 结构、版本一致性）；包合法性不在 Python 复制。写包（原子：临时文件 + rename，默认拒绝覆盖）后把产物交给 canonical 校验适配，适配判定不通过即删除产物并保留 `zpet-assemble-report` v1 报告（ok、sha256、槽位映射、组/路由计数、canonical 结果）。适配缺失时明确报 `canonical-validator-missing`，`--no-canonical-validation` 才显式产出标记为 `skipped` 的候选包。
-- `zpet validate` 对 v2 包走同一适配；`zpet package` 遇到 v2 作者目录同样写包后经 canonical 判定。`zpet doctor` 报告 Python / Pillow / node / canonical 适配 / rembg（可选 extra，assemble 不需要模型栈）的就绪状态。
+- Python 检查作者输入，临时包由 canonical 校验适配判定。通过后原子提交输出，默认拒绝覆盖。失败移除候选，`zpet-assemble-report` v1 保留验证结果。适配缺失时报告 `canonical-validator-missing`。显式使用 `--no-canonical-validation` 输出标记为 `skipped` 的候选包。
+- `zpet validate` 校验 v3/v4 包，`zpet package` 校验并打包已有 v3/v4 目录。`zpet doctor` 报告 Python、Pillow、Node、canonical 适配以及可选 rembg 的就绪状态。
 
 主仓库侧适配与构建入口见“当前代码位置”。跨仓验收（Python 装配 → 真实 canonical 适配通过 → `ops/check-zpet-package.mjs` 独立投影断言 → 篡改悬空路由被拒且产物删除）记录在 [ZP-2026-0152](../../tasks/done/ZP-2026-0152-zpet-v2-package-assembly-convergence.md)。
+
+### 短片制页与构包
+
+外部 `z-pet-tool` 的制页脚本接收对齐后的透明帧序列或本机视频。视频输入需要 FFmpeg，脚本抽帧并舍弃声音。整段使用固定画布和对齐基准，静息衔接还以实际静息图检查首尾及相邻帧。输出为分页 WebP、`clip.json`、代表图与制作报告。翻牌演出允许首尾不同。播放器规格、文件与展开预算见 [v4 短片协议](./pet-clip-package.done.md)。
+
+通过 `zpet assemble` 构包时，在 `zpet-authoring-config` v1 根级写 `clips`，在显式 `actionGroups` 的 `visual.materials` 内写 `clipRef`。外部 CLI 接受内嵌对象或工程内的 `clip.json`，页路径相对声明所在文件。受管 `scripts/assemble.py` 只接受内嵌对象和本次授权的分页输入。构包器将分页路径换为包内资产键，带片时写 v4，并在 `clipBudget` 报告立绘与分页数量、字节数和解码及轮廓预算。保留旧静息图摘要时，报告可提示待重新适配。
+
+手写成品时在 `manifest.json` 顶层设 `version: 4`，写入 `suite.clips`，`pages` 使用顶层 `assets` 的键。素材绑定放在 `suite.actionGroups.groups[].visual.materialPool.materials[].clipRef`。先以 canonical validator 检查目录，再用 `zpet package` 打包或通过支持目录输入的安装入口交付。已有归档可用 [zpet-to-directory](../../../ops/zpet-to-directory.mjs) 无损展开，保留原清单、立绘和分页。
 
 ## Task Snapshot
 `zpet-hatch status --run-dir /path/to/run --package-output /path/to/MyPet.zpet --json` 输出 App 可消费的低敏任务快照：
@@ -314,7 +323,7 @@ Runtime、scheduler、orchestrator、image manager 和 renderer 不理解 hatch 
 
 ```text
 select or deliver package
-  -> app-owned job snapshots payload and validates the canonical v2 package
+  -> app-owned job snapshots payload and validates the canonical package
   -> main WebView installs assets and appends the suite
   -> suite library refreshes while the active suite stays unchanged
 ```
@@ -341,7 +350,7 @@ select or deliver package
 - `production-sync.json` 保存版本、源相对路径和内容 hash。派生文件不手改；改源后重新同步。JSON route 是元数据主源，`route.md` 是供应用有界 reader 使用的生成视图。首次接入已有目录前先审阅并保存原文件，再明确采用公共版本；有回执后，新增管理路径若与未管理同名文件内容冲突会拒绝整批写入，未知文件不会被静默接管。
 - 同步范围包含官方 `scripts/`（`.mjs/.js/.py`）与可选 `assets/`：资源限 UTF-8 JSON/text/Markdown 和 PNG/WebP/JPEG，图片每文件最多 8 MiB，其他文件沿用 256 KiB 预算，资产总计最多 64 MiB。图片先核对格式头，文本资产检查私人绝对路径与 JSON 合法性；源及目标链接拒绝。app/personal 分发逐文件记录 hash、检查 drift 与未知同名冲突，外部 tool 目标仍只接收画风资料，不复制脚本、资产或私人环境。
 
-本地 Agent 读本地工具适配；应用 Agent 用 typed tools 和 `skills_read_reference`。单参考、多参考、可选模型、v1/v2 构包校验与 persona/lore 输入能力分别说明，不能以共用正文推导宿主能力相同。`--style` 记录不等于 prompt 母版已执行，现有 App Hatch 也不承诺执行每条归档画风。
+本地 Agent 读本地工具适配。应用 Agent 用 typed tools 和 `skills_read_reference`。单参考、多参考、可选模型、构包校验与 persona/lore 输入能力在各自适配中说明。`--style` 记录不等于 prompt 母版已执行，现有 App Hatch 也不承诺执行每条归档画风。
 
 `.zpet` 仍不承载可执行 Skill 或研究 sidecar；桌宠通过现有 skill registry 使用制作能力。已有图像生产、旧素材迁移与工具能力扩展各自按请求和任务推进。
 
@@ -391,6 +400,8 @@ interaction profile 只决定包内 action routes 与绑定来源，不改变 sl
 ## 核验范围与历史验证
 
 2026-10-07 核对主仓库 task facade、snapshot parser、typed app tools、canonical v2 package parser 与产品入口说明；共享 interaction fixture 已由 ZP-2026-0109.4 验收。本仓库的 code anchors 只覆盖本仓库消费边界，独立工具链的版本和测试回执需在 `QZQ/z-pet-tool` 中核对，不能以本文日期推定其最新测试结果。
+
+v4 作者配置、手写包和像素校验的跨仓验收由 [ZP-2026-0231.6](../../tasks/verifying/ZP-2026-0231.6-portable-clip-packages.md) 记录。
 
 以下为各阶段落地时的历史验证范围；保留当时命令、用例和日期，不把旧计数当成本次重跑结果：
 

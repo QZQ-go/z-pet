@@ -547,6 +547,45 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(node.getAttribute('aria-pressed')).toBe('true');
 	});
 
+	it('keeps the add button off the next expanded pool card without moving the graph or covering zoom tools', () => {
+		const data = createActionWorkflowPreviewData(DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite());
+		const state = {
+			...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'free-activity' as const,
+			freeActivityPoolExpanded: true, autoCenterPan: false, autoFitZoom: false, canvasPanX: -156,
+		};
+		const root = document.createElement('div');
+		root.innerHTML = renderActionWorkflowWorkspace(data, state);
+		cleanups.push(mountActionWorkflowWorkspace(root, data, state));
+		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
+		const workspace = root.querySelector<HTMLElement>('[data-action-workflow-workspace]')!;
+		const anchor = root.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]')!;
+		const tools = root.querySelector<HTMLElement>('.pet-action-workflow__canvas-tools')!;
+		const size = { width: 880, height: 728 };
+		for (const element of [viewport, workspace]) stubViewportSize(element, size);
+		Object.defineProperties(anchor, { offsetTop: { value: 664 }, offsetHeight: { value: 44 }, offsetWidth: { value: 44 } });
+		Object.defineProperties(tools, { offsetLeft: { value: 20 }, offsetWidth: { value: 180 } });
+		window.dispatchEvent(new Event('resize'));
+		// Fifth card starts at x=324, after the zoom strip ending at x=200.
+		expect(anchor.style.left).toBe('262px');
+		expect(root.querySelector<HTMLElement>('.pet-action-workflow__graph-size')!.style.transform).toBe('translate(-156px, 0px)');
+		size.width = 1300;
+		window.dispatchEvent(new Event('resize'));
+		expect(anchor.style.left).toBe('');
+		size.width = 880;
+		window.dispatchEvent(new Event('resize'));
+		expect(anchor.style.left).toBe('262px');
+		const pan = (deltaX: number, deltaY: number) =>
+			viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX, deltaY }));
+		pan(0, 100);
+		expect(anchor.style.left).toBe('');
+		pan(90, -100);
+		expect(anchor.style.left).toBe(''); // only 34px left beside the tools
+		pan(-90, 0);
+		expect(anchor.style.left).toBe('262px');
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-pool-collapse]')!.click();
+		expect(anchor.style.left).toBe('');
+	});
+
 	it('fits the graph to the full canvas width while the preview docks in the corner', () => {
 		const { root } = mountDemo();
 		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;

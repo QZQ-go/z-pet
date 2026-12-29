@@ -1,3 +1,4 @@
+import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { PetDiscovery } from "./pet-discovery";
 import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
@@ -38,6 +39,7 @@ export interface CreateConsoleSectionInteractionMountOptionsOptions {
 	appearance: PetAppearanceConfig;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetRegistry?: InstalledAssetRegistry;
+	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 	memoryClient?: CompanionMemoryClient | null;
 	preferencesService: PetPreferencesOperations;
@@ -75,6 +77,7 @@ export function createConsoleSectionInteractionMountOptions({
 	appearance,
 	bundledGalleryItems,
 	installedAssetRegistry,
+	installedAssetStoreIndex,
 	appDataAssetStoreDriver,
 	memoryClient,
 	preferencesService,
@@ -111,6 +114,7 @@ export function createConsoleSectionInteractionMountOptions({
 		appearanceConfig: preferencesState.getAppearanceConfig(),
 		bundledGalleryItems,
 		installedAssetRegistry,
+		installedAssetStoreIndex,
 		appDataAssetStoreDriver,
 		memoryClient,
 		preferencesService,

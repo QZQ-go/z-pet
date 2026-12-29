@@ -3,7 +3,7 @@ import { emitTo, listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { load } from '@tauri-apps/plugin-store';
-import { parseTauriCommandError } from '../shell/tauri-command-policy';
+import { parseTauriCommandError, tauriFileWriteOptions } from '../shell/tauri-command-policy';
 import { emitPetChatPresenceFeedback, listenToPetChatPresenceFeedback } from '../chat/pet-chat-action-events';
 import type { AiChatPresenceFeedbackSignal } from '../chat/pet-chat-presence-feedback-router';
 
@@ -44,9 +44,9 @@ async function allowed(checks: Check[], id: string, run: () => Promise<unknown>)
 	catch (error) { checks.push({ id, ok: false, actual: errorText(error) }); }
 }
 
-async function commandDenied(checks: Check[], id: string, code: string, command: string, args?: Record<string, unknown>): Promise<void> {
+async function commandDenied(checks: Check[], id: string, code: string, ...args: Parameters<typeof invoke>): Promise<void> {
 	try {
-		await invoke(command, args);
+		await invoke(...args);
 		checks.push({ id, ok: false, actual: 'command unexpectedly succeeded' });
 	} catch (error) {
 		const parsed = parseTauriCommandError(error);
@@ -150,7 +150,7 @@ async function runProbe(root: HTMLElement): Promise<void> {
 		await commandDenied(checks, `${label}:window-sync-denied`, 'caller-window-not-allowed', 'sync_pet_window_frame', { position: { x: 10, y: 10 }, size: { width: 100, height: 100 } });
 		const forbiddenPath = new URL(window.location.href).searchParams.get('forbiddenPath') ?? '/tmp/ipc-e2e-forbidden.zpet';
 		await commandDenied(checks, `${label}:suite-read-denied`, PACKAGE_READ_LABELS.has(label) ? 'path-not-authorized' : 'caller-window-not-allowed', 'read_suite_package_file', { path: forbiddenPath });
-		await commandDenied(checks, `${label}:suite-write-denied`, label === 'pet-console' ? 'path-not-authorized' : 'caller-window-not-allowed', 'write_suite_package_file', { path: forbiddenPath, bytes: [1, 2, 3] });
+		await commandDenied(checks, `${label}:suite-write-denied`, label === 'pet-console' ? 'path-not-authorized' : 'caller-window-not-allowed', 'write_suite_package_file', new Uint8Array([1, 2, 3]), tauriFileWriteOptions(forbiddenPath));
 		await checkStore(checks, label);
 		if (label === 'pet-quick-input') {
 			await allowed(checks, `${label}:asset-index-read`, () => invoke('read_app_data_asset_index'));

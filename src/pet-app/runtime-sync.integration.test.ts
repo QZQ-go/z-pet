@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as clipAssets from "../asset-store/pet-clip-assets";
 import * as clipPlayer from "../runtime/pet-clip-player";
 import type { PetRuntime } from "../runtime/pet-runtime";
 import { mountPetApp } from "../pet-app";
@@ -520,9 +521,14 @@ describe("pet-app runtime sync", () => {
 		vi.stubGlobal("createImageBitmap", vi.fn());
 		vi.spyOn(Math, "random").mockReturnValue(0.5);
 		const cancel = vi.fn();
-		const play = vi.spyOn(clipPlayer, "playPetClip").mockImplementation((_clip, _canvas, frame) => {
+		// Keep I/O off the fake scheduler clock. The template test independently
+		// verifies the original idle SHA and page sources.
+		vi.spyOn(clipAssets, "matchesPetClipIdle").mockResolvedValue(true);
+		let finish!: (reason: "ended") => void;
+		const play = vi.spyOn(clipPlayer, "prepareClip").mockImplementation(async (_clip, _canvas, signal, frame) => {
+			signal.addEventListener("abort", cancel, {once: true});
 			frame(new Uint8Array([255]), 0);
-			return cancel;
+			return {start: () => new Promise<"ended">(resolve => {finish = resolve;})};
 		});
 		const root = document.createElement("div");
 		await mountPetApp(root, {
@@ -559,7 +565,8 @@ describe("pet-app runtime sync", () => {
 		expect(stage.querySelector(".pet-clip")).toBeNull();
 		await vi.advanceTimersByTimeAsync(PET_IDLE_REST_DELAY_MS - PET_FLIP_TRANSITION_MS);
 		expect(stage.classList.contains("pet--free-activity")).toBe(true);
-		play.mock.calls[0][3]("ended");
+		finish("ended");
+		await flushMicrotasks(2);
 		expect(stage.classList.contains("pet--free-activity")).toBe(true);
 		expect(play).toHaveBeenCalledOnce();
 	});

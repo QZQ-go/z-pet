@@ -66,7 +66,9 @@ export function createPetSuiteClipPackageFixture(version: 3 | 4 = 4): PetSuitePa
   base.suite.aiPersona = {
     schemaVersion: 1, identity: { name: '小橘' }, soul: { personality: '喜欢拆礼物。' }, speechStyle: { tone: '轻快' },
   };
-  const frame = { width: 13, height: 15, fps: 24, columns: 3, rows: 2, alignment: { centerX: 6.5, baselineY: 14, scale: 1 } };
+  // The idle alpha bounds span rows [1, 14). Match the calibrated 400 px
+  // visible height on a 440 px stage, including the two transparent rows.
+  const frame = { width: 13, height: 15, fps: 24, columns: 3, rows: 2, alignment: { centerX: 6.5, baselineY: 14, scale: 400 * 15 / (440 * 13) } };
   const clips = version === 4 ? {
     yawn: {
       ...frame, kind: 'idle', frameCount: 49,

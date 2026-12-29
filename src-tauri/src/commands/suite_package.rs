@@ -7,9 +7,12 @@ use std::{
 };
 
 use serde::Serialize;
-use tauri::{ipc::Response, Manager, WebviewWindow};
+use tauri::{
+    ipc::{Request, Response},
+    Manager, WebviewWindow,
+};
 
-use super::{diagnostics, policy};
+use super::{binary_write, diagnostics, policy};
 
 const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 100 * 1024 * 1024;
 const ALLOWED_DIRECTORY_ENTRY_ROOTS: [&str; 2] = ["assets", "thumbnails"];
@@ -25,15 +28,16 @@ pub(crate) struct SuitePackageDirectoryEntry {
 #[tauri::command]
 pub(crate) fn write_suite_package_file(
     window: WebviewWindow,
-    path: String,
-    bytes: Vec<u8>,
+    request: Request<'_>,
 ) -> Result<(), String> {
     policy::require_window_label(&window, &["pet-console"], "write_suite_package_file")?;
+    let path = binary_write::metadata(request.headers())?.path;
     policy::require_selected_path(&window, Path::new(&path))?;
-    write_suite_package_file_at_path(path, bytes)
+    let bytes = binary_write::bytes(request.body(), MAX_SUITE_PACKAGE_FILE_BYTES)?;
+    write_suite_package_file_at_path(path, &bytes)
 }
 
-fn write_suite_package_file_at_path(path: String, bytes: Vec<u8>) -> Result<(), String> {
+fn write_suite_package_file_at_path(path: String, bytes: &[u8]) -> Result<(), String> {
     let started_at = Instant::now();
     let byte_len = bytes.len();
     let result: Result<(), String> = (|| {
@@ -572,6 +576,10 @@ mod tests {
             )
         );
         assert_eq!(result.file_name(), package_path.file_name());
+        let path = package_path.to_str().unwrap();
+        assert!(resolve_suite_package_write_path(path, 0).is_err());
+        assert!(resolve_suite_package_write_path(path, MAX_SUITE_PACKAGE_FILE_BYTES).is_ok());
+        assert!(resolve_suite_package_write_path(path, MAX_SUITE_PACKAGE_FILE_BYTES + 1).is_err());
 
         let _ = fs::remove_dir_all(root);
     }
@@ -878,7 +886,7 @@ mod tests {
                 .to_str()
                 .expect("test path should be valid unicode")
                 .to_string(),
-            vec![1, 2, 3],
+            &[1, 2, 3],
         );
 
         assert!(result.is_err());

@@ -191,6 +191,7 @@ const GRAPH_MIN_ZOOM = 0.25;
 const GRAPH_MAX_ZOOM = 2;
 const MIN_COLLAPSIBLE_POOL_SIZE = 4;
 const GRAPH_VERTICAL_UI_ALLOWANCE = 100;
+const CREATE_ACTION_CLEARANCE = 4;
 
 function createGraphLayout(group: WorkflowStateGroup, collapsed = false) {
 	let top = GRAPH_PADDING_TOP;
@@ -501,8 +502,7 @@ function renderPoolNode(layout: ReturnType<typeof createGraphLayout>, current: b
 	</div>`;
 }
 
-function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex: number, phase: WorkflowPhase, zoom: number, settledActionId: string | null = null, editable = false, poolCollapsed = false): string {
-	const layout = createGraphLayout(group, poolCollapsed);
+function renderGraphCanvas(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex: number, phase: WorkflowPhase, zoom: number, settledActionId: string | null = null, editable = false, layout = createGraphLayout(group)): string {
 	const graphHeight = layout.height;
 	const activeChain = group.chains[activeChainIndex];
 	const activePool = activeChain !== undefined && layout.poolChains.includes(activeChain);
@@ -644,6 +644,8 @@ function setupActionWorkflowInteraction(
 	const workspaceMenu = mountActionWorkflowDropdown(menuContainer);
 	const canvasHost = host.querySelector<HTMLElement>('[data-action-workflow-canvas-host]')!;
 	const poolCollapseButton = host.querySelector<HTMLButtonElement>('[data-action-workflow-pool-collapse]')!;
+	const createActionAnchor = host.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]')!;
+	const canvasTools = host.querySelector<HTMLElement>('.pet-action-workflow__canvas-tools')!;
 	const inspectorHost = host.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
 	const workspace = host.querySelector<HTMLElement>('[data-action-workflow-workspace]')!;
 	const edgeContextMenu = host.querySelector<HTMLElement>('[data-action-workflow-edge-menu]');
@@ -749,6 +751,22 @@ function setupActionWorkflowInteraction(
 	};
 	persistWorkspaceState();
 
+	// An expanded pool can extend under the centered add button after the inspector nudges
+	// the column left. Use the gap beside the zoom tools only while a card would be covered.
+	let expandedRowTops: number[] = [];
+	const resolveCreateActionLeft = (x: number, y: number, scale: number): string => {
+		if (!expandedRowTops.length) return '';
+		const center = workspace.clientWidth / 2;
+		const width = createActionAnchor.offsetWidth;
+		const left = x + ACTION_NODE.x * scale;
+		const toolsRight = canvasTools.offsetLeft + canvasTools.offsetWidth;
+		if (left >= center + width / 2 || left + ACTION_NODE.width * scale <= center - width / 2
+			|| left - toolsRight < width + 2 * CREATE_ACTION_CLEARANCE) return '';
+		const top = createActionAnchor.offsetTop;
+		const bottom = top + createActionAnchor.offsetHeight;
+		const overlaps = expandedRowTops.some((row) => y + row * scale < bottom && y + (row + ACTION_NODE.height) * scale > top);
+		return overlaps ? `${(toolsRight + left) / 2}px` : '';
+	};
 	const syncCanvasTransform = (): void => {
 		const viewport = canvasViewport();
 		const graph = viewport.querySelector<HTMLElement>('[data-action-workflow-graph]')!;
@@ -760,7 +778,10 @@ function setupActionWorkflowInteraction(
 		size.style.transform = `translate(${pan.x}px, ${pan.y}px)`;
 		graph.style.transform = `scale(${scale})`;
 		viewport.style.backgroundSize = `${16 * scale}px ${16 * scale}px`;
-		viewport.style.backgroundPosition = `${size.offsetLeft + pan.x}px ${size.offsetTop + pan.y}px`;
+		const x = size.offsetLeft + pan.x;
+		const y = size.offsetTop + pan.y;
+		viewport.style.backgroundPosition = `${x}px ${y}px`;
+		createActionAnchor.style.left = resolveCreateActionLeft(x, y, scale);
 		host.querySelector<HTMLElement>('[data-action-workflow-zoom]')!.textContent = `${Math.round(scale * 100)}%`;
 		host.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.disabled = scale >= GRAPH_MAX_ZOOM;
 		host.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-out]')!.disabled = scale <= GRAPH_MIN_ZOOM;
@@ -838,8 +859,10 @@ function setupActionWorkflowInteraction(
 		const focusedPool = focused?.hasAttribute('data-action-workflow-pool-toggle');
 		const group = currentGroup();
 		const activeIndex = group.chains.findIndex((chain) => chain.id === playback.chain?.id);
-		canvasHost.innerHTML = renderGraphCanvas(data, group, selectedNodeId, activeIndex, playback.phase, resolveEffectiveZoom(), settledActionId, editable, poolCollapsed);
+		const layout = createGraphLayout(group, poolCollapsed);
+		canvasHost.innerHTML = renderGraphCanvas(data, group, selectedNodeId, activeIndex, playback.phase, resolveEffectiveZoom(), settledActionId, editable, layout);
 		poolCollapseButton.hidden = poolCollapsed || !canCollapseFreeActivityPool(group);
+		expandedRowTops = poolCollapseButton.hidden ? [] : [...layout.positions.values()];
 		syncCanvasTransform();
 		if (focusedChain || focusedNode || focusedPool) {
 			restoringCanvasFocus = true;
@@ -983,9 +1006,8 @@ function setupActionWorkflowInteraction(
 		menuContainer.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.hidden = stateGroupId === 'idle';
 		menuContainer.querySelector<HTMLElement>('[data-action-workflow-create-context]')!.textContent = currentGroup().navLabel;
 		menuContainer.querySelector<HTMLElement>('[role="separator"]')!.hidden = stateGroupId === 'idle';
-		const createActionAnchor = host.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]');
-		const createActionFloat = createActionAnchor?.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]');
-		if (createActionAnchor && createActionFloat) {
+		const createActionFloat = createActionAnchor.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]');
+		if (createActionFloat) {
 			const label = actionGroupCreateLabel(currentGroup());
 			createActionAnchor.hidden = stateGroupId === 'idle';
 			createActionFloat.ariaLabel = label;
@@ -1310,10 +1332,8 @@ function setupActionWorkflowInteraction(
 			autoCenterPan = true;
 			renderCanvas();
 		}
-		if (autoFitZoom) {
-			syncCanvasTransform();
-			clearStateAnchorFromPreview();
-		}
+		if (autoFitZoom || expandedRowTops.length) syncCanvasTransform();
+		if (autoFitZoom) clearStateAnchorFromPreview();
 		if (selectedNodeId) revealSelectedNode();
 	};
 	const handleEdgeContextMenu = (event: MouseEvent): void => {

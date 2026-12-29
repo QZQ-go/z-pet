@@ -1,4 +1,4 @@
-import { invokeTauriCommand } from '../shell/tauri-command-policy';
+import { invokeTauriCommand, tauriFileWriteOptions } from '../shell/tauri-command-policy';
 import { save } from "@tauri-apps/plugin-dialog";
 
 export async function savePetSuitePackageArchive(
@@ -14,10 +14,7 @@ export async function savePetSuitePackageArchive(
 		return null;
 	}
 
-	await invokeTauriCommand("write_suite_package_file", {
-		path,
-		bytes: Array.from(bytes),
-	});
+	await invokeTauriCommand("write_suite_package_file", bytes, tauriFileWriteOptions(path));
 
 	return path;
 }

@@ -152,10 +152,14 @@ export function createPetAppVisualGeometryController({
 				mode,
 				resolveSnapshot: (nextMode) => {
 					const snapshot = imageManager.resolveSnapshot(nextMode);
+					// Several groups share a slot. During a clip both faces retain
+					// the actual idle artwork, and fallback uses the drawn still.
+					const src = getVisiblePetImage()?.getAttribute("src") || snapshot.src;
+					const hitTestSrc = src === snapshot.src ? snapshot.hitTestSrc : src;
 					return {
-						...snapshot,
+						...snapshot, src, hitTestSrc,
 						geometryMetadata: resolveInstalledAssetGeometryMetadata(
-							snapshot.hitTestSrc,
+							hitTestSrc,
 							installedAssetRegistry,
 						),
 					};

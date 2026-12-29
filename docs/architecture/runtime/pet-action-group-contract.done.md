@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-29（ZP-2026-0231.4 素材身份和选材结果）
+> 最后更新：2026-12-29（ZP-2026-0231 素材短片绑定与隔离试演）
 > 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影；登记共享预览 session 的受控例外、presence lease 与动作模板库图库临时选图边界；动作模板播放语义、默认候选或退休 ID 兼容边界变化
 
 ## 职责
@@ -118,7 +118,9 @@
 
 **素材身份。** 同一套组内由组 ID 与组内素材 ID 联合定位候选。两份候选可以共用立绘。V2 的 `materials[].id` 与 `coverMaterialId` 由[编辑投影](../../../src/suite/pet-action-group-v2.ts)携带到 `materialRefs[].materialId` 和 `coverMaterialId`，再传入运行时。旧输入没有 ID 时只允许用有唯一对应关系的资源恢复身份。重排、封面、禁用和移除不按图片批量匹配。自由活动中的显式素材池在复制或导入后继续按本组选择。
 
-[绑定编辑](../../../src/suite/pet-action-group-updates.ts)按组与素材更新可选 `clipRef`。禁用片段保留静图，传入 `null` 解除绑定。自动与即时请求共用抽组顺序，[运行时选材](../../../src/runtime/pet-runtime-material-selector.ts)按套组和动作组维护轮换。指定素材试演失败返回原因，不改随机进度。说话租约保留旧的失效回退。选材结果与[开发协议](../assets/pet-clip-package.doing.md)相接，当前不负责外部短片解码。
+可选的 `clipRef` 按组与素材编辑。当前仅自由活动状态组中以 `free-activity` 为视觉槽的素材可绑定。素材的 `enabled` 控制参与选材，`clipRef.enabled` 控制片段表现。禁用片段保留代表图，传入 `null` 解除绑定。套组的 `clips` 提供片段声明与分页引用。[绑定编辑入口](../../../src/suite/pet-action-group-updates.ts)
+
+自动与即时请求共用抽组顺序，运行时按套组和动作组维护素材轮换。已选素材在自动自由活动或指定试演中可以成为 `clip-candidate`，解析时按套组、组、素材、片段与资源版本核对归属。指定素材无法使用时，试演返回原因，随机进度留给原有调度。说话租约保留旧的失效回退。[运行时选材](../../../src/runtime/pet-runtime-material-selector.ts) · [自由活动短片](./pet-runtime.done.md#自由活动短片)
 
 动作组兼容回填不等于素材兼容回填。应用升级可以把新的内置动作组补进旧套组，使触发绑定和 runtime projection 能识别该动作组；但这不能静默把系统默认角色素材借给非默认 / 导入套组。对 `feedback-thinking` 和 `expression-*` 这类可选、套组表现强相关的 slot，如果当前非默认套组没有自己的 `appearanceRefs` / `appearanceSources`，投影层应保持空态，动作编辑显示“未配置素材”，运行时也不应把它解释成默认角色图片。只有 template-seeded 默认套组可以继续使用 system registry 的默认素材 fallback。
 
@@ -150,6 +152,8 @@
 - 满足某个结束条件后结束
 
 注意：动作组更适合提供持续时间 / 结束条件的**合同字段或引用**，但具体“何时开始计时、何时取消、何时重建”仍由 `scheduler` 负责。
+
+素材走静图表现时使用动作组的模板和停留时长。短片从首帧实际可见后按有效帧数单次播放，由播放器报告结束，回落目标沿用动作组和路由。
 
 ### 6. Return Contract
 
@@ -248,7 +252,7 @@
 
 当前动作编辑的 Basic / Advanced 投影边界是：
 
-- Basic projection：动作组素材池，对应图片语义上的可编辑表现集合，包括添加素材、启用 / 禁用、移出素材、设置封面和恢复默认素材池。
+- Basic projection：动作组素材池，包括添加素材、启用 / 禁用、移出素材、设置封面和恢复默认素材池。自由活动素材还可单独试演代表图、绑定成品短片及更新启用状态。
 - Advanced projection：动作时长、动作模板和触发方式，对应持续时间、动作表现语义和触发绑定上的可编辑部分。
 
 动作编辑如果允许用户新增动作组，也只应发生在产品已经开放扩展的桌宠情境里。它表达的是“在既有行为主线下插入新的表演单元”，而不是让动作编辑拥有重新定义整体行为结构的权力。
@@ -333,6 +337,7 @@
 - 模板库中的 idle 模板可以为可理解的页面试演生成稳定的非持久合成动作组（例如使用 `action-template-preview:<slot>` 的同槽位承载），但该合成组只属于模板库隔离 projection；当前桌宠动作分区仍使用真实 idle 动作组上下文，若没有可执行 applied action，入口必须明确不可试演。
 - loop 预览不再伪造动作组停留时长，改走 runtime presence lease：`play-action-group` 携带 session 生成的 `presenceLeaseId` 与 `previewPlaybackMode: "loop"`，session 按 `PET_PRESENCE_HEARTBEAT_INTERVAL_MS`（15s）心跳 `renew-action-group-presence`，显式 `stop()` 用 `stop-action-group` 释放；心跳停止时由 runtime 自身 lease timeout（`PET_PRESENCE_LEASE_TIMEOUT_MS`，120s）回到静息。动作组 contract 中的 `duration` / hold 字段保持原值。
 - 该租约通道默认服务长期观察循环本体（`动作模板` 展览页、新增动作预览）。2026-10-04 起蓝图试演改用有界变体：请求声明 `loopHold: "group-duration"`，不生成 `presenceLeaseId`，于是 runtime 按临时态规则在动作组 `editable.durationMs` 到期时回落线路，而不是维持到显式停止。两种模式都保留动作组 `duration`，不把 loop keyframe 改播成 once。
+- 自由活动的素材试演按 `actionGroupId`、`materialId` 和可选 `clipId` 固定目标，显式选择静图或短片。编辑器可在隔离草稿中临时打开停用的素材及绑定，用同一解析、渲染和完成事件检查短片。试演期间桌面的开关与调度保持独立，保存才提交草稿。
 
 回归护栏：`src/runtime/action-preview-session.test.ts` 断言 loop 跨多个 lease 窗口仍在播放且投影中的动作组 hold 未被改写、有界 loop 在动作组 hold 到期时回落、resolver 替换只在隔离 runtime 生效、宿主投影保持空素材事实；`src/console/action-templates-page.test.ts` 断言合成组与新增 slot 不泄漏进宿主 projection。
 

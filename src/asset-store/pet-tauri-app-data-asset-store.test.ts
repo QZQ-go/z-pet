@@ -41,17 +41,17 @@ describe('pet-tauri-app-data-asset-store', () => {
 
   it('writes asset bytes through the tauri app data command', async () => {
     invokeMock.mockResolvedValue('/Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp');
-    const bytes = new Uint8Array([1, 2, 3]);
+    const bytes = new Uint8Array([17, 1, 2, 3, 99]).subarray(1, 4);
 
     const driver = createTauriAppDataAssetStoreDriver();
     await expect(driver.writeAssetFile('uploads/idle.webp', bytes)).resolves.toBe(
       '/Users/example/Library/Application Support/com.qzq.zpet/pet-images/uploads/idle.webp',
     );
 
-    expect(invokeMock).toHaveBeenCalledWith('write_app_data_asset_file', {
-      path: 'uploads/idle.webp',
-      bytes: [1, 2, 3],
-    });
+    const [command, body, options] = invokeMock.mock.calls[0];
+    expect(command).toBe('write_app_data_asset_file');
+    expect(body).toBe(bytes);
+    expect(JSON.parse(atob(options.headers['x-zpet-file']))).toEqual({ path: 'uploads/idle.webp' });
   });
 
   it('creates app data asset staging directories through the tauri command', async () => {
@@ -65,15 +65,17 @@ describe('pet-tauri-app-data-asset-store', () => {
 
   it('writes staged asset bytes through the tauri command', async () => {
     invokeMock.mockResolvedValue(undefined);
-    const bytes = new Uint8Array([1, 2, 3]);
+    const bytes = new Uint8Array(8 * 1024 * 1024);
 
     const driver = createTauriAppDataAssetStoreDriver();
     await driver.writeStagedAssetFile('stage-1', 'imports/pkg-1/idle.webp', bytes);
 
-    expect(invokeMock).toHaveBeenCalledWith('write_app_data_staged_asset_file', {
+    const [command, body, options] = invokeMock.mock.calls[0];
+    expect(command).toBe('write_app_data_staged_asset_file');
+    expect(body).toBe(bytes);
+    expect(JSON.parse(atob(options.headers['x-zpet-file']))).toEqual({
       stagingId: 'stage-1',
       path: 'imports/pkg-1/idle.webp',
-      bytes: [1, 2, 3],
     });
   });
 

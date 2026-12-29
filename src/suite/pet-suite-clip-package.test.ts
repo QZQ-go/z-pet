@@ -29,10 +29,10 @@ function decodedPage(validCells = 6) {
   return { width: 39, height: 30, rgba };
 }
 
-describe('isolated v4 clip preflight', () => {
-  it('retains both kinds, roles and public content, without widening production install', async () => {
+describe('v4 clip preflight', () => {
+  it('retains both kinds, roles and public content, using the production parser', async () => {
     const entries = unzipSync(zipSync(sample()));
-    expect(createPetSuitePackageBundleFromEntries(entries)).toBeNull();
+    expect(createPetSuitePackageBundleFromEntries(entries)?.manifest.version).toBe(4);
     const result = await validatePetSuiteClipPackage(entries);
     expect(result.ok).toBe(true);
     if (!result.ok || result.manifest.version !== 4) throw new Error('missing v4');
@@ -64,6 +64,17 @@ describe('isolated v4 clip preflight', () => {
       const result = await validatePetSuiteClipPackage(mixed);
       expect(result).toMatchObject({ ok: false, issue: { code: 'clips-in-v3', path: expect.stringContaining(field) } });
     }
+  });
+
+  it.each([
+    ['Assets/yawn-0.webp', false],
+    ['assets/yawn-0.WEBP', true],
+  ] as const)('uses the same asset root and extension rules for preflight and install (%s)', async (path, accepted) => {
+    const entries = sample(m => { m.assets['yawn-0'].path = path; });
+    entries[path] = entries['assets/yawn-0.webp'];
+    delete entries['assets/yawn-0.webp'];
+    expect((await validatePetSuiteClipPackage(entries)).ok).toBe(accepted);
+    expect(createPetSuitePackageBundleFromEntries(entries) !== null).toBe(accepted);
   });
 
   it('preserves mismatched idle and inactive bindings instead of silently dropping clips', async () => {

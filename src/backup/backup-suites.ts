@@ -41,24 +41,31 @@ export async function findBundledDefaultSuites(
   bundles: readonly PetSuitePackageBundle[], memorySuiteIndices: ReadonlySet<number> = new Set(),
 ): Promise<Set<number>> {
   const skipped = new Set<number>();
-  const expected = new Map<string, string>();
+  const expected = new Map<string, PetSuitePackageBundle>();
   for (const [index, bundle] of bundles.entries()) {
     if (memorySuiteIndices.has(index)) continue;
     const source = bundle.manifest.suite.provenance;
-    if (source?.type !== "template-seeded" || Object.keys(bundle.assets).length || bundle.preview) continue;
+    if (source?.type !== "template-seeded" || bundle.preview) continue;
     const defaults = templatePreferences({ id: DEFAULT_PET_SUITE_ID, provenance: source });
     if (!defaults) continue;
-    let signature = expected.get(source.templateId);
-    if (!signature) {
+    let canonical = expected.get(source.templateId);
+    if (!canonical) {
       const bytes = await exportActivePetSuitePackageArchive(defaults, {
         readIndexJson: async () => null, readAssetBytes: async () => null,
       });
-      const canonical = bytes && await parsePetSuitePackageArchive(bytes);
+      canonical = bytes ? await parsePetSuitePackageArchive(bytes) ?? undefined : undefined;
       if (!canonical) throw new Error("Default suite package is unavailable");
-      signature = stableJson(canonical.manifest);
-      expected.set(source.templateId, signature);
+      expected.set(source.templateId, canonical);
     }
-    if (stableJson(bundle.manifest) === signature) skipped.add(index);
+    // A v4 stock manifest also owns binary pages. A changed performance
+    // with the same page sizes is still user content.
+    if (stableJson(bundle.manifest) !== stableJson(canonical.manifest)) continue;
+    const stock = canonical.assets;
+    const identical = Object.entries(bundle.assets).every(([id, asset]) => {
+      const bytes = stock[id]?.bytes;
+      return bytes?.length === asset.bytes.length && bytes.every((value, i) => value === asset.bytes[i]);
+    });
+    if (identical) skipped.add(index);
   }
   return skipped;
 }

@@ -93,7 +93,7 @@ interface CreateMountedPetRuntimeOptions {
 	initialPreferences: PetPreferences;
 	initialRuntimeProjection: PetRuntimeProjection;
 	enableHover?: boolean;
-	getActivityClips?: Parameters<typeof createPetRuntime>[0]["getActivityClips"];
+	enableClips?: boolean;
 	performanceProfile: PetPerformanceProfile;
 	resolveIdleAnimationRenderer: NonNullable<Parameters<typeof createPetRuntime>[0]["resolveIdleAnimationRenderer"]>;
 	getControlSurface: () => PetControlSurface;
@@ -111,7 +111,7 @@ export function createMountedPetRuntime({
 	initialPreferences,
 	initialRuntimeProjection,
 	enableHover,
-	getActivityClips,
+	enableClips,
 	performanceProfile,
 	resolveIdleAnimationRenderer,
 	getControlSurface,
@@ -121,8 +121,10 @@ export function createMountedPetRuntime({
 	onAnimationProjectionChanged,
 }: CreateMountedPetRuntimeOptions): PetRuntime {
 	return createPetRuntime({
+		clipSource: initialRuntimeProjection.clipSource,
+		freeActivityClipsEnabled: initialPreferences.freeActivityClipsEnabled,
 		enableHover,
-		getActivityClips,
+		enableClips,
 		stage: elements.stage,
 		card: elements.card,
 		frontFace: elements.frontFace ?? undefined,

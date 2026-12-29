@@ -2,10 +2,13 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-28（ZP-2026-0234 悬停快捷操作）
+> 最后更新：2026-12-29（ZP-2026-0231 自由活动短片与独立试演）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
-> Verified: 2026-12-27
-> Code-Anchor: `src/runtime/pet-clip-player.ts#playPetClip`
+> Verified: 2026-12-29
+> Code-Anchor: `src/runtime/pet-clip-player.ts#prepareClip`
+> Code-Anchor: `src/runtime/pet-material-playback.ts#createPetMaterialPlayback`
+> Code-Anchor: `src/runtime/pet-clip-resolver.ts#resolveClip`
+> Code-Anchor: `src/pet-app/runtime-clip-source.ts#createRuntimeClipSource`
 > Code-Anchor: `src/runtime/pet-hover.ts#createPetHover`
 > Code-Anchor: `src/pet-app/pet-hover-quick-actions.ts#createPetHoverQuickActions`
 > Code-Anchor: `src/runtime/pet-runtime.ts#dispatchClickAtPoint`
@@ -36,6 +39,8 @@
 - `src/runtime/pet-orchestrator.ts`：把 scheduler / user / AI / control command intent 组织成 transition plan
 - `src/runtime/pet-runtime-renderer.ts`：把运行时给出的视觉结果落到 DOM 与双面翻牌结构上
 - `src/runtime/pet-runtime-material-selector.ts`：每个运行时实例持有一份分动作组的素材洗牌。优先使用可用的指定素材，缺失时按原有池抽取，旧单素材兼容路径沿用已解析视觉。独立试演使用自己的运行时实例和素材池状态。
+- `src/runtime/pet-material-playback.ts` 管理选中素材的播放序号、短片准备、静图回退和终态。由 `pet-clip-resolver.ts` 校验已选绑定与资源版本，`pet-clip-player.ts` 负责帧时钟和分页。
+- `src/pet-app/runtime-clip-source.ts` 编译套组短片、可用绑定、静息图与已解析分页来源，供桌面和独立试演使用。
 - `src/runtime/pet-performance-profile.ts`：定义跨平台 performance profile，当前承接基础 idle motion 的目标帧率 / 幅度参数、profile power mode 与主桌宠视觉效果降级策略
 - `src/runtime/pet-idle-animation-driver.ts`：驱动没有 applied action 时的基础持续生命感，把节奏写入 motion layer CSS 变量，并在 detach / hidden / shell rendering inactive 时清理 frame
 - `src/runtime/pet-motion-lifecycle.ts`：管理 applied action 的 live playback mode、once completion timer、stale completion token 和完成回调
@@ -69,11 +74,11 @@
 - 来自宿主环境的上下文，例如窗口交互状态、鼠标位置、命中检测结果
 - 来自渲染边界的点击位置语义，例如头部反馈区或下半身反馈区
 
-运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、action capability diagnostics、runtime action groups、free-activity pool、模板定义、appearance 和 generation；`commit-snapshot` 以 generation 拒绝过期提交，并按上一次已提交的 scheduler 配置应用 A→B→A 回滚。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
+运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、action capability diagnostics、runtime action groups、free-activity pool、模板定义、appearance、短片来源、自动短片开关和 generation。`commit-snapshot` 以 generation 拒绝过期提交，并按上一次已提交的 scheduler 配置应用 A→B→A 回滚。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
 
 `PetRuntimeProjection` 位于 `src/runtime/pet-runtime-projection.ts`。runtime preview 以类型引用 suite 动作组、route diagnostics 与动作能力契约，保留试演的内存编辑覆盖。 `src/pet-app/runtime-projection.ts` 持有 suite / preferences 到该 shape 的编译实现，供桌宠、聊天舞台、控制台和动作试演复用。预览 DTO 收敛的重启条件见 [ZP-2026-0185.5](../../tasks/deferred/ZP-2026-0185.5-runtime-preview-projection-contract.md)。
 
-route projection 对单路由、多目标 pool、缺失 / inactive group、idle anchor 和 malformed route 都输出结构化 `actionRouteDiagnostics`。idle group 只能作为回退锚点，不能成为 runtime action target；sanitizer 在保留兼容 DTO 形状的同时，通过带诊断的内存边界把 malformed entry 传给 projection，capability registry 复用同一份诊断。portable package 的公开 v3 manifest（action groups v2 / routes v1）只承载合法 canonical 数据，坏输入在导入边界拒绝或进入诊断，不被 runtime 私有 fallback 掩盖。
+route projection 对单路由、多目标 pool、缺失 / inactive group、idle anchor 和 malformed route 都输出结构化 `actionRouteDiagnostics`。idle group 只能作为回退锚点，不能成为 runtime action target；sanitizer 在保留兼容 DTO 形状的同时，通过带诊断的内存边界把 malformed entry 传给 projection，capability registry 复用同一份诊断。套组包的 v3 / v4 manifest 共用 action groups v2 / routes v1，坏输入由导入边界拒绝或进入诊断。
 
 当前与动作组相关的 runtime command 主要包括：
 
@@ -104,7 +109,7 @@ route projection 对单路由、多目标 pool、缺失 / inactive group、idle 
 - 行为语义结果，例如模式切换、反馈目标、当前 visual slot
 - 对运行时渲染器的视觉切换请求，例如是否翻牌、切到哪个 visual slot、当前 applied action 与 live playback mode
 - 对基础 idle motion driver 的启停请求，例如 applied action 存在时暂停基础 motion，没有 applied action 时恢复 profile 控制的持续 motion
-- 对宿主可见性的渲染活动同步；装配层通过 `PetRuntime.setRenderingActive()` 告知主窗口隐藏 / 恢复，runtime 只据此暂停或恢复基础 idle frame，不改变行为状态
+- 对宿主可见性的渲染活动同步，装配层通过 `PetRuntime.setRenderingActive()` 告知主窗口隐藏或恢复，供基础动效和自由活动生命周期使用
 - 对窗口交互性的同步请求，例如是否忽略鼠标事件
 - 最近一次低敏诊断快照，可通过 `getDiagnosticSnapshot()` 或 `dispatch()` 结果读取；字段包括 mode、visualSlot、actionToken、actionGroupId、appliedActionId、assetKey、assetSrcKind 和 updatedAt，不暴露本机完整素材路径
 - 对 Windows native renderer adapter 的动作切换输入。装配层只转交 `PetRuntimeCommandResult` 和 runtime-facing frame projection，runtime 不知道当前是否由 WebView DOM 或 native layered window 承载可见桌宠
@@ -158,17 +163,17 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 
 套组卡片静息预览复用同一个 driver，基于同平台 `idleAnimation` profile 与卡片对应套组的静息选项计算动效和几何余量，并按 suite identity 提供可选的归一化 phase offset。预览 controller 只在图片就绪、卡片可见且未触发省电 / reduced-motion / document-hidden 降级时 attach driver；离开条件或卸载时清除 animation frame 与 transform。它将 `appliedAction: null` 作为纯展示输入，不创建或修改 runtime、scheduler、套组动作选择或当前主桌宠状态。
 
-### 桌面小 Z 的自由活动短片
+### 自由活动短片
 
-主 WebView 的 `pet-app/xiaoz-clips.ts` 检查套组来源、待机图、默认自由活动绑定和冰棍立绘。只在自动调度可用时插入，首次播打瞌睡，此后每三次普通活动插入一段，依次轮到吃冰棍、伸懒腰、打瞌睡，再循环。普通动作抽取顺序与立即请求保持原样。低功耗、减少动态效果或窗口隐藏时跳过短片。聊天舞台、编辑器和分享包没有短片入口。
+WebView 先按自由活动路由抽取动作组，再在组内轮换素材，最后决定该素材走短片还是代表图与模板。小 Z 的三段短片和自定义套组共用这条路径。自动活动和蓝图指定素材试演可以解析短片，即时活动、点击、悬停、工作、说话和聊天舞台沿用各自静图表现。[素材绑定](./pet-action-group-contract.done.md#3-visual-contract)
 
-主窗口在应用同一份偏好快照时更新短片开关及当前套组。关闭[自动短片](../state/preferences-state.done.md)后，`getActivityClips` 不再返回片源。运行中的短片沿用换宠时的退出路径，解除播放和命中，翻走的一面可保留最后一帧。普通活动继续使用原有计时和候选池。关闭期间不推进短片轮次，重新开启后从下一次正常自动调度继续计数，不立即插播。
+本机开关仅影响桌面自动播放。单片停用、静息图不匹配、首帧准备失败或本机无法播放短片时，本次选择沿用同一素材的代表图、模板和普通计时。本机限制包括低功耗、减少动态效果和桌面渲染模式的支持范围。显式试演在独立运行时指定素材与表现，仍会检查资源、低功耗及减少动态效果。准备、可见和终态以 `playbackId` 关联，首帧落到可见面才发出 `visible`，静图回退沿用同一次播放序号。[自动短片开关](../state/preferences-state.done.md)
 
-短片沿用 `free-activity`，只由播放器报告结束，避免普通动作时长的随机浮动截断最后一帧。播放时暂停基础呼吸。手势、其他行为、换宠或隐藏可中止播放，退出时取消读图并忽略旧回调。保留双面卡片的[翻牌约定](../../design/desktop-pet-ui-design.md)。
+静息衔接核对静息图原始字节摘要及当前可见面，等第 0 帧准备好后收回呼吸，在原面播放并恢复呼吸。翻牌演出先准备第 0 帧，翻到它再起算片内时钟。落幕时保留最后一帧翻回目标，由编排器处理回落。播放中暂停基础呼吸和模板，片长由有效帧数决定。中途失败保留最后可见画面交接。进出场见[双面卡片约定](../../design/desktop-pet-ui-design.md#31-flip-transition-is-a-core-identity)。
 
-宿主隐藏 WebView 时，页面的 `document.hidden` 可能仍为 `false`。`pet-runtime.ts` 的 `syncClipVisibility()` 同时检查宿主和页面可见性。任一方隐藏打断短片时，暂停自由活动调度。双方都恢复可见后，若仍处于待机且没有回复占用，从此时起重新等待一个完整间隔。重复的显示通知不会重置计时。
+点击、拖动、菜单、缩放、回复接管、换宠或隐藏会中止短片。停用自动播放或活动、解绑、换资源或切到低功耗 / 减少动态效果也会撤销当前片段。运行时取消读取、释放解码位图并丢弃过期回调。宿主隐藏 WebView 时 `document.hidden` 可能仍为 `false`，`syncClipVisibility()` 同时核对两侧。任一方隐藏就停止本次自由活动等待和播放，双方恢复且符合静息条件后重新等待完整间隔。
 
-`pet-clip-player.ts` 按首帧可画后的实际时间以 24 fps 选帧。每张 WebP 为 3 × 2 格，每格 458 × 612 像素。播放器只持有当前页和下一页的位图。每段同时解压一份 `hit.bin`，逐帧按行连续排列，每像素一位，高位在前，alpha ≥ 128 置位。画面提交后同步换用对应的位图区间，复用原有指针采样和几何映射。运行时无须回读画布或按帧发送窗口命令。加载失败或超时回到待机。
+`pet-clip-player.ts` 按首帧可见后的实际时间以 24 fps 选帧，保留末帧绘制机会，只持有当前页和下一页的位图。`pet-clip-assets.ts` 从已校验的静态透明 WebP 分页派生并按内容摘要缓存轮廓。每帧以位图表示 alpha ≥ 128 的像素。每次绘制同步提交该帧轮廓，沿用现有指针采样和几何映射。翻面中按保守规则穿透。
 
 ### 静息悬停回应
 

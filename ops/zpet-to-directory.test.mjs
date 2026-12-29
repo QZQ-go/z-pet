@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { strToU8, unzipSync, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { createPetSuiteClipPackageFixture } from '../src/suite/pet-suite-clip-package-fixture';
 import { convertLegacyZpetArchive } from './convert-legacy-zpet.mjs';
 import { convertZpetArchiveToDirectoryEntries } from './zpet-to-directory.mjs';
 
@@ -155,8 +156,8 @@ function createLegacyZpetV1Archive() {
 }
 
 describe('zpet-to-directory ops script', () => {
-  it('returns authoring directory entries for an open zpet package', () => {
-    const result = convertZpetArchiveToDirectoryEntries(createOpenArchive());
+  it('returns authoring directory entries for an open zpet package', async () => {
+    const result = await convertZpetArchiveToDirectoryEntries(createOpenArchive());
 
     expect(Object.keys(result.entries).sort()).toEqual([
       'assets/idle.webp',
@@ -173,16 +174,54 @@ describe('zpet-to-directory ops script', () => {
     });
   });
 
-  it('normalizes a single wrapper directory before writing entries', () => {
-    const result = convertZpetArchiveToDirectoryEntries(createOpenArchive('wrapped-pet/'));
+  it('normalizes a single wrapper directory before writing entries', async () => {
+    const result = await convertZpetArchiveToDirectoryEntries(createOpenArchive('wrapped-pet/'));
 
     expect(result.entries['manifest.json']).toBeInstanceOf(Uint8Array);
     expect(result.entries['assets/idle.webp']).toEqual(createWebpBytes());
   });
 
-  it('upgrades legacy z-pet-suite archives before returning directory entries', () => {
+  it('preserves the v4 manifest and every payload byte while validating clip pixels', async () => {
+    const entries = createPetSuiteClipPackageFixture();
+    const manifest = JSON.parse(strFromU8(entries['manifest.json']));
+    for (const group of manifest.suite.actionGroups.groups) {
+      for (const material of group.visual.materialPool.materials) {
+        if (material.clipRef) material.clipRef.enabled = false;
+      }
+    }
+    entries['manifest.json'] = strToU8(JSON.stringify(manifest, null, 2));
+    const decodePage = (bytes) => {
+      const lastPage = ['assets/yawn-8.webp', 'assets/gift-1.webp']
+        .some((path) => strFromU8(entries[path], true) === strFromU8(bytes, true));
+      const rgba = new Uint8Array(39 * 30 * 4);
+      for (let cell = 0; cell < (lastPage ? 1 : 6); cell++) {
+        const pixel = Math.floor(cell / 3) * 15 * 39 + cell % 3 * 13;
+        rgba[pixel * 4 + 3] = 255;
+      }
+      return { width: 39, height: 30, rgba };
+    };
+    const converted = await convertZpetArchiveToDirectoryEntries(zipSync({ Pet: entries }), { decodePage });
+    expect(converted.entries).toEqual(entries);
+    expect(converted.manifest).toEqual(manifest);
+    expect(converted.convertedFromLegacy).toBe(false);
+  });
+
+  it('rejects missing pages, unsafe ZIP paths and unknown versions', async () => {
+    const entries = createPetSuiteClipPackageFixture();
+    const missingPage = { ...entries };
+    delete missingPage['assets/yawn-0.webp'];
+    await expect(convertZpetArchiveToDirectoryEntries(zipSync(missingPage))).rejects.toThrow('Missing asset payload');
+    await expect(convertZpetArchiveToDirectoryEntries(zipSync({ ...entries, '../escape.webp': new Uint8Array([0]) })))
+      .rejects.toThrow('safe zip package');
+    const manifest = JSON.parse(strFromU8(entries['manifest.json']));
+    manifest.version = 5;
+    entries['manifest.json'] = strToU8(JSON.stringify(manifest));
+    await expect(convertZpetArchiveToDirectoryEntries(zipSync(entries))).rejects.toThrow('Unsupported package format: zpet v5');
+  });
+
+  it('upgrades legacy z-pet-suite archives before returning directory entries', async () => {
     const legacyArchive = createLegacyArchive();
-    const result = convertZpetArchiveToDirectoryEntries(legacyArchive, { inputPath: '/tmp/Legacy.zpet' });
+    const result = await convertZpetArchiveToDirectoryEntries(legacyArchive, { inputPath: '/tmp/Legacy.zpet' });
     const converted = convertLegacyZpetArchive(legacyArchive, { inputPath: '/tmp/Legacy.zpet' });
 
     expect(result.convertedFromLegacy).toBe(true);
@@ -190,8 +229,8 @@ describe('zpet-to-directory ops script', () => {
     expect(result.entries['assets/idle.webp']).toEqual(unzipSync(converted.bytes)['assets/idle.webp']);
   });
 
-  it('upgrades zpet v1 archives before returning directory entries', () => {
-    const result = convertZpetArchiveToDirectoryEntries(createLegacyZpetV1Archive(), {
+  it('upgrades zpet v1 archives before returning directory entries', async () => {
+    const result = await convertZpetArchiveToDirectoryEntries(createLegacyZpetV1Archive(), {
       inputPath: '/tmp/LegacyV1.zpet',
     });
     const manifest = JSON.parse(new TextDecoder().decode(result.entries['manifest.json']));
@@ -202,13 +241,13 @@ describe('zpet-to-directory ops script', () => {
     expect(manifest.suite.actionRoutes.version).toBe(1);
   });
 
-  it('rejects extra entries outside the open package shape', () => {
+  it('rejects extra entries outside the open package shape', async () => {
     const archive = zipSync({
       'manifest.json': strToU8(JSON.stringify(createOpenManifest())),
       'assets/idle.webp': createWebpBytes(),
       'README.md': strToU8('extra'),
     });
 
-    expect(() => convertZpetArchiveToDirectoryEntries(archive)).toThrow('Unexpected archive entry: README.md');
+    await expect(convertZpetArchiveToDirectoryEntries(archive)).rejects.toThrow('Unexpected archive entry: README.md');
   });
 });

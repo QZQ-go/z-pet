@@ -984,6 +984,48 @@ describe('createPetPreferencesOperations', () => {
     });
   });
 
+  it('keeps missing fields empty across a package upgrade and two recovery swaps', async () => {
+    const { operations, service, repository } = await createMountedOperations();
+    const seed = service.getSnapshot()!.suiteLibrary.suites[0];
+    const id = 'legacy-import';
+    const older: PetSuite = {
+      ...seed, id, name: 'Earlier', provenance: { type: 'imported' },
+      avatar: undefined, aiPersona: undefined, knowledgeSkill: undefined, chatStage: undefined, galleryItems: [],
+    };
+    expect((await operations.appendImportedSuite(older, { suiteId: id })).status).toBe('committed');
+    const { avatar, galleryItems } = createAvatarFixtures('newer');
+    const newer: PetSuite = {
+      ...older, name: 'Newer', ownsIdentity: true, avatar, galleryItems,
+      aiPersona: { ...seed.aiPersona!, identity: { name: 'Newer' } },
+      knowledgeSkill: { schemaVersion: 1, kind: 'lore', text: 'Only in the newer package' },
+      chatStage: { schemaVersion: 1, scaleMultiplier: 1.25, offsetX: 0.1, offsetY: 0.2 },
+    };
+    for (const step of ['upgrade', 'restore-older', 'restore-newer']) {
+      const replacement = step === 'upgrade' ? newer : service.getSnapshot()!.suiteRecoverySlots[id].suite;
+      const result = await operations.replaceSuitePackage(id, replacement, {
+        operationId: step, expectedRevision: service.getRevision()!,
+        kind: step === 'upgrade' ? 'suite-package-upgrade' : 'suite-package-restore',
+      });
+      expect(result.status).toBe('committed');
+      const stored = repository.readDecodedEnvelope()!.preferences;
+      const current = stored.suiteLibrary.suites.find(suite => suite.id === id)!;
+      const slot = stored.suiteRecoverySlots[id].suite;
+      const [previous, latest] = step === 'restore-older' ? [current, slot] : [slot, current];
+      expect(previous.name).toBe('Earlier');
+      expect(previous.knowledgeSkill).toBeUndefined();
+      expect(previous.chatStage).toBeUndefined();
+      expect(previous.avatar).toBeUndefined();
+      expect(previous.aiPersona).toBeUndefined();
+      expect(previous.galleryItems).toEqual([]);
+      expect(latest).toMatchObject({
+        name: 'Newer', avatar, aiPersona: { identity: { name: 'Newer' } },
+        knowledgeSkill: newer.knowledgeSkill, chatStage: newer.chatStage,
+      });
+      expect(latest.galleryItems.map(item => item.id)).toEqual(galleryItems.map(item => item.id));
+    }
+    service.unmount();
+  });
+
   it('rejects suite package replacement on a stale revision without changing current or recovery state', async () => {
     const { operations, service } = await createMountedOperations();
     const initial = service.getSnapshot()!;

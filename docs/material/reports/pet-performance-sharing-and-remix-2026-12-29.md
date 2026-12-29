@@ -16,9 +16,9 @@
 | 复制后切到副本 | 3 | 0 |
 | 导出 `.zpet`、重新导入并切换 | 3 | 0 |
 
-选中「自由活动 → 吃冰棍」时，三份蓝图输出的 HTML 相同。用 [`cloneSuite`](../../../src/state/pet-preferences-service-state.ts#L243) 和[实际归档导入导出函数](../../../src/state/pet-preferences-package-io.ts)分别构造两条路径，切换后用[运行时投影](../../../src/pet-app/runtime-projection.ts#L412)和[桌面选片函数](../../../src/pet-app/xiaoz-clips.ts#L30)读回。与[前次蓝图实验](./blueprint-and-pet-authoring-2026-12-28.md)一致，后者还发现只停用原配第一张冰棍图，另外三段无关短片也会一起停播。
+选中「自由活动 → 吃冰棍」时，三份蓝图输出的 HTML 相同。用 [`cloneSuite`](../../../src/state/pet-preferences-service-state.ts#L243) 和[实际归档导入导出函数](../../../src/state/pet-preferences-package-io.ts)分别构造两条路径，切换后用[运行时投影](../../../src/pet-app/runtime-projection.ts#L412)和[桌面选片函数](https://github.com/QZQ-go/z-pet/blob/299fdaeb82e79cb4ddc5e5ee09aa9d657bbb4b95/src/pet-app/xiaoz-clips.ts#L30)读回。与[前次蓝图实验](./blueprint-and-pet-authoring-2026-12-28.md)一致，后者还发现只停用原配第一张冰棍图，另外三段无关短片也会一起停播。
 
-小 Z 的打瞌睡、吃冰棍、伸懒腰和挥手由应用单独提供。[选片条件](../../../src/pet-app/xiaoz-clips.test.ts)同时检查模板来源、默认待机图、活动组和特定冰棍图。副本来源改为 `user`，导入来源是 `imported`。当前包内没有这四段演出的绑定。[v3 导入实验](./free-activity-motion-architecture-2026-12-26.md#现有-v3-导入器实测)也表明，自加片段字段会被清洗，分页图即使作为图库图片入包，仍缺少播放关系。
+小 Z 的打瞌睡、吃冰棍、伸懒腰和挥手由应用单独提供。[选片条件](https://github.com/QZQ-go/z-pet/blob/299fdaeb82e79cb4ddc5e5ee09aa9d657bbb4b95/src/pet-app/xiaoz-clips.test.ts)同时检查模板来源、默认待机图、活动组和特定冰棍图。副本来源改为 `user`，导入来源是 `imported`。当前包内没有这四段演出的绑定。[v3 导入实验](./free-activity-motion-architecture-2026-12-26.md#现有-v3-导入器实测)也表明，自加片段字段会被清洗，分页图即使作为图库图片入包，仍缺少播放关系。
 
 还有一处值得实机复查。蓝图中「吃冰棍」有两张启用图，副本和重导版的运行时投影里该组只剩一个待机图候选。[投影会根据套组来源过滤默认素材池](../../../src/pet-app/runtime-projection.ts#L442-L489)。后续对照时要逐项检查实际选中的图，只比较动作组数量会漏掉这类差异。
 
@@ -51,7 +51,7 @@
 
 ## 下次从一个非内置角色开始
 
-有可分享、可修改的样例时，接续[动态演出计划第 4 至 6 项](../../tasks/doing/ZP-2026-0231-free-activity-clips-roadmap.md)。用同一只角色分别保存纯图片版和仅一个动作带短片的版本，备好一张可替换图、一份公开人设和一条角色知识。待动作台词可用后，再加一句离线回应。
+有可分享、可修改的样例时，接续[动态演出计划第 4 至 6 项](../../tasks/verifying/ZP-2026-0231-free-activity-clips-roadmap.md)。用同一只角色分别保存纯图片版和仅一个动作带短片的版本，备好一张可替换图、一份公开人设和一条角色知识。待动作台词可用后，再加一句离线回应。
 
 1. 作者列出触发方式、预期图或片、台词及静图回退。朋友在另一台设备导入，未配模型也能对照基础表现。分别检查短片开启、关闭和重启后的结果。
 2. 让朋友从副本开始，只改自己选中的一处。比较原件、副本的试演与桌面表现，记录用时、求助、意外变化和恢复方法。把准备素材的时间与应用内操作时间分开。

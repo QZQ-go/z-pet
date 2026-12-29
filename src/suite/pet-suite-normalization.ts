@@ -1,3 +1,5 @@
+import { boundPetSuiteClips } from './pet-suite-clips';
+import { resolveSuiteAvatarIdleSource } from './resolve-suite-avatar-src';
 import {
   isDefaultPetAiPersona,
   sanitizeOptionalPetAiPersona,
@@ -79,6 +81,8 @@ import {
 import { cloneActionGroupMaterialPools, cloneGalleryItems } from './pet-suite-clone';
 
 export interface LegacySuiteInput {
+  /** In-memory only when adapting a partial save against an existing suite. */
+  retainedClips?: PetSuite['clips'];
   schedulerConfig?: unknown;
   restConfig?: unknown;
   appearanceSources?: unknown;
@@ -400,8 +404,10 @@ export function createFallbackSuite(input: LegacySuiteInput): PetSuite {
     Array.isArray(input.actionTemplates) ? input.actionTemplates : [],
   );
 
+  const clips = boundPetSuiteClips(input.retainedClips, routedActionGroupsV2);
   return migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
     id: DEFAULT_PET_SUITE_ID,
+    ...(clips ? { clips } : {}),
     name: DEFAULT_PET_SUITE_NAME,
     provenance: sanitizePetSuiteProvenance(undefined, DEFAULT_PET_SUITE_ID),
     schedulerConfig: sanitizeSchedulerConfig(input.schedulerConfig, input.restConfig),
@@ -597,7 +603,11 @@ export function sanitizeSuite(
         [AI_THINKING_TRIGGER_TOKEN]: DEFAULT_AI_THINKING_ACTION_GROUP_ID,
       }
     : triggerBindings;
-  const fallbackAiPersona = candidate.aiPersona === undefined && fallback.id === id
+  // A copy and a new import can deliberately own template identity fields.
+  // Their absence is authoritative too, even during same-ID replacement.
+  const ownsIdentity = candidate.ownsIdentity === true;
+  const cleanLegacyIdentity = !ownsIdentity && provenance.type !== 'template-seeded';
+  const fallbackAiPersona = !ownsIdentity && candidate.aiPersona === undefined && fallback.id === id
     ? fallback.aiPersona
     : undefined;
   const fallbackKnowledgeSkill = candidate.knowledgeSkill === undefined && fallback.id === id
@@ -609,7 +619,7 @@ export function sanitizeSuite(
     : undefined;
   const nextChatStage = sanitizePetChatStageProfile(candidate.chatStage ?? fallbackChatStage);
   const idleMotionStyle = normalizePetIdleMotionStyle(candidate.idleMotionStyle);
-  const fallbackAvatar = candidate.avatar === undefined && fallback.id === id
+  const fallbackAvatar = !ownsIdentity && candidate.avatar === undefined && fallback.id === id
     ? fallback.avatar
     : undefined;
   const nextProvenance = resolveTemplateSeededProvenanceAfterDefaultBackfill(
@@ -657,12 +667,22 @@ export function sanitizeSuite(
     ? projectPetTriggerBindingsFromActionRoutes(actionRoutes, nextTriggerBindings)
     : nextTriggerBindings;
   const nextAvatar = sanitizePetSuiteAvatar(candidate.avatar ?? fallbackAvatar);
-  const shouldDropLegacyDefaultAvatar = provenance.type !== 'template-seeded' &&
-    isDefaultPetSuiteAvatar(nextAvatar);
+  const clips = boundPetSuiteClips(candidate.clips, routedActionGroupsV2);
+  if (clips && !nextAppearanceRefs.idle) {
+    // Use the suite's resolved idle material for the desktop and the v4
+    // package when adding a clip to a V2-only still suite.
+    const idle = resolveSuiteAvatarIdleSource({
+      appearanceRefs: nextAppearanceRefs, appearanceSources, actionGroupsV2: routedActionGroupsV2,
+    }, installedAssetRegistry);
+    if (idle?.assetRef) nextAppearanceRefs.idle = idle.assetRef;
+  }
+  const shouldDropLegacyDefaultAvatar = cleanLegacyIdentity && isDefaultPetSuiteAvatar(nextAvatar);
   const speechPose = sanitizePetSpeechPoseConfig(candidate.speechPose);
 
   const canonicalSuite = migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({
     id,
+    ...(clips ? { clips } : {}),
+    ...(ownsIdentity ? { ownsIdentity: true as const } : {}),
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
       : fallback.name,
@@ -707,7 +727,7 @@ export function sanitizeSuite(
       ? { avatar: nextAvatar }
       : {}),
     ...createOptionalAiPersonaPatch(candidate.aiPersona ?? fallbackAiPersona, {
-      dropDefaultPersona: provenance.type !== 'template-seeded',
+      dropDefaultPersona: cleanLegacyIdentity,
     }),
     ...(nextChatStage ? { chatStage: nextChatStage } : {}),
     ...(idleMotionStyle === 'vertical' ? { idleMotionStyle } : {}),

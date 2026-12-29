@@ -1,3 +1,5 @@
+import { isStaticAlphaWebp } from './pet-suite-clip-package-webp';
+import { measureClips } from './pet-suite-clip-manifest';
 import type {
   PetSuitePackageAssetMime,
   PetSuitePackageManifest,
@@ -28,6 +30,10 @@ export interface PetSuitePackageBundle {
 }
 
 export function listPackageAssetRefs(manifest: PetSuitePackageManifest): string[] {
+  return [...listPackagePortraitRefs(manifest), ...Object.values(manifest.suite.clips ?? {}).flatMap(clip => clip.pages)];
+}
+
+export function listPackagePortraitRefs(manifest: PetSuitePackageManifest): string[] {
   const appearanceAssetIds = Object.values(manifest.suite.appearanceRefs).reduce<string[]>((assetIds, ref) => {
     if (ref?.type === 'package' && !assetIds.includes(ref.assetId)) {
       assetIds.push(ref.assetId);
@@ -91,6 +97,15 @@ export function createPetSuitePackageBundle(
   assets: PetSuitePackageAssetPayloads,
   preview?: PetSuitePackagePreviewPayload,
 ): PetSuitePackageBundle | null {
+  const clips = manifest.suite.clips;
+  if (manifest.version === 4) {
+    if (!clips || !Object.keys(clips).length) return null;
+    try {
+      measureClips(manifest, clips, new Set(listPackagePortraitRefs(manifest)), null);
+    } catch {
+      return null;
+    }
+  } else if (clips) return null;
   const referencedAssetIds = listPackageAssetRefs(manifest);
   const manifestAssetIds = Object.keys(manifest.assets);
   const payloadAssetIds = Object.keys(assets);
@@ -99,6 +114,7 @@ export function createPetSuitePackageBundle(
   if (
     referencedAssetIds.length !== payloadAssetIds.length
     || referencedAssetIds.length !== manifestAssetIds.length
+    || new Set(Object.values(manifest.assets).map(asset => asset.path)).size !== manifestAssetIds.length
     || manifestAssetIds.length > ZPET_PACKAGE_LIMITS.assetMaxCount
     || totalAssetBytes > ZPET_PACKAGE_LIMITS.totalAssetMaxBytes
   ) {
@@ -126,6 +142,11 @@ export function createPetSuitePackageBundle(
     }
   }
 
+  for (const clip of Object.values(clips ?? {})) {
+    for (const id of clip.pages) {
+      if (!isStaticAlphaWebp(assets[id].bytes, clip.width * clip.columns, clip.height * clip.rows)) return null;
+    }
+  }
   if (preview && !validatePackagePreviewPayload(preview)) {
     return null;
   }

@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { compilePetClipPages } from "../asset-store/pet-clip-assets";
 import type { TauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 import type { PetSuite } from "../suite/pet-suite-model";
+import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from "../suite/pet-system-suite-template";
 
 const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
 	recordRendererDiagnosticMock: vi.fn(),
@@ -221,6 +223,45 @@ describe("default pet bootstrap context", () => {
 		expect(driver.resolveAssetFilePath).toHaveBeenCalledTimes(3);
 		expect(context.installedAssetRegistry["user:imported/pkg-2/idle"]?.src)
 			.toBe("asset:///Users/example/imported/pkg-2/idle.webp");
+	});
+
+	it("hydrates installed clip pages on active suite changes and cold starts", async () => {
+		const assets = ["first", "second"].flatMap(packageId => [0, 1].map(page => ({
+			assetId: `user:imported/${packageId}/clip-${page}`,
+			src: `asset://imported/${packageId}/clip-${page}.webp`,
+			mime: "image/webp", size: 12, source: "imported", packageId,
+		})));
+		const driver = createDriverStub({
+			readIndexJson: vi.fn(async () => JSON.stringify({ version: 1, assets })),
+		});
+		const start = () => createDefaultPetBootstrapContext({
+			appDataAssetStoreDriver: driver,
+			resolveInstalledAssets: false,
+		});
+		const suite = (id: string): PetSuite => ({
+			...DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite({ id }),
+			clips: { ice: {
+				kind: "flip", width: 32, height: 32, frameCount: 7, fps: 24, columns: 3, rows: 2,
+				alignment: { centerX: 16, baselineY: 32, scale: 1 },
+				pages: [0, 1].map(page => ({ type: "user", assetId: `user:imported/${id}/clip-${page}` })),
+			} },
+		});
+		const context = await start();
+		const second = suite("second");
+		await context.resolveSuiteAssets(suite("first"));
+		expect(driver.resolveAssetFilePath).toHaveBeenCalledTimes(2);
+		const compile = (ctx: typeof context) => compilePetClipPages(second.clips!.ice, ctx.installedAssetRegistry);
+		expect(compile(context)).toBeNull();
+		await context.resolveSuiteAssets(second);
+		const expected = [0, 1].map(page => expect.objectContaining({
+			src: `asset:///Users/example/imported/second/clip-${page}.webp`,
+		}));
+		expect(compile(context)).toEqual(expected);
+
+		const restarted = await start();
+		await restarted.resolveSuiteAssets(second);
+		expect(compile(restarted)).toEqual(expected);
+		expect(Object.keys(restarted.installedAssetRegistry)).toHaveLength(2);
 	});
 
 	it("refreshes a referenced asset when its installed version changes", async () => {

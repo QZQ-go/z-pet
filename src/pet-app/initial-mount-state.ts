@@ -154,6 +154,7 @@ export async function createPetAppInitialMountState({
 	});
 	const initialRuntimeProjection =
 		createPetRuntimeProjectionFromPreferences(initialPreferences, {
+			installedAssetRegistry,
 			appearanceSources: createAppearancePreviewSources(initialAppearance),
 		});
 	const activeImageManager = createPetImageManager({

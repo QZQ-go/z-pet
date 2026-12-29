@@ -1,3 +1,6 @@
+import { listPackagePortraitRefs } from './pet-suite-package-bundle';
+import { measureClips, readManifest, rejectDuplicateKeys, type PetPackageClip } from './pet-suite-clip-manifest';
+import type { PetMaterialClipRef } from './pet-material-clip';
 import type {
 	PetActionGroupDisplayV2,
 	PetActionGroupDurationV2,
@@ -24,6 +27,7 @@ import { sanitizePetActionRoutesV1 } from './pet-action-routes';
 import { BUILT_IN_ASSET_REGISTRY } from '../asset-store/pet-asset-registry';
 import { sanitizePetSuiteProvenance } from './pet-suite-policy';
 import {
+  isSupportedZpetPackageVersion,
   ZPET_PACKAGE_FORMAT,
   ZPET_PACKAGE_LIMITS,
   ZPET_PACKAGE_VERSION,
@@ -65,6 +69,7 @@ export interface PetSuitePackageManifestGalleryItem {
  * `system` — never local user ids, resolved srcs or suite ids.
  */
 export interface PetSuitePackageActionGroupMaterial {
+  clipRef?: PetMaterialClipRef;
   id: string;
   assetRef: PetSuitePackageAssetRef;
   enabled: boolean;
@@ -106,6 +111,7 @@ export type PetSuitePackageManifestAssets = Record<string, PetSuitePackageManife
 export interface PetSuitePackageManifestSuite
   extends Omit<
     PetPortableSuite,
+    | 'clips'
     | 'restConfig'
     | 'appearanceSources'
     | 'appearanceRefs'
@@ -121,6 +127,7 @@ export interface PetSuitePackageManifestSuite
     | 'galleryItems'
     | 'avatar'
   > {
+  clips?: Record<string, PetPackageClip>;
   appearanceRefs: PetSuitePackageAppearanceRefs;
   actionGroups: PetSuiteActionGroupsV2Portable;
   actionTemplates?: PetActionTemplateDefinitionV1[];
@@ -134,7 +141,7 @@ export interface PetSuitePackageManifestSuite
 
 export interface PetSuitePackageManifest {
   format: 'zpet';
-  version: 3;
+  version: 3 | 4;
   metadata: PetSuitePackageMetadata;
   suite: PetSuitePackageManifestSuite;
   assets: PetSuitePackageManifestAssets;
@@ -161,7 +168,9 @@ export type PetSuitePackageManifestIssue =
   | { code: 'invalid-action-templates'; issues: readonly PetActionTemplateValidationIssue[] };
 
 const PACKAGE_ASSET_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._~-]*$/;
-const PACKAGE_ASSET_PATH_PATTERN = /^assets\/[A-Za-z0-9][A-Za-z0-9._~/-]*\.(?:png|webp)$/i;
+// Keep the archive root case-sensitive. isMatchingPackageAssetMime checks
+// the file extension case-insensitively after the path has been validated.
+const PACKAGE_ASSET_PATH_PATTERN = /^assets\/[A-Za-z0-9][A-Za-z0-9._~/-]*$/;
 const URL_PROTOCOL_PATTERN = /^[A-Za-z][A-Za-z0-9+.-]*:/;
 const SUPPORTED_VISUAL_SLOTS = [
   'idle',
@@ -184,6 +193,7 @@ const ACTION_GROUP_V2_STATE_GROUP_IDS = ['idle', 'free-activity', 'user-feedback
 
 export function parsePetSuitePackageManifestJson(json: string): PetSuitePackageManifest | null {
   try {
+    rejectDuplicateKeys(json);
     return sanitizePetSuitePackageManifest(JSON.parse(json));
   } catch {
     return null;
@@ -211,7 +221,7 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
   if (candidate.format !== ZPET_PACKAGE_FORMAT) {
     return { code: 'unsupported-format', format: candidate.format };
   }
-  if (candidate.version !== ZPET_PACKAGE_VERSION) {
+  if (!isSupportedZpetPackageVersion(candidate.version)) {
     return { code: 'unsupported-version', version: candidate.version };
   }
 
@@ -332,6 +342,22 @@ export function serializePetSuitePackageManifest(manifest: PetSuitePackageManife
 }
 
 export function sanitizePetSuitePackageManifest(value: unknown): PetSuitePackageManifest | null {
+  if (typeof value === 'object' && value && 'version' in value && value.version === 4) {
+    try {
+      // The shared parser temporarily separates bindings from the v3 fields.
+      // Never mutate an installed bundle or the editor's live object.
+      const raw = structuredClone(value);
+      const { manifest, clips } = readManifest(raw, sanitizeStillManifest);
+      measureClips(manifest, clips, new Set(listPackagePortraitRefs(manifest)), null);
+      return manifest;
+    } catch {
+      return null;
+    }
+  }
+  return sanitizeStillManifest(value);
+}
+
+function sanitizeStillManifest(value: unknown): PetSuitePackageManifest | null {
   if (typeof value !== 'object' || value === null) {
     return null;
   }

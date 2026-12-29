@@ -1,15 +1,17 @@
 import { readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { decodePetClipPage } from './decode-pet-clip-page.mjs';
 import { projectPackageSummary } from './zpet-package-summary.mjs';
 
-// Canonical `.zpet` v2 validation adapter core (ZP-2026-0152).
+// Canonical `.zpet` v3/v4 validation adapter core (ZP-2026-0152).
 //
 // The Python authoring tools and any external builder must not re-derive
 // package legality in a second language. This module wraps the app's
 // canonical parser behind a structured, versioned JSON result: `ok` is true
 // if and only if the exact functions the app importer uses
 // (`parsePetSuitePackageArchive` for archives, `createPetSuitePackageBundleFromEntries`
-// for delivered/directory entries) accept the package. `result.issue` is the
+// for delivered/directory entries), plus v4 pixel validation, accept the package.
+// `result.issue` is the
 // best-effort refusal classification (`diagnosePetSuitePackageManifest`); a
 // null issue on an invalid package only means "no classification available",
 // never "valid".
@@ -107,6 +109,14 @@ export function createCanonicalValidator(api) {
       bundle = await api.parsePetSuitePackageArchive(bytes);
       if (!bundle) {
         issue = classifyManifestJson(await api.readPetSuitePackageArchiveManifestJson(bytes));
+      }
+    }
+
+    if (bundle?.manifest.version === 4) {
+      const pixels = await api.validatePetSuiteClipBundlePixels(bundle, decodePetClipPage);
+      if (!pixels.ok) {
+        issue = pixels.issue;
+        bundle = null;
       }
     }
 

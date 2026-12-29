@@ -226,6 +226,7 @@ export function createPetPreferencesSaveCandidate(
 
   return {
     ...nextPreferences,
+    ...(!preferences.suiteLibrary && activeSuite?.clips ? { retainedClips: activeSuite.clips } : {}),
     suiteLibrary: synchronizeSuiteLibraryInput(nextPreferences, actionState.createdActionGroups, actionState.removedActionEditorActionGroupIds ?? []),
     localAppState: synchronizeLocalAppStateInput(nextPreferences, currentPreferences.localAppState),
   };

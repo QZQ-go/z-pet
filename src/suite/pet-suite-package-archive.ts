@@ -27,7 +27,8 @@ export async function readPetSuitePackageArchiveManifestJson(
   }
 
   const files = await new Promise<Record<string, Uint8Array> | null>((resolve) => {
-    unzip(archiveBytes, { filter: (file) => file.name === MANIFEST_ARCHIVE_PATH }, (error, extracted) => {
+    unzip(archiveBytes, { filter: (file) => file.name === MANIFEST_ARCHIVE_PATH
+      && isArchiveFileEntryAllowedBeforeInflate(file) && file.originalSize <= ZPET_PACKAGE_LIMITS.manifestMaxBytes }, (error, extracted) => {
       resolve(error || !extracted ? null : extracted);
     });
   });
@@ -45,9 +46,14 @@ export async function readPetSuitePackageArchiveManifestJson(
 }
 
 export async function serializePetSuitePackageArchive(bundle: PetSuitePackageBundle): Promise<Uint8Array> {
+  let manifestBytes = strToU8(serializePetSuitePackageManifest(bundle.manifest));
+  if (manifestBytes.length > ZPET_PACKAGE_LIMITS.manifestMaxBytes) {
+    manifestBytes = strToU8(JSON.stringify(bundle.manifest));
+    if (manifestBytes.length > ZPET_PACKAGE_LIMITS.manifestMaxBytes) return new Uint8Array();
+  }
   const entries: Zippable = {
     [MANIFEST_ARCHIVE_PATH]: [
-      strToU8(serializePetSuitePackageManifest(bundle.manifest)),
+      manifestBytes,
       { level: 6, mtime: FIXED_ARCHIVE_MTIME },
     ],
   };
@@ -70,16 +76,29 @@ export async function serializePetSuitePackageArchive(bundle: PetSuitePackageBun
     ];
   }
 
-  return zipSync(entries, { level: 6, mtime: FIXED_ARCHIVE_MTIME });
+  const archive = zipSync(entries, { level: 6, mtime: FIXED_ARCHIVE_MTIME });
+  return archive.length <= ZPET_PACKAGE_LIMITS.archiveMaxBytes ? archive : new Uint8Array();
 }
 
-export async function parsePetSuitePackageArchive(archiveBytes: Uint8Array): Promise<PetSuitePackageBundle | null> {
+export async function parsePetSuitePackageArchive(
+  archiveBytes: Uint8Array,
+  remainingAssetBytes?: number,
+): Promise<PetSuitePackageBundle | null> {
+  const files = await readPetSuitePackageArchiveEntries(archiveBytes, remainingAssetBytes);
+  return files ? createPetSuitePackageBundleFromEntries(files) : null;
+}
+
+/** Preserve the original manifest bytes for lossless unpacking and diagnostics. */
+export async function readPetSuitePackageArchiveEntries(
+  archiveBytes: Uint8Array,
+  remainingAssetBytes: number = ZPET_PACKAGE_LIMITS.archiveMaxBytes,
+): Promise<Record<string, Uint8Array> | null> {
   if (archiveBytes.byteLength === 0 || archiveBytes.byteLength > ZPET_PACKAGE_LIMITS.archiveMaxBytes) {
     return null;
   }
 
   // Malformed ZIP metadata can throw before fflate invokes its callback.
-  const files = await unzipPackageArchiveWithLimits(archiveBytes).catch(() => null);
+  const files = await unzipPackageArchiveWithLimits(archiveBytes, remainingAssetBytes).catch(() => null);
   if (!files) {
     return null;
   }
@@ -88,7 +107,7 @@ export async function parsePetSuitePackageArchive(archiveBytes: Uint8Array): Pro
     return null;
   }
 
-  return createPetSuitePackageBundleFromEntries(files);
+  return files;
 }
 
 function isSafeArchiveAssetPath(path: string): boolean {
@@ -109,6 +128,7 @@ function areArchiveEntriesAllowed(files: Record<string, Uint8Array>): boolean {
 
 function unzipPackageArchiveWithLimits(
   archiveBytes: Uint8Array,
+  remainingAssetBytes: number,
 ): Promise<Record<string, Uint8Array> | null> {
   return new Promise((resolve) => {
     let totalOriginalBytes = 0;
@@ -129,13 +149,20 @@ function unzipPackageArchiveWithLimits(
             return false;
           }
 
-          if (!isArchiveFileEntryAllowedBeforeInflate(file)) {
+          if (!isArchiveFileEntryAllowedBeforeInflate(file) || filePaths.includes(file.name)
+            || filePaths.length >= ZPET_PACKAGE_LIMITS.assetMaxCount + 2) {
             shouldReject = true;
             return false;
           }
 
           totalOriginalBytes += file.originalSize;
-          if (totalOriginalBytes > ZPET_PACKAGE_LIMITS.archiveMaxBytes) {
+          // A nested backup may have less space left than the per-package
+          // budget. Reject the oversized page before fflate allocates it.
+          const manifest = file.name === MANIFEST_ARCHIVE_PATH || file.name.endsWith('/' + MANIFEST_ARCHIVE_PATH);
+          if (!manifest) remainingAssetBytes -= file.originalSize;
+          if (totalOriginalBytes > ZPET_PACKAGE_LIMITS.archiveMaxBytes || remainingAssetBytes < 0
+            || (manifest && file.originalSize > ZPET_PACKAGE_LIMITS.manifestMaxBytes)
+            || (file.name.includes('assets/') && file.originalSize > ZPET_PACKAGE_LIMITS.assetMaxBytes)) {
             shouldReject = true;
             return false;
           }

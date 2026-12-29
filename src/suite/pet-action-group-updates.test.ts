@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createDefaultTemplateSeededSuite } from '../state/pet-system-suite-template';
-import { projectPetActionGroupState, updatePetActionGroupState } from './pet-action-group-updates';
+import { bindPetActionMaterialClip, projectPetActionGroupState, updatePetActionGroupState } from './pet-action-group-updates';
 import { loadPetPreferences, savePetPreferences, sanitizePetPreferences, PREFERENCES_KEY } from '../state/pet-preferences';
 import { updateActiveSuite } from '../state/pet-preferences-service-state';
 import { createPetRuntimeProjectionFromPreferences } from '../pet-app/runtime-projection';
@@ -16,6 +16,20 @@ function storage() {
 }
 
 describe('canonical action group updates', () => {
+  it('keeps all legacy entries targeting the same action on a V2-only clip edit', () => {
+    const suite = createDefaultTemplateSeededSuite();
+    suite.actionRoutes = undefined;
+    const id = 'rest-popsicle';
+    const material = suite.actionGroupsV2!.groups.find(group => group.id === id)!.visual.materialPool.materials[0];
+    suite.triggerBindings = { ...suite.triggerBindings!, 'pet-click.body': id, 'context-menu.feedback': id };
+    const patch = bindPetActionMaterialClip(suite, id, material.id, null);
+    expect(patch.triggerBindings).toEqual(suite.triggerBindings);
+    for (const token of ['pet-click.body', 'context-menu.feedback']) {
+      expect(patch.actionRoutes?.routes.find(route => route.trigger.token === token)?.selection)
+        .toEqual({ type: 'single', actionGroupId: id });
+    }
+  });
+
   it('keeps the canonical material pool when only a reference URL cache changes', () => {
     const suite = projectPetActionGroupState(createDefaultTemplateSeededSuite());
     const updated = updatePetActionGroupState(suite, {

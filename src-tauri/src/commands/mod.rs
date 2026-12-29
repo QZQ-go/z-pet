@@ -4,6 +4,7 @@ pub mod app_update;
 pub mod assistant;
 pub(crate) mod authoring_component;
 pub mod backup;
+mod binary_write;
 pub mod chat_database;
 pub(crate) mod chat_event_relay;
 pub(crate) mod chat_turns;

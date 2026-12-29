@@ -34,10 +34,22 @@ describe("pet-suite-package-save", () => {
 			defaultPath: "棉花兔.zpet",
 			filters: [{ name: "z-pet suite", extensions: ["zpet"] }],
 		});
-		expect(invokeMock).toHaveBeenCalledWith("write_suite_package_file", {
-			path: "/Users/example/Downloads/棉花兔.zpet",
-			bytes: [1, 2, 3],
-		});
+		const [command, body, options] = invokeMock.mock.calls[0];
+		expect(command).toBe("write_suite_package_file");
+		expect(body).toBe(bytes);
+		expect(JSON.parse(Buffer.from(options.headers["x-zpet-file"], "base64").toString("utf8")))
+			.toEqual({ path: "/Users/example/Downloads/棉花兔.zpet" });
+	});
+
+	it("preserves long Unicode paths and literal percent signs and backslashes in the header", async () => {
+		const path = "C:\\小 Z 100%\\" + "非常长的目录\\".repeat(400) + "棉花兔.zpet";
+		saveMock.mockResolvedValue(path);
+		const bytes = new Uint8Array([255, 0, 1]);
+		await savePetSuitePackageArchive(bytes, "棉花兔.zpet");
+		const [, body, options] = invokeMock.mock.calls[0];
+		expect(body).toBe(bytes);
+		expect(new Headers(options.headers).get("x-zpet-file"))
+			.toBe(Buffer.from(JSON.stringify({ path }), "utf8").toString("base64"));
 	});
 
 	it("does not write bytes when the save dialog is cancelled", async () => {

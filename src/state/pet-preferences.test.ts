@@ -2677,6 +2677,8 @@ describe("pet-preferences", () => {
 			dividerPercent: 50,
 		});
 
+		expect(Object.keys(loadPetPreferences(storage).suiteLibrary.suites[0].clips!).sort())
+			.toEqual(["ice", "sleep", "stretch"]);
 		expect(loadPetPreferences(storage)).toMatchObject({
 			appearanceSources: {
 				idle: "data:image/png;base64,legacy-idle",
@@ -2685,7 +2687,7 @@ describe("pet-preferences", () => {
 				working: { type: "system", assetId: DEFAULT_SYSTEM_ASSET_IDS.working },
 			},
 			actionEditorActionGroupSettings: {},
-			createdActionGroups: [{ id: "xiaoz-hover" }],
+			createdActionGroups: [{ id: "xiaoz-sleep" }, { id: "xiaoz-stretch" }, { id: "xiaoz-hover" }],
 			galleryItems: createDefaultSystemSuiteGalleryItems(),
 			gallerySystemItemNames: {},
 		});
@@ -2896,7 +2898,7 @@ describe("pet-preferences", () => {
 					selectedAppliedActionId: "double-take",
 				},
 			},
-			createdActionGroups: [{ id: "xiaoz-hover" }],
+			createdActionGroups: [{ id: "xiaoz-sleep" }, { id: "xiaoz-stretch" }, { id: "xiaoz-hover" }],
 			galleryItems: [
 				{
 					id: "gallery-saved",

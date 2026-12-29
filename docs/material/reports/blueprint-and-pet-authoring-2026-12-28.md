@@ -16,9 +16,9 @@
 | 复制并切到副本 | 3 | 2 | 0 |
 | 导出、导入并切到新套组 | 3 | 2 | 0 |
 
-四段是打瞌睡、吃冰棍、伸懒腰和挥手。[桌面选片](../../../src/pet-app/xiaoz-clips.ts#L22)同时要求内置模板来源、默认待机图、三组默认候选和启用指定冰棍图。第一张图重新启用后，四段一起恢复。[复制](../../../src/state/pet-preferences-service-state.ts#L243)会改变来源。这里测的是能取到几段，实际播放还受[可见性、低功耗和减少动态效果](../../../src/runtime/pet-runtime.ts#L806)影响。
+四段是打瞌睡、吃冰棍、伸懒腰和挥手。[桌面选片](https://github.com/QZQ-go/z-pet/blob/299fdaeb82e79cb4ddc5e5ee09aa9d657bbb4b95/src/pet-app/xiaoz-clips.ts#L22)同时要求内置模板来源、默认待机图、三组默认候选和启用指定冰棍图。第一张图重新启用后，四段一起恢复。[复制](../../../src/state/pet-preferences-service-state.ts#L243)会改变来源。这里测的是能取到几段，实际播放还受[可见性、低功耗和减少动态效果](../../../src/runtime/pet-runtime.ts#L806)影响。
 
-蓝图按动作组[发起试演](../../../src/action-authoring/pet-action-workflow-preview.ts#L110)，[试演会话](../../../src/runtime/action-preview-session.ts#L242)关闭自动调度。试演「吃冰棍」看到的是普通图片与模板。菜单里的[小小挥手](../../../src/runtime/pet-action-template-builtin.ts#L23)也是模板。桌面短片另用[分页 WebP 和逐帧点击轮廓](../../architecture/runtime/pet-runtime.done.md#桌面小-z-的自由活动短片)。当前 [v3 包](./free-activity-motion-architecture-2026-12-26.md#现有-v3-导入器实测)没有这份绑定，Agent 直接往清单里加字段也带不走它。
+蓝图按动作组[发起试演](../../../src/action-authoring/pet-action-workflow-preview.ts#L110)，[试演会话](../../../src/runtime/action-preview-session.ts#L242)关闭自动调度。试演「吃冰棍」看到的是普通图片与模板。菜单里的[小小挥手](../../../src/runtime/pet-action-template-builtin.ts#L23)也是模板。桌面短片另用[分页 WebP 和逐帧点击轮廓](https://github.com/QZQ-go/z-pet/blob/299fdaeb82e79cb4ddc5e5ee09aa9d657bbb4b95/docs/architecture/runtime/pet-runtime.done.md#桌面小-z-的自由活动短片)。当前 [v3 包](./free-activity-motion-architecture-2026-12-26.md#现有-v3-导入器实测)没有这份绑定，Agent 直接往清单里加字段也带不走它。
 
 **复现方法。** Node 24 下用 Vite 加载源码，从默认偏好创建各分支。按[素材开关规则](../../../src/console/action-editor-panel.ts#L309)更新素材池并规范化，复制用 `cloneSuite`，往返用[实际导出和导入函数](../../../src/state/pet-preferences-package-io.ts)及内存存储。分别比较 `createActionWorkflowPreviewData` 的自由活动组、`renderActionWorkflowWorkspace` 的输出和 `getXiaozClips` 的结果。浏览器连接不可用，未重测实机画面、窗口命中或跨设备安装。
 
@@ -50,4 +50,4 @@
 1. **让用户知道哪些短片会播。** 在自由活动旁说明这只桌宠能否插播、为何停播，复制或导出时说明内置演出不会带到副本。复用桌面选片条件，避免另写一份规则。现有画布、素材编辑、绑定和试演保留，暂缓视频时间线、拖线和批量参数面板。
 2. **先看一次真实互动。** [动作自带台词](../../tasks/ready/ZP-2026-0235-pet-action-lines.md)可以从蓝图里写一句、立即试演开始。没配模型也能看到小 Z 被摸头时眯眼接话，连摸不刷屏。[互动成为聊天输入](../../tasks/ready/ZP-2026-0236-interaction-chat-input.md)可独立验证。哪怕没写台词，用户摸头后从[悬停入口](../../tasks/verifying/ZP-2026-0234-pet-hover-quick-actions.md)追问「刚才那下舒服吗」，有模型的桌宠能否接上？这三项是调查时的计划。
 3. **用同一批现成图比较两种制作方式。** 请作者分别手调和让 Agent 在[工程副本](../../product/桌宠创作工程规范.md)里做「偶尔才做大动作」与「只改点身体的反应」。交换任务顺序，记录做到满意的时间、求助次数、误改和能否自己改回来。现有[升级会整包替换](../../product/桌宠套组产品说明.md#6-显式升级与上一版本恢复)，试验另装新套组。若整套编排受益、单项手改更快，就保留这种分工。若多人反复卡在同一个局部操作，就优先补那个控件。
-4. **收到第二只角色的短片需求时**，按[已有提案的第 4 至 6 项](../../tasks/doing/ZP-2026-0231-free-activity-clips-roadmap.md)试一组两份素材，其中一份带短片。先看能否稳定选对、试演与桌面一致、分享后仍能播，再决定是否需要更多编辑能力。
+4. **收到第二只角色的短片需求时**，按[已有提案的第 4 至 6 项](../../tasks/verifying/ZP-2026-0231-free-activity-clips-roadmap.md)试一组两份素材，其中一份带短片。先看能否稳定选对、试演与桌面一致、分享后仍能播，再决定是否需要更多编辑能力。

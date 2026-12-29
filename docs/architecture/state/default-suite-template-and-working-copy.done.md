@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-28（模板 v5 增加静息悬停回应）
+> 最后更新：2026-12-29（模板 v6 携带三段自由活动短片）
 > 更新触发：默认桌宠可编辑体验、系统内置套组保护、恢复默认、suite provenance / policy 或 System Registry seed 规则变化
 
 ## 职责
@@ -128,7 +128,7 @@ type PetSuitePolicy = {
 
 - system template registry；
 - built-in asset registry；
-- system template 的默认 action groups、appearance refs、gallery membership 和 persona；
+- system template 的默认 action groups、appearance refs、gallery membership、短片绑定和 persona；
 - 模板版本与迁移 seed 规则。
 
 这层数据可以随应用升级变化，但不能直接覆盖用户已经编辑过的 working suite。
@@ -140,6 +140,7 @@ type PetSuitePolicy = {
 - suite id、name 和 provenance；
 - 用户对默认 working suite 的动作组编辑结果；
 - 用户替换或新增的素材引用；
+- 动作候选的短片绑定、套组短片声明与分页引用；
 - 用户删除的非静息动作组；
 - suite gallery space；
 - 触发绑定、节奏偏好和后续非敏感 persona 配置；
@@ -201,7 +202,7 @@ current working suite
 默认推荐保留当前 suite id 和 active suite 状态，重建 suite-scoped editable data：
 
 - 重置 name，可由产品决定是否保留用户命名；
-- 重置 rest config、appearance refs、action groups、removed action group ids、gallery items 和 persona；
+- 重置 rest config、appearance refs、action groups、短片及绑定、removed action group ids、gallery items 和 persona；
 - 清除用户新增动作组和用户绑定的模板外素材；
 - 保留 app-scoped window / layout / console state；
 - 不删除其他 suite；
@@ -244,7 +245,9 @@ System Suite Template
 
 这保证用户创作不被升级破坏，同时又允许官方默认体验继续演进。
 
-当前系统默认模板版本为 v5。新建和重置的小 Z 增加可编辑的“悬停回应”动作组 `xiaoz-hover`，由 `pet-hover` 触发。该组复用 `feedback-shy` 槽位和本角色三张素材，不改变身体点击绑定。已有工作副本保持原样，未绑定时走原图歪身。
+当前系统默认模板版本为 v6。新 seed、添加默认套组或显式恢复默认时，[模板](../../../src/suite/pet-system-suite-template.ts)将打瞌睡与伸懒腰加入自由活动候选并绑定静息衔接短片，在既有吃冰棍动作组绑定翻牌演出。模板保留每段的静态代表图。分页以系统资产 ID 引用，和用户导入片段一样进入套组短片声明、动作素材绑定与运行时投影。已有工作副本保留已保存的活动池，缺少短片绑定时以其静图与动效播放。添加一只默认桌宠可以体验全部三段，同时保留旧副本。
+
+v5 增加可编辑的「悬停回应」动作组 `xiaoz-hover`，由 `pet-hover` 触发。该组复用 `feedback-shy` 槽位和本角色三张素材，身体点击仍走原有绑定。既有工作副本未设置新绑定时沿用原图歪身。
 
 v4 的差异是默认 persona 的猫娘口癖密度提升：`speechStyle.tone` 明确「喵」是常用口癖、活泼时句尾带「～」，示例台词扩为 5 条（问候守候、嘴硬提醒、安慰、被摸头、打气），全部带「喵」且多数带「～」，示范活泼的猫娘语气；其余字段不变。与此前版本一致，版本只声明模板内容代次：已存在的 working suite 不被静默改写，用户可通过恢复默认拿到新内容，`getBackupSuites` / `findBundledDefaultSuites` 的「原样内置桌宠」判定因此只对当前版本且内容一致的套组成立。
 
@@ -312,7 +315,7 @@ Action Editor 编辑当前 active suite。
 
 长期规则：
 
-- system asset ref 保持 system asset id，不复制内置文件；
+- 系统立绘引用保持稳定 system asset id，系统短片分页随 v4 包携带原始成品字节；
 - user/imported asset ref 按 suite package 规则打包；
 - provenance 可以作为非敏感 metadata 保存，但导入后应创建新的本地 suite；
 - 导入后不应恢复成 system template，也不应获得覆盖当前系统模板的能力。
@@ -336,6 +339,7 @@ Action Editor 编辑当前 active suite。
 本方案已经在当前代码中落地，主要位置如下：
 
 - `src/suite/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
+- `src/suite/pet-system-suite-clips.ts`：模板 v6 的短片声明与系统分页引用；
 - `src/suite/pet-suite-policy.ts`：suite provenance sanitize、template-seeded 判断与 suite policy projection；
 - `src/suite/pet-suite-normalization.ts` 承接默认套组 seed 与单套组兼容规范化，`src/state/pet-preferences-suite-library.ts` 将规则应用到整库；
 - `src/state/pet-preferences-service-state.ts`：suite CRUD helper、policy-driven delete guard、duplicate provenance 转换、template seed helper 与 template reset helper；

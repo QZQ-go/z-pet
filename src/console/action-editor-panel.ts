@@ -1,3 +1,5 @@
+import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
+import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import {
   createDesktopPetActionEditorModel,
   type PetActionEditorActionGroup,
@@ -7,6 +9,8 @@ import {
   resolveAssetForSlot,
 } from "../asset-store/pet-appearance";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import { mountMaterialClipManager } from "./action-editor-clip-manager";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
@@ -88,6 +92,9 @@ export interface MountActionEditorPanelInteractionsOptions {
   appearance: PetAppearanceConfig;
   getAppearanceConfig: () => PetAppearanceConfig;
   getPerformanceProfile?: () => PetPerformanceProfile;
+  installedAssetRegistry?: InstalledAssetRegistry;
+  installedAssetStoreIndex?: InstalledAssetStoreIndex;
+  appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
   bundledGalleryItems: readonly BundledSystemGalleryItem[];
   preferencesService: PetPreferencesOperations;
   applyLocalPreferenceUpdate: (
@@ -110,6 +117,9 @@ export function mountActionEditorPanelInteractions({
   appearance,
   getAppearanceConfig,
   getPerformanceProfile,
+  installedAssetRegistry,
+  installedAssetStoreIndex,
+  appDataAssetStoreDriver,
   bundledGalleryItems,
   preferencesService,
   applyLocalPreferenceUpdate,
@@ -1197,6 +1207,13 @@ export function mountActionEditorPanelInteractions({
 		closeActions.forEach((action) => {
 			action.addEventListener("click", closeMaterialManager);
 		});
+
+    mountMaterialClipManager({
+      root, signal, actionGroupId: actionGroup.id, preferences,
+      installedAssetRegistry, installedAssetStoreIndex, appDataAssetStoreDriver, performanceProfile: getPerformanceProfile?.(),
+      catalog: createPickerCatalog(), preferencesService, applyLocalPreferenceUpdate,
+      syncMarkup, toastController,
+    });
 
     root
       .querySelectorAll<HTMLButtonElement>(

@@ -16,6 +16,7 @@ import {
   readPetSuitePackageArchiveManifestJson,
   diagnosePetSuitePackageManifest,
   createPetSuitePackageBundleFromEntries,
+  validatePetSuiteClipBundlePixels,
   createPetSuitePackageManifestFixture,
   createSingleMaterial,
   createFixtureActionGroup,
@@ -42,6 +43,7 @@ const api = {
   readPetSuitePackageArchiveManifestJson,
   diagnosePetSuitePackageManifest,
   createPetSuitePackageBundleFromEntries,
+  validatePetSuiteClipBundlePixels,
 };
 
 const validator = createCanonicalValidator(api);

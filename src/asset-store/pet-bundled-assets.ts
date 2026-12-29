@@ -9,6 +9,8 @@ import petXiaozRestPhoneUrl from "../assets/pet-xiaoz-rest-phone.webp";
 import petXiaozRestPhone2Url from "../assets/pet-xiaoz-rest-phone-2.webp";
 import petXiaozRestPhone3Url from "../assets/pet-xiaoz-rest-phone-3.webp";
 import petXiaozRestTiptoeUrl from "../assets/pet-xiaoz-rest-tiptoe.webp";
+import petXiaozRestSleepUrl from "../assets/pet-xiaoz-rest-sleep.webp";
+import petXiaozRestStretchUrl from "../assets/pet-xiaoz-rest-stretch.webp";
 import petXiaozRestLookingUrl from "../assets/pet-xiaoz-rest-looking.webp";
 import petXiaozRestPopsicleUrl from "../assets/pet-xiaoz-rest-popsicle.webp";
 import petXiaozRestPopsicle2Url from "../assets/pet-xiaoz-rest-popsicle-2.webp";
@@ -161,6 +163,18 @@ export const BUNDLED_SYSTEM_GALLERY_ITEMS: BundledSystemGalleryItem[] = [
 		title: "小Z（休息态-踮脚观察）",
 		description: "系统内置小 Z 素材。",
 		src: petXiaozRestTiptoeUrl,
+	},
+	{
+		id: "bundled-xiaoz-rest-sleep",
+		title: "小Z（休息态-打瞌睡）",
+		description: "系统内置小 Z 素材。",
+		src: petXiaozRestSleepUrl,
+	},
+	{
+		id: "bundled-xiaoz-rest-stretch",
+		title: "小Z（休息态-伸懒腰）",
+		description: "系统内置小 Z 素材。",
+		src: petXiaozRestStretchUrl,
 	},
 	{
 		id: "bundled-xiaoz-rest-looking",

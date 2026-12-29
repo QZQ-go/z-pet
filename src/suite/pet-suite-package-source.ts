@@ -1,4 +1,3 @@
-import { strFromU8 } from 'fflate';
 import {
   createPetSuitePackageBundle,
   type PetSuitePackageAssetPayloads,
@@ -34,7 +33,13 @@ export function createPetSuitePackageBundleFromEntries(
     return null;
   }
 
-  const manifest = parsePetSuitePackageManifestJson(strFromU8(manifestBytes));
+  let json: string;
+  try {
+    json = new TextDecoder('utf-8', { fatal: true }).decode(manifestBytes);
+  } catch {
+    return null;
+  }
+  const manifest = parsePetSuitePackageManifestJson(json);
   if (!manifest) {
     return null;
   }

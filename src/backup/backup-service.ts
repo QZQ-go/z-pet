@@ -232,11 +232,15 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
           // Authenticate before installing any assets or publishing connections.
           if (backup.envelope) credentialTransaction = await credentials!.restore(backup.envelope, password, backup.context,
             sourceAi.connections.map((connection) => ({ id: connection.id, credentialRef: `ai-connection:${idMap.get(connection.id)!}` })));
-          const stagedPreferences = preferences();          for (const [index, bundle] of backup.bundles.entries()) {
+          const stagedPreferences = preferences();
+          for (const [index, bundle] of backup.bundles.entries()) {
             if (skippedSuites.has(index)) continue;
             const packageId = `${restoreId}-${index}`;
             packageIds.add(packageId);
-            const result = await importPetSuitePackageBundleWithResult(stagedPreferences, bundle, driver, { createPackageInstanceId: () => packageId });
+            const result = await importPetSuitePackageBundleWithResult(stagedPreferences, bundle, driver, {
+              createPackageInstanceId: () => packageId,
+              trustImportedKnowledgeSkill: true,
+            });
             if (result.status !== "imported") throw new BackupError("套组素材安装失败，请检查可用存储空间后重试。");
             const imported = result.preferences.suiteLibrary.suites.find((suite) => suite.id === result.importedSuiteId)!;
             // Backup restore explicitly restores the reviewed persona as well as the visuals.
@@ -384,7 +388,10 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
               const current = preferencesPortOption.readSnapshot();
               if (!current) throw new Error("preferences snapshot unavailable");
               const index = await loadAppDataAssetStoreIndex(driver);
-              const references = collectAppDataAssetReferenceCounts(current.preferences.suiteLibrary, index);
+              const references = collectAppDataAssetReferenceCounts(
+                current.preferences.suiteLibrary, index,
+                Object.values(current.preferences.suiteRecoverySlots).map(slot => slot.suite),
+              );
               const ownedAssets = index.assets.filter((asset) => asset.packageId && packageIds.has(asset.packageId));
               if (ownedAssets.some((asset) => (references.byAssetId[asset.assetId] ?? 1) > 0)) {
                 throw new Error("restore assets are still referenced");

@@ -42,6 +42,7 @@
  *   --help                     Show this help text.
  */
 
+import { decodePetClipPage } from './decode-pet-clip-page.mjs';
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import {
@@ -349,6 +350,11 @@ async function collectPackageFacts(api, packagePath, options) {
       api.diagnosePetSuitePackageManifest(manifestJson),
     );
     return { ...facts, status: 'failed', reason: reason ?? 'invalid-package' };
+  }
+
+  if (bundle.manifest.version === 4) {
+    const pixels = await api.validatePetSuiteClipBundlePixels(bundle, decodePetClipPage);
+    if (!pixels.ok) return { ...facts, status: 'failed', reason: pixels.issue.code };
   }
 
   return { ...facts, status: 'importable', bytes, bundle, summary: summarizePackageBundle(bundle) };
@@ -682,6 +688,7 @@ export async function applyPackage({
     driver,
     {
       createPackageInstanceId: () => facts.instanceId,
+      decodeClipPage: decodePetClipPage,
       sourceKind: 'zpet',
       trustImportedPersona: options.trustPersona,
       trustImportedKnowledgeSkill: options.trustLore,

@@ -69,19 +69,26 @@ export function inspectPetClipPixels(
   frameWidth: number,
   frameHeight: number,
   validFrames: number,
+  /** Optional output, one independently byte-aligned mask per valid cell. */
+  masks?: Uint8Array,
 ) {
   if (page.width !== frameWidth * 3 || page.height !== frameHeight * 2
     || page.rgba.length !== page.width * page.height * 4) return 'page-dimensions';
   for (let cell = 0; cell < 6; cell++) {
     const left = cell % 3 * frameWidth;
     const top = Math.floor(cell / 3) * frameHeight;
+    const offset = cell * Math.ceil(frameWidth * frameHeight / 8);
+    let pixel = 0;
     let min = 255;
     let max = 0;
     for (let y = top; y < top + frameHeight; y++) {
       let index = (y * page.width + left) * 4 + 3;
       for (let x = 0; x < frameWidth; x++, index += 4) {
-        min = Math.min(min, page.rgba[index]);
-        max = Math.max(max, page.rgba[index]);
+        const alpha = page.rgba[index];
+        min = Math.min(min, alpha);
+        max = Math.max(max, alpha);
+        if (masks && cell < validFrames && alpha >= 128) masks[offset + (pixel >> 3)] |= 0x80 >> (pixel & 7);
+        pixel++;
       }
     }
     if (cell >= validFrames) {

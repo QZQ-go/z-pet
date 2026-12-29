@@ -46,6 +46,7 @@
 
 .pet-action-editor-material-pool__summary {
   display: flex;
+  align-items: center;
   flex-wrap: wrap;
   gap: 8px;
 }
@@ -296,5 +297,215 @@ button.pet-action-editor-material-pool__thumb:focus-visible {
   .pet-action-editor-material-pool__list {
     grid-template-columns: minmax(0, 340px);
     justify-content: center;
+  }
+}
+
+.pet-action-editor-material-pool__summary [data-clip-review] {
+  margin-left: auto;
+}
+
+.pet-action-clip-entry:not([hidden]),
+.pet-clip-panel__binding,
+.pet-clip-panel__portrait,
+.pet-clip-panel__actions,
+.pet-clip-panel__filters {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pet-action-clip-entry:not([hidden]) {
+  justify-content: space-between;
+  margin: 0 14px;
+  border-top: 1px solid var(--pet-ui-border);
+  padding: 10px 0;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+
+.pet-action-clip-entry button {
+  flex-shrink: 0;
+}
+
+.pet-clip-modal {
+  --pet-ui-secondary-window-modal-padding: 16px;
+  --pet-ui-secondary-window-width: min(816px, 100%);
+  --pet-ui-secondary-window-max-height: calc(100vh - 32px);
+  --pet-ui-secondary-window-body-padding: 0;
+  --pet-ui-secondary-window-body-gap: 0;
+  --pet-ui-secondary-window-bar-padding: 12px 18px;
+  --pet-ui-secondary-window-title-size: 17px;
+  --pet-ui-secondary-window-radius: 16px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pet-clip-panel {
+  min-width: 0;
+  height: min(590px, calc(100vh - 32px));
+  color: var(--pet-ui-text);
+  font-size: 13px;
+}
+
+.pet-clip-panel .pet-clip-panel__body {
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  padding: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.pet-clip-panel__trial {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto auto;
+  gap: 10px;
+  min-width: 0;
+  padding: 0 14px 18px;
+  border-right: 1px solid var(--pet-ui-border);
+  background: var(--pet-ui-surface-media-stage);
+  text-align: center;
+}
+
+.pet-clip-panel__stage {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.pet-clip-panel__stage .pet-stage {
+  position: absolute;
+}
+
+.pet-clip-panel__stage .pet-card {
+  cursor: default;
+}
+
+.pet-clip-panel__actions {
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+
+.pet-clip-panel__settings {
+  min-width: 0;
+  padding: 18px;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.pet-clip-panel__portrait label,
+.pet-clip-panel__copy {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  flex: 1;
+}
+
+.pet-clip-panel__portrait select {
+  width: 100%;
+  min-width: 0;
+}
+
+.pet-clip-panel__portrait img,
+.pet-clip-panel__row img {
+  width: 46px;
+  height: 54px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.pet-clip-panel__settings p,
+.pet-clip-panel__copy span,
+.pet-clip-panel [role="status"],
+.pet-clip-panel [data-clip-notice] {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--pet-ui-text-muted);
+}
+
+.pet-clip-panel__settings p {
+  margin: 6px 0 12px;
+}
+
+.pet-clip-panel__binding {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  border-top: 1px solid var(--pet-ui-border);
+  padding-top: 12px;
+}
+
+.pet-clip-panel__settings h3 {
+  margin: 18px 0 10px;
+  font-size: 14px;
+}
+
+.pet-clip-panel__settings h3:first-child {
+  margin-top: 0;
+}
+
+.pet-clip-panel__choices {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.pet-clip-panel__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-width: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 8px;
+  background: var(--pet-ui-surface);
+  color: var(--pet-ui-text);
+  text-align: left;
+  cursor: pointer;
+  font: inherit;
+}
+
+.pet-clip-panel__row:hover {
+  border-color: var(--pet-ui-border-strong);
+}
+
+.pet-clip-panel__row:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 1px;
+}
+
+.pet-clip-panel__copy > * {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pet-clip-panel__settings button[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 46%, transparent);
+  background: color-mix(in srgb, var(--pet-ui-accent) 8%, var(--pet-ui-surface));
+  color: var(--pet-ui-accent);
+}
+
+@media (max-width: 700px), (max-height: 530px) {
+  .pet-clip-modal {
+    --pet-ui-secondary-window-bar-padding: 8px 12px;
+    --pet-ui-secondary-window-bar-gap: 6px;
+  }
+
+  .pet-clip-panel .pet-clip-panel__body {
+    grid-template-columns: minmax(0, 0.83fr) minmax(0, 1fr);
+  }
+
+  .pet-clip-panel__settings {
+    padding: 12px;
+  }
+
+  .pet-clip-panel__trial {
+    gap: 6px;
+    padding: 0 6px 12px;
+  }
+
+  .pet-clip-panel__actions .pet-ui-button {
+    --pet-ui-button-padding: 0 7px;
   }
 }

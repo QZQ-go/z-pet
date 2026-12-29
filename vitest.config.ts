@@ -23,7 +23,7 @@ const localMaxWorkers = resolveLocalMaxWorkers();
 export default defineConfig({
   test: {
     exclude: ['.worktrees/**', 'local/**', ...configDefaults.exclude],
-    setupFiles: ['./vitest.setup.ts'],
+    setupFiles: ['./vitest.setup.ts', './src/asset-store/pet-clip-assets.test-setup.ts'],
     ...(localMaxWorkers ? { maxWorkers: localMaxWorkers } : {}),
   },
 });

@@ -163,7 +163,14 @@ describe('pet-suite-package-export', () => {
 			idle: { type: 'system', assetId: 'default-pet/idle' },
 			working: { type: 'system', assetId: 'default-pet/working' },
 		});
-		expect(bundle?.manifest.assets).toEqual({});
+		expect(bundle?.manifest.version).toBe(4);
+		expect(Object.keys(bundle!.assets)).toHaveLength(60);
+		expect(Object.keys(bundle!.manifest.suite.clips!).sort()).toEqual(['ice', 'sleep', 'stretch']);
+		for (const clip of Object.values(bundle!.manifest.suite.clips!)) {
+			expect(clip.pages).toHaveLength(20);
+			expect(clip.pages.every(id => bundle?.assets[id].mime === 'image/webp')).toBe(true);
+		}
+		expect(JSON.stringify(bundle!.manifest)).not.toMatch(/motion\/|hit\.bin/);
 		// The default suite carries no chat stage override.
 		expect(bundle?.manifest.suite).not.toHaveProperty('chatStage');
 	});
@@ -298,15 +305,22 @@ describe('pet-suite-package-export', () => {
 		const bundle = archiveBytes ? await parsePetSuitePackageArchive(archiveBytes) : null;
 		expect(bundle?.manifest.suite.speechPose).toEqual(speechPose);
 
+		let index: string | null = null;
 		const imported = await importPetSuitePackageBundleWithResult(sanitizePetPreferences({}), bundle!, {
-			async readIndexJson() { return null; }, async writeIndexJson() {}, async writeAssetFile() { throw new Error('system-only fixture'); },
-			async deleteAssetFile() {}, assetPathToSrc(path: string) { return path; },
-		}, { createPackageInstanceId: () => 'speech-pose-roundtrip' });
+			async readIndexJson() { return index; }, async writeIndexJson(value) { index = value; },
+			async writeAssetFile(path) { return path; }, async deleteAssetFile() {},
+			assetPathToSrc(path: string) { return 'asset://localhost/' + path; },
+		}, { createPackageInstanceId: () => 'speech-pose-roundtrip', trustImportedPersona: true });
 		expect(imported.status).toBe('imported');
 		if (imported.status !== 'imported') throw new Error('Expected import');
-		expect(imported.preferences.suiteLibrary.suites.find((suite) => suite.id === imported.importedSuiteId)?.speechPose)
-			.toEqual(speechPose);
-	});
+		const received = imported.preferences.suiteLibrary.suites.find((suite) => suite.id === imported.importedSuiteId)!;
+		expect(received.speechPose).toEqual(speechPose);
+		expect(received.avatar).toEqual(template.avatar);
+		expect(received.aiPersona).toEqual(template.aiPersona);
+		expect(Object.values(received.clips!).flatMap(clip => clip.pages)).toHaveLength(60);
+		expect(received.clips!.ice.pages.every(page => page.type === 'user')).toBe(true);
+		expect(received.galleryItems).toHaveLength(template.galleryItems.length);
+	}, 20_000);
 
 	it('leaves the speech pose absent when the suite never configured one', async () => {
 		const archiveBytes = await exportActivePetSuitePackageArchive(sanitizePetPreferences({}), createDriver());
@@ -846,9 +860,9 @@ describe('pet-suite-package-export suite gallery contamination boundary (ZP-2026
       'default-suite',
     );
     const contaminatedBundle = await parsePetSuitePackageArchive(contaminatedArchive!);
-    expect(contaminatedBundle?.manifest.suite.galleryItems.map((item) => item.id)).toEqual(
-      expect.arrayContaining([REPAIR_AVATAR_REF.assetId, REPAIR_SOURCE_REF.assetId]),
-    );
+    const packageAvatarIds = ['avatar-fixture-0144', 'avatar-source-fixture-0144', 'avatar-history-0144'];
+    expect(contaminatedBundle?.manifest.suite.galleryItems.map(item => item.assetRef?.assetId))
+      .toEqual(expect.arrayContaining(packageAvatarIds));
 
     const plan = planSuiteGalleryContaminationRepair(contaminated, [
       {
@@ -894,9 +908,8 @@ describe('pet-suite-package-export suite gallery contamination boundary (ZP-2026
       'default-suite',
     );
     const repairedBundle = await parsePetSuitePackageArchive(repairedArchive!);
-    expect(repairedBundle?.manifest.suite.galleryItems.map((item) => item.id)).not.toEqual(
-      expect.arrayContaining([REPAIR_AVATAR_REF.assetId, REPAIR_HISTORY_REF.assetId]),
-    );
+    expect(repairedBundle?.manifest.suite.galleryItems.filter(item =>
+      packageAvatarIds.includes(item.assetRef?.assetId ?? ''))).toEqual([]);
 
     // 源套组仍可导出当前头像与历史头像候选。
     const ownerArchive = await exportActivePetSuitePackageArchive(
@@ -905,11 +918,8 @@ describe('pet-suite-package-export suite gallery contamination boundary (ZP-2026
       'suite-firefly',
     );
     const ownerBundle = await parsePetSuitePackageArchive(ownerArchive!);
-    expect(ownerBundle?.manifest.suite.galleryItems?.map((item) => item.id)).toEqual([
-      REPAIR_AVATAR_REF.assetId,
-      REPAIR_SOURCE_REF.assetId,
-      REPAIR_HISTORY_REF.assetId,
-    ]);
+    expect(ownerBundle?.manifest.suite.galleryItems.map(item => item.assetRef?.assetId)).toEqual(packageAvatarIds);
+    expect(ownerBundle?.manifest.suite.galleryItems.map(item => item.id)).toEqual(packageAvatarIds.map(id => 'gallery-' + id));
     expect(ownerBundle?.manifest.suite.avatar?.assetRef).toEqual({
       type: 'package',
       assetId: expect.any(String),

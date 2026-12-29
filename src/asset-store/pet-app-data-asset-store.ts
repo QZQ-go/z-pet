@@ -408,6 +408,11 @@ export function collectAppDataAssetReferenceCounts(
   const assetIdBySrc = createAssetIdBySrcMap(sanitizedIndex);
 
   for (const suite of [...suiteLibrary.suites, ...recoverySuites]) {
+    for (const clip of Object.values(suite.clips ?? {})) {
+      for (const ref of clip.pages) {
+        if (ref.type === 'user') incrementAssetReference(byAssetId, ref.assetId);
+      }
+    }
     for (const ref of [suite.avatar?.assetRef, suite.avatar?.source?.assetRef]) {
       if (ref?.type === 'user') {
         incrementAssetReference(byAssetId, ref.assetId);

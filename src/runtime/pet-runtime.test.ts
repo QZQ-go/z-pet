@@ -6,6 +6,7 @@ import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance"
 import type { PetHitTester } from "./pet-hit-test";
 import { createPetImageManager } from "../asset-store/pet-image-manager";
 import { createPetRuntime } from "./pet-runtime";
+import * as clipResolver from "./pet-clip-resolver";
 import * as clipPlayer from "./pet-clip-player";
 import { createPetChatFeedbackPresentation } from "../chat/pet-chat-feedback-presentation";
 import { createPetChatCompanionRuntimeBridge } from "../chat/pet-chat-companion-stage-runtime-bridge";
@@ -36,6 +37,7 @@ import {
   type PetRuntimeAnimationProjection,
   type PetRuntimeCommand,
   type PetRuntimeSnapshot,
+  type PetRuntimePlaybackEvent,
   type PetRuntimeTriggerBindings,
 } from "./pet-runtime-contract";
 import { createPetState } from "./pet-state";
@@ -575,149 +577,343 @@ describe("pet-runtime", () => {
     runtime.detach();
   });
 
-  function mountClipRuntime(poseSrc?: string) {
+  function mountClipRuntime(kind: "idle" | "flip" = "idle", durationMs = 1000, random = () => 0.5) {
     const harness = createRuntimeHarness();
-    const groups = createRuntimeFreeActivityGroups({ durationMs: 5_000 });
-    const onAnimationProjectionChanged = vi.fn();
+    const groups = [activityGroup("break", ["A"], true)];
+    groups[0].editable.durationMs = durationMs;
+    const events: PetRuntimePlaybackEvent[] = [];
     const cancel = vi.fn();
-    const play = vi.spyOn(clipPlayer, "playPetClip").mockImplementation((_clip, _canvas, frame) => {
+    const end: ((reason: "ended" | "failed") => void)[] = [];
+    const play = vi.fn(() => new Promise<"ended" | "failed">(resolve => { end.push(resolve); }));
+    const prepare = vi.spyOn(clipPlayer, "prepareClip").mockImplementation(async (_clip, _canvas, signal, frame) => {
+      signal.addEventListener("abort", cancel, {once: true});
       frame(new Uint8Array([255]), 0);
-      return cancel;
+      return { start: play };
     });
+    const resolveClip = vi.spyOn(clipResolver, "resolveClip").mockImplementation(async () => ({
+      ok: true, description: {
+        kind, width: 13, height: 15, fps: 24, frameCount: 7, pageCount: 2, columns: 3, rows: 2,
+        alignment: {centerX: 6.5, baselineY: 14, scale: 1},
+        readPage: async () => new Blob(), readMasks: async () => new Uint8Array(175),
+      },
+    }));
+    const clipSource = { idleSrc: "/idle.png", revision: "1", suiteId: "suite", bindings: [], clips: [] };
+    const schedulerConfig = { freeActivityDelayMs: 1_000, freeActivityDelayJitterMs: 0 };
+    const snapshot: PetRuntimeSnapshot = {
+      generation: 1, schedulerConfig, clipSource,
+      restDurationOverrides: {}, feedbackDurationOverrides: {}, selectedAppliedActionIds: {}, templateDefinitions: [],
+      triggerBindings: createTestTriggerBindings(), capabilityDiagnostics: [], actionGroups: groups,
+      freeActivityActionGroups: groups, availableActionGroupModes: ["free-activity", "idle"],
+      availableActionCapabilities: [], dividerPercent: 50, appearance: createTestAppearance(),
+    };
     const runtime = createPetRuntime({
-      ...harness,
+      ...harness, ...snapshot,
       performanceProfile: RUNTIME_TEST_PERFORMANCE_PROFILE,
-      appearance: createTestAppearance(),
-      actionGroups: groups,
-      freeActivityActionGroups: groups,
-      getActivityClips: () => ({
-        suiteId: "test",
-        clips: [{ id: "clip", width: 4, height: 2, pages: ["page"], hitUrl: "hit", poseSrc }],
-      }),
-      schedulerConfig: { freeActivityDelayMs: 1_000, freeActivityDelayJitterMs: 0 },
-      random: () => 0.5,
-      onAnimationProjectionChanged,
+      random, onPlaybackEvent: event => { events.push(event); },
     });
     runtime.attach();
-    return { ...harness, runtime, play, cancel, onAnimationProjectionChanged };
+    return { ...harness, runtime, prepare, play, end, cancel, snapshot, events, clipSource, resolveClip,
+      dispose() { runtime.detach(); prepare.mockRestore(); resolveClip.mockRestore(); },
+    };
   }
 
-  it("lets clips finish on their own clock and leaves normal draws and immediate requests intact", async () => {
-    const { runtime, play, stage } = mountClipRuntime();
-    const immediate = await runtime.dispatch({ type: "request-free-activity" });
-    expect(immediate.actionGroupId).toBe("user-free-activity");
-    expect(play).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(6_000);
-    expect(play).toHaveBeenCalledOnce();
-    vi.advanceTimersByTime(5_200);
-    expect(stage.querySelector(".pet-clip")).not.toBeNull();
-    play.mock.calls[0][3]("ended");
-    expect(stage.querySelector(".pet-clip")).toBeNull();
-    expect(stage.classList.contains("pet--idle")).toBe(true);
-    vi.advanceTimersByTime(18_999);
-    expect(play).toHaveBeenCalledOnce();
-    vi.advanceTimersByTime(1);
-    expect(play).toHaveBeenCalledTimes(2);
-    play.mock.calls[1][3]("failed");
-    expect(stage.classList.contains("pet--idle")).toBe(true);
-    runtime.detach();
-    play.mockRestore();
-  });
-
-  it("flips to the matching pose, then freezes the outgoing frame while feedback takes over", async () => {
-    const { runtime, play, cancel, stage, backFace, onAnimationProjectionChanged } = mountClipRuntime("/ice.webp");
-    vi.advanceTimersByTime(1_000);
-    expect(onAnimationProjectionChanged).toHaveBeenLastCalledWith(expect.objectContaining({
-      visualSlot: "free-activity", backSrc: "/ice.webp", transition: "flip",
-    }));
-    expect(backFace.querySelector("img")?.getAttribute("src")).toBe("/ice.webp");
-    expect(play).not.toHaveBeenCalled();
-    vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
-    expect(play).toHaveBeenCalledOnce();
-    await runtime.dispatchClickAtPoint({ x: 70, y: 40 });
-    expect(cancel).toHaveBeenCalledOnce();
-    expect(backFace.querySelector(".pet-clip")).not.toBeNull();
-    play.mock.calls[0][3]("ended");
-    vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
-    expect(stage.classList.contains("pet--feedback-head-pat")).toBe(true);
-    expect(stage.querySelector(".pet-clip")).toBeNull();
-    runtime.detach();
-    play.mockRestore();
-  });
-
-  it("cancels an active clip when hidden and skips new ones in low power mode", () => {
-    const { runtime, play, cancel, stage } = mountClipRuntime();
-    vi.advanceTimersByTime(1_000);
-    runtime.setRenderingActive(false);
-    expect(cancel).toHaveBeenCalledOnce();
-    expect(stage.classList.contains("pet--idle")).toBe(true);
-    runtime.setPerformanceProfile(createPetPerformanceProfile("mac", { powerMode: "low-power" }));
-    runtime.setRenderingActive(true);
-    vi.advanceTimersByTime(20_000);
-    expect(play).toHaveBeenCalledOnce();
-    runtime.detach();
-    expect(stage.querySelector(".pet-clip")).toBeNull();
-    play.mockRestore();
-  });
-
-  it("interrupts a clip at drag start and schedules ordinary activity after release", async () => {
-    const { runtime, play, cancel, stage } = mountClipRuntime();
+  it("lets the drawn material play on its own clock without a second pool or immediate-request playback", async () => {
+    const h = mountClipRuntime();
     try {
-      vi.advanceTimersByTime(1_000);
-      expect(play).toHaveBeenCalledOnce();
-      await runtime.dispatch({ type: "interrupt-rest-cycle" });
-      expect(cancel).toHaveBeenCalledOnce();
-      vi.advanceTimersByTime(2_000);
-      expect(stage.classList.contains("pet--idle")).toBe(true);
-
-      await runtime.dispatch({ type: "refresh-rest-cycle" });
-      vi.advanceTimersByTime(999);
-      expect(stage.classList.contains("pet--idle")).toBe(true);
-      vi.advanceTimersByTime(1);
-      expect(stage.classList.contains("pet--free-activity")).toBe(true);
-      expect(play).toHaveBeenCalledOnce();
-    } finally {
-      runtime.detach();
-      play.mockRestore();
-    }
+      const immediate = await h.runtime.dispatch({type: "request-free-activity"});
+      expect(immediate.actionGroupId).toBe("break");
+      expect(h.prepare).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(h.play).toHaveBeenCalledOnce();
+      expect(h.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+      expect(h.stage.querySelector(".pet-clip")).not.toBeNull();
+      expect(h.stage.dataset.petPlaybackMode).toBeUndefined();
+      await vi.advanceTimersByTimeAsync(5_200);
+      expect(h.stage.querySelector(".pet-clip")).not.toBeNull();
+      h.end[0]("ended");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.stage.querySelector(".pet-clip")).toBeNull();
+      expect(h.stage.classList.contains("pet--idle")).toBe(true);
+      expect(h.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+      await vi.advanceTimersByTimeAsync(1_000);
+      expect(h.play).toHaveBeenCalledTimes(2);
+      h.end[1]("failed");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.stage.classList.contains("pet--idle")).toBe(true);
+      expect(h.stage.querySelector(".pet-clip")).not.toBeNull();
+      expect(h.events[h.events.length - 1]).toMatchObject({type: "finished", outcome: "failed"});
+      await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+      expect(h.stage.querySelector(".pet-clip")).toBeNull();
+    } finally { h.dispose(); }
   });
 
-  it.each(["host", "page"])("waits a full interval after the %s hides a clip and both become visible", (source) => {
-    const { runtime, play, cancel, stage } = mountClipRuntime();
+  it.each([100, 30_000])("directly flips in and out of the prepared canvas with a %i ms group", async duration => {
+    const h = mountClipRuntime("flip", duration);
+    try {
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(h.events).toMatchObject([{type: "started", playbackId: 1}]);
+      expect(h.backFace.querySelector(".pet-clip")?.getAttribute("data-frame")).toBe("0");
+      expect(h.play).not.toHaveBeenCalled();
+      expect(h.stage.querySelector('img[src="/A.webp"]')).toBeNull();
+      await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+      expect(h.play).toHaveBeenCalledOnce();
+      h.prepare.mock.calls[0][3](new Uint8Array([1]), 6);
+      h.end[0]("ended");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.events).toMatchObject([
+        {type: "started", playbackId: 1}, {type: "visible", playbackId: 1, presentation: "clip"},
+        {type: "finished", playbackId: 1, outcome: "completed"},
+      ]);
+      expect(h.backFace.querySelector(".pet-clip")?.getAttribute("data-frame")).toBe("6");
+      expect(h.stage.querySelector('img[src="/A.webp"]')).toBeNull();
+      await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+      expect(h.stage.querySelector(".pet-clip")).toBeNull();
+      expect(h.stage.classList.contains("pet--idle")).toBe(true);
+    } finally { h.dispose(); }
+  });
+
+  it("keeps the outgoing canvas through click takeover and ignores a stale completion", async () => {
+    const h = mountClipRuntime("flip");
+    try {
+      h.snapshot.availableActionGroupModes = ["idle", "free-activity", "feedback-head-pat"];
+      await h.runtime.dispatch({type: "commit-snapshot", snapshot: h.snapshot});
+      await vi.advanceTimersByTimeAsync(1000 + PET_FLIP_TRANSITION_MS);
+      await h.runtime.dispatchClickAtPoint({x: 70, y: 40});
+      expect(h.cancel).toHaveBeenCalledOnce();
+      expect(h.backFace.querySelector(".pet-clip")).not.toBeNull();
+      h.end[0]("ended");
+      await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+      expect(h.stage.classList.contains("pet--feedback-head-pat")).toBe(true);
+      expect(h.stage.querySelector(".pet-clip")).toBeNull();
+      expect(h.events.filter(e => e.type === "finished")).toMatchObject([{outcome: "cancelled"}]);
+    } finally { h.dispose(); }
+  });
+
+  const sharedActivity = { actionToken: "free-activity", actionGroupId: "break" } as const;
+  it.each([40, 140])("keeps one fixed return clock for a click at y=%i reusing an automatic clip group", async y => {
+    const h = mountClipRuntime("flip", 2000, () => 0);
+    try {
+      await h.runtime.dispatch({ type: "update-trigger-bindings", triggerBindings: createTestTriggerBindings({
+        "pet-click.head": sharedActivity, "pet-click.body": sharedActivity,
+      }) });
+      await vi.advanceTimersByTimeAsync(1500);
+      expect(await h.runtime.dispatchClickAtPoint({ x: 70, y })).toMatchObject({ status: "accepted" });
+      const finished = () => h.events.filter(event => event.type === "finished");
+      await vi.advanceTimersByTimeAsync(1201);
+      expect(finished()).toMatchObject([{ playbackId: 1, outcome: "cancelled" }]);
+      expect(await h.runtime.dispatch({ type: "request-free-activity" })).toMatchObject({ status: "ignored" });
+      await vi.advanceTimersByTimeAsync(798);
+      expect(h.runtime.getDiagnosticSnapshot().actionGroupId).toBe("break");
+      await vi.advanceTimersByTimeAsync(1);
+      expect(finished()).toMatchObject([
+        { playbackId: 1, outcome: "cancelled" },
+        { playbackId: 2, outcome: "completed", selection: { kind: "static", source: y === 40 ? "pet-click.head" : "pet-click.body" } },
+      ]);
+      expect(h.runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      expect(await h.runtime.dispatch({ type: "request-free-activity" })).toMatchObject({ status: "accepted" });
+      await vi.advanceTimersByTimeAsync(2000 - PET_REST_DURATION_JITTER_MS - 1);
+      expect(finished()).toHaveLength(2);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(finished()[2]).toMatchObject({ playbackId: 3, outcome: "completed" });
+    } finally { h.dispose(); }
+  });
+
+  it.each(["preview", "command", "presence", "menu", "click"])(
+    "keeps a shared %s pose on its own clock across binding and speech refreshes", async source => {
+      const h = mountClipRuntime("flip", 2000, () => 0);
+      try {
+        const bindings = createTestTriggerBindings({ "context-menu.feedback": sharedActivity, "pet-click.head": sharedActivity });
+        await h.runtime.dispatch({ type: "update-trigger-bindings", triggerBindings: bindings });
+        if (source === "menu") await h.runtime.dispatch({ type: "open-context-menu-pose" });
+        else if (source === "click") await h.runtime.dispatchClickAtPoint({ x: 70, y: 40 });
+        else await h.runtime.dispatch({
+          type: "play-action-group", ...sharedActivity, materialId: "A",
+          ...(source === "preview" ? { previewPlaybackMode: "once", previewPresentation: "static" } as const : {}),
+          ...(source === "presence" ? { presenceLeaseId: "lease" } : {}),
+        });
+        await h.runtime.dispatch({ type: "begin-speech-playback", playbackId: "r" });
+        await h.runtime.dispatch({ type: "end-speech-playback", playbackId: "r" });
+        await h.runtime.dispatch({ type: "update-trigger-bindings", triggerBindings: {
+          ...bindings, "scheduler.free-activity": null,
+        } });
+        await vi.advanceTimersByTimeAsync(1999);
+        expect(h.runtime.getDiagnosticSnapshot().actionGroupId).toBe("break");
+        expect(h.events.some(event => event.type === "finished")).toBe(false);
+        await vi.advanceTimersByTimeAsync(1);
+        if (source === "menu" || source === "presence") {
+          expect(h.runtime.getDiagnosticSnapshot().actionGroupId).toBe("break");
+          if (source === "menu") {
+            await h.runtime.dispatch({ type: "close-context-menu-pose", delayMs: 100 });
+            await vi.advanceTimersByTimeAsync(100);
+          } else await h.runtime.dispatch({ type: "stop-action-group", ...sharedActivity, presenceLeaseId: "lease" });
+        }
+        expect(h.runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      } finally { h.dispose(); }
+    },
+  );
+
+  it("discards interrupted click timers and late menu closes when a new activity owns the same group", async () => {
+    const h = mountClipRuntime("flip", 2000, () => 0);
+    try {
+      await h.runtime.dispatch({ type: "update-trigger-bindings", triggerBindings: createTestTriggerBindings({
+        "context-menu.feedback": sharedActivity, "pet-click.head": sharedActivity,
+      }) });
+      await h.runtime.dispatch({ type: "open-context-menu-pose" });
+      await h.runtime.dispatchClickAtPoint({ x: 70, y: 40 });
+      await vi.advanceTimersByTimeAsync(1100);
+      await h.runtime.dispatch({ type: "interrupt-rest-cycle" });
+      expect(await h.runtime.dispatch({ type: "request-free-activity" })).toMatchObject({ status: "accepted" });
+      await h.runtime.dispatch({ type: "close-context-menu-pose", delayMs: 100 });
+      await vi.advanceTimersByTimeAsync(900);
+      expect(h.events.filter(event => event.type === "finished")).toMatchObject([
+        { playbackId: 1, outcome: "cancelled" }, { playbackId: 2, outcome: "cancelled" },
+      ]);
+      expect(h.runtime.getDiagnosticSnapshot().actionGroupId).toBe("break");
+      await vi.advanceTimersByTimeAsync(300);
+      expect(h.events[h.events.length - 1]).toMatchObject({ type: "finished", playbackId: 3, outcome: "completed" });
+    } finally { h.dispose(); }
+  });
+
+  it.each(["snapshot", "groups"])("releases the menu clock when its group disappears through %s", async edit => {
+    const h = mountClipRuntime("flip", 2000, () => 0);
+    try {
+      await h.runtime.dispatch({ type: "update-trigger-bindings", triggerBindings: createTestTriggerBindings({
+        "context-menu.feedback": sharedActivity,
+      }) });
+      await h.runtime.dispatch({ type: "open-context-menu-pose" });
+      await h.runtime.dispatch({ type: "close-context-menu-pose", delayMs: 500 });
+      if (edit === "snapshot") await h.runtime.dispatch({
+        type: "commit-snapshot", snapshot: { ...h.snapshot, actionGroups: [], freeActivityActionGroups: [] },
+      });
+      else await h.runtime.dispatch({ type: "update-action-groups", actionGroups: [] });
+      expect(h.runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      await h.runtime.dispatch({ type: "commit-snapshot", snapshot: { ...h.snapshot, generation: 2 } });
+      expect(await h.runtime.dispatch({ type: "request-free-activity" })).toMatchObject({ status: "accepted" });
+      await vi.advanceTimersByTimeAsync(500);
+      expect(h.runtime.getDiagnosticSnapshot().actionGroupId).toBe("break");
+      expect(h.events.filter(event => event.type === "finished")).toMatchObject([{ playbackId: 1, outcome: "cancelled" }]);
+    } finally { h.dispose(); }
+  });
+
+  it.each(["detach", "menu", "unbind", "route", "disable", "missing-click"])(
+    "cancels a prepared flip before it becomes visible on %s", async interruption => {
+      const h = mountClipRuntime("flip");
+      try {
+        if (interruption === "menu" || interruption === "missing-click") {
+          const bindings = createTestTriggerBindings({"context-menu.feedback": null, "pet-click.head": null});
+          await h.runtime.dispatch({type: "update-trigger-bindings", triggerBindings: bindings});
+        }
+        await vi.advanceTimersByTimeAsync(1000 + PET_FLIP_TRANSITION_MS - 1);
+        expect(h.stage.querySelector(".pet-clip")).not.toBeNull();
+        if (interruption === "menu") await h.runtime.dispatch({type: "open-context-menu-pose"});
+        if (interruption === "missing-click") await h.runtime.dispatchClickAtPoint({x: 70, y: 40});
+        if (interruption === "detach") h.runtime.detach();
+        if (interruption === "unbind") await h.runtime.dispatch({
+          type: "update-action-groups", actionGroups: [activityGroup("break", ["A"])],
+        });
+        if (interruption === "route") await h.runtime.dispatch({
+          type: "update-trigger-bindings", triggerBindings: createTestTriggerBindings({"scheduler.free-activity": null}),
+        });
+        if (interruption === "disable") await h.runtime.dispatch({
+          type: "update-free-activity-action-groups", freeActivityActionGroups: [activityGroup("break", ["A"], false)],
+        });
+        await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+        expect(h.cancel).toHaveBeenCalledOnce();
+        expect(h.play).not.toHaveBeenCalled();
+        expect(h.stage.querySelector(".pet-clip")).toBeNull();
+        expect(h.events).toMatchObject([
+          {type: "started", playbackId: 1}, {type: "finished", playbackId: 1, outcome: "cancelled"},
+        ]);
+      } finally { h.dispose(); }
+    },
+  );
+
+  it("distinguishes an explicit still preview from a device restriction", async () => {
+    const h = mountClipRuntime();
+    try {
+      await h.runtime.dispatch({ type: "play-action-group", actionToken: "free-activity",
+        actionGroupId: "break", materialId: "A", previewPlaybackMode: "once", previewPresentation: "static" });
+      await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+      expect(h.resolveClip).not.toHaveBeenCalled();
+      expect(h.events[1]).toMatchObject({ type: "visible", presentation: "static", selection: {kind: "static"} });
+      expect(h.events[1]).not.toHaveProperty("reason");
+    } finally { h.dispose(); }
+  });
+
+  it("distinguishes a same-revision refresh from a new clip with the same ID", async () => {
+    const h = mountClipRuntime();
+    try {
+      await vi.advanceTimersByTimeAsync(1000);
+      await h.runtime.dispatch({type: "commit-snapshot", snapshot: h.snapshot});
+      expect(h.play).toHaveBeenCalledOnce();
+      expect(h.cancel).not.toHaveBeenCalled();
+      await h.runtime.dispatch({type: "commit-snapshot", snapshot: {
+        ...h.snapshot, generation: 2, clipSource: {...h.clipSource, revision: "2"},
+      }});
+      expect(h.cancel).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1000);
+      h.end[0]("ended");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.play).toHaveBeenCalledTimes(2);
+      expect(h.events[h.events.length - 1]).toMatchObject({type: "visible", revision: "2", playbackId: 2});
+    } finally { h.dispose(); }
+  });
+
+  it.each(["power", "motion", "preference", "mismatch", "timeout", "decode"])("uses one static fallback for %s", async problem => {
+    vi.stubGlobal("matchMedia", () => ({matches: problem === "motion"}));
+    const h = mountClipRuntime();
+    try {
+      if (problem === "power") h.runtime.setPerformanceProfile(createPetPerformanceProfile("mac", {powerMode: "low-power"}));
+      if (problem === "preference") await h.runtime.dispatch({type: "commit-snapshot", snapshot: {...h.snapshot, freeActivityClipsEnabled: false}});
+      if (problem === "mismatch") h.resolveClip.mockResolvedValue({ok: false, reason: "idle-mismatch"});
+      if (problem === "timeout") h.resolveClip.mockImplementation(() => new Promise(() => {}));
+      if (problem === "decode") h.prepare.mockRejectedValueOnce(new Error("bad page"));
+      await vi.advanceTimersByTimeAsync(1000 + PET_FLIP_TRANSITION_MS + (problem === "timeout" ? 2000 : 0));
+      expect(h.play).not.toHaveBeenCalled();
+      expect(h.stage.querySelector('img[src="/A.webp"]')).not.toBeNull();
+      expect(h.events).toMatchObject([
+        {type: "started", playbackId: 1}, {type: "visible", playbackId: 1, presentation: "static"},
+      ]);
+      await vi.advanceTimersByTimeAsync(1000 - PET_FLIP_TRANSITION_MS);
+      expect(h.events[h.events.length - 1]).toMatchObject({type: "finished", playbackId: 1, outcome: "completed"});
+    } finally { h.dispose(); vi.unstubAllGlobals(); }
+  });
+
+  it.each(["host", "page", "drag", "speech"])("cancels a clip on %s and waits a full visible interval", async source => {
+    const h = mountClipRuntime();
     const hidden = vi.spyOn(document, "hidden", "get");
     try {
-      vi.advanceTimersByTime(1_000);
+      await vi.advanceTimersByTimeAsync(1_000);
       if (source === "page") {
         hidden.mockReturnValue(true);
         document.dispatchEvent(new Event("visibilitychange"));
-        expect(cancel).toHaveBeenCalledOnce();
       }
-      runtime.setRenderingActive(false);
-      expect(cancel).toHaveBeenCalledOnce();
-      vi.advanceTimersByTime(1_500);
-      expect(stage.classList.contains("pet--idle")).toBe(true);
-      expect(stage.querySelector(".pet-clip")).toBeNull();
-
-      runtime.setRenderingActive(true);
+      if (source === "speech") await h.runtime.dispatch({type: "begin-speech-playback", playbackId: "r"});
+      else if (source === "drag") await h.runtime.dispatch({type: "interrupt-rest-cycle"});
+      else h.runtime.setRenderingActive(false);
+      expect(h.cancel).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(1_500);
+      expect(h.stage.classList.contains("pet--idle")).toBe(true);
+      expect(h.stage.querySelector(".pet-clip")).toBeNull();
+      if (source === "speech") await h.runtime.dispatch({type: "end-speech-playback", playbackId: "r"});
+      else if (source === "drag") await h.runtime.dispatch({type: "refresh-rest-cycle"});
+      else h.runtime.setRenderingActive(true);
       if (source === "page") {
-        vi.advanceTimersByTime(1_500);
-        expect(stage.classList.contains("pet--idle")).toBe(true);
+        await vi.advanceTimersByTimeAsync(1_500);
+        expect(h.stage.classList.contains("pet--idle")).toBe(true);
         hidden.mockReturnValue(false);
         document.dispatchEvent(new Event("visibilitychange"));
       }
-      vi.advanceTimersByTime(500);
-      runtime.setRenderingActive(true);
-      vi.advanceTimersByTime(499);
-      expect(stage.classList.contains("pet--idle")).toBe(true);
-      vi.advanceTimersByTime(1);
-      play.mock.calls[0][3]("ended");
-      expect(stage.classList.contains("pet--free-activity")).toBe(true);
-      expect(play).toHaveBeenCalledOnce();
-    } finally {
-      runtime.detach();
-      play.mockRestore();
-      hidden.mockRestore();
-    }
+      await vi.advanceTimersByTimeAsync(500);
+      h.runtime.setRenderingActive(true);
+      await vi.advanceTimersByTimeAsync(499);
+      expect(h.stage.classList.contains("pet--idle")).toBe(true);
+      await vi.advanceTimersByTimeAsync(1);
+      h.end[0]("ended");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.stage.classList.contains("pet--free-activity")).toBe(true);
+      expect(h.play).toHaveBeenCalledTimes(2);
+    } finally { h.dispose(); hidden.mockRestore(); }
   });
 
   it("forwards settled visual transitions and disposes a pending flip when detached", async () => {

@@ -32,8 +32,6 @@ interface CreatePetSchedulerOptions {
 	 * the scheduler on release, which waits a full interval before the next draw.
 	 */
 	isFreeActivitySuppressed?: () => boolean;
-	/** An automatic interlude owns its completion. Leave the ordinary bag untouched. */
-	tryStartClip?: () => boolean;
 	onIntent: (intent: PetSchedulerIntent) => void;
 	random?: () => number;
 	schedulerConfig?: PetSchedulerConfig;
@@ -57,7 +55,6 @@ export function createPetScheduler({
 	getFreeActivityDurationOverrideMs,
 	isEligibleForFreeActivity: providedEligibility,
 	isFreeActivitySuppressed = () => false,
-	tryStartClip,
 	onIntent,
 	random = Math.random,
 	schedulerConfig: initialSchedulerConfig = DEFAULT_PET_SCHEDULER_CONFIG,
@@ -148,7 +145,6 @@ export function createPetScheduler({
 
 	function requestFreeActivity(automatic = false): boolean {
 		if (getMode() !== 'idle' || !isEligibleForFreeActivity() || isFreeActivitySuppressed()) return false;
-		if (automatic && freeActivityCandidates.length && tryStartClip?.()) return true;
 		const candidate = chooseFreeActivityCandidate();
 		if (!candidate) return false;
 		clearIdleFreeActivityTimeout();

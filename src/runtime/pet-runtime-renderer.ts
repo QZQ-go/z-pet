@@ -1,5 +1,6 @@
 import type { PetAppliedPetAction } from './pet-applied-actions';
-import { playPetClip, type PetClip } from './pet-clip-player';
+import { prepareClip, type PreparedPetClip } from './pet-clip-player';
+import type { PetClipDescription } from './pet-runtime-contract';
 import { renderPetMotionLayerStack } from './pet-stage';
 import type { PetHitTestArgs, PetHitTester, PetHitTestSnapshot } from './pet-hit-test';
 import type { PetResolvedAppearanceSnapshot } from '../asset-store/pet-image-manager';
@@ -17,9 +18,15 @@ import type { PetVisualSlot } from '../asset-store/pet-visual-slots';
 type PetFaceSide = 'front' | 'back';
 const HOVER_FADE_MS = 150;
 
+export interface PreparedPetPresentation {
+	kind: PetClipDescription['kind'];
+	frame: NonNullable<PetHitTestArgs['clipFrame']>;
+	player: PreparedPetClip;
+}
+
 interface RenderPetRuntimeOptions {
 	mode: PetMode;
-	endClip?: boolean;
+	clip?: PreparedPetPresentation;
 	visualSlot: PetVisualSlot;
 	animateFlip: boolean;
 	from: PetMode;
@@ -72,33 +79,50 @@ export function createPetRuntimeRenderer({
 	let hoverPending = false;
 	let clipFrame: PetHitTestArgs['clipFrame'];
 	let outgoingFrame: HTMLCanvasElement | undefined;
-	let cancelPlayback: (() => void) | undefined;
-
-	function stopClip(keepForFlip = false): void {
-		cancelPlayback?.();
-		cancelPlayback = undefined;
-		if (keepForFlip) outgoingFrame = clipFrame?.canvas;
-		else clipFrame?.canvas.remove();
-		clipFrame = undefined;
-	}
-
-	function startClip(clip: PetClip, done: (reason: 'ended' | 'failed') => void): void {
-		const base = getFaceImage(visibleFaceSide);
-		if (!base || disposed) return;
+	// Preparation never changes the current face or publishes a hidden hit mask.
+	async function preparePresentation(id: string, clip: PetClipDescription, signal: AbortSignal): Promise<PreparedPetPresentation> {
+		if (!frontImage || (clip.kind === 'flip' && !backImage) || disposed) throw new Error('Missing clip face');
 		const canvas = document.createElement('canvas');
 		canvas.className = 'pet-clip';
-		canvas.dataset.clip = clip.id;
+		canvas.dataset.clip = id;
 		canvas.setAttribute('aria-hidden', 'true');
-		cancelPlayback = playPetClip(clip, canvas, (mask, frame) => {
-			// Retain the static pose until a drawable frame AND its hit mask are ready.
-			if (!clipFrame) base.after(canvas);
-			canvas.style.transform = base.style.transform;
-			canvas.style.transformOrigin = base.style.transformOrigin;
-			canvas.dataset.frame = String(frame);
-			clipFrame = { canvas, mask };
-			visualRevision++;
-		}, done);
+		const { centerX, baselineY, scale } = clip.alignment;
+		canvas.style.height = String(scale * 100) + '%';
+		canvas.style.transform = 'translate(' + (-centerX / clip.width * 100) + '%, ' + (-baselineY / clip.height * 100) + '%)';
+		const frame: PreparedPetPresentation['frame'] = { canvas, mask: new Uint8Array() };
+		const player = await prepareClip(clip, canvas, signal, (mask, index) => {
+			if (signal.aborted || disposed) return;
+			canvas.dataset.frame = String(index);
+			frame.mask = mask;
+			if (clipFrame === frame) visualRevision++;
+		});
+		signal.throwIfAborted();
+		return { kind: clip.kind, frame, player };
 	}
+
+	function installClip(side: PetFaceSide, clip?: PreparedPetPresentation): void {
+		if (!clip) return;
+		clipFrame = clip.frame;
+		getFaceImage(side)?.after(clip.frame.canvas);
+	}
+
+	/** Ease any current WAAPI or frame-driven breathing transform back to
+	 * neutral once, before revealing an idle clip. No per-frame layout reads. */
+	async function settleBreathing(signal: AbortSignal, pause: () => void): Promise<void> {
+		const frame = getFaceImage(visibleFaceSide)?.closest<HTMLElement>('.pet-motion-frame');
+		const transform = frame && stage.dataset.petIdleDriver && getComputedStyle(frame).transform;
+		pause();
+		if (!frame?.animate || !transform || transform === 'none') return;
+		const animation = frame.animate([{ transform }, { transform: 'none' }], {duration: 150, easing: 'ease-out'});
+		const cancel = () => animation.cancel();
+		signal.addEventListener('abort', cancel, {once: true});
+		try {
+			await animation.finished;
+		} finally {
+			signal.removeEventListener('abort', cancel);
+		}
+	}
+
 	let idleAnimationInput: Parameters<PetIdleAnimationDriver['sync']>[0] | undefined;
 
 	function syncIdleAfterFaces(): void {
@@ -340,17 +364,19 @@ export function createPetRuntimeRenderer({
 		onVisualTransitionComplete?.();
 	}
 
-	function startFlipTransition(mode: PetMode, snapshot: PetResolvedAppearanceSnapshot | null): void {
+	function startFlipTransition(mode: PetMode, snapshot: PetResolvedAppearanceSnapshot | null, clip?: PreparedPetPresentation): void {
 		clearFlipTransitionTimeout();
 		clearFlipClasses();
 		// Leave the last painted frame on the outgoing face until it turns away.
-		if (cancelPlayback) stopClip(true);
+		outgoingFrame = clipFrame?.canvas;
+		clipFrame = undefined;
 		const nextVisibleFaceSide = getHiddenFaceSide();
 		const nextFlipClass = nextVisibleFaceSide === 'back'
 			? PET_FLIP_TO_WORKING_CLASS
 			: PET_FLIP_TO_IDLE_CLASS;
 		if (snapshot) syncFace(nextVisibleFaceSide, snapshot);
-		if (mode === 'idle' && snapshot) syncFace(visibleFaceSide, snapshot);
+		installClip(nextVisibleFaceSide, clip);
+		if (mode === 'idle' && snapshot && !outgoingFrame) syncFace(visibleFaceSide, snapshot);
 
 		visibleFaceSide = nextVisibleFaceSide;
 		syncVisibleFaceClass();
@@ -368,7 +394,8 @@ export function createPetRuntimeRenderer({
 	}
 
 	return {
-		startClip,
+		preparePresentation,
+		settleBreathing,
 		showHover,
 		hideHover,
 		clearHover,
@@ -387,7 +414,7 @@ export function createPetRuntimeRenderer({
 		shouldAnimateFlip(): boolean {
 			return shouldAnimateFlip;
 		},
-		render({ mode, visualSlot, animateFlip, from, endClip, appliedAction = null }: RenderPetRuntimeOptions): void {
+		render({ mode, visualSlot, animateFlip, from, clip, appliedAction = null }: RenderPetRuntimeOptions): void {
 			if (disposed) {
 				return;
 			}
@@ -396,11 +423,11 @@ export function createPetRuntimeRenderer({
 			const snapshot = resolveSnapshot(visualSlot);
 			idleAnimationInput = { mode, appliedAction };
 
-			if (animateFlip && shouldAnimateFlip && from !== mode) {
+			if (animateFlip && shouldAnimateFlip && (from !== mode || clipFrame || clip)) {
 				syncAppliedActionDataset(appliedAction);
 				syncStageModeClass(mode);
 				syncCardModeClass(mode);
-				startFlipTransition(mode, snapshot);
+				startFlipTransition(mode, snapshot, clip);
 				syncIdleAfterFaces();
 				return;
 			}
@@ -409,7 +436,11 @@ export function createPetRuntimeRenderer({
 				clearFlipTransitionTimeout();
 				clearFlipClasses();
 			}
-			if (endClip) stopClip();
+			if (clipFrame !== clip?.frame) {
+				clipFrame?.canvas.remove();
+				clipFrame = undefined;
+				installClip(visibleFaceSide, clip);
+			}
 			syncRenderedMode(mode, visualSlot, appliedAction);
 			syncIdleAfterFaces();
 			if (flipTransitionTimeoutId === null) {
@@ -419,7 +450,8 @@ export function createPetRuntimeRenderer({
 		dispose(): void {
 			disposed = true;
 			clearHover();
-			stopClip();
+			clipFrame?.canvas.remove();
+			clipFrame = undefined;
 			clearFlipTransitionTimeout();
 			clearFlipClasses();
 		},

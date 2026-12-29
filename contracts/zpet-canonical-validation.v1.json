@@ -1,7 +1,7 @@
 {
   "format": "zpet-canonical-validation",
   "version": 1,
-  "description": "Structured result of the canonical .zpet v3 validation adapter (ZP-2026-0167). The adapter is the Node-side handoff of the app's canonical parser: ok=true iff the same parsePetSuitePackageArchive (archives) / createPetSuitePackageBundleFromEntries (directory or delivered entries) the app importer uses accepts the package. Consumers (Python authoring tools, CI, app distribution) must treat ok=false as 'not installable' and must not re-derive package legality in another language. result.issue is a best-effort refusal classification (diagnosePetSuitePackageManifest); null only means no classification is available, never valid.",
+  "description": "Structured result of the canonical .zpet v3/v4 validation adapter (ZP-2026-0167). The adapter is the Node-side handoff of the app's canonical parser: ok=true iff the same parsePetSuitePackageArchive (archives) / createPetSuitePackageBundleFromEntries (directory or delivered entries) the app importer uses accepts the package, including decoded v4 clip page pixels. Consumers (Python authoring tools, CI, app distribution) must treat ok=false as 'not installable' and must not re-derive package legality in another language. result.issue is a best-effort refusal classification (diagnosePetSuitePackageManifest); null only means no classification is available, never valid.",
   "component": "zpet-canonical-validate",
   "sources": ["zpet", "zip", "directory"],
   "exitCodes": {
@@ -13,7 +13,7 @@
     "ok": "boolean mirror of result.ok",
     "source.kind": "zpet | zip | directory",
     "result.ok": "canonical parse outcome; the only legality judgment",
-    "result.issue": "PetSuitePackageManifestIssue classification object or null",
+    "result.issue": "Manifest or clip pixel issue object or null",
     "result.summary": "low-sensitivity projection when result.ok, otherwise null"
   },
   "issueCodes": [
@@ -27,7 +27,14 @@
     "route-dangling-group",
     "material-missing-ref",
     "invalid-interaction-profile",
-    "invalid-action-templates"
+    "invalid-action-templates",
+    "invalid-bundle",
+    "invalid-webp-page",
+    "page-decode",
+    "page-dimensions",
+    "nonempty-padding",
+    "empty-frame",
+    "opaque-frame"
   ],
   "examples": {
     "valid": {

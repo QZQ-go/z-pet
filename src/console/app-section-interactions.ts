@@ -1,3 +1,4 @@
+import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { PetDiscovery } from "./pet-discovery";
 import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
@@ -210,6 +211,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	appearanceConfig: PetAppearanceConfig;
 	bundledGalleryItems: readonly BundledSystemGalleryItem[];
 	installedAssetRegistry?: InstalledAssetRegistry;
+	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	appDataAssetStoreDriver?: AppDataAssetStoreDriver | null;
 	memoryClient?: CompanionMemoryClient | null;
 	preferencesService: PetPreferencesOperations;
@@ -327,6 +329,7 @@ export function mountActiveConsoleSectionInteractions({
 	appearanceConfig,
 	bundledGalleryItems,
 	installedAssetRegistry,
+	installedAssetStoreIndex,
 	appDataAssetStoreDriver,
 	memoryClient,
 	preferencesService,
@@ -1407,6 +1410,9 @@ export function mountActiveConsoleSectionInteractions({
 			appearance,
 			getAppearanceConfig: () => appearanceConfig,
 			getPerformanceProfile,
+			installedAssetRegistry,
+			installedAssetStoreIndex,
+			appDataAssetStoreDriver,
 			bundledGalleryItems,
 			preferencesService,
 			applyLocalPreferenceUpdate,

@@ -44,9 +44,8 @@ export function sanitizePetSuiteAvatar<TRef = SuiteAssetRef>(
 }
 
 /**
- * The built-in avatar belongs to the template-seeded default suite. A copy of
- * that ref on a user/imported suite is legacy projection residue, not a
- * selectable custom avatar.
+ * Legacy user/imported suites could inherit this ref from a stale projection.
+ * New copies and packages may explicitly own the same artwork.
  */
 export function isDefaultPetSuiteAvatar(
   avatar: PetSuiteAvatar | undefined,

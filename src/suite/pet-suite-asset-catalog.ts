@@ -10,9 +10,12 @@ export type SuiteAssetRefLocation =
   | 'action-group'
   | 'action-group-material'
   | 'action-group-cover'
+  | 'clip-page'
   | 'gallery';
 
 export interface SuiteAssetRefUsage {
+  /** Internal sheets have ownership and cleanup semantics but no gallery membership. */
+  role?: 'clip-page';
   ref?: SuiteAssetRef;
   location: string;
   src?: string;
@@ -114,8 +117,12 @@ function addUsage(usages: SuiteAssetRefUsage[], usage: SuiteAssetRefUsage): void
   usages.push(usage);
 }
 
-export function collectSuiteAssetRefs(suite: Pick<PetSuite, 'appearanceRefs' | 'appearanceSources' | 'actionGroupsV2' | 'actionGroups' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'avatar' | 'galleryItems'>): SuiteAssetRefUsage[] {
+export function collectSuiteAssetRefs(suite: Pick<PetSuite, 'appearanceRefs' | 'appearanceSources' | 'actionGroupsV2' | 'actionGroups' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'avatar' | 'galleryItems' | 'clips'>): SuiteAssetRefUsage[] {
   const usages: SuiteAssetRefUsage[] = [];
+
+  for (const [id, clip] of Object.entries(suite.clips ?? {})) {
+    clip.pages.forEach((ref, index) => addUsage(usages, { role: 'clip-page', ref, location: `clip-page:${id}:${index}` }));
+  }
 
   const appearanceSlots = new Set<string>([
     ...Object.keys(suite.appearanceRefs),
@@ -211,7 +218,7 @@ function createGeneratedGalleryItem(
 }
 
 export function normalizeSuiteGalleryCatalog(
-  suite: Pick<PetSuite, 'id' | 'appearanceRefs' | 'appearanceSources' | 'actionGroupsV2' | 'actionGroups' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'avatar' | 'galleryItems'>,
+  suite: Pick<PetSuite, 'id' | 'appearanceRefs' | 'appearanceSources' | 'actionGroupsV2' | 'actionGroups' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'avatar' | 'galleryItems' | 'clips'>,
   options: { installedAssetRegistry?: InstalledAssetRegistry } = {},
 ): SuiteAssetCatalogNormalization {
   const installedAssetRegistry = options.installedAssetRegistry ?? {};
@@ -219,7 +226,7 @@ export function normalizeSuiteGalleryCatalog(
   const galleryItems: PetGalleryItem[] = [];
   const membershipKeys = new Set<string>();
   const existingIds = new Set<string>();
-  const usages = collectSuiteAssetRefs(suite);
+  const usages = collectSuiteAssetRefs(suite).filter(usage => usage.role !== 'clip-page');
   const refsBySource = new Map<string, SuiteAssetRef>();
   const sourceByRef = new Map<string, string>();
   for (const usage of usages) {

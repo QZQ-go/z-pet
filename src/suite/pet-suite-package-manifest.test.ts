@@ -29,7 +29,7 @@ describe('pet-suite-package-manifest', () => {
 		const groups = manifest.suite.actionGroups;
 		const routes = manifest.suite.actionRoutes;
 		expect(groups.groups.map((group) => group.id)).toEqual([
-			'idle', 'rest-phone', 'rest-tiptoe', 'rest-popsicle',
+			'idle', 'rest-phone', 'rest-tiptoe', 'rest-popsicle', 'xiaoz-sleep', 'xiaoz-stretch',
 			'feedback-head-pat', 'feedback-shy', 'feedback-phone-call', 'feedback-thinking', 'xiaoz-hover',
 			'expression', 'expression-singing', 'expression-crying', 'expression-angry',
 			'expression-happy', 'expression-sleepy', 'expression-smug', 'expression-confused', 'working',

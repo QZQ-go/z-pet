@@ -170,6 +170,53 @@ export type PetRuntimeMaterialSelection = {
   | { kind: "static"; clipRef?: PetRuntimeClipRef; reason: "unbound" | "disabled" | "source-not-eligible" }
 );
 
+/** A version-bound, local capability. Package paths and manifests never reach the player. */
+export interface PetClipDescription {
+  readonly kind: "idle" | "flip";
+  readonly width: number;
+  readonly height: number;
+  readonly alignment: Readonly<{ centerX: number; baselineY: number; scale: number }>;
+  readonly fps: number;
+  readonly frameCount: number;
+  readonly columns: number;
+  readonly rows: number;
+  readonly pageCount: number;
+  readPage(index: number, signal: AbortSignal): Promise<Blob>;
+  readMasks(signal: AbortSignal): Promise<Uint8Array>;
+}
+
+export type PetClipUnavailableReason = "missing" | "idle-mismatch" | "read-failed" | "stale";
+export type PetClipCandidate = Extract<PetRuntimeMaterialSelection, {kind: "clip-candidate"}>;
+
+/** Snapshots are structured-cloneable. I/O is attached only after selection. */
+export type PetRuntimeCompiledClip = Omit<PetClipDescription, "readPage" | "readMasks" | "pageCount"> & {
+  readonly id: string;
+  readonly idleSha256?: string;
+  readonly pages: readonly import("../asset-store/pet-clip-assets").PetClipPageSnapshot[];
+};
+
+export interface PetRuntimeClipSource {
+  readonly revision: string;
+  readonly suiteId: string;
+  readonly idleSrc: string;
+  readonly bindings: readonly { actionGroupId: string; materialId: string; clipId: string }[];
+  readonly clips: readonly PetRuntimeCompiledClip[];
+}
+
+export type PetRuntimeClipResolution =
+  | { ok: true; description: PetClipDescription }
+  | { ok: false; reason: PetClipUnavailableReason };
+
+export type PetRuntimePlaybackEvent = {
+  playbackId: number;
+  selection: PetRuntimeMaterialSelection;
+  revision: string;
+} & (
+  | { type: "started" }
+  | { type: "visible"; presentation: "clip" | "static"; reason?: PetClipUnavailableReason | "restricted" }
+  | { type: "finished"; outcome: "completed" | "failed" | "cancelled" }
+);
+
 export interface PetRuntimeTriggerBindingTarget {
   actionGroupId: string;
   actionToken: PetRuntimeActionGroupMode;
@@ -197,6 +244,8 @@ export type PetRuntimeTriggerBindings = Record<
 /** Atomically committed runtime preferences, produced by the projection adapter. */
 export interface PetRuntimeSnapshot {
   generation: number;
+  clipSource?: PetRuntimeClipSource;
+  freeActivityClipsEnabled?: boolean;
   idleMotionStyle?: PetIdleMotionStyle;
   schedulerConfig: PetSchedulerConfig;
   restDurationOverrides: PetRuntimeFreeActivityDurationOverrides;
@@ -285,6 +334,8 @@ export type PetRuntimeCommand =
       /** Invalid pins are rejected. A non-preview presence lease can fall back to a draw. */
       materialId?: string;
       previewPlaybackMode?: "once" | "loop";
+      previewPresentation?: "clip" | "static";
+      clipId?: string;
       presenceLeaseId?: string;
       completion?: PetRuntimeTriggerBindingTarget["completion"];
     }

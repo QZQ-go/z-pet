@@ -16,7 +16,12 @@ describe('pet-bundled-assets', () => {
   });
 
   it('exposes the imported Xiao Z images as bundled system gallery items', () => {
-    expect(BUNDLED_SYSTEM_GALLERY_ITEMS).toHaveLength(53);
+    expect(BUNDLED_SYSTEM_GALLERY_ITEMS).toHaveLength(55);
+    for (const id of ['sleep', 'stretch']) {
+      expect(BUNDLED_SYSTEM_GALLERY_ITEMS.find(item => item.id === 'bundled-xiaoz-rest-' + id))
+        .toMatchObject({ assetId: 'system:bundled/xiaoz-rest-' + id });
+    }
+    expect(BUNDLED_SYSTEM_GALLERY_ITEMS.some(item => item.src.includes('/motion/'))).toBe(false);
     expect(BUNDLED_SYSTEM_GALLERY_ITEMS.map((item) => item.title)).toContain(
       '小Z（触发态-打电话）',
     );

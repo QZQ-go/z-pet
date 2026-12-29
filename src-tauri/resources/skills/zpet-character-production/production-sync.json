@@ -134,34 +134,34 @@
     },
     {
       "path": "references/tools-app.md",
-      "sha256": "78f629d0ae3468414dc010f6f9481bb47c9588ffb19cc8c13ee60abac2f716e6",
+      "sha256": "e38341e5f79657200c7a3ef46b520d09e4384e37288d361b9b6c3a26febf486e",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-app.md",
-        "sha256": "78f629d0ae3468414dc010f6f9481bb47c9588ffb19cc8c13ee60abac2f716e6"
+        "sha256": "e38341e5f79657200c7a3ef46b520d09e4384e37288d361b9b6c3a26febf486e"
       }
     },
     {
       "path": "references/tools-local.md",
-      "sha256": "bfc8160df6e5a8ebc464d6a5ead389c54b9206606fab9d88b5ffdff5d46d820f",
+      "sha256": "17a5965a6dfa46c2ee8520e0bcd82742218013af2aa99e43a69dd69da12ed103",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools-local.md",
-        "sha256": "bfc8160df6e5a8ebc464d6a5ead389c54b9206606fab9d88b5ffdff5d46d820f"
+        "sha256": "17a5965a6dfa46c2ee8520e0bcd82742218013af2aa99e43a69dd69da12ed103"
       }
     },
     {
       "path": "references/tools.md",
-      "sha256": "1dfb5b3a125a372decd02d34f66ab599697724b29fdc92d188b504b3ee9fe75f",
+      "sha256": "ce6df4f5aadf517c6d96d69942cfc9290f72ab4d4ee487d452b0104f0acb4c5c",
       "source": {
         "path": ".agents/skills/zpet-character-production/references/tools.md",
-        "sha256": "1dfb5b3a125a372decd02d34f66ab599697724b29fdc92d188b504b3ee9fe75f"
+        "sha256": "ce6df4f5aadf517c6d96d69942cfc9290f72ab4d4ee487d452b0104f0acb4c5c"
       }
     },
     {
       "path": "scripts/assemble.py",
-      "sha256": "2ce935286d2174179654e413bddd6035c49528073c3e51119132efb21969f090",
+      "sha256": "c05c3b344cc310eb54db00cb5b677fe4d6a34c5f573740b3f86e12e06733b2c5",
       "source": {
         "path": ".agents/skills/zpet-character-production/scripts/assemble.py",
-        "sha256": "2ce935286d2174179654e413bddd6035c49528073c3e51119132efb21969f090"
+        "sha256": "c05c3b344cc310eb54db00cb5b677fe4d6a34c5f573740b3f86e12e06733b2c5"
       }
     },
     {

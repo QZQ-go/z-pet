@@ -22,12 +22,17 @@ import {
 } from 'node:fs';
 import { basename, dirname, extname, join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8 } from 'fflate';
 import { convertLegacyZpetArchive } from './convert-legacy-zpet.mjs';
+import { decodePetClipPage } from './decode-pet-clip-page.mjs';
+import {
+  isSupportedZpetPackageVersion,
+  readPetSuitePackageArchiveEntries,
+  validatePetSuiteClipPackage,
+} from './load-zpet-import-api.mjs';
 
 const LEGACY_PACKAGE_FORMAT = 'z-pet-suite';
 const ZPET_PACKAGE_FORMAT = 'zpet';
-const ZPET_PACKAGE_VERSION = 3;
 const LEGACY_ZPET_VERSION = 1;
 const MANIFEST_PATH = 'manifest.json';
 const ASSET_PATH_PREFIX = 'assets/';
@@ -39,12 +44,13 @@ const LIMITS = {
   pathMaxLength: 160,
 };
 
-export function convertZpetArchiveToDirectoryEntries(archiveBytes, options = {}) {
+export async function convertZpetArchiveToDirectoryEntries(archiveBytes, options = {}) {
   if (archiveBytes.byteLength === 0 || archiveBytes.byteLength > LIMITS.archiveMaxBytes) {
     throw new Error('Archive is empty or too large.');
   }
 
-  let files = unzipArchive(archiveBytes);
+  let files = await readPetSuitePackageArchiveEntries(archiveBytes);
+  if (!files) throw new Error('Archive could not be read as a safe zip package.');
   let normalizedEntries = normalizePackageEntries(files);
   let manifest = readPackageManifest(normalizedEntries);
   let convertedFromLegacy = false;
@@ -53,17 +59,26 @@ export function convertZpetArchiveToDirectoryEntries(archiveBytes, options = {})
   const isLegacyZpetV1 = manifest.format === ZPET_PACKAGE_FORMAT && manifest.version === LEGACY_ZPET_VERSION;
   if (isLegacySuite || isLegacyZpetV1) {
     const converted = convertLegacyZpetArchive(archiveBytes, options);
-    files = unzipArchive(converted.bytes);
+    files = await readPetSuitePackageArchiveEntries(converted.bytes);
+    if (!files) throw new Error('Converted archive could not be read as a safe zip package.');
     normalizedEntries = normalizePackageEntries(files);
     manifest = readPackageManifest(normalizedEntries);
     convertedFromLegacy = true;
   }
 
-  if (manifest.format !== ZPET_PACKAGE_FORMAT || manifest.version !== ZPET_PACKAGE_VERSION) {
+  if (manifest.format !== ZPET_PACKAGE_FORMAT || !isSupportedZpetPackageVersion(manifest.version)) {
     throw new Error(`Unsupported package format: ${String(manifest.format)} v${String(manifest.version)}.`);
   }
 
   validateOpenPackageEntries(normalizedEntries, manifest);
+
+  // Validate v4 clips before writing the original manifest and page bytes.
+  if (manifest.version === 4) {
+    const result = await validatePetSuiteClipPackage(normalizedEntries, options.decodePage ?? decodePetClipPage);
+    if (!result.ok) {
+      throw new Error(`Package failed clip validation: ${result.issue.code} at ${result.issue.path}`);
+    }
+  }
 
   return {
     entries: normalizedEntries,
@@ -79,14 +94,6 @@ export function convertZpetArchiveToDirectoryEntries(archiveBytes, options = {})
       hasPreview: Boolean(normalizedEntries[PREVIEW_PATH]),
     },
   };
-}
-
-function unzipArchive(archiveBytes) {
-  try {
-    return unzipSync(archiveBytes);
-  } catch (error) {
-    throw new Error(`Archive could not be read as zip: ${error.message}`);
-  }
 }
 
 function normalizePackageEntries(entries) {
@@ -288,7 +295,7 @@ Options:
 `);
 }
 
-function run() {
+async function run() {
   const args = parseArgs(process.argv.slice(2));
   if (args.help || args.inputs.length === 0) {
     printUsage();
@@ -302,11 +309,12 @@ function run() {
     }
 
     const outputDirectory = resolveOutputDirectory(inputPath, args);
-    const result = convertZpetArchiveToDirectoryEntries(readFileSync(inputPath), { inputPath });
+    const result = await convertZpetArchiveToDirectoryEntries(readFileSync(inputPath), { inputPath });
     console.log(`${inputPath}`);
     console.log(`  suite: ${result.summary.suiteName}`);
     console.log(`  assets: ${result.summary.assetCount}, gallery: ${result.summary.galleryItemCount}, preview: ${result.summary.hasPreview ? 'yes' : 'no'}`);
-    console.log(`  source: ${result.convertedFromLegacy ? 'legacy package, converted to canonical zpet v3' : 'canonical zpet v3'}`);
+    const source = `canonical zpet v${result.manifest.version}`;
+    console.log(`  source: ${result.convertedFromLegacy ? `legacy package, converted to ${source}` : source}`);
 
     if (!args.dryRun) {
       writeDirectory(result.entries, outputDirectory, args);
@@ -317,7 +325,7 @@ function run() {
 
 if (import.meta.url === pathToFileURL(process.argv[1]).href) {
   try {
-    run();
+    await run();
   } catch (error) {
     console.error(error.message);
     process.exitCode = 1;

@@ -19,7 +19,7 @@ const MAX_THUMBNAIL_BYTES: u64 = 64 * 1024;
 // Match src/suite/pet-suite-package-format.ts. The install executor still
 // validates the actual archive and manifest before committing any assets.
 const MAX_ARCHIVE_BYTES: u64 = 80 * 1024 * 1024;
-const MANIFEST_VERSION: u64 = 3;
+const SUPPORTED_MANIFEST_VERSIONS: [u64; 2] = [3, 4];
 const INVALID_RESPONSE: &str = "hub-invalid-response";
 const INVALID_ARGUMENTS: &str = "hub-invalid-arguments";
 const NETWORK: &str = "hub-network";
@@ -197,7 +197,11 @@ fn select_release(
         .find(|release| release["id"] == release_id && release["status"] == "published")
         .ok_or(UNAVAILABLE)?;
     let size = release["size_bytes"].as_u64().ok_or(INVALID_RESPONSE)?;
-    if release["manifest_version"] != MANIFEST_VERSION || !(1..=MAX_ARCHIVE_BYTES).contains(&size) {
+    if !release["manifest_version"]
+        .as_u64()
+        .is_some_and(|version| SUPPORTED_MANIFEST_VERSIONS.contains(&version))
+        || !(1..=MAX_ARCHIVE_BYTES).contains(&size)
+    {
         return Err("hub-incompatible");
     }
     let sha256 = release["sha256"]
@@ -390,6 +394,7 @@ mod tests {
 
     #[test]
     fn only_published_matching_compatible_releases_can_be_installed() {
+        const CLIP_RELEASE: &str = "60000000-0000-4000-8000-000000000003";
         let page = json!({"data": [{
             "id": PET,
             "status": "published",
@@ -399,11 +404,24 @@ mod tests {
                 "manifest_version": 3,
                 "size_bytes": 12,
                 "sha256": "a".repeat(64)
+            }, {
+                "id": CLIP_RELEASE,
+                "status": "published",
+                "manifest_version": 4,
+                "size_bytes": 34,
+                "sha256": "b".repeat(64)
             }]
         }]});
         assert_eq!(
             select_release(&page, PET, RELEASE).unwrap().unwrap().size,
             12
+        );
+        assert_eq!(
+            select_release(&page, PET, CLIP_RELEASE)
+                .unwrap()
+                .unwrap()
+                .size,
+            34
         );
         assert!(select_release(&page, RELEASE, PET).unwrap().is_none());
         assert_eq!(select_release(&page, PET, PET).unwrap_err(), UNAVAILABLE);
@@ -419,6 +437,8 @@ mod tests {
                 "hub-incompatible",
             ),
             ("manifest_version", json!(2), "hub-incompatible"),
+            ("manifest_version", json!(5), "hub-incompatible"),
+            ("manifest_version", json!("4"), "hub-incompatible"),
             ("sha256", json!("z".repeat(64)), INVALID_RESPONSE),
         ] {
             let mut changed = page.clone();

@@ -1,0 +1,137 @@
+import { resolveClip } from "./pet-clip-resolver";
+import type {
+  PetClipCandidate,
+  PetClipUnavailableReason,
+  PetRuntimeClipSource,
+  PetRuntimeMaterialSelection,
+  PetRuntimePlaybackEvent,
+} from "./pet-runtime-contract";
+import type { PreparedPetPresentation, createPetRuntimeRenderer } from "./pet-runtime-renderer";
+
+type PlaybackOutcome = Extract<PetRuntimePlaybackEvent, {type: "finished"}>["outcome"];
+type FallbackReason = PetClipUnavailableReason | "restricted";
+type Renderer = ReturnType<typeof createPetRuntimeRenderer>;
+
+interface MaterialPlayback {
+  playbackId: number;
+  selection: PetRuntimeMaterialSelection;
+  revision: string;
+  visible: boolean;
+  reason?: FallbackReason;
+  controller?: AbortController;
+  presentation?: PreparedPetPresentation;
+}
+
+/** The same accepted selection owns preparation, fallback and completion.
+ * The scheduler and orchestrator remain responsible for when and where to return. */
+export function createPetMaterialPlayback({
+  renderer, pauseBreathing, emit, onEnd,
+}: {
+  renderer: Renderer;
+  pauseBreathing: () => void;
+  emit?: (event: PetRuntimePlaybackEvent) => void;
+  onEnd: (outcome: "completed" | "failed", flip: boolean) => void;
+}) {
+  let sequence = 0;
+  let active: MaterialPlayback | undefined;
+
+  function finish(outcome: PlaybackOutcome = "cancelled"): void {
+    if (!active) return;
+    const { playbackId, selection, revision, controller } = active;
+    active = undefined;
+    controller?.abort();
+    emit?.({ type: "finished", playbackId, selection, revision, outcome });
+  }
+
+  function visible() {
+    const current = active;
+    if (!current || current.visible) return;
+    const { playbackId, selection, revision, presentation, reason } = current;
+    const visual = renderer.getHitTestVisual();
+    if (visual.transitioning || (current.controller && !presentation)) return;
+    if (presentation && visual.clipFrame !== presentation.frame) return;
+    if (!presentation && visual.image?.decode && (!visual.image.complete || !visual.image.naturalWidth)) return;
+    current.visible = true;
+    const clock = presentation?.player.start();
+    emit?.({ type: "visible", playbackId, selection, revision, presentation: presentation ? "clip" : "static",
+      ...(reason ? {reason} : {}) });
+    if (clock) void clock.then(result => {
+      if (active !== current || result === "cancelled") return;
+      onEnd(result === "ended" ? "completed" : "failed", result === "failed" || presentation?.kind === "flip");
+    });
+  }
+
+  async function prepare(
+    current: MaterialPlayback,
+    candidate: PetClipCandidate,
+    source: PetRuntimeClipSource,
+    present: (clip?: PreparedPetPresentation) => void,
+  ) {
+    const controller = new AbortController();
+    current.controller = controller;
+    const { signal } = controller;
+    const fallback = (reason: FallbackReason) => {
+      if (active !== current || signal.aborted) return;
+      current.controller = undefined;
+      current.reason = reason;
+      controller.abort();
+      present();
+    };
+    // This deadline also covers resolution, e.g. a stalled idle source read.
+    const timeout = setTimeout(() => fallback("read-failed"), 2_000);
+    signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
+    let clip: PreparedPetPresentation;
+    try {
+      const result = await resolveClip(source, candidate, current.revision, signal);
+      if (signal.aborted) return;
+      if (!result.ok) return fallback(result.reason);
+      const checksIdle = result.description.kind === "idle";
+      const matchesIdle = () => {
+        const visual = renderer.getHitTestVisual();
+        return !visual.transitioning && visual.snapshot?.slot === "idle" && visual.snapshot.src === source.idleSrc
+          && visual.image?.getAttribute("src") === source.idleSrc;
+      };
+      if (checksIdle && !matchesIdle()) return fallback("idle-mismatch");
+      clip = await renderer.preparePresentation(candidate.clipRef.id, result.description, signal);
+      if (signal.aborted) return;
+      if (checksIdle) {
+        if (!matchesIdle()) return fallback("idle-mismatch");
+        await renderer.settleBreathing(signal, pauseBreathing);
+      }
+    } catch {
+      return fallback("read-failed");
+    } finally {
+      clearTimeout(timeout);
+    }
+    if (active !== current || signal.aborted) return;
+    current.presentation = clip;
+    present(clip);
+  }
+
+  return {
+    begin(selection: PetRuntimeMaterialSelection | undefined, source: PetRuntimeClipSource | undefined,
+      allowed: boolean, present: (clip?: PreparedPetPresentation) => void) {
+      finish();
+      if (!selection) return present();
+      const revision = source?.revision ?? "";
+      const playbackId = ++sequence;
+      const current: MaterialPlayback = { playbackId, selection, revision, visible: false };
+      active = current;
+      emit?.({type: "started", playbackId, selection, revision});
+      if (active !== current) return;
+      if (selection.kind === "clip-candidate") {
+        if (source && allowed) {
+          void prepare(current, selection, source, present);
+          return;
+        }
+        current.reason = !source ? "missing" : "restricted";
+      }
+      present();
+    },
+    get active() { return active; },
+    get hasClip() { return !!active?.controller; },
+    get preparing() { return !!active?.controller && !active.presentation; },
+    visible,
+    finish,
+  };
+}

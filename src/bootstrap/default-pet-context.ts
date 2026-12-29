@@ -101,6 +101,8 @@ function collectSuiteAssetIds(suite: PetSuite): Set<string> {
 	Object.values(suite.appearanceRefs).forEach(addRef);
 	addRef(suite.avatar?.assetRef);
 	addRef(suite.avatar?.source?.assetRef);
+	// An installed clip's pages are independent of its representative image.
+	for (const clip of Object.values(suite.clips ?? {})) clip.pages.forEach(addRef);
 	suite.actionGroups?.forEach((group) => addRef(group.assetRef));
 	suite.createdActionGroups?.forEach((group) => addRef(group.assetRef));
 	suite.actionGroupMaterialPools?.forEach((pool) =>

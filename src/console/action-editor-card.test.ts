@@ -106,8 +106,8 @@ describe("action-editor-card", () => {
     ).toBeNull();
     expect(
       root.querySelectorAll("[data-action-editor-action-card]"),
-    ).toHaveLength(18);
-    expect(getVisibleActionEditorActionCards(root)).toHaveLength(18);
+    ).toHaveLength(20);
+    expect(getVisibleActionEditorActionCards(root)).toHaveLength(20);
     const restPhoneCard = getActionEditorActionCard(root, "rest-phone");
     const headPatCard = getActionEditorActionCard(root, "feedback-head-pat");
     const expressionCard = getActionEditorActionCard(root, "expression");
@@ -246,7 +246,7 @@ describe("action-editor-card", () => {
     expect(
       root.querySelector("[data-action-editor-list-toolbar]"),
     ).not.toBeNull();
-    expect(getVisibleActionEditorActionCards(root)).toHaveLength(18);
+    expect(getVisibleActionEditorActionCards(root)).toHaveLength(20);
     expect(pageStatus?.textContent).toBe("第 1/1 页");
     expect(previousPage?.disabled).toBe(true);
     expect(nextPage?.disabled).toBe(true);
@@ -310,9 +310,9 @@ describe("action-editor-card", () => {
       getVisibleActionEditorActionCards(root).map(
         (card) => card.dataset.actionEditorActionCard,
       ),
-    ).toEqual(["rest-phone", "rest-tiptoe", "rest-popsicle"]);
+    ).toEqual(["rest-phone", "rest-tiptoe", "rest-popsicle", "xiaoz-sleep", "xiaoz-stretch"]);
     expect(pageStatus?.textContent).toBe("第 1/1 页");
-    expect(resultSummary?.textContent).toBe("自由活动 · 1-3 / 3 项");
+    expect(resultSummary?.textContent).toBe("自由活动 · 1-5 / 5 项");
     expect(
       root.querySelector<HTMLButtonElement>(
         '[data-action-editor-pagination="previous"]',
@@ -344,8 +344,8 @@ describe("action-editor-card", () => {
     filterSelect.dispatchEvent(new Event("change", { bubbles: true }));
 
     expect(filterSelect.value).toBe("all");
-    expect(getVisibleActionEditorActionCards(root)).toHaveLength(18);
-    expect(resultSummary?.textContent).toBe("全部 · 1-18 / 18 项");
+    expect(getVisibleActionEditorActionCards(root)).toHaveLength(20);
+    expect(resultSummary?.textContent).toBe("全部 · 1-20 / 20 项");
     expect(pageStatus?.textContent).toBe("第 1/1 页");
     expect(
       Array.from(filterSelect.options).some((option) =>

@@ -7,6 +7,7 @@ import { createPetImageManager } from '../asset-store/pet-image-manager';
 import { getBuiltInPetActionTemplateEntries } from './pet-action-template-registry';
 import { createPetPerformanceProfile, type PetPerformanceProfile } from './pet-performance-profile';
 import { createPetRuntime } from './pet-runtime';
+import * as clipResolver from './pet-clip-resolver';
 import * as petRuntimeModule from './pet-runtime';
 import { createPetState } from './pet-state';
 import { renderPetSubjectStage } from './pet-stage';
@@ -15,6 +16,7 @@ import {
 	PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
 	PET_PRESENCE_LEASE_TIMEOUT_MS,
 	type PetRuntimeActionGroup,
+	type PetRuntimePlaybackEvent,
 } from './pet-runtime-contract';
 import {
 	createActionPreviewSession,
@@ -202,6 +204,88 @@ describe('action preview session', () => {
 		expect(session.getState().phase).toBe(playbackMode === 'once' ? 'hold' : 'action');
 		expect(stage.dataset.petAppliedActionId).toBe(playbackMode === 'once' ? undefined : 'user/slow-tilt');
 		expect(projection.actionGroups.find((group) => group.id === 'working')?.editable.durationMs).toBe(5_000);
+	});
+
+	it("cancels a pending gift before the same still is pinned, then replays only seven frames", async () => {
+		const host = document.createElement('div');
+		const data = createActionWorkflowPreviewData();
+		const projection = createPetRuntimeProjection({
+			suiteId: 'pixel-cat', appearanceSources: {},
+			actionEditorActionGroupSettings: {},
+			createdActionGroups: [{id: 'break', stateGroupId: 'free-activity', visualSlot: 'free-activity',
+				durationMs: 15_000, imageSrc: '/gift.webp', selectedAppliedActionId: 'soft-breath'}],
+			actionGroupMaterialPools: [{
+				actionGroupId: 'break', coverAssetRef: {type: 'user', assetId: 'gift'},
+				materialRefs: ['open-gift', 'hold-gift'].map((materialId, i) => ({
+					materialId, assetRef: {type: 'user', assetId: 'gift'}, enabled: true,
+					...(i ? {} : {clipRef: {id: 'gift', enabled: true}}),
+				})),
+				resolvedMaterialSources: {gift: '/gift.webp'},
+			}],
+		});
+		let release!: (page: Blob) => void;
+		const readPage = vi.fn(async (_index: number, _signal: AbortSignal) => new Blob())
+			.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+		projection.clipSource = {
+			revision: 'cat1', idleSrc: '/idle.webp', suiteId: 'pixel-cat', bindings: [], clips: [],
+		};
+		vi.spyOn(clipResolver, 'resolveClip').mockImplementation(async () => {
+				return {ok: true, description: {
+					kind: 'flip', width: 13, height: 15, fps: 24, frameCount: 7, pageCount: 2, columns: 3, rows: 2,
+					alignment: {centerX: 6.5, baselineY: 14, scale: 1},
+					readPage, readMasks: async () => new Uint8Array(175),
+				}};
+		});
+		const drawImage = vi.fn();
+		const close = vi.fn();
+		vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({drawImage} as unknown as CanvasRenderingContext2D);
+		vi.stubGlobal('createImageBitmap', async () => ({width: 39, height: 30, close}));
+		const events: PetRuntimePlaybackEvent[] = [];
+		const session = createActionPreviewSession({
+			host, projection, appearance: data.appearance, onPlaybackEvent: event => {events.push(event);},
+		});
+		destroy = session.destroy;
+		const gift = {id: 'open', actionGroupId: 'break', materialId: 'open-gift', presentation: 'clip' as const, clipId: 'gift'};
+		session.play(gift);
+		await vi.advanceTimersByTimeAsync(20);
+		expect(session.getState().phase).toBe('trigger');
+		expect(readPage).toHaveBeenCalledOnce();
+		expect(previewImageSources(host)).not.toContain('/gift.webp');
+		session.play({id: 'hold', actionGroupId: 'break', materialId: 'hold-gift'});
+		expect(readPage.mock.calls[0][1].aborted).toBe(true);
+		release(new Blob());
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+		expect(drawImage).not.toHaveBeenCalled();
+		expect(events).toMatchObject([
+			{type: 'started', playbackId: 1}, {type: 'finished', playbackId: 1, outcome: 'cancelled'},
+			{type: 'started', playbackId: 2}, {type: 'visible', playbackId: 2, presentation: 'static'},
+		]);
+		expect(previewImageSources(host)).toContain('/gift.webp');
+		session.play(gift);
+		await vi.advanceTimersByTimeAsync(2 * PET_FLIP_TRANSITION_MS);
+		expect(session.getState()).toMatchObject({phase: 'action', request: gift});
+		expect(previewImageSources(host)).not.toContain('/gift.webp');
+		expect(events[events.length - 1]).toMatchObject({type: 'visible', playbackId: 3, presentation: 'clip'});
+		expect(drawImage).toHaveBeenCalledTimes(1);
+		await vi.advanceTimersByTimeAsync(290);
+		expect(host.querySelector('.pet-clip')?.getAttribute('data-frame')).toBe('6');
+		expect(session.getState().phase).toBe('action');
+		await vi.advanceTimersByTimeAsync(20);
+		expect(session.getState().phase).toBe('fallback');
+		expect(drawImage).toHaveBeenCalledTimes(7);
+		expect(close).toHaveBeenCalledTimes(2);
+		expect(previewImageSources(host)).not.toContain('/gift.webp');
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+		expect(session.getState().phase).toBe('idle');
+		expect(events[events.length - 1]).toMatchObject({type: 'finished', playbackId: 3, outcome: 'completed'});
+		session.replay();
+		await vi.advanceTimersByTimeAsync(1);
+		expect(events[events.length - 1]).toMatchObject({type: 'started', playbackId: 4});
+		session.destroy();
+		destroy = undefined;
+		expect(events[events.length - 1]).toMatchObject({type: 'finished', playbackId: 4, outcome: 'cancelled'});
+		expect(close).toHaveBeenCalledTimes(3);
+		expect(vi.getTimerCount()).toBe(0);
 	});
 
 	it('completes a once request through the runtime hold and returns to idle', () => {

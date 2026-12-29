@@ -61,6 +61,7 @@ export function importPetSuitePackage(
       ? portableSuiteWithoutPersona.name
       : resolveImportedSuiteName(portableSuiteWithoutPersona.name, preferences.suiteLibrary.suites),
     provenance: { type: 'imported' },
+    ownsIdentity: true,
     // Canonical V2 groups and routes survive the import unchanged; the
     // legacy-field projection is only a fallback for suites that never
     // carried canonical storage (never overwrites with a lossy re-projection).

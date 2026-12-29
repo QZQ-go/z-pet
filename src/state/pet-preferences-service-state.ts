@@ -1,3 +1,4 @@
+import { boundPetSuiteClips } from '../suite/pet-suite-clips';
 import { createPetSuiteLocalId } from './pet-suite-local-id';
 import {
   createDefaultPetActionEditorSuiteActionGroups,
@@ -252,6 +253,7 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     // A copy keeps the speaking pose candidates as an independent list.
     ...(suite.speechPose ? { speechPose: { ...suite.speechPose, actionGroupIds: [...suite.speechPose.actionGroupIds] } } : {}),
     provenance: { type: 'user' },
+    ownsIdentity: true,
     schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
     ...(suite.idleMotionStyle ? { idleMotionStyle: suite.idleMotionStyle } : {}),
     restConfig: { ...(suite.restConfig ?? DEFAULT_PET_REST_CONFIG) },
@@ -261,6 +263,7 @@ export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'na
     actionTemplatePlaybackVersion: suite.actionTemplatePlaybackVersion,
     actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
     ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
+    ...(suite.clips ? { clips: structuredClone(suite.clips) } : {}),
     ...(suite.actionRoutes ? { actionRoutes: clonePetActionRoutesV1(suite.actionRoutes) } : {}),
     ...(suite.actionTemplates ? { actionTemplates: clonePetActionTemplates(suite.actionTemplates) } : {}),
     createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),
@@ -379,7 +382,9 @@ function applySuitePatch(
   suitePatch: Partial<Omit<PetSuite, 'id' | 'name'>>,
 ): PetPreferences {
   const actionState = updatePetActionGroupState(suite, suitePatch);
-  const mergedPatch = { ...suitePatch, ...actionState };
+  const { clips: draftClips, ...mergedPatch } = { ...suitePatch, ...actionState };
+  // Clips live only on their suite, never in the top-level active projection.
+  const clips = boundPetSuiteClips(draftClips ?? suite.clips, actionState.actionGroupsV2);
   // 顶层字段只是 active 套组的投影：修改非 active 套组不能把它写进当前激活项。
   const isActive = preferences.suiteLibrary.activeSuiteId === suite.id;
   const suiteLibrary = {
@@ -389,6 +394,8 @@ function applySuitePatch(
         ? {
             ...candidate,
             ...mergedPatch,
+            ...('avatar' in suitePatch || 'aiPersona' in suitePatch ? { ownsIdentity: true as const } : {}),
+            ...(suite.clips || clips ? { clips } : {}),
           }
         : candidate,
     ),
@@ -492,6 +499,7 @@ export function clonePreferences(preferences: PetPreferences): PetPreferences {
         actionEditorActionGroupSettings: cloneActionEditorActionGroupSettings(suite.actionEditorActionGroupSettings),
         actionGroups: cloneActionEditorSuiteActionGroups(suite.actionGroups),
         ...(suite.actionGroupsV2 ? { actionGroupsV2: clonePetSuiteActionGroupsV2(suite.actionGroupsV2) } : {}),
+        ...(suite.clips ? { clips: structuredClone(suite.clips) } : {}),
         ...(suite.actionRoutes ? { actionRoutes: clonePetActionRoutesV1(suite.actionRoutes) } : {}),
         ...(suite.actionTemplates ? { actionTemplates: clonePetActionTemplates(suite.actionTemplates) } : {}),
         createdActionGroups: suite.createdActionGroups.map((group) => ({ ...group })),

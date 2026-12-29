@@ -1,4 +1,4 @@
-import { invoke as tauriInvoke } from '@tauri-apps/api/core';
+import { invoke as tauriInvoke, type InvokeArgs, type InvokeOptions } from '@tauri-apps/api/core';
 
 export interface TauriCommandError {
   code: string;
@@ -19,12 +19,22 @@ export function parseTauriCommandError(value: unknown): TauriCommandError | unde
   return { code: error.code, stage: error.stage, retryable: error.retryable, message: error.message };
 }
 
+// Tauri sends a top-level Uint8Array as binary. Keep only the small UTF-8
+// metadata in an ASCII header so arbitrary file names survive WebView fetch.
+export function tauriFileWriteOptions(path: string, stagingId?: string): InvokeOptions {
+  const metadata = new TextEncoder().encode(JSON.stringify({ path, stagingId }));
+  let binary = '';
+  for (const byte of metadata) binary += String.fromCharCode(byte);
+  return { headers: { 'x-zpet-file': btoa(binary) } };
+}
+
 export async function invokeTauriCommand<T>(
   command: string,
-  args?: Record<string, unknown>,
+  args?: InvokeArgs,
+  options?: InvokeOptions,
 ): Promise<T> {
   try {
-    return await tauriInvoke<T>(command, args);
+    return options ? await tauriInvoke<T>(command, args, options) : await tauriInvoke<T>(command, args);
   } catch (cause) {
     const contract = parseTauriCommandError(cause);
     if (contract) throw Object.assign(new Error(contract.message), contract);

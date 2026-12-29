@@ -2,28 +2,28 @@
   "format": "z-pet-vendored-authoring-component",
   "version": 1,
   "name": "zpet-v2-assembler",
-  "componentVersion": "0.3.4",
+  "componentVersion": "0.3.5",
   "sourceRepository": "QZQ/z-pet-tool",
-  "sourceCommit": "75c165cd4e3f9dc0cca8a0af12117a233caa9737",
-  "sourceDecision": "Same-maintainer-owned code; user confirmed continued integration on 2026-11-04 and MIT licensing on 2026-11-29. Updated to upstream 0.3.4 for deterministic ZIP timestamps and action groups with up to 128 materials (ZP-2026-0205).",
+  "sourceCommit": "6549ea0362d5876bc2021895d1f00616f801a7b8",
+  "sourceDecision": "Same-maintainer-owned code; user confirmed continued integration on 2026-11-04 and MIT licensing on 2026-11-29. Updated to 0.3.5 for portable action clips and v3/v4 assembly (ZP-2026-0231.6).",
   "files": [
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/__init__.py",
       "path": "python/bgremove/__init__.py",
       "bytes": 49,
-      "sha256": "ec227b73a115b07f1b4c10c8bcfb73b7c6b0170c52493c0c09d359df54551857"
+      "sha256": "d416044deafeaabea7d2141142e446d3cb9366bb69dbad97e64f3bf8ec84869d"
     },
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/zpet.py",
       "path": "python/bgremove/zpet.py",
-      "bytes": 35647,
-      "sha256": "cac7161211e5bd4f53cd67fea9026d6dc7dc56087dc86cec55d99973b7280c8f"
+      "bytes": 35776,
+      "sha256": "12a3abd8febc0b344a9e8409f97d58b592fe277857b0413146a932513b6f382e"
     },
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/zpet_v2.py",
       "path": "python/bgremove/zpet_v2.py",
-      "bytes": 64533,
-      "sha256": "b60eb4a1df980157faeb6022c68a52a337cb2bc5320f08d9bf8e61489cf60110"
+      "bytes": 73276,
+      "sha256": "957ff52ac92a455ab579542b6271c7b409b4f7fca202f2c4ead1121aad32648b"
     },
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/contracts/hatch-interaction-profile.v2.json",

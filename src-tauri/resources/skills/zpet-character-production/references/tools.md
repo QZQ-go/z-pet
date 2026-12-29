@@ -17,9 +17,9 @@
 | `zpet-generate` | 独立批量原图生成、计划预览与恢复；当前 API/prompt 契约下的模型参数 | 任意 provider、多参考图或自动编译 `--style-route` |
 | `bgremove` / `bgremove-pet-export` | 单图/目录 rembg、缩放、PNG/WebP 导出；后者是固定规格简写 | 普通 `bgremove` 支持色键模式，或技术处理成功证明画风/动作正确 |
 | `bgremove.chroma` / `core.render_image` | 色键与纯缩放/编码的 Python 函数，详见本地适配 | 已经有对应独立 CLI 或应用内 typed tool |
-| `zpet assemble` / `validate` | 已有透明图按图片键或显式 `assets` + `actionGroups` / `actionRoutes` 构包、canonical v3 判定；Hatch 使用共享核心的计划化组装 | authoring-config 接受 Hatch `actionPlan` 或负责生成 prompt / 图片，或旧 v1 命令可以替代 canonical 验收 |
-| 主应用 v3 parser / 导入服务 | 按当前 schema 校验图片、refs、groups、routes，并按安装请求写入新套组 | 能从任意研究 JSON 自动编译角色，或从任意外部图片自动推断完整配置 |
-| `ops/zpet-to-directory.mjs` | 把已有包展开为作者目录，legacy 输入先转换 | 完整 canonical 校验、自动创建全套创作工程，或自动补齐上下文 |
+| `zpet assemble` / `validate` | 已有透明图按图片键或显式 `assets` + `actionGroups` / `actionRoutes` 构包、纯图 v3 与含短片 v4 的 canonical 判定；Hatch 使用共享核心的计划化组装 | authoring-config 接受 Hatch `actionPlan` 或负责生成 prompt / 图片，或旧 v1 命令可以替代 canonical 验收 |
+| 主应用 v3 / v4 parser 与导入服务 | 按当前 schema 校验图片、refs、groups、routes，并按安装请求写入新套组 | 能从任意研究 JSON 自动编译角色，或从任意外部图片自动推断完整配置 |
+| `ops/zpet-to-directory.mjs` | 将 v3 / v4 包展开为作者目录，v4 先校验分页像素，legacy 输入先转换 | 完整 canonical 校验、自动创建全套创作工程，或自动补齐上下文 |
 
 ## 生成链路：先锚 idle，再扩槽位
 
@@ -47,7 +47,7 @@
 
 Hatch 动作计划能完整表达当前方案时，可使用它；需要多参考、指定执行模型或画风母版时，选择确实支持这些输入的图像工具和构包路径。不能仅将路线名写入 `style` 就宣布画风已应用。
 
-现有包或现有图片续作不必重新走 Hatch。当前包在作者工程内按 v3 契约修改，保留正确动作与引用，再经真实 canonical parser 验证。旧 v1/v2 输入先走明确的离线转换，保留原件与转换报告；普通导入不会代做升级。缺少所需构包能力时说明当前交付阶段，不能绕过 parser 或把 ZIP 压缩成功称为完成交付。
+现有包或现有图片续作不必重新走 Hatch。当前包在作者工程内按原包 v3 或 v4 契约修改，保留正确动作与引用，再经真实 canonical parser 验证。旧 v1/v2 输入先走明确的离线转换，保留原件与转换报告；普通导入不会代做升级。缺少所需构包能力时说明当前交付阶段，不能绕过 parser 或把 ZIP 压缩成功称为完成交付。
 
 ## 验证与恢复
 

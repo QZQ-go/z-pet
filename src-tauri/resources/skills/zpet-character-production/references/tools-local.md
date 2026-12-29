@@ -17,7 +17,7 @@
 | 已透明图片只缩放/编码 | Python `bgremove.core.render_image(image, output_format=..., target_max=..., quality=..., lossless=...)` → bytes | 不再次执行 rembg；保存返回字节才产生文件；保持 alpha，按需选择无损导出 |
 | 已透明图片对齐套组画布 | `zpet normalize INPUT --output DIR`：按 alpha 外接框缩放到主体高度占比、水平居中、留固定上边距；支持 `--target`、`--height-ratio`、`--top-margin`、`--alpha-threshold`、`--format`、`--suffix`、`--recursive` | 只归一化，不抠图、不改画风；输入必须已经透明，带背景的图会把背景算进主体范围 |
 | 按动作计划生成 | `zpet-hatch` 的分阶段命令，见下一节 | 已有 Hatch run 的背景处理另支持 `--background-mode auto\|chroma\|rembg`；不等于普通图片命令也支持 |
-| 当前包作者工具 | `zpet assemble` / `validate`，见下节 | 当前输出 manifest v3；合法性一律交给 canonical 校验适配，不在 Python 重复判定 |
+| 当前包作者工具 | `zpet assemble` / `validate`，见下节 | 纯图输出 manifest v3，含片输出 v4；合法性一律交给 canonical 校验适配，不在 Python 重复判定 |
 | 工具就绪检查 | `zpet doctor [--canonical-validator PATH] [--json]` | 报告 Python/Pillow/node/适配与 rembg（可选 extra）；只读探测，不安装依赖 |
 | GPT 生图去鳞纹（个人可选） | `gpt-anime-denoise` 一类第三方工具：单图或目录 → 同尺寸 PNG，默认 `esrgan60_l0`（Real-ESRGAN anime 6B 缩 60% 后回到原尺寸，再 L0 0.001） | 只清纹理，不修构图、身份或动作；细发丝合并、虹膜层次与柔和渐变有代价，按原尺寸逐张验收；工具、模型缓存与 venv 由个人环境提供，不随 skill 分发 |
 
@@ -60,13 +60,17 @@ uv run zpet-hatch status --run-dir "/path/to/run" --package-output "/path/to/run
 
 动作计划决定 jobs / prompt / required 集合，interaction profile 选择路由。包阶段重跑技术 QA；再审阅 contact sheet、`asset-review.json`、`slot-coverage.json`、`run-summary.json` 和 `interaction-profile.json`，将计划逐组对应到 prompt、final 素材与包内路由。保留失败 run，从实际错误阶段恢复；不要凭图已输出就跳过引用与语义检查。
 
-## 当前 v3 构包与校验
+## 纯图 v3 和含短片 v4 的构包与校验
 
-“已有透明图 → 可安装 v3 包”的受支持入口是 `zpet assemble`：作者提供 `zpet-authoring-config` v1 JSON，必填 `metadata.name/version`；可用 `images` 模式按图片键推导组，也可用 `assets` + 显式 `actionGroups` / `actionRoutes` 指定稳定组 ID、组显示字段、行为、素材池和路由。显式组恰有一个 idle，组素材引用必须覆盖全部声明 assets；`interaction.freeActivity` 以组 ID 选择调度池，空数组关闭调度池。`idleMotionStyle` 可设为 `vertical` 以使用上下呼吸，缺省或 `sway` 使用呼吸轻摆。可选 persona / lore / avatar；不需要手写 manifest，也不依赖本地生成服务。Hatch 的 `actionPlan` 只负责生成阶段，不能直接作为 authoring-config。输出文件名带 `-v<版本>` 时必须与包内版本一致；默认拒绝覆盖，写包原子，旁边产出 `zpet-assemble-report` v1（sha256、素材映射、组/路由计数、canonical 判定）。
+“已有透明图和可选短片 → 可安装桌宠包”的受支持入口是 `zpet assemble`：作者提供 `zpet-authoring-config` v1 JSON，必填 `metadata.name/version`；可用 `images` 模式按图片键推导组，也可用 `assets` + 显式 `actionGroups` / `actionRoutes` 指定稳定组 ID、组显示字段、行为、素材池和路由。显式组恰有一个 idle，组素材引用必须覆盖全部声明 assets；`interaction.freeActivity` 以组 ID 选择调度池，空数组关闭调度池。`idleMotionStyle` 可设为 `vertical` 以使用上下呼吸，缺省或 `sway` 使用呼吸轻摆。可选 persona / lore / avatar；不需要手写 manifest，也不依赖本地生成服务。Hatch 的 `actionPlan` 只负责生成阶段，不能直接作为 authoring-config。输出文件名带 `-v<版本>` 时必须与包内版本一致；默认拒绝覆盖，写包原子，旁边产出 `zpet-assemble-report` v1（sha256、素材映射、组/路由计数、canonical 判定）。
 
 ```bash
 uv run zpet assemble --config "/path/to/工程/pet.json" --output "/path/to/工程/exports/角色名-v0.1.0.zpet" --canonical-validator "/path/to/z-pet/dist-authoring/zpet-canonical-validate.mjs"
 ```
+
+需要短片时使用 z-pet-tool 0.3.5 和支持 v4 的校验器。将原片处理为从 `000.webp` 起连续编号、每秒 24 帧的透明序列。用 `python tools/build_xiaoz_motion.py frames sheets/yawn --kind idle --idle idle.webp --representative 48` 制作静息衔接，翻牌演出用 `--kind flip`，允许首尾姿势不同。整段沿用同一画布和脚底位置，核对静息图与首尾相邻帧、人物比例、颜色和画幅边缘。代表图可选动作最清楚的中间帧。
+
+在工程的作者配置中以 `"clips":{"yawn":"sheets/yawn/clip.json"}` 引用工具输出。在显式自由活动组的 `visual.materials[]` 内保留静图 `assetId` 并加 `"clipRef":{"id":"yawn","enabled":true}`。也可内联整段描述并用相对工程文件的路径列出 `pages`。绑定随素材 ID 保存，停用也要保留所引用的分页。手写包清单时 `suite.clips` 的 `pages` 用包内资源 ID，不写作者路径。构包后检查报告中的页数、有效帧数、解码量、轮廓预算与静息匹配，实际导入后分别试演视频和静图。
 
 canonical 校验适配在 Z-Pet 主仓库构建：`npm run build:authoring` 产出自包含的 `dist-authoring/zpet-canonical-validate.mjs`（只需 node 运行时，结果契约 `contracts/zpet-canonical-validation.v1.json`）；开发环境也可直接 `node ops/zpet-canonical-validate.mjs <包路径>`。适配的 `ok` 是唯一合法性判定（与应用导入同一 parser），`issue` 只是被拒原因分类。适配路径可用 `ZPET_CANONICAL_VALIDATOR` 固定，node 解释器用 `ZPET_NODE` 覆盖。`zpet validate` 对当前包走该适配；assemble 校验失败删除产物，报告保留。Hatch 也要求 canonical 适配；`--no-canonical-validation` 只能导出未验收候选。
 
@@ -74,7 +78,7 @@ canonical 校验适配在 Z-Pet 主仓库构建：`npm run build:authoring` 产�
 
 已有专用路径有各自边界：
 
-- `ops/zpet-to-directory.mjs` 把已有包展开成可继续编辑的作者目录；旧输入会先转换。`npm run ops:zpet-to-directory -- "/path/to/Pet.zpet" --output "/path/to/authoring" --dry-run` 只预览，去掉 `--dry-run` 才写入；`--force` 才覆盖已有目录。它只做展开与基本结构检查，不能替代真实 canonical parser，也不会自动补齐整个创作工程。
+- `ops/zpet-to-directory.mjs` 把已有包展开成可继续编辑的作者目录；旧输入会先转换。`npm run ops:zpet-to-directory -- "/path/to/Pet.zpet" --output "/path/to/authoring" --dry-run` 只预览，去掉 `--dry-run` 才写入；`--force` 才覆盖已有目录。含片包在展开前检查 WebP 分页和逐帧透明度。展开本身不能替代导入与试演，也不会自动补齐整个创作工程。
 - `ops/build-lore-zpet.mjs` 通过 canonical factory 创建带 lore 的 **system 素材**包；它不是任意外部图片与完整 persona 的通用构包器。
 - `ops/convert-legacy-zpet.mjs` 用于确认为旧 v1/v2 的输入，输出 v3 和迁移报告；`--dry-run` 只读检查。保留原包、查看 warnings，再对新包验证。它不升级在用安装数据；数据迁移按项目备份和一次性升级规则处理。
 - `ops/check-zpet-package.mjs` 是对真实包做独立期望断言的验收工具（canonical 解析 + 期望 JSON 子集匹配），适合在交付前核对身份/版本/计数/persona 存在性；它不是构包器。

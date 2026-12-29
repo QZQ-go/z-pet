@@ -132,3 +132,51 @@ it.each(['committed', 'commit-outcome-unknown'] as const)(
 		expect(driver.deleteAssetFile).not.toHaveBeenCalled();
 	},
 );
+
+it('restores the recovery snapshot without trying to open a nonexistent archive', async () => {
+  const current = createDefaultTemplateSeededSuite();
+  const recovered = { ...current, name: 'Previous version' };
+  const snapshot = {
+    suiteLibrary: { suites: [current] },
+    suiteRecoverySlots: { [current.id]: { suite: recovered } },
+    suiteRecoveryCorruptSuiteIds: [],
+  };
+  const job: InstallJobSnapshot = {
+    operationId: 'restore-snapshot', requestId: 'request-restore', instanceId: 'test',
+    origin: 'console', sourceKind: 'recovery', payloadPath: '', payloadSha256: '', payloadBytes: 0,
+    contentPolicyVersion: 1, plannedSuiteId: current.id, packageInstanceId: 'restore-snapshot',
+    operationKind: 'restore', expectedRevision: 8, status: 'queued', attempt: 1, executionEpoch: 1,
+    createdAt: 0, updatedAt: 0,
+  };
+  const replace = vi.fn().mockResolvedValue({ status: 'committed' });
+  const complete = vi.fn().mockResolvedValue({ ...job, status: 'committed' });
+  const stageImport = vi.fn();
+  vi.mocked(invoke).mockClear();
+  const service = createPackageInstallService({
+    client: {
+      submit: vi.fn(), status: vi.fn(), list: vi.fn(), registerExecutor: vi.fn(),
+      claim: vi.fn().mockResolvedValueOnce(job).mockResolvedValue(null),
+      markInstalling: vi.fn().mockResolvedValue(job), complete, onChanged: vi.fn(), onWake: vi.fn(),
+    },
+    preferences: {
+      getSnapshot: () => snapshot, getRevision: () => 8, reload: vi.fn().mockResolvedValue(undefined),
+    },
+    executor: {
+      id: 'main-test', stageImport,
+      journal: {
+        begin: async () => {}, markAssetsInstalled: vi.fn(), markPreferencesCommitted: async () => {}, finish: async () => {},
+      },
+      driver: {
+        readIndexJson: async () => null, writeIndexJson: vi.fn(), writeAssetFile: vi.fn(),
+        deleteAssetFile: vi.fn(), assetPathToSrc: path => path,
+      },
+      operations: { appendImportedSuite: vi.fn(), replaceSuitePackage: replace },
+      readAssetReferenceSnapshot: () => JSON.stringify(snapshot),
+    },
+  });
+  await service.drainNow();
+  expect(invoke).not.toHaveBeenCalled();
+  expect(stageImport).not.toHaveBeenCalled();
+  expect(replace).toHaveBeenCalledWith(current.id, recovered, expect.objectContaining({ kind: 'suite-package-restore' }));
+  expect(complete).toHaveBeenCalledWith(expect.objectContaining({ status: 'committed', suiteName: recovered.name }));
+});

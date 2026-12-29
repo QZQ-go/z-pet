@@ -1,3 +1,5 @@
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import { clipPageVersions } from "./runtime-clip-source";
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetResolvedAppearanceSnapshot } from "../asset-store/pet-image-manager";
 import { createAlphaHitTester, type PetHitTester } from "../runtime/pet-hit-test";
@@ -23,6 +25,7 @@ type PetImageManager = ReturnType<typeof createPetImageManager>;
 interface CreatePetAppPreferencesSnapshotControllerOptions {
 	baseAppearance: PetAppearanceConfig;
 	initialPreferences: PetPreferences;
+	installedAssetRegistry?: InstalledAssetRegistry;
 	imageManager: PetImageManager;
 	providedHitTester?: PetHitTester;
 	runtime: PetRuntime;
@@ -48,6 +51,7 @@ export interface PetAppPreferencesSnapshotController {
 export function createPetAppPreferencesSnapshotController({
 	baseAppearance,
 	initialPreferences,
+	installedAssetRegistry,
 	imageManager,
 	providedHitTester,
 	runtime,
@@ -64,7 +68,7 @@ export function createPetAppPreferencesSnapshotController({
 		stableStringifyForPreferencesFingerprint(snapshot.src),
 }: CreatePetAppPreferencesSnapshotControllerOptions): PetAppPreferencesSnapshotController {
 	let activeRuntimeProjection =
-		createPetRuntimeProjectionFromPreferences(initialPreferences);
+		createPetRuntimeProjectionFromPreferences(initialPreferences, {installedAssetRegistry});
 	let activeSchedulerConfig = resolvePetRuntimeSchedulerConfig(initialPreferences);
 	let activeHitTester =
 		providedHitTester ??
@@ -101,6 +105,9 @@ export function createPetAppPreferencesSnapshotController({
 			triggerBindings: preferences.triggerBindings,
 			activeSuite: activeSuite
 				? {
+						id: activeSuite.id,
+						clips: activeSuite.clips,
+						pages: clipPageVersions(activeSuite.clips, installedAssetRegistry),
 						provenance: activeSuite.provenance,
 						appearanceRefs: activeSuite.appearanceRefs,
 						actionRoutes: activeSuite.actionRoutes,
@@ -133,7 +140,7 @@ export function createPetAppPreferencesSnapshotController({
 		const runtimeProjectionChanged = nextRuntimeProjectionKey !== activeRuntimeProjectionKey;
 		if (runtimeProjectionChanged) {
 			activeRuntimeProjection =
-				createPetRuntimeProjectionFromPreferences(nextPreferences);
+				createPetRuntimeProjectionFromPreferences(nextPreferences, {installedAssetRegistry});
 			activeRuntimeProjectionKey = nextRuntimeProjectionKey;
 		}
 

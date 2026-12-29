@@ -1,3 +1,7 @@
+import { buildInstalledUserAssetRegistry, type InstalledUserAssetEntry } from "../asset-store/pet-installed-asset-store";
+import { cacheInstalledPetClipMasks } from "../asset-store/pet-clip-assets";
+import { decodePetClipPage } from "../asset-store/pet-clip-page-io";
+import { validatePetSuiteClipBundlePixels, type DecodePetClipPage } from "./pet-suite-clip-package";
 import {
 	deleteAppDataAsset,
 	installImportedAppDataAsset,
@@ -10,8 +14,10 @@ import {
 import { generateSuiteAvatarImage } from "../asset-store/suite-avatar-image";
 import { readPetImageDataUrl } from "../asset-store/pet-image-data-url";
 import { resolveSuiteAvatarIdleSource } from "./resolve-suite-avatar-src";
+import { createSuitePackageForExport } from "./pet-suite-portable";
+import { planPetSuitePackageExport } from "./pet-suite-package-export";
 import type { PetGalleryItem, PetSuite, PetSuiteAvatar } from "./pet-suite-model";
-import { createUniquePackageAssetId, ZPET_PACKAGE_LIMITS, ZPET_PACKAGE_VERSION } from "./pet-suite-package-format";
+import { createUniquePackageAssetId, ZPET_PACKAGE_LIMITS, ZPET_CLIP_PACKAGE_VERSION } from "./pet-suite-package-format";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import {
@@ -33,6 +39,8 @@ import {
 } from "./pet-suite-package-manifest";
 
 export interface StagePetSuitePackageOptions {
+	/** Headless hosts supply their own WebP decoder. The WebView uses its canvas. */
+	decodeClipPage?: DecodePetClipPage;
 	createPackageInstanceId?: () => string;
 	precomputeTransparentBounds?: PrecomputeAppDataAssetTransparentBounds;
 	/** New installations opt in. Restoring a backup preserves its saved avatar state. */
@@ -77,6 +85,7 @@ export type StagedPetSuitePackageImport<T> =
 	| {
 			status: "failed";
 			reason?: ImportPetSuitePackageArchiveFailureReason;
+			issue?: { code: string; path: string };
 	  };
 
 export async function stagePetSuitePackageArchive<T>(
@@ -124,7 +133,7 @@ export function mapManifestIssueToFailureReason(
 			if (typeof issue.version !== "number" || !Number.isSafeInteger(issue.version) || issue.version < 1) {
 				return "invalid-manifest";
 			}
-			return issue.version > ZPET_PACKAGE_VERSION ? "newer-package-version" : "legacy-package-version";
+			return issue.version > ZPET_CLIP_PACKAGE_VERSION ? "newer-package-version" : "legacy-package-version";
 		case "missing-action-routes":
 			return "missing-action-routes";
 		case "route-unknown-token":
@@ -191,6 +200,14 @@ export async function stagePetSuitePackageBundle<T>(
 		return { status: "failed", reason: "invalid-manifest" };
 	}
 	bundle = validatedBundle;
+	const clips = bundle.manifest.suite.clips;
+	const pages = new Set(Object.values(clips ?? {}).flatMap(clip => clip.pages));
+	if (clips) {
+		const validation = await validatePetSuiteClipBundlePixels(
+			bundle, options.decodeClipPage ?? decodePetClipPage, cacheInstalledPetClipMasks,
+		);
+		if (!validation.ok) return { status: "failed", reason: "invalid-manifest", issue: validation.issue };
+	}
 
 	const packageInstanceId = options.createPackageInstanceId?.()
 		?? createImportedPackageInstanceId();
@@ -210,7 +227,7 @@ export async function stagePetSuitePackageBundle<T>(
 		options.precomputeTransparentBounds ??
 		precomputeAppDataAssetTransparentBounds;
 
-	const installedAssets: Record<string, { assetId: string; src: string }> = {};
+	const installedAssets: Record<string, InstalledUserAssetEntry> = {};
 
 	for (const [packageAssetId, payload] of Object.entries(bundle.assets)) {
 		const bytes = payload.bytes.slice();
@@ -226,11 +243,9 @@ export async function stagePetSuitePackageBundle<T>(
 			return { status: "failed" };
 		}
 
-		installedAssets[packageAssetId] = {
-			assetId: installedAsset.assetId,
-			src: installedAsset.src,
-		};
+		installedAssets[packageAssetId] = installedAsset;
 
+		if (pages.has(packageAssetId)) continue;
 		await tryPrecomputeTransparentBounds(precomputeTransparentBounds, driver, {
 			asset: installedAsset,
 			bytes,
@@ -238,8 +253,8 @@ export async function stagePetSuitePackageBundle<T>(
 	}
 
 	const installedAssetIds = createInstalledAssetIdMap(installedAssets);
-	const registry = createImportedInstalledAssetRegistry(installedAssets);
-	const prepared = prepareImport(
+	const registry = buildInstalledUserAssetRegistry({ version: 1, assets: Object.values(installedAssets) });
+	const prepare = () => prepareImport(
 		{
 			format: bundle.manifest.format,
 			version: bundle.manifest.version,
@@ -255,6 +270,9 @@ export async function stagePetSuitePackageBundle<T>(
 				...(bundle.manifest.suite.idleMotionStyle ? { idleMotionStyle: bundle.manifest.suite.idleMotionStyle } : {}),
 				...(bundle.manifest.suite.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),
 				appearanceSources: {},
+				...(clips ? { clips: Object.fromEntries(Object.entries(clips).map(([id, clip]) => [
+					id, { ...clip, pages: clip.pages.map(page => ({ type: "user", assetId: installedAssetIds[page] })) },
+				])) } : {}),
 				appearanceRefs: Object.fromEntries(
 					Object.entries(bundle.manifest.suite.appearanceRefs).flatMap(
 						([slot, ref]) => {
@@ -293,6 +311,12 @@ export async function stagePetSuitePackageBundle<T>(
 		},
 		registry,
 	);
+	let prepared: ReturnType<typeof prepareImport>;
+	try {
+		prepared = prepare();
+	} catch {
+		prepared = null;
+	}
 
 	if (!prepared) {
 		await rollbackImportedAssets(driver, installedAssets);
@@ -303,30 +327,49 @@ export async function stagePetSuitePackageBundle<T>(
 	const importedGalleryItems = createImportedSuiteGalleryItems({
 		installedAssets,
 		manifestGalleryItems: bundle.manifest.suite.galleryItems,
+		pages,
 		packageAssets: bundle.manifest.assets,
 		suiteId: importedSuite.id,
 	});
 
-	let generatedAvatar: PetSuiteAvatar | undefined;
+	// Rewriting package IDs and completing a partial gallery can push a
+	// near-limit v4 manifest over budget. Never commit an unshareable pet.
+	const suite = { ...importedSuite, galleryItems: importedGalleryItems };
+	const entries = Object.values(installedAssets);
+	if (clips) {
+		const plan = planPetSuitePackageExport(createSuitePackageForExport(suite), { version: 1, assets: entries }, suite);
+		if (!plan.ok) {
+			await rollbackImportedAssets(driver, installedAssets);
+			return { status: "failed", reason: "invalid-manifest", issue: { code: plan.issue, path: "manifest.json" } };
+		}
+	}
 	if (!bundle.manifest.suite.avatar && options.generateMissingAvatar) {
 		const generated = await installMissingSuiteAvatar({
 			suite: importedSuite, bundle, registry, driver, packageInstanceId, generate: options.generateMissingAvatar,
 		});
 		if (generated) {
-			generatedAvatar = generated.avatar;
-			importedGalleryItems.push(generated.item);
-			const { assetId, src } = generated.asset;
-			registry[assetId] = { type: "user", assetId, src, hitTestSrc: src };
+			const withAvatar = { ...suite, avatar: generated.avatar, galleryItems: [...importedGalleryItems, generated.item] };
+			if (clips && !planPetSuitePackageExport(createSuitePackageForExport(withAvatar),
+				{ version: 1, assets: [...entries, generated.asset] }, withAvatar).ok) {
+				// The avatar is optional. Preserve the original artwork and clips.
+				try {
+					await deleteAppDataAsset(driver, generated.asset.assetId);
+				} catch {
+					await rollbackImportedAssets(driver, { ...installedAssets, [generated.asset.assetId]: generated.asset });
+					return { status: "failed" };
+				}
+			} else {
+				suite.avatar = generated.avatar;
+				importedGalleryItems.push(generated.item);
+				const { assetId, src } = generated.asset;
+				registry[assetId] = { type: "user", assetId, src, hitTestSrc: src };
+			}
 		}
 	}
 
 	return {
 		status: "imported",
-		suite: {
-			...importedSuite,
-			...(generatedAvatar ? { avatar: generatedAvatar } : {}),
-			galleryItems: importedGalleryItems,
-		},
+		suite,
 		context,
 		installedAssetRegistry: registry,
 		summary: createImportedPetSuitePackageSummary({
@@ -404,32 +447,16 @@ function createImportedPetSuitePackageSummary({
 	};
 }
 
-function createImportedInstalledAssetRegistry(
-	installedAssets: Record<string, { assetId: string; src: string }>,
-): InstalledAssetRegistry {
-	return Object.values(installedAssets).reduce<InstalledAssetRegistry>(
-		(registry, asset) => {
-			registry[asset.assetId] = {
-				type: "user",
-				assetId: asset.assetId,
-				src: asset.src,
-				hitTestSrc: asset.src,
-			};
-
-			return registry;
-		},
-		{},
-	);
-}
-
 function createImportedSuiteGalleryItems({
 	installedAssets,
 	manifestGalleryItems,
+	pages,
 	packageAssets,
 	suiteId,
 }: {
 	installedAssets: Record<string, { assetId: string; src: string }>;
 	manifestGalleryItems: PetSuitePackageManifestGalleryItem[];
+	pages: ReadonlySet<string>;
 	packageAssets: Record<string, { path: string }>;
 	suiteId: string;
 }): PetGalleryItem[] {
@@ -448,11 +475,10 @@ function createImportedSuiteGalleryItems({
   );
 
   // Older packages may carry a partial gallery manifest while appearance,
-  // avatar or V2 materials still reference other payloads. Every installed
-  // payload is a valid suite candidate, so union it into the catalog rather
-  // than dropping it when the manifest contains one or more entries.
+  // avatar or V2 materials still reference other payloads. Only portraits are
+  // eligible. Internal atlas pages never become gallery or avatar candidates.
   for (const [packageAssetId, installedAsset] of Object.entries(installedAssets)) {
-    if (knownAssetIds.has(installedAsset.assetId)) continue;
+    if (pages.has(packageAssetId) || knownAssetIds.has(installedAsset.assetId)) continue;
     const originalImageName =
       packageAssets[packageAssetId]?.path.split("/").pop() ??
       `${packageAssetId}.webp`;
@@ -615,6 +641,7 @@ function rewritePackageActionGroupsV2(
 									id: material.id,
 									assetRef,
 									enabled: material.enabled,
+									...(material.clipRef ? { clipRef: { ...material.clipRef } } : {}),
 									...(material.label ? { label: material.label } : {}),
 									...(typeof material.weight === "number" ? { weight: material.weight } : {}),
 									...(material.tags ? { tags: [...material.tags] } : {}),

@@ -1,3 +1,4 @@
+import { createSystemSuiteClips } from './pet-system-suite-clips';
 import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
 import {
   createDefaultPetActionEditorSuiteActionGroups,
@@ -116,13 +117,37 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       durationMs: 2_000,
       selectedAppliedActionId: 'smug-tilt',
     };
-    const createdActionGroups = [hoverGroup];
+    // Only seeding and an explicit reset create these bindings. The generic
+    // pool factory is also used to repair older suites and must stay static.
+    const idleClips = [
+      { id: 'sleep', name: '打瞌睡', description: '小 Z 困得闭上眼睛，打起了瞌睡。', motion: 'sleepy-float' },
+      { id: 'stretch', name: '伸懒腰', description: '小 Z 举起双手伸了个懒腰。', motion: 'soft-breath' },
+    ];
+    const createdActionGroups: PetActionEditorCreatedActionGroupInput[] = [
+      ...idleClips.map(({ id, name, description, motion }): PetActionEditorCreatedActionGroupInput => ({
+        id: 'xiaoz-' + id, name, description, stateGroupId: 'free-activity', visualSlot: 'free-activity',
+        assetRef: { type: 'system', assetId: 'bundled/xiaoz-rest-' + id },
+        durationMs: DEFAULT_PET_REST_CONFIG.restDurationMs,
+        selectedAppliedActionId: motion,
+      })),
+      hoverGroup,
+    ];
     const triggerBindings = { ...DEFAULT_PET_TRIGGER_BINDINGS, 'pet-hover': hoverGroup.id };
     const actionGroups = createDefaultSystemSuiteActionGroups({
       actionGroupSettings: actionEditorActionGroupSettings,
       createdActionGroups,
     });
     const actionGroupMaterialPools = createDefaultSystemSuiteActionGroupMaterialPools();
+    const popsicle = actionGroupMaterialPools.find(pool => pool.actionGroupId === 'rest-popsicle')!;
+    popsicle.materialRefs[0].clipRef = { id: 'ice', enabled: true };
+    for (const { id } of idleClips) {
+      const actionGroupId = 'xiaoz-' + id;
+      const assetRef = { type: 'system' as const, assetId: 'bundled/xiaoz-rest-' + id };
+      actionGroupMaterialPools.push({
+        actionGroupId, coverAssetRef: assetRef, coverMaterialId: actionGroupId,
+        materialRefs: [{ materialId: actionGroupId, assetRef, enabled: true, clipRef: { id, enabled: true } }],
+      });
+    }
     actionGroupMaterialPools.push({
       actionGroupId: hoverGroup.id,
       coverAssetRef: { type: 'system', assetId: hoverAssetIds[0] },
@@ -143,6 +168,7 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       appearanceRefs,
       actionEditorActionGroupSettings,
       actionTemplatePlaybackVersion: 2,
+      clips: createSystemSuiteClips(),
       actionGroups,
       actionGroupsV2: materializePetSuiteActionGroupsV2(projectPetSuiteActionGroupsV2({
         provenance: {

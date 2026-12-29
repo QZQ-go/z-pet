@@ -19,6 +19,7 @@ import {
 } from "./runtime-projection";
 
 interface PetRuntimePreferenceProjection {
+	clipSource?: PetRuntimeSnapshot["clipSource"];
 	selectedAppliedActionIds: Partial<Record<PetMode, string | null>>;
 	actionTemplates?: readonly PetActionTemplateDefinitionV1[];
 	triggerBindings: PetRuntimeTriggerBindings;
@@ -46,6 +47,8 @@ export function syncPetRuntimePreferences({
 }: SyncPetRuntimePreferencesOptions): void {
 	const nextSchedulerConfig = resolvePetRuntimeSchedulerConfig(nextPreferences);
 	const snapshot: PetRuntimeSnapshot = {
+		clipSource: runtimeProjection.clipSource,
+		freeActivityClipsEnabled: nextPreferences.freeActivityClipsEnabled,
 		generation,
 		idleMotionStyle: getActiveSuite(nextPreferences).idleMotionStyle,
 		schedulerConfig: nextSchedulerConfig,

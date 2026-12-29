@@ -22,7 +22,7 @@ import { sanitizePetSpeechPoseConfig } from './pet-speech-pose';
 import { DEFAULT_PET_SUITE_ID, DEFAULT_PET_SUITE_NAME, type PetActionGroupMaterialPool, type PetSuite } from './pet-suite-model';
 import { sanitizeSuite } from './pet-suite-normalization';
 import type { PetPortableSuite, PetSuitePackage } from './pet-suite-package-dto';
-import { ZPET_PACKAGE_FORMAT, ZPET_PACKAGE_VERSION } from './pet-suite-package-format';
+import { isSupportedZpetPackageVersion, ZPET_PACKAGE_FORMAT, ZPET_PACKAGE_VERSION, ZPET_CLIP_PACKAGE_VERSION } from './pet-suite-package-format';
 import { sanitizePackageMetadata } from './pet-suite-package-metadata';
 import { sanitizePetSuiteProvenance } from './pet-suite-policy';
 import { clonePetTriggerBindings, DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
@@ -65,6 +65,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
 
   return {
     name: suite.name,
+    ...(suite.clips ? { clips: structuredClone(suite.clips) } : {}),
     ...(suite.interactionProfile ? { interactionProfile: sanitizePetSuiteInteractionProfile(suite.interactionProfile) } : {}),
     ...(speechPose ? { speechPose } : {}),
     provenance: suite.provenance ? { ...suite.provenance } : undefined,
@@ -109,7 +110,7 @@ export function sanitizePetSuitePackage(
 
   const candidate = value as { format?: unknown; version?: unknown; suite?: unknown };
 
-  if (candidate.format !== ZPET_PACKAGE_FORMAT || candidate.version !== ZPET_PACKAGE_VERSION) {
+  if (candidate.format !== ZPET_PACKAGE_FORMAT || !isSupportedZpetPackageVersion(candidate.version)) {
     return null;
   }
 
@@ -130,7 +131,7 @@ export function sanitizePetSuitePackage(
     galleryItems: [],
   };
   const rawSuite = typeof candidate.suite === 'object' && candidate.suite !== null
-    ? { id: DEFAULT_PET_SUITE_ID, ...candidate.suite }
+    ? { id: DEFAULT_PET_SUITE_ID, ...candidate.suite, ownsIdentity: true }
     : candidate.suite;
   if (typeof rawSuite !== 'object' || rawSuite === null) {
     return null;
@@ -149,7 +150,14 @@ export function sanitizePetSuitePackage(
     { backfillDefaultSystemAssets: false },
   );
 
-  return sanitizedSuite ? createPortableSuite(sanitizedSuite) : null;
+  if (!sanitizedSuite) return null;
+  const bindings = sanitizedSuite.actionGroupsV2?.groups.flatMap(group =>
+    group.visual.materialPool.materials.flatMap(item => item.clipRef ? [item.clipRef.id] : [])) ?? [];
+  if (candidate.version === ZPET_CLIP_PACKAGE_VERSION) {
+    if (!sanitizedSuite.clips || !bindings.length || bindings.some(id =>
+      !Object.prototype.hasOwnProperty.call(sanitizedSuite.clips, id))) return null;
+  } else if ('clips' in rawSuite || bindings.length) return null;
+  return createPortableSuite(sanitizedSuite);
 }
 
 export function createSuitePackageForExport(suite: PetSuite): PetSuitePackage {
@@ -157,7 +165,7 @@ export function createSuitePackageForExport(suite: PetSuite): PetSuitePackage {
 
   return {
     format: ZPET_PACKAGE_FORMAT,
-    version: ZPET_PACKAGE_VERSION,
+    version: suite.clips ? ZPET_CLIP_PACKAGE_VERSION : ZPET_PACKAGE_VERSION,
     metadata: sanitizePackageMetadata(suite.packageMetadata) ?? {
       id: createPackageMetadataId(packageName),
       name: packageName,

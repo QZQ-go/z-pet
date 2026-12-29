@@ -1,6 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { InstallJobSummary } from "../suite/pet-install-job-client";
-import { ZPET_PACKAGE_LIMITS, ZPET_PACKAGE_VERSION } from "../suite/pet-suite-package-format";
+import { isSupportedZpetPackageVersion, ZPET_PACKAGE_LIMITS } from "../suite/pet-suite-package-format";
 
 export interface PetHubPet {
 	id: string;
@@ -62,7 +62,7 @@ function parsePet(value: unknown): PetHubPet | null {
 		if (typeof releaseId !== "string" || !UUID.test(releaseId)
 			|| typeof sha256 !== "string" || !SHA256.test(sha256)) continue;
 		hashes.add(sha256.toLowerCase());
-		if (selected || release.manifest_version !== ZPET_PACKAGE_VERSION
+		if (selected || !isSupportedZpetPackageVersion(release.manifest_version)
 			|| typeof sizeBytes !== "number" || !Number.isSafeInteger(sizeBytes)
 			|| sizeBytes < 1 || sizeBytes > ZPET_PACKAGE_LIMITS.archiveMaxBytes) continue;
 		selected = { releaseId, sizeBytes, sha256: sha256.toLowerCase(), previews: parsePreviews(release.previews) };

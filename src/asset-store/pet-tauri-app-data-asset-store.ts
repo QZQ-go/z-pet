@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from '@tauri-apps/api/core';
+import { tauriFileWriteOptions } from '../shell/tauri-command-policy';
 import type { AppDataAssetStoreDriver } from './pet-app-data-asset-store';
 import { resolveInstalledUserAssetPath, type InstalledUserAssetEntry } from './pet-installed-asset-store';
 import type { PetSuitePackageExportDriver } from '../suite/pet-suite-package-export';
@@ -24,20 +25,13 @@ export function createTauriAppDataAssetStoreDriver(): TauriAppDataAssetStoreDriv
       });
     },
     writeAssetFile(path, bytes) {
-      return invoke<string>('write_app_data_asset_file', {
-        path,
-        bytes: Array.from(bytes),
-      });
+      return invoke<string>('write_app_data_asset_file', bytes, tauriFileWriteOptions(path));
     },
     createAssetStagingDirectory() {
       return invoke<string>('create_app_data_asset_staging_directory');
     },
     writeStagedAssetFile(stagingId, path, bytes) {
-      return invoke<void>('write_app_data_staged_asset_file', {
-        stagingId,
-        path,
-        bytes: Array.from(bytes),
-      });
+      return invoke<void>('write_app_data_staged_asset_file', bytes, tauriFileWriteOptions(path, stagingId));
     },
     commitStagedAssetFile(stagingId, path) {
       return invoke<string>('commit_app_data_staged_asset_file', {

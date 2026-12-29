@@ -3,7 +3,7 @@ import { resolvePetFeedbackTarget } from "./pet-feedback-target";
 import { getAppliedPetActionForMode } from "./pet-applied-actions";
 import { createPetHover } from "./pet-hover";
 import type { PetHitTestArgs, PetHitTester } from "./pet-hit-test";
-import type { PetActivityClip } from "./pet-clip-player";
+import { createPetMaterialPlayback } from "./pet-material-playback";
 import {
   createPetImageManager,
   type PetResolvedAppearanceSnapshot,
@@ -53,13 +53,16 @@ import {
   type PetRuntimeTriggerToken,
   type PetRuntimeActionGroup,
   type PetRuntimeSnapshot,
+  type PetRuntimeClipSource,
+  type PetRuntimeMaterialSource,
+  type PetRuntimePlaybackEvent,
 } from "./pet-runtime-contract";
 import type { PetVisualSlot } from "../asset-store/pet-visual-slots";
 import {
   DEFAULT_PET_PERFORMANCE_PROFILE,
   type PetPerformanceProfile,
 } from "./pet-performance-profile";
-import { createPetRuntimeRenderer } from "./pet-runtime-renderer";
+import { createPetRuntimeRenderer, type PreparedPetPresentation } from "./pet-runtime-renderer";
 import { createPetRuntimeMaterialSelector, type SelectedPetRuntimeActionGroup } from "./pet-runtime-material-selector";
 import {
   createPetScheduler,
@@ -133,7 +136,10 @@ export interface CreatePetRuntimeOptions {
   enableCardClickFeedback?: boolean;
   /** Opt in on the main WebView only, never in the chat stage or editor preview. */
   enableHover?: boolean;
-  getActivityClips?: () => { suiteId: string; clips: readonly PetActivityClip[] } | undefined;
+  clipSource?: PetRuntimeClipSource;
+  enableClips?: boolean;
+  freeActivityClipsEnabled?: boolean;
+  onPlaybackEvent?: (event: PetRuntimePlaybackEvent) => void;
   performanceProfile?: PetPerformanceProfile;
   resolveIdleAnimationRenderer?: (profile: PetPerformanceProfile) => PetIdleAnimationRenderer;
   idleMotionStyle?: PetIdleMotionStyle;
@@ -196,7 +202,10 @@ export function createPetRuntime({
   dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
   enableCardClickFeedback = true,
   enableHover = false,
-  getActivityClips,
+  clipSource,
+  enableClips = true,
+  freeActivityClipsEnabled = true,
+  onPlaybackEvent,
   performanceProfile = DEFAULT_PET_PERFORMANCE_PROFILE,
   resolveIdleAnimationRenderer,
   idleMotionStyle,
@@ -246,6 +255,9 @@ export function createPetRuntime({
   let activeRuntimeActionGroup: SelectedPetRuntimeActionGroup | null = null;
   let activeRuntimeActionToken: PetRuntimeActionGroupMode | null = null;
   let activeRuntimeActionGroupId: string | undefined;
+  // Several triggers may share a free-activity group. Its slot alone cannot
+  // identify who owns the return clock, even for legacy groups without a draw.
+  let activeActionSource: PetRuntimeMaterialSource | undefined;
   // A group can be cleared before the orchestrator emits its return plan.
   // Keep the exact rendered material for that one transition so the flip and
   // hit-test never fall back to a slot default.
@@ -274,9 +286,8 @@ export function createPetRuntime({
   let renderedAppliedAction = orchestrator.getCurrentAppliedAction();
   let renderer: ReturnType<typeof createPetRuntimeRenderer>;
   let activePerformanceProfile = performanceProfile;
-  let activeClip: { clip: PetActivityClip; suiteId: string; started: boolean } | undefined;
-  let waitingForVisibilityAfterClip = false;
-  let activityIndex = 0;
+  const reducedMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)");
+  let waitingForVisibility = false;
   let idleAnimationRendererOverride: PetIdleAnimationRenderer | undefined;
   let activeIdleMotionStyle = normalizePetIdleMotionStyle(idleMotionStyle);
   const idleBreathingExperiment = readIdleBreathingExperiment(stage);
@@ -313,7 +324,6 @@ export function createPetRuntime({
     fallback?: PetVisualSlot,
   ): PetVisualSlot {
     if (mode === "free-activity") {
-      if (activeClip) return "free-activity";
       return activeRuntimeActionGroup?.slot ??
         (mode === state.mode ? lastVisualSlot : fallback ?? ("free-activity" as PetVisualSlot));
     }
@@ -323,9 +333,9 @@ export function createPetRuntime({
   function resolveSnapshot(
     slot: PetVisualSlot = resolveCurrentVisualSlot(),
   ): PetResolvedAppearanceSnapshot | null {
-    if (activeClip && slot === "free-activity") {
-      const { poseSrc, id } = activeClip.clip;
-      if (poseSrc) return { slot, assetKey: id, src: poseSrc, hitTestSrc: poseSrc };
+    if (playback.hasClip && slot === "free-activity") {
+      // The card stays on its idle art underneath the canvas. Never assign
+      // the representative still to an incoming or outgoing clip face.
       return imageManager?.resolveSnapshot("idle") ?? null;
     }
     const activeActionGroup = activeRuntimeActionGroup;
@@ -450,6 +460,7 @@ export function createPetRuntime({
   }
 
   function clearActiveRuntimeActionGroup(): void {
+    playback.finish();
     if (activeRuntimeActionGroup?.resolvedVisual) {
       pendingTransitionSourceSnapshot = {
         slot: activeRuntimeActionGroup.slot,
@@ -459,6 +470,7 @@ export function createPetRuntime({
     activeRuntimeActionGroup = null;
     activeRuntimeActionToken = null;
     activeRuntimeActionGroupId = undefined;
+    activeActionSource = undefined;
     activePresenceLeaseId = undefined;
     activePreviewPlaybackMode = null;
   }
@@ -466,6 +478,7 @@ export function createPetRuntime({
   function setActiveRuntimeActionGroup(
     actionToken: PetRuntimeActionGroupMode,
     actionGroup: SelectedPetRuntimeActionGroup | null,
+    source: PetRuntimeMaterialSource,
     actionGroupId?: string,
   ): void {
     if (activeRuntimeActionGroup?.resolvedVisual) {
@@ -474,10 +487,17 @@ export function createPetRuntime({
         ...activeRuntimeActionGroup.resolvedVisual,
       };
     }
+    playback.finish();
+    activePreviewPlaybackMode = null;
     activeRuntimeActionToken = actionToken;
+    activeActionSource = source;
     activePresenceLeaseId = undefined;
     activeRuntimeActionGroup = actionGroup;
     activeRuntimeActionGroupId = activeRuntimeActionGroup?.id ?? actionGroupId;
+  }
+
+  function hasExternalReturnOwner(): boolean {
+    return activeActionSource !== undefined && activeActionSource !== "automatic" && activeActionSource !== "immediate";
   }
 
   function resolveActiveAppliedActionId(): string | null | undefined {
@@ -516,6 +536,18 @@ export function createPetRuntime({
       orchestrator.handleIntent({ type: "scheduler-return" }),
     );
     scheduler.refresh();
+  }
+
+  function releaseRemovedActionGroup(): void {
+    const active = activeRuntimeActionGroup;
+    if (!active || actionGroups.some(group => group.id === active.id && group.slot === active.slot)) return;
+    // Dropping the group alone would orphan a click timer or leave a menu
+    // waiting for a close that can no longer identify its owner.
+    if (isTemporaryMode(state.mode) || activePresenceLeaseId !== undefined || activeActionSource === "context-menu.feedback") {
+      returnActiveActionGroupToIdle();
+    } else {
+      clearActiveRuntimeActionGroup();
+    }
   }
 
   const motionLifecycle = createPetMotionLifecycle({
@@ -587,22 +619,44 @@ export function createPetRuntime({
       activePerformanceProfile.visualEffects.disabledLoopEffectPresets,
     syncIdleAnimation: idleAnimationDriver.sync,
     onVisualTransitionComplete() {
-      const current = activeClip;
-      if (current && !current.started) {
-        current.started = true;
-        renderer.startClip(current.clip, (reason) => {
-          if (activeClip !== current) return;
-          const plan = orchestrator.handleIntent({ type: "scheduler-return" });
-          const interrupted = reason === "failed" && Boolean(renderer.getHitTestVisual().clipFrame);
-          applyTransitionPlan({ ...plan, animateFlip: interrupted || Boolean(current.clip.poseSrc) });
-          scheduler.refresh();
-        });
-      }
+      playback.visible();
       // Construction also renders synchronously, before the control surface exists.
       if (attached) void syncInteractivityFromCursor();
       onVisualTransitionComplete?.();
     },
   });
+
+  const playback = createPetMaterialPlayback({
+    renderer,
+    pauseBreathing: () => idleAnimationDriver.setRenderingActive(false),
+    emit: onPlaybackEvent,
+    onEnd(outcome, animateFlip) {
+      playback.finish(outcome);
+      applyTransitionPlan({ ...orchestrator.handleIntent({type: "scheduler-return"}), animateFlip });
+      scheduler.refresh();
+    },
+  });
+
+  function allowClips(): boolean {
+    return enableClips && renderingActive && !document.hidden && !reducedMotion?.matches
+      && activePerformanceProfile.powerMode !== "low-power";
+  }
+
+  function clipStillBound(groups: PetRuntimeActionGroups): boolean {
+    const selection = playback.active?.selection;
+    if (selection?.kind !== "clip-candidate") return false;
+    if (selection.source === "automatic" && !createSchedulerFreeActivityCandidates(
+      freeActivityActionGroups, triggerBindings["scheduler.free-activity"],
+    ).some(candidate => candidate.actionGroupId === selection.actionGroupId)) return false;
+    return groups.some(group => group.id === selection.actionGroupId && group.suiteId === selection.suiteId
+      && group.slot === "free-activity" && group.materialPool.enabledMaterials.some(material =>
+        material.id === selection.materialId && material.enabled && material.src
+          && material.clipRef?.enabled && material.clipRef.id === selection.clipRef.id));
+  }
+
+  function handleMotionPreferenceChange() {
+    if (playback.hasClip && !allowClips()) returnActiveActionGroupToIdle();
+  }
 
   function isRestCycleEligible(): boolean {
     if (state.mode !== "idle" || idleBreathingExperiment?.sampleMs) {
@@ -623,13 +677,13 @@ export function createPetRuntime({
 
   function canHover(): boolean {
     return attached && renderingActive && !document.hidden && !overlayHovered
-      && !activeClip && !activePresenceLeaseId && !renderer.getHitTestVisual().transitioning
+      && !playback.hasClip && !activePresenceLeaseId && !renderer.getHitTestVisual().transitioning
       && isRestCycleEligible();
   }
 
   function canShowHoverQuickActions(): boolean {
     return attached && renderingActive && !document.hidden
-      && !activeClip && !activePresenceLeaseId && !renderer.getHitTestVisual().transitioning
+      && !playback.hasClip && !activePresenceLeaseId && !renderer.getHitTestVisual().transitioning
       && isRestCycleEligible() && (controlSurface.canShowHoverQuickActions?.() ?? true);
   }
 
@@ -672,16 +726,17 @@ export function createPetRuntime({
     if (hover) renderer.clearHover();
   }
 
-  function applyTransitionPlan(plan: PetTransitionPlan, nextClip?: typeof activeClip): void {
+  function applyTransitionPlan(plan: PetTransitionPlan, clip?: PreparedPetPresentation): void {
     cancelHover();
     const sourceVisualSlot = resolveCurrentVisualSlot(state.mode);
     const sourceSnapshot = pendingTransitionSourceSnapshot ?? resolveSnapshot(sourceVisualSlot);
     pendingTransitionSourceSnapshot = null;
-    const endClip = Boolean(activeClip);
-    if (endClip || nextClip) {
-      activeClip = nextClip;
-      idleAnimationDriver.setRenderingActive(renderingActive && !activeClip);
+    // A cancelled pending read has never turned the original idle face away.
+    const visual = plan.to === "idle" ? renderer.getHitTestVisual() : undefined;
+    if (visual?.snapshot?.slot === "idle" && !visual.clipFrame && !visual.transitioning) {
+      plan = { ...plan, animateFlip: false };
     }
+    idleAnimationDriver.setRenderingActive(renderingActive && !clip);
     state = { mode: plan.to };
     if (plan.to === "idle") {
       clearActiveRuntimeActionGroup();
@@ -694,7 +749,7 @@ export function createPetRuntime({
     renderer.render({
       mode: state.mode,
       visualSlot,
-      endClip,
+      clip,
       animateFlip: plan.animateFlip,
       from: plan.from,
       appliedAction: renderedAppliedAction,
@@ -807,41 +862,45 @@ export function createPetRuntime({
     return actionGroups.find((group) => group.id === actionGroupId && group.slot === actionToken) ?? null;
   }
 
-  function tryStartClip(): boolean {
-    if (!getActivityClips || !renderingActive || document.hidden || !renderer.getHitTestVisual().image
-      || activePerformanceProfile.powerMode === "low-power"
-      || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
-    const source = getActivityClips();
-    if (!source?.clips.length) return false;
-    // One clip, then a full round of three ordinary Xiao Z activities.
-    const index = activityIndex++;
-    if (index % 4 !== 0) return false;
-    const clip = source.clips[(index / 4) % source.clips.length];
-    const plan = orchestrator.handleIntent({
-      type: "scheduler-enter-free-activity",
-      completion: triggerBindings["scheduler.free-activity"]?.completion?.target,
+  /** Enter the selected action once. Preparation occupies the action slot but
+   * keeps the real idle face and breathing until the first frame is ready. */
+  function enterSelectedAction(plan: PetTransitionPlan): void {
+    const selection = activeRuntimeActionGroup?.selection;
+    const canPlay = plan.to === "free-activity" && allowClips()
+      && (selection?.source === "preview" || (selection?.source === "automatic" && freeActivityClipsEnabled));
+    playback.begin(selection, clipSource, canPlay, clip => {
+      const entry = clip ? { ...plan, appliedAction: null, animateFlip: clip.kind === "flip" } : plan;
+      applyTransitionPlan(entry, clip);
+      if (clip) return;
+      if (!hasExternalReturnOwner()) scheduler.refresh();
+      else if (activePresenceLeaseId !== undefined) scheduleActionGroupReturn(PET_PRESENCE_LEASE_TIMEOUT_MS);
+      else if (isTemporaryMode(plan.to)) scheduleActionGroupReturn(activeRuntimeActionGroup?.editable.durationMs);
     });
-    applyTransitionPlan(
-      { ...plan, animateFlip: Boolean(clip.poseSrc), appliedAction: null },
-      { clip, suiteId: source.suiteId, started: false },
-    );
-    return true;
+    if (playback.preparing) {
+      cancelHover();
+      state = { mode: plan.to };
+      renderedAppliedAction = null;
+      motionLifecycle.syncAppliedAction(null);
+      updateDiagnosticSnapshot(plan.visualSlot);
+      animationGeneration++;
+      onAnimationProjectionChanged?.(createAnimationProjection({ ...plan, animateFlip: false }));
+    }
   }
 
   const scheduler = createPetScheduler({
-    tryStartClip,
     getMode: () => orchestrator.getMode(),
     getFreeActivityDurationOverrideMs: (mode) =>
       activeRuntimeActionToken === "free-activity"
         ? activeRuntimeActionGroup?.editable.durationMs
         : restDurationOverrides[mode],
     isEligibleForFreeActivity: () => !hover?.isActive() && isRestCycleEligible(),
-    isFreeActivitySuppressed: () => activeSpeechPlaybackId !== undefined || waitingForVisibilityAfterClip,
+    isFreeActivitySuppressed: () => activeSpeechPlaybackId !== undefined || waitingForVisibility
+      || playback.hasClip || hasExternalReturnOwner(),
     onIntent(intent) {
       if (intent.type === "request-enter-free-activity") {
         const group = resolveFreeActivityActionGroup(intent.actionGroupId);
         setActiveRuntimeActionGroup(
-          "free-activity", selectMaterial(group, undefined, intent.source), intent.actionGroupId,
+          "free-activity", selectMaterial(group, undefined, intent.source), intent.source, intent.actionGroupId,
         );
       }
 
@@ -856,8 +915,13 @@ export function createPetRuntime({
           : { type: "scheduler-return" },
       );
 
-      applyTransitionPlan(plan);
-      scheduler.refresh();
+      if (intent.type === "request-enter-free-activity") {
+        enterSelectedAction(plan);
+      } else {
+        playback.finish("completed");
+        applyTransitionPlan(plan);
+        scheduler.refresh();
+      }
     },
     random,
     schedulerConfig: initialSchedulerConfig,
@@ -1036,21 +1100,29 @@ export function createPetRuntime({
   }
 
   function handleImageLoad(): void {
+    playback.visible();
     hitTester.invalidate?.('image-load');
     void syncInteractivityFromCursor();
   }
 
+  function handleImageError(event: Event): void {
+    const visual = renderer.getHitTestVisual();
+    if (!playback.active || playback.hasClip || event.target !== visual.image) return;
+    playback.finish("failed");
+    returnActiveActionGroupToIdle();
+  }
+
   function syncClipVisibility(): void {
-    // The host can hide a WebView without changing document.hidden. Only a
-    // clip interrupted by hiding needs a fresh wait when both are visible.
+    // The host can hide a WebView while document.hidden remains false.
     if (!renderingActive || document.hidden) {
       cancelHover();
-      if (activeClip) {
-        waitingForVisibilityAfterClip = true;
+      waitingForVisibility = true;
+      if (state.mode === "idle") scheduler.interrupt();
+      if (playback.hasClip || (isFreeActivityMode(state.mode) && !activePresenceLeaseId)) {
         returnActiveActionGroupToIdle();
       }
-    } else if (waitingForVisibilityAfterClip) {
-      waitingForVisibilityAfterClip = false;
+    } else if (waitingForVisibility) {
+      waitingForVisibility = false;
       if (state.mode === "idle") scheduler.refresh();
     }
   }
@@ -1304,6 +1376,7 @@ export function createPetRuntime({
     feedbackReturnTimeoutId = window.setTimeout(() => {
       feedbackReturnTimeoutId = null;
       activeClickFeedbackTimer = null;
+      playback.finish("completed");
       clearActiveRuntimeActionGroup();
       applyTransitionPlan(
         orchestrator.handleIntent({ type: "scheduler-return" }),
@@ -1319,6 +1392,7 @@ export function createPetRuntime({
     feedbackReturnTimeoutId = window.setTimeout(() => {
       feedbackReturnTimeoutId = null;
       activeClickFeedbackTimer = null;
+      playback.finish("completed");
       clearActiveRuntimeActionGroup();
       applyTransitionPlan(
         orchestrator.handleIntent({ type: "scheduler-return" }),
@@ -1354,9 +1428,10 @@ export function createPetRuntime({
     setActiveRuntimeActionGroup(
       target.actionToken,
       selectMaterial(resolveRuntimeActionGroup(target.actionGroupId, target.actionToken), undefined, source),
+      source,
       target.actionGroupId,
     );
-    applyTransitionPlan(
+    playback.begin(activeRuntimeActionGroup?.selection, clipSource, false, () => applyTransitionPlan(
       orchestrator.handleIntent(
         isClickFeedbackMode(target.actionToken)
           ? {
@@ -1372,7 +1447,7 @@ export function createPetRuntime({
               completion: target.completion?.target,
             },
       ),
-    );
+    ));
   }
 
   function handleCardClick(event: MouseEvent): void {
@@ -1414,6 +1489,7 @@ export function createPetRuntime({
     const target = resolveRuntimeTrigger(triggerToken);
 
     if (!target) {
+      if (playback.hasClip) returnActiveActionGroupToIdle();
       return createIgnoredCommandResult({
         reason: "unavailable-action",
       });
@@ -1429,7 +1505,6 @@ export function createPetRuntime({
     } else if (isTemporaryMode(target.actionToken)) {
       scheduleActionGroupReturn(activeRuntimeActionGroup?.editable.durationMs);
     }
-    scheduler.refresh();
     return createAcceptedCommandResult({
       actionToken: target.actionToken,
       actionGroupId: target.actionGroupId,
@@ -1476,6 +1551,9 @@ export function createPetRuntime({
       window.addEventListener("pointermove", handlePointerMove, { passive: true });
       if (hover) document.addEventListener("pointerleave", handlePointerLeave);
       card.addEventListener("load", handleImageLoad, true);
+      card.addEventListener("error", handleImageError, true);
+      reducedMotion?.addEventListener?.("change", handleMotionPreferenceChange);
+      syncClipVisibility();
       card.addEventListener("mousedown", guardCardPointerEvent, true);
       card.addEventListener("contextmenu", guardCardPointerEvent, true);
       document.addEventListener("visibilitychange", handleVisibilityChange);
@@ -1492,6 +1570,8 @@ export function createPetRuntime({
       document.removeEventListener("pointerleave", handlePointerLeave);
       cancelHover();
       card.removeEventListener("load", handleImageLoad, true);
+      card.removeEventListener("error", handleImageError, true);
+      reducedMotion?.removeEventListener?.("change", handleMotionPreferenceChange);
       card.removeEventListener("mousedown", guardCardPointerEvent, true);
       card.removeEventListener("contextmenu", guardCardPointerEvent, true);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
@@ -1500,8 +1580,8 @@ export function createPetRuntime({
       }
       scheduler.clear();
       activeSpeechPlaybackId = undefined;
-      activeClip = undefined;
-      waitingForVisibilityAfterClip = false;
+      playback.finish();
+      waitingForVisibility = false;
       motionLifecycle.clear();
       controlSurface.disposeHoverQuickActions?.();
       renderer.dispose();
@@ -1549,8 +1629,13 @@ export function createPetRuntime({
           ),
         );
         imageManager?.updateAppearance(snapshot.appearance);
-        if (activeClip && activeClip.suiteId !== getActivityClips?.()?.suiteId) {
-          returnActiveActionGroupToIdle();
+        clipSource = snapshot.clipSource;
+        freeActivityClipsEnabled = snapshot.freeActivityClipsEnabled ?? true;
+        if (playback.hasClip) {
+          if (playback.active?.revision !== clipSource?.revision || !freeActivityClipsEnabled
+            || !isActionGroupModeAvailable(state.mode) || !clipStillBound(freeActivityActionGroups)) {
+            returnActiveActionGroupToIdle();
+          }
           return createAcceptedCommandResult();
         }
         // A live edit can remove the current speaking group (including the
@@ -1559,16 +1644,7 @@ export function createPetRuntime({
         if (activeSpeechPlaybackId !== undefined && activePresenceLeaseId !== undefined) {
           return createAcceptedCommandResult();
         }
-        if (
-          activeRuntimeActionGroup &&
-          !actionGroups.some(
-            (group) =>
-              group.id === activeRuntimeActionGroup?.id &&
-              group.slot === activeRuntimeActionGroup.slot,
-          )
-        ) {
-          clearActiveRuntimeActionGroup();
-        }
+        releaseRemovedActionGroup();
         returnUnavailableCurrentModeToIdle();
         scheduler.rescheduleActiveFreeActivityReturn();
         rescheduleActiveClickFeedbackReturn();
@@ -1654,6 +1730,7 @@ export function createPetRuntime({
         const target = resolveRuntimeTrigger("context-menu.feedback");
 
         if (!target) {
+          if (playback.hasClip) returnActiveActionGroupToIdle();
           return createIgnoredCommandResult({
             reason: "unavailable-action",
             actionToken: triggerBindings["context-menu.feedback"]?.actionToken,
@@ -1672,8 +1749,9 @@ export function createPetRuntime({
       }
 
       if (command.type === "close-context-menu-pose") {
+        // The menu can close after a click or a command has replaced its pose.
+        if (activeActionSource !== "context-menu.feedback") return createAcceptedCommandResult();
         clearContextMenuPoseReturnTimeout();
-        if (activePresenceLeaseId !== undefined) return createAcceptedCommandResult();
         contextMenuPoseReturnTimeoutId = window.setTimeout(() => {
           contextMenuPoseReturnTimeoutId = null;
           clearActiveRuntimeActionGroup();
@@ -1712,7 +1790,7 @@ export function createPetRuntime({
         // Only a random activity is cut short. Feedback, working and leased
         // poses keep their own return paths; none of them lets the idle cycle
         // run, so nothing else is needed to keep the pet quiet.
-        if (isFreeActivityMode(state.mode) && activePresenceLeaseId === undefined) {
+        if (isFreeActivityMode(state.mode) && (!hasExternalReturnOwner() || playback.hasClip)) {
           clearActiveRuntimeActionGroup();
           scheduler.interruptAndReturn();
         } else if (!alreadyHeld) {
@@ -1785,6 +1863,10 @@ export function createPetRuntime({
             nextSchedulerTarget,
           ),
         );
+        if (playback.hasClip && !clipStillBound(freeActivityActionGroups)) {
+          returnActiveActionGroupToIdle();
+          return createAcceptedCommandResult();
+        }
         const schedulerResponsivenessChanged =
           (previousSchedulerTarget === null) !== (nextSchedulerTarget === null);
         if (
@@ -1802,54 +1884,26 @@ export function createPetRuntime({
       if (command.type === "update-action-groups") {
         cancelHover();
         actionGroups = [...command.actionGroups];
+        if (playback.hasClip && !clipStillBound(actionGroups)) returnActiveActionGroupToIdle();
         legacyGroupSelectionOverrides.clear();
         hasActionGroupCatalog = true;
         if (command.templateDefinitions !== undefined) {
           templateDefinitions = [...command.templateDefinitions];
           orchestrator.updateTemplateDefinitions(templateDefinitions);
         }
-        if (
-          activeRuntimeActionGroup &&
-          !actionGroups.some(
-            (group) =>
-              group.id === activeRuntimeActionGroup?.id &&
-              group.slot === activeRuntimeActionGroup.slot,
-          )
-        ) {
-          if (activePresenceLeaseId !== undefined) {
-            returnActiveActionGroupToIdle();
-          } else {
-            clearActiveRuntimeActionGroup();
-          }
-        }
+        releaseRemovedActionGroup();
         return createAcceptedCommandResult();
       }
 
       if (command.type === "update-free-activity-action-groups") {
         freeActivityActionGroups = [...command.freeActivityActionGroups];
-        let clearedActiveFreeActivityActionGroup = false;
-
-        if (
-          activePresenceLeaseId === undefined &&
-          isFreeActivityMode(state.mode) &&
-          activeRuntimeActionGroup &&
-          !freeActivityActionGroups.some(
-            (group) =>
-              group.id === activeRuntimeActionGroup?.id &&
-              group.summary.stateGroupId === "free-activity",
-          )
-        ) {
-          clearActiveRuntimeActionGroup();
-          clearedActiveFreeActivityActionGroup = true;
-        }
-
         const shouldReturnUnavailableFreeActivity =
-          activePresenceLeaseId === undefined &&
-          isFreeActivityMode(state.mode) &&
-          (!activeRuntimeActionGroup || !freeActivityActionGroups.some((group) =>
-            group.id === activeRuntimeActionGroup?.id &&
-            group.summary.stateGroupId === "free-activity"));
-
+          activePresenceLeaseId === undefined && isFreeActivityMode(state.mode)
+          && (playback.hasClip
+            ? !clipStillBound(freeActivityActionGroups)
+            : !activeRuntimeActionGroup || !freeActivityActionGroups.some((group) =>
+              group.id === activeRuntimeActionGroup?.id &&
+              group.summary.stateGroupId === "free-activity"));
         scheduler.updateFreeActivityCandidates(
           createSchedulerFreeActivityCandidates(
             freeActivityActionGroups,
@@ -1857,19 +1911,7 @@ export function createPetRuntime({
           ),
         );
 
-        if (shouldReturnUnavailableFreeActivity) {
-          clearActiveRuntimeActionGroup();
-          scheduler.interrupt();
-          applyTransitionPlan(
-            orchestrator.handleIntent({ type: "scheduler-return" }),
-          );
-          scheduler.refresh();
-          return createAcceptedCommandResult();
-        }
-
-        if (clearedActiveFreeActivityActionGroup) {
-          scheduler.rescheduleActiveFreeActivityReturn();
-        }
+        if (shouldReturnUnavailableFreeActivity) returnActiveActionGroupToIdle();
 
         return createAcceptedCommandResult();
       }
@@ -1908,32 +1950,28 @@ export function createPetRuntime({
         const source = command.previewPlaybackMode !== undefined ? "preview"
           : command.presenceLeaseId !== undefined ? "presence" : "command";
         const selected = selectMaterial(targetActionGroup, command.materialId, source);
-        if (command.materialId !== undefined && !selected) {
+        if ((command.materialId !== undefined && !selected)
+          || (command.clipId !== undefined && selected?.selection?.clipRef?.id !== command.clipId)
+          || (command.previewPresentation === "clip" && selected?.selection?.kind !== "clip-candidate")) {
           return createIgnoredCommandResult({
             reason: "unavailable-material", actionToken: command.actionToken, actionGroupId: command.actionGroupId,
           });
         }
+        if (command.previewPresentation === "static" && selected?.selection?.kind === "clip-candidate") {
+          selected.selection = { ...selected.selection, kind: "static", reason: "source-not-eligible" };
+        }
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         scheduler.interrupt();
-        setActiveRuntimeActionGroup(targetActionToken, selected, command.actionGroupId);
+        setActiveRuntimeActionGroup(targetActionToken, selected, source, command.actionGroupId);
         activePreviewPlaybackMode = command.previewPlaybackMode ?? null;
         activePresenceLeaseId = command.presenceLeaseId;
-        applyTransitionPlan(
-          orchestrator.handleIntent({
-            type: "play-action-group",
-            target: targetActionToken,
-            appliedActionId: resolveActiveAppliedActionId(),
-            completion: command.completion?.target,
-          }),
-        );
-        if (activePresenceLeaseId !== undefined) {
-          scheduleActionGroupReturn(PET_PRESENCE_LEASE_TIMEOUT_MS);
-        } else if (isTemporaryMode(targetActionToken)) {
-          scheduleActionGroupReturn(
-            activeRuntimeActionGroup?.editable.durationMs,
-          );
-        }
+        enterSelectedAction(orchestrator.handleIntent({
+          type: "play-action-group",
+          target: targetActionToken,
+          appliedActionId: resolveActiveAppliedActionId(),
+          completion: command.completion?.target,
+        }));
         return createAcceptedCommandResult({
           actionToken: command.actionToken,
           actionGroupId: command.actionGroupId,
@@ -1971,6 +2009,10 @@ export function createPetRuntime({
         interactivityRequest += 1;
         hitTester.invalidate?.("appearance");
         imageManager?.updateAppearance(command.appearance);
+        if (playback.hasClip) {
+          if (imageManager?.resolveSnapshot("idle").src !== clipSource?.idleSrc) returnActiveActionGroupToIdle();
+          return createAcceptedCommandResult();
+        }
         motionLifecycle.syncAppliedAction(renderedAppliedAction);
         renderer.render({
           mode: state.mode,
@@ -2000,7 +2042,7 @@ export function createPetRuntime({
     setPerformanceProfile(profile: PetPerformanceProfile): void {
       cancelHover();
       activePerformanceProfile = profile;
-      if (activeClip && profile.powerMode === "low-power") returnActiveActionGroupToIdle();
+      if (playback.hasClip && profile.powerMode === "low-power") returnActiveActionGroupToIdle();
       idleAnimationDriver.setPolicy(
         resolvePetIdleAnimationPolicy(
           profile.idleAnimation,
@@ -2009,6 +2051,7 @@ export function createPetRuntime({
         ),
         idleAnimationRendererOverride ?? resolveIdleAnimationRenderer?.(profile),
       );
+      if (playback.hasClip) return;
       renderer.render({
         mode: state.mode,
         visualSlot: resolveCurrentVisualSlot(),
@@ -2033,7 +2076,7 @@ export function createPetRuntime({
       renderingActive = active;
       invalidateCursorWindowGeometry();
       syncClipVisibility();
-      idleAnimationDriver.setRenderingActive(active && !activeClip);
+      idleAnimationDriver.setRenderingActive(active && !playback.hasClip);
       if (active) {
         hitTester.invalidate?.("window-visible");
         if (attached) void syncInteractivityFromCursor();

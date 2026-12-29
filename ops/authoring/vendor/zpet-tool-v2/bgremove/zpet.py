@@ -117,6 +117,8 @@ def read_directory_entries(root: Path) -> dict[str, bytes]:
         relative_path = path.relative_to(root).as_posix()
         if not is_safe_entry_path(relative_path):
             raise ZpetError(f"Unsafe package path: {relative_path}")
+        if path.stat().st_size + total_bytes > ARCHIVE_MAX_BYTES:
+            raise ZpetError("Package directory is too large.")
         data = path.read_bytes()
         total_bytes += len(data)
         entries[relative_path] = data

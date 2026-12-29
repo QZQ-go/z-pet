@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { parsePetSuitePackageArchive } from './load-zpet-import-api.mjs';
+import { decodePetClipPage } from './decode-pet-clip-page.mjs';
+import { parsePetSuitePackageArchive, validatePetSuiteClipBundlePixels } from './load-zpet-import-api.mjs';
 import { projectPackageSummary } from './zpet-package-summary.mjs';
 
 // Independent expectation checker for `.zpet` packages (ZP-2026-0158 E).
@@ -58,6 +59,10 @@ export async function checkPackage(packagePath, expectations = null) {
   const bundle = await parsePetSuitePackageArchive(bytes);
   if (!bundle) {
     return { ok: false, packagePath, failures: ['package could not be parsed by the canonical parser'], summary: null };
+  }
+  if (bundle.manifest.version === 4) {
+    const pixels = await validatePetSuiteClipBundlePixels(bundle, decodePetClipPage);
+    if (!pixels.ok) return { ok: false, packagePath, failures: [pixels.issue.code], summary: null };
   }
   const summary = projectPackageSummary(bundle);
   const failures = expectations ? matchExpectations(summary, expectations) : [];

@@ -1,0 +1,105 @@
+{
+  "format": "zpet-authoring-config",
+  "version": 1,
+  "metadata": {
+    "id": "tangyuan-still",
+    "name": "汤圆 · 静图",
+    "version": "0.9.0",
+    "description": "一只守着窗台礼物盒的小橘猫。困了会打哈欠，还喜欢把星星藏进礼物盒。",
+    "author": "z-pet"
+  },
+  "assets": {
+    "idle": "idle.webp",
+    "sleepy": "sleepy.webp",
+    "present": "present.webp"
+  },
+  "actionGroups": [
+    {
+      "id": "idle",
+      "display": {
+        "name": "静息"
+      },
+      "behavior": {
+        "stateGroupId": "idle"
+      },
+      "visual": {
+        "slotRef": "idle",
+        "materials": [
+          {
+            "id": "idle",
+            "assetId": "idle",
+            "label": "等你回家",
+            "enabled": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "break",
+      "display": {
+        "name": "窗台上的礼物"
+      },
+      "behavior": {
+        "stateGroupId": "free-activity",
+        "duration": {
+          "type": "fixed",
+          "durationMs": 2400
+        },
+        "motion": {
+          "selectedAppliedActionId": "soft-breath"
+        }
+      },
+      "visual": {
+        "slotRef": "free-activity",
+        "materials": [
+          {
+            "id": "yawn",
+            "assetId": "sleepy",
+            "label": "打哈欠",
+            "enabled": true
+          },
+          {
+            "id": "open-gift",
+            "assetId": "present",
+            "label": "拆开星星礼物",
+            "enabled": true
+          },
+          {
+            "id": "hold-gift",
+            "assetId": "present",
+            "label": "抱着礼物",
+            "enabled": true
+          }
+        ]
+      }
+    }
+  ],
+  "actionRoutes": [
+    {
+      "id": "route:pet-click.body",
+      "trigger": {
+        "token": "pet-click.body"
+      },
+      "selection": {
+        "type": "single",
+        "actionGroupId": "break"
+      },
+      "completion": {
+        "type": "return",
+        "target": "previous"
+      }
+    }
+  ],
+  "persona": {
+    "identity": {
+      "name": "汤圆",
+      "shortDescription": "系着薄荷蓝围巾的小橘猫。"
+    },
+    "soul": {
+      "personality": "总是好奇礼物盒里有什么，困得打哈欠也要看一眼。"
+    }
+  },
+  "knowledge": {
+    "text": "汤圆把第一颗收到的小星星藏在窗台下的礼物盒里。"
+  }
+}

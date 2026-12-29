@@ -594,7 +594,7 @@ export function createPackageInstallService<Snapshot extends PackageInstallSnaps
 		}
 		const { driver: assetDriver, journal, operations, stageImport } = executor;
 		const finishJournal = () => journal.finish(transactionId).catch(() => undefined);
-		if ((job.operationKind ?? 'install') === 'upgrade' && !operations.replaceSuitePackage) {
+		if ((job.operationKind ?? 'install') !== 'install' && !operations.replaceSuitePackage) {
 			await fail('install-failed');
 			return;
 		}
@@ -611,17 +611,6 @@ export function createPackageInstallService<Snapshot extends PackageInstallSnaps
 			});
 			return;
 		}
-
-		const directory = job.sourceKind === 'directory';
-		const loaded = directory
-			? await readBundleFromDirectory(job.payloadPath)
-			: await readBundleFromPath(job.payloadPath);
-		if ('reason' in loaded) {
-			await fail(loaded.reason);
-			return;
-		}
-		const bundle = loaded.bundle;
-		planCache.set(job.operationId, summarizeBundle(bundle));
 
 		const snapshot = preferences.getSnapshot();
 		if (!snapshot) {
@@ -680,6 +669,19 @@ export function createPackageInstallService<Snapshot extends PackageInstallSnaps
 			emit({ operationId: job.operationId, status: summary?.status ?? 'committed', job: summary });
 			return;
 		}
+
+		// Native restore jobs have no archive or payload path. Only install
+		// and upgrade read a package, after the recovery branch above.
+		const directory = job.sourceKind === 'directory';
+		const loaded = directory
+			? await readBundleFromDirectory(job.payloadPath)
+			: await readBundleFromPath(job.payloadPath);
+		if ('reason' in loaded) {
+			await fail(loaded.reason);
+			return;
+		}
+		const bundle = loaded.bundle;
+		planCache.set(job.operationId, summarizeBundle(bundle));
 
 		try {
 			// Journal is required before the first side effect: a lost intent

@@ -1,13 +1,15 @@
 # 自定义动作短片与 v4 包协议
 
-> 状态：doing
+> 状态：done
 > 维护人：qzq
 > Verified: 2026-12-29
-> Code-Anchor: src/suite/pet-suite-clip-package.ts#validatePetSuiteClipPackage
+> Code-Anchor: src/suite/pet-suite-clip-manifest.ts#readManifest
+> Code-Anchor: src/suite/pet-suite-clip-package.ts#validatePetSuiteClipBundlePixels
+> Code-Anchor: src/asset-store/pet-clip-assets.ts#createRuntimePetClipReaders
 > Code-Anchor: src/suite/pet-suite-clip-package-webp.ts#inspectPetClipPixels
 > Code-Anchor: src/suite/pet-action-group-updates.ts#setPetActionMaterialClip
 
-[ADR 0019](../../KB/decisions/0019-portable-pet-clips.md) 确定两种衔接方式。当前已实现本机素材身份、短片引用、运行时选材结果及**开发用目录预检**。正式安装、导出和发现仍使用 [v3](../../product/开放桌宠包格式.md)，桌面视频仍来自内置小 Z。后续接线与验收见 [0231.5](../../tasks/ready/ZP-2026-0231.5-clip-playback-and-preview.md) 和 [0231.6](../../tasks/doing/ZP-2026-0231.6-portable-clip-packages.md)。
+[ADR 0019](../../KB/decisions/0019-portable-pet-clips.md) 确定静息衔接与翻牌演出。应用、作者工具和发现客户端支持[纯图 v3 与带片 v4](../../product/开放桌宠包格式.md)。内置小 Z 和导入角色从同一套组模型选材，播放与回退见[自由活动短片](../runtime/pet-runtime.done.md#自由活动短片)。官网服务需另外更新其锁定的校验器。[验收记录](../../material/reports/portable-clip-acceptance-2026-12-29.md)区分本地验证和待验平台。
 
 ## 取一对可复现样包
 
@@ -21,7 +23,7 @@ node ops/check-pet-clip-package.mjs ./pixel-cat-v4 --pixels
 
 [预检命令](../../../ops/check-pet-clip-package.mjs)只读包目录，不安装或访问用户 profile。成功输出 `ok` 和 `report`，失败返回非零退出码及 `issue.code`、`issue.path`。默认检查声明、引用、预算和 WebP 结构，`pixelValidation: "not-run"` 表示没有解码。加 `--pixels` 需要 PATH 中有 `dwebp`，逐页解码后检查有效帧与透明填充。它无法判断表演连续性或平台功耗。
 
-[小橘样例](../../../src/suite/pet-suite-clip-package-fixture.ts)是 13 × 15 的合成图，用于验证协议。两个版本使用相同的三张立绘和同一组动作，身体点击和自动活动都指向 `break`。v4 在两份素材上补片，合计 11 页、56 帧。第三项仍然只显示立绘。
+[小橘样例](../../../src/suite/pet-suite-clip-package-fixture.ts)是 13 × 15 的合成图，用于验证协议。两个版本使用相同的三张立绘和同一组动作，身体点击和自动活动都指向 `break`。v4 在两份素材上补片，合计 11 页、56 帧。第三项仍然只显示立绘。需要实际观感、同图不同 ID、二创和混合备份时，按[汤圆样例](../../../examples/tangyuan/README.md)在本地从源工程重建成品。
 
 ## 从候选找到短片
 
@@ -44,14 +46,14 @@ node ops/check-pet-clip-package.mjs ./pixel-cat-v4 --pixels
     "idleSha256": "41f92669fcce4650fd7dc1d7822b6338a6c4236481f2b5a713175380d448c12d",
     "width": 13, "height": 15, "fps": 24, "frameCount": 49,
     "columns": 3, "rows": 2,
-    "alignment": {"centerX": 6.5, "baselineY": 14, "scale": 1},
+    "alignment": {"centerX": 6.5, "baselineY": 14, "scale": 1.048951048951049},
     "pages": ["yawn-0","yawn-1","yawn-2","yawn-3","yawn-4","yawn-5","yawn-6","yawn-7","yawn-8"]
   },
   "gift": {
     "kind": "flip",
     "width": 13, "height": 15, "fps": 24, "frameCount": 7,
     "columns": 3, "rows": 2,
-    "alignment": {"centerX": 6.5, "baselineY": 14, "scale": 1},
+    "alignment": {"centerX": 6.5, "baselineY": 14, "scale": 1.048951048951049},
     "pages": ["gift-0","gift-1"]
   }
 }
@@ -68,13 +70,21 @@ node ops/check-pet-clip-package.mjs ./pixel-cat-v4 --pixels
 
 两种片段都以 24 fps 播一次。计时从首帧可见且进场完成起算，到有效帧数除以 24 秒结束，不计翻牌与末页空格。比如 49 帧用 9 页，仅播放到第 9 页第 1 格。轮廓按每帧独立的 `ceil(width × height / 8)` 字节计，帧内连续排列，不能按行向上取整。
 
-[开发预检](../../../src/suite/pet-suite-clip-package.ts)沿用[包的文件和归档限制](../../../src/suite/pet-suite-package-format.ts)，另设以下试验上限。它们是分配前的预算，尚需在正式安装和双平台播放测量后确定发布值。
+[共享清单解析](../../../src/suite/pet-suite-clip-manifest.ts)在分配前计算以下上限。[文件与归档限制](../../../src/suite/pet-suite-package-format.ts)继续生效，清单最多 256 KiB，最多 128 个资源，单项 8 MiB，合计 64 MiB，归档 80 MiB，图片单边最多 4096 像素。分页也占用资源名额。
 
-| 对象 | 预检上限 | 口径 |
+| 对象 | 实现上限 | 口径 |
 | --- | ---: | --- |
 | 单片 | 240 帧 | 最长 10 秒。5 秒为常用制作规格 |
 | 当前页和下一页 | 64 MiB | 单页像素数 × 4 × min(2, 页数)，不含 GPU 或解码器缓存 |
 | 单片轮廓 | 16 MiB | 逐帧字节数 × 有效帧数 |
 | 整包轮廓 | 64 MiB | 所有片段轮廓之和 |
 
-在解码前拒绝引用不全、重复归属、非法角色、超限及尺寸不符。v4 复用 v3 校验其余套组声明，并检查是否会丢字段或改写值。预检不能作为安装回执。安装事务、分页存储、跨机分享和恢复的交付条件由 [0231.6](../../tasks/doing/ZP-2026-0231.6-portable-clip-packages.md) 维护。
+## 安装、读取和再分享
+
+1. [解析器](../../../src/suite/pet-suite-clip-manifest.ts)检查组内素材 ID、绑定与引用归属、页数和预算。v4 复用基础字段清洗规则，发现清单值会被改写或丢弃时拒绝。目录和归档均要求相对路径、声明与载荷一致，分页使用小写 `assets/`。高于 v4 的未知版本提示升级应用。
+2. [安装与备份恢复](../../../src/suite/pet-suite-clip-package.ts)在第一项资产写入前核对每一页的容器、实际尺寸、有效帧和填充。WebView 从成品解码，Node [统一校验器](../../../ops/zpet-canonical-validate-core.mjs)用 [Photon](../../../ops/decode-pet-clip-page.mjs) 解码，随包构建内联 WebAssembly。单独的目录诊断可选用 `dwebp` 复核。禁止从包中接受点击掩码。
+3. [安装事务](./pet-suite-package-and-asset-store.done.md)将页映射为本机资产，补全图库时排除分页。按装好后的引用再算一次导出预算。若仅生成头像会超限，则不加可选头像。原内容仍超限时撤销本次资产，不提交一个无法继续分享的套组。
+4. [资产读取](../../../src/asset-store/pet-clip-assets.ts)按内容摘要缓存分页轮廓，最多 256 项且不超过 64 MiB。失效、重启或换窗后可由原始页重建。投影里保存页的地址和摘要，读取时拒绝与已知摘要不符的字节。换静息图暂时禁用不匹配的静息衔接，仍保留绑定。
+5. [导出](../../../src/suite/pet-suite-package-export.ts)将本机引用转回包内 ID，重建本机自动生成的图库键，保留作者自定义键。系统短片也带齐分页。停用、待适配的短片仍随包带走。个人开关、运行进度、缓存和私有记忆不随包导出。当前库和升级恢复槽均参与引用统计，解除绑定后由后续回收清理无引用页。
+
+[绑定与选材](../runtime/pet-action-group-contract.done.md)、[备份](../state/app-backup.done.md)和[制作流程](./zpet-hatch-authoring-pipeline.done.md)分别维护各自的边界。

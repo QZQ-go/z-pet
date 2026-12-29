@@ -1,4 +1,4 @@
-"""Generic ``.zpet`` package assembly (manifest v3) and canonical validation handoff.
+"""Generic ``.zpet`` package assembly (manifest v3/v4) and canonical validation handoff.
 
 ZP-2026-0152: the supported path from already-transparent images to an
 installable package without a local generation service and without a
@@ -40,6 +40,8 @@ _INTERACTION_CONTRACT = json.loads(_INTERACTION_CONTRACT_PATH.read_text(encoding
 
 PACKAGE_FORMAT = "zpet"
 PACKAGE_VERSION = 3
+CLIP_PACKAGE_VERSION = 4
+SUPPORTED_PACKAGE_VERSIONS = (PACKAGE_VERSION, CLIP_PACKAGE_VERSION)
 # The open package bounds materials per package, not per group: one free-activity
 # group may hold a whole sticker pool, so the per-group cap follows the package cap.
 MAX_MATERIALS_PER_PACKAGE = 128
@@ -538,7 +540,7 @@ def write_package_archive(
 
 
 def package_v2_directory(source_dir: Path, output: Path, *, overwrite: bool = False) -> dict[str, Any]:
-    """Re-zip a hand-authored v2 directory without local legality judgment.
+    """Re-zip a hand-authored v3/v4 directory without local legality judgment.
 
     Path safety and read budgets come from the shared v1 directory reader;
     whether the package is actually installable stays with the canonical
@@ -547,16 +549,16 @@ def package_v2_directory(source_dir: Path, output: Path, *, overwrite: bool = Fa
     source = source_dir.expanduser().resolve()
     output = output.expanduser().resolve()
     if not source.is_dir():
-        raise ZpetAssembleError("invalid-source", f"v2 package source is not a directory: {source}")
+        raise ZpetAssembleError("invalid-source", f"package source is not a directory: {source}")
     header = read_manifest_header(source)
-    if not header or header.get("format") != PACKAGE_FORMAT or header.get("version") != PACKAGE_VERSION:
-        raise ZpetAssembleError("invalid-source", "source directory must contain a .zpet v2 manifest.json")
+    if not header or header.get("format") != PACKAGE_FORMAT or header.get("version") not in SUPPORTED_PACKAGE_VERSIONS:
+        raise ZpetAssembleError("invalid-source", "source directory must contain a .zpet v3/v4 manifest.json")
     if output.exists() and not overwrite:
         raise ZpetAssembleError("output-exists", f"Output already exists: {output}")
     entries = zpet_v1.read_directory_entries(source)
     try:
-        manifest = json.loads(entries["manifest.json"].decode("utf-8"))
-    except (KeyError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        manifest = json.loads(entries["manifest.json"].decode("utf-8"), object_pairs_hook=_unique_keys)
+    except (KeyError, ValueError) as exc:
         raise ZpetAssembleError("invalid-source", f"manifest.json is not readable JSON: {exc}") from exc
     write_v2_archive(output, manifest, {path: data for path, data in entries.items() if path != "manifest.json"})
     assets = manifest.get("assets")
@@ -572,14 +574,14 @@ def read_manifest_header(source: Path) -> dict[str, Any] | None:
     source = source.expanduser().resolve()
     if source.is_dir():
         manifest_path = source / "manifest.json"
-        if not manifest_path.is_file():
+        if not manifest_path.is_file() or manifest_path.stat().st_size > zpet_v1.MANIFEST_MAX_BYTES:
             return None
         data = manifest_path.read_bytes()
     elif source.is_file():
         try:
             with zipfile.ZipFile(source) as archive:
                 name = "manifest.json" if "manifest.json" in archive.namelist() else None
-                if name is None:
+                if name is None or archive.getinfo(name).file_size > zpet_v1.MANIFEST_MAX_BYTES:
                     return None
                 data = archive.read(name)
         except zipfile.BadZipFile:
@@ -626,6 +628,8 @@ def _load_image_slot(config_dir: Path, value: Any, *, label: str) -> tuple[Path,
     suffix = path.suffix.lower()
     if suffix not in {".png", ".webp"}:
         raise ZpetAssembleError("unsupported-image", f"image for {label} must be .png or .webp: {path}")
+    if path.stat().st_size > zpet_v1.ASSET_MAX_BYTES:
+        raise ZpetAssembleError("asset-too-large", f"image for {label} exceeds 8 MiB")
     data = path.read_bytes()
     mime = "image/png" if suffix == ".png" else "image/webp"
     if not data or zpet_v1.read_image_dimensions(data, mime) is None:
@@ -724,7 +728,7 @@ def _normalize_authoring_action_groups(
         material_ids: set[str] = set()
         first_enabled_asset: str | None = None
         for material in materials:
-            if not isinstance(material, dict) or set(material) - {"id", "assetId", "label", "enabled"}:
+            if not isinstance(material, dict) or set(material) - {"id", "assetId", "label", "enabled", "clipRef"}:
                 raise ValueError(f"action group {group_id} material is invalid")
             material_id = material.get("id")
             asset_id = material.get("assetId")
@@ -740,11 +744,20 @@ def _normalize_authoring_action_groups(
                 raise ValueError(f"action group {group_id} material {material_id} label/enabled is invalid")
             if enabled and first_enabled_asset is None:
                 first_enabled_asset = asset_id
+            clip_ref = material.get("clipRef")
+            if "clipRef" in material:
+                if state != "free-activity" or slot_ref != "free-activity":
+                    raise ValueError(f"Only free-activity materials can bind a clip: {group_id}/{material_id}")
+                if (not isinstance(clip_ref, dict) or set(clip_ref) != {"id", "enabled"}
+                        or not isinstance(clip_ref["id"], str) or not zpet_v1.is_safe_asset_id(clip_ref["id"])
+                        or not isinstance(clip_ref["enabled"], bool)):
+                    raise ValueError(f"Invalid clipRef for {group_id}/{material_id}")
             normalized_materials.append({
                 "id": material_id,
                 "assetRef": {"type": "package", "assetId": asset_id},
                 "enabled": enabled,
-                "label": label,
+                **({"label": label.strip()} if label.strip() else {}),
+                **({"clipRef": dict(clip_ref)} if clip_ref else {}),
             })
         if state == "idle" and first_enabled_asset is None:
             raise ValueError("The idle action group must have at least one enabled material")
@@ -837,6 +850,124 @@ def _normalize_authoring_action_groups(
     if unused:
         raise ValueError(f"Assets are not referenced by actionGroups materials: {', '.join(unused)}")
     return normalized_groups, routes, appearance_assets
+
+
+def _unique_keys(items: list[tuple[str, Any]]) -> dict[str, Any]:
+    result = {}
+    for key, value in items:
+        if key in result:
+            raise ValueError(f"Duplicate JSON key: {key}")
+        result[key] = value
+    return result
+
+
+def _clip_input(root: Path, value: Any, suffix: str) -> Path:
+    if not isinstance(value, str) or not value or not zpet_v1.is_safe_entry_path(value):
+        raise ValueError("A clip must use relative paths inside its authoring directory")
+    path = root / value
+    if (path.suffix.lower() != suffix or not path.is_file() or not path.resolve().is_relative_to(root.resolve())
+            or any((root / parent).is_symlink() for parent in [Path(value), *Path(value).parents])):
+        raise ValueError(f"Expected a local regular {suffix} file: {value}")
+    return path
+
+
+def _assemble_clips(
+    raw: Any, config_dir: Path, suite: dict[str, Any], assets: dict[str, dict[str, Any]],
+) -> dict[str, Any] | None:
+    """Resolve author paths and calculate budgets. Canonical remains the pixel and schema gate."""
+    used = {
+        material["clipRef"]["id"]
+        for group in suite["actionGroups"]["groups"]
+        for material in group["visual"]["materialPool"]["materials"]
+        if "clipRef" in material
+    }
+    if raw is _MISSING and not used:
+        return None
+    if not isinstance(raw, dict) or not raw or set(raw) != used:
+        raise ValueError("clips keys must match all material clipRef IDs, including disabled bindings")
+    idle = assets[suite["appearanceRefs"]["idle"]["assetId"]]
+    idle_hash = hashlib.sha256(idle["bytes"]).hexdigest()
+    portrait_bytes = sum(record["size"] for record in assets.values())
+    budget: dict[str, Any] = {
+        "portraitCount": len(assets), "portraitBytes": portrait_bytes,
+        "pageCount": 0, "pageBytes": 0, "frameCount": 0, "pagePixels": 0,
+        "peakDecodedPageBytes": 0, "maskBytes": 0, "clips": [],
+    }
+    fields = {"kind", "width", "height", "fps", "columns", "rows", "frameCount", "pages", "alignment"}
+    clips: dict[str, Any] = {}
+    for clip_id, declaration in raw.items():
+        root = config_dir
+        if isinstance(declaration, str):
+            descriptor = _clip_input(config_dir, declaration, ".json")
+            if descriptor.stat().st_size > zpet_v1.MANIFEST_MAX_BYTES:
+                raise ValueError(f"{clip_id}: clip descriptor is too large")
+            root = descriptor.parent
+            declaration = json.loads(descriptor.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
+        if not isinstance(declaration, dict) or not fields <= declaration.keys() <= fields | {"idleSha256"}:
+            raise ValueError(f"{clip_id}: invalid clip descriptor fields")
+        clip = dict(declaration)
+        width, height, frames = clip["width"], clip["height"], clip["frameCount"]
+        page_paths = clip["pages"]
+        if (any(type(n) is not int or n <= 0 for n in (width, height, frames))
+                or frames > 240 or max(width * 3, height * 2) > zpet_v1.IMAGE_MAX_DIMENSION
+                or (clip["fps"], clip["columns"], clip["rows"]) != (24, 3, 2)
+                or not isinstance(page_paths, list) or len(page_paths) != (frames + 5) // 6):
+            raise ValueError(f"{clip_id}: invalid frame dimensions, duration, playback or page count")
+        alignment = clip["alignment"]
+        if (not isinstance(alignment, dict) or set(alignment) != {"centerX", "baselineY", "scale"}
+                or any(type(v) not in (int, float) for v in alignment.values())
+                or not 0 <= alignment["centerX"] <= width or not 0 <= alignment["baselineY"] <= height
+                or not 0 < alignment["scale"] <= 4):
+            raise ValueError(f"{clip_id}: invalid alignment")
+        if clip["kind"] == "idle":
+            clip.setdefault("idleSha256", idle_hash)
+            if not isinstance(clip["idleSha256"], str) or not re.fullmatch("[0-9a-f]{64}", clip["idleSha256"]):
+                raise ValueError(f"{clip_id}: invalid idleSha256")
+        elif clip["kind"] != "flip" or "idleSha256" in clip:
+            raise ValueError(f"{clip_id}: invalid kind or idle binding")
+
+        pixels = width * height * 6
+        peak = min(2, len(page_paths)) * pixels * 4
+        mask_bytes = ((width * height + 7) // 8) * frames
+        if (peak > 64 * 1024**2 or mask_bytes > 16 * 1024**2
+                or budget["maskBytes"] + mask_bytes > 64 * 1024**2
+                or len(assets) + len(page_paths) > zpet_v1.ASSET_MAX_COUNT):
+            raise ValueError(f"{clip_id}: clip or package budget exceeded")
+        pages = []
+        page_bytes = 0
+        for index, page in enumerate(page_paths):
+            path = _clip_input(root, page, ".webp")
+            _, data, mime = _load_image_slot(root, str(path), label=f"clips.{clip_id}.pages[{index}]")
+            if zpet_v1.read_image_dimensions(data, mime) != (width * 3, height * 2):
+                raise ValueError(f"{clip_id}: page {index} has the wrong dimensions")
+            page_bytes += len(data)
+            if portrait_bytes + budget["pageBytes"] + page_bytes > zpet_v1.TOTAL_ASSET_MAX_BYTES:
+                raise ValueError(f"{clip_id}: package assets exceed 64 MiB")
+            base = page_id = f"clip-{len(clips)}-{index}"
+            suffix = 0
+            while page_id in assets:
+                suffix += 1
+                page_id = f"{base}-{suffix}"
+            assets[page_id] = {
+                "path": f"assets/{page_id}.webp", "mime": mime, "size": len(data), "bytes": data,
+            }
+            pages.append(page_id)
+        clips[clip_id] = {**clip, "pages": pages}
+        budget["clips"].append({
+            "id": clip_id, "kind": clip["kind"], "frameCount": frames, "pageCount": len(pages),
+            "pageBytes": page_bytes, "pagePixels": pixels, "peakDecodedPageBytes": peak,
+            "maskBytes": mask_bytes, "idleMatch": clip["idleSha256"] == idle_hash if clip["kind"] == "idle" else None,
+        })
+        budget["pageCount"] += len(pages)
+        budget["pageBytes"] += page_bytes
+        budget["pagePixels"] += pixels * len(pages)
+        budget["frameCount"] += frames
+        budget["maskBytes"] += mask_bytes
+        budget["peakDecodedPageBytes"] = max(budget["peakDecodedPageBytes"], peak)
+    suite["clips"] = clips
+    budget["assetCount"] = len(assets)
+    budget["assetBytes"] = portrait_bytes + budget["pageBytes"]
+    return budget
 
 
 def _validate_persona(value: Any) -> dict[str, Any] | None:
@@ -1064,7 +1195,7 @@ def run_canonical_validator(
 
 
 def assemble_run(options: AssembleOptions) -> AssembleResult:
-    """Assemble a .zpet v2 package from an authoring config.
+    """Assemble a v3 or v4 .zpet package from an authoring config.
 
     Raises ZpetAssembleError for every failure (author input, IO, or canonical
     rejection); the report file is still written whenever the output path is
@@ -1094,8 +1225,8 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
     if not config_path.is_file():
         raise fail("config-not-found", f"authoring config does not exist: {config_path}")
     try:
-        config = json.loads(config_path.read_text(encoding="utf-8"))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        config = json.loads(config_path.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
+    except ValueError as exc:
         raise fail("invalid-config", f"authoring config is not valid JSON: {exc}") from exc
     if not isinstance(config, dict):
         raise fail("invalid-config", "authoring config must be a JSON object")
@@ -1155,6 +1286,8 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
 
     explicit_groups = config.get("actionGroups")
     explicit_mode = "actionGroups" in config
+    if "clips" in suite_section or ("clips" in config and not explicit_mode):
+        raise fail("invalid-clips", "Declare clips at the root and bind them through explicit actionGroups")
     if not explicit_mode and "actionRoutes" in config:
         raise fail("invalid-config", "actionRoutes requires explicit actionGroups")
     images = config.get("images", {} if explicit_mode else None)
@@ -1203,11 +1336,15 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
     asset_records: dict[str, dict[str, Any]] = {}
     gallery_names: dict[str, str] = {}
     original_names: dict[str, str] = {}
+    image_bytes = 0
     for asset_id, value in [*images.items(), *extra_assets.items()]:
         asset_id = str(asset_id)
         if not zpet_v1.is_safe_asset_id(asset_id):
             raise fail("invalid-asset-id", f"image key cannot be used as a package asset id: {asset_id}")
         path, data, mime = _load_image_slot(config_dir, value, label=f"images.{asset_id}")
+        image_bytes += len(data)
+        if image_bytes > zpet_v1.TOTAL_ASSET_MAX_BYTES:
+            raise fail("assets-too-large", "Portraits exceed the total asset budget")
         if asset_id in asset_records:
             raise fail("duplicate-asset", f"asset '{asset_id}' is declared more than once")
         archive_path = f"assets/{asset_id}{path.suffix.lower()}"
@@ -1242,6 +1379,8 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
             raise fail("invalid-config", "avatar.image is required when the avatar section is present")
         path, data, mime = _load_image_slot(config_dir, avatar_value, label="avatar.image")
         asset_id = "avatar"
+        if asset_id in asset_records or (avatar_extra and avatar_extra["has_source"] and "avatar-source" in asset_records):
+            raise fail("duplicate-asset", "An avatar would overwrite an existing portrait")
         archive_path = f"assets/{asset_id}{path.suffix.lower()}"
         asset_records[asset_id] = {"path": archive_path, "mime": mime, "size": len(data), "bytes": data}
         avatar_image = {"assetId": asset_id, "name": path.name}
@@ -1295,9 +1434,13 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
             avatar["source"] = {"assetRef": source_ref, "crop": avatar_extra["crop"]}
         suite["avatar"] = avatar
 
+    try:
+        clip_budget = _assemble_clips(config.get("clips", _MISSING), config_dir, suite, asset_records)
+    except (OSError, ValueError) as exc:
+        raise fail("invalid-clips", str(exc)) from exc
     manifest = {
         "format": PACKAGE_FORMAT,
-        "version": PACKAGE_VERSION,
+        "version": CLIP_PACKAGE_VERSION if clip_budget else PACKAGE_VERSION,
         "metadata": {
             "id": package_id,
             "name": name,
@@ -1342,7 +1485,11 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
             message = f"canonical validation {canonical['status']}"
             if issue.get("code"):
                 message = f"canonical validation rejected the package: {issue.get('code')}"
+                if issue.get("path"):
+                    message += f" at {issue['path']}"
             report = {
+                "packageVersion": manifest["version"],
+                **({"clipBudget": clip_budget} if clip_budget else {}),
                 "format": ASSEMBLE_REPORT_FORMAT,
                 "version": ASSEMBLE_REPORT_VERSION,
                 "ok": False,
@@ -1370,6 +1517,8 @@ def assemble_run(options: AssembleOptions) -> AssembleResult:
     os.replace(temp_output, output)
 
     report = {
+        "packageVersion": manifest["version"],
+        **({"clipBudget": clip_budget} if clip_budget else {}),
         "format": ASSEMBLE_REPORT_FORMAT,
         "version": ASSEMBLE_REPORT_VERSION,
         "ok": True,

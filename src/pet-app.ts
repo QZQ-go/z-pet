@@ -21,7 +21,6 @@ import { collectMountedPetAppElements } from "./pet-app/mounted-elements";
 import { createPetAppPreferencesSnapshotController } from "./pet-app/preferences-snapshot";
 import { persistPetHostPreferenceCommit } from './pet-app/preferences-persistence';
 import { createMountedPetRuntime } from "./pet-app/runtime";
-import { getXiaozClips } from "./pet-app/xiaoz-clips";
 import { attachPetWindowListeners } from "./pet-app/window-listeners";
 import { createPetWindowLayoutSyncController } from "./pet-app/window-layout-sync";
 import { getActiveSuite } from "./state/pet-preferences-service-state";
@@ -445,16 +444,7 @@ export async function mountPetApp(
 		initialRuntimeProjection,
 		performanceProfile,
 		enableHover: !isDcompNativePetSurfaceSpikeMode() && !idleExperiment,
-		getActivityClips: isDcompNativePetSurfaceSpikeMode() || idleExperiment || typeof createImageBitmap !== "function"
-			? undefined
-			: () => {
-				if (!renderedPreferences.freeActivityClipsEnabled) return;
-				return getXiaozClips(
-					getActiveSuite(renderedPreferences),
-					activeImageManager.resolveSnapshot("idle").src,
-					preferencesSnapshotController.getActiveRuntimeProjection(),
-				);
-			},
+		enableClips: !isDcompNativePetSurfaceSpikeMode() && !idleExperiment && typeof createImageBitmap === "function",
 		resolveIdleAnimationRenderer: (profile) =>
 			resolveMainPetIdleAnimationRenderer(profile, idleExperiment, overlayWindow),
 		getControlSurface,
@@ -481,6 +471,7 @@ export async function mountPetApp(
 	let reflowReplyScale: (() => boolean) | undefined;
 	const preferencesSnapshotController =
 		createPetAppPreferencesSnapshotController({
+			installedAssetRegistry,
 			baseAppearance: appearance,
 			initialPreferences,
 			imageManager: activeImageManager,

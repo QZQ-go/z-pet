@@ -1,5 +1,12 @@
 export const ZPET_PACKAGE_FORMAT = 'zpet';
+// Still-only packages continue to use v3. The versions are independent of
+// the install job, action groups, routes and the outer backup archive.
 export const ZPET_PACKAGE_VERSION = 3;
+export const ZPET_CLIP_PACKAGE_VERSION = 4;
+
+export function isSupportedZpetPackageVersion(version: unknown): version is 3 | 4 {
+  return version === ZPET_PACKAGE_VERSION || version === ZPET_CLIP_PACKAGE_VERSION;
+}
 
 export const ZPET_PACKAGE_LIMITS = {
   manifestMaxBytes: 256 * 1024,
@@ -24,7 +31,8 @@ export function createUniquePackageAssetId(
   }
 
   for (let index = 2; ; index += 1) {
-    const candidate = `${preferredAssetId}-${index}`;
+    const suffix = `-${index}`;
+    const candidate = preferredAssetId.slice(0, ZPET_PACKAGE_LIMITS.assetIdMaxLength - suffix.length) + suffix;
     if (!manifestAssets[candidate]) {
       return candidate;
     }

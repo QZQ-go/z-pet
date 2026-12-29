@@ -317,6 +317,11 @@ describe("pet-suite-package-import", () => {
 			},
 		}, suite.id);
 		expect(exported).not.toBeNull();
+		const shared = (await parsePetSuitePackageArchive(exported!))!.manifest.suite;
+		expect(shared.galleryItems.find(item => item.assetRef?.assetId === "auto-avatar-2")?.id)
+			.toBe("gallery-auto-avatar-2");
+		expect(JSON.stringify(shared)).not.toContain("user:imported/");
+		expect(JSON.stringify(shared.galleryItems)).not.toContain(suite.id);
 		const again = await importPetSuitePackageArchiveWithResult(sanitizePetPreferences({}), exported!, createDriver(), {
 			...withPackageInstanceId("again"), generateMissingAvatar: generate,
 		});
@@ -1351,7 +1356,7 @@ describe("pet-suite-package-import", () => {
 		const bundle = createBundle();
 		const archive = await serializePetSuitePackageArchive({
 			...bundle,
-			manifest: { ...bundle.manifest, version: 4 } as unknown as typeof bundle.manifest,
+			manifest: { ...bundle.manifest, version: 5 } as unknown as typeof bundle.manifest,
 		});
 		await expect(importPetSuitePackageArchiveWithResult(
 			sanitizePetPreferences({}), archive, driver, withPackageInstanceId("pkg-1"),

@@ -38,7 +38,7 @@ function resolveActionEditorMaterialPoolCatalogItemLabel(
   return resolveGalleryItemLabel(item, preferencesSnapshot);
 }
 
-function createActionEditorMaterialPoolCatalogItems({
+export function createActionEditorMaterialPoolCatalogItems({
   systemItems,
   galleryItems,
   preferencesSnapshot,
@@ -80,17 +80,21 @@ function findActionEditorMaterialCatalogItemByRef({
 
 function renderActionEditorMaterialPoolItem({
   actionGroupId,
+  actionName,
+  hasClipEditor,
   material,
   isCover,
   catalogItem,
 }: {
   actionGroupId: string;
+  actionName: string;
+  hasClipEditor: boolean;
   material: PetActionGroupMaterialRef & { src: string | null };
   isCover: boolean;
   catalogItem: ActionEditorMaterialPoolCatalogItem | null;
 }): string {
   const materialRefId = escapeHtml(formatActionEditorAssetRefId(material.assetRef));
-  const label = escapeHtml(material.label ?? catalogItem?.title ?? material.assetRef.assetId);
+  const label = escapeHtml(material.label ?? catalogItem?.title ?? actionName);
   const previewSrc = material.src || catalogItem?.src || "";
   const coverActionAttributes = isCover ? " disabled aria-disabled=\"true\"" : "";
   const thumbMarkup = previewSrc
@@ -116,6 +120,10 @@ function renderActionEditorMaterialPoolItem({
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-material-cover="${escapeHtml(actionGroupId)}" data-action-editor-material-id="${escapeHtml(material.materialId ?? "")}" data-action-editor-material-ref="${materialRefId}"${coverActionAttributes}>设为封面</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostDanger}" type="button" data-action-editor-material-remove="${escapeHtml(actionGroupId)}" data-action-editor-material-id="${escapeHtml(material.materialId ?? "")}" data-action-editor-material-ref="${materialRefId}">移除</button>
 			</div>
+			${hasClipEditor ? `<div class="pet-action-clip-entry" data-clip-entry="${escapeHtml(material.materialId ?? "")}" hidden>
+				<span data-clip-summary></span>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-clip-open></button>
+			</div>` : ""}
 		</li>
 	`.trim();
 }
@@ -146,6 +154,7 @@ export function renderActionEditorMaterialPoolPage({
     (material) => material.assetRef,
   );
   const coverId = actionGroup.materialPool.coverMaterial?.id;
+  const hasClipEditor = actionGroup.slot === "free-activity" && actionGroup.summary.stateGroupId === "free-activity";
   const materialListMarkup =
     persistentMaterials.length === 0
       ? `
@@ -159,6 +168,8 @@ export function renderActionEditorMaterialPoolPage({
             .map((material) =>
               renderActionEditorMaterialPoolItem({
                 actionGroupId: actionGroup.id,
+                actionName: actionGroup.definition.name,
+                hasClipEditor,
                 material: {
                   materialId: material.id,
                   src: material.src,
@@ -256,6 +267,7 @@ export function renderActionEditorMaterialPoolPage({
 						<div class="pet-action-editor-material-pool__summary">
 							<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-material-count="${actionGroupId}">${persistentMaterials.length} 张素材</span>
 							<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-material-enabled-count="${actionGroupId}">${actionGroup.materialPool.enabledMaterials.filter((material) => material.assetRef).length} 张启用</span>
+							${hasClipEditor || actionGroup.slot === "idle" ? `<button type="button" class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" data-clip-review hidden>换装检查</button>` : ""}
 						</div>
 						${materialListMarkup}
 					</section>

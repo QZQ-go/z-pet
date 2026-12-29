@@ -80,6 +80,7 @@
 - 控制台侧栏默认展开并记住手动选择，普通设置、交互蓝图和内部创作子流程共用同一折叠偏好；切换页面或直接打开蓝图不自动折叠。动作创作分组中，`动作模板` 位于 `交互蓝图` 上方。
 - 蓝图使用全幅画布与按需 inspector 卡。窗口 chrome 行只服务系统层，蓝图不渲染窗口控件行内容：命令入口为浮动在画布右上角的齿轮菜单（新增动作、重置及预览折叠），inspector 顶部下移为其让位；状态组选择器以小圆角矩形放在齿轮左侧，同高并排组成右上角工具组；当前状态组的未绑定触发与动作警告聚合在右下角带数量的警告按钮中，点击后向上展开待处理详情，条目进入对应 inspector（当前形态见 [0023](./action-orchestration-workspace/decisions/0023-state-group-picker-canvas-toolbar.md) 与 [0024](./action-orchestration-workspace/decisions/0024-canvas-pending-notices.md)，历史边界见 [0011](./action-orchestration-workspace/decisions/0011-blueprint-title-menu.md)、[0021](./action-orchestration-workspace/decisions/0021-state-group-picker-canvas-context-bar.md) 与 [0022](./action-orchestration-workspace/decisions/0022-canvas-floating-gear-menu.md)）。侧栏展开时工具位于分隔线右侧，收起后让出红绿灯和开关的位置；保留可拖动空白，交互控件不作为窗口拖动热区。一级页面之间统一通过侧栏切换，不记录来源页面或提供历史返回按钮。
 - 蓝图顶部工具区兼顾平台安全区和紧凑操作高度；画布紧接其下，不叠加独立画布工具栏行、空白行或内容上边距。缩放与重置位于画布角落，不再提供输入方式菜单；滚动平移，Ctrl/⌘＋滚动或捏合缩放。预览停靠在画布视口左上角、属性停在右上角，两者都不占布局列；预览可折叠，属性仅在选中对象时出现，初始适配不再为预览预留宽度（见 [0009](./action-orchestration-workspace/decisions/0009-canvas-first-workspace.md) 与 [0014](./action-orchestration-workspace/decisions/0014-preview-dock-top-left.md)）。预览卡保持可识别容器身份（细边框、圆角、投影与「实时预览」标题栏），实心白底改为 45% 半透 surface 加背景磨砂，画布内容以模糊色块透过卡片（见 [0026](./action-orchestration-workspace/decisions/0026-frosted-preview-card.md)）；去掉容器边界、让桌宠透明悬浮于画布并在空白区穿透指针的方案已实现后被否决（丢失边界感，进入蓝图无法识别该区域），不要再作为降低预览权重的候选，重试门槛见 [0025](./action-orchestration-workspace/decisions/0025-transparent-floating-preview.md)。
+- 蓝图底部的「添加动作组」加号默认居中，静息组隐藏。展开随机自由活动后，若加号会遮住动作卡片，且左下角缩放工具和卡片之间有足够空隙，加号就在这段空隙中居中。移开卡片或收起活动池后，加号恢复原位。避让不改变画布的缩放或平移。见 [0017](./action-orchestration-workspace/decisions/0017-floating-create-action-affordance.md)。
 - 蓝图 inspector 的行为参数与触发绑定选择器（动作模板、触发方式 / 添加触发 / 解除触发、未绑定线路的目标动作组）使用共享紧凑选择菜单：隐藏原生 select 只承接值与 change 链路，菜单保留模板候选与状态组的分组标题行、空值项（默认待机 / 解除此触发 / 无触发）和不可编辑时的禁用展示；弹层按 inspector 卡与视口的可用空间决定展开方向并限高，选中对象重绘后焦点回到同一选择器（ZP-2026-0108 Wave C）。
 - 蓝图 inspector 的内容顺序、素材网格，以及「管理素材」页的卡片布局、尺寸与预览交互，统一见 [交互模型：对象角色](./action-orchestration-workspace/interaction-model.md#对象角色)。取舍依据分别见 [0028](./action-orchestration-workspace/decisions/0028-inspector-action-first-hierarchy.md)、[0029](./action-orchestration-workspace/decisions/0029-inspector-material-thumbnail-grid.md)、[0030](./action-orchestration-workspace/decisions/0030-material-pool-suite-style-grid.md)，本页不重复维护这些参数。
 - 低于 960px 的浏览器 / 异常小窗口以临时覆盖侧栏承接导航：默认关闭，打开后主区域 inert，焦点进入当前导航项，Tab 留在导航与开关之间；Escape、点击遮罩或选择导航项收起并妥善恢复焦点。临时展开不覆盖正常窗口的偏好。
@@ -293,6 +294,10 @@ AI 设置采用 OpenBitFun v1.0.6 的模型池与连续配置流程（ZP-2026-01
 - Body 优先使用 task toolbar + canvas / preview + inspector + coverage rows；空间不足时顺序折为单列。
 - Action group、slot coverage、素材 picker 和安装前 review 都应保持 row / inspector 密度，避免卡片墙。
 
+自由活动的「动作素材」在单条素材行上显示短片类型、片长和可用状态。已绑定的素材通过「试演与编辑」打开「动作短片」二级窗口，未绑定的素材从「添加与试演」进入。舞台和播放状态在左，素材设置在右，窄窗压缩留白并保留操作区。用户可以分别试演静图与短片，也可停止或重播。短片候选按「静息衔接」「翻牌演出」筛选，来自已安装套组。
+
+状态区区分可试演、桌面自动播放受限、资源不可用和静息图已换。素材草稿仅在「保存」时应用，取消或关闭回到原素材行。静息或自由活动素材页有可检查的翻牌演出时显示「换装检查」，支持逐项试演和批量停用。操作步骤见[自由活动短片](../product/动作编辑产品说明.md#自由活动短片)。
+
 禁止：
 
 - 首屏是长说明和一个生成按钮。
@@ -328,7 +333,7 @@ AI 设置采用 OpenBitFun v1.0.6 的模型池与连续配置流程（ZP-2026-01
 - 正文依次排列「全局快捷键」「自由活动」「外观与提示」。各组复用短标题与轻边界设置行，首屏优先显示两项快捷键和活动间隔，窄窗口沿正文滚动。
 - 「呼出快捷输入」和「显示 / 隐藏桌宠」各有「录入」与「恢复默认」。macOS 默认组合分别为 `⌘ ⇧ Space` 和 `⌘ ⌥ P`，Windows 为 `Ctrl Alt Space` 和 `Ctrl Alt P`。轻边界键帽显示当前平台组合并提供完整的无障碍名称。录入时聚焦当前按键，按 Escape 取消。冲突、系统占用和注册失败在对应行显示，用户可以重新录入。
 - 「自由活动间隔」行显示名称、5–60 秒滑块和当前秒数，步长为 1 秒。鼠标悬停或键盘聚焦感叹号时显示「所有桌宠共用此间隔。桌宠静息约这么久后会尝试下一次自由活动。」交互蓝图的自由活动组用「调整活动间隔」定位到此行。
-- 「自由活动时播放短片」放在间隔下方，默认开启。行内说明关闭后仍保留普通活动。开关显示已确认的状态，保存失败时保留原值并提示，键盘可用空格或回车切换。
+- 「自由活动时播放短片」放在间隔下方，默认开启，供当前用户的全部桌宠共用。关闭后自动活动仍使用选中素材的静图。蓝图试演可单独播放短片。开关显示已确认的状态，保存失败时保留原值并提示，键盘可用空格或回车切换。
 - 「界面主题」使用共享紧凑选择菜单切换浅色 / 深色，保存后同步到各窗口。「桌面回复气泡时长」范围为 3–15 秒，默认 5 秒，适用于快捷输入回复与完整聊天收起后的桌面回复预览。保存失败时恢复最近确认的值并通过 toast 反馈。
 
 原生宿主负责快捷键注册和动作分发，控制台使用宿主的注册状态。全局设置的持久化和运行时边界见[偏好存储](../architecture/state/preferences-state.done.md)。

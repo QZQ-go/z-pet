@@ -2,22 +2,22 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-08（ZP-2026-0130：私人记忆 v3 payload 与恢复归属）
+> 最后更新：2026-12-29（ZP-2026-0231：v4 短片套组与展开预算）
 > 更新触发：ZP-2026-0067 Wave 4 备份迁移至 preferences repository port
-> Verified: 2026-11-08
+> Verified: 2026-12-29
 > Code-Anchor: src/backup/backup-service.ts#createBackupService
 
 ## 格式与职责
 
-`.zpetbackup` 是版本化 ZIP：`manifest.json`、`suites/N.zpet`，以及用户显式选择时的 `credentials.enc.json`。manifest 的 `format` 为 `zpet-backup`，当前导出 `version: 3`，继续读取版本 1 / 2。版本 2 允许空套组列表与 `activeSuite: null`，表示源端选中无需备份的原样内置桌宠；版本 1 仍要求有效的套组索引。旧版应用需更新后才能读取版本 3 包。普通 `.zpet` 的格式与凭据排除规则保持独立。
+`.zpetbackup` 是版本化 ZIP，包含 `manifest.json`、`suites/N.zpet`，以及用户显式选择时的 `credentials.enc.json`。外层 manifest 的 `format` 为 `zpet-backup`，当前导出 `version: 3`，继续读取版本 1 / 2。版本 2 允许空套组列表与 `activeSuite: null`，表示源端选中无需备份的原样内置桌宠。版本 1 仍要求有效的套组索引。内层 `.zpet` 独立版本化，同一备份可包含纯图 v3 与含短片 v4。含 v4 套组的备份须由支持 v4 的应用恢复。
 
-`src/backup/backup-format.ts` 负责字段白名单、便携连接身份、套组 SHA-256、条目名称和数量/尺寸检查。公开连接不包含本机 credential ref、测试记录或原始 provider 数据，URL 去除认证信息、query 和 fragment。套组复用已有 archive parser，原生不把外层 ZIP 路径直接解压到文件系统。
+`src/backup/backup-format.ts` 负责字段白名单、便携连接身份、套组 SHA-256、条目名称和数量/尺寸检查。公开连接不包含本机 credential ref、测试记录或原始 provider 数据，URL 去除认证信息、query 和 fragment。套组复用已有 archive parser。外层归档、外层解包条目和各内层套组的累计展开素材与预览分别受备份字节上限约束。解析每个内包时传入剩余展开额度，并执行该桌宠包自身的限制。原生不把外层 ZIP 路径直接解压到文件系统。
 
 `src/backup/backup-service.ts` 负责导出快照、预览、安装套组和合并配置。它只读取正式设置与套组 API，不打包应用数据目录。公开偏好只包含 petScale / performancePowerMode。包内连接身份为 `connection-N`；恢复时生成 `backup-UUID-N` 连接及独立 credential ref，重映射模型选择，实际恢复的套组重新分配身份。
 
-`src/backup/backup-suites.ts` 将 template-seeded 套组与相同版本的内置模板内容比较，仅排除未修改的内置桌宠；用户副本、编辑过的模板、未知模板或旧模板版本均保留。旧包导入时对比解析后的完整套组 manifest，只有无额外素材或预览的原样内置包才跳过。跳过不改写原文件或凭据认证上下文；套组索引仍按原包映射，预览只计实际新增数。源端 activeSuite 为 null 或对应被跳过的内置套组时保留目标端当前选择。此规则不负责删除此前已经导入的副本。
+`src/backup/backup-suites.ts` 将 `template-seeded` 套组与当前同版本的内置模板内容比较，仅排除未修改的内置桌宠。用户副本、编辑过的模板、未知模板和旧模板版本均保留。恢复时对比解析后的完整套组 manifest 和素材字节，有预览的包也保留。原样 v6 模板可以有系统短片分页，页大小相同但成品字节不同的套组仍作为修改过的内容恢复。跳过不改写原文件或凭据认证上下文。套组索引按原包映射，预览只计实际新增数。源端 activeSuite 为 null 或对应被跳过的内置套组时保留目标端当前选择。
 
-恢复安装复用普通 `.zpet` 导入，但在创建新的备份套组身份时补回包中已知模板的 `template-seeded` provenance。它用于延续模板关联、恢复默认策略，以及异闻的小Z候选发现；普通包导入仍为 `imported`，未知模板不补回。异闻有独立默认角色兜底，provenance 不再决定默认篇章的可用性。既有已恢复为 imported 的套组不通过名称猜测或自动改写。
+恢复安装复用普通 `.zpet` 导入，在创建新的备份套组身份时补回包中已知模板的 `template-seeded` provenance。它用于延续模板关联、恢复默认策略，以及异闻的小Z候选发现。普通包导入仍为 `imported`，未知模板不补回。异闻有独立默认角色兜底，provenance 不再决定默认篇章的可用性。既有已恢复为 imported 的套组不通过名称猜测或自动改写。v4 短片随套组恢复绑定、启用状态和成品分页。恢复安装重做像素检查并生成可重建的点击轮廓。备份只存当前套组，升级的上一版本恢复槽及本机短片开关均留在本机。
 
 `src/console/backup-panel.ts` 复用高级设置行与公共二级窗口，提供密码确认、导入预览、忙碌状态和失败重试。界面不获取备份凭据明文，密码不持久化。
 
@@ -40,7 +40,7 @@
 
 偏好读写经 `BackupPreferencesPort`（`readSnapshot` / `getRevision` / `replacePreferences` / `reload`，ZP-2026-0067 Wave 4，ZP-2026-0151 R4 收紧）：导出与导入候选都用 `readSnapshot()` 原子取得「snapshot + 它对应的 revision」，提交时把该 revision 作为 `expectedRevision` 显式传给 repository CAS——revision 已推进即 conflict 失败并要求重新导入，不再按当前 revision 匹配旧候选。补偿回滚同样绑定导入提交产生的 revision，且 before-image 取候选所基于的那份快照（而不是更早的 staged 状态）；外部提交后保留其更改、保留资产并报告部分恢复。
 
-补偿的 revision 只取本次 `committed` outcome 的 `committedRevision`；`unchanged` 表示本事务没有偏好写入，不能据共享 service 当前 revision 推测提交归属。素材清理前重新读取 canonical 并证明被清理对象已无有效引用；补偿冲突或引用证据不足时保留素材与 journal，并报告部分恢复。
+补偿的 revision 只取本次 `committed` outcome 的 `committedRevision`；`unchanged` 表示本事务没有偏好写入，不能据共享 service 当前 revision 推测提交归属。素材清理前重新读取 canonical，并核对当前套组和上一版本恢复槽对立绘及短片分页的引用。补偿冲突或引用证据不足时保留素材与 journal，并报告部分恢复。
 
 若有限同 operationId 重试后仍未取得提交回执，service 返回 `commit-outcome-unknown`。备份导入保留可能已关联的 AI 设置、凭据和素材，保持 import journal 待启动 reconciliation 按 operationId 核对，并报告部分恢复；不能将未知状态当成普通存储失败执行回滚。
 

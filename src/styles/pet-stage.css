@@ -762,11 +762,27 @@
 	overflow: visible;
 }
 
+.pet-motion-mask:has(> .pet-clip) {
+  position: relative;
+}
+
+.pet-clip {
+  position: absolute;
+  left: 50%;
+  top: 100%;
+  width: auto;
+  object-fit: contain;
+  object-position: center;
+  /* A paw can reach past the card. Card capture still gates each event
+     against this exact frame's alpha before it reaches a gesture handler. */
+  pointer-events: auto;
+  user-select: none;
+}
+
 .pet-image:has(+ .pet-clip) {
   display: none;
 }
 
-.pet-clip,
 .pet-image {
   width: 100%;
   height: 100%;

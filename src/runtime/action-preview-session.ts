@@ -1,3 +1,6 @@
+import { loadPetVisualGeometry } from '../asset-store/pet-geometry';
+import { PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD } from '../asset-store/pet-asset-geometry';
+import { applyPetVisualTransform, resolvePetVisualScale } from '../asset-store/pet-visual-scaling';
 import type { PetAppearanceConfig } from '../asset-store/pet-appearance';
 import { createPetImageManager } from '../asset-store/pet-image-manager';
 import { PET_STAGE_BASE_HEIGHT_PX, PET_STAGE_BASE_WIDTH_PX } from './pet-runtime-contract';
@@ -9,6 +12,7 @@ import type { PetIdleMotionStyle } from './pet-idle-motion-style';
 import {
 	PET_PRESENCE_HEARTBEAT_INTERVAL_MS,
 	type PetRuntimeActionGroupMode,
+	type PetRuntimePlaybackEvent,
 	type PetRuntimeAnimationProjection,
 } from './pet-runtime-contract';
 import { createPetState, isTemporaryMode } from './pet-state';
@@ -26,6 +30,9 @@ export interface ActionPreviewRequest {
 	actionGroupId: string;
 	/** Pin the resolved group's material. Null and omission preserve ordinary selection. */
 	materialId?: string | null;
+	/** A requested clip must still belong to the pinned material. */
+	clipId?: string;
+	presentation?: 'clip' | 'static';
 	/**
 	 * Playback semantics handed to the runtime preview override. `once` leaves
 	 * completion to the runtime motion lifecycle plus the action group hold;
@@ -85,6 +92,7 @@ export interface ActionPreviewSessionOptions<TRequest extends ActionPreviewReque
 	 */
 	resolveActionGroup?: (request: TRequest, actionGroup: PetRuntimeActionGroup) => PetRuntimeActionGroup | undefined;
 	messages?: Partial<ActionPreviewSessionMessages>;
+	onPlaybackEvent?: (event: PetRuntimePlaybackEvent) => void;
 	onStateChange?: (state: ActionPreviewSessionState<TRequest>) => void;
 }
 
@@ -139,6 +147,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	isRequestPlayable: requestGate,
 	resolveActionGroup,
 	messages: messageOverrides,
+	onPlaybackEvent,
 	onStateChange,
 }: ActionPreviewSessionOptions<TRequest>): ActionPreviewSession<TRequest> {
 	const messages: ActionPreviewSessionMessages = { ...DEFAULT_ACTION_PREVIEW_MESSAGES, ...messageOverrides };
@@ -165,6 +174,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	let currentProjection: PetRuntimeAnimationProjection | null = null;
 	let pendingRequest: { request: TRequest; prepared?: PetRuntimeActionGroup } | null = null;
 	let transitionPending = false;
+	let clipPhase: 'preparing' | 'visible' | undefined;
 	let mounted = false;
 	let disposed = false;
 	let requestGeneration = 0;
@@ -216,7 +226,8 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			pendingRequest = null;
 			if (next) start(next.request, next.prepared);
 		} else if (state.request) {
-			state = { ...state, phase: currentProjection?.actionId ? 'action' : 'hold' };
+			state = { ...state, phase: clipPhase === 'preparing' ? 'trigger'
+				: clipPhase === 'visible' || currentProjection?.actionId ? 'action' : 'hold' };
 			emit();
 		}
 	};
@@ -245,6 +256,25 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		templateDefinitions: projection.actionTemplates,
 		triggerBindings: { ...projection.triggerBindings, 'scheduler.free-activity': null },
 		enableCardClickFeedback: false,
+		onPlaybackEvent(event) {
+			if (event.type === 'started') {
+				clipPhase = event.selection.kind === 'clip-candidate' ? 'preparing' : undefined;
+			} else if (event.type === 'visible') {
+				clipPhase = event.presentation === 'clip' ? 'visible' : undefined;
+				if (event.reason && state.request?.presentation === 'clip') {
+					state = { ...state, message: event.reason === 'idle-mismatch'
+						? '静息图已更换，改用代表图' : event.reason === 'restricted'
+						? '本机限制动态播放，改用代表图' : '短片资源不可用，改用代表图' };
+				}
+			} else {
+				clipPhase = undefined;
+				if (event.outcome === 'failed') {
+					state = { ...state, phase: 'error', request: null, message: messages.dispatchFailed };
+					emit();
+				}
+			}
+			onPlaybackEvent?.(event);
+		},
 		onAnimationProjectionChanged(projection) {
 			currentProjection = projection;
 			if (!mounted || disposed || state.phase === 'error') return;
@@ -257,6 +287,9 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			}
 		},
 		onVisualTransitionComplete() {
+			// Static renders report synchronously, before publishing their new
+			// projection. Let that projection settle them instead of the old one.
+			if (!transitionPending) return;
 			transitionPending = false;
 			settle();
 		},
@@ -312,9 +345,12 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			return messages.dispatchFailed;
 		}
 		if (request.materialId != null) {
-			const playable = group.materialPool.enabledMaterials.some((material) =>
+			const playable = group.materialPool.enabledMaterials.find((material) =>
 				material.id === request.materialId && material.enabled && material.src);
-			if (!playable) return messages.materialUnavailable;
+			if (!playable || (request.clipId !== undefined && playable.clipRef?.id !== request.clipId)
+				|| (request.presentation === 'clip' && !playable.clipRef?.enabled)) return messages.materialUnavailable;
+		} else if (request.presentation === 'clip' || request.clipId !== undefined) {
+			return messages.materialUnavailable;
 		}
 		return group;
 	}
@@ -351,7 +387,9 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		// renews; the projected hold itself is never rewritten. Hosts that ask
 		// for a bounded loop omit the lease so that same temporary-mode return
 		// ends the preview at the action group hold.
-		const holdsLoopUntilStop = (request.loopHold ?? 'until-stop') === 'until-stop';
+		const pinnedClip = request.presentation !== 'static' && group.materialPool.enabledMaterials.some(
+			material => material.id === request.materialId && material.clipRef?.enabled);
+		const holdsLoopUntilStop = !pinnedClip && (request.loopHold ?? 'until-stop') === 'until-stop';
 		const presenceLeaseId = playbackMode === 'loop' && holdsLoopUntilStop && isTemporaryMode(slot)
 			? beginLoopPresence(slot, group.id, generation)
 			: undefined;
@@ -360,6 +398,8 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			actionToken: slot,
 			actionGroupId: group.id,
 			...(request.materialId != null ? { materialId: request.materialId } : {}),
+			...(request.presentation ? { previewPresentation: request.presentation } : {}),
+			...(request.clipId ? { clipId: request.clipId } : {}),
 			previewPlaybackMode: playbackMode,
 			...(presenceLeaseId !== undefined ? { presenceLeaseId } : {}),
 		}).then((result) => {
@@ -419,10 +459,32 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 				return;
 			}
 			stop();
-			pendingRequest = { request, prepared };
+			if (transitionPending || currentProjection?.visualSlot !== 'idle') pendingRequest = { request, prepared };
+			else start(request, prepared);
 		} else {
 			start(request);
 		}
+	}
+
+	// Clip alignment is relative to the calibrated desktop stage. A preview's
+	// default contain box would shift the feet on both sides of an idle clip.
+	// Read portrait geometry on load/resize only, never from individual frames.
+	function calibrateImage(image: HTMLImageElement) {
+		const src = image.getAttribute('src');
+		if (!projection.clipSource || !src || !image.complete || !image.naturalWidth) return;
+		const idle = imageManager.resolveSnapshot('idle').src;
+		const threshold = PET_ASSET_TRANSPARENT_BOUNDS_ALPHA_THRESHOLD;
+		void Promise.all([loadPetVisualGeometry(idle, threshold), loadPetVisualGeometry(src, threshold)])
+			.then(([base, geometry]) => {
+				if (!base || !geometry || disposed || image.getAttribute('src') !== src
+					|| imageManager.resolveSnapshot('idle').src !== idle) return;
+				const {width, height} = card.getBoundingClientRect();
+				if (width && height) applyPetVisualTransform(image, geometry, {width, height},
+					resolvePetVisualScale(base, {width: PET_STAGE_BASE_WIDTH_PX, height: PET_STAGE_BASE_HEIGHT_PX}));
+			});
+	}
+	function onImageLoad(event: Event) {
+		if (event.target instanceof HTMLImageElement) calibrateImage(event.target);
 	}
 
 	function fit(): void {
@@ -441,6 +503,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		stage.style.setProperty('--pet-subject-frame-height', `${layout.subjectFrameHeight}px`);
 		stage.style.left = `${layout.offsetX}px`;
 		stage.style.top = `${layout.offsetY}px`;
+		if (projection.clipSource) card.querySelectorAll<HTMLImageElement>('.pet-image').forEach(calibrateImage);
 	}
 
 	function onVisibilityChange(): void {
@@ -454,6 +517,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	window.addEventListener('resize', fit);
 	document.addEventListener('visibilitychange', onVisibilityChange);
 	host.addEventListener('error', onImageError, true);
+	host.addEventListener('load', onImageLoad, true);
 	fit();
 	emit();
 
@@ -477,6 +541,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 			window.removeEventListener('resize', fit);
 			document.removeEventListener('visibilitychange', onVisibilityChange);
 			host.removeEventListener('error', onImageError, true);
+			host.removeEventListener('load', onImageLoad, true);
 			runtime.detach();
 			host.replaceChildren();
 		},

@@ -2,7 +2,7 @@ import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance'
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
 import { createPetRuntimeProjection } from '../pet-app/runtime-projection';
 import { createActionPreviewSession, type ActionPreviewRequest } from '../runtime/action-preview-session';
-import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
+import { DEFAULT_PET_SCHEDULER_CONFIG, type PetRuntimePlaybackEvent } from '../runtime/pet-runtime-contract';
 import type { PetPerformanceProfile } from '../runtime/pet-performance-profile';
 import { applySavedAppearanceSources } from '../state/pet-appearance-preferences';
 import { createDesktopPetActionEditorModel } from '../suite/pet-action-editor-model';
@@ -12,6 +12,7 @@ import {
 	resolveSuiteAppearanceSources,
 } from '../suite/pet-suite-asset-resolver';
 import type { PetSuite } from '../suite/pet-suite-model';
+import { resolveSuiteAvatarIdleSource } from '../suite/resolve-suite-avatar-src';
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../suite/pet-system-suite-template';
 import { DEFAULT_PET_TRIGGER_BINDINGS, sanitizePetTriggerBindings } from '../suite/pet-trigger-bindings';
 import { createPetActionOrchestrationWorkflowViewModel, type PetActionWorkflowActionGroup, type PetActionWorkflowChain } from './pet-action-orchestration-workflow-view-model';
@@ -27,6 +28,10 @@ export function createActionWorkflowPreviewData(
 		appearanceSources: suite.appearanceSources,
 		installedAssetRegistry,
 	});
+	if (suite.clips && !suite.appearanceRefs.idle && !appearanceSources.idle) {
+		const idle = resolveSuiteAvatarIdleSource(suite, installedAssetRegistry);
+		if (idle) appearanceSources.idle = idle.src;
+	}
 	const actionGroups = resolveActionGroupAssetSources(suite.actionGroups ?? [], installedAssetRegistry);
 	const createdActionGroups = resolveActionGroupAssetSources(suite.createdActionGroups, installedAssetRegistry);
 	const actionGroupMaterialPools = resolveActionGroupMaterialPoolSources(
@@ -37,6 +42,7 @@ export function createActionWorkflowPreviewData(
 	const inputs = {
 		...suite,
 		suiteId: suite.id,
+		installedAssetRegistry,
 		actionGroups,
 		createdActionGroups,
 		appearanceSources,
@@ -60,6 +66,44 @@ export function createActionWorkflowPreviewData(
 			actionRoutes: suite.actionRoutes,
 			speechPose: suite.speechPose,
 		}),
+	};
+}
+
+/** A material trial pins the exact candidate within the draft's compiled group.
+ * It never enters the canvas route queue or the desktop scheduler. */
+export function mountActionMaterialPreview(
+	host: HTMLElement,
+	data: ReturnType<typeof createActionWorkflowPreviewData>,
+	target: { actionGroupId: string; materialId: string; clipId?: string },
+	onPlaybackEvent: (event: PetRuntimePlaybackEvent) => void,
+	onError: (message: string) => void,
+) {
+	const session = createActionPreviewSession({
+		host,
+		appearance: data.appearance,
+		projection: data.projection,
+		performanceProfile: data.performanceProfile,
+		idleMotionStyle: data.idleMotionStyle,
+		label: `${data.viewModel.suiteName}素材试演`,
+		onPlaybackEvent,
+		onStateChange(next) {
+			if (next.phase === 'error') onError(next.message ?? '素材试演失败');
+		},
+	});
+	return {
+		play(presentation: 'clip' | 'static') {
+			session.play({
+				id: JSON.stringify([target.actionGroupId, target.materialId, presentation, target.clipId]),
+				actionGroupId: target.actionGroupId,
+				materialId: target.materialId,
+				presentation,
+				...(presentation === 'clip' ? { clipId: target.clipId, playbackMode: 'once' } : {}),
+				loopHold: 'group-duration',
+			});
+		},
+		replay: session.replay,
+		stop: session.stop,
+		destroy: session.destroy,
 	};
 }
 

@@ -3,6 +3,7 @@ import {
   readPetSuitePackageArchiveManifestJson,
   diagnosePetSuitePackageManifest,
   createPetSuitePackageBundleFromEntries,
+  validatePetSuiteClipBundlePixels,
 } from './load-zpet-import-api.mjs';
 import { createCanonicalValidatorCli } from './zpet-canonical-validate-core.mjs';
 
@@ -16,6 +17,7 @@ const cli = createCanonicalValidatorCli({
   readPetSuitePackageArchiveManifestJson,
   diagnosePetSuitePackageManifest,
   createPetSuitePackageBundleFromEntries,
+  validatePetSuiteClipBundlePixels,
 });
 
 const exitCode = await cli.main(process.argv.slice(2));

@@ -14,7 +14,9 @@ import {
   projectPetTriggerBindingsFromActionRoutes,
   sanitizePetActionRoutesV1,
 } from './pet-action-routes';
-import type { PetSuite } from './pet-suite-model';
+import type { PetSuite, PetSuiteClip } from './pet-suite-model';
+import { boundPetSuiteClips, sanitizePetSuiteClip } from './pet-suite-clips';
+import { createUniquePackageAssetId } from './pet-suite-package-format';
 import type { PetActionEditorResolvedActionGroupMaterialPool } from './pet-action-editor-model';
 import {
   sanitizeActionEditorActionGroupSettings,
@@ -37,6 +39,30 @@ type ActionGroupState = Pick<
 >;
 
 export type PetActionGroupUpdate = Partial<ActionGroupState>;
+
+/** Copy an installed definition into an editor draft. Selecting a different
+ * suite's identically named clip must not replace other materials' bindings. */
+export function bindPetActionMaterialClip(
+  suite: PetSuite,
+  actionGroupId: string,
+  materialId: string,
+  selection: { id: string; clip: PetSuiteClip; enabled: boolean } | null,
+) {
+  const clips = { ...suite.clips };
+  let ref: PetMaterialClipRef | null = null;
+  if (selection) {
+    const clip = sanitizePetSuiteClip(selection.clip);
+    if (!clip || !isPetMaterialClipRef({ id: selection.id, enabled: selection.enabled })) {
+      throw new Error('Invalid installed clip');
+    }
+    const existing = Object.keys(clips).find(id => JSON.stringify(sanitizePetSuiteClip(clips[id])) === JSON.stringify(clip));
+    const id = existing ?? createUniquePackageAssetId(selection.id, clips);
+    clips[id] = clip;
+    ref = { id, enabled: selection.enabled };
+  }
+  const patch = setPetActionMaterialClip(suite, actionGroupId, materialId, ref);
+  return { ...patch, clips: boundPetSuiteClips(clips, patch.actionGroupsV2) };
+}
 
 /** Update one canonical binding. The caller supplies a reference from its validated clip table.
  * A null reference detaches the clip; enabled=false still owns that reference. */
@@ -136,6 +162,7 @@ export function updatePetActionGroupState(
   // a legacy triggerBindings patch re-derives the routes once; group
   // membership changes only prune dangling route targets; material edits
   // leave routes untouched.
+  const existingById = new Map(canonical.groups.map((group) => [group.id, group]));
   let actionRoutes = current.actionRoutes;
   if (patch.actionRoutes !== undefined) {
     // A malformed route patch is rejected by the compatibility boundary and
@@ -157,17 +184,23 @@ export function updatePetActionGroupState(
       patch.actionGroupMaterialPools !== undefined ||
       patch.removedActionEditorActionGroupIds !== undefined ||
       patch.actionEditorActionGroupSettings !== undefined;
-    const isStandaloneCanonicalPatch = patch.actionGroupsV2 !== undefined &&
-      (!current.actionGroupsV2 || patch.actionGroupsV2.groups.length !== current.actionGroupsV2.groups.length);
+    const hasNewGroupSet = !current.actionGroupsV2 ||
+      actionGroupsV2.groups.length !== current.actionGroupsV2.groups.length;
+    // A candidate-only edit supplies a full V2 snapshot too. Its one triggerRef
+    // per group cannot reconstruct extra legacy bindings to that same group.
+    // Only infer bindings from a V2-only patch if it changed the trigger graph.
+    const changedTrigger = actionGroupsV2.groups.some(group => {
+      const previous = existingById.get(group.id);
+      return !previous || group.lifecycle.state !== previous.lifecycle.state ||
+        group.behavior.trigger.triggerRef !== previous.behavior.trigger.triggerRef;
+    });
+    const deriveFromV2 = patch.actionGroupsV2 !== undefined &&
+      (hasNewGroupSet || (!hasLegacyActionProjectionPatch && (!current.triggerBindings || changedTrigger)));
     actionRoutes = actionRoutes
       ? prunePetActionRoutesForActionGroupsV2(actionRoutes, actionGroupsV2)
       : derivePetActionRoutesFromLegacy({
           actionGroupsV2,
-          // Derive from the full legacy binding map: the V2 projection
-          // flattens multi-entry groups to their first trigger token and
-          // must not become the source of route truth.
-          triggerBindings: patch.actionGroupsV2 !== undefined &&
-            (isStandaloneCanonicalPatch || !hasLegacyActionProjectionPatch)
+          triggerBindings: deriveFromV2
             ? projectPetTriggerBindingsFromActionGroupsV2(actionGroupsV2, current.triggerBindings)
             : current.triggerBindings,
         });
@@ -178,7 +211,6 @@ export function updatePetActionGroupState(
   const routedActionGroupsV2 = (patch.actionRoutes !== undefined || current.actionRoutes !== undefined) && actionRoutes
     ? applyPetActionRoutesToActionGroupsV2TriggerRefs(actionGroupsV2, actionRoutes)
     : actionGroupsV2;
-  const existingById = new Map(canonical.groups.map((group) => [group.id, group]));
   if (!patch.actionGroupsV2) {
     routedActionGroupsV2.groups = routedActionGroupsV2.groups.map((group) => {
       const previous = existingById.get(group.id);

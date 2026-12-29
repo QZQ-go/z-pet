@@ -21,25 +21,34 @@ const catalogPage = (data: unknown[], page = 1, total = data.length) =>
 
 describe("官方桌宠目录", () => {
 	it("按发布顺序选取首个兼容版本，保留各已发布版本摘要以识别本机副本", async () => {
+		const clipRelease = {
+			...release, id: "ba9687b0-e299-48f3-a009-e071e5269c02", manifest_version: 4,
+			sha256: "F".repeat(64),
+		};
 		const releases = [
 			{ ...release, status: "withdrawn", sha256: "d".repeat(64) },
-			{ ...release, manifest_version: 4, sha256: "f".repeat(64) },
+			{ ...release, manifest_version: 5, sha256: "e".repeat(64) },
+			clipRelease,
 			release,
-			{ ...release, id: "ba9687b0-e299-48f3-a009-e071e5269c02", sha256: "b".repeat(64) },
 		];
-		const client = createPetHubClient(async () => catalogPage([{ ...pet, releases }]));
-		await expect(client.catalog()).resolves.toEqual([{
-			id: pet.id, name: "山团团", author: "", description: "", tags: ["原创"],
-			releaseId: release.id, sizeBytes: 2000, sha256: "a".repeat(64),
-			hashes: ["f".repeat(64), "a".repeat(64), "b".repeat(64)],
-			previews: [{ position: 0, slot: "idle" }, { position: 1, slot: "" }],
-		}]);
+		const imagePet = { ...pet, id: "9751a286-95af-4e74-b78b-53ec88be23af" };
+		const client = createPetHubClient(async () => catalogPage([{ ...pet, releases }, imagePet]));
+		await expect(client.catalog()).resolves.toMatchObject([
+			{
+				id: pet.id, name: "山团团", author: "", description: "", tags: ["原创"],
+				releaseId: clipRelease.id, sizeBytes: 2000, sha256: "f".repeat(64),
+				hashes: ["e".repeat(64), "f".repeat(64), "a".repeat(64)],
+				previews: [{ position: 0, slot: "idle" }, { position: 1, slot: "" }],
+			},
+			{ id: imagePet.id, releaseId: release.id, sha256: "a".repeat(64) },
+		]);
 	});
 
 	it("丢弃未上架、不兼容或损坏的条目，跨页按作品去重", async () => {
 		const data = [
 			null, { ...pet, status: "draft" }, { ...pet, id: "../" }, { ...pet, releases: [
 				{ ...release, status: "draft" }, { ...release, manifest_version: 2 },
+				{ ...release, manifest_version: 5 }, { ...release, manifest_version: "4" },
 				{ ...release, size_bytes: 0 }, { ...release, size_bytes: 100_000_000 },
 				{ ...release, sha256: "bad" }, null,
 			] },

@@ -1,3 +1,6 @@
+import type { PetSuite } from "../suite/pet-suite-model";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import { createRuntimeClipSource } from "./runtime-clip-source";
 import {
   createDesktopPetActionEditorModel,
   type PetActionEditorActionGroup,
@@ -130,6 +133,8 @@ function mergeResolvedMaterialSources(
 
 export function createPetRuntimeProjection({
   suiteId,
+  clips,
+  installedAssetRegistry,
   appearanceSources,
   actionEditorActionGroupSettings,
   actionGroups,
@@ -141,6 +146,8 @@ export function createPetRuntimeProjection({
   actionRoutes,
 }: {
   suiteId?: string;
+  clips?: PetSuite["clips"];
+  installedAssetRegistry?: InstalledAssetRegistry;
   appearanceSources: Partial<Record<PetVisualSlot, string>>;
   actionEditorActionGroupSettings: Partial<
     Record<PetVisualSlot, PetActionGroupSetting>
@@ -239,11 +246,17 @@ export function createPetRuntimeProjection({
     )
     .map((diagnostic) => diagnostic.token);
 
+  const compiledFreeActivityGroups = compilePetRuntimeActionGroups(freeActivityActionGroups, suiteId);
+  const clipSource = createRuntimeClipSource(
+    suiteId, appearanceSources.idle ?? BUILT_IN_ASSET_REGISTRY[DEFAULT_SYSTEM_ASSET_IDS.idle].src,
+    clips, compiledFreeActivityGroups, installedAssetRegistry,
+  );
   return {
+    ...(clipSource ? {clipSource} : {}),
     actionGroups: runtimeActionGroups,
     freeActivityActionGroups,
     runtimeActionGroups: compilePetRuntimeActionGroups(runtimeActionGroups, suiteId),
-    runtimeFreeActivityActionGroups: compilePetRuntimeActionGroups(freeActivityActionGroups, suiteId),
+    runtimeFreeActivityActionGroups: compiledFreeActivityGroups,
     availableActionGroupModes,
     availableActionCapabilities,
     selectedAppliedActionIds: runtimeActionGroups.reduce<
@@ -422,6 +435,7 @@ export function createPetRuntimeProjectionFromPreferences(
     | "suiteLibrary"
   > & { triggerBindings?: PetPreferences["triggerBindings"] },
   options: {
+    installedAssetRegistry?: InstalledAssetRegistry;
     appearanceSources?: Partial<Record<PetVisualSlot, string>>;
   } = {},
 ): PetRuntimeProjection {
@@ -455,6 +469,8 @@ export function createPetRuntimeProjectionFromPreferences(
 
   const projection = createPetRuntimeProjection({
     suiteId: activeSuite?.id,
+    clips: activeSuite?.clips,
+    installedAssetRegistry: options.installedAssetRegistry,
     appearanceSources,
     actionEditorActionGroupSettings:
       preferences.actionEditorActionGroupSettings,

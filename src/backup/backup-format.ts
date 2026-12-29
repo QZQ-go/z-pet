@@ -234,9 +234,9 @@ export async function readBackupArchive(bytes: Uint8Array): Promise<ParsedBackup
   let expandedBytes = 0;
   for (const suite of manifest.suites) {
     if (!files[suite.path] || await hashBackupBytes(files[suite.path]) !== suite.sha256) invalidBackup();
-    const bundle = await parsePetSuitePackageArchive(files[suite.path]);
+    const bundle = await parsePetSuitePackageArchive(files[suite.path], BACKUP_MAX_BYTES - expandedBytes);
     if (!bundle) invalidBackup();
-    expandedBytes += Object.values(bundle.assets).reduce((sum, asset) => sum + asset.bytes.length, 0);
+    expandedBytes += Object.values(bundle.assets).reduce((sum, asset) => sum + asset.bytes.length, bundle.preview?.bytes.length ?? 0);
     if (expandedBytes > BACKUP_MAX_BYTES) invalidBackup();
     bundles.push(bundle);
   }

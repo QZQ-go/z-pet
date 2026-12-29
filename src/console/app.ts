@@ -589,6 +589,7 @@ export async function mountPetConsoleApp(
 				appearance,
 				bundledGalleryItems,
 				installedAssetRegistry,
+				installedAssetStoreIndex,
 				appDataAssetStoreDriver,
 				memoryClient,
 				preferencesService,
