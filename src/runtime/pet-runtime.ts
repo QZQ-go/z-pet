@@ -594,7 +594,7 @@ export function createPetRuntime({
           if (activeClip !== current) return;
           const plan = orchestrator.handleIntent({ type: "scheduler-return" });
           const interrupted = reason === "failed" && Boolean(renderer.getHitTestVisual().clipFrame);
-          applyTransitionPlan({ ...plan, animateFlip: interrupted || Boolean(current.clip.poseSrc) });
+          applyTransitionPlan({ ...plan, animateFlip: interrupted || Boolean(current.clip.poseSrc || current.clip.flipOut) });
           scheduler.refresh();
         });
       }
@@ -813,10 +813,10 @@ export function createPetRuntime({
       || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return false;
     const source = getActivityClips();
     if (!source?.clips.length) return false;
-    // One clip, then a full round of three ordinary Xiao Z activities.
-    const index = activityIndex++;
-    if (index % 4 !== 0) return false;
-    const clip = source.clips[(index / 4) % source.clips.length];
+    // Experimental (2026-12-29): every automatic activity is a clip, one after another in
+    // rotation. Ordinary image activities remain only when clips are skipped (preference off,
+    // low power, reduced motion, hidden) and for immediate requests.
+    const clip = source.clips[activityIndex++ % source.clips.length];
     const plan = orchestrator.handleIntent({
       type: "scheduler-enter-free-activity",
       completion: triggerBindings["scheduler.free-activity"]?.completion?.target,

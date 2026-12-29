@@ -10,12 +10,16 @@ describe('desktop Xiao Z clips', () => {
 	const suite = getActiveSuite(defaults);
 	const idle = BUILT_IN_ASSET_REGISTRY[DEFAULT_SYSTEM_ASSET_IDS.idle].src;
 
-	it('resolves the three built-in clips and their page and mask URLs in playback order', () => {
+	it('resolves the six built-in clips and their page and mask URLs in playback order', () => {
 		const projection = createPetRuntimeProjectionFromPreferences(defaults);
 		const source = getXiaozClips(suite, idle, projection);
-		expect(source?.clips.map(clip => clip.id)).toEqual(['sleep', 'ice', 'stretch']);
-		// The ice clip ends on the cold shiver after 90 frames; the others return to the idle pose after 120.
-		expect(source?.clips.map(clip => clip.pages.length)).toEqual([20, 15, 20]);
+		expect(source?.clips.map(clip => clip.id)).toEqual(['sleep', 'ice', 'stretch', 'look', 'phone', 'butterfly']);
+		// The ice clip ends on the cold shiver after 90 frames and the butterfly chase runs 10 s; the others run 120 frames.
+		expect(source?.clips.map(clip => clip.pages.length)).toEqual([20, 15, 20, 20, 20, 40]);
+		// Sleep, stretch and look start and end on the idle pose; ice and phone enter through their own pose.
+		expect(source?.clips.map(clip => clip.poseSrc)).toEqual([undefined, expect.any(String), undefined, undefined, expect.any(String), undefined]);
+		// Only the butterfly chase starts on the idle pose but ends elsewhere, so it alone flips back without a pose.
+		expect(source?.clips.map(clip => clip.flipOut)).toEqual([false, false, false, false, false, true]);
 		for (const clip of source!.clips) {
 			expect(clip.pages.every(Boolean)).toBe(true);
 			expect(clip.hitUrl).toBeTruthy();
@@ -33,7 +37,12 @@ describe('desktop Xiao Z clips', () => {
 		expect(getXiaozClips(suite, idle, projection)).toBeUndefined();
 		projection.triggerBindings['scheduler.free-activity'] = binding;
 		const ice = projection.runtimeFreeActivityActionGroups.find(group => group.id === 'rest-popsicle')!;
+		const iceMaterials = ice.materialPool.enabledMaterials;
 		ice.materialPool.enabledMaterials = [];
+		expect(getXiaozClips(suite, idle, projection)).toBeUndefined();
+		ice.materialPool.enabledMaterials = iceMaterials;
+		const phone = projection.runtimeFreeActivityActionGroups.find(group => group.id === 'rest-phone')!;
+		phone.materialPool.enabledMaterials = [];
 		expect(getXiaozClips(suite, idle, projection)).toBeUndefined();
 	});
 });

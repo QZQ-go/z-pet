@@ -575,7 +575,7 @@ describe("pet-runtime", () => {
     runtime.detach();
   });
 
-  function mountClipRuntime(poseSrc?: string) {
+  function mountClipRuntime(poseSrc?: string, flipOut = false) {
     const harness = createRuntimeHarness();
     const groups = createRuntimeFreeActivityGroups({ durationMs: 5_000 });
     const onAnimationProjectionChanged = vi.fn();
@@ -592,7 +592,7 @@ describe("pet-runtime", () => {
       freeActivityActionGroups: groups,
       getActivityClips: () => ({
         suiteId: "test",
-        clips: [{ id: "clip", width: 4, height: 2, pages: ["page"], hitUrl: "hit", poseSrc }],
+        clips: [{ id: "clip", width: 4, height: 2, pages: ["page"], hitUrl: "hit", poseSrc, flipOut }],
       }),
       schedulerConfig: { freeActivityDelayMs: 1_000, freeActivityDelayJitterMs: 0 },
       random: () => 0.5,
@@ -602,7 +602,7 @@ describe("pet-runtime", () => {
     return { ...harness, runtime, play, cancel, onAnimationProjectionChanged };
   }
 
-  it("lets clips finish on their own clock and leaves normal draws and immediate requests intact", async () => {
+  it("lets clips finish on their own clock, queues the next clip after the idle interval and keeps immediate requests static", async () => {
     const { runtime, play, stage } = mountClipRuntime();
     const immediate = await runtime.dispatch({ type: "request-free-activity" });
     expect(immediate.actionGroupId).toBe("user-free-activity");
@@ -614,7 +614,8 @@ describe("pet-runtime", () => {
     play.mock.calls[0][3]("ended");
     expect(stage.querySelector(".pet-clip")).toBeNull();
     expect(stage.classList.contains("pet--idle")).toBe(true);
-    vi.advanceTimersByTime(18_999);
+    // No ordinary image activity in between: the next clip starts after one idle delay.
+    vi.advanceTimersByTime(999);
     expect(play).toHaveBeenCalledOnce();
     vi.advanceTimersByTime(1);
     expect(play).toHaveBeenCalledTimes(2);
@@ -645,6 +646,29 @@ describe("pet-runtime", () => {
     play.mockRestore();
   });
 
+  it("starts in place but flips back to idle when a clip ending off the idle pose finishes", () => {
+    const { runtime, play, onAnimationProjectionChanged, stage } = mountClipRuntime(undefined, true);
+    try {
+      vi.advanceTimersByTime(1_000);
+      expect(play).toHaveBeenCalledOnce();
+      expect(onAnimationProjectionChanged).toHaveBeenLastCalledWith(expect.objectContaining({
+        visualSlot: "free-activity", transition: "static",
+      }));
+      play.mock.calls[0][3]("ended");
+      expect(onAnimationProjectionChanged).toHaveBeenLastCalledWith(expect.objectContaining({
+        visualSlot: "idle", fromVisualSlot: "free-activity", transition: "flip",
+      }));
+      // The last frame stays on the outgoing face until the card has turned away.
+      expect(stage.querySelector(".pet-clip")).not.toBeNull();
+      vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+      expect(stage.classList.contains("pet--idle")).toBe(true);
+      expect(stage.querySelector(".pet-clip")).toBeNull();
+    } finally {
+      runtime.detach();
+      play.mockRestore();
+    }
+  });
+
   it("cancels an active clip when hidden and skips new ones in low power mode", () => {
     const { runtime, play, cancel, stage } = mountClipRuntime();
     vi.advanceTimersByTime(1_000);
@@ -660,7 +684,7 @@ describe("pet-runtime", () => {
     play.mockRestore();
   });
 
-  it("interrupts a clip at drag start and schedules ordinary activity after release", async () => {
+  it("interrupts a clip at drag start and schedules the next clip after release", async () => {
     const { runtime, play, cancel, stage } = mountClipRuntime();
     try {
       vi.advanceTimersByTime(1_000);
@@ -675,7 +699,7 @@ describe("pet-runtime", () => {
       expect(stage.classList.contains("pet--idle")).toBe(true);
       vi.advanceTimersByTime(1);
       expect(stage.classList.contains("pet--free-activity")).toBe(true);
-      expect(play).toHaveBeenCalledOnce();
+      expect(play).toHaveBeenCalledTimes(2);
     } finally {
       runtime.detach();
       play.mockRestore();
@@ -710,9 +734,8 @@ describe("pet-runtime", () => {
       vi.advanceTimersByTime(499);
       expect(stage.classList.contains("pet--idle")).toBe(true);
       vi.advanceTimersByTime(1);
-      play.mock.calls[0][3]("ended");
       expect(stage.classList.contains("pet--free-activity")).toBe(true);
-      expect(play).toHaveBeenCalledOnce();
+      expect(play).toHaveBeenCalledTimes(2);
     } finally {
       runtime.detach();
       play.mockRestore();

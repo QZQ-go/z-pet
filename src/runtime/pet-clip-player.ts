@@ -11,8 +11,10 @@ export interface PetClip {
 }
 
 export interface PetActivityClip extends PetClip {
-	/** Flip to this pose first. Otherwise the clip shares the idle pose. */
-	poseSrc?: string;
+  /** Flip to this pose first. Otherwise the clip shares the idle pose. */
+  poseSrc?: string;
+  /** Flip back to the idle pose from the last frame although the clip starts on it. */
+  flipOut?: boolean;
 }
 
 const COLUMNS = 3;
