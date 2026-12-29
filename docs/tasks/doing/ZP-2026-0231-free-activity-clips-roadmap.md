@@ -18,7 +18,7 @@ Related: ZP-2026-0230, ZP-2026-0229, ZP-2026-0185.5, ZP-2026-0235
 
 第 1 项已在 Windows 验证点击穿透，macOS 仍需确认下层窗口实际收到点击。
 
-2026-12-27 已交付短片开关和原画分层挥手。2026-12-29 按 [ADR 0019](../../KB/decisions/0019-portable-pet-clips.md) 移除挥手及其成品，当前小 Z 播放[首版三段](../done/ZP-2026-0230-xiaoz-free-activity-clips.md)。
+2026-12-27 已交付短片开关和原画分层挥手。2026-12-29 按 [ADR 0019](../../KB/decisions/0019-portable-pet-clips.md) 移除挥手及其成品，当前小 Z 播放[首版三段](../done/ZP-2026-0230-xiaoz-free-activity-clips.md)。同日把吃冰棍截到 90 帧，停在缩肩发抖后翻回待机，见[运行时短片](../../architecture/runtime/pet-runtime.done.md#桌面小-z-的自由活动短片)。
 
 [小 Z 入口](../../../src/pet-app/xiaoz-clips.ts)仍依赖内置模板来源、默认待机图、三个默认活动组和指定冰棍立绘。更改自由活动候选组可能让三段一起消失。短片不写入用户套组，导出再导入不会带走演出。
 

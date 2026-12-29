@@ -14,8 +14,9 @@ describe('desktop Xiao Z clips', () => {
 		const projection = createPetRuntimeProjectionFromPreferences(defaults);
 		const source = getXiaozClips(suite, idle, projection);
 		expect(source?.clips.map(clip => clip.id)).toEqual(['sleep', 'ice', 'stretch']);
+		// The ice clip ends on the cold shiver after 90 frames; the others return to the idle pose after 120.
+		expect(source?.clips.map(clip => clip.pages.length)).toEqual([20, 15, 20]);
 		for (const clip of source!.clips) {
-			expect(clip.pages).toHaveLength(20);
 			expect(clip.pages.every(Boolean)).toBe(true);
 			expect(clip.hitUrl).toBeTruthy();
 		}

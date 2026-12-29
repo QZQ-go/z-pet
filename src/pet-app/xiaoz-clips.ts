@@ -9,12 +9,12 @@ const urls = import.meta.glob<string>('../assets/motion/*/*', {
 	eager: true, query: '?url', import: 'default',
 });
 
-function clip(id: string, poseSrc?: string): PetActivityClip {
+function clip(id: string, poseSrc?: string, pages = 20): PetActivityClip {
 	const base = `../assets/motion/${id}/`;
 	return {
 		id, poseSrc, width: 458, height: 612,
 		hitUrl: urls[base + 'hit.bin'],
-		pages: Array.from({ length: 20 }, (_, page) =>
+		pages: Array.from({ length: pages }, (_, page) =>
 			urls[base + `pet-${String(page).padStart(2, '0')}.webp`]),
 	};
 }
@@ -22,7 +22,8 @@ function clip(id: string, poseSrc?: string): PetActivityClip {
 const popsicleSrc = BUILT_IN_ASSET_REGISTRY['default-pet/rest-popsicle'].src;
 const clips = [
 	clip('sleep'),
-	clip('ice', popsicleSrc),
+	// Ends on the cold shiver and flips back; it does not return to the holding pose.
+	clip('ice', popsicleSrc, 15),
 	clip('stretch'),
 ];
 
