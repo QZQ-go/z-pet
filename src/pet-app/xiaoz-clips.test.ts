@@ -10,10 +10,10 @@ describe('desktop Xiao Z clips', () => {
 	const suite = getActiveSuite(defaults);
 	const idle = BUILT_IN_ASSET_REGISTRY[DEFAULT_SYSTEM_ASSET_IDS.idle].src;
 
-	it('resolves all four sets of page and mask URLs for the built-in suite', () => {
+	it('resolves the three built-in clips and their page and mask URLs in playback order', () => {
 		const projection = createPetRuntimeProjectionFromPreferences(defaults);
 		const source = getXiaozClips(suite, idle, projection);
-		expect(source?.clips.map(clip => clip.id)).toEqual(['sleep', 'ice', 'stretch', 'wave']);
+		expect(source?.clips.map(clip => clip.id)).toEqual(['sleep', 'ice', 'stretch']);
 		for (const clip of source!.clips) {
 			expect(clip.pages).toHaveLength(20);
 			expect(clip.pages.every(Boolean)).toBe(true);

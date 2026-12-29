@@ -24,7 +24,6 @@ const clips = [
 	clip('sleep'),
 	clip('ice', popsicleSrc),
 	clip('stretch'),
-	clip('wave'),
 ];
 
 export function getXiaozClips(suite: PetSuite, idleSrc: string, projection: PetRuntimeProjection) {

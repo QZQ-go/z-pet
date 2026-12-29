@@ -4,7 +4,7 @@ Title: 自定义桌宠视频演出与分享
 Created: 2026-12-26
 Updated: 2026-12-29
 Scope: desktop-pet, pet-runtime, action-authoring, suite-package
-Source: 维护者确认向自定义桌宠开放静息衔接和翻牌演出，暂缓原画分层制作
+Source: 维护者确认向自定义桌宠开放静息衔接和翻牌演出，小 Z 后续演出采用视频制作
 Children: ZP-2026-0231.2, ZP-2026-0231.3, ZP-2026-0231.4, ZP-2026-0231.5, ZP-2026-0231.6
 Related: ZP-2026-0230, ZP-2026-0229, ZP-2026-0185.5, ZP-2026-0235
 
@@ -18,9 +18,9 @@ Related: ZP-2026-0230, ZP-2026-0229, ZP-2026-0185.5, ZP-2026-0235
 
 第 1 项已在 Windows 验证点击穿透，macOS 仍需确认下层窗口实际收到点击。
 
-2026-12-27 已交付第 2、3 项。小 Z 在[首版三段](../done/ZP-2026-0230-xiaoz-free-activity-clips.md)之后增加了挥手和短片开关。
+2026-12-27 已交付短片开关和原画分层挥手。2026-12-29 按 [ADR 0019](../../KB/decisions/0019-portable-pet-clips.md) 移除挥手及其成品，当前小 Z 播放[首版三段](../done/ZP-2026-0230-xiaoz-free-activity-clips.md)。
 
-[小 Z 入口](../../../src/pet-app/xiaoz-clips.ts)仍依赖内置模板来源、默认待机图、三个默认活动组和指定冰棍立绘。更改自由活动候选组可能让四段一起消失。短片不写入用户套组，导出再导入不会带走演出。
+[小 Z 入口](../../../src/pet-app/xiaoz-clips.ts)仍依赖内置模板来源、默认待机图、三个默认活动组和指定冰棍立绘。更改自由活动候选组可能让三段一起消失。短片不写入用户套组，导出再导入不会带走演出。
 
 复现步骤见[分享与二创调查](../../material/reports/pet-performance-sharing-and-remix-2026-12-29.md)。
 
@@ -80,9 +80,9 @@ Windows 11 x64（26300），WebView2 159.0.4402.78，缩放 200%（DPR 2）。�
 
 见[开关交付与验收](../done/ZP-2026-0231.2-free-activity-clip-preference.md)。当时沿用首次插播与之后每三次普通活动穿插一段的节奏。第 7 项切换后由普通候选轮换接替。
 
-## 3　用第四段验证制作流程
+## 3　原画分层挥手试作与移除
 
-见[挥手制作命令和逐帧验收](../done/ZP-2026-0231.3-xiaoz-wave-clip.md)。现有四段均无独立装饰。将来遇到雪花等效果时，优先尝试制作时从轮廓中排除，仍保留一层画面和一份轮廓。
+试作过程见[挥手制作命令和逐帧验收](../done/ZP-2026-0231.3-xiaoz-wave-clip.md)。将来遇到雪花等效果时，优先尝试制作时从轮廓中排除，仍保留一层画面和一份轮廓。
 
 ## 4　让自定义活动可以绑定短片
 
@@ -102,9 +102,9 @@ Windows 11 x64（26300），WebView2 159.0.4402.78，缩放 200%（DPR 2）。�
 
 ## 7　小 Z 切换与收尾
 
-将打瞌睡、伸懒腰、挥手绑定为静息衔接，吃冰棍绑定为翻牌演出。为每项核对静图回退。更新[默认模板](../../../src/suite/pet-system-suite-template.ts)及代次，按[工作副本约定](../../architecture/state/default-suite-template-and-working-copy.done.md)只在新建或主动恢复默认时写入模板值。不得按来源、名字或图片猜测并改写已有活动池。
+将打瞌睡、伸懒腰绑定为静息衔接，吃冰棍绑定为翻牌演出。为每项核对静图回退。更新[默认模板](../../../src/suite/pet-system-suite-template.ts)及代次，按[工作副本约定](../../architecture/state/default-suite-template-and-working-copy.done.md)只在新建或主动恢复默认时写入模板值。不得按来源、名字或图片猜测并改写已有活动池。
 
-撤销 [getXiaozClips](../../../src/pet-app/xiaoz-clips.ts) 和独立插播计数前，对照旧默认、已编辑、复制、导出重导四条路径。旧工作副本没有绑定时仍保留其原有静态动作，说明原专属演出的变化和补回方式。若需改写在用数据，先按 [ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md) 单独确认范围与恢复证据。新模板关闭短片后同一候选走静图，停用冰棍不影响另外三段。核对实际画面，防止[投影过滤](../../../src/pet-app/runtime-projection.ts)使复制品退回待机图。
+撤销 [getXiaozClips](../../../src/pet-app/xiaoz-clips.ts) 和独立插播计数前，对照旧默认、已编辑、复制、导出重导四条路径。旧工作副本没有绑定时仍保留其原有静态动作，说明原专属演出的变化和补回方式。若需改写在用数据，先按 [ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md) 单独确认范围与恢复证据。新模板关闭短片后同一候选走静图，停用冰棍不影响另外两段。核对实际画面，防止[投影过滤](../../../src/pet-app/runtime-projection.ts)使复制品退回待机图。
 
 连续观察一轮，确认无双播、无额外抽签。自动活动的个人间隔与短片开关继续独立。[活跃档位和扩片规模](../../draft/pet-free-activity-rhythm.md)另议。直接导入任意原视频、独立道具交互、片中台词、聊天舞台播放与更换渲染器均不在本轮。
 
