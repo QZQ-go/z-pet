@@ -1,5 +1,21 @@
 import { createRuntimePetClipReaders, matchesPetClipIdle } from "../asset-store/pet-clip-assets";
-import type { PetClipCandidate, PetRuntimeClipSource, PetRuntimeClipResolution } from "./pet-runtime-contract";
+import type { PetClipCandidate, PetRuntimeClipSource, PetRuntimeClipResolution, PetRuntimeCompiledClip } from "./pet-runtime-contract";
+
+/** An optional pose check must leave time for the usual flip if the idle file stalls. */
+async function matchesOptionalEntry(record: PetRuntimeCompiledClip, idleSrc: string, signal: AbortSignal) {
+  const check = new AbortController();
+  const cancel = () => check.abort();
+  signal.addEventListener("abort", cancel, {once: true});
+  const timeout = setTimeout(cancel, 500);
+  try {
+    return await matchesPetClipIdle(record, idleSrc, check.signal);
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+    signal.removeEventListener("abort", cancel);
+  }
+}
 
 /** Resolve only the accepted material against its own immutable resource set.
  * The source is data. Each playback creates private readers after the checks. */
@@ -22,9 +38,10 @@ export async function resolveClip(
   const alignment = {...record.alignment};
   const readers = createRuntimePetClipReaders(record, pages);
   try {
-    if (!await matchesPetClipIdle(record, source.idleSrc, signal)) return {ok: false, reason: "idle-mismatch"};
+    if (kind === "idle" && !await matchesPetClipIdle(record, source.idleSrc, signal)) return {ok: false, reason: "idle-mismatch"};
+    const entryIdleMatch = kind === "flip" && !!record.entryIdleSha256 && await matchesOptionalEntry(record, source.idleSrc, signal);
     if (signal.aborted) return {ok: false, reason: "stale"};
-    return {ok: true, description: {
+    return {ok: true, entryIdleMatch, description: {
       kind, width, height, alignment, fps, frameCount, columns, rows, pageCount: pages.length, ...readers,
     }};
   } catch {

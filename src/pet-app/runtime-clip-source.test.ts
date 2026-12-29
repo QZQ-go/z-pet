@@ -58,10 +58,53 @@ describe("installed clip sources", () => {
       const resolved = await resolveClip(source, pin(id), source.revision, signal);
       if (!resolved.ok) throw new Error(resolved.reason);
       expect(resolved.description).toMatchObject({frameCount: count, pageCount: pages, width: 13, height: 15});
-      const masks = await resolved.description.readMasks(signal);
-      expect(masks.length).toBe(count * 25);
-      for (let i = 0; i < pages; i++) expect((await resolved.description.readPage(i, signal)).type).toBe("image/webp");
+      for (let i = 0; i < pages; i++) {
+        const { image, masks } = await resolved.description.decodePage(i, signal);
+        expect(masks.length).toBe(Math.min(6, count - i * 6) * 25);
+        expect(image).toMatchObject({width: 39, height: 30});
+        image.close();
+      }
     }
+  });
+
+  it("uses the installed idle digest only to choose a flip clip's entry", async () => {
+    const {preferences, project, pin, source, signal} = await installPixelCat();
+    const clips = getActiveSuite(preferences).clips!;
+    clips.gift.entryIdleSha256 = clips.yawn.idleSha256;
+    const matching = project().clipSource!;
+    expect(matching.revision).not.toBe(source.revision);
+    const gift = pin("open-gift");
+    expect(await resolveClip(matching, gift, matching.revision, signal)).toMatchObject({
+      ok: true, entryIdleMatch: true, description: {kind: "flip"},
+    });
+    for (const idleSrc of [matching.clips[0].pages[0].src, "asset://local/missing"]) {
+      const changed = {...matching, idleSrc};
+      expect(await resolveClip(changed, gift, changed.revision, signal)).toMatchObject({
+        ok: true, entryIdleMatch: false, description: {kind: "flip"},
+      });
+    }
+  });
+
+  it("keeps the clip on a stalled optional idle read but respects a cancelled playback", async () => {
+    const {preferences, project, pin} = await installPixelCat();
+    const clips = getActiveSuite(preferences).clips!;
+    clips.gift.entryIdleSha256 = clips.yawn.idleSha256;
+    const source = project().clipSource!;
+    vi.stubGlobal("fetch", (_src: string, {signal}: {signal: AbortSignal}) => new Promise((_resolve, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), {once: true});
+    }));
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      const resolve = () => resolveClip(source, pin("open-gift"), source.revision, controller.signal);
+      const stalled = resolve();
+      await vi.advanceTimersByTimeAsync(500);
+      await expect(stalled).resolves.toMatchObject({ok: true, entryIdleMatch: false});
+      const cancelled = resolve();
+      controller.abort();
+      await expect(cancelled).resolves.toEqual({ok: false, reason: "stale"});
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
   });
 
   it("verifies ownership, idle pose, enabled binding and frozen page identity", async () => {

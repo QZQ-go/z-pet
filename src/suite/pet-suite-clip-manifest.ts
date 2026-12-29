@@ -5,10 +5,10 @@ import type { PetSuitePackageManifest } from './pet-suite-package-manifest';
 // Shared pre-allocation ceilings for authoring, installation and local playback.
 // The peak is raw RGBA for the current and next pages, not process or GPU memory.
 export const PET_CLIP_PACKAGE_LIMITS = {
-  frameCount: 240,
+  frameCount: 1440,
   peakDecodedPageBytes: 64 * 1024 * 1024,
-  clipMaskBytes: 16 * 1024 * 1024,
-  totalMaskBytes: 64 * 1024 * 1024,
+  clipMaskBytes: 64 * 1024 * 1024,
+  maskCacheBytes: 64 * 1024 * 1024,
 } as const;
 
 export interface PetPackageClip {
@@ -23,6 +23,8 @@ export interface PetPackageClip {
   /** Origin at the top left. Scale is displayed frame height / reference stage height. */
   alignment: { centerX: number; baselineY: number; scale: number };
   idleSha256?: string;
+  /** A flip clip may start on this idle drawing and still flip back from its last frame. */
+  entryIdleSha256?: string;
 }
 
 export interface PetSuiteClipPackageManifest extends PetSuitePackageManifest {
@@ -93,10 +95,12 @@ export function rejectDuplicateKeys(text: string) {
  * ownership are checked separately for local refs and archive asset IDs. */
 export function readClipShape(value: unknown, path: string): Omit<PetPackageClip, 'pages'> & { pages: unknown[] } {
   if (!record(value)) reject('invalid-clip', path);
-  const { kind, width, height, fps, frameCount, columns, rows, pages, alignment, idleSha256 } = value;
+  const { kind, width, height, fps, frameCount, columns, rows, pages, alignment, idleSha256, entryIdleSha256 } = value;
   if (kind !== 'idle' && kind !== 'flip') reject('invalid-kind', path + '.kind');
   if (kind === 'idle' ? typeof idleSha256 !== 'string' || !/^[a-f0-9]{64}$/u.test(idleSha256)
     : idleSha256 !== undefined) reject('invalid-idle-digest', path + '.idleSha256');
+  if (entryIdleSha256 !== undefined && (kind !== 'flip' || typeof entryIdleSha256 !== 'string'
+    || !/^[a-f0-9]{64}$/u.test(entryIdleSha256))) reject('invalid-idle-digest', path + '.entryIdleSha256');
   if (fps !== 24 || columns !== 3 || rows !== 2) reject('invalid-playback', path);
   if (typeof width !== 'number' || typeof height !== 'number'
     || !Number.isSafeInteger(width) || !Number.isSafeInteger(height)
@@ -115,6 +119,7 @@ export function readClipShape(value: unknown, path: string): Omit<PetPackageClip
   return {
     kind, width, height, fps, frameCount, columns, rows, pages, alignment: { centerX, baselineY, scale },
     ...(typeof idleSha256 === 'string' ? { idleSha256 } : {}),
+    ...(typeof entryIdleSha256 === 'string' ? { entryIdleSha256 } : {}),
   };
 }
 
@@ -214,16 +219,13 @@ export function measureClips(
 ) {
   const pages = new Set<string>();
   const budgets: ClipBudget[] = [];
-  let maskBytes = 0;
   for (const [id, clip] of Object.entries(clips)) {
     const path = 'suite.clips.' + id;
     const { frameCount, kind } = clip;
     const pageCount = clip.pages.length;
     const { pagePixels, peakDecodedPageBytes, maskBytes: clipMaskBytes } = clipAllocation(clip);
-    maskBytes += clipMaskBytes;
     if (peakDecodedPageBytes > PET_CLIP_PACKAGE_LIMITS.peakDecodedPageBytes
-      || clipMaskBytes > PET_CLIP_PACKAGE_LIMITS.clipMaskBytes
-      || maskBytes > PET_CLIP_PACKAGE_LIMITS.totalMaskBytes) reject('clip-budget', path);
+      || clipMaskBytes > PET_CLIP_PACKAGE_LIMITS.clipMaskBytes) reject('clip-budget', path);
     let pageBytes = 0;
     for (const [i, page] of clip.pages.entries()) {
       const pagePath = `${path}.pages[${i}]`;

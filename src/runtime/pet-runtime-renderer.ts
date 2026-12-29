@@ -20,6 +20,7 @@ const HOVER_FADE_MS = 150;
 
 export interface PreparedPetPresentation {
 	kind: PetClipDescription['kind'];
+	flipOnEntry: boolean;
 	frame: NonNullable<PetHitTestArgs['clipFrame']>;
 	player: PreparedPetClip;
 }
@@ -97,7 +98,7 @@ export function createPetRuntimeRenderer({
 			if (clipFrame === frame) visualRevision++;
 		});
 		signal.throwIfAborted();
-		return { kind: clip.kind, frame, player };
+		return { kind: clip.kind, flipOnEntry: clip.kind === 'flip', frame, player };
 	}
 
 	function installClip(side: PetFaceSide, clip?: PreparedPetPresentation): void {

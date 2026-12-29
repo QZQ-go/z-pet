@@ -20,15 +20,15 @@ function sample() {
   const initial = loadPetPreferences(store);
   const groups = structuredClone(initial.actionGroupsV2!);
   const phone = groups.groups.find(group => group.id === 'rest-phone')!;
-  const [first, second] = phone.visual.materialPool.materials;
+  const [{ assetRef: sharedPortrait }, { assetRef: alternatePortrait }] = phone.visual.materialPool.materials;
   const materials: PetActionGroupMaterialV2[] = [
-    { ...first, id: 'A', clipRef: { id: 'yawn', enabled: true }, tags: ['light'] },
-    { ...second, id: 'B' },
-    { ...first, id: 'C', clipRef: { id: 'gift', enabled: false }, weight: 3 },
+    { id: 'A', assetRef: sharedPortrait, enabled: true, clipRef: { id: 'yawn', enabled: true }, tags: ['light'] },
+    { id: 'B', assetRef: alternatePortrait, enabled: true },
+    { id: 'C', assetRef: sharedPortrait, enabled: true, clipRef: { id: 'gift', enabled: false }, weight: 3 },
   ];
   phone.visual.materialPool = { coverMaterialId: 'C', materials };
   const other = groups.groups.find(group => group.id === 'expression-happy')!;
-  other.visual.materialPool = { coverMaterialId: 'A', materials: [{ ...first, id: 'A' }] };
+  other.visual.materialPool = { coverMaterialId: 'A', materials: [{ id: 'A', assetRef: sharedPortrait, enabled: true }] };
   const active = updateActiveSuite(initial, { actionGroupsV2: groups });
   const pools = projectPetActionEditorInputsFromActionGroupsV2(groups)!.actionGroupMaterialPools;
   const pool = pools.find(item => item.actionGroupId === phone.id)!;
@@ -75,19 +75,29 @@ describe('suite material identity', () => {
 
   it('keeps explicitly authored free-activity variants when copying the template', () => {
     const initial = createDefaultPetPreferences();
-    const copy = cloneSuite(getActiveSuite(initial), { id: 'copy', name: 'copy' });
+    const projection = (prefs: typeof initial) => createPetRuntimeProjectionFromPreferences(prefs)
+      .runtimeFreeActivityActionGroups.find(group => group.id === 'rest-popsicle')!.materialPool;
+    const groups = structuredClone(initial.actionGroupsV2!);
+    const [ice, alternate] = groups.groups.find(group => group.id === 'rest-popsicle')!.visual.materialPool.materials;
+    expect(ice).toMatchObject({ enabled: true, clipRef: { id: 'ice', enabled: true } });
+    expect(alternate).toMatchObject({ enabled: false });
+    expect(alternate.clipRef).toBeUndefined();
+    expect(projection(initial).enabledMaterials.map(material => material.id)).toEqual([ice.id]);
+
+    alternate.enabled = true;
+    const authored = updateActiveSuite(initial, { actionGroupsV2: groups });
+    const copy = cloneSuite(getActiveSuite(authored), { id: 'copy', name: 'copy' });
     const active = setActiveSuiteInPreferences({
-      ...initial, suiteLibrary: { ...initial.suiteLibrary, suites: [...initial.suiteLibrary.suites, copy] },
+      ...authored, suiteLibrary: { ...authored.suiteLibrary, suites: [...authored.suiteLibrary.suites, copy] },
     }, copy.id);
-    const entries = (prefs: typeof initial) => createPetRuntimeProjectionFromPreferences(prefs)
-      .runtimeFreeActivityActionGroups.find(group => group.id === 'rest-popsicle')!.materialPool.enabledMaterials;
-    expect(entries(active)).toHaveLength(2);
-    expect(entries(active)).toEqual(entries(initial));
+    expect(projection(active).enabledMaterials.map(material => material.id)).toEqual([ice.id, alternate.id]);
+    expect(projection(active)).toEqual(projection(authored));
   });
 
   it('keeps same-image candidates distinct when toggling a third, reordering and saving', () => {
     const { pool, materials, save } = sample();
     const [a, b, c] = pool.materialRefs;
+    expect(b.enabled).toBe(true);
     b.enabled = false;
     pool.materialRefs = [c, b, a];
     const saved = save();

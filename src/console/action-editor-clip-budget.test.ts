@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { strFromU8, strToU8 } from "fflate";
 import { loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import { buildInstalledUserAssetRegistry, resolveInstalledUserAssetPath } from "../asset-store/pet-installed-asset-store";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
@@ -15,15 +14,6 @@ import {
 
 async function installed(extraPortraits = 0) {
   const entries = createPetSuiteClipPackageFixture();
-  const manifest = JSON.parse(strFromU8(entries["manifest.json"]));
-  for (let i = 0; i < extraPortraits; i++) {
-    const id = "still" + i;
-    const path = "assets/" + id + ".webp";
-    entries[path] = entries[manifest.assets.idle.path];
-    manifest.assets[id] = { ...manifest.assets.idle, path };
-    manifest.suite.galleryItems.push({ id, name: id, originalImageName: id, assetRef: { type: "package", assetId: id } });
-  }
-  entries["manifest.json"] = strToU8(JSON.stringify(manifest));
   let json = "";
   const files = new Map<string, Uint8Array>();
   const driver: AppDataAssetStoreDriver & PetSuitePackageExportDriver = {
@@ -42,6 +32,24 @@ async function installed(extraPortraits = 0) {
   const { preferences } = result;
   const base = preferences.suiteLibrary.suites.find(suite => suite.id === "cat")!;
   const index = await loadAppDataAssetStoreIndex(driver);
+  // Import the real clips once. The extra gallery entries exercise save and
+  // export budgets, so populate their already-installed state directly.
+  const idle = index.assets.find(asset => asset.assetId.endsWith("/idle"))!;
+  const portraitBytes = files.get(resolveInstalledUserAssetPath(idle)!)!;
+  for (let i = 0; i < extraPortraits; i++) {
+    const id = "still" + i;
+    const assetId = idle.assetId.replace(/idle$/, id);
+    const asset = { ...idle, assetId, installedPath: undefined };
+    const path = resolveInstalledUserAssetPath(asset)!;
+    asset.src = driver.assetPathToSrc(path);
+    files.set(path, portraitBytes);
+    index.assets.push(asset);
+    base.galleryItems.push({
+      id, name: id, originalImageName: id + ".webp", src: asset.src, userImageName: "",
+      assetRef: { type: "user", assetId },
+    });
+  }
+  json = JSON.stringify(index);
   const target = { actionGroupId: "break", materialId: "hold-gift" };
   const draft = selectMaterialClip(base, target, { id: "ice", clip: getActiveSuite(preferences).clips!.ice });
   return { base, draft, preferences, index, driver, files, target };
@@ -50,10 +58,24 @@ async function installed(extraPortraits = 0) {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("clip save preflight", () => {
-  it("refuses 114 assets plus 20 sheets, keeps the original shareable and accepts a shared smaller clip", async () => {
-    const { preferences, base, draft, target, index, driver } = await installed(100);
-    expect(index.assets).toHaveLength(114);
-    expect(() => saveClipDraft(preferences, base, draft, index)).toThrow(/128/);
+  it("saves and exports a clip above the former 128 asset limit", async () => {
+    const { preferences, base, draft, index, driver } = await installed(120);
+    const saved = saveClipDraft(preferences, base, draft, index);
+    expect(await exportActivePetSuitePackageArchive(saved, driver, base.id)).not.toBeNull();
+  });
+
+  it.each([0, 1])("checks the 2048 asset limit with %i excess assets", async (excess) => {
+    const clip = getActiveSuite(createDefaultPetPreferences()).clips!.ice;
+    const { preferences, base, draft, target, index, driver } = await installed(
+      ZPET_PACKAGE_LIMITS.assetMaxCount - 14 - clip.pages.length + excess,
+    );
+    expect(index.assets.length + clip.pages.length).toBe(2048 + excess);
+    if (!excess) {
+      const saved = saveClipDraft(preferences, base, draft, index);
+      expect(await exportActivePetSuitePackageArchive(saved, driver, base.id)).not.toBeNull();
+      return;
+    }
+    expect(() => saveClipDraft(preferences, base, draft, index)).toThrow(/2048/);
     expect(base.clips?.ice).toBeUndefined();
     expect(await exportActivePetSuitePackageArchive(preferences, driver, base.id)).not.toBeNull();
     const smaller = selectMaterialClip(draft, target, { id: "gift", clip: base.clips!.gift });
@@ -65,13 +87,25 @@ describe("clip save preflight", () => {
     expect(() => saveClipDraft(preferences, base, detached, index)).not.toThrow();
   });
 
-  it("allows exactly 128 assets and rejects excess bytes, unavailable pages or a missing idle ref", async () => {
-    const { preferences, base, draft, index, driver } = await installed(94);
-    const saved = saveClipDraft(preferences, base, draft, index);
-    expect(await exportActivePetSuitePackageArchive(saved, driver, base.id)).not.toBeNull();
-    const oversized = structuredClone(index);
-    oversized.assets.slice(0, 8).forEach(asset => { asset.size = ZPET_PACKAGE_LIMITS.assetMaxBytes; });
-    expect(() => saveClipDraft(preferences, base, draft, oversized)).toThrow(/64 MiB/);
+  it("allows exactly 512 MiB of assets and rejects one additional byte", async () => {
+    const { preferences, base, target, index } = await installed(60);
+    const draft = selectMaterialClip(base, target, { id: "gift", clip: base.clips!.gift });
+    const { assetMaxBytes, totalAssetMaxBytes } = ZPET_PACKAGE_LIMITS;
+    const fullAssets = index.assets.slice(0, 63);
+    const [adjustment, ...remainingAssets] = index.assets.slice(63);
+    fullAssets.forEach(asset => { asset.size = assetMaxBytes; });
+    adjustment.size = totalAssetMaxBytes - 63 * assetMaxBytes
+      - remainingAssets.reduce((sum, asset) => sum + asset.size, 0);
+    expect(() => saveClipDraft(preferences, base, draft, index)).not.toThrow();
+    adjustment.size++;
+    expect(() => saveClipDraft(preferences, base, draft, index)).toThrow(/512 MiB/);
+    adjustment.size -= 2;
+    fullAssets[0].size++;
+    expect(() => saveClipDraft(preferences, base, draft, index)).toThrow(/8 MiB/);
+  });
+
+  it("rejects unavailable pages or a missing idle ref", async () => {
+    const { preferences, base, draft, index } = await installed();
     const missing = { ...index, assets: index.assets.filter(asset => !asset.assetId.endsWith("/gift-1")) };
     expect(() => saveClipDraft(preferences, base, draft, missing)).toThrow(/失效/);
     for (const candidate of [base, draft]) {
@@ -82,7 +116,7 @@ describe("clip save preflight", () => {
     expect(() => saveClipDraft(preferences, base, draft, index)).toThrow(/静息图/);
   });
 
-  it("counts disabled bindings against the full contour budget", () => {
+  it("saves individually valid clips beyond the former cumulative contour budget", () => {
     const preferences = createDefaultPetPreferences();
     const base = getActiveSuite(preferences);
     const index = { version: 1 as const, assets: [{
@@ -104,7 +138,8 @@ describe("clip save preflight", () => {
       draft = selectMaterialClip(draft, target, { id, clip: source.clips![id] });
       draft = setMaterialClipEnabled(draft, target, false);
     }
-    expect(() => saveClipDraft(preferences, base, draft, index)).toThrow(/轮廓/);
+    expect(Object.values(draft.clips ?? {}).filter(clip => clip.width === 1200)).toHaveLength(5);
+    expect(() => saveClipDraft(preferences, base, draft, index)).not.toThrow();
   });
 
   it("reads just the selected external sheets, including a broken last page", async () => {

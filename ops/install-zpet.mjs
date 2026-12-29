@@ -17,8 +17,8 @@ export const INSTALL_SCHEMA_VERSION = 1;
 export const INSTALL_PROTOCOL_VERSION = 1;
 export const INSTALL_WAKE_FLAG = "--install-wake";
 export const LIMITS = Object.freeze({
-  payloadBytes: 80 * 1024 * 1024,
-  payloadFiles: 256,
+  payloadBytes: 520 * 1024 * 1024,
+  payloadFiles: 2048 + 2, // assets, manifest and preview
   payloadDepth: 8,
   requestBytes: 16 * 1024,
   operationId: 128,

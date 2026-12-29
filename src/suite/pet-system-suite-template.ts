@@ -123,6 +123,16 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       { id: 'sleep', name: '打瞌睡', description: '小 Z 困得闭上眼睛，打起了瞌睡。', motion: 'sleepy-float' },
       { id: 'stretch', name: '伸懒腰', description: '小 Z 举起双手伸了个懒腰。', motion: 'soft-breath' },
     ];
+    const butterflyGroup: PetActionEditorCreatedActionGroupInput = {
+      id: 'xiaoz-butterfly',
+      name: '扑蝴蝶',
+      description: '小 Z 追着蝴蝶跑了一圈。',
+      stateGroupId: 'free-activity',
+      visualSlot: 'free-activity',
+      assetRef: { type: 'system', assetId: DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS['rest-tiptoe'][0] },
+      durationMs: DEFAULT_PET_REST_CONFIG.restDurationMs,
+      selectedAppliedActionId: 'soft-breath',
+    };
     const createdActionGroups: PetActionEditorCreatedActionGroupInput[] = [
       ...idleClips.map(({ id, name, description, motion }): PetActionEditorCreatedActionGroupInput => ({
         id: 'xiaoz-' + id, name, description, stateGroupId: 'free-activity', visualSlot: 'free-activity',
@@ -130,6 +140,7 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
         durationMs: DEFAULT_PET_REST_CONFIG.restDurationMs,
         selectedAppliedActionId: motion,
       })),
+      butterflyGroup,
       hoverGroup,
     ];
     const triggerBindings = { ...DEFAULT_PET_TRIGGER_BINDINGS, 'pet-hover': hoverGroup.id };
@@ -138,8 +149,16 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       createdActionGroups,
     });
     const actionGroupMaterialPools = createDefaultSystemSuiteActionGroupMaterialPools();
-    const popsicle = actionGroupMaterialPools.find(pool => pool.actionGroupId === 'rest-popsicle')!;
-    popsicle.materialRefs[0].clipRef = { id: 'ice', enabled: true };
+    for (const [actionGroupId, clipId] of [
+      ['rest-phone', 'phone'],
+      ['rest-tiptoe', 'look'],
+      ['rest-popsicle', 'ice'],
+    ] as const) {
+      const pool = actionGroupMaterialPools.find(candidate => candidate.actionGroupId === actionGroupId)!;
+      pool.materialRefs[0].clipRef = { id: clipId, enabled: true };
+      // Keep the other portraits editable without drawing a still in the default round.
+      for (const alternate of pool.materialRefs.slice(1)) alternate.enabled = false;
+    }
     for (const { id } of idleClips) {
       const actionGroupId = 'xiaoz-' + id;
       const assetRef = { type: 'system' as const, assetId: 'bundled/xiaoz-rest-' + id };
@@ -148,6 +167,17 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
         materialRefs: [{ materialId: actionGroupId, assetRef, enabled: true, clipRef: { id, enabled: true } }],
       });
     }
+    const butterflyAssetRef = butterflyGroup.assetRef!;
+    actionGroupMaterialPools.push({
+      actionGroupId: butterflyGroup.id,
+      coverAssetRef: butterflyAssetRef,
+      materialRefs: [{
+        materialId: butterflyGroup.id,
+        assetRef: butterflyAssetRef,
+        enabled: true,
+        clipRef: { id: 'butterfly', enabled: true },
+      }],
+    });
     actionGroupMaterialPools.push({
       actionGroupId: hoverGroup.id,
       coverAssetRef: { type: 'system', assetId: hoverAssetIds[0] },

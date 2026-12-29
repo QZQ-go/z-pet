@@ -35,8 +35,9 @@ export function createRuntimeClipSource(
   for (const [id, value] of Object.entries(clips)) {
     const pages = compilePetClipPages(value, registry);
     if (!pages) continue;
-    const {kind, width, height, alignment, fps, frameCount, columns, rows, idleSha256} = value;
-    compiled.push({id, kind, width, height, alignment: {...alignment}, fps, frameCount, columns, rows, idleSha256, pages});
+    const {kind, width, height, alignment, fps, frameCount, columns, rows, idleSha256, entryIdleSha256} = value;
+    compiled.push({id, kind, width, height, alignment: {...alignment}, fps, frameCount, columns, rows,
+      idleSha256, entryIdleSha256, pages});
   }
   const revision = computePreferencesMutationFingerprint({suiteId, idleSrc, clips: compiled, bindings});
   return {revision, suiteId, idleSrc, bindings, clips: compiled};

@@ -16,7 +16,10 @@ use std::{
     path::{Component, Path, PathBuf},
     sync::{Mutex, OnceLock},
 };
-use tauri::{ipc::Response, WebviewWindow};
+use tauri::{
+    ipc::{Request, Response},
+    WebviewWindow,
+};
 use zeroize::{Zeroize, Zeroizing};
 
 use super::ai::credentials::{
@@ -24,7 +27,7 @@ use super::ai::credentials::{
     validate_ai_credential_ref,
 };
 
-const MAX_FILE_BYTES: usize = 256 * 1024 * 1024;
+const MAX_FILE_BYTES: usize = 544 * 1024 * 1024;
 const MAX_ENVELOPE_BYTES: usize = 1024 * 1024;
 const MAX_PLAINTEXT_BYTES: usize = 256 * 1024;
 const MAX_CONNECTIONS: usize = 100;
@@ -40,6 +43,10 @@ const PROVIDERS: [&str; 6] = [
 const INVALID: &str = "backup-invalid-input";
 const UNAVAILABLE: &str = "backup-credentials-unavailable";
 const DECRYPT_FAILED: &str = "backup-decryption-failed";
+
+fn is_valid_backup_file_size(bytes: u64) -> bool {
+    bytes > 0 && bytes <= MAX_FILE_BYTES as u64
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -113,11 +120,16 @@ fn authorize(label: &str) -> Result<(), String> {
 #[tauri::command]
 pub(crate) async fn backup_write_file(
     window: WebviewWindow,
-    path: String,
-    bytes: Vec<u8>,
+    request: Request<'_>,
 ) -> Result<(), String> {
     authorize(window.label())?;
+    let path = super::binary_write::metadata(request.headers())?.path;
     super::policy::require_selected_path(&window, Path::new(&path))?;
+    let bytes = super::binary_write::bytes(request.body(), MAX_FILE_BYTES)?;
+    if !is_valid_backup_file_size(bytes.len() as u64) {
+        return Err("backup-invalid-size".into());
+    }
+    let bytes = bytes.into_owned();
     tauri::async_runtime::spawn_blocking(move || write_backup_file(&path, &bytes))
         .await
         .map_err(|_| "backup-file-unavailable".to_string())?
@@ -517,7 +529,7 @@ fn resolve_path(path: &str) -> Result<PathBuf, String> {
 }
 
 fn write_backup_file(path: &str, bytes: &[u8]) -> Result<(), String> {
-    if bytes.is_empty() || bytes.len() > MAX_FILE_BYTES {
+    if !is_valid_backup_file_size(bytes.len() as u64) {
         return Err("backup-invalid-size".into());
     }
     let path = resolve_path(path)?;
@@ -555,8 +567,7 @@ fn read_backup_file(path: &str) -> Result<Vec<u8>, String> {
         .map_err(|_| "backup-file-unavailable".to_string())?;
     if !metadata.is_file()
         || metadata.file_type().is_symlink()
-        || metadata.len() == 0
-        || metadata.len() > MAX_FILE_BYTES as u64
+        || !is_valid_backup_file_size(metadata.len())
     {
         return Err("backup-invalid-size".into());
     }
@@ -564,7 +575,7 @@ fn read_backup_file(path: &str) -> Result<Vec<u8>, String> {
     file.take(MAX_FILE_BYTES as u64 + 1)
         .read_to_end(&mut bytes)
         .map_err(|_| "backup-file-unavailable".to_string())?;
-    if bytes.is_empty() || bytes.len() > MAX_FILE_BYTES {
+    if !is_valid_backup_file_size(bytes.len() as u64) {
         return Err("backup-invalid-size".into());
     }
     Ok(bytes)
@@ -816,6 +827,15 @@ mod tests {
             read_backup_file(name).err().as_deref(),
             Some("backup-invalid-size")
         );
+    }
+
+    #[test]
+    fn backup_file_limit_covers_a_maximum_suite_archive_with_overhead() {
+        assert_eq!(MAX_FILE_BYTES, 544 * 1024 * 1024);
+        assert!(is_valid_backup_file_size(520 * 1024 * 1024));
+        assert!(is_valid_backup_file_size(MAX_FILE_BYTES as u64));
+        assert!(!is_valid_backup_file_size(MAX_FILE_BYTES as u64 + 1));
+        assert!(!is_valid_backup_file_size(0));
     }
 
     #[cfg(unix)]

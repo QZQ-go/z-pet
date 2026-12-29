@@ -5,7 +5,7 @@
   "componentVersion": "0.3.5",
   "sourceRepository": "QZQ/z-pet-tool",
   "sourceCommit": "6549ea0362d5876bc2021895d1f00616f801a7b8",
-  "sourceDecision": "Same-maintainer-owned code; user confirmed continued integration on 2026-11-04 and MIT licensing on 2026-11-29. Updated to 0.3.5 for portable action clips and v3/v4 assembly (ZP-2026-0231.6).",
+  "sourceDecision": "Same-maintainer-owned code; user confirmed continued integration on 2026-11-04 and MIT licensing on 2026-11-29. Based on 0.3.5 for portable action clips and v3/v4 assembly, with local capacity and flip-entry updates (ZP-2026-0231.6).",
   "files": [
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/__init__.py",
@@ -16,14 +16,14 @@
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/zpet.py",
       "path": "python/bgremove/zpet.py",
-      "bytes": 35776,
-      "sha256": "12a3abd8febc0b344a9e8409f97d58b592fe277857b0413146a932513b6f382e"
+      "bytes": 35784,
+      "sha256": "4e042616396fbb813f23240563e6c3eadc054adb5f8a4d5a10cec991ec69ca35"
     },
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/zpet_v2.py",
       "path": "python/bgremove/zpet_v2.py",
-      "bytes": 73276,
-      "sha256": "957ff52ac92a455ab579542b6271c7b409b4f7fca202f2c4ead1121aad32648b"
+      "bytes": 74039,
+      "sha256": "18fa44d4fd2c0863b17e23b6d0434fb5c8a4ac63f4432673fc634f2f310e350e"
     },
     {
       "source": "ops/authoring/vendor/zpet-tool-v2/bgremove/contracts/hatch-interaction-profile.v2.json",

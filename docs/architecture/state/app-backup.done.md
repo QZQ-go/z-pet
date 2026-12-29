@@ -15,7 +15,7 @@
 
 `src/backup/backup-service.ts` 负责导出快照、预览、安装套组和合并配置。它只读取正式设置与套组 API，不打包应用数据目录。公开偏好只包含 petScale / performancePowerMode。包内连接身份为 `connection-N`；恢复时生成 `backup-UUID-N` 连接及独立 credential ref，重映射模型选择，实际恢复的套组重新分配身份。
 
-`src/backup/backup-suites.ts` 将 `template-seeded` 套组与当前同版本的内置模板内容比较，仅排除未修改的内置桌宠。用户副本、编辑过的模板、未知模板和旧模板版本均保留。恢复时对比解析后的完整套组 manifest 和素材字节，有预览的包也保留。原样 v6 模板可以有系统短片分页，页大小相同但成品字节不同的套组仍作为修改过的内容恢复。跳过不改写原文件或凭据认证上下文。套组索引按原包映射，预览只计实际新增数。源端 activeSuite 为 null 或对应被跳过的内置套组时保留目标端当前选择。
+`src/backup/backup-suites.ts` 将 `template-seeded` 套组与当前同版本的内置模板内容比较，仅排除未修改的内置桌宠。用户副本、编辑过的模板、未知模板和旧模板版本均保留。恢复时对比解析后的完整套组 manifest 和素材字节，有预览的包也保留。原样 v7 模板可以有系统短片分页，页大小相同但成品字节不同的套组仍作为修改过的内容恢复。跳过不改写原文件或凭据认证上下文。套组索引按原包映射，预览只计实际新增数。源端 activeSuite 为 null 或对应被跳过的内置套组时保留目标端当前选择。
 
 恢复安装复用普通 `.zpet` 导入，在创建新的备份套组身份时补回包中已知模板的 `template-seeded` provenance。它用于延续模板关联、恢复默认策略，以及异闻的小Z候选发现。普通包导入仍为 `imported`，未知模板不补回。异闻有独立默认角色兜底，provenance 不再决定默认篇章的可用性。既有已恢复为 imported 的套组不通过名称猜测或自动改写。v4 短片随套组恢复绑定、启用状态和成品分页。恢复安装重做像素检查并生成可重建的点击轮廓。备份只存当前套组，升级的上一版本恢复槽及本机短片开关均留在本机。
 
@@ -25,7 +25,7 @@
 
 这是维护者确认的可选应用备份例外，不改变 suite / chat / runtime 无权读取凭据的规则。`src-tauri/src/commands/backup.rs` 的五个 command 只允许 `pet-console` 调用：
 
-- `backup_read_file` / `backup_write_file`：只处理 `.zpetbackup` 文件，限制 256 MiB，拒绝符号链接，写入采用私有权限的原子替换。
+- `backup_read_file` / `backup_write_file`：只处理 `.zpetbackup` 文件，限制 544 MiB，以容纳一个 520 MiB v4 套组及归档清单和封装开销。拒绝符号链接，写入采用私有权限的原子替换。
 - `backup_seal_credentials`：仅选择当前导出连接对应的本机 Key，兼容原有连接的旧 provider fallback，不读取环境变量、Hatch 或其他应用 auth store。
 - `backup_restore_credentials`：验证密码、上下文与新 ref 后写入独立凭据，返回事务 ID。
 - `backup_finish_credentials`：完成事务或撤回本次写入；撤回不覆盖其后被修改的凭据。

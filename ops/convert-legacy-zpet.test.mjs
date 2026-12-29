@@ -8,7 +8,9 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import {
   convertLegacyZpetArchive,
   convertLegacyZpetArchiveToDirectoryEntries,
+  LEGACY_ZPET_CONVERSION_LIMITS,
 } from './convert-legacy-zpet.mjs';
+import { ZPET_PACKAGE_LIMITS } from '../src/suite/pet-suite-package-format';
 import { parsePetSuitePackageArchive } from '../src/suite/pet-suite-package-archive';
 import { createPetSuitePackageBundleFromEntries } from '../src/suite/pet-suite-package-source';
 import { LEGACY_FREE_ACTIVITY_DEFAULT_ACTION_IDS } from './free-activity-upgrade-core.mjs';
@@ -194,6 +196,22 @@ function expectCanonicalV2Manifest(manifest) {
 }
 
 describe('convert-legacy-zpet ops script', () => {
+  it('uses the canonical package capacity and manifest limits', () => {
+    expect(LEGACY_ZPET_CONVERSION_LIMITS).toMatchObject({
+      manifestMaxBytes: ZPET_PACKAGE_LIMITS.manifestMaxBytes,
+      assetMaxBytes: ZPET_PACKAGE_LIMITS.assetMaxBytes,
+      totalAssetMaxBytes: ZPET_PACKAGE_LIMITS.totalAssetMaxBytes,
+      archiveMaxBytes: ZPET_PACKAGE_LIMITS.archiveMaxBytes,
+      assetMaxCount: ZPET_PACKAGE_LIMITS.assetMaxCount,
+    });
+    const entries = unzipSync(createLegacyArchive());
+    const manifestBytes = entries['manifest.json'];
+    const atLimit = new Uint8Array(ZPET_PACKAGE_LIMITS.manifestMaxBytes).fill(32);
+    atLimit.set(manifestBytes);
+    entries['manifest.json'] = atLimit;
+    expect(convertLegacyZpetArchive(zipSync(entries)).manifest.version).toBe(3);
+  });
+
   it('materializes each old implicit motion before neutralizing slots without altering authored fields or asset bytes', () => {
     const sourceBytes = editArchiveManifest(createV2PackageArchive(), (manifest) => {
       const originalGroup = manifest.suite.actionGroups.groups[1];

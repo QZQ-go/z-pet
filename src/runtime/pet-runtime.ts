@@ -869,7 +869,7 @@ export function createPetRuntime({
     const canPlay = plan.to === "free-activity" && allowClips()
       && (selection?.source === "preview" || (selection?.source === "automatic" && freeActivityClipsEnabled));
     playback.begin(selection, clipSource, canPlay, clip => {
-      const entry = clip ? { ...plan, appliedAction: null, animateFlip: clip.kind === "flip" } : plan;
+      const entry = clip ? { ...plan, appliedAction: null, animateFlip: clip.flipOnEntry } : plan;
       applyTransitionPlan(entry, clip);
       if (clip) return;
       if (!hasExternalReturnOwner()) scheduler.refresh();

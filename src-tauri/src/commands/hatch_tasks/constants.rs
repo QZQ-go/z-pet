@@ -6,7 +6,8 @@ pub(super) const DEFAULT_PROFILE_ID: &str = "neutral-minimal";
 pub(super) const ACTION_PLAN_PROFILE_ID: &str = "role-action-plan";
 pub(super) const HATCH_TASK_ROOT_DIRECTORY: &str = "hatch-tasks";
 pub(super) const HATCH_TASK_PACKAGE_FILE_NAME: &str = "package.zpet";
-pub(super) const HATCH_TASK_PACKAGE_MAX_BYTES: u64 = 100 * 1024 * 1024;
+pub(super) const HATCH_TASK_PACKAGE_MAX_BYTES: u64 =
+    crate::commands::suite_package::MAX_SUITE_PACKAGE_FILE_BYTES as u64;
 pub(super) const HATCH_TASK_CANCEL_FILE_NAME: &str = "cancel-request.json";
 pub(super) const HATCH_TASK_PIPELINE_STATE_FILE_NAME: &str = "pipeline-state.json";
 pub(super) const HATCH_TASK_PROGRESS_FILE_NAME: &str = "progress.json";

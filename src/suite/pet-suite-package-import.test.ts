@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import "./pet-single-page-clips.test-setup";
 
 // Stable fixture identities keep these tests focused on suite content and UI.
 // The production allocator and deletion isolation are covered in pet-suite-local-id.test.ts.

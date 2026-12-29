@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import './pet-single-page-clips.test-setup';
 import { adaptAppliedPetActionForMode } from '../runtime/pet-applied-actions';
 import type { PetActionTemplateDefinitionV1 } from '../runtime/pet-action-template-registry';
 import { resolveAppliedActionLivePlaybackMode } from '../runtime/pet-motion-lifecycle';

@@ -156,16 +156,18 @@ describe('portable v4 performances', () => {
     const image = PhotonImage.new_from_byteslice(new Uint8Array(await page.arrayBuffer()));
     const pixels = image.get_raw_pixels();
     image.free();
-    const masks = await reader.readMasks(signal);
-    expect(masks.length).toBe(49 * 25);
+    const decoded = await reader.decodePage(8, signal);
+    decoded.image.close();
+    const { masks } = decoded;
+    expect(masks.length).toBe(25);
     for (let pixel = 0; pixel < 13 * 15; pixel++) {
       const offset = Math.floor(pixel / 13) * 39 + pixel % 13;
-      const hit = masks[48 * 25 + (pixel >> 3)] & (0x80 >> (pixel & 7));
+      const hit = masks[pixel >> 3] & (0x80 >> (pixel & 7));
       expect(Boolean(hit)).toBe(pixels[offset * 4 + 3] >= 128);
     }
     expect(masks[masks.length - 1] & 31).toBe(0);
     await expect(reader.readPage(9, signal)).rejects.toThrow('clip-page-index');
-    await expect(reader.readMasks(AbortSignal.abort())).rejects.toThrow();
+    await expect(reader.decodePage(8, AbortSignal.abort())).rejects.toThrow();
     expect(createPetClipReaders(after.clips!.gift, {})).toBeNull();
     files.clear();
     await expect(reader.readPage(0, signal)).rejects.toThrow();

@@ -14,8 +14,7 @@ export async function readPetClipAssetBytes(src: string, signal?: AbortSignal): 
   return bytes;
 }
 
-export const decodePetClipPage: DecodePetClipPage = async bytes => {
-  const bitmap = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+function readPixels(bitmap: ImageBitmap) {
   const canvas = document.createElement('canvas');
   try {
     canvas.width = bitmap.width;
@@ -26,7 +25,21 @@ export const decodePetClipPage: DecodePetClipPage = async bytes => {
     const { width, height, data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
     return { width, height, rgba: data };
   } finally {
-    bitmap.close();
     canvas.width = canvas.height = 0;
+  }
+}
+
+/** The caller owns the bitmap. Read back pixels only on a mask cache miss. */
+export async function openPetClipPage(bytes: Uint8Array) {
+  const image = await createImageBitmap(new Blob([bytes], { type: 'image/webp' }));
+  return { image, pixels: () => readPixels(image) };
+}
+
+export const decodePetClipPage: DecodePetClipPage = async bytes => {
+  const page = await openPetClipPage(bytes);
+  try {
+    return page.pixels();
+  } finally {
+    page.image.close();
   }
 };

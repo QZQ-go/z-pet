@@ -4,12 +4,12 @@ import type { PetSuiteClip } from './pet-suite-model';
 // its transitions. The 20px top/bottom margins leave 572px of visible height.
 const IDLE_SHA256 = '76bfb22d019290f15e06b489625e405339555c09464a7eac5b4b9a851a627365';
 
-function bundledClip(id: string, kind: PetSuiteClip['kind']): PetSuiteClip {
+function bundledClip(id: string, kind: PetSuiteClip['kind'], frameCount = 120): PetSuiteClip {
   return {
-    kind, width: 458, height: 612, fps: 24, frameCount: 120, columns: 3, rows: 2,
+    kind, width: 458, height: 612, fps: 24, frameCount, columns: 3, rows: 2,
     alignment: { centerX: 229.5, baselineY: 592, scale: (400 / 440) * (612 / 572) },
     ...(kind === 'idle' ? { idleSha256: IDLE_SHA256 } : {}),
-    pages: Array.from({ length: 20 }, (_, page) => ({
+    pages: Array.from({ length: Math.ceil(frameCount / 6) }, (_, page) => ({
       type: 'system', assetId: `motion/${id}/pet-${String(page).padStart(2, '0')}.webp`,
     })),
   };
@@ -20,6 +20,10 @@ export function createSystemSuiteClips(): Record<string, PetSuiteClip> {
   return {
     sleep: bundledClip('sleep', 'idle'),
     stretch: bundledClip('stretch', 'idle'),
-    ice: bundledClip('ice', 'flip'),
+    // New copies finish on the shiver. Older copies still reference all 20 pages.
+    ice: bundledClip('ice', 'flip', 90),
+    look: bundledClip('look', 'idle'),
+    phone: bundledClip('phone', 'flip'),
+    butterfly: { ...bundledClip('butterfly', 'flip', 240), entryIdleSha256: IDLE_SHA256 },
   };
 }

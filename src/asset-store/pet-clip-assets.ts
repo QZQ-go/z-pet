@@ -4,7 +4,7 @@ import { sanitizePetSuiteClip } from '../suite/pet-suite-clips';
 import { inspectPetClipPixels, isStaticAlphaWebp } from '../suite/pet-suite-clip-package-webp';
 import type { InstalledAssetRegistry } from './pet-asset-registry';
 import { BUILT_IN_CLIP_PAGE_SOURCES } from './pet-bundled-clip-pages';
-import { decodePetClipPage, readPetClipAssetBytes } from './pet-clip-page-io';
+import { openPetClipPage, readPetClipAssetBytes } from './pet-clip-page-io';
 import { sha256Hex } from './pet-sha256';
 
 // Derived page masks can always be rebuilt from immutable bytes after eviction,
@@ -14,11 +14,15 @@ const bundledDigests = new Map<string, string>();
 let cachedBytes = 0;
 
 function cacheMasks(key: string, masks: Uint8Array) {
-  if (maskCache.has(key)) return;
+  const previous = maskCache.get(key);
+  if (previous) {
+    maskCache.delete(key);
+    cachedBytes -= previous.byteLength;
+  }
   maskCache.set(key, masks);
   cachedBytes += masks.byteLength;
   for (const [id, entry] of maskCache) {
-    if (cachedBytes <= PET_CLIP_PACKAGE_LIMITS.totalMaskBytes && maskCache.size <= 256) break;
+    if (cachedBytes <= PET_CLIP_PACKAGE_LIMITS.maskCacheBytes && maskCache.size <= 256) break;
     maskCache.delete(id);
     cachedBytes -= entry.byteLength;
   }
@@ -35,13 +39,16 @@ export async function readBundledPetClipPage(assetId: string): Promise<Uint8Arra
   return readPetClipAssetBytes(src).catch(() => null);
 }
 
-export async function matchesPetClipIdle(clip: Pick<PetSuiteClip, 'kind' | 'idleSha256'>, idleSrc: string, signal: AbortSignal) {
+export async function matchesPetClipIdle(
+  clip: Pick<PetSuiteClip, 'kind' | 'idleSha256' | 'entryIdleSha256'>, idleSrc: string, signal: AbortSignal,
+) {
   signal.throwIfAborted();
-  if (clip.kind === 'flip') return true;
-  if (!clip.idleSha256 || !idleSrc) return false;
+  if (clip.kind === 'flip' && !clip.entryIdleSha256) return true;
+  const expected = clip.kind === 'idle' ? clip.idleSha256 : clip.entryIdleSha256;
+  if (!expected || !idleSrc) return false;
   const digest = await sha256Hex(await readPetClipAssetBytes(idleSrc, signal));
   signal.throwIfAborted();
-  return clip.idleSha256 === digest;
+  return expected === digest;
 }
 
 export interface PetClipPageSnapshot {
@@ -104,27 +111,27 @@ export function createRuntimePetClipReaders(
     async readPage(index: number, signal: AbortSignal) {
       return new Blob([await load(index, signal)], { type: 'image/webp' });
     },
-    async readMasks(signal: AbortSignal) {
-      signal.throwIfAborted();
-      const masks = new Uint8Array(frameCount * stride);
-      for (const [i, page] of pages.entries()) {
-        const valid = Math.min(6, frameCount - i * 6);
-        const offset = i * 6 * stride;
-        const cached = page.digest && maskCache.get(page.digest);
-        if (cached && cached.length === valid * stride) {
-          masks.set(cached, offset);
-          continue;
-        }
-        const bytes = await load(i, signal);
-        const decoded = await decodePetClipPage(bytes);
+    async decodePage(index: number, signal: AbortSignal) {
+      const bytes = await load(index, signal);
+      const { image, pixels } = await openPetClipPage(bytes);
+      try {
         signal.throwIfAborted();
-        const output = new Uint8Array(valid * stride);
-        const issue = inspectPetClipPixels(decoded, width, height, valid, output);
-        if (issue) throw new Error(issue);
-        if (page.digest) cacheMasks(page.digest, output);
-        masks.set(output, offset);
+        if (image.width !== width * 3 || image.height !== height * 2) throw new Error('clip-page-dimensions');
+        const valid = Math.min(6, frameCount - index * 6);
+        const digest = pages[index].digest;
+        let masks = digest ? maskCache.get(digest) : undefined;
+        if (!masks || masks.length !== valid * stride) {
+          masks = new Uint8Array(valid * stride);
+          const issue = inspectPetClipPixels(pixels(), width, height, valid, masks);
+          if (issue) throw new Error(issue);
+        }
+        // Reinsert hits as well so eviction follows last use, not installation order.
+        if (digest) cacheMasks(digest, masks);
+        return { image, masks };
+      } catch (error) {
+        image.close();
+        throw error;
       }
-      return masks;
     },
   };
 }

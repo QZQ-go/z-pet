@@ -55,6 +55,7 @@ describe("projectPetSuiteCardSummary", () => {
 
 		expect(summary.primaryPreviewSrc).toBe("/src/assets/pet-xiaoz-idle.webp");
 		expect(summary.imageCount).toBe(24);
+		expect(summary.actionGroupCount).toBe(21);
 		expect(summary.galleryItemCount).toBe(15);
 		expect(summary.completeness).toMatchObject({
 			configured: 3,
@@ -71,7 +72,7 @@ describe("projectPetSuiteCardSummary", () => {
 
 		expect(Object.keys(persisted.suiteLibrary.suites[0].appearanceSources).length).toBeGreaterThan(0);
 		expect(summary.imageCount).toBe(24);
-		expect(summary.actionGroupCount).toBe(20);
+		expect(summary.actionGroupCount).toBe(21);
 	});
 
 	it("counts active V2 groups and pool-only images without reviving removed legacy groups", () => {

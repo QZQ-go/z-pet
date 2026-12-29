@@ -9,11 +9,11 @@ export function isSupportedZpetPackageVersion(version: unknown): version is 3 | 
 }
 
 export const ZPET_PACKAGE_LIMITS = {
-  manifestMaxBytes: 256 * 1024,
+  manifestMaxBytes: 2 * 1024 * 1024,
   assetMaxBytes: 8 * 1024 * 1024,
-  totalAssetMaxBytes: 64 * 1024 * 1024,
-  archiveMaxBytes: 80 * 1024 * 1024,
-  assetMaxCount: 128,
+  totalAssetMaxBytes: 512 * 1024 * 1024,
+  archiveMaxBytes: 520 * 1024 * 1024,
+  assetMaxCount: 2048,
   imageMaxDimension: 4096,
   pathMaxLength: 160,
   assetIdMaxLength: 80,

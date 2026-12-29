@@ -38,18 +38,19 @@ const PREVIEW_ARCHIVE_PATH = 'thumbnails/preview.webp';
 const FIXED_ARCHIVE_MTIME = new Date('1980-01-01T00:00:00Z');
 const OUTPUT_FORMATS = new Set(['zpet', 'zip', 'directory']);
 
-const LIMITS = {
-  manifestMaxBytes: 256 * 1024,
+export const LEGACY_ZPET_CONVERSION_LIMITS = {
+  manifestMaxBytes: 2 * 1024 * 1024,
   assetMaxBytes: 8 * 1024 * 1024,
-  totalAssetMaxBytes: 64 * 1024 * 1024,
-  archiveMaxBytes: 80 * 1024 * 1024,
-  assetMaxCount: 128,
+  totalAssetMaxBytes: 512 * 1024 * 1024,
+  archiveMaxBytes: 520 * 1024 * 1024,
+  assetMaxCount: 2048,
   imageMaxDimension: 4096,
   pathMaxLength: 160,
   assetIdMaxLength: 80,
   metadataTextMaxLength: 80,
   actionGroupIdMaxLength: 128,
 };
+const LIMITS = LEGACY_ZPET_CONVERSION_LIMITS;
 
 const SUPPORTED_VISUAL_SLOTS = [
   'idle',

@@ -590,13 +590,14 @@ describe("pet-runtime", () => {
       frame(new Uint8Array([255]), 0);
       return { start: play };
     });
-    const resolveClip = vi.spyOn(clipResolver, "resolveClip").mockImplementation(async () => ({
-      ok: true, description: {
+    const resolution = {
+      ok: true as const, entryIdleMatch: false, description: {
         kind, width: 13, height: 15, fps: 24, frameCount: 7, pageCount: 2, columns: 3, rows: 2,
         alignment: {centerX: 6.5, baselineY: 14, scale: 1},
-        readPage: async () => new Blob(), readMasks: async () => new Uint8Array(175),
+        readPage: async () => new Blob(), decodePage: vi.fn(),
       },
-    }));
+    };
+    const resolveClip = vi.spyOn(clipResolver, "resolveClip").mockResolvedValue(resolution);
     const clipSource = { idleSrc: "/idle.png", revision: "1", suiteId: "suite", bindings: [], clips: [] };
     const schedulerConfig = { freeActivityDelayMs: 1_000, freeActivityDelayJitterMs: 0 };
     const snapshot: PetRuntimeSnapshot = {
@@ -612,7 +613,7 @@ describe("pet-runtime", () => {
       random, onPlaybackEvent: event => { events.push(event); },
     });
     runtime.attach();
-    return { ...harness, runtime, prepare, play, end, cancel, snapshot, events, clipSource, resolveClip,
+    return { ...harness, runtime, prepare, play, end, cancel, snapshot, events, clipSource, resolveClip, resolution,
       dispose() { runtime.detach(); prepare.mockRestore(); resolveClip.mockRestore(); },
     };
   }
@@ -644,6 +645,56 @@ describe("pet-runtime", () => {
       expect(h.events[h.events.length - 1]).toMatchObject({type: "finished", outcome: "failed"});
       await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
       expect(h.stage.querySelector(".pet-clip")).toBeNull();
+    } finally { h.dispose(); }
+  });
+
+  it.each(["automatic", "preview"])("settles a matching idle pose for %s and flips only the last frame away", async source => {
+    const h = mountClipRuntime("flip");
+    try {
+      h.resolution.entryIdleMatch = true;
+      Object.defineProperties(h.image, {complete: {value: true}, naturalWidth: {value: 13}});
+      h.runtime.setPerformanceProfile(DEFAULT_PET_PERFORMANCE_PROFILE);
+      const frame = document.createElement("div");
+      frame.className = "pet-motion-frame";
+      frame.style.transform = "translateY(-1px)";
+      h.image.before(frame);
+      frame.append(h.image);
+      const animate = vi.fn(() => ({finished: Promise.resolve(), cancel: vi.fn()} as unknown as Animation));
+      frame.animate = animate;
+      if (source === "preview") await h.runtime.dispatch({
+        type: "play-action-group", actionToken: "free-activity", actionGroupId: "break", materialId: "A",
+        previewPlaybackMode: "once", previewPresentation: "clip",
+      });
+      await vi.advanceTimersByTimeAsync(source === "automatic" ? 1000 : 0);
+      expect(animate).toHaveBeenCalledOnce();
+      expect(h.stage.dataset.petIdleMotion).toBeUndefined();
+      expect(h.events[1]).toMatchObject({type: "visible", presentation: "clip", selection: {source}});
+      expect(h.frontFace.querySelector(".pet-clip")?.getAttribute("data-frame")).toBe("0");
+      expect(h.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
+      h.prepare.mock.calls[0][3](new Uint8Array([1]), 6);
+      h.end[0]("ended");
+      await vi.advanceTimersByTimeAsync(0);
+      expect(h.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(true);
+      expect(h.frontFace.querySelector(".pet-clip")?.getAttribute("data-frame")).toBe("6");
+      await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+      expect(h.stage.querySelector(".pet-clip")).toBeNull();
+      expect(h.stage.dataset.petIdleMotion).toBe("active");
+    } finally { h.dispose(); }
+  });
+
+  it.each(["changed", "unloaded"])("keeps the entry flip when the visible idle image is %s", async problem => {
+    const h = mountClipRuntime("flip");
+    try {
+      h.resolution.entryIdleMatch = true;
+      if (problem === "changed") {
+        h.image.src = "/other.png";
+        Object.defineProperties(h.image, {complete: {value: true}, naturalWidth: {value: 13}});
+      }
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(h.backFace.querySelector(".pet-clip")).not.toBeNull();
+      expect(h.play).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+      expect(h.play).toHaveBeenCalledOnce();
     } finally { h.dispose(); }
   });
 

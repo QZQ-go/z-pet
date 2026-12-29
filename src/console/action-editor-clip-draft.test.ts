@@ -8,12 +8,29 @@ import {
 } from "./action-editor-clip-draft";
 
 describe("material clip drafts", () => {
+  it("keeps distinct names and portraits for a shared clip, even when reused earlier in the pool", () => {
+    const base = getActiveSuite(createDefaultPetPreferences());
+    const original = installedClipChoices([base]).find(choice => choice.id === "butterfly")!;
+    const [first, second] = clipMaterials(base).filter(item => item.actionGroupId === "rest-popsicle");
+    let draft = selectMaterialClip(base, second, original);
+    draft = selectMaterialClip(draft, first, original);
+    draft = replaceMaterialPortrait(draft, first, first.material.assetRef, "同名");
+    draft = replaceMaterialPortrait(draft, second, second.material.assetRef, "同名");
+    const aliases = installedClipChoices([draft]).filter(choice => choice.id === original.id);
+    expect(aliases).toHaveLength(3);
+    expect(aliases).toContainEqual(original);
+    const samePortrait = replaceMaterialPortrait(draft, second, first.material.assetRef, "同名");
+    expect(installedClipChoices([samePortrait]).filter(choice => choice.id === original.id)).toHaveLength(2);
+    const other = { ...samePortrait, id: "other", name: "另一个套组" };
+    expect(installedClipChoices([samePortrait, other]).filter(choice => choice.id === original.id)).toHaveLength(4);
+  });
+
   it("isolates identical portraits, preserves manual stops and changes only the requested representation", () => {
     const preferences = createDefaultPetPreferences();
     const base = getActiveSuite(preferences);
     const [first, second] = clipMaterials(base).filter(item => item.actionGroupId === "rest-popsicle");
     const shared = replaceMaterialPortrait(base, second, first.material.assetRef, "同一代表图");
-    const flip = installedClipChoices([base]).find(choice => choice.clip.kind === "flip")!;
+    const flip = installedClipChoices([base]).find(choice => choice.id === "ice")!;
     const bound = selectMaterialClip(shared, second, flip);
     const disabled = setMaterialClipEnabled(bound, "all-flips", false);
     const trial = createActionWorkflowPreviewData(materialTrialSuite(disabled, second));
@@ -24,7 +41,7 @@ describe("material clip drafts", () => {
     ]);
     expect(materials.materials[0].src).toBe(materials.materials[1].src);
     expect(clipMaterials(disabled).filter(item => item.clip?.kind === "idle").every(item => item.material.clipRef?.enabled)).toBe(true);
-    expect(clipMaterials(base).filter(item => item.material.clipRef)).toHaveLength(3);
+    expect(clipMaterials(base).filter(item => item.material.clipRef)).toHaveLength(6);
     expect(second.material.clipRef).toBeUndefined();
 
     const saved = saveClipDraft(preferences, base, selectMaterialClip(disabled, first, null));
@@ -77,9 +94,9 @@ describe("material clip drafts", () => {
     const saved = saveClipDraft(current, base, draft);
     const suite = getActiveSuite(saved);
     expect(saved.freeActivityClipsEnabled).toBe(false);
-    expect(suite.clips?.ice.frameCount).toBe(120);
+    expect(suite.clips?.ice.frameCount).toBe(base.clips!.ice.frameCount);
     expect(clipMaterials(suite).find(item => item.materialId === target.materialId && item.actionGroupId === target.actionGroupId)
-      ?.clip?.frameCount).toBe(119);
+      ?.clip?.frameCount).toBe(other.clips!.ice.frameCount);
     const changed = updateActiveSuite(current, { actionGroupsV2: setMaterialClipEnabled(base, "all-flips", false).actionGroupsV2 });
     expect(() => saveClipDraft(changed, base, draft)).toThrow();
     current.suiteLibrary.suites.pop();

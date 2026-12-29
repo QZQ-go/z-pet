@@ -5,6 +5,9 @@ import {
 } from './pet-suite-clip-package';
 import { createPetSuiteClipPackageFixture } from './pet-suite-clip-package-fixture';
 import { createPetSuitePackageBundleFromEntries } from './pet-suite-package-source';
+import { PET_CLIP_PACKAGE_LIMITS } from './pet-suite-clip-manifest';
+import { ZPET_PACKAGE_LIMITS } from './pet-suite-package-format';
+import { parseManifest } from './pet-suite-clip-manifest';
 
 function sample(change?: (manifest: PetSuiteClipPackageManifest) => void) {
   const entries = createPetSuiteClipPackageFixture();
@@ -30,6 +33,35 @@ function decodedPage(validCells = 6) {
 }
 
 describe('v4 clip preflight', () => {
+  it('shares the package and per-clip ceilings across authoring and installation', () => {
+    expect(ZPET_PACKAGE_LIMITS).toMatchObject({
+      manifestMaxBytes: 2 * 1024 * 1024,
+      assetMaxCount: 2048,
+      totalAssetMaxBytes: 512 * 1024 * 1024,
+      archiveMaxBytes: 520 * 1024 * 1024,
+      assetMaxBytes: 8 * 1024 * 1024,
+    });
+    expect(PET_CLIP_PACKAGE_LIMITS).toMatchObject({
+      frameCount: 1440,
+      peakDecodedPageBytes: 64 * 1024 * 1024,
+      clipMaskBytes: 64 * 1024 * 1024,
+      maskCacheBytes: 64 * 1024 * 1024,
+    });
+  });
+
+  it('accepts a manifest at 2 MiB and rejects one byte over', () => {
+    const limit = ZPET_PACKAGE_LIMITS.manifestMaxBytes;
+    const prefix = '{"format":"zpet","version":3,"padding":"';
+    const suffix = '"}';
+    const paddingLength = limit - new TextEncoder().encode(prefix + suffix).length;
+    const atLimit = new TextEncoder().encode(prefix + 'x'.repeat(paddingLength) + suffix);
+    expect(atLimit.byteLength).toBe(limit);
+    expect(parseManifest(atLimit).format).toBe('zpet');
+    expect(() => parseManifest(new Uint8Array(limit + 1))).toThrowError(
+      expect.objectContaining({ code: 'manifest-size' }),
+    );
+  });
+
   it('retains both kinds, roles and public content, using the production parser', async () => {
     const entries = unzipSync(zipSync(sample()));
     expect(createPetSuitePackageBundleFromEntries(entries)?.manifest.version).toBe(4);
@@ -102,13 +134,14 @@ describe('v4 clip preflight', () => {
     ['invalid-playback', { fps: 30 }],
     ['invalid-playback', { columns: 2, rows: 3 }],
     ['invalid-frame-count', { frameCount: 0 }],
-    ['invalid-frame-count', { frameCount: 241 }],
+    ['invalid-frame-count', { frameCount: 1441 }],
     ['invalid-page-count', { frameCount: 48 }],
     ['invalid-alignment', { alignment: { centerX: -1, baselineY: 14, scale: 1 } }],
     ['invalid-alignment', { alignment: { centerX: 7, baselineY: 16, scale: 1 } }],
     ['invalid-alignment', { alignment: { centerX: 7, baselineY: 14, scale: 4.1 } }],
     ['invalid-idle-digest', { idleSha256: undefined }],
     ['invalid-idle-digest', { idleSha256: 'x'.repeat(64) }],
+    ['invalid-idle-digest', { entryIdleSha256: 'a'.repeat(64) }],
     ['lossy-manifest', { hitUrl: 'hit.bin' }],
     ['clip-budget', { width: 1365, height: 2048 }],
   ] as const)('rejects %s before decoding (%o)', async (code, invalid) => {
@@ -120,6 +153,7 @@ describe('v4 clip preflight', () => {
 
   it.each<[string, (manifest: PetSuiteClipPackageManifest) => void]>([
     ['invalid-idle-digest', m => { m.suite.clips.gift.idleSha256 = 'a'.repeat(64); }],
+    ['invalid-idle-digest', m => { m.suite.clips.gift.entryIdleSha256 = 'a'.repeat(63); }],
     ['private-memory', m => { m.suite.aiPersona!.memorySummary = 'local'; }],
     ['lossy-manifest', m => { Object.assign(m.suite, { credentials: {} }); }],
     ['unbound-clip', m => { delete materials(m)[0].clipRef; }],
@@ -146,15 +180,14 @@ describe('v4 clip preflight', () => {
     expect(await validatePetSuiteClipPackage(entries)).toEqual({ ok: false, issue: { code: 'duplicate-key', path: 'yawn' } });
   });
 
-  it('checks the complete package mask budget before decoding even one page', async () => {
+  it('allows package masks to exceed the cache budget while enforcing each clip limit', async () => {
     const entries = sample();
     const manifest: PetSuiteClipPackageManifest = JSON.parse(strFromU8(entries['manifest.json']));
     const clip = manifest.suite.clips.yawn;
     clip.width = 1152;
     clip.height = 1160;
-    // Each clip separately fits the 16 MiB mask and 64 MiB double-page ceilings.
-    // Nine of them exceed 64 MiB together. This intentionally stops before the
-    // real tiny fixtures could reach the mismatched image dimension check.
+    // Each clip separately fits the 64 MiB mask and 64 MiB double-page ceilings.
+    // Nine clips exceed the 64 MiB runtime cache budget together.
     for (let i = 1; i <= 8; i++) {
       const id = 'other-' + i;
       materials(manifest).push({ ...materials(manifest)[0], id, clipRef: { id, enabled: false } });
@@ -168,19 +201,19 @@ describe('v4 clip preflight', () => {
       manifest.suite.clips[id] = { ...clip, pages };
     }
     entries['manifest.json'] = strToU8(JSON.stringify(manifest));
-    const decode = vi.fn();
+    const decode = vi.fn(async () => decodedPage());
     expect(await validatePetSuiteClipPackage(entries, decode)).toMatchObject({
-      ok: false, issue: { code: 'clip-budget', path: 'suite.clips.other-8' },
+      ok: false, issue: { code: 'invalid-webp-page' },
     });
     expect(decode).not.toHaveBeenCalled();
   });
 
-  it('allows exactly 240 frames and rejects that many frames at excessive mask dimensions', async () => {
+  it('allows exactly 1440 frames and rejects that many frames at excessive mask dimensions', async () => {
     const entries = sample();
     const manifest: PetSuiteClipPackageManifest = JSON.parse(strFromU8(entries['manifest.json']));
     const clip = manifest.suite.clips.yawn;
-    clip.frameCount = 240;
-    clip.pages = Array.from({ length: 40 }, (_, index) => {
+    clip.frameCount = 1440;
+    clip.pages = Array.from({ length: 240 }, (_, index) => {
       const name = 'yawn-' + index;
       const path = 'assets/' + name + '.webp';
       manifest.assets[name] = { ...manifest.assets['yawn-0'], path };
@@ -188,7 +221,7 @@ describe('v4 clip preflight', () => {
       return name;
     });
     entries['manifest.json'] = strToU8(JSON.stringify(manifest));
-    expect(await validatePetSuiteClipPackage(entries)).toMatchObject({ ok: true, report: { frameCount: 247 } });
+    expect(await validatePetSuiteClipPackage(entries)).toMatchObject({ ok: true, report: { frameCount: 1447 } });
     clip.width = clip.height = 800;
     entries['manifest.json'] = strToU8(JSON.stringify(manifest));
     expect(await validatePetSuiteClipPackage(entries)).toMatchObject({ ok: false, issue: { code: 'clip-budget' } });

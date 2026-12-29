@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import './pet-single-page-clips.test-setup';
 import type { AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
 import { createPetRuntimeProjectionFromPreferences } from '../pet-app/runtime-projection';
 import { copyPetActionTemplateDefinition, getBuiltInPetActionTemplateDefinitions, type PetActionTemplateDefinitionV1 } from '../runtime/pet-action-template-registry';

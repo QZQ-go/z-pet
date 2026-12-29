@@ -6,6 +6,7 @@ import { collectAppDataAssetReferenceCounts, deleteAppDataAsset, loadAppDataAsse
 import { buildInstalledUserAssetRegistry } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { createTauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
+import { invokeTauriCommand, tauriFileWriteOptions } from "../shell/tauri-command-policy";
 import type { PetSuitePackageExportDriver } from "../suite/pet-suite-package-export";
 import { exportActivePetSuitePackageArchive, importPetSuitePackageBundleWithResult } from "../state/pet-preferences-package-io";
 import {
@@ -19,7 +20,7 @@ import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repos
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { getSystemSuiteTemplate } from "../state/pet-system-suite-template";
 import { findBundledDefaultSuites, getBackupSuites } from "./backup-suites";
-import { BACKUP_MAX_BYTES, BACKUP_MAX_OBJECTS, BackupError, backupContext, exportBackupAiSettings, hashBackupBytes, readBackupArchive, writeBackupArchive, type BackupManifest, type ParsedBackup } from "./backup-format";
+import { BACKUP_MAX_BYTES, BACKUP_MAX_OBJECTS, BACKUP_TOO_LARGE, BackupError, backupContext, exportBackupAiSettings, hashBackupBytes, readBackupArchive, writeBackupArchive, type BackupManifest, type ParsedBackup } from "./backup-format";
 
 export interface BackupPreview {
   suiteCount: number;
@@ -145,7 +146,7 @@ export function createBackupService(options: BackupServiceOptions): BackupServic
             suiteLibrary: { ...snapshot.suiteLibrary, activeSuiteId: suite.id } }, driver);
           if (!bytes) throw new BackupError("有套组素材缺失，无法完成备份。请检查套组后重试。");
           total += bytes.length;
-          if (total > BACKUP_MAX_BYTES) throw new BackupError("备份超过 256 MB，请减少套组素材后重试。");
+          if (total > BACKUP_MAX_BYTES) throw new BackupError(BACKUP_TOO_LARGE);
           const path = `suites/${index}.zpet`;
           files[path] = bytes;
           suiteEntries.push({ path, sha256: await hashBackupBytes(bytes) });
@@ -472,7 +473,7 @@ export function createDefaultBackupService(options: {
       const { save } = await import("@tauri-apps/plugin-dialog");
       const path = await save({ defaultPath: filename, filters: [{ name: "Z-Pet 备份", extensions: ["zpetbackup"] }] });
       if (!path) return "cancelled";
-      await nativeInvoke("backup_write_file", { path, bytes: Array.from(bytes) });
+      await invokeTauriCommand("backup_write_file", bytes, tauriFileWriteOptions(path));
       return "saved";
     },
   });
@@ -528,7 +529,7 @@ function openBrowserBackup(): Promise<Uint8Array | null> {  return new Promise((
     input.addEventListener("change", async () => {
       const file = input.files?.[0];
       if (!file) { resolve(null); return; }
-      if (file.size > BACKUP_MAX_BYTES) { reject(new BackupError("备份超过 256 MB。")); return; }
+      if (file.size > BACKUP_MAX_BYTES) { reject(new BackupError(BACKUP_TOO_LARGE)); return; }
       try { resolve(new Uint8Array(await file.arrayBuffer())); } catch { reject(new BackupError("无法读取备份文件。")); }
     }, { once: true });
     input.click();

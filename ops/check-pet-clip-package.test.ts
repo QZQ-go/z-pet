@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ZPET_PACKAGE_LIMITS } from '../src/suite/pet-suite-package-format';
 
 const cli = fileURLToPath(new URL('./check-pet-clip-package.mjs', import.meta.url));
 let work: string;
@@ -56,14 +57,19 @@ describe('development clip package preflight', () => {
     mkdirSync(assets);
     const page = join(assets, 'page.webp');
     writeFileSync(page, '');
-    const limit = 8 * 1024 * 1024;
-    truncateSync(page, limit + 1);
+    const { assetMaxBytes, totalAssetMaxBytes, manifestMaxBytes } = ZPET_PACKAGE_LIMITS;
+    truncateSync(page, assetMaxBytes + 1);
     expect(run(['.'], 1).issue.code).toBe('asset-size');
     truncateSync(page, 1);
-    for (let i = 0; i < 8; i++) {
+    const manifest = join(work, 'manifest.json');
+    writeFileSync(manifest, '');
+    truncateSync(manifest, manifestMaxBytes + 1);
+    expect(run(['.'], 1).issue.code).toBe('manifest-size');
+    truncateSync(manifest, 0);
+    for (let i = 0; i < totalAssetMaxBytes / assetMaxBytes; i++) {
       const path = join(assets, i + '.webp');
       writeFileSync(path, '');
-      truncateSync(path, limit);
+      truncateSync(path, assetMaxBytes);
     }
     expect(run(['.'], 1).issue.code).toBe('asset-budget');
   });

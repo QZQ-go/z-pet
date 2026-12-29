@@ -1,20 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-// Exercise real WebP and real backup bytes while keeping the repeated CAS,
-// rollback and credential cases small. Full-length assets are covered by
-// pet-clip-assets.test.ts and pet-suite-package-export.test.ts.
-vi.mock("../suite/pet-system-suite-clips", async importOriginal => {
-  const { createSystemSuiteClips } = await importOriginal<typeof import("../suite/pet-system-suite-clips")>();
-  return {
-    createSystemSuiteClips() {
-      const clips = createSystemSuiteClips();
-      for (const clip of Object.values(clips)) {
-        clip.frameCount = 6;
-        clip.pages = clip.pages.slice(0, 1);
-      }
-      return clips;
-    },
-  };
-});
+import "../suite/pet-single-page-clips.test-setup";
 const { invokeMock } = vi.hoisted(() => ({ invokeMock: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@tauri-apps/api/core", () => ({
   invoke: invokeMock,
@@ -22,7 +7,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { createBackupService, type BackupServiceOptions, type BackupCredentials, type BackupMemoryStore } from "./backup-service";
-import { backupContext, hashBackupBytes, readBackupArchive } from "./backup-format";
+import { BACKUP_MAX_BYTES, backupContext, hashBackupBytes, readBackupArchive } from "./backup-format";
 import { createPetSuiteClipPackageFixture } from "../suite/pet-suite-clip-package-fixture";
 import { exportActivePetSuitePackageArchive, importPetSuitePackageArchiveWithResult } from "../state/pet-preferences-package-io";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
@@ -36,6 +21,13 @@ import { createFakePreferencesRepository } from "../state/pet-preferences-reposi
 import { createPetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { createPetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import { encodePreferencesEnvelope } from "../state/pet-preferences-envelope";
+
+describe("portable backup capacity", () => {
+  it("leaves room for a 520 MiB suite package and backup envelope overhead", () => {
+    expect(BACKUP_MAX_BYTES).toBe(544 * 1024 * 1024);
+    expect(BACKUP_MAX_BYTES).toBeGreaterThan(520 * 1024 * 1024);
+  });
+});
 
 function fixture() {
   const stored = new Map<string, string>();
@@ -320,7 +312,7 @@ describe("application backup", () => {
     expect(restored.suiteLibrary.suites.find((suite) => suite.id === restored.suiteLibrary.activeSuiteId)?.aiPersona?.identity.name).toBe("小星");
     expect(restored.petScale).toBe(1.5);
     expect(restored.localAppState.petWindowPosition).toBeUndefined();
-    expect(destination.files.size).toBe(4); // One portrait plus three performance sheets.
+    expect(destination.files.size).toBe(7); // One portrait plus six clip pages.
     const imported = destination.aiStore.getConfigurations()[0];
     expect(imported.credentialRef).toBe(`ai-connection:${imported.id}`);
     expect(imported.id).not.toBe(connection.id);
@@ -652,7 +644,7 @@ describe("application backup", () => {
     const service = target.service();
     await expect(service.importBackup((await service.openBackup())!, "test-password")).rejects.toThrow("未能清理");
     expect(loadPetPreferences(target.storage).petScale).toBe(0.8);
-    expect(target.files.size).toBe(4); // The edited suite keeps its portrait and three sheets.
+    expect(target.files.size).toBe(7); // The edited suite keeps its portrait and six clip pages.
   });
 });
 

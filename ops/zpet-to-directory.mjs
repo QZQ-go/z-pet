@@ -38,11 +38,12 @@ const MANIFEST_PATH = 'manifest.json';
 const ASSET_PATH_PREFIX = 'assets/';
 const PREVIEW_PATH = 'thumbnails/preview.webp';
 
-const LIMITS = {
-  manifestMaxBytes: 256 * 1024,
-  archiveMaxBytes: 80 * 1024 * 1024,
+export const ZPET_TO_DIRECTORY_LIMITS = {
+  manifestMaxBytes: 2 * 1024 * 1024,
+  archiveMaxBytes: 520 * 1024 * 1024,
   pathMaxLength: 160,
 };
+const LIMITS = ZPET_TO_DIRECTORY_LIMITS;
 
 export async function convertZpetArchiveToDirectoryEntries(archiveBytes, options = {}) {
   if (archiveBytes.byteLength === 0 || archiveBytes.byteLength > LIMITS.archiveMaxBytes) {

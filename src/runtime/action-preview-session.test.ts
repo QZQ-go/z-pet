@@ -223,8 +223,11 @@ describe('action preview session', () => {
 				resolvedMaterialSources: {gift: '/gift.webp'},
 			}],
 		});
-		let release!: (page: Blob) => void;
-		const readPage = vi.fn(async (_index: number, _signal: AbortSignal) => new Blob())
+		const close = vi.fn();
+		const image = {width: 39, height: 30, close} as unknown as ImageBitmap;
+		const page = (index: number) => ({image, masks: new Uint8Array(index === 0 ? 150 : 25)});
+		let release!: (decoded: ReturnType<typeof page>) => void;
+		const decodePage = vi.fn(async (index: number, _signal: AbortSignal) => page(index))
 			.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
 		projection.clipSource = {
 			revision: 'cat1', idleSrc: '/idle.webp', suiteId: 'pixel-cat', bindings: [], clips: [],
@@ -233,13 +236,11 @@ describe('action preview session', () => {
 				return {ok: true, description: {
 					kind: 'flip', width: 13, height: 15, fps: 24, frameCount: 7, pageCount: 2, columns: 3, rows: 2,
 					alignment: {centerX: 6.5, baselineY: 14, scale: 1},
-					readPage, readMasks: async () => new Uint8Array(175),
+					readPage: async () => new Blob(), decodePage,
 				}};
 		});
 		const drawImage = vi.fn();
-		const close = vi.fn();
 		vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({drawImage} as unknown as CanvasRenderingContext2D);
-		vi.stubGlobal('createImageBitmap', async () => ({width: 39, height: 30, close}));
 		const events: PetRuntimePlaybackEvent[] = [];
 		const session = createActionPreviewSession({
 			host, projection, appearance: data.appearance, onPlaybackEvent: event => {events.push(event);},
@@ -249,12 +250,14 @@ describe('action preview session', () => {
 		session.play(gift);
 		await vi.advanceTimersByTimeAsync(20);
 		expect(session.getState().phase).toBe('trigger');
-		expect(readPage).toHaveBeenCalledOnce();
+		expect(decodePage).toHaveBeenCalledOnce();
 		expect(previewImageSources(host)).not.toContain('/gift.webp');
 		session.play({id: 'hold', actionGroupId: 'break', materialId: 'hold-gift'});
-		expect(readPage.mock.calls[0][1].aborted).toBe(true);
-		release(new Blob());
+		expect(decodePage.mock.calls[0][1].aborted).toBe(true);
+		release(page(0));
 		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+		expect(close).toHaveBeenCalledOnce();
+		close.mockClear();
 		expect(drawImage).not.toHaveBeenCalled();
 		expect(events).toMatchObject([
 			{type: 'started', playbackId: 1}, {type: 'finished', playbackId: 1, outcome: 'cancelled'},

@@ -639,11 +639,11 @@ describe("action-editor-panel", () => {
         },
         {
           assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-          enabled: true,
+          enabled: false,
         },
         {
           assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-          enabled: true,
+          enabled: false,
         },
         {
           assetRef: { type: "user", assetId: "user:gallery-2" },
@@ -679,6 +679,10 @@ describe("action-editor-panel", () => {
       root.querySelector('[data-action-editor-material-manager="rest-phone"]'),
     ).not.toBeNull();
 
+    clickMaterialAction(
+      '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="system:bundled/xiaoz-rest-phone-2"]',
+    );
+    await flushMicrotasks(12);
     clickMaterialAction(
       '[data-action-editor-material-cover="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
@@ -758,7 +762,7 @@ describe("action-editor-panel", () => {
           },
           {
             assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-            enabled: true,
+            enabled: false,
           },
       ],
     });
@@ -1657,11 +1661,11 @@ describe("action-editor-panel", () => {
         },
         {
           assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-          enabled: true,
+          enabled: false,
         },
         {
           assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-          enabled: true,
+          enabled: false,
         },
         {
           assetRef: { type: "user", assetId: "user:gallery-2" },
@@ -1681,11 +1685,11 @@ describe("action-editor-panel", () => {
       }),
       expect.objectContaining({
         assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-        enabled: true,
+        enabled: false,
       }),
       expect.objectContaining({
         assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-        enabled: true,
+        enabled: false,
       }),
       expect.objectContaining({
         assetRef: { type: "user", assetId: "user:gallery-2" },
@@ -1756,11 +1760,11 @@ describe("action-editor-panel", () => {
             type: "system",
             assetId: "bundled/xiaoz-rest-phone-2",
           },
-          enabled: true,
+          enabled: false,
         },
         {
           assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-          enabled: true,
+          enabled: false,
         },
       ],
     });
@@ -1775,11 +1779,11 @@ describe("action-editor-panel", () => {
       }),
       expect.objectContaining({
         assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-        enabled: true,
+        enabled: false,
       }),
       expect.objectContaining({
         assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-        enabled: true,
+        enabled: false,
       }),
     ]);
     expect(root.querySelector("[data-action-editor-picker]")).toBeNull();

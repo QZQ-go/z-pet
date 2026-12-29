@@ -903,13 +903,13 @@ def _assemble_clips(
                 raise ValueError(f"{clip_id}: clip descriptor is too large")
             root = descriptor.parent
             declaration = json.loads(descriptor.read_text(encoding="utf-8"), object_pairs_hook=_unique_keys)
-        if not isinstance(declaration, dict) or not fields <= declaration.keys() <= fields | {"idleSha256"}:
+        if not isinstance(declaration, dict) or not fields <= declaration.keys() <= fields | {"idleSha256", "entryIdleSha256"}:
             raise ValueError(f"{clip_id}: invalid clip descriptor fields")
         clip = dict(declaration)
         width, height, frames = clip["width"], clip["height"], clip["frameCount"]
         page_paths = clip["pages"]
         if (any(type(n) is not int or n <= 0 for n in (width, height, frames))
-                or frames > 240 or max(width * 3, height * 2) > zpet_v1.IMAGE_MAX_DIMENSION
+                or frames > 1440 or max(width * 3, height * 2) > zpet_v1.IMAGE_MAX_DIMENSION
                 or (clip["fps"], clip["columns"], clip["rows"]) != (24, 3, 2)
                 or not isinstance(page_paths, list) or len(page_paths) != (frames + 5) // 6):
             raise ValueError(f"{clip_id}: invalid frame dimensions, duration, playback or page count")
@@ -923,15 +923,18 @@ def _assemble_clips(
             clip.setdefault("idleSha256", idle_hash)
             if not isinstance(clip["idleSha256"], str) or not re.fullmatch("[0-9a-f]{64}", clip["idleSha256"]):
                 raise ValueError(f"{clip_id}: invalid idleSha256")
+            if "entryIdleSha256" in clip:
+                raise ValueError(f"{clip_id}: entryIdleSha256 requires a flip clip")
         elif clip["kind"] != "flip" or "idleSha256" in clip:
             raise ValueError(f"{clip_id}: invalid kind or idle binding")
+        elif "entryIdleSha256" in clip:
+            entry_hash = clip["entryIdleSha256"]
+            if not isinstance(entry_hash, str) or not re.fullmatch("[0-9a-f]{64}", entry_hash):
+                raise ValueError(f"{clip_id}: invalid entryIdleSha256")
 
         pixels = width * height * 6
-        peak = min(2, len(page_paths)) * pixels * 4
-        mask_bytes = ((width * height + 7) // 8) * frames
-        if (peak > 64 * 1024**2 or mask_bytes > 16 * 1024**2
-                or budget["maskBytes"] + mask_bytes > 64 * 1024**2
-                or len(assets) + len(page_paths) > zpet_v1.ASSET_MAX_COUNT):
+        peak, mask_bytes = _clip_allocation(width, height, frames, len(page_paths))
+        if len(assets) + len(page_paths) > zpet_v1.ASSET_MAX_COUNT:
             raise ValueError(f"{clip_id}: clip or package budget exceeded")
         pages = []
         page_bytes = 0
@@ -942,7 +945,7 @@ def _assemble_clips(
                 raise ValueError(f"{clip_id}: page {index} has the wrong dimensions")
             page_bytes += len(data)
             if portrait_bytes + budget["pageBytes"] + page_bytes > zpet_v1.TOTAL_ASSET_MAX_BYTES:
-                raise ValueError(f"{clip_id}: package assets exceed 64 MiB")
+                raise ValueError(f"{clip_id}: package assets exceed 512 MiB")
             base = page_id = f"clip-{len(clips)}-{index}"
             suffix = 0
             while page_id in assets:
@@ -968,6 +971,16 @@ def _assemble_clips(
     budget["assetCount"] = len(assets)
     budget["assetBytes"] = portrait_bytes + budget["pageBytes"]
     return budget
+
+
+def _clip_allocation(width: int, height: int, frames: int, page_count: int) -> tuple[int, int]:
+    """Return decoded-page peak and full mask bytes for one clip."""
+    page_pixels = width * height * 6
+    peak_decoded_page_bytes = min(2, page_count) * page_pixels * 4
+    mask_bytes = ((width * height + 7) // 8) * frames
+    if peak_decoded_page_bytes > 64 * 1024**2 or mask_bytes > 64 * 1024**2:
+        raise ValueError("clip exceeds its decoded-page or mask budget")
+    return peak_decoded_page_bytes, mask_bytes
 
 
 def _validate_persona(value: Any) -> dict[str, Any] | None:

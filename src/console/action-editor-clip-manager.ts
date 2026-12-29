@@ -241,7 +241,9 @@ function openEditor(
     notice.textContent = "正在检查桌宠包…";
     let failure = "保存失败，请重试或重新打开素材。";
     try {
-      const index = options.appDataAssetStoreDriver && newClipBindings(base, draft).length
+      const needsUserIndex = newClipBindings(base, draft).some(({ clip }) =>
+        clip?.pages.some(page => page.type === "user"));
+      const index = options.appDataAssetStoreDriver && needsUserIndex
         ? await loadAppDataAssetStoreIndex(options.appDataAssetStoreDriver)
         : options.installedAssetStoreIndex ?? DEFAULT_INSTALLED_ASSET_STORE_INDEX;
       if (lifetime.signal.aborted) return;

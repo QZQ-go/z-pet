@@ -4,9 +4,11 @@ import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import {
   parsePetSuitePackageArchive,
+  readPetSuitePackageArchiveManifestJson,
   serializePetSuitePackageArchive,
 } from './pet-suite-package-archive';
 import type { PetSuitePackageBundle } from './pet-suite-package-bundle';
+import { ZPET_PACKAGE_LIMITS } from './pet-suite-package-format';
 import { createPetSuitePackageManifestFixture } from './pet-suite-package-manifest-fixture';
 
 function createWebpBytes(width = 1, height = 1): Uint8Array {
@@ -267,25 +269,48 @@ describe('pet-suite-package-archive', () => {
     await expect(parsePetSuitePackageArchive(archiveBytes)).resolves.toBeNull();
   });
 
-  it('rejects archives whose central directory declares oversized inflated entries', async () => {
+  it('enforces the 8 MiB per-asset limit on compressed entries', async () => {
     const bundle = createBundle();
-    const oversizedOriginalSize = 81 * 1024 * 1024;
-    const oversizedManifest = {
-      ...bundle.manifest,
-      assets: {
-        idle: {
-          ...bundle.manifest.assets.idle,
-          size: oversizedOriginalSize,
-        },
-      },
+    const size = 8 * 1024 * 1024;
+    const bytes = new Uint8Array(size + 1);
+    bytes.set(bundle.assets.idle.bytes);
+    const archive = (assetSize: number) => {
+      bundle.manifest.assets.idle.size = assetSize;
+      return zipSync({
+        'manifest.json': strToU8(JSON.stringify(bundle.manifest)),
+        'assets/idle.webp': bytes.subarray(0, assetSize),
+      });
     };
-    const archiveBytes = createArchiveWithOversizedCentralDirectoryEntry(
-      oversizedManifest,
-      bundle.assets.idle.bytes,
-      oversizedOriginalSize,
-    );
+    expect((await parsePetSuitePackageArchive(archive(size)))?.assets.idle.size).toBe(size);
+    await expect(parsePetSuitePackageArchive(archive(size + 1))).resolves.toBeNull();
+  });
 
-    expect(archiveBytes.byteLength).toBeLessThan(1024 * 1024);
-    await expect(parsePetSuitePackageArchive(archiveBytes)).resolves.toBeNull();
+  it('enforces the 2 MiB manifest limit before inflation', async () => {
+    const bundle = createBundle();
+    const manifestJson = JSON.stringify(bundle.manifest);
+    const archive = (size: number) => zipSync({
+      'manifest.json': strToU8(manifestJson.padEnd(size)),
+      'assets/idle.webp': bundle.assets.idle.bytes,
+    });
+    const limit = 2 * 1024 * 1024;
+    const exact = archive(limit);
+    await expect(parsePetSuitePackageArchive(exact)).resolves.toEqual(bundle);
+    expect((await readPetSuitePackageArchiveManifestJson(exact))?.length).toBe(limit);
+    const oversized = archive(limit + 1);
+    await expect(parsePetSuitePackageArchive(oversized)).resolves.toBeNull();
+    await expect(readPetSuitePackageArchiveManifestJson(oversized)).resolves.toBeNull();
+  });
+
+  it('enforces the 520 MiB archive limit before reading entries', async () => {
+    const bundle = createBundle();
+    const archive = await serializePetSuitePackageArchive(bundle);
+    const limit = 520 * 1024 * 1024;
+    expect(ZPET_PACKAGE_LIMITS.archiveMaxBytes).toBe(limit);
+    // The parser checks byteLength while fflate reads the actual ZIP bytes.
+    Object.defineProperty(archive, 'byteLength', { value: limit, configurable: true });
+    await expect(parsePetSuitePackageArchive(archive)).resolves.toEqual(bundle);
+    Object.defineProperty(archive, 'byteLength', { value: limit + 1 });
+    await expect(parsePetSuitePackageArchive(archive)).resolves.toBeNull();
+    await expect(readPetSuitePackageArchiveManifestJson(archive)).resolves.toBeNull();
   });
 });

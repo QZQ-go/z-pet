@@ -556,7 +556,10 @@ describe("pet-app runtime sync", () => {
 		expect(play).not.toHaveBeenCalled();
 		await vi.advanceTimersByTimeAsync(1);
 		expect(play).toHaveBeenCalledOnce();
-		expect(stage.querySelector(".pet-clip")?.getAttribute("data-clip")).toBe("sleep");
+		expect(['sleep', 'stretch', 'ice', 'look', 'phone', 'butterfly'])
+			.toContain(stage.querySelector(".pet-clip")?.getAttribute("data-clip"));
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+		expect(finish).toBeTypeOf("function");
 
 		await toggle(false);
 		expect(cancel).toHaveBeenCalledOnce();

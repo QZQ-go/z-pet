@@ -85,18 +85,21 @@ export function createPetMaterialPlayback({
       const result = await resolveClip(source, candidate, current.revision, signal);
       if (signal.aborted) return;
       if (!result.ok) return fallback(result.reason);
-      const checksIdle = result.description.kind === "idle";
+      const requiresIdle = result.description.kind === "idle";
       const matchesIdle = () => {
         const visual = renderer.getHitTestVisual();
         return !visual.transitioning && visual.snapshot?.slot === "idle" && visual.snapshot.src === source.idleSrc
-          && visual.image?.getAttribute("src") === source.idleSrc;
+          && visual.image?.getAttribute("src") === source.idleSrc
+          && (requiresIdle || (!visual.clipFrame && !visual.hoverLayer && visual.image.complete && visual.image.naturalWidth > 0));
       };
-      if (checksIdle && !matchesIdle()) return fallback("idle-mismatch");
+      if (requiresIdle && !matchesIdle()) return fallback("idle-mismatch");
       clip = await renderer.preparePresentation(candidate.clipRef.id, result.description, signal);
       if (signal.aborted) return;
-      if (checksIdle) {
-        if (!matchesIdle()) return fallback("idle-mismatch");
+      if (requiresIdle && !matchesIdle()) return fallback("idle-mismatch");
+      if (requiresIdle || (result.entryIdleMatch && matchesIdle())) {
         await renderer.settleBreathing(signal, pauseBreathing);
+        // The first pose may match even when the last one requires a flip back.
+        if (!requiresIdle && matchesIdle()) clip.flipOnEntry = false;
       }
     } catch {
       return fallback("read-failed");

@@ -577,11 +577,21 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		const pan = (deltaX: number, deltaY: number) =>
 			viewport.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX, deltaY }));
 		pan(0, 100);
+		expect(anchor.style.left).toBe('262px'); // sixth card now crosses the button
+		pan(0, 148);
 		expect(anchor.style.left).toBe('');
-		pan(90, -100);
-		expect(anchor.style.left).toBe(''); // only 34px left beside the tools
+		pan(90, -248);
+		expect(anchor.style.left).toBe('520px'); // only 34px beside the tools, use the right edge
+		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
+		inspector.hidden = false;
+		Object.defineProperties(inspector, {
+			offsetLeft: { value: 530 }, offsetTop: { value: 44 }, offsetHeight: { value: 632 },
+		});
+		window.dispatchEvent(new Event('resize'));
+		expect(anchor.style.translate).toBe('0 12px');
 		pan(-90, 0);
 		expect(anchor.style.left).toBe('262px');
+		expect(anchor.style.translate).toBe('');
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-pool-collapse]')!.click();
 		expect(anchor.style.left).toBe('');
 	});

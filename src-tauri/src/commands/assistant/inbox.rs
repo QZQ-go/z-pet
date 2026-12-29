@@ -4,6 +4,7 @@
 //! second application state. Requests become ready only after `request.json`
 //! exists; receipts are low-sensitive delivery/install outcomes owned by the app.
 use super::files;
+use crate::commands::suite_package::{MAX_DIRECTORY_FILES, MAX_SUITE_PACKAGE_FILE_BYTES};
 mod package_input;
 pub(super) use package_input::deliver_external;
 use serde::{Deserialize, Serialize};
@@ -13,8 +14,7 @@ use std::path::{Path, PathBuf};
 
 pub(crate) const REQUEST_SCHEMA_VERSION: u8 = 1;
 const MAX_INBOX_REQUESTS: usize = 16;
-const MAX_PAYLOAD_BYTES: u64 = 80 * 1024 * 1024;
-const MAX_DIRECTORY_FILES: usize = 256;
+const MAX_PAYLOAD_BYTES: u64 = MAX_SUITE_PACKAGE_FILE_BYTES as u64;
 const MAX_DIRECTORY_DEPTH: usize = 8;
 
 #[derive(Serialize, Deserialize, Clone, Debug)]

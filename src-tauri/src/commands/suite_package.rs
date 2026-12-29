@@ -14,7 +14,11 @@ use tauri::{
 
 use super::{binary_write, diagnostics, policy};
 
-const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 100 * 1024 * 1024;
+// Match ZPET_PACKAGE_LIMITS in src/suite/pet-suite-package-format.ts across
+// the file picker, inbox, discovery and Hatch delivery paths.
+pub(super) const MAX_SUITE_PACKAGE_FILE_BYTES: usize = 520 * 1024 * 1024;
+pub(super) const MAX_MANIFEST_BYTES: usize = 2 * 1024 * 1024;
+pub(super) const MAX_DIRECTORY_FILES: usize = 2048 + 2; // assets, manifest and preview
 const ALLOWED_DIRECTORY_ENTRY_ROOTS: [&str; 2] = ["assets", "thumbnails"];
 const IGNORED_DIRECTORY_METADATA_FILES: [&str; 2] = [".DS_Store", ".localized"];
 
@@ -435,10 +439,18 @@ fn read_allowed_package_file(
 ) -> Result<(), String> {
     validate_package_directory_child(package_path, relative_path)?;
     let normalized_path = normalize_package_directory_entry_path(relative_path)?;
+    if entries.len() >= MAX_DIRECTORY_FILES {
+        return Err("Too many suite package directory files".to_string());
+    }
     let used: usize = entries.iter().map(|entry| entry.bytes.len()).sum();
-    let budget = MAX_SUITE_PACKAGE_FILE_BYTES.saturating_sub(used) as u64;
+    let mut budget = MAX_SUITE_PACKAGE_FILE_BYTES.saturating_sub(used);
+    if normalized_path == Path::new("manifest.json") {
+        budget = budget.min(MAX_MANIFEST_BYTES);
+    } else if normalized_path.starts_with("assets") {
+        budget = budget.min(8 * 1024 * 1024);
+    }
     let bytes = super::assistant::PinnedTextResource::prepare(package_path, &normalized_path)
-        .and_then(|resource| resource.read(budget))
+        .and_then(|resource| resource.read(budget as u64))
         .map_err(|_| "Invalid suite package directory file".to_string())?;
     if bytes.is_empty() {
         return Err("Invalid suite package directory file".to_string());
@@ -577,6 +589,7 @@ mod tests {
         );
         assert_eq!(result.file_name(), package_path.file_name());
         let path = package_path.to_str().unwrap();
+        assert_eq!(MAX_SUITE_PACKAGE_FILE_BYTES, 520 * 1024 * 1024);
         assert!(resolve_suite_package_write_path(path, 0).is_err());
         assert!(resolve_suite_package_write_path(path, MAX_SUITE_PACKAGE_FILE_BYTES).is_ok());
         assert!(resolve_suite_package_write_path(path, MAX_SUITE_PACKAGE_FILE_BYTES + 1).is_err());

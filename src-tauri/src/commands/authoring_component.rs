@@ -23,11 +23,11 @@ const EXPECTED_FILES: [(&str, &str); 4] = [
     ),
     (
         "python/bgremove/zpet.py",
-        "12a3abd8febc0b344a9e8409f97d58b592fe277857b0413146a932513b6f382e",
+        "4e042616396fbb813f23240563e6c3eadc054adb5f8a4d5a10cec991ec69ca35",
     ),
     (
         "python/bgremove/zpet_v2.py",
-        "957ff52ac92a455ab579542b6271c7b409b4f7fca202f2c4ead1121aad32648b",
+        "18fa44d4fd2c0863b17e23b6d0434fb5c8a4ac63f4432673fc634f2f310e350e",
     ),
     (
         "python/bgremove/contracts/hatch-interaction-profile.v2.json",

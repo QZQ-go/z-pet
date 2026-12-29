@@ -752,20 +752,25 @@ function setupActionWorkflowInteraction(
 	persistWorkspaceState();
 
 	// An expanded pool can extend under the centered add button after the inspector nudges
-	// the column left. Use the gap beside the zoom tools only while a card would be covered.
+	// the column left. Prefer the gap beside the zoom tools, then the card's right edge.
 	let expandedRowTops: number[] = [];
-	const resolveCreateActionLeft = (x: number, y: number, scale: number): string => {
-		if (!expandedRowTops.length) return '';
+	const resolveCreateActionLeft = (x: number, y: number, scale: number): number | null => {
+		if (!expandedRowTops.length) return null;
 		const center = workspace.clientWidth / 2;
 		const width = createActionAnchor.offsetWidth;
 		const left = x + ACTION_NODE.x * scale;
-		const toolsRight = canvasTools.offsetLeft + canvasTools.offsetWidth;
-		if (left >= center + width / 2 || left + ACTION_NODE.width * scale <= center - width / 2
-			|| left - toolsRight < width + 2 * CREATE_ACTION_CLEARANCE) return '';
+		const right = left + ACTION_NODE.width * scale;
+		if (left >= center + width / 2 || right <= center - width / 2) return null;
 		const top = createActionAnchor.offsetTop;
 		const bottom = top + createActionAnchor.offsetHeight;
 		const overlaps = expandedRowTops.some((row) => y + row * scale < bottom && y + (row + ACTION_NODE.height) * scale > top);
-		return overlaps ? `${(toolsRight + left) / 2}px` : '';
+		if (!overlaps) return null;
+		const toolsRight = canvasTools.offsetLeft + canvasTools.offsetWidth;
+		const requiredGap = width + 2 * CREATE_ACTION_CLEARANCE;
+		if (left - toolsRight >= requiredGap) return (toolsRight + left) / 2;
+		const notices = workspace.querySelector<HTMLElement>('[data-action-workflow-notices]');
+		const limit = notices && !notices.hidden ? notices.offsetLeft : workspace.clientWidth;
+		return limit - right >= requiredGap ? right + requiredGap / 2 : null;
 	};
 	const syncCanvasTransform = (): void => {
 		const viewport = canvasViewport();
@@ -781,7 +786,13 @@ function setupActionWorkflowInteraction(
 		const x = size.offsetLeft + pan.x;
 		const y = size.offsetTop + pan.y;
 		viewport.style.backgroundPosition = `${x}px ${y}px`;
-		createActionAnchor.style.left = resolveCreateActionLeft(x, y, scale);
+		const addLeft = resolveCreateActionLeft(x, y, scale);
+		createActionAnchor.style.left = addLeft === null ? '' : `${addLeft}px`;
+		// Translate below the inspector without changing offsetTop used for collision checks.
+		const underInspector = addLeft !== null && !inspectorHost.hidden
+			&& addLeft + createActionAnchor.offsetWidth / 2 > inspectorHost.offsetLeft;
+		const shift = underInspector ? inspectorHost.offsetTop + inspectorHost.offsetHeight - createActionAnchor.offsetTop : 0;
+		createActionAnchor.style.translate = shift > 0 ? `0 ${shift}px` : '';
 		host.querySelector<HTMLElement>('[data-action-workflow-zoom]')!.textContent = `${Math.round(scale * 100)}%`;
 		host.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.disabled = scale >= GRAPH_MAX_ZOOM;
 		host.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-out]')!.disabled = scale <= GRAPH_MIN_ZOOM;

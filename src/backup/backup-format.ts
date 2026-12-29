@@ -6,7 +6,8 @@ import { sha256Hex } from "../asset-store/pet-sha256";
 import { parsePetSuitePackageArchive } from "../suite/pet-suite-package-archive";
 import type { PetSuitePackageBundle } from "../suite/pet-suite-package-bundle";
 
-export const BACKUP_MAX_BYTES = 256 * 1024 * 1024;
+export const BACKUP_MAX_BYTES = 544 * 1024 * 1024;
+export const BACKUP_TOO_LARGE = `备份超过 ${BACKUP_MAX_BYTES / 1024 / 1024} MiB，请减少套组素材后重试。`;
 export const BACKUP_MAX_OBJECTS = 100;
 const JSON_MAX_BYTES = 2 * 1024 * 1024;
 const CREDENTIALS_PATH = "credentials.enc.json";
@@ -190,10 +191,10 @@ export function writeBackupArchive(files: Record<string, Uint8Array>, envelope?:
   }
   const entries = { ...files, ...(envelope ? { [CREDENTIALS_PATH]: strToU8(envelope) } : {}) };
   if (Object.values(entries).reduce((sum, bytes) => sum + bytes.length, 0) > BACKUP_MAX_BYTES) {
-    throw new BackupError("备份超过 256 MB，请减少套组素材后重试。");
+    throw new BackupError(BACKUP_TOO_LARGE);
   }
   const bytes = zipSync(entries, { level: 0 });
-  if (bytes.length > BACKUP_MAX_BYTES) throw new BackupError("备份超过 256 MB，请减少套组素材后重试。");
+  if (bytes.length > BACKUP_MAX_BYTES) throw new BackupError(BACKUP_TOO_LARGE);
   return bytes;
 }
 

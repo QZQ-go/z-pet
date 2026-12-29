@@ -21,3 +21,7 @@ Scope: desktop-pet, pet-runtime, WebView
 - macOS 隔离 Tauri 覆盖层按正常时序运行，观察到三段动作各自的 0 至 119 帧，普通活动按原有顺序穿插。用临时探针向卡片派发点击，冰棍演出中透明角落没有触发反馈，头部点击接管动作，旧画面留在翻走的一面。
 - Chromium 在 1100 × 760、820 × 620、560 × 420 验证可见状态。缩短普通活动等待时间，保留真实播放速度。伸懒腰第 48 帧抬手处可点，待机图同一点透明。拖动打断打瞌睡，松开后无残留画布。观察日志和截图仅在本机 `local/free-activity-motion-study/qa/` 临时保留。
 - 播放时序、解码失败、取消、命中、选宠与调度回归测试分别在 `pet-clip-player.test.ts`、`pet-hit-test.test.ts`、`xiaoz-clips.test.ts` 和 `pet-runtime.test.ts`。此次没有 Windows 实机、跨窗口物理点击穿透或长期功耗测量。
+
+## 2026-12-29 片长调整
+
+吃冰棍原片按首尾同帧生成，第 90 帧之后是为回到持物姿势而举回嘴边再舔一口。维护者确认翻牌演出不必回到首帧，成品截为前 90 帧（15 页，3.75 秒），停在缩肩发抖后翻回待机。上文「单段 5 秒」对吃冰棍不再成立，另两段不变。当前事实见[运行时短片](../../architecture/runtime/pet-runtime.done.md#自由活动短片)，取舍见 [ADR 0019](../../KB/decisions/0019-portable-pet-clips.md)。

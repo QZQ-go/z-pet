@@ -18,7 +18,7 @@ const MAX_CATALOG_BYTES: u64 = 2 * 1024 * 1024;
 const MAX_THUMBNAIL_BYTES: u64 = 64 * 1024;
 // Match src/suite/pet-suite-package-format.ts. The install executor still
 // validates the actual archive and manifest before committing any assets.
-const MAX_ARCHIVE_BYTES: u64 = 80 * 1024 * 1024;
+const MAX_ARCHIVE_BYTES: u64 = super::suite_package::MAX_SUITE_PACKAGE_FILE_BYTES as u64;
 const SUPPORTED_MANIFEST_VERSIONS: [u64; 2] = [3, 4];
 const INVALID_RESPONSE: &str = "hub-invalid-response";
 const INVALID_ARGUMENTS: &str = "hub-invalid-arguments";
@@ -57,6 +57,7 @@ fn client() -> Result<&'static Client, &'static str> {
                 .https_only(true)
                 .referer(false)
                 .connect_timeout(Duration::from_secs(10))
+                .read_timeout(Duration::from_secs(120))
                 .redirect(Policy::custom(|attempt| {
                     if allowed_redirect(attempt.previous(), attempt.url()) {
                         attempt.follow()
@@ -236,10 +237,13 @@ async fn download(release_id: &str, size: u64) -> Result<tempfile::TempPath, &'s
         .map_err(|_| "io-error")?
         .into_parts();
     let mut writer = BufWriter::with_capacity(128 * 1024, tokio::fs::File::from_std(file));
+    // Allow larger clip archives to make steady progress at 512 KiB/s.
+    // The per-read deadline still releases the transfer lock on stalled reads.
+    let timeout_seconds = 120.max(size.div_ceil(512 * 1024));
     let received = fetch(
         &format!("releases/{release_id}/download"),
         size,
-        120,
+        timeout_seconds,
         &mut writer,
     )
     .await?;
@@ -408,7 +412,7 @@ mod tests {
                 "id": CLIP_RELEASE,
                 "status": "published",
                 "manifest_version": 4,
-                "size_bytes": 34,
+                "size_bytes": 520 * 1024 * 1024,
                 "sha256": "b".repeat(64)
             }]
         }]});
@@ -421,7 +425,7 @@ mod tests {
                 .unwrap()
                 .unwrap()
                 .size,
-            34
+            520 * 1024 * 1024
         );
         assert!(select_release(&page, RELEASE, PET).unwrap().is_none());
         assert_eq!(select_release(&page, PET, PET).unwrap_err(), UNAVAILABLE);

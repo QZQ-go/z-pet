@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { createPetSuiteClipPackageFixture } from '../src/suite/pet-suite-clip-package-fixture';
 import { convertLegacyZpetArchive } from './convert-legacy-zpet.mjs';
-import { convertZpetArchiveToDirectoryEntries } from './zpet-to-directory.mjs';
+import { convertZpetArchiveToDirectoryEntries, ZPET_TO_DIRECTORY_LIMITS } from './zpet-to-directory.mjs';
+import { ZPET_PACKAGE_LIMITS } from '../src/suite/pet-suite-package-format';
 
 function createWebpBytes(width = 1, height = 1) {
   return new Uint8Array([
@@ -156,6 +157,22 @@ function createLegacyZpetV1Archive() {
 }
 
 describe('zpet-to-directory ops script', () => {
+  it('matches the canonical archive read limit and extracts a 2 MiB manifest', async () => {
+    expect(ZPET_TO_DIRECTORY_LIMITS).toMatchObject({
+      manifestMaxBytes: ZPET_PACKAGE_LIMITS.manifestMaxBytes,
+      archiveMaxBytes: ZPET_PACKAGE_LIMITS.archiveMaxBytes,
+    });
+    const manifest = JSON.stringify(createOpenManifest());
+    const atLimit = manifest + ' '.repeat(ZPET_PACKAGE_LIMITS.manifestMaxBytes - Buffer.byteLength(manifest));
+    const archive = (text) => zipSync({
+      'manifest.json': strToU8(text),
+      'assets/idle.webp': createWebpBytes(),
+    });
+    const result = await convertZpetArchiveToDirectoryEntries(archive(atLimit));
+    expect(result.entries['manifest.json'].byteLength).toBe(ZPET_PACKAGE_LIMITS.manifestMaxBytes);
+    await expect(convertZpetArchiveToDirectoryEntries(archive(atLimit + ' '))).rejects.toThrow();
+  });
+
   it('returns authoring directory entries for an open zpet package', async () => {
     const result = await convertZpetArchiveToDirectoryEntries(createOpenArchive());
 

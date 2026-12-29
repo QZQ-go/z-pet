@@ -1,9 +1,10 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { strFromU8, strToU8, zipSync } from 'fflate';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createPetSuiteClipPackageFixture } from '../src/suite/pet-suite-clip-package-fixture';
 
@@ -82,6 +83,70 @@ describe('portable clip packages in authoring tools', () => {
     delete env.ZPET_AUTHORING_PROJECT_ROOT;
     return JSON.parse(run(python, ['-E', '-s', '-B', '-X', 'utf8', assembler, '--config-chunk', JSON.stringify(config)], cwd, status, env));
   }
+
+  function assembleProject(cwd, project, status) {
+    const env = {
+      ...process.env,
+      ZPET_AUTHORING_COMPONENT_ROOT: components,
+      ZPET_CANONICAL_VALIDATOR: standaloneValidator,
+      ZPET_NODE: node,
+      ZPET_AUTHORING_PROJECT_ROOT: project,
+    };
+    return JSON.parse(run(python, ['-E', '-s', '-B', '-X', 'utf8', assembler], cwd, status, env));
+  }
+
+  it.skipIf(!python)('assembles a 60-second clip from a 2 MiB saved project config', () => {
+    const cwd = path.join(root, 'large-project-config');
+    const project = path.join(cwd, 'saved-project');
+    const { config, inputs } = prepareInputs(cwd);
+    mkdirSync(path.join(project, 'picture'), { recursive: true });
+    for (const [name, bytes] of Object.entries(inputs)) {
+      writeFileSync(path.join(project, 'picture', name), bytes);
+    }
+    const pages = Array.from({ length: 240 }, (_, index) => 'picture/gift-page-' + index + '.webp');
+    for (const page of pages) writeFileSync(path.join(project, page), inputs['gift-0.webp']);
+    const entryIdleSha256 = createHash('sha256').update(inputs['idle.webp']).digest('hex');
+    const saved = {
+      ...config,
+      assets: Object.fromEntries(Object.entries(config.assets).map(([id, value]) => [id, 'picture/' + path.basename(value)])),
+      clips: { gift: { ...config.clips.gift, frameCount: 1440, pages, entryIdleSha256 } },
+    };
+    const configText = JSON.stringify(saved);
+    const padding = ' '.repeat(2 * 1024 * 1024 - Buffer.byteLength(configText));
+    writeFileSync(path.join(project, 'authoring.json'), configText + padding);
+    const receipt = assembleProject(cwd, project, 0);
+    expect(receipt).toMatchObject({ ok: true, canonicalValidation: 'passed', assetCount: 242 });
+    const entries = unzipSync(readFileSync(path.join(cwd, 'package.zpet')));
+    const manifest = JSON.parse(strFromU8(entries['manifest.json']));
+    expect(manifest.suite.clips.gift).toMatchObject({ kind: 'flip', frameCount: 1440, entryIdleSha256 });
+
+    writeFileSync(path.join(project, 'authoring.json'), configText + padding + ' ');
+    expect(assembleProject(cwd, project, 1)).toMatchObject({ ok: false, code: 'invalid-config' });
+    expect(assemble(cwd, { ...config, padding: 'x'.repeat(4096) }, 1)).toMatchObject({ ok: false, code: 'invalid-config' });
+  }, 45_000);
+
+  it.skipIf(!python).each([
+    { kind: 'idle', entryIdleSha256: 'a'.repeat(64) },
+    { kind: 'flip', entryIdleSha256: 'A'.repeat(64) },
+  ])('rejects an invalid authoring entry hash for a $kind clip', (invalid) => {
+    const cwd = path.join(root, 'invalid-entry-hash-' + invalid.kind);
+    const { config } = prepareInputs(cwd);
+    Object.assign(config.clips.gift, invalid);
+    expect(assemble(cwd, config, 1)).toMatchObject({ ok: false, code: 'invalid-clips' });
+  });
+
+  it.skipIf(!python)('allows a 60-second clip mask while retaining the two-page decode peak', () => {
+    const vendorRoot = path.join(repoRoot, 'ops/authoring/vendor/zpet-tool-v2');
+    const code = [
+      'import sys',
+      'sys.path.insert(0, ' + JSON.stringify(vendorRoot) + ')',
+      'from bgremove.zpet_v2 import _clip_allocation',
+      'peak, masks = _clip_allocation(458, 612, 1440, 240)',
+      'assert peak <= 64 * 1024 * 1024',
+      'assert 16 * 1024 * 1024 < masks <= 64 * 1024 * 1024',
+    ].join('; ');
+    run(python, ['-B', '-c', code], repoRoot, 0);
+  });
 
   it.skipIf(!python)('assembles v4 and preserves each clip page in the editable project', () => {
     const cwd = path.join(root, 'run');

@@ -47,8 +47,11 @@ export function installedClipChoices(suites: readonly PetSuite[]) {
     const seen = new Set<string>();
     return clipMaterials(suite).flatMap(({ material, name, clip }) => {
       const id = material.clipRef?.id;
-      if (!id || !clip || seen.has(id)) return [];
-      seen.add(id);
+      if (!id || !clip) return [];
+      // The binding owns the title and portrait. Keep distinct presentations of a shared clip.
+      const key = JSON.stringify([id, name, material.assetRef.type, material.assetRef.assetId]);
+      if (seen.has(key)) return [];
+      seen.add(key);
       return [{ id, name, suiteName: suite.name, clip, assetRef: material.assetRef }];
     });
   });

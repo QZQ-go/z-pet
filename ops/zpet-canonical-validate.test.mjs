@@ -9,7 +9,9 @@ import {
   createCanonicalValidator,
   createCanonicalValidatorCli,
   CanonicalValidationError,
+  CANONICAL_DIRECTORY_READ_LIMITS,
 } from './zpet-canonical-validate-core.mjs';
+import { ZPET_PACKAGE_LIMITS } from '../src/suite/pet-suite-package-format';
 import {
   serializePetSuitePackageArchive,
   parsePetSuitePackageArchive,
@@ -137,6 +139,11 @@ async function makeTempFile(bytes, suffix = '.zpet') {
 }
 
 describe('canonical validation adapter core (ZP-2026-0152)', () => {
+  it('keeps directory read guards above canonical package limits', () => {
+    expect(CANONICAL_DIRECTORY_READ_LIMITS.maxBytes).toBe(ZPET_PACKAGE_LIMITS.archiveMaxBytes);
+    expect(CANONICAL_DIRECTORY_READ_LIMITS.maxEntries).toBeGreaterThan(ZPET_PACKAGE_LIMITS.assetMaxCount + 2);
+  });
+
   it('accepts a canonical-valid v3 archive and projects a low-sensitivity summary', async () => {
     const { bytes } = await makeFixturePackage();
     const file = await makeTempFile(bytes);

@@ -1,4 +1,4 @@
-import type { PetClipDescription } from './pet-runtime-contract';
+import type { DecodedPetClipPage, PetClipDescription } from './pet-runtime-contract';
 
 const LOAD_TIMEOUT_MS = 2_000;
 
@@ -26,8 +26,7 @@ export async function prepareClip(
 	if (!ctx) throw new Error('Missing clip canvas context');
 	const duration = frameCount * 1_000 / fps;
 	const controller = new AbortController();
-	const pages = new Map<number, ImageBitmap | null>();
-	let masks: Uint8Array | undefined;
+	const pages = new Map<number, { controller: AbortController; decoded?: DecodedPetClipPage }>();
 	let animation = 0;
 	let shown = -1;
 	let started: number | undefined;
@@ -36,15 +35,20 @@ export async function prepareClip(
 	let timeout = setTimeout(fail, LOAD_TIMEOUT_MS);
 	signal.addEventListener('abort', cancel, { once: true });
 
+	function release(index: number) {
+		const page = pages.get(index);
+		pages.delete(index);
+		page?.controller.abort();
+		page?.decoded?.image.close();
+	}
+
 	function finish(reason: 'ended' | 'failed' | 'cancelled') {
 		if (controller.signal.aborted) return;
 		signal.removeEventListener('abort', cancel);
 		controller.abort();
 		clearTimeout(timeout);
 		if (animation) cancelAnimationFrame(animation);
-		for (const image of pages.values()) image?.close();
-		pages.clear();
-		masks = undefined;
+		for (const index of pages.keys()) release(index);
 		resolveEnd(reason);
 	}
 	function fail() { finish('failed'); }
@@ -52,33 +56,31 @@ export async function prepareClip(
 
 	async function load(index: number) {
 		if (pages.has(index) || index >= pageCount) return;
-		pages.set(index, null);
+		const pageController = new AbortController();
+		pages.set(index, { controller: pageController });
 		try {
-			const blob = await clip.readPage(index, controller.signal);
-			if (!pages.has(index)) return;
-			const image = await createImageBitmap(blob);
-			if (!pages.has(index)) return image.close();
-			if (image.width !== width * columns || image.height !== height * rows) {
-				image.close();
-				return fail();
-			}
-			pages.set(index, image);
+			const decoded = await clip.decodePage(index, pageController.signal);
+			if (pageController.signal.aborted) return decoded.image.close();
+			pages.set(index, { controller: pageController, decoded });
+			const valid = Math.min(cells, frameCount - index * cells);
+			if (decoded.image.width !== width * columns || decoded.image.height !== height * rows
+				|| decoded.masks.byteLength !== valid * stride) fail();
 		} catch {
 			// A skipped page no longer owns the timeline.
-			if (pages.has(index)) fail();
+			if (!pageController.signal.aborted) fail();
 		}
 	}
 
 	function paint(frame: number) {
-		const image = pages.get(Math.floor(frame / cells));
-		if (!image || !masks || !ctx || shown === frame) return;
+		const page = pages.get(Math.floor(frame / cells))?.decoded;
+		if (!page || !ctx || shown === frame) return;
 		const cell = frame % cells;
 		// Replace translucent pixels in one operation. A failed draw leaves the
 		// previous frame intact for handoff, unlike clearRect + drawImage.
-		ctx.drawImage(image, cell % columns * width, Math.floor(cell / columns) * height,
+		ctx.drawImage(page.image, cell % columns * width, Math.floor(cell / columns) * height,
 			width, height, 0, 0, width, height);
 		shown = frame;
-		onFrame(masks.subarray(frame * stride, (frame + 1) * stride), frame);
+		onFrame(page.masks.subarray(cell * stride, (cell + 1) * stride), frame);
 	}
 
 	function tick(now: number) {
@@ -88,11 +90,7 @@ export async function prepareClip(
 		if (elapsed >= duration && shown === frameCount - 1) return finish('ended');
 		const frame = Math.min(frameCount - 1, Math.floor(elapsed * fps / 1_000));
 		const page = Math.floor(frame / cells);
-		for (const [index, image] of pages) {
-			if (index >= page) continue;
-			image?.close();
-			pages.delete(index);
-		}
+		for (const index of pages.keys()) if (index < page) release(index);
 		void load(page);
 		void load(page + 1);
 		try {
@@ -103,13 +101,8 @@ export async function prepareClip(
 
 	try {
 		// Race the clock against uninterruptible bitmap decode as well as I/O.
-		const ready = await Promise.race([
-			Promise.all([load(0), clip.readMasks(controller.signal)]),
-			done.then(() => undefined),
-		]);
+		await Promise.race([load(0), done]);
 		controller.signal.throwIfAborted();
-		if (!ready || ready[1].byteLength !== stride * frameCount) throw new Error('Invalid clip mask size');
-		masks = ready[1];
 		canvas.width = width;
 		canvas.height = height;
 		ctx.globalCompositeOperation = 'copy';

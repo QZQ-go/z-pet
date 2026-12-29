@@ -9,6 +9,7 @@ import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { BUILT_IN_ASSET_REGISTRY, DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import type { PetActionGroupMaterialPool } from "../state/pet-preferences";
 import { DEFAULT_PET_TRIGGER_BINDINGS } from "../state/pet-trigger-bindings";
+import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { getAppliedPetActionForMode } from "../runtime/pet-applied-actions";
 
 function getLastItem<T>(items: T[]): T | undefined {
@@ -79,13 +80,23 @@ describe("createPetRuntimeProjection", () => {
     expect(unbound.runtimeActionGroups.some(({ id }) => id === "system:quick-reply-narration")).toBe(false);
 
     suite.speechPose = { version: 1, actionGroupIds: ["system:quick-reply-narration", "expression-happy", "rest-phone"], frequency: "paragraph" };
+    const actionGroupsV2 = structuredClone(preferences.actionGroupsV2!);
+    const [phone, alternate, remaining] = actionGroupsV2.groups.find(({ id }) => id === "rest-phone")!.visual.materialPool.materials;
+    const [happy] = actionGroupsV2.groups.find(({ id }) => id === "expression-happy")!.visual.materialPool.materials;
+    expect(phone).toMatchObject({ enabled: true, clipRef: { id: "phone", enabled: true } });
+    expect(alternate.enabled).toBe(false);
+    expect(remaining.enabled).toBe(false);
     const configured = createPetRuntimeProjectionFromPreferences(preferences);
     expect(configured.quickReplySpeechPose.frequency).toBe("paragraph");
-    expect(configured.quickReplySpeechPose.candidates.map((candidate) => [candidate.actionToken, candidate.actionGroupId, candidate.materialIds.length])).toEqual([
-      ["expression", "system:quick-reply-narration", 0],
-      ["expression-happy", "expression-happy", 1],
-      ["free-activity", "rest-phone", DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS["rest-phone"].length],
+    expect(configured.quickReplySpeechPose.candidates).toEqual([
+      { actionToken: "expression", actionGroupId: "system:quick-reply-narration", materialIds: [] },
+      { actionToken: "expression-happy", actionGroupId: "expression-happy", materialIds: [happy.id] },
+      { actionToken: "free-activity", actionGroupId: "rest-phone", materialIds: [phone.id] },
     ]);
+
+    alternate.enabled = true;
+    const edited = createPetRuntimeProjectionFromPreferences(updateActiveSuite(preferences, { actionGroupsV2 }));
+    expect(edited.quickReplySpeechPose.candidates[2]?.materialIds).toEqual([phone.id, alternate.id]);
   });
 
   it.each(['', 'missing-template'])("preserves an unavailable idle template %s without enabling default motion", (selectedAppliedActionId) => {

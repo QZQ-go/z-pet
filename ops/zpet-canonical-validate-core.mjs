@@ -28,10 +28,12 @@ export const CANONICAL_VALIDATION_VERSION = 1;
 export const CANONICAL_COMPONENT_NAME = 'zpet-canonical-validate';
 
 // Read guards only; they keep a runaway directory from being slurped into
-// memory. Package legality (including the canonical 80 MiB archive budget)
+// memory. Package legality (including the canonical 520 MiB archive budget)
 // stays with the canonical parser.
-const DIRECTORY_READ_MAX_BYTES = 128 * 1024 * 1024;
-const DIRECTORY_READ_MAX_ENTRIES = 2048;
+export const CANONICAL_DIRECTORY_READ_LIMITS = {
+  maxBytes: 520 * 1024 * 1024,
+  maxEntries: 4096,
+};
 
 export class CanonicalValidationError extends Error {}
 
@@ -57,13 +59,13 @@ async function readDirectoryEntries(root) {
           `unsupported directory entry (symlink or special file): ${path.relative(root, full)}`,
         );
       }
-      if (Object.keys(entries).length >= DIRECTORY_READ_MAX_ENTRIES) {
-        throw new CanonicalValidationError(`package directory exceeds the read guard of ${DIRECTORY_READ_MAX_ENTRIES} entries`);
+      if (Object.keys(entries).length >= CANONICAL_DIRECTORY_READ_LIMITS.maxEntries) {
+        throw new CanonicalValidationError(`package directory exceeds the read guard of ${CANONICAL_DIRECTORY_READ_LIMITS.maxEntries} entries`);
       }
       const bytes = new Uint8Array(await readFile(full));
       totalBytes += bytes.byteLength;
-      if (totalBytes > DIRECTORY_READ_MAX_BYTES) {
-        throw new CanonicalValidationError(`package directory exceeds the read guard of ${DIRECTORY_READ_MAX_BYTES} bytes`);
+      if (totalBytes > CANONICAL_DIRECTORY_READ_LIMITS.maxBytes) {
+        throw new CanonicalValidationError(`package directory exceeds the read guard of ${CANONICAL_DIRECTORY_READ_LIMITS.maxBytes} bytes`);
       }
       entries[path.relative(root, full).split(path.sep).join('/')] = bytes;
     }

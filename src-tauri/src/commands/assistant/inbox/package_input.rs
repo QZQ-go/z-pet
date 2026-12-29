@@ -3,7 +3,7 @@
 use super::{
     deliver, files, InboxRequest, MAX_DIRECTORY_DEPTH, MAX_DIRECTORY_FILES, MAX_PAYLOAD_BYTES,
 };
-use crate::commands::suite_package::read_suite_package_directory_entries;
+use crate::commands::suite_package::{read_suite_package_directory_entries, MAX_MANIFEST_BYTES};
 use std::{
     collections::HashSet,
     fs,
@@ -11,7 +11,6 @@ use std::{
     path::Path,
 };
 
-const MAX_MANIFEST_BYTES: usize = 256 * 1024;
 const INVALID: &str = "invalid-manifest";
 
 fn package_entries(manifest: &[u8]) -> Result<HashSet<String>, String> {
@@ -167,6 +166,16 @@ mod tests {
             writer.write_all(bytes).unwrap();
         }
         writer.finish().unwrap().into_inner()
+    }
+
+    #[test]
+    fn accepts_large_clip_manifests_with_room_for_all_pages() {
+        let mut manifest = br#"{"format":"zpet","version":4,"assets":{}}"#.to_vec();
+        manifest.resize(2 * 1024 * 1024, b' ');
+        assert!(check_archive(&archive(&[("manifest.json", &manifest)])).is_ok());
+        manifest.push(b' ');
+        assert!(package_entries(&manifest).is_err());
+        assert!(MAX_DIRECTORY_FILES >= 2048 + 2);
     }
 
     #[test]

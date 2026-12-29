@@ -24,9 +24,11 @@ import stat
 import sys
 
 
-MAX_CONFIG_BYTES = 64 * 1024
+MAX_INLINE_CONFIG_BYTES = 64 * 1024
+MAX_PROJECT_CONFIG_BYTES = 2 * 1024 * 1024
 MAX_IMAGE_BYTES = 8 * 1024 * 1024
-MAX_TOTAL_IMAGE_BYTES = 64 * 1024 * 1024
+MAX_IMAGE_COUNT = 2048
+MAX_TOTAL_IMAGE_BYTES = 512 * 1024 * 1024
 OUTPUT_NAME = "package.zpet"
 REPORT_NAME = "package.report.json"
 CONFIG_NAME = ".zpet-authoring-config.json"
@@ -111,9 +113,9 @@ def _project_root() -> Path | None:
     return path
 
 
-def _parse_config(raw: str) -> dict[str, object]:
+def _parse_config(raw: str, max_bytes: int = MAX_PROJECT_CONFIG_BYTES) -> dict[str, object]:
     encoded = raw.encode("utf-8")
-    if not encoded or len(encoded) > MAX_CONFIG_BYTES:
+    if not encoded or len(encoded) > max_bytes:
         raise AdapterError("invalid-config")
     try:
         config = json.loads(raw)
@@ -130,7 +132,7 @@ def _load_config(chunks: list[str] | None, project: Path | None) -> dict[str, ob
     if chunks:
         if len(chunks) > 16 or any(not chunk or len(chunk.encode("utf-8")) > 4096 for chunk in chunks):
             raise AdapterError("invalid-config")
-        supplied = _parse_config("".join(chunks))
+        supplied = _parse_config("".join(chunks), MAX_INLINE_CONFIG_BYTES)
     if project is None:
         if supplied is None:
             raise AdapterError("invalid-config")
@@ -140,7 +142,11 @@ def _load_config(chunks: list[str] | None, project: Path | None) -> dict[str, ob
         raise AdapterError("project-unavailable")
     if path.exists():
         try:
-            raw = path.read_text(encoding="utf-8")
+            with path.open("rb") as source:
+                data = source.read(MAX_PROJECT_CONFIG_BYTES + 1)
+            if len(data) > MAX_PROJECT_CONFIG_BYTES:
+                raise AdapterError("invalid-config")
+            raw = data.decode("utf-8")
         except (OSError, UnicodeDecodeError) as exc:
             raise AdapterError("project-unavailable") from exc
         existing = _parse_config(raw)
@@ -428,7 +434,7 @@ def _safe_image_path(value: object, label: str, root: Path, project: Path | None
 def _validate_images(config: dict[str, object], root: Path, project: Path | None = None) -> None:
     images = config.get("images", {})
     assets = config.get("assets", {})
-    if not isinstance(images, dict) or not isinstance(assets, dict) or not images and not assets or len(images) + len(assets) > 64:
+    if not isinstance(images, dict) or not isinstance(assets, dict) or not images and not assets:
         raise AdapterError("invalid-config")
     paths: list[tuple[str, str]] = []
     for slot, value in [*images.items(), *assets.items()]:
@@ -448,7 +454,7 @@ def _validate_images(config: dict[str, object], root: Path, project: Path | None
             if PurePosixPath(value).suffix.lower() != ".webp":
                 raise AdapterError("unsupported-image")
             paths.append(("clip-page", value))
-    if len(paths) > 64 and "clips" in config:
+    if len(paths) > MAX_IMAGE_COUNT:
         raise AdapterError("invalid-config")
 
     total = 0

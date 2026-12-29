@@ -164,10 +164,11 @@ describe('pet-suite-package-export', () => {
 			working: { type: 'system', assetId: 'default-pet/working' },
 		});
 		expect(bundle?.manifest.version).toBe(4);
-		expect(Object.keys(bundle!.assets)).toHaveLength(60);
-		expect(Object.keys(bundle!.manifest.suite.clips!).sort()).toEqual(['ice', 'sleep', 'stretch']);
+		expect(Object.keys(bundle!.assets)).toHaveLength(135);
+		expect(bundle!.manifest.suite.clips!.butterfly.entryIdleSha256).toBe(bundle!.manifest.suite.clips!.sleep.idleSha256);
+		expect(Object.keys(bundle!.manifest.suite.clips!).sort()).toEqual(['butterfly', 'ice', 'look', 'phone', 'sleep', 'stretch']);
 		for (const clip of Object.values(bundle!.manifest.suite.clips!)) {
-			expect(clip.pages).toHaveLength(20);
+			expect(clip.pages).toHaveLength(clip.frameCount / 6);
 			expect(clip.pages.every(id => bundle?.assets[id].mime === 'image/webp')).toBe(true);
 		}
 		expect(JSON.stringify(bundle!.manifest)).not.toMatch(/motion\/|hit\.bin/);
@@ -317,7 +318,8 @@ describe('pet-suite-package-export', () => {
 		expect(received.speechPose).toEqual(speechPose);
 		expect(received.avatar).toEqual(template.avatar);
 		expect(received.aiPersona).toEqual(template.aiPersona);
-		expect(Object.values(received.clips!).flatMap(clip => clip.pages)).toHaveLength(60);
+		expect(Object.values(received.clips!).flatMap(clip => clip.pages)).toHaveLength(135);
+		expect(received.clips!.butterfly.entryIdleSha256).toBe(template.clips!.sleep.idleSha256);
 		expect(received.clips!.ice.pages.every(page => page.type === 'user')).toBe(true);
 		expect(received.galleryItems).toHaveLength(template.galleryItems.length);
 	}, 20_000);

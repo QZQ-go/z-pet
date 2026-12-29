@@ -170,6 +170,12 @@ export type PetRuntimeMaterialSelection = {
   | { kind: "static"; clipRef?: PetRuntimeClipRef; reason: "unbound" | "disabled" | "source-not-eligible" }
 );
 
+export interface DecodedPetClipPage {
+  /** The player closes the bitmap. The shared masks contain only valid cells. */
+  readonly image: ImageBitmap;
+  readonly masks: Uint8Array;
+}
+
 /** A version-bound, local capability. Package paths and manifests never reach the player. */
 export interface PetClipDescription {
   readonly kind: "idle" | "flip";
@@ -182,16 +188,17 @@ export interface PetClipDescription {
   readonly rows: number;
   readonly pageCount: number;
   readPage(index: number, signal: AbortSignal): Promise<Blob>;
-  readMasks(signal: AbortSignal): Promise<Uint8Array>;
+  decodePage(index: number, signal: AbortSignal): Promise<DecodedPetClipPage>;
 }
 
 export type PetClipUnavailableReason = "missing" | "idle-mismatch" | "read-failed" | "stale";
 export type PetClipCandidate = Extract<PetRuntimeMaterialSelection, {kind: "clip-candidate"}>;
 
 /** Snapshots are structured-cloneable. I/O is attached only after selection. */
-export type PetRuntimeCompiledClip = Omit<PetClipDescription, "readPage" | "readMasks" | "pageCount"> & {
+export type PetRuntimeCompiledClip = Omit<PetClipDescription, "readPage" | "decodePage" | "pageCount"> & {
   readonly id: string;
   readonly idleSha256?: string;
+  readonly entryIdleSha256?: string;
   readonly pages: readonly import("../asset-store/pet-clip-assets").PetClipPageSnapshot[];
 };
 
@@ -204,7 +211,7 @@ export interface PetRuntimeClipSource {
 }
 
 export type PetRuntimeClipResolution =
-  | { ok: true; description: PetClipDescription }
+  | { ok: true; description: PetClipDescription; entryIdleMatch?: boolean }
   | { ok: false; reason: PetClipUnavailableReason };
 
 export type PetRuntimePlaybackEvent = {

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { ZPET_PACKAGE_LIMITS } from '../src/suite/pet-suite-package-format';
 import {
   INSTALL_SCHEMA_VERSION,
   LIMITS,
@@ -284,6 +285,19 @@ describe('drop delivery', () => {
     await fs.writeFile(file, name === 'empty.zpet' ? '' : 'notes');
     const [instance] = await scanInstances({ base, platform: 'linux', home: '/home/test', env: {} });
     await expect(publishDrop({ instance, payloadPath: file, operationId: 'op-1', spawn: () => undefined })).rejects.toThrow(code);
+  });
+
+  test('uses the archive byte limit and permits two directory files beyond the asset limit', async () => {
+    expect(LIMITS.payloadBytes).toBe(ZPET_PACKAGE_LIMITS.archiveMaxBytes);
+    expect(LIMITS.payloadFiles).toBe(ZPET_PACKAGE_LIMITS.assetMaxCount + 2);
+    const { dir, base } = await workspace();
+    await instanceFixture(base);
+    const [instance] = await scanInstances({ base, platform: 'linux', home: '/home/test', env: {} });
+    const file = await packageFixture(dir);
+    // Extend the apparent file size without writing or hashing hundreds of MiB.
+    await fs.truncate(file, LIMITS.payloadBytes + 1);
+    await expect(publishDrop({ instance, payloadPath: file, operationId: 'op-1', spawn: () => undefined }))
+      .rejects.toThrow('payload-too-large');
   });
 
   test.skipIf(!CAN_CREATE_FILE_SYMLINK)('refuses a symlinked payload', async () => {
