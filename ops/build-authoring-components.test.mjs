@@ -25,7 +25,7 @@ describe('authoring component distribution build', () => {
 		const resourceManifestBytes = readFileSync(path.join(resourceRoot, 'authoring-components.json'));
 		const manifest = JSON.parse(distManifestBytes.toString('utf8'));
 
-		expect(resourceManifestBytes).toEqual(distManifestBytes);
+		expect(resourceManifestBytes.equals(distManifestBytes)).toBe(true);
 		const notices = readFileSync(path.join(distRoot, 'THIRD-PARTY-NOTICES.txt'), 'utf8');
 		expect(notices).toContain('fflate@');
 		expect(notices).toContain(readFileSync(path.join(repoRoot, 'node_modules/fflate/LICENSE'), 'utf8').trimEnd());
@@ -53,20 +53,14 @@ describe('authoring component distribution build', () => {
 		expect(assembler.files).toHaveLength(4);
 
 		for (const component of manifest.components) {
-			if (component.name === 'zpet-canonical-validate') {
-				const distBytes = readFileSync(path.join(distRoot, component.path));
-				const resourceBytes = readFileSync(path.join(resourceRoot, component.path));
-				expect(resourceBytes).toEqual(distBytes);
-				expect(resourceBytes.byteLength).toBe(component.bytes);
-				expect(createHash('sha256').update(resourceBytes).digest('hex')).toBe(component.sha256);
-			} else {
-				for (const file of component.files) {
-					const distBytes = readFileSync(path.join(distRoot, file.path));
-					const resourceBytes = readFileSync(path.join(resourceRoot, file.path));
-					expect(resourceBytes).toEqual(distBytes);
-					expect(resourceBytes.byteLength).toBe(file.bytes);
-					expect(createHash('sha256').update(resourceBytes).digest('hex')).toBe(file.sha256);
-				}
+			const files = component.name === 'zpet-canonical-validate' ? [component] : component.files;
+			for (const file of files) {
+				const distBytes = readFileSync(path.join(distRoot, file.path));
+				const resourceBytes = readFileSync(path.join(resourceRoot, file.path));
+				// The validator embeds WebAssembly. Compare bytes without enumerating millions of keys.
+				expect(resourceBytes.equals(distBytes), file.path).toBe(true);
+				expect(resourceBytes.byteLength).toBe(file.bytes);
+				expect(createHash('sha256').update(resourceBytes).digest('hex')).toBe(file.sha256);
 			}
 		}
 	});
