@@ -20,6 +20,7 @@ import { resolvePetStoryCompanion } from "../story/pet-story-availability";
 import { createFakePreferencesRepository } from "../state/pet-preferences-repository-fake";
 import { createPetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { createPetPreferencesOperations } from "../state/pet-preferences-service-operations";
+import { updateSuiteById } from "../state/pet-preferences-service-state";
 import { encodePreferencesEnvelope } from "../state/pet-preferences-envelope";
 
 describe("portable backup capacity", () => {
@@ -399,6 +400,43 @@ describe("application backup", () => {
     expect(backup.bundles[0].manifest.suite.clips!.ice.alignment.centerX).toBe(220);
     expect((await source.service().openBackup())!.suiteCount).toBe(1);
   });
+
+  it.each(['sentence', 'cue time', 'description'] as const)(
+    'backs up and restores a default suite after editing only one %s', async (field) => {
+      const source = fixture();
+      expect((await source.service().getSummary()).suiteCount).toBe(0);
+      const preferences = loadPetPreferences(source.storage);
+      const suite = preferences.suiteLibrary.suites[0];
+      const actionGroupsV2 = structuredClone(suite.actionGroupsV2!);
+      const group = actionGroupsV2.groups.find(({ id }) => id === 'rest-popsicle')!;
+      const sequence = group.lines!.find((line) => 'cues' in line)!;
+      const description = group.descriptions!.find((entry) => 'cues' in entry)!;
+      if (field === 'sentence') sequence.cues[0].text = '冰冰凉。';
+      if (field === 'cue time') sequence.cues[0].atMs += 1;
+      if (field === 'description') description.cues[0].description = '小 Z 尝了一口冰棍，缩了缩肩。';
+      savePetPreferences(source.storage, updateSuiteById(preferences, suite.id, { actionGroupsV2 }));
+
+      expect((await source.service().getSummary()).suiteCount).toBe(1);
+      await source.service().exportBackup({ includeCredentials: false });
+      const backup = await readBackupArchive(source.archive);
+      expect(backup.bundles).toHaveLength(1);
+      expect(backup.bundles[0].manifest.suite.actionGroups.groups.find(({ id }) => id === group.id)).toMatchObject({
+        lines: group.lines, descriptions: group.descriptions,
+      });
+
+      const destination = fixture();
+      destination.archive = source.archive;
+      const service = destination.service();
+      const preview = (await service.openBackup())!;
+      expect(preview.suiteCount).toBe(1);
+      await service.importBackup(preview);
+      const library = loadPetPreferences(destination.storage).suiteLibrary;
+      const restored = library.suites.find(({ id }) => id === library.activeSuiteId);
+      expect(restored?.actionGroupsV2?.groups.find(({ id }) => id === group.id)).toMatchObject({
+        lines: group.lines, descriptions: group.descriptions,
+      });
+    },
+  );
 
   it("round trips a built-in suite customized only by its idle motion", async () => {
     const source = fixture();

@@ -175,6 +175,26 @@ describe("Pi worker process lifecycle", () => {
     } else expect(stderr).toBe("");
   });
 
+  it("omits console and exception text for private desktop replies even in detailed mode", async () => {
+    const source = `import { runWorker } from ${JSON.stringify(new URL("./worker-runtime.mjs", import.meta.url).href)};
+      await runWorker({ run: async (request) => {
+        console.error(request.messages[0].content);
+        throw new Error(request.messages[0].content);
+      } });`;
+    const child = spawn(process.execPath, ["--input-type=module", "--eval", source], {
+      stdio: ["pipe", "pipe", "pipe"], env: { ...process.env, ZPET_CHAT_DIAGNOSTICS: "detailed" },
+    });
+    children.add(child);
+    const exited = once(child, "close");
+    child.once("close", () => children.delete(child));
+    child.stdout.resume();
+    let stderr = "";
+    child.stderr.on("data", (chunk) => { stderr += chunk; });
+    child.stdin.write(JSON.stringify({ ...request(), assistantContext: "", touchReply: true }) + "\n");
+    expect(await exited).toEqual([1, null]);
+    expect(JSON.parse(stderr)).toEqual({ stage: "worker.exception", detail: {} });
+  });
+
   it("parent closure before the first request exits without unhandled errors", async () => {
     const child = spawn(process.execPath, [fileURLToPath(new URL("./worker.mjs", import.meta.url))], {
       stdio: ["pipe", "pipe", "pipe"],

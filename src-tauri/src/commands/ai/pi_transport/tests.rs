@@ -2204,7 +2204,7 @@ fn route_request_preserves_explicit_responses_and_no_tool_title_boundary() {
 
 /// The session binding marks the suite's main chat with `companion: true` and
 /// nothing else (ZP-2026-0226): an independent conversation carries no key,
-/// which the worker reads as compaction by model window. Both ride v13.
+/// which the worker reads as compaction by model window. Both ride v14.
 #[test]
 fn session_binding_marks_only_the_main_chat_for_capacity_based_compaction() {
     use super::super::types::AiModelRequestOptions;
@@ -2220,11 +2220,11 @@ fn session_binding_marks_only_the_main_chat_for_capacity_based_compaction() {
         retry_of: None,
         companion,
     };
-    let payload = |session: PiSessionBinding| {
+    let payload = |session: PiSessionBinding, question: &str| {
         let bytes = request_with_route(
             "fixture-model",
             "credential-fixture-value".into(),
-            vec![message("companion fixture prompt")],
+            vec![message(question)],
             false,
             TurnToolCapabilities::default(),
             Some("https://api.example.com/v1"),
@@ -2236,14 +2236,33 @@ fn session_binding_marks_only_the_main_chat_for_capacity_based_compaction() {
             AiModelRequestOptions {
                 pi_session_id: Some("session-companion-fixture".into()),
                 session: Some(session),
+                desktop_observation: Some("追蝴蝶".into()),
                 ..AiModelRequestOptions::default()
             },
         )
         .unwrap();
         serde_json::from_slice::<Value>(&bytes).unwrap()
     };
-    let main_chat = payload(binding(true));
-    assert_eq!(main_chat["version"], 13);
+    let main_chat = payload(binding(true), "怎么啦？");
+    assert_eq!(main_chat["desktopObservation"], "追蝴蝶");
+    assert_eq!(
+        main_chat["messages"],
+        json!([{"role":"user","content":"怎么啦？"}])
+    );
+    let overhead = serde_json::to_vec(&main_chat).unwrap().len() - "怎么啦？".len();
+    let large_question = "a".repeat(MAX_REQUEST_BYTES + 1 - overhead);
+    let tight = payload(binding(true), &large_question);
+    assert!(tight.get("desktopObservation").is_none());
+    assert_eq!(tight["messages"][0]["content"], large_question);
+    let mut retry = binding(true);
+    retry.retry_of = Some("previous-attempt".into());
+    assert!(payload(retry, "怎么啦？")
+        .get("desktopObservation")
+        .is_none());
+    for field in ["desktopObservation", "touchReply"] {
+        assert!(serde_json::from_value::<AiModelRequestOptions>(json!({(field): true})).is_err());
+    }
+    assert_eq!(main_chat["version"], 14);
     assert_eq!(main_chat["piSessionId"], "session-companion-fixture");
     assert_eq!(main_chat["session"]["companion"], true);
     // The mark leaves every other binding field as it was.
@@ -2258,8 +2277,9 @@ fn session_binding_marks_only_the_main_chat_for_capacity_based_compaction() {
         main_chat["session"]["attempt"]["attemptId"],
         "turn-companion-attempt"
     );
-    let independent = payload(binding(false));
-    assert_eq!(independent["version"], 13);
+    let independent = payload(binding(false), "怎么啦？");
+    assert!(independent.get("desktopObservation").is_none());
+    assert_eq!(independent["version"], 14);
     let session = independent["session"].as_object().unwrap();
     assert!(session.get("companion").is_none());
     // dir, cwd, id, branchFrom and attempt: no sixth key stands in for the mark.

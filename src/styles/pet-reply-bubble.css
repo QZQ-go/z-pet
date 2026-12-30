@@ -54,6 +54,16 @@
   text-wrap: balance;
 }
 
+.pet-reply-bubble-host[data-pet-action-line] {
+  pointer-events: none;
+  user-select: none;
+}
+
+.pet-reply-bubble-host[data-pet-action-line] .pet-reply-bubble__text {
+  display: block;
+  -webkit-line-clamp: unset;
+}
+
 .pet-reply-bubble__status {
   display: block;
   margin-bottom: 4px;

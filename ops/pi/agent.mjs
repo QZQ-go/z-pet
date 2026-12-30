@@ -19,7 +19,7 @@ import {
   isPositiveSafeInteger, planSessionCompaction, resolveAvailableOutputBudget,
 } from "./context-budget.mjs";
 import { PET_ACTION_CAPABILITY, PET_ACTION_TOOL_NAME, petActionTool, validatePetActionArguments, validatePetActionResult } from "./pet-action-tool.mjs";
-import { createTurnEventForwarder } from "./turn-events.mjs";
+import { createTurnEventForwarder, inspectObservedResponse } from "./turn-events.mjs";
 import { MAX_MODEL_TURNS, isDailyTool, isWorkTool } from "./turn-tool-policy.mjs";
 import { isValidReasoningProfile } from "./reasoning-request.mjs";
 
@@ -46,7 +46,7 @@ export const TOOL_NAME = FILE_TOOL_NAME;
 const REQUEST_KEYS = new Set([
   "version", "assistantContext", "fileTools", "webSearch", "petFeedback", "appTools", "imageTools", "imageAnalysis", "dailyTools",
   "model", "apiKey", "baseUrl", "messages", "providerId", "apiFormat", "servicePresetId", "credentialPolicy", "maxOutputTokens",
-  "modelContextWindow", "modelMaxOutputTokens", "reasoning",
+  "modelContextWindow", "modelMaxOutputTokens", "reasoning", "desktopObservation", "touchReply",
   "reasoningProfile", "reasoningBudget", "reasoningToggle", "reasoningCatalogSelection", "piSessionId", "session",
 ]);
 
@@ -181,6 +181,12 @@ export function validateRequest(value) {
     || (value.credentialPolicy !== undefined && (typeof value.credentialPolicy !== "string" || !["required", "optional", "none"].includes(value.credentialPolicy)))
     || (Object.hasOwn(value, "piSessionId") && (typeof value.piSessionId !== "string" || !/^[A-Za-z0-9_-]{1,128}$/.test(value.piSessionId)))
     || !validSession(value.session, value.piSessionId)
+    || (Object.hasOwn(value, "desktopObservation") && (value.session?.companion !== true
+      || value.session.attempt.retryOf !== null || typeof value.desktopObservation !== "string"
+      || !value.desktopObservation.trim() || Buffer.byteLength(value.desktopObservation) > 8192))
+    || (Object.hasOwn(value, "touchReply") && (value.touchReply !== true || value.piSessionId !== undefined
+      || value.fileTools || value.webSearch || value.petFeedback || value.appTools || value.imageTools
+      || value.imageAnalysis || value.dailyTools || value.assistantContext))
     || (value.maxOutputTokens !== undefined && (!isPositiveSafeInteger(value.maxOutputTokens) || value.maxOutputTokens > MAX_EXPLICIT_OUTPUT_TOKENS))
     || (value.modelContextWindow !== undefined && !isPositiveSafeInteger(value.modelContextWindow))
     || (value.modelMaxOutputTokens !== undefined && !isPositiveSafeInteger(value.modelMaxOutputTokens))
@@ -207,11 +213,15 @@ export function validateRequest(value) {
 }
 
 export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetch, executeTool, diagnostic, catalogData, reasoning, routeInput, requireAssistantOutputText = false, session } = {}) {
+  const request = structuredClone(validateRequest(input));
+  const metadataOnly = Boolean(request.touchReply || request.desktopObservation);
   const diagnose = (stage, detail) => {
+    // SDK exceptions and provider stop reasons can quote the request verbatim.
+    if (metadataOnly) detail = Object.fromEntries(Object.entries(detail).filter(([, value]) =>
+      typeof value === "boolean" || Number.isSafeInteger(value)));
     try { diagnostic?.(stage, detail)?.catch?.(() => {}); } catch { /* Optional sink. */ }
   };
-  const capture = typeof diagnostic === "function" && diagnostic.enabled !== false;
-  const request = structuredClone(validateRequest(input));
+  const capture = !metadataOnly && typeof diagnostic === "function" && diagnostic.enabled !== false;
   const requestMessages = request.messages.filter((message) => message.role !== "system");
   if (session && (!Array.isArray(session.messages) || typeof session.appendMessage !== "function"
     || typeof session.prepareMessage !== "function" || typeof session.convertToLlm !== "function" || typeof session.compactIfNeeded !== "function"
@@ -269,6 +279,14 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     const preparedMessages = session.messages.filter((message) => message.role !== "system");
     sessionHistory = preparedMessages.slice(0, -1);
   }
+  if (request.touchReply) {
+    // Only complete visible pairs precede the touch. Drop the oldest pair first.
+    const system = request.messages.filter((message) => message.role === "system");
+    while (estimateConservativeContextTokens([...system, ...messages]).tokens + outputBudget >= contextWindow) {
+      if (messages.length < 3) return { type: "error", kind: "unsupported-capability" };
+      messages.splice(0, 2);
+    }
+  }
   const restoreGlobalFetch = provider.installGlobalFetch();
   const summarizeCompaction = createCompactionSummarizer(provider, model, outputBudget, signal);
   const executeDaily = async (name, args, toolSignal) => {
@@ -296,7 +314,7 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
     ...(request.appTools ? (compactTools ? [COMPACT_APP_CAPABILITY] : [APP_CAPABILITY, APP_PACKAGE_UPGRADE_CAPABILITY]) : [])].join("\n\n");
   const events = createTurnEventForwarder({
     appendSessionMessage: session?.appendMessage, emit, signal, diagnose, hasTools,
-    api: route.api, appliedReasoning,
+    api: route.api, appliedReasoning, touchReply: request.touchReply,
   });
   const abort = () => agent.abort();
   let observedCompactionVersion = 0;
@@ -445,6 +463,31 @@ export async function runTurn(input, emit, { signal, fetchImpl = globalThis.fetc
       lastEstimatedInputTokens = inputTokens;
       if (session && (preflightRejected || inputTokens >= contextWindow)) {
         throw provider.rejectContext();
+      }
+      const user = availableContext.messages.at(-1);
+      if (session && request.desktopObservation && modelTurns === 1 && user?.role === "user") {
+        const parts = typeof user.content === "string" ? [{ type: "text", text: user.content }] : user.content;
+        const content = [{ type: "text", text: request.desktopObservation }, ...parts];
+        const projected = availableContext.messages.with(-1, { ...user, content });
+        const estimate = estimateConservativeContextTokens(projected, session.convertToLlm).tokens;
+        const reserve = outputBudget + (needsAssistantReserve ? contextBudget.assistantReserve : 0);
+        const included = estimate + reserve < contextWindow;
+        diagnose("agent.desktop_observation", { included });
+        if (included) {
+          // Pi's result() leaves every delta queued. Do not expose even the first
+          // one to Agent or its session writer until the terminal is known.
+          const candidate = provider.streamTurn(selected, { messages: projected },
+            { ...options, sessionId: undefined, cacheRetention: "none" }, outputBudget);
+          const decision = await inspectObservedResponse(candidate, route.api, availableTools, readTurnProgress, options.signal);
+          if (signal?.aborted || options.signal?.aborted) throw new Error("cancelled");
+          if (decision === "text") {
+            lastEstimatedInputTokens = estimate;
+            return candidate;
+          }
+          // Discard the whole proposal. The next call sees only the original
+          // context, with its own session affinity and ordinary tool guards.
+          modelTurns++;
+        }
       }
       const availableOutputBudget = resolveAvailableOutputBudget(contextBudget, inputTokens);
       return provider.streamTurn(selected, availableContext, options, availableOutputBudget);

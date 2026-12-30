@@ -52,7 +52,9 @@ export function createPetMaterialPlayback({
     if (presentation && visual.clipFrame !== presentation.frame) return;
     if (!presentation && visual.image?.decode && (!visual.image.complete || !visual.image.naturalWidth)) return;
     current.visible = true;
-    const clock = presentation?.player.start();
+    const clock = presentation?.player.start(atMs => {
+      if (active === current) emit?.({ type: "progress", playbackId, selection, revision, atMs });
+    });
     emit?.({ type: "visible", playbackId, selection, revision, presentation: presentation ? "clip" : "static",
       ...(reason ? {reason} : {}) });
     if (clock) void clock.then(result => {

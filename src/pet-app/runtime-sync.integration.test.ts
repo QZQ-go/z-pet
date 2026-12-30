@@ -528,7 +528,10 @@ describe("pet-app runtime sync", () => {
 		const play = vi.spyOn(clipPlayer, "prepareClip").mockImplementation(async (_clip, _canvas, signal, frame) => {
 			signal.addEventListener("abort", cancel, {once: true});
 			frame(new Uint8Array([255]), 0);
-			return {start: () => new Promise<"ended">(resolve => {finish = resolve;})};
+			return {
+				start: () => new Promise<"ended">(resolve => {finish = resolve;}),
+				seek: vi.fn(), pause: vi.fn(), resume: vi.fn(),
+			};
 		});
 		const root = document.createElement("div");
 		await mountPetApp(root, {

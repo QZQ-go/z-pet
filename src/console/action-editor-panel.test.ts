@@ -118,6 +118,68 @@ describe("action-editor-panel", () => {
     }
   });
 
+  it("lists only the selected material's text, cancels cleanly, and keeps its short clip when replacing its portrait", async () => {
+    const root = document.createElement("div");
+    document.body.append(root);
+    const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
+    const initial = loadPetPreferences(storage);
+    const groups = structuredClone(initial.actionGroupsV2!);
+    const group = groups.groups.find(({ id }) => id === "rest-popsicle")!;
+    const [first] = group.visual.materialPool.materials;
+    const sibling = { ...first, id: "same-portrait-other-id", clipRef: undefined };
+    group.visual.materialPool.materials.push(sibling);
+    group.lines!.push({ trigger: "scheduler.free-activity", materialId: sibling.id, text: "同图另一份的台词。" });
+    await seedSandboxPreferences(storage, updateActiveSuite(initial, { actionGroupsV2: groups }));
+    const dispose = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    try {
+      openBlueprintMaterialPool(root, group.id);
+      const button = (operation: "remove" | "replace") => [...root.querySelectorAll<HTMLButtonElement>("[data-action-editor-material-" + operation + "]")]
+        .find(candidate => candidate.dataset.actionEditorMaterialId === first.id)!;
+      const dialog = () => root.querySelector<HTMLElement>("[data-action-editor-material-dialog]");
+      const saved = () => readSandboxPreferences(storage).suiteLibrary.suites[0];
+      const savedGroup = () => saved().actionGroupsV2!.groups.find(({ id }) => id === group.id)!;
+      const accept = () => dialog()!.querySelector<HTMLButtonElement>("[data-material-dialog-confirm]")!.click();
+
+      button("remove").click();
+      expect(dialog()?.textContent).toContain("台词「要来一口吗？」");
+      expect(dialog()?.textContent).toContain("2.2 秒 · 台词「嘶，冰到牙了。」");
+      expect(dialog()?.textContent).toContain("素材描述");
+      expect(dialog()?.textContent).toContain("2.2 秒 · 阶段描述");
+      expect(dialog()?.textContent).not.toContain("同图另一份的台词。");
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+      expect(dialog()).toBeNull();
+      expect(document.activeElement).toBe(button("remove"));
+      expect(savedGroup().lines).toEqual(group.lines);
+      expect(savedGroup().descriptions).toEqual(group.descriptions);
+      expect(savedGroup().visual.materialPool.materials).toContainEqual(first);
+
+      button("replace").click();
+      expect(dialog()?.textContent).toContain("请核对以下台词和素材描述");
+      expect(dialog()?.textContent).toContain("要来一口吗？");
+      expect(dialog()?.textContent).not.toContain("嘶，冰到牙了。");
+      expect(dialog()?.textContent).not.toContain("同图另一份的台词。");
+      const choice = dialog()!.querySelector<HTMLSelectElement>("select")!;
+      choice.value = "idle";
+      expect(choice.value).toBe("idle");
+      accept();
+      await vi.waitFor(() => expect(savedGroup().visual.materialPool.materials.find(({ id }) => id === first.id))
+        .toMatchObject({ clipRef: first.clipRef, assetRef: { type: "system", assetId: "default-pet/idle" } }));
+      expect(savedGroup().lines).toEqual(group.lines);
+      expect(savedGroup().descriptions).toEqual(group.descriptions);
+      expect(savedGroup().visual.materialPool.materials.find(({ id }) => id === sibling.id)?.assetRef).toEqual(first.assetRef);
+
+      button("remove").click();
+      accept();
+      await vi.waitFor(() => expect(savedGroup().visual.materialPool.materials.some(({ id }) => id === first.id)).toBe(false));
+      expect(savedGroup().lines).toEqual([{ trigger: "scheduler.free-activity", materialId: sibling.id, text: "同图另一份的台词。" }]);
+      expect(savedGroup().descriptions).toBeUndefined();
+      expect(saved().clips?.ice).toBeUndefined();
+    } finally {
+      dispose();
+    }
+  });
+
   it.each([
     { label: "imported gallery with differently encoded file URLs", provenance: "imported" as const, membership: true, manager: false },
     { label: "user appearance without gallery membership", provenance: "user" as const, membership: false, manager: false },

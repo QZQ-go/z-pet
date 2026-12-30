@@ -20,6 +20,90 @@ import { resolveActionEditorPickerItemAssetRef } from "./action-editor-picker";
 import { renderActionEditorTriggerField } from "./action-editor-trigger-field";
 import { renderActionEditorActionTemplateField } from "./action-editor-template-field";
 
+export function showMaterialChangeDialog({
+  root, signal, opener, title, description, references = [], choice, confirmLabel,
+}: {
+  root: HTMLElement;
+  signal: AbortSignal;
+  opener: HTMLButtonElement;
+  title: string;
+  description: string;
+  references?: readonly string[];
+  choice?: HTMLSelectElement;
+  confirmLabel: string;
+}): Promise<boolean> {
+  if (signal.aborted || root.querySelector("[data-action-editor-material-dialog]")) return Promise.resolve(false);
+  const modal = document.createElement("div");
+  modal.className = "pet-ui-modal";
+  modal.dataset.actionEditorMaterialDialog = "";
+  modal.innerHTML = `
+    <div class="pet-ui-modal__scrim" data-material-dialog-cancel></div>
+    <section class="pet-ui-dialog" role="dialog" aria-modal="true" aria-labelledby="material-change-title" aria-describedby="material-change-description" style="max-height:calc(100vh - 48px)">
+      <h3 class="pet-ui-dialog__title" id="material-change-title">${escapeHtml(title)}</h3>
+      <div class="pet-ui-dialog__body" data-material-dialog-body style="min-height:0;overflow:auto;overflow-wrap:anywhere">
+        <p id="material-change-description">${escapeHtml(description)}</p>
+        ${references.length ? '<ul data-material-dialog-references tabindex="0"></ul>' : ''}
+      </div>
+      <div class="pet-ui-dialog__actions pet-ui-dialog__actions--comfortable">
+        <button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-material-dialog-cancel>取消</button>
+        <button class="${choice ? PET_CONSOLE_UI_CLASSES.buttonPrimary : PET_CONSOLE_UI_CLASSES.buttonGhostDanger}" type="button" data-material-dialog-confirm>${escapeHtml(confirmLabel)}</button>
+      </div>
+    </section>`;
+  const list = modal.querySelector<HTMLUListElement>("[data-material-dialog-references]");
+  for (const reference of references) {
+    const item = document.createElement("li");
+    item.textContent = reference;
+    list?.append(item);
+  }
+  if (choice) modal.querySelector("[data-material-dialog-body]")?.append(choice);
+  const cancel = modal.querySelector<HTMLButtonElement>("button[data-material-dialog-cancel]")!;
+  const confirm = modal.querySelector<HTMLButtonElement>("[data-material-dialog-confirm]")!;
+  if (choice) {
+    confirm.disabled = !choice.value;
+    choice.addEventListener("change", () => { confirm.disabled = !choice.value; });
+  }
+  const background = [...root.children].filter((element) => !element.hasAttribute("inert"));
+  for (const element of background) element.setAttribute("inert", "");
+  root.append(modal);
+
+  return new Promise((resolve) => {
+    const finish = (accepted: boolean): void => {
+      modal.remove();
+      for (const element of background) element.removeAttribute("inert");
+      window.removeEventListener("keydown", onKeyDown, true);
+      signal.removeEventListener("abort", onAbort);
+      if (!signal.aborted && opener.isConnected) opener.focus();
+      resolve(accepted);
+    };
+    const onAbort = () => finish(false);
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        finish(false);
+      }
+      if (event.key !== "Tab") return;
+      const controls = [list, choice, cancel, confirm.disabled ? null : confirm].filter(Boolean);
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+    for (const closer of modal.querySelectorAll("[data-material-dialog-cancel]")) {
+      closer.addEventListener("click", () => finish(false));
+    }
+    confirm.addEventListener("click", () => finish(true));
+    window.addEventListener("keydown", onKeyDown, true);
+    signal.addEventListener("abort", onAbort, { once: true });
+    (choice ?? cancel).focus();
+  });
+}
+
 export interface ActionEditorMaterialPoolCatalogItem {
   id: string;
   title: string;
@@ -118,6 +202,7 @@ function renderActionEditorMaterialPoolItem({
 			<div class="pet-action-editor-material-pool__item-actions">
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-material-toggle="${escapeHtml(actionGroupId)}" data-action-editor-material-id="${escapeHtml(material.materialId ?? "")}" data-action-editor-material-ref="${materialRefId}">${material.enabled ? "停用" : "启用"}</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-material-cover="${escapeHtml(actionGroupId)}" data-action-editor-material-id="${escapeHtml(material.materialId ?? "")}" data-action-editor-material-ref="${materialRefId}"${coverActionAttributes}>设为封面</button>
+				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-action-editor-material-replace="${escapeHtml(actionGroupId)}" data-action-editor-material-id="${escapeHtml(material.materialId ?? "")}" data-action-editor-material-ref="${materialRefId}">换图</button>
 				<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostDanger}" type="button" data-action-editor-material-remove="${escapeHtml(actionGroupId)}" data-action-editor-material-id="${escapeHtml(material.materialId ?? "")}" data-action-editor-material-ref="${materialRefId}">移除</button>
 			</div>
 			${hasClipEditor ? `<div class="pet-action-clip-entry" data-clip-entry="${escapeHtml(material.materialId ?? "")}" hidden>

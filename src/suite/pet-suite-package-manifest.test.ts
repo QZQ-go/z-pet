@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { strFromU8, strToU8 } from 'fflate';
 import type { PetKnowledgeSkill } from '../ai/pet-knowledge-skill';
 import {
 	diagnosePetSuitePackageManifest,
 	parsePetSuitePackageManifestJson,
+	sanitizePetSuitePackageManifest,
 	serializePetSuitePackageManifest,
 	type PetSuitePackageAssetRef,
+	type PetSuitePackageManifest,
 } from './pet-suite-package-manifest';
 import {
 	createFixtureActionGroup,
@@ -14,6 +17,9 @@ import {
 	createSingleMaterial,
 } from './pet-suite-package-manifest-fixture';
 import { createSystemBackedPetSuiteManifest } from './pet-suite-package-factory';
+import { createPetSuiteClipPackageFixture } from './pet-suite-clip-package-fixture';
+import { validatePetSuiteClipPackage } from './pet-suite-clip-package';
+import { DEFAULT_PET_SUITE_NAME } from './pet-suite-model';
 
 const METADATA = {
   id: 'example-pet',
@@ -24,6 +30,11 @@ const METADATA = {
 };
 
 describe('pet-suite-package-manifest', () => {
+	it('omits stock author text from the generic authoring seed regardless of its name', () => {
+		const manifest = createSystemBackedPetSuiteManifest({ ...METADATA, name: DEFAULT_PET_SUITE_NAME });
+		expect(manifest.suite.actionGroups.groups.every((group) => !group.lines && !group.descriptions)).toBe(true);
+	});
+
 	it('keeps canonical group, route, and trigger identity in the shared factory', () => {
 		const manifest = createSystemBackedPetSuiteManifest({ id: 'canonical', name: 'Canonical', author: '', version: '2.0.0', description: '' });
 		const groups = manifest.suite.actionGroups;
@@ -589,5 +600,68 @@ describe('pet-suite-package-manifest', () => {
         },
       },
     }))).toEqual({ code: 'invalid-manifest' });
+  });
+
+  it.each([[7, 291, 292], [6, 249, 250]])('rejects cues at the duration boundary for %i real frames', async (frames, before, past) => {
+    const entries = createPetSuiteClipPackageFixture();
+    const manifest = JSON.parse(strFromU8(entries['manifest.json'])) as PetSuitePackageManifest;
+    const gift = manifest.suite.clips!.gift;
+    if (frames === 6) {
+      gift.pages.pop();
+      gift.frameCount = frames;
+      delete entries[manifest.assets['gift-1'].path];
+      delete manifest.assets['gift-1'];
+    }
+    const group = manifest.suite.actionGroups.groups[1];
+    const binding = { materialId: 'open-gift', clipId: 'gift' };
+    const lineCue = { atMs: before, text: '准备好啦。' };
+    const descriptionCue = { atMs: before, description: '小橘打开礼物。' };
+    group.lines = [{ trigger: 'scheduler.free-activity', ...binding, cues: [lineCue] }];
+    group.descriptions = [{ ...binding, cues: [descriptionCue] }];
+    const validate = () => {
+      entries['manifest.json'] = strToU8(JSON.stringify(manifest));
+      return validatePetSuiteClipPackage(entries);
+    };
+    expect(sanitizePetSuitePackageManifest(manifest)?.suite.actionGroups.groups[1]).toMatchObject({
+      lines: group.lines, descriptions: group.descriptions,
+    });
+    expect(await validate()).toMatchObject({ ok: true });
+
+    for (const [field, cue] of [['lines', lineCue], ['descriptions', descriptionCue]] as const) {
+      cue.atMs = past;
+      const issue = { code: 'invalid-action-text', path: `suite.actionGroups.groups[1].${field}[0].cues[0].atMs` };
+      expect(sanitizePetSuitePackageManifest(manifest)).toBeNull();
+      expect(await validate()).toEqual({ ok: false, issue });
+      expect(diagnosePetSuitePackageManifest(JSON.stringify(manifest))).toEqual({
+        ...issue, actionGroupId: 'break', materialId: 'open-gift',
+      });
+      cue.atMs = before;
+    }
+  });
+
+  it.each([3, 4] as const)('rejects malformed v%i text fields and dangling conditions without throwing', async (version) => {
+    const entries = createPetSuiteClipPackageFixture(version);
+    const manifest = JSON.parse(strFromU8(entries['manifest.json'])) as PetSuitePackageManifest;
+    const group = manifest.suite.actionGroups.groups[1];
+    const still = { trigger: 'scheduler.free-activity', materialId: 'hold-gift', text: '给你。' };
+    const cue = { trigger: 'scheduler.free-activity', materialId: 'open-gift', clipId: 'gift', cues: [{ atMs: 10, text: '打开啦。' }] };
+    const malformed = [null, {}, true, '', [null], [{ ...still, materialId: 'missing' }],
+      [{ ...still, touch: 'single' }], [{ ...still, trigger: 'pet-hover' }], [{ ...still, probability: 1 }],
+      [{ ...cue, clipId: 'yawn' }], [{ ...cue, materialId: 'hold-gift' }],
+      [{ ...cue, cues: [{ atMs: 1, text: '一句' }, { atMs: 1, text: '又一句' }] }],
+    ];
+    if (version === 3) malformed.push([cue]);
+    for (const input of malformed) {
+      Object.assign(group, { lines: input });
+      entries['manifest.json'] = strToU8(JSON.stringify(manifest));
+      expect(sanitizePetSuitePackageManifest(manifest)).toBeNull();
+      expect(await validatePetSuiteClipPackage(entries)).toMatchObject({
+        ok: false, issue: { code: 'invalid-action-text', path: expect.stringContaining('.groups[1].lines') },
+      });
+    }
+
+    Object.assign(group, { lines: [still], descriptions: [{ materialId: 'hold-gift', description: '拿着礼物。' }] });
+    entries['manifest.json'] = strToU8(JSON.stringify(manifest));
+    expect(await validatePetSuiteClipPackage(entries)).toMatchObject({ ok: true });
   });
 });

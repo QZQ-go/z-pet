@@ -13,7 +13,7 @@
     "ok": "boolean mirror of result.ok",
     "source.kind": "zpet | zip | directory",
     "result.ok": "canonical parse outcome; the only legality judgment",
-    "result.issue": "Manifest or clip pixel issue object or null",
+    "result.issue": "Manifest or clip pixel issue object or null. For invalid-action-text, path locates the invalid field or entry. actionGroupId and materialId are present when identifiable. Readers should continue to use result.ok when an issue code is unknown.",
     "result.summary": "low-sensitivity projection when result.ok, otherwise null"
   },
   "issueCodes": [
@@ -21,6 +21,7 @@
     "unsupported-version",
     "invalid-json",
     "invalid-manifest",
+    "invalid-action-text",
     "missing-action-routes",
     "route-unknown-token",
     "route-invalid",

@@ -100,6 +100,7 @@ interface CreateMountedPetRuntimeOptions {
 	getActiveHitTester: () => PetHitTester;
 	getInteractiveOverlays?: () => readonly HTMLElement[];
 	onModeChanged: (mode: PetMode) => void;
+	onPlaybackEvent?: Parameters<typeof createPetRuntime>[0]["onPlaybackEvent"];
 	onAnimationProjectionChanged?: Parameters<typeof createPetRuntime>[0]["onAnimationProjectionChanged"];
 }
 
@@ -118,6 +119,7 @@ export function createMountedPetRuntime({
 	getActiveHitTester,
 	getInteractiveOverlays,
 	onModeChanged,
+	onPlaybackEvent,
 	onAnimationProjectionChanged,
 }: CreateMountedPetRuntimeOptions): PetRuntime {
 	return createPetRuntime({
@@ -191,6 +193,7 @@ export function createMountedPetRuntime({
 		resolveIdleAnimationRenderer,
 		idleMotionStyle: getActiveSuite(initialPreferences).idleMotionStyle,
 		onModeChanged,
+		onPlaybackEvent,
 		onAnimationProjectionChanged,
 	});
 }

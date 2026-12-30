@@ -7,7 +7,33 @@ import { PET_ACTION_TOOL_NAME } from "./pet-action-tool.mjs";
 import { MAX_RESPONSE_BYTES } from "./provider-request.mjs";
 import { MAX_MODEL_TURNS, isWorkTool, validateTurnToolArguments } from "./turn-tool-policy.mjs";
 
-export function createTurnEventForwarder({ appendSessionMessage, emit, signal, diagnose, hasTools, api, appliedReasoning }) {
+export async function inspectObservedResponse(stream, api, tools, readTurnProgress, signal) {
+  const message = await stream.result();
+  if (signal?.aborted || message.errorMessage
+    || (api === "openai-responses" && !["completed", "incomplete.max_output_tokens"].includes(message.rawStopReason))) {
+    throw new Error("invalid-observation-response");
+  }
+  const calls = message.content.filter((part) => part.type === "toolCall");
+  if (!calls.length && ["stop", "length"].includes(message.stopReason)) return "text";
+  if (message.stopReason !== "toolUse" || !calls.length
+    || (api === "openai-responses" && message.rawStopReason !== "completed")
+    || calls.some((call) => !tools.some((tool) => tool.name === call.name))) {
+    throw new Error("invalid-observation-response");
+  }
+  // Reuse the same byte, call-count and raw JSON checks before spending a
+  // second request. No event, failure detail or message escapes this validator.
+  const ignore = () => {};
+  const guard = createTurnEventForwarder({ hasTools: true, emit: ignore, diagnose: ignore, signal });
+  for await (const update of stream) {
+    if (signal?.aborted || guard.hasFailed()) throw new Error("invalid-observation-response");
+    await guard.forward({ type: "message_update", assistantMessageEvent: update }, readTurnProgress, ignore);
+  }
+  await guard.forward({ type: "message_end", message }, readTurnProgress, ignore);
+  if (guard.hasFailed()) throw new Error("invalid-observation-response");
+  return "toolUse";
+}
+
+export function createTurnEventForwarder({ appendSessionMessage, emit, signal, diagnose, hasTools, api, appliedReasoning, touchReply }) {
   let finalText = false;
   let failed = false;
   let failureReason;
@@ -87,6 +113,10 @@ export function createTurnEventForwarder({ appendSessionMessage, emit, signal, d
         failureReason = "invalid-responses-terminal";
       }
       const calls = event.message.content.filter((part) => part.type === "toolCall");
+      if (touchReply && (event.message.stopReason !== "stop" || calls.length)) {
+        failed = true;
+        failureReason = "invalid-touch-terminal";
+      }
       if (calls.length) {
         const workCalls = calls.filter((part) => isWorkTool(part.name)).length;
         const fetchCalls = calls.filter((part) => part.name === WEB_FETCH_TOOL_NAME).length;

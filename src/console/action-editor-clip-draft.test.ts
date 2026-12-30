@@ -3,7 +3,7 @@ import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { getActiveSuite, updateActiveSuite } from "../state/pet-preferences-service-state";
 import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
 import {
-  clipMaterials, installedClipChoices, materialTrialSuite, replaceMaterialPortrait,
+  clipMaterials, clipTextReferences, installedClipChoices, materialTrialSuite, replaceMaterialPortrait,
   saveClipDraft, selectMaterialClip, setMaterialClipEnabled,
 } from "./action-editor-clip-draft";
 
@@ -62,6 +62,10 @@ describe("material clip drafts", () => {
     const expected = structuredClone(suite);
     for (const group of expected.actionGroupsV2!.groups) {
       for (const material of group.visual.materialPool.materials) delete material.clipRef;
+      const lines = group.lines?.filter(line => !('clipId' in line));
+      const descriptions = group.descriptions?.filter(description => !('clipId' in description));
+      if (lines?.length) group.lines = lines; else delete group.lines;
+      if (descriptions?.length) group.descriptions = descriptions; else delete group.descriptions;
     }
     let draft = suite;
     for (const entry of clipMaterials(suite)) {
@@ -78,6 +82,34 @@ describe("material clip drafts", () => {
     expect(saved.appearanceRefs).toEqual(expected.appearanceRefs);
     expect(saved.triggerBindings).toEqual(expected.triggerBindings);
     expect(saved.actionGroupsV2).toEqual(expected.actionGroupsV2);
+  });
+
+  it("cleans only the requested binding, even when a sibling uses both the same image and clip", () => {
+    const preferences = createDefaultPetPreferences();
+    const base = getActiveSuite(preferences);
+    const [first, second] = clipMaterials(base).filter(item => item.actionGroupId === "rest-popsicle");
+    const choices = installedClipChoices([base]);
+    const shared = replaceMaterialPortrait(base, second, first.material.assetRef, "同一代表图");
+    const draft = selectMaterialClip(shared, second, choices.find(choice => choice.id === "ice")!);
+    const group = draft.actionGroupsV2!.groups.find(group => group.id === first.actionGroupId)!;
+    const general = { trigger: "scheduler.free-activity" as const, text: "通用句" };
+    const sibling = { trigger: "scheduler.free-activity" as const, materialId: second.materialId,
+      clipId: "ice", cues: [{ atMs: 450, text: "第二份" }] };
+    const siblingStage = { materialId: second.materialId, clipId: "ice", cues: [{ atMs: 300, description: "第二份动作" }] };
+    group.lines!.push(general, sibling);
+    group.descriptions!.push(siblingStage);
+    expect(clipTextReferences(draft, first, "ice")).toEqual([
+      expect.stringContaining("冰到牙"), expect.stringContaining("缩了缩肩"),
+    ]);
+    expect(clipTextReferences(draft, first)).toHaveLength(4);
+    const replacement = choices.find(choice => choice.id === "butterfly")!;
+    const changed = selectMaterialClip(draft, first, replacement);
+    const saved = getActiveSuite(saveClipDraft(preferences, base, changed));
+    const result = saved.actionGroupsV2!.groups.find(group => group.id === first.actionGroupId)!;
+    expect(result.lines).toEqual([expect.objectContaining({ text: "要来一口吗？" }), general, sibling]);
+    expect(result.descriptions).toEqual([expect.objectContaining({ description: expect.stringContaining("手里") }), siblingStage]);
+    expect(clipTextReferences(saved, first, "butterfly")).toEqual([]);
+    expect(clipTextReferences(getActiveSuite(preferences), first, "ice")).toHaveLength(2);
   });
 
   it("copies an installed definition from a different suite and refuses stale source or target writes", () => {

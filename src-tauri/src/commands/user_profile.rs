@@ -5,7 +5,7 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
-use tauri::{Emitter, EventTarget, WebviewWindow};
+use tauri::{Emitter, EventTarget, Manager, WebviewWindow};
 
 use super::policy;
 
@@ -77,6 +77,14 @@ fn settings_read_io_error(error: &io::Error) -> &'static str {
     }
 }
 
+/// Host-only read of the AI settings snapshot. IPC callers continue to use
+/// user_profile_read_settings, while host-owned features resolve the same
+/// file without widening a WebView capability.
+pub(crate) fn read_settings_for_host() -> Result<Value, String> {
+    let profile = crate::profile::Profile::detect().map_err(str::to_owned)?;
+    read_settings_snapshot(&profile.settings_store_file()).map_err(str::to_owned)
+}
+
 fn settings_values_equal(left: &Value, right: &Value) -> bool {
     if left == right {
         return true;
@@ -122,8 +130,17 @@ pub(crate) fn user_profile_write_settings(
     content: Value,
 ) -> Result<(), String> {
     policy::require_command_window(&window, "user_profile_write_settings")?;
+
     let profile = crate::profile::Profile::detect().map_err(str::to_owned)?;
-    write_settings_file(&profile.settings_store_file(), &expected_content, &content)?;
+    {
+        let _guard = super::suite_lifecycle::write_guard();
+        write_settings_file(&profile.settings_store_file(), &expected_content, &content)?;
+        super::pet_interaction::settings_committed(
+            window.app_handle(),
+            &expected_content,
+            &content,
+        );
+    }
     let _ = window.emit_filter(AI_SETTINGS_FILE_CHANGED_EVENT, (), |target| match target {
         EventTarget::AnyLabel { label }
         | EventTarget::Window { label }

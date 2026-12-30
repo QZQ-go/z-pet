@@ -42,6 +42,23 @@ export function readPetSpeechAnchor(root: HTMLElement): PetSpeechAnchor | null {
 	const card = root.querySelector(".pet-card");
 	if (!card || card.classList.contains("pet-card--flipping")) return null;
 	const side = card.classList.contains("pet-card--back-visible") ? "back" : "front";
+	const clip = card.querySelector<HTMLCanvasElement>(`.pet-card__face--${side} canvas.pet-clip`);
+	if (clip) {
+		// Sample the current pose on entry, never the hidden representative still.
+		const rect = clip.getBoundingClientRect();
+		if (!rect.width || !rect.height) return null;
+		try {
+			const anchor = locatePetSpeechPortrait(samplePetPortrait(clip));
+			if (anchor) return {
+				left: rect.left + anchor.left * rect.width,
+				right: rect.left + anchor.right * rect.width,
+				y: rect.top + anchor.y * rect.height,
+			};
+		} catch {
+			// Unreadable canvases use the same conservative geometry fallback as images.
+		}
+		return readSilhouetteAnchor(root);
+	}
 	const image = card.querySelector<HTMLImageElement>(`.pet-card__face--${side} .pet-image`);
 	if (!image || !image.complete) return null;
 	if (!image.naturalWidth) return readSilhouetteAnchor(root);

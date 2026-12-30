@@ -289,6 +289,13 @@ fn main_pet_always_on_top_for_console_event(label: &str, event: &WindowEvent) ->
 }
 
 pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
+    if matches!(
+        window.label(),
+        MAIN_WINDOW_LABEL | PET_QUICK_INPUT_WINDOW_LABEL
+    ) && matches!(event, WindowEvent::Destroyed)
+    {
+        crate::commands::pet_interaction::interrupt_all(window.app_handle());
+    }
     #[cfg(all(
     target_os = "macos",
     any(feature = "nsh-pet-host", feature = "idle-breathing-experiment")
@@ -484,6 +491,7 @@ pub(crate) fn show_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Res
 }
 
 pub(crate) fn hide_main_pet_window<R: Runtime>(manager: &impl Manager<R>) -> Result<(), String> {
+    crate::commands::pet_interaction::interrupt_all(manager.app_handle());
     let snapshot = read_pet_presence_snapshot(manager);
 
     if snapshot.active_presence == PetPresenceTarget::ChatDocked {
@@ -573,6 +581,9 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
     manager: &impl Manager<R>,
     kind: ToolWindowKind,
 ) -> Result<(), String> {
+    if matches!(kind, ToolWindowKind::Chat) {
+        crate::commands::pet_interaction::interrupt_all(manager.app_handle());
+    }
     let config = kind.config();
     // 所有工具窗（聊天、控制台、快捷输入）的请求都经过这里：在此记录请求时刻的 WebView 数。
     #[cfg(all(
@@ -647,6 +658,8 @@ fn show_and_focus_webview_window<R: Runtime>(
     window.show().map_err(|error| error.to_string())?;
     if window.label() == PET_CHAT_WINDOW_LABEL {
         chat_handoff::update_chat_window_visibility(manager, false);
+    } else if window.label() == PET_QUICK_INPUT_WINDOW_LABEL {
+        crate::commands::pet_interaction::interrupt_all(manager.app_handle());
     }
     window.set_focus().map_err(|error| error.to_string())
 }

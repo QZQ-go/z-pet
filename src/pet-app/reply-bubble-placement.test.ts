@@ -5,6 +5,7 @@ import { fitPetOverlayInWindow } from "./control-surface-menu";
 import { resolvePetLayoutContract } from "./layout";
 import { createWindowControllerSpy } from "./test-helpers";
 import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
+import { createDesktopPetLineSurface } from "./desktop-pet-line-surface";
 
 const { readPetSpeechAnchor } = vi.hoisted(() => ({ readPetSpeechAnchor: vi.fn() }));
 vi.mock("./pet-speech-anchor", () => ({ readPetSpeechAnchor }));
@@ -16,6 +17,39 @@ afterEach(() => {
 });
 
 describe("pet speech bubble placement", () => {
+	it("confirms the current plain-text action bubble once, after placement, with no interactive targets", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+		readPetSpeechAnchor.mockReturnValue({ left: 300, right: 440, y: 260 });
+		const root = document.createElement("div");
+		const applied = vi.fn(async () => {});
+		let blocked = true;
+		const placement = createReplyBubblePlacement(root, createWindowControllerSpy(), {
+			blocked: () => blocked, currentLayout: () => resolvePetLayoutContract(1, false), petScale: () => 1, applyLayout: applied,
+		});
+		const present = createDesktopPetLineSurface(placement.setBubble);
+		const old = vi.fn();
+		const current = vi.fn();
+		const closeOld = present("上一句", old);
+		await vi.advanceTimersByTimeAsync(100);
+		const closeCurrent = present("<img src=x>原样显示", current);
+		closeOld();
+		const bubble = document.querySelector<HTMLElement>("[data-pet-action-line]")!;
+		expect(bubble.textContent).toBe("<img src=x>原样显示");
+		expect(bubble.querySelector("button, img, a, [tabindex], [data-pet-reply-bubble-open]")).toBeNull();
+		expect(bubble.style.visibility).toBe("hidden");
+		expect(current).not.toHaveBeenCalled();
+		blocked = false;
+		await vi.advanceTimersByTimeAsync(100);
+		placement.schedule();
+		await vi.advanceTimersByTimeAsync(100);
+		expect(bubble.style.visibility).toBe("");
+		expect(current).toHaveBeenCalledOnce();
+		expect(old).not.toHaveBeenCalled();
+		closeCurrent();
+		expect(bubble.isConnected).toBe(false);
+	});
+
 	it("grows on the open side of a secondary monitor and preserves the subject across expansion and restoration", () => {
 		const idle = resolvePetLayoutContract(0.5, false);
 		const work = { x: -1000, y: -40, width: 1320, height: 980 };

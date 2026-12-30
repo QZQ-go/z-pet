@@ -366,6 +366,41 @@ mod tests {
     }
 
     #[test]
+    fn pet_interaction_commands_keep_their_window_boundary() {
+        assert!(authorize_command("pet_interaction_status", "main").is_ok());
+        assert!(authorize_command("pet_interaction_status", "pet-console").is_ok());
+        for label in ["pet-chat", "pet-quick-input", "tray", "untrusted"] {
+            assert_eq!(
+                authorize_command("pet_interaction_status", label)
+                    .unwrap_err()
+                    .code,
+                "caller-window-not-allowed",
+                "status / {label}"
+            );
+        }
+        for command in [
+            "pet_interaction_report",
+            "pet_interaction_confirm",
+            "pet_interaction_cancel",
+        ] {
+            assert!(authorize_command(command, "main").is_ok(), "{command}");
+            for label in [
+                "pet-console",
+                "pet-chat",
+                "pet-quick-input",
+                "tray",
+                "untrusted",
+            ] {
+                assert_eq!(
+                    authorize_command(command, label).unwrap_err().code,
+                    "caller-window-not-allowed",
+                    "{command} / {label}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn assistant_space_management_commands_have_narrow_window_access() {
         for command in ["assistant_spaces_list", "assistant_suite_space_probe"] {
             assert!(authorize_command(command, "pet-console").is_ok());

@@ -42,12 +42,14 @@ export function attachHostedChatPetProjection({
 	runtime,
 	onSettled,
 	onActivity,
+	onActiveChange,
 }: {
 	client: HostedChatClient;
 	preferencesService: Pick<PetPreferencesRepositoryService, "getSnapshot" | "subscribe">;
 	runtime?: PetChatActionRuntimeBridge;
 	onSettled: HostedPetTurnSettledListener;
 	onActivity?: HostedPetActivityListener;
+	onActiveChange?: (active: boolean) => void;
 }): () => void {
 	const presence = new Map<string, StartedPresence>();
 	let suiteId: string | undefined;
@@ -92,6 +94,7 @@ export function attachHostedChatPetProjection({
 		const active = new Map<string, StartedPresence>();
 		const terminalById = new Map(turns.map((turn) => [turn.target.attemptId, turn]));
 		const activeTurns = turns.filter(isHostedTurnActive);
+		if (Boolean(activeTurns.length) !== Boolean(presence.size)) onActiveChange?.(activeTurns.length > 0);
 		for (const turn of activeTurns) {
 			const { target, messageId } = turn;
 			const signal: StartedPresence = {

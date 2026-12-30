@@ -27,11 +27,15 @@ import {
 	inspectorAction,
 	renderInspector,
 	renderMaterialPreviewOverlay,
+	type ActionWorkflowLineTrialDetail,
 } from './blueprint-action-inspector';
 import { graphViewportFor, mountWorkflowCanvasGestures } from './action-workflow-canvas-gestures';
 import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
+	ACTION_WORKFLOW_EDIT_CLIP_EVENT,
+	ACTION_WORKFLOW_LINES_EVENT,
+	ACTION_WORKFLOW_LINE_TRIAL_EVENT,
 	ACTION_WORKFLOW_NAVIGATE_EVENT,
 	ACTION_WORKFLOW_SPEECH_POSE_EVENT,
 	ACTION_WORKFLOW_TRIGGER_EVENT,
@@ -45,6 +49,9 @@ export {
 	ACTION_WORKFLOW_TRIGGER_EVENT,
 	ACTION_WORKFLOW_SPEECH_POSE_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
+	ACTION_WORKFLOW_EDIT_CLIP_EVENT,
+	ACTION_WORKFLOW_LINES_EVENT,
+	ACTION_WORKFLOW_LINE_TRIAL_EVENT,
 };
 
 function renderActivitySettingsButton(group: WorkflowStateGroup, editable: boolean): string {
@@ -58,6 +65,9 @@ function renderActivitySettingsButton(group: WorkflowStateGroup, editable: boole
 
 export type {
 	ActionWorkflowBehaviorUpdateDetail,
+	ActionWorkflowEditClipDetail,
+	ActionWorkflowLinesUpdateDetail,
+	ActionWorkflowLineTrialDetail,
 	ActionWorkflowSpeechPoseUpdateDetail,
 	ActionWorkflowTriggerUpdateDetail,
 } from './blueprint-action-inspector';
@@ -686,6 +696,7 @@ function setupActionWorkflowInteraction(
 		const compact = (canvasHost.clientWidth > 0 && canvasHost.clientWidth < 900)
 			|| (canvasHost.clientHeight > 0 && canvasHost.clientHeight < 500);
 		const collapsed = workspaceState.previewCollapsed ?? compact;
+		if (collapsed && playback.chain) preview.dismissLines();
 		previewPanel.querySelector<HTMLElement>('[data-action-workflow-preview-stage]')!.hidden = collapsed;
 		const toggle = previewPanel.querySelector<HTMLButtonElement>('[data-action-workflow-preview-toggle]')!;
 		toggle.setAttribute('aria-expanded', String(!collapsed));
@@ -1003,6 +1014,22 @@ function setupActionWorkflowInteraction(
 		panel.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.disabled = !state.chain;
 		renderCanvas();
 	});
+	const expandPreview = (): void => {
+		if (previewPanel.querySelector<HTMLElement>('[data-action-workflow-preview-stage]')!.hidden) {
+			workspaceState.previewCollapsed = false;
+			syncFloatingPanels();
+		}
+		selectedPlaybackPending = false;
+	};
+	const handleLineTrial = (event: Event): void => {
+		const detail = (event as CustomEvent<ActionWorkflowLineTrialDetail>).detail;
+		if (!detail) return;
+		const action = currentGroup().actions.find(candidate => candidate.id === detail.actionGroupId);
+		if (!action || action.id !== selectedNodeId) return;
+		expandPreview();
+		preview.playLine(action, detail.line, detail.cueIndex);
+	};
+	host.addEventListener(ACTION_WORKFLOW_LINE_TRIAL_EVENT, handleLineTrial);
 
 	const selectStateGroup = (nextStateGroupId: PetActionEditorStateGroupId): void => {
 		canvasGestures.cancelPinch();
@@ -1182,7 +1209,10 @@ function setupActionWorkflowInteraction(
 		}
 		if (button.dataset.actionWorkflowPreviewAction) {
 			const action = currentGroup().actions.find((candidate) => candidate.id === button.dataset.actionWorkflowPreviewAction);
-			if (action && action.enabledCount > 0) preview.playAction(action);
+			if (action && action.enabledCount > 0) {
+				expandPreview();
+				preview.playAction(action);
+			}
 			return;
 		}
 		if (button.dataset.actionWorkflowViewTemplate) {
@@ -1282,16 +1312,17 @@ function setupActionWorkflowInteraction(
 		} else if (button.dataset.actionWorkflowEdgeTriggerChain) {
 			const chain = currentGroup().chains.find((candidate) => candidate.id === button.dataset.actionWorkflowEdgeTriggerChain);
 			if (chain && canPreviewChain(data, chain)) {
-				selectedPlaybackPending = false;
+				expandPreview();
 				preview.play(chain);
 			}
 			return;
 		} else if ('actionWorkflowReplay' in button.dataset) {
 			const chain = selectedPlaybackPending ? resolveSelectedPreviewChain() : null;
 			if (chain) {
-				selectedPlaybackPending = false;
+				expandPreview();
 				preview.play(chain);
 			} else if (!selectedPlaybackPending) {
+				expandPreview();
 				preview.replay();
 			}
 			return;
@@ -1495,6 +1526,7 @@ function setupActionWorkflowInteraction(
 		cancelTraveler();
 		persistWorkspaceState();
 		preview.destroy();
+		host.removeEventListener(ACTION_WORKFLOW_LINE_TRIAL_EVENT, handleLineTrial);
 		host.removeEventListener('click', handleClick);
 		host.removeEventListener('contextmenu', handleEdgeContextMenu);
 		host.removeEventListener('input', inspector.handleInput);

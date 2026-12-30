@@ -588,7 +588,7 @@ describe("pet-runtime", () => {
     const prepare = vi.spyOn(clipPlayer, "prepareClip").mockImplementation(async (_clip, _canvas, signal, frame) => {
       signal.addEventListener("abort", cancel, {once: true});
       frame(new Uint8Array([255]), 0);
-      return { start: play };
+      return { start: play, seek: vi.fn(), pause: vi.fn(), resume: vi.fn() };
     });
     const resolution = {
       ok: true as const, entryIdleMatch: false, description: {
@@ -749,6 +749,9 @@ describe("pet-runtime", () => {
       }) });
       await vi.advanceTimersByTimeAsync(1500);
       expect(await h.runtime.dispatchClickAtPoint({ x: 70, y })).toMatchObject({ status: "accepted" });
+      // A public coordinate dispatch plays the same pose but never grants a
+      // synthetic event the real user touch that permits a paid answer.
+      expect(h.events.find(event => event.playbackId === 2)?.selection.userTouch).toBeUndefined();
       const finished = () => h.events.filter(event => event.type === "finished");
       await vi.advanceTimersByTimeAsync(1201);
       expect(finished()).toMatchObject([{ playbackId: 1, outcome: "cancelled" }]);

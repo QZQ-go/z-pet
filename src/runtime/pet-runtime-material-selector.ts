@@ -34,7 +34,21 @@ export function createPetRuntimeMaterialSelector(random: () => number) {
     // A speaking lease tolerates a stale preference. An explicit replay must
     // never substitute another material or consume a random draw on failure.
     if (materialId !== undefined && !pinnedMaterial && source !== "presence") return null;
-    if (actionGroup.materialPool.usesLegacySingleMaterial || !candidates.length) return actionGroup;
+    if (!candidates.length) return actionGroup;
+    if (actionGroup.materialPool.usesLegacySingleMaterial) {
+      // Keep the slot renderer and its original visual key. A single portrait
+      // still has a playback lifetime, even without a shuffle bag.
+      if (source !== "automatic" && source !== "preview" && source !== "pet-click.head" && source !== "pet-click.body") {
+        return actionGroup;
+      }
+      return {
+        ...actionGroup,
+        selection: {
+          suiteId: actionGroup.suiteId, actionGroupId: actionGroup.id, materialId: candidates[0].id,
+          kind: "static", source, reason: "unbound",
+        },
+      };
+    }
 
     const selectedMaterial = pinnedMaterial
       ?? drawRuntimeMaterialFromShuffleBag({

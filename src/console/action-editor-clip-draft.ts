@@ -10,6 +10,7 @@ import { updateSuiteById } from "../state/pet-preferences-service-state";
 import type { PetPreferences } from "../state/pet-preferences";
 import { bindPetActionMaterialClip, updatePetActionGroupState } from "../suite/pet-action-group-updates";
 import type { PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
+import type { PetActionDescription, PetActionLine } from "../suite/pet-action-lines";
 import type { PetSuite, PetSuiteClip, SuiteAssetRef } from "../suite/pet-suite-model";
 
 export interface ClipTarget {
@@ -61,6 +62,32 @@ export function sameClipTarget(left: ClipTarget, right: ClipTarget): boolean {
   return left.actionGroupId === right.actionGroupId && left.materialId === right.materialId;
 }
 
+/** With a clip id, only the sequence on this exact binding will be removed.
+ * Removing the material itself also affects its still lines and description. */
+export function clipTextReferences(
+  suite: PetSuite, target: ClipTarget, clipId?: string,
+  text: { lines?: PetActionLine[]; descriptions?: PetActionDescription[] } | undefined =
+    suite.actionGroupsV2?.groups.find(group => group.id === target.actionGroupId),
+): string[] {
+  const references: string[] = [];
+  for (const item of [...(text?.lines ?? []), ...(text?.descriptions ?? [])]) {
+    if (item.materialId !== target.materialId) continue;
+    if ("cues" in item) {
+      if (clipId !== undefined && item.clipId !== clipId) continue;
+      for (const cue of item.cues) {
+        const value = "text" in cue ? cue.text : cue.description;
+        if (!value.trim()) continue;
+        const label = "text" in cue ? "台词" : "阶段描述";
+        const time = Number.isSafeInteger(cue.atMs) && cue.atMs >= 0 ? `${cue.atMs / 1000} 秒 · ` : "";
+        references.push(`${time}${label}「${value}」`);
+      }
+    } else if (clipId === undefined) {
+      references.push("text" in item ? `台词「${item.text}」` : `素材描述「${item.description}」`);
+    }
+  }
+  return references;
+}
+
 /** Canonical copies retain cover, ordering, weight, tags and same-image siblings.
  * Always project the draft back to the view model before building a trial. */
 function editMaterials(
@@ -80,11 +107,23 @@ function editMaterials(
 export function selectMaterialClip(
   suite: PetSuite, target: ClipTarget, choice: { id: string; clip: PetSuiteClip } | null,
 ): PetSuite {
-  return {
-    ...suite,
-    ...bindPetActionMaterialClip(suite, target.actionGroupId, target.materialId,
-      choice && { id: choice.id, clip: choice.clip, enabled: true }),
-  };
+  const patch = bindPetActionMaterialClip(suite, target.actionGroupId, target.materialId,
+    choice && { id: choice.id, clip: choice.clip, enabled: true });
+  // The binding update owns a cloned group. Keep the draft valid for export
+  // checks before saving, and leave the original suite available for cancel.
+  const group = patch.actionGroupsV2!.groups.find(item => item.id === target.actionGroupId)!;
+  const binding = group.visual.materialPool.materials.find(item => item.id === target.materialId)!.clipRef;
+  const keep = (entry: PetActionLine | PetActionDescription) =>
+    !("cues" in entry) || entry.materialId !== target.materialId || entry.clipId === binding?.id;
+  if (group.lines) {
+    group.lines = group.lines.filter(keep);
+    if (!group.lines.length) delete group.lines;
+  }
+  if (group.descriptions) {
+    group.descriptions = group.descriptions.filter(keep);
+    if (!group.descriptions.length) delete group.descriptions;
+  }
+  return { ...suite, ...patch };
 }
 
 export function replaceMaterialPortrait(

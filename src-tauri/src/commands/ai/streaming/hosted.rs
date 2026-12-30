@@ -18,7 +18,9 @@ use crate::commands::{
 use serde::Deserialize;
 use tokio::sync::watch;
 
-#[derive(Deserialize)]
+mod interaction;
+
+#[derive(Deserialize, serde::Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct HostedPiRoute {
     provider_id: String,
@@ -128,6 +130,10 @@ pub(crate) struct HostedPiTurnContext {
 }
 
 impl HostedPiTurnContext {
+    pub(crate) fn set_desktop_observation(&mut self, observation: Option<String>) {
+        self.model_request_options.desktop_observation = observation;
+    }
+
     pub(crate) fn validate(&self) -> Result<(), String> {
         if self.system_blocks.len() >= pi_transport::MAX_REQUEST_MESSAGES
             || self.system_blocks.iter().map(String::len).sum::<usize>()

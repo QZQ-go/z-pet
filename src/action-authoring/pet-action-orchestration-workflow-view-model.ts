@@ -18,6 +18,7 @@ import {
 	type PetTriggerSourceKey,
 	type PetTriggerToken,
 } from '../state/pet-trigger-bindings';
+import type { PetActionDescription, PetActionLine } from '../suite/pet-action-lines';
 
 export type PetActionWorkflowTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 
@@ -28,6 +29,15 @@ export interface PetActionWorkflowMaterial {
 	enabled: boolean;
 	src: string | null;
 	isCover: boolean;
+}
+
+export interface PetActionWorkflowLineMaterial {
+	id: string;
+	label: string;
+	enabled: boolean;
+	runtimeId: string;
+	clipId?: string;
+	clipEnabled?: boolean;
 }
 
 export interface PetActionWorkflowTemplateOption {
@@ -94,6 +104,10 @@ export interface PetActionWorkflowActionGroup {
 	connected: boolean;
 	canDelete: boolean;
 	fallback: string;
+	/** Author-authored local lines and descriptions, projected from the canonical V2 group. */
+	lines?: PetActionLine[];
+	descriptions?: PetActionDescription[];
+	lineMaterials?: PetActionWorkflowLineMaterial[];
 }
 
 export interface PetActionWorkflowTrigger {

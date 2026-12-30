@@ -162,6 +162,8 @@ export interface PetRuntime {
   detach(): void;
   dispatch(command: PetRuntimeCommand): Promise<PetRuntimeCommandResult>;
   dispatchClickAtPoint(point: { x: number; y: number }): Promise<PetRuntimeCommandResult>;
+  /** Only a visible, explicitly requested authoring preview has a scrubber. */
+  getPreviewClip(): Pick<PreparedPetPresentation["player"], "seek" | "pause" | "resume"> | undefined;
   getAnimationProjection(): PetRuntimeAnimationProjection;
   getDiagnosticSnapshot(): PetRuntimeDiagnosticSnapshot;
   /** Read-only capability vocabulary for chat/AI adapters. */
@@ -1420,6 +1422,7 @@ export function createPetRuntime({
   function applyTriggeredActionGroup(
     target: PetRuntimeTriggerBindings[PetRuntimeTriggerToken],
     source: "pet-click.head" | "pet-click.body" | "context-menu.feedback",
+    userTouch = false,
   ): void {
     if (!target) {
       return;
@@ -1431,7 +1434,9 @@ export function createPetRuntime({
       source,
       target.actionGroupId,
     );
-    playback.begin(activeRuntimeActionGroup?.selection, clipSource, false, () => applyTransitionPlan(
+    const selection = activeRuntimeActionGroup?.selection;
+    if (selection && userTouch) selection.userTouch = true;
+    playback.begin(selection, clipSource, false, () => applyTransitionPlan(
       orchestrator.handleIntent(
         isClickFeedbackMode(target.actionToken)
           ? {
@@ -1460,16 +1465,20 @@ export function createPetRuntime({
       return;
     }
     event.preventDefault();
-    void runtime.dispatchClickAtPoint({
-      x: event.clientX,
-      y: event.clientY,
-    });
+    // dispatchClickAtPoint is also used by render adapters and diagnostics.
+    // Only a primary pointer click that passed the visible pixel guard may speak.
+    const userTouch = event.isTrusted && !isKeyboardActivation && event.button === 0
+      && !!hitTester.isInteractiveAtSettled && !controlSurface.isContextMenuOpen()
+      && renderingActive && !document.hidden;
+    const point = { x: event.clientX, y: event.clientY };
+    if (userTouch) void dispatchClickAtPoint(point, true);
+    else void runtime.dispatchClickAtPoint(point);
   }
 
   async function dispatchClickAtPoint(point: {
     x: number;
     y: number;
-  }): Promise<PetRuntimeCommandResult> {
+  }, userTouch: boolean): Promise<PetRuntimeCommandResult> {
     if (
       controlSurface.isResizeEditing() ||
       controlSurface.hasActivePointerGesture()
@@ -1499,7 +1508,7 @@ export function createPetRuntime({
     clearContextMenuPoseReturnTimeout();
     scheduler.interrupt();
 
-    applyTriggeredActionGroup(target, triggerToken);
+    applyTriggeredActionGroup(target, triggerToken, userTouch);
     if (isClickFeedbackMode(target.actionToken)) {
       scheduleClickFeedbackReturn(target.actionToken);
     } else if (isTemporaryMode(target.actionToken)) {
@@ -2029,7 +2038,11 @@ export function createPetRuntime({
 
       return createIgnoredCommandResult({ reason: "unsupported-command" });
     },
-    dispatchClickAtPoint,
+    dispatchClickAtPoint: point => dispatchClickAtPoint(point, false),
+    getPreviewClip() {
+      const active = playback.active;
+      if (active?.visible && active.selection.source === "preview") return active.presentation?.player;
+    },
     getAnimationProjection(): PetRuntimeAnimationProjection {
       return createCurrentAnimationProjection();
     },

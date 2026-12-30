@@ -56,11 +56,15 @@ import {
   formatSuiteAssetRefKey,
   parseSuiteAssetRefKey,
   editActionGroupMaterial,
+  resolveTextMaterialId,
   type MaterialTarget,
   updateSuiteActionGroupMaterialPools,
   withActionGroupMaterialPoolResolvedSource,
   type ActionGroupInitialSlotMaterial,
+  type MaterialPortrait,
 } from "./action-editor-material-pool-actions";
+import { showMaterialChangeDialog } from "./action-editor-material-pool";
+import { clipTextReferences } from "./action-editor-clip-draft";
 import {
   createPersistCreatedActionGroup,
   mountActionGroupAdvancedControls,
@@ -175,8 +179,8 @@ export function mountActionEditorPanelInteractions({
     updatePools: (
       pools: PetActionGroupMaterialPool[],
     ) => PetActionGroupMaterialPool[],
+    targetSuiteId = getPreferences().suiteLibrary.activeSuiteId,
   ): Promise<PetPreferencesSubmitOutcome> => {
-    const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
     return applyLocalPreferenceUpdate(() =>
       preferencesService.submitPlan({
         kind: "suite-field",
@@ -231,6 +235,7 @@ export function mountActionEditorPanelInteractions({
     updatePool: (
       pool: PetActionGroupMaterialPool,
     ) => PetActionGroupMaterialPool,
+    targetSuiteId?: string,
   ): Promise<PetPreferencesSubmitOutcome> => {
     return persistActionGroupMaterialPools((pools) => {
       const existingIndex = pools.findIndex(
@@ -256,7 +261,7 @@ export function mountActionEditorPanelInteractions({
       }
 
       return [...pools, nextPool];
-    });
+    }, targetSuiteId);
   };
   const addActionGroupMaterial = ({
     actionGroupId,
@@ -317,11 +322,77 @@ export function mountActionEditorPanelInteractions({
     }));
   };
   const editMaterial = (
-    operation: "toggle" | "cover" | "remove",
+    operation: "toggle" | "cover" | "remove" | MaterialPortrait,
     target: MaterialTarget,
+    targetSuiteId?: string,
   ) => upsertActionGroupMaterialPool(target.actionGroupId, pool =>
     editActionGroupMaterial(pool, target, operation),
+    targetSuiteId,
   );
+  const confirmMaterialRemoval = async (action: HTMLButtonElement, references: string[]): Promise<boolean> => {
+    if (!references.length) return true;
+    return showMaterialChangeDialog({
+      root, signal, opener: action,
+      title: "移除素材并清理文字引用？",
+      description: "移除这份素材时，会同时清理以下台词和描述。",
+      references, confirmLabel: "移除并清理",
+    });
+  };
+  const confirmMaterialReplacement = async (action: HTMLButtonElement, target: MaterialTarget, references: string[]): Promise<MaterialPortrait | null> => {
+    const catalog = createPickerCatalog();
+    const select = document.createElement("select");
+    select.className = "pet-ui-select";
+    select.style.maxWidth = "100%";
+    select.setAttribute("aria-label", "选择新的代表图");
+    for (const item of catalog.allItems) {
+      const ref = resolveActionEditorPickerItemAssetRef(item);
+      if (!ref) continue;
+      const option = document.createElement("option");
+      option.value = item.id;
+      option.textContent = resolveGalleryItemLabel(item, { gallerySystemItemNames: getPreferences().gallerySystemItemNames });
+      select.append(option);
+      if (areSuiteAssetRefsEqual(ref, target.assetRef)) option.selected = true;
+    }
+    const accepted = await showMaterialChangeDialog({
+      root, signal, opener: action,
+      title: "更换代表图",
+      description: references.length ? "短片和文字会保留。请核对以下台词和素材描述是否仍适合新图。" : "选择一张新图。已有短片绑定会保留。",
+      references, choice: select, confirmLabel: "更换代表图",
+    });
+    if (!accepted || !select.value) return null;
+    const item = findActionEditorPickerItemById((await refreshPickerCatalog()).allItems, select.value);
+    const assetRef = item ? resolveActionEditorPickerItemAssetRef(item) : undefined;
+    return !signal.aborted && item && assetRef && !areSuiteAssetRefsEqual(assetRef, target.assetRef)
+      ? { assetRef, label: resolveGalleryItemLabel(item, { gallerySystemItemNames: getPreferences().gallerySystemItemNames }), src: item.src }
+      : null;
+  };
+  const removeMaterialAndText = (targetSuiteId: string, target: MaterialTarget, expectedId: string | undefined, approved: string[]): Promise<PetPreferencesSubmitOutcome> => {
+    const { actionGroupId } = target;
+    return applyLocalPreferenceUpdate(() => preferencesService.submitPlan({
+      kind: "suite-field", targetSuiteId,
+      fingerprintSource: { operation: "remove-action-group-material", target },
+      recompute(current) {
+        const suite = current.suiteLibrary.suites.find(candidate => candidate.id === targetSuiteId);
+        if (!suite) throw new PetPreferencesMutationConflictError("target-suite-missing");
+        const materialId = resolveTextMaterialId(suite, target);
+        const references = materialId ? clipTextReferences(suite, { actionGroupId, materialId }) : [];
+        if (materialId !== expectedId || JSON.stringify(references) !== JSON.stringify(approved)) {
+          throw new PetPreferencesMutationConflictError("revision-conflict");
+        }
+        const nextPools = (suite.actionGroupMaterialPools ?? []).map(cloneActionGroupMaterialPool).map(pool =>
+          pool.actionGroupId === actionGroupId ? editActionGroupMaterial(pool, target, "remove") : pool);
+        const next = updateSuiteActionGroupMaterialPools({ preferences: current, suiteId: targetSuiteId, actionGroupMaterialPools: nextPools });
+        const groups = next.suiteLibrary.suites.find(({ id }) => id === targetSuiteId)?.actionGroupsV2;
+        if (!materialId || !groups) return next;
+        return updateSuiteById(next, targetSuiteId, { actionGroupsV2: { ...groups, groups: groups.groups.map(group =>
+          group.id === actionGroupId ? {
+            ...group,
+            lines: group.lines?.filter(entry => entry.materialId !== materialId),
+            descriptions: group.descriptions?.filter(entry => entry.materialId !== materialId),
+          } : group) } });
+      },
+    }));
+  };
   const persistCreatedActionGroup = createPersistCreatedActionGroup({
     applyLocalPreferenceUpdate,
     getPreferences,
@@ -1061,37 +1132,6 @@ export function mountActionEditorPanelInteractions({
       });
 
     root
-      .querySelectorAll<HTMLButtonElement>("[data-action-editor-material-remove]")
-      .forEach((action) => {
-        action.addEventListener("click", () => {
-          const actionGroupId = action.dataset.actionEditorMaterialRemove;
-          const assetRef = parseSuiteAssetRefKey(
-            action.dataset.actionEditorMaterialRef,
-          );
-
-          if (!actionGroupId || !assetRef) {
-            return;
-          }
-
-          runMaterialMutation(
-            () => editMaterial("remove", { actionGroupId, assetRef, materialId: action.dataset.actionEditorMaterialId }),
-            () => {
-              state.openMaterialMenuId = null;
-              if (state.activePreviewActionGroupId === actionGroupId) {
-                state.activePreviewMaterialId = null;
-              }
-              syncMarkupPreservingConsoleScroll();
-              toastController.show({
-                title: "素材已移除",
-                message: formatSuiteAssetRefKey(assetRef),
-                tone: "success",
-              });
-            },
-          );
-        });
-      });
-
-    root
       .querySelectorAll<HTMLButtonElement>(
         "[data-action-editor-material-preview] [data-action-editor-choose-library]",
       )
@@ -1158,11 +1198,6 @@ export function mountActionEditorPanelInteractions({
     const coverActions = Array.from(
       root.querySelectorAll<HTMLButtonElement>(
         "[data-action-editor-material-cover]",
-      ),
-    );
-    const removeActions = Array.from(
-      root.querySelectorAll<HTMLButtonElement>(
-        "[data-action-editor-material-remove]",
       ),
     );
     const materialPreview = root.querySelector<HTMLElement>(
@@ -1442,29 +1477,58 @@ export function mountActionEditorPanelInteractions({
       });
     });
 
-    removeActions.forEach((action) => {
-      action.addEventListener("click", () => {
-        const actionGroupId = action.dataset.actionEditorMaterialRemove;
-        const assetRef = parseSuiteAssetRefKey(
-          action.dataset.actionEditorMaterialRef,
-        );
+  }
 
-        if (!actionGroupId || !assetRef) {
-          return;
-        }
+  for (const action of root.querySelectorAll<HTMLButtonElement>(
+    "[data-action-editor-material-remove], [data-action-editor-material-replace]",
+  )) {
+    action.addEventListener("click", () => {
+      const remove = action.dataset.actionEditorMaterialRemove;
+      const actionGroupId = remove ?? action.dataset.actionEditorMaterialReplace;
+      const assetRef = parseSuiteAssetRefKey(action.dataset.actionEditorMaterialRef);
+      if (!actionGroupId || !assetRef) return;
+      const target = { actionGroupId, assetRef, materialId: action.dataset.actionEditorMaterialId || undefined };
+      const { suiteLibrary } = getPreferences();
+      const suite = suiteLibrary.suites.find(candidate => candidate.id === suiteLibrary.activeSuiteId);
+      if (!suite) return;
+      const materialId = resolveTextMaterialId(suite, target);
+      const references = materialId ? clipTextReferences(suite, { actionGroupId, materialId }) : [];
 
+      if (remove) {
+        void confirmMaterialRemoval(action, references).then((confirmed) => {
+          if (!confirmed || signal.aborted) return;
+          runMaterialMutation(
+            () => removeMaterialAndText(suite.id, target, materialId, references),
+            () => {
+              state.openMaterialMenuId = null;
+              if (state.activePreviewActionGroupId === actionGroupId) state.activePreviewMaterialId = null;
+              syncMarkupPreservingConsoleScroll();
+              root.querySelector<HTMLElement>("[data-action-editor-material-pool-menu-trigger]")?.focus();
+              toastController.show({ title: "素材已移除", message: formatSuiteAssetRefKey(assetRef), tone: "success" });
+            },
+          );
+        });
+        return;
+      }
+
+      const group = suite.actionGroupsV2?.groups.find(candidate => candidate.id === actionGroupId);
+      const stillReferences = materialId ? clipTextReferences(suite, { actionGroupId, materialId }, undefined, {
+        lines: group?.lines?.filter(entry => !("cues" in entry)),
+        descriptions: group?.descriptions?.filter(entry => !("cues" in entry)),
+      }) : [];
+      void confirmMaterialReplacement(action, target, stillReferences).then((portrait) => {
+        if (!portrait || signal.aborted) return;
         runMaterialMutation(
-          () => editMaterial("remove", { actionGroupId, assetRef, materialId: action.dataset.actionEditorMaterialId }),
+          () => editMaterial(portrait, target, suite.id),
           () => {
-            syncMarkup();
-            toastController.show({
-              title: "素材已移除",
-              message: formatSuiteAssetRefKey(assetRef),
-              tone: "success",
-            });
+            syncMarkupPreservingConsoleScroll();
+            [...root.querySelectorAll<HTMLButtonElement>("[data-action-editor-material-replace]")].find((button) =>
+              button.dataset.actionEditorMaterialReplace === actionGroupId && button.dataset.actionEditorMaterialId === materialId,
+            )?.focus();
+            toastController.show({ title: "代表图已更换", message: "已有短片与文字会保留，请检查静图表现。", tone: "success" });
           },
         );
-      });
+      }).catch(showMaterialPersistenceFailure);
     });
   }
 

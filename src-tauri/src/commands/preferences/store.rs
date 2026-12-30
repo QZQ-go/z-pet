@@ -529,6 +529,15 @@ impl PreferencesStore {
     }
 
     pub(crate) fn commit(&self, request: &CommitRequest<'_>) -> CommitOutcome {
+        self.commit_with_change(request, |_, _| {})
+    }
+
+    /// Observe exactly the committed transition before the suite gate reopens.
+    pub(super) fn commit_with_change(
+        &self,
+        request: &CommitRequest<'_>,
+        changed: impl FnOnce(&Value, &Value),
+    ) -> CommitOutcome {
         let _guard = match PREFERENCES_WRITE_LOCK.lock() {
             Ok(guard) => guard,
             Err(_) => return CommitOutcome::StorageFailure,
@@ -646,6 +655,7 @@ impl PreferencesStore {
         }
 
         self.write_revision_watermark_file(watermark);
+        changed(&envelope.preferences, request.next_preferences);
 
         CommitOutcome::Committed {
             receipt,

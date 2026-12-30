@@ -6,17 +6,20 @@ import {
 } from "../action-authoring/pet-action-workflow-preview";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetSuite, PetSuiteClip } from "../suite/pet-suite-model";
+import { updatePetActionGroupText } from "../suite/pet-action-group-updates";
+import { PetPreferencesMutationConflictError } from "../state/pet-preferences-repository-service";
 import type { PetRuntimePlaybackEvent } from "../runtime/pet-runtime-contract";
 import type { MountActionEditorPanelInteractionsOptions } from "./action-editor-panel";
 import type { ActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
 import { createActionEditorMaterialPoolCatalogItems } from "./action-editor-material-pool";
 import { areSuiteAssetRefsEqual } from "./action-editor-material-pool-actions";
 import {
-  ClipDraftError, clipDraftRevision, clipMaterials, describeClip, installedClipChoices, newClipBindings, verifyClipDraftSources,
-  materialTrialSuite, replaceMaterialPortrait, sameClipTarget, saveClipDraft,
-  selectMaterialClip, setMaterialClipEnabled, type ClipTarget,
+  ClipDraftError, clipDraftRevision, clipMaterials, clipTextReferences,
+  describeClip, installedClipChoices, materialTrialSuite, newClipBindings, replaceMaterialPortrait,
+  sameClipTarget, saveClipDraft, selectMaterialClip, setMaterialClipEnabled, verifyClipDraftSources,
 } from "./action-editor-clip-draft";
-import { renderClipDialog, renderClipReview, renderClipSettings } from "./action-editor-clip-view";
+import { createClipTimelineDraft, mountClipTimeline } from "./action-editor-clip-timeline";
+import { renderClipChangeConfirmation, renderClipDialog, renderClipReview, renderClipSettings } from "./action-editor-clip-view";
 import { PET_CONSOLE_UI_CLASSES as ui } from "./ui-classes";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 
@@ -69,6 +72,20 @@ async function checkClip(data: Preview, suiteId: string, entry: Entry, signal: A
   } catch {
     return failures["read-failed"];
   }
+}
+
+/** Open the same draft from the blueprint inspector without changing pages. */
+export function openMaterialClipEditor(
+  options: ClipManagerOptions & { materialId: string; opener: HTMLButtonElement },
+): boolean {
+  const { preferences, signal, opener } = options;
+  const { suites, activeSuiteId } = preferences.suiteLibrary;
+  const base = suites.find(suite => suite.id === activeSuiteId);
+  if (!base || signal.aborted || options.root.querySelector(".pet-clip-modal")) return false;
+  const entry = clipMaterials(base).find(item => sameClipTarget(item, options));
+  if (!entry) return false;
+  openEditor(options, base, entry, opener, false);
+  return true;
 }
 
 export function mountMaterialClipManager(options: ClipManagerOptions) {
@@ -134,11 +151,16 @@ function openEditor(
   const playStill = button('[data-clip-play="static"]');
   const playClip = button('[data-clip-play="clip"]');
   const stop = button("[data-clip-stop]");
+  const pause = button("[data-clip-pause]");
   const save = button("[data-clip-save]");
   const lifetime = new AbortController();
   const revision = clipDraftRevision(base);
   let draft = base;
-  let target: ClipTarget = first;
+  let target = first;
+  let timeline = review ? undefined : createClipTimelineDraft(base, first);
+  let editor: ReturnType<typeof mountClipTimeline> | undefined;
+  let confirmation: { element: HTMLElement; cancel(): void } | undefined;
+  let changedBinding = false;
   let kind: PetSuiteClip["kind"] = first.clip?.kind ?? "idle";
   let trial: ReturnType<typeof mountActionMaterialPreview> | undefined;
   let pending: AbortController | undefined;
@@ -154,6 +176,8 @@ function openEditor(
     pending?.abort();
     trial?.destroy();
     trial = undefined;
+    pause.disabled = true;
+    pause.textContent = "暂停";
   };
   function close() {
     signal.removeEventListener("abort", close);
@@ -168,103 +192,137 @@ function openEditor(
   function setStatus(message: string, playing = false) {
     status.textContent = message;
     stop.disabled = !playing;
+    pause.disabled = !playing || lastPresentation !== "clip" || !!fallback;
+    pause.textContent = trial?.isPaused() ? "继续" : "暂停";
   }
+
+  function syncDraftStatus() {
+    const changed = changedBinding || timeline?.changed();
+    notice.textContent = changed ? "保存后在桌面生效" : "试演不会影响桌面";
+    save.disabled = !changed;
+  }
+
   function onPlayback(event: PetRuntimePlaybackEvent) {
     if (event.type === "started") {
       playingId = event.playbackId;
       fallback = "";
       setStatus("准备试演…", true);
-    } else if (playingId === event.playbackId) {
-      if (event.type === "visible") {
-        if (lastPresentation === "clip" && event.reason) fallback = failures[event.reason];
-        setStatus(fallback ? `${fallback}，已改用静图` : event.presentation === "clip" ? "正在播放短片" : "正在试演静图", true);
-      } else {
-        playingId = undefined;
-        setStatus(event.outcome === "cancelled" ? "已停止" : event.outcome === "failed"
-          ? "试演失败，请检查短片资源" : fallback ? `${fallback}，静图试演完成` : "试演完成");
-      }
+      return;
+    }
+    if (playingId !== event.playbackId) return;
+    if (event.type === "progress") {
+      editor?.progress(event.atMs);
+    } else if (event.type === "visible") {
+      if (lastPresentation === "clip" && event.reason) fallback = failures[event.reason];
+      if (event.presentation === "clip") setStatus(trial?.isPaused() ? "已暂停" : "正在播放短片", true);
+      else setStatus(fallback ? `${fallback}，已改用静图` : "正在试演静图", true);
+    } else {
+      playingId = undefined;
+      setStatus(event.outcome === "cancelled" ? "已停止" : event.outcome === "failed"
+        ? "试演失败，请检查短片资源" : fallback ? `${fallback}，静图试演完成` : "试演完成");
     }
   }
 
   function render(focusSelector?: string) {
     stopTrial();
     const entries = clipMaterials(draft);
-    const selected = entries.find(item => sameClipTarget(item, target))!;
-    const binding = selected.material.clipRef;
+    target = entries.find(item => sameClipTarget(item, target))!;
+    const binding = target.material.clipRef;
     const scroll = settings.scrollTop;
+    if (!review) dialog.querySelector("#pet-clip-heading")!.textContent = `动作短片 · ${target.name}`;
     settings.innerHTML = review
-      ? renderClipReview(entries.filter(item => item.clip?.kind === "flip"), selected, registry)
+      ? renderClipReview(entries.filter(item => item.clip?.kind === "flip"), target, registry)
       : renderClipSettings({
-          target: selected, choices, portraits, registry, kind,
-          changedPortrait: !areSuiteAssetRefsEqual(first.material.assetRef, selected.material.assetRef),
+          target, choices, portraits, registry, kind,
+          changedPortrait: !areSuiteAssetRefsEqual(first.material.assetRef, target.material.assetRef),
         });
+    const host = settings.querySelector<HTMLElement>("[data-clip-timeline]");
+    editor = host && timeline ? mountClipTimeline(host, timeline, {
+      notice, seek,
+      onEdit() {
+        syncDraftStatus();
+        if (trial?.isPaused() && editor) trial.seek(editor.currentTime());
+      },
+    }) : undefined;
+    changedBinding = clipDraftRevision(draft) !== revision;
     settings.scrollTop = scroll;
     const availability = settings.querySelector<HTMLElement>("[data-clip-availability]")!;
-    const changed = clipDraftRevision(draft) !== revision;
-    notice.textContent = changed ? "保存后在桌面生效" : "试演不会影响桌面";
-    save.disabled = !changed;
+    syncDraftStatus();
     playStill.textContent = "试演静图";
     playClip.textContent = "试演短片";
     playClip.disabled = true;
     setStatus("准备试演…");
-    const data = createActionWorkflowPreviewData(materialTrialSuite(draft, selected), registry, performanceProfile);
-    const playable = data.projection.actionGroups.find(group => group.id === selected.actionGroupId)
-      ?.materialPool.enabledMaterials.some(material => material.id === selected.materialId && material.src);
+    const data = createActionWorkflowPreviewData(materialTrialSuite(draft, target), registry, performanceProfile);
+    const action = data.viewModel.stateGroups.flatMap(group => group.actions).find(group => group.id === target.actionGroupId);
+    const playable = action?.lineMaterials?.some(material => material.id === target.materialId && material.enabled);
     playStill.disabled = !playable;
     const limit = motionLimit(performanceProfile);
+    const lines = timeline?.lines ?? action?.lines ?? [];
     trial = mountActionMaterialPreview(stage, data, {
-      actionGroupId: selected.actionGroupId, materialId: selected.materialId, clipId: binding?.id,
-    }, onPlayback, message => setStatus(message));
-    setStatus(playable ? "待试演" : "代表图或动作模板不可用");
+      actionGroupId: target.actionGroupId, materialId: target.materialId, clipId: binding?.id,
+    }, onPlayback, message => setStatus(message), () => lines);
+    setStatus(playable ? limit || "待试演" : "代表图或动作模板不可用");
     if (binding && playable) {
       const controller = new AbortController();
       pending = controller;
       availability.textContent = "正在检查短片…";
-      void checkClip(data, draft.id, selected, controller.signal).then(error => {
+      void checkClip(data, draft.id, target, controller.signal).then(error => {
         if (controller.signal.aborted) return;
         playClip.disabled = !!(error || limit);
-        availability.textContent = error || limit || `可试演 · ${desktopStatus(selected, data, preferences) || "桌面选中此素材时会自动播放"}`;
+        editor?.setPlayable(!playClip.disabled);
+        availability.textContent = error || limit || `可试演 · ${desktopStatus(target, data, preferences) || "桌面选中此素材时会自动播放"}`;
+        if (error) setStatus(error);
       });
     } else {
       availability.textContent = binding ? "请更换代表图或检查动作模板。" : "可先试演静图，再从已安装的桌宠中选择一段成品。";
     }
-    if (focusSelector) (settings.querySelector<HTMLElement>(focusSelector) ?? dialog).focus({ preventScroll: true });
+    if (focusSelector) (settings.querySelector<HTMLElement>(focusSelector) ?? dialog).focus();
   }
 
   async function submit() {
-    if (busy || save.disabled) return;
+    if (busy || save.disabled || confirmation || (editor && !editor.validate())) return;
     busy = true;
     stopTrial();
     dialog.setAttribute("aria-busy", "true");
     checking = true;
-    for (const control of modal.querySelectorAll<HTMLButtonElement>("button:not([data-clip-cancel]), select")) control.disabled = true;
+    const controls = modal.querySelectorAll<HTMLButtonElement>("button:not([data-clip-cancel]), select, input, textarea");
+    for (const control of controls) control.disabled = true;
     notice.textContent = "正在检查桌宠包…";
     let failure = "保存失败，请重试或重新打开素材。";
     try {
-      const needsUserIndex = newClipBindings(base, draft).some(({ clip }) =>
+      const next = timeline?.changed()
+        ? { ...draft, ...updatePetActionGroupText(draft, target.actionGroupId, timeline.text()) }
+        : draft;
+      const needsUserIndex = newClipBindings(base, next).some(({ clip }) =>
         clip?.pages.some(page => page.type === "user"));
       const index = options.appDataAssetStoreDriver && needsUserIndex
         ? await loadAppDataAssetStoreIndex(options.appDataAssetStoreDriver)
         : options.installedAssetStoreIndex ?? DEFAULT_INSTALLED_ASSET_STORE_INDEX;
       if (lifetime.signal.aborted) return;
-      await verifyClipDraftSources(base, draft, index, registry, lifetime.signal);
+      await verifyClipDraftSources(base, next, index, registry, lifetime.signal);
       if (lifetime.signal.aborted) return;
       checking = false;
       modal.querySelectorAll<HTMLButtonElement>("button[data-clip-cancel]").forEach(control => { control.disabled = true; });
       notice.textContent = "正在保存…";
       const outcome = await options.applyLocalPreferenceUpdate(() => options.preferencesService.submitPlan({
         kind: "suite-field", targetSuiteId: base.id,
-        fingerprintSource: { operation: "edit-material-clips", revision, next: clipDraftRevision(draft) },
-        recompute: current => saveClipDraft(current, base, draft, index),
+        fingerprintSource: { operation: "edit-material-clips", revision, next: clipDraftRevision(next) },
+        recompute: current => {
+          if (current.suiteLibrary.activeSuiteId !== base.id) throw new PetPreferencesMutationConflictError("revision-conflict");
+          return saveClipDraft(current, base, next, index);
+        },
       }));
       if (lifetime.signal.aborted) return;
       if (outcome.status === "committed" || outcome.status === "unchanged") {
         close();
         options.syncMarkup();
+        const row = [...root.querySelectorAll<HTMLElement>("[data-clip-entry]")]
+          .find(item => item.dataset.clipEntry === first.materialId);
+        const inspector = [...root.querySelectorAll<HTMLButtonElement>("[data-clip-edit-material]")]
+          .find(item => item.dataset.clipEditMaterial === first.materialId);
         const action = review ? root.querySelector<HTMLElement>("[data-clip-review]")
-          : [...root.querySelectorAll<HTMLElement>("[data-clip-entry]")].find(row => row.dataset.clipEntry === first.materialId)
-              ?.querySelector<HTMLElement>("[data-clip-open]");
-        action?.focus();
+          : row?.querySelector<HTMLElement>("[data-clip-open]") ?? inspector;
+        if (action && !action.closest("[hidden], [inert], details:not([open])")) action.focus();
         options.toastController.show({ title: "动作短片已保存", tone: "success" });
         return;
       }
@@ -288,12 +346,71 @@ function openEditor(
     lastPresentation = presentation;
     playClip.textContent = presentation === "clip" ? "重播短片" : "试演短片";
     playStill.textContent = presentation === "static" ? "重播静图" : "试演静图";
+    if (presentation === "clip") editor?.progress(0);
     if (replay) trial.replay();
     else trial.play(presentation);
   }
 
+  function seek(atMs: number, continuePlaying: boolean) {
+    if (busy || playClip.disabled || !trial) return;
+    if (playingId === undefined || lastPresentation !== "clip" || fallback) play("clip");
+    // The session queues seeks until the first visible frame, including on a flip.
+    trial.seek(atMs);
+    editor?.progress(atMs);
+    if (continuePlaying) trial.resume();
+    setStatus(continuePlaying ? "正在播放短片" : "已暂停", true);
+  }
+
+  function changeBinding(action: HTMLButtonElement, choiceIndex?: string) {
+    const choice = choiceIndex === undefined ? null : choices[Number(choiceIndex)];
+    const apply = () => {
+      draft = selectMaterialClip(draft, target, choice);
+      target = clipMaterials(draft).find(entry => sameClipTarget(entry, target))!;
+      timeline = createClipTimelineDraft(draft, target);
+      render(choice ? `[data-clip-choice="${choiceIndex}"]` : '[data-clip-kind][aria-pressed="true"]');
+    };
+    const clipId = target.material.clipRef?.id;
+    if (!clipId) return apply();
+    const references = clipTextReferences(draft, target, clipId);
+    if (timeline?.changed()) {
+      for (const item of clipTextReferences(draft, target, clipId, timeline)) {
+        if (!references.includes(item)) references.push(`草稿 · ${item}`);
+      }
+    }
+    if (!references.length) return apply();
+    if (!pause.disabled && !trial?.isPaused()) pause.click();
+    const element = document.createElement("div");
+    element.className = "pet-ui-modal pet-clip-confirm";
+    element.innerHTML = renderClipChangeConfirmation(!!choice, references);
+    dialog.setAttribute("inert", "");
+    modal.append(element);
+    function cancel() {
+      confirmation = undefined;
+      element.remove();
+      dialog.removeAttribute("inert");
+      action.focus({ preventScroll: true });
+    }
+    confirmation = { element, cancel };
+    element.querySelectorAll("[data-clip-keep]").forEach(control => control.addEventListener("click", cancel));
+    element.querySelector("[data-clip-confirm]")!.addEventListener("click", () => {
+      cancel();
+      apply();
+    });
+    element.querySelector<HTMLButtonElement>("button[data-clip-keep]")!.focus();
+  }
+
   playStill.addEventListener("click", () => play("static"));
   playClip.addEventListener("click", () => play("clip"));
+  pause.addEventListener("click", () => {
+    if (!trial) return;
+    if (trial.isPaused()) {
+      trial.resume();
+      setStatus("正在播放短片", true);
+    } else {
+      trial.pause();
+      setStatus("已暂停", true);
+    }
+  });
   stop.addEventListener("click", () => trial?.stop());
   save.addEventListener("click", () => void submit());
   modal.querySelectorAll("[data-clip-cancel]").forEach(action =>
@@ -309,9 +426,8 @@ function openEditor(
     const action = event.target instanceof Element ? event.target.closest("button") : null;
     if (!action || busy || action.getAttribute("aria-pressed") === "true") return;
     const { clipChoice, clipKind, clipTarget } = action.dataset;
-    if (clipChoice !== undefined) {
-      draft = selectMaterialClip(draft, target, choices[Number(clipChoice)]);
-      render(`[data-clip-choice="${clipChoice}"]`);
+    if (clipChoice !== undefined || action.hasAttribute("data-clip-unbind")) {
+      changeBinding(action, clipChoice);
     } else if (clipKind === "idle" || clipKind === "flip") {
       kind = clipKind;
       render(`[data-clip-kind="${kind}"]`);
@@ -319,15 +435,11 @@ function openEditor(
       target = clipMaterials(draft).filter(item => item.clip?.kind === "flip")[Number(clipTarget)];
       render(`[data-clip-target="${clipTarget}"]`);
     } else if (action.hasAttribute("data-clip-toggle")) {
-      const current = clipMaterials(draft).find(item => sameClipTarget(target, item));
-      draft = setMaterialClipEnabled(draft, target, !current?.material.clipRef?.enabled);
+      draft = setMaterialClipEnabled(draft, target, !target.material.clipRef?.enabled);
       render("[data-clip-toggle]");
     } else if (action.hasAttribute("data-clip-disable-flips")) {
       draft = setMaterialClipEnabled(draft, "all-flips", false);
       render("[data-clip-toggle]");
-    } else if (action.hasAttribute("data-clip-unbind")) {
-      draft = selectMaterialClip(draft, target, null);
-      render('[data-clip-kind][aria-pressed="true"]');
     }
   });
   window.matchMedia?.("(prefers-reduced-motion: reduce)").addEventListener?.("change", () => {
@@ -337,9 +449,11 @@ function openEditor(
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopImmediatePropagation();
-      if (!busy || checking) close();
+      if (confirmation) confirmation.cancel();
+      else if (!busy || checking) close();
     } else if (event.key === "Tab") {
-      const controls = [...dialog.querySelectorAll<HTMLElement>("button:enabled, select:enabled")];
+      const focusRoot = confirmation?.element ?? dialog;
+      const controls = [...focusRoot.querySelectorAll<HTMLElement>("button:enabled, select:enabled, input:enabled, textarea:enabled")];
       const active = document.activeElement as HTMLElement;
       const boundary = event.shiftKey ? controls[0] : controls[controls.length - 1];
       if (!controls.includes(active) || active === boundary) {

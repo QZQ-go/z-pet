@@ -311,6 +311,8 @@ export async function resolveProviderRequest(request, {
   }
 
   function streamTurn(selected, context, options, maxTokens) {
+    status = undefined;
+    responseFailureKind = undefined;
     wireOutputBudget = undefined;
     let responsesTerminalSeen = false;
     const streamOptions = {

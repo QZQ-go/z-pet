@@ -282,12 +282,24 @@ describe('action preview session', () => {
 		expect(session.getState().phase).toBe('idle');
 		expect(events[events.length - 1]).toMatchObject({type: 'finished', playbackId: 3, outcome: 'completed'});
 		session.replay();
+		session.seek(140);
 		await vi.advanceTimersByTimeAsync(1);
 		expect(events[events.length - 1]).toMatchObject({type: 'started', playbackId: 4});
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS + 4_000);
+		expect(session.isPaused()).toBe(true);
+		expect(host.querySelector('.pet-clip')?.getAttribute('data-frame')).toBe('3');
+		expect(events[events.length - 1]).toMatchObject({ type: 'progress', playbackId: 4, atMs: 140 });
+		session.seek(0);
+		await vi.advanceTimersByTimeAsync(20);
+		expect(host.querySelector('.pet-clip')?.getAttribute('data-frame')).toBe('0');
+		session.resume();
+		await vi.advanceTimersByTimeAsync(100);
+		session.pause();
+		expect(host.querySelector('.pet-clip')?.getAttribute('data-frame')).toBe('2');
 		session.destroy();
 		destroy = undefined;
 		expect(events[events.length - 1]).toMatchObject({type: 'finished', playbackId: 4, outcome: 'cancelled'});
-		expect(close).toHaveBeenCalledTimes(3);
+		expect(close).toHaveBeenCalledTimes(4);
 		expect(vi.getTimerCount()).toBe(0);
 	});
 

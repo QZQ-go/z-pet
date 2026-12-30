@@ -1,5 +1,12 @@
 import { listPackagePortraitRefs } from './pet-suite-package-bundle';
-import { measureClips, readManifest, rejectDuplicateKeys, type PetPackageClip } from './pet-suite-clip-manifest';
+import {
+  InvalidPackage,
+  measureClips,
+  readManifest,
+  readPackageActionGroupText,
+  rejectDuplicateKeys,
+  type PetPackageClip,
+} from './pet-suite-clip-manifest';
 import type { PetMaterialClipRef } from './pet-material-clip';
 import type {
 	PetActionGroupDisplayV2,
@@ -157,6 +164,7 @@ export type PetSuitePackageManifestIssue =
   | { code: 'unsupported-version'; version: unknown }
   | { code: 'invalid-json' }
   | { code: 'invalid-manifest' }
+  | { code: 'invalid-action-text'; path: string; actionGroupId?: string; materialId?: string }
   | { code: 'missing-action-routes' }
   | { code: 'route-unknown-token'; routeId: string }
   | { code: 'route-invalid'; routeId: string }
@@ -201,9 +209,9 @@ export function parsePetSuitePackageManifestJson(json: string): PetSuitePackageM
 }
 
 /**
- * Best-effort classification used when a package was refused: reads only
- * the format/version header and the route/group relations needed to give
- * the importer an actionable reason. Never used to accept a package.
+ * Best-effort classification used when a package was refused. Reports
+ * action text locations from the manifest parser and common compatibility
+ * problems from the header and route/group relations.
  */
 export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageManifestIssue | null {
   let parsed: unknown;
@@ -228,6 +236,15 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
   const suite = candidate.suite;
   if (typeof suite !== 'object' || suite === null) {
     return { code: 'invalid-manifest' };
+  }
+
+  try {
+    if (candidate.version === 4) readManifest(structuredClone(parsed) as Record<string, unknown>, sanitizeStillManifest);
+    else sanitizeStillManifest(parsed);
+  } catch (error) {
+    if (error instanceof InvalidPackage && error.code === 'invalid-action-text') {
+      return { code: error.code, path: error.path, ...error.location };
+    }
   }
 
   const suiteCandidate = suite as {
@@ -269,8 +286,11 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
     return { code: 'missing-action-routes' };
   }
 
+  const groups = Array.isArray(suiteCandidate.actionGroups?.groups)
+    ? suiteCandidate.actionGroups.groups.filter((group) => group && typeof group === 'object')
+    : [];
   const groupIds = new Set(
-    (suiteCandidate.actionGroups?.groups ?? [])
+    groups
       .flatMap((group) => (typeof group.id === 'string' ? [group.id] : [])),
   );
   const interactionProfile = suiteCandidate.interactionProfile;
@@ -278,7 +298,7 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
     const freeActivityIds = (interactionProfile as Record<string, unknown>).freeActivity;
     if (Array.isArray(freeActivityIds)) {
       const freeActivityGroupIds = new Set(
-        (suiteCandidate.actionGroups?.groups ?? [])
+        groups
           .filter((group) => group.stateGroupId === 'free-activity')
           .flatMap((group) => typeof group.id === 'string' ? [group.id] : []),
       );
@@ -296,7 +316,7 @@ export function diagnosePetSuitePackageManifest(json: string): PetSuitePackageMa
       return { code: 'speech-pose-unknown-action-group', actionGroupId: danglingActionGroupId };
     }
   }
-  const rawRoutes = Array.isArray(suiteCandidate.actionRoutes.routes) ? suiteCandidate.actionRoutes.routes : [];
+  const rawRoutes = Array.isArray(suiteCandidate.actionRoutes?.routes) ? suiteCandidate.actionRoutes.routes : [];
   for (const rawRoute of rawRoutes) {
     if (typeof rawRoute !== 'object' || rawRoute === null) {
       continue;
@@ -342,19 +362,18 @@ export function serializePetSuitePackageManifest(manifest: PetSuitePackageManife
 }
 
 export function sanitizePetSuitePackageManifest(value: unknown): PetSuitePackageManifest | null {
-  if (typeof value === 'object' && value && 'version' in value && value.version === 4) {
-    try {
+  try {
+    if (typeof value === 'object' && value && 'version' in value && value.version === 4) {
       // The shared parser temporarily separates bindings from the v3 fields.
       // Never mutate an installed bundle or the editor's live object.
-      const raw = structuredClone(value);
-      const { manifest, clips } = readManifest(raw, sanitizeStillManifest);
+      const { manifest, clips } = readManifest(structuredClone(value), sanitizeStillManifest);
       measureClips(manifest, clips, new Set(listPackagePortraitRefs(manifest)), null);
       return manifest;
-    } catch {
-      return null;
     }
+    return sanitizeStillManifest(value);
+  } catch {
+    return null;
   }
-  return sanitizeStillManifest(value);
 }
 
 function sanitizeStillManifest(value: unknown): PetSuitePackageManifest | null {
@@ -544,12 +563,12 @@ function sanitizeManifestActionGroupsV2(
   }
 
   const seenGroupIds = new Set<string>();
-  const groups = candidate.groups.reduce<PetSuitePackageActionGroup[] | null>((nextGroups, groupCandidate) => {
+  const groups = candidate.groups.reduce<PetSuitePackageActionGroup[] | null>((nextGroups, groupCandidate, index) => {
     if (nextGroups === null) {
       return null;
     }
 
-    const group = sanitizeManifestActionGroup(groupCandidate, assets);
+    const group = sanitizeManifestActionGroup(groupCandidate, assets, `suite.actionGroups.groups[${index}]`);
     if (!group || seenGroupIds.has(group.id)) {
       return null;
     }
@@ -565,6 +584,7 @@ function sanitizeManifestActionGroupsV2(
 function sanitizeManifestActionGroup(
   value: unknown,
   assets: PetSuitePackageManifestAssets,
+  path: string,
 ): PetSuitePackageActionGroup | null {
   if (typeof value !== 'object' || value === null) {
     return null;
@@ -590,7 +610,6 @@ function sanitizeManifestActionGroup(
   const display = typeof candidate.display === 'object' && candidate.display !== null
     ? candidate.display as PetActionGroupDisplayV2
     : {};
-
   return {
     id,
     source,
@@ -599,6 +618,7 @@ function sanitizeManifestActionGroup(
       ...(typeof display.name === 'string' && display.name.trim().length > 0 ? { name: display.name.trim() } : {}),
       ...(typeof display.description === 'string' && display.description.trim().length > 0 ? { description: display.description.trim() } : {}),
     },
+    ...readPackageActionGroupText(value as Record<string, unknown>, visual.materialPool.materials, {}, path),
     behavior,
     visual,
   };

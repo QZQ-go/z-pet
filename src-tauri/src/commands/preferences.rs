@@ -436,7 +436,10 @@ pub(crate) async fn preferences_commit(
             next_preferences: &input.next_preferences,
         };
 
-        Ok(match store.commit(&request) {
+        let result = store.commit_with_change(&request, |previous, next| {
+            crate::commands::pet_interaction::preferences_committed(&app_handle, previous, next);
+        });
+        Ok(match result {
             CommitOutcome::Committed { receipt, revision } => {
                 record_install_evidence(&app_handle, &receipt);
                 emit_revision_changed(&app_handle, "preferences_commit", revision);

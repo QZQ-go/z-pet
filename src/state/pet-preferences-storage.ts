@@ -50,6 +50,8 @@ interface StoredPetPreferencesValue {
   replyBubbleDurationSeconds?: unknown;
   freeActivityIntervalSeconds?: unknown;
   freeActivityClipsEnabled?: unknown;
+  actionLinesEnabled?: unknown;
+  petInteractions?: unknown;
   petRecommendationsDismissed?: unknown;
   globalShortcuts?: unknown;
   suiteLibrary?: unknown;
@@ -95,6 +97,8 @@ export function parseStoredPetPreferencesCandidate(
       replyBubbleDurationSeconds: parsed.replyBubbleDurationSeconds,
       freeActivityIntervalSeconds: parsed.freeActivityIntervalSeconds,
       freeActivityClipsEnabled: parsed.freeActivityClipsEnabled,
+      actionLinesEnabled: parsed.actionLinesEnabled,
+      petInteractions: parsed.petInteractions,
       petRecommendationsDismissed: parsed.petRecommendationsDismissed,
       globalShortcuts: parsed.globalShortcuts,
       suiteLibrary: parsed.suiteLibrary,
@@ -219,6 +223,8 @@ export function createPetPreferencesSaveCandidate(
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds ?? currentPreferences.replyBubbleDurationSeconds,
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds ?? currentPreferences.freeActivityIntervalSeconds,
     freeActivityClipsEnabled: preferences.freeActivityClipsEnabled ?? currentPreferences.freeActivityClipsEnabled,
+    actionLinesEnabled: preferences.actionLinesEnabled ?? currentPreferences.actionLinesEnabled,
+    petInteractions: preferences.petInteractions ?? currentPreferences.petInteractions,
     globalShortcuts: preferences.globalShortcuts ?? currentPreferences.globalShortcuts,
     petRecommendationsDismissed: alreadyDismissed || preferences.petRecommendationsDismissed,
     ...actionState,

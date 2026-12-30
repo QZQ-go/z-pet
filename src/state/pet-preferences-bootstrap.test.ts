@@ -7,6 +7,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 }));
 
 import { bootstrapPetPreferences } from "./pet-preferences-bootstrap";
+import { desktopPetSettings } from "./pet-interaction-settings";
 import { countInlineImages } from "./pet-preferences-inline-image-migration";
 import { createDefaultPetPreferences } from "./pet-preferences-defaults";
 import { createFakePreferencesRepository } from "./pet-preferences-repository-fake";
@@ -87,6 +88,101 @@ function createConvergenceRepository(
 	};
 	return { repository, commits };
 }
+
+describe("profile-only desktop interaction settings", () => {
+	const options = { convergeSuiteGalleryOnLoad: false, assetStoreDriver: null };
+	async function open(repository: PetPreferencesRepository) {
+		const result = await bootstrapPetPreferences({ ...options, repository });
+		if (result.status !== "ready") throw new Error(result.status);
+		return result;
+	}
+
+	it("keeps offline lines on and both model features off for a legacy profile, and synchronizes only confirmed fields", async () => {
+		const repository = createFakePreferencesRepository();
+		await repository.initializeDefault();
+		const legacy = repository.readDecodedEnvelope()!;
+		delete legacy.preferences.petInteractions;
+		delete legacy.preferences.actionLinesEnabled;
+		repository.writeCanonicalRaw(JSON.stringify(legacy));
+		const pet = await open(repository);
+		const console = await open(repository);
+		const suiteId = legacy.preferences.suiteLibrary.activeSuiteId;
+		expect(desktopPetSettings(pet.service.getSnapshot()!)).toEqual({
+			suiteId, actionLinesEnabled: true, touchAi: false, activityContext: false,
+		});
+		expect(repository.readDecodedEnvelope()!.revision).toBe(legacy.revision);
+		expect((await console.operations.setPetInteraction(suiteId, "activityContext", true)).status).toBe("committed");
+		expect((await console.operations.setActionLinesEnabled(false)).status).toBe("committed");
+		await vi.waitFor(() => expect(desktopPetSettings(pet.service.getSnapshot()!)).toEqual({
+			suiteId, actionLinesEnabled: false, touchAi: false, activityContext: true,
+		}));
+		expect(repository.readDecodedEnvelope()!.preferences).toEqual({
+			...legacy.preferences, actionLinesEnabled: false, petInteractions: { [suiteId]: { touchAi: false, activityContext: true } },
+		});
+		console.service.unmount();
+		pet.service.unmount();
+		const reopened = await open(repository);
+		expect((await reopened.operations.setPetInteraction(suiteId, "activityContext", true)).status).toBe("unchanged");
+		expect((await reopened.operations.setPetInteraction(suiteId, "activityContext", false)).status).toBe("committed");
+		expect(desktopPetSettings(reopened.service.getSnapshot()!).activityContext).toBe(false);
+		reopened.service.unmount();
+	});
+
+	it("discards malformed opt-ins and never transfers a choice to a duplicate, import or reinstalled ID", async () => {
+		const repository = createFakePreferencesRepository();
+		await repository.initializeDefault();
+		const legacy = repository.readDecodedEnvelope()!;
+		const suite = legacy.preferences.suiteLibrary.suites[0];
+		repository.writeCanonicalRaw(JSON.stringify({ ...legacy, preferences: { ...legacy.preferences, petInteractions: {
+			[suite.id]: { touchAi: "true", activityContext: 1 }, future: { touchAi: true, activityContext: true },
+		} } }));
+		const { service, operations } = await open(repository);
+		const settings = () => desktopPetSettings(service.getSnapshot()!);
+		expect(settings()).toMatchObject({ touchAi: false, activityContext: false });
+		await operations.appendImportedSuite({ ...suite, id: "future" });
+		await operations.setActiveSuiteId("future");
+		expect(settings()).toMatchObject({ suiteId: "future", touchAi: false, activityContext: false });
+		await operations.setPetInteraction("future", "touchAi", true);
+		await operations.duplicateActiveSuite("本机副本");
+		expect(settings().suiteId).not.toBe("future");
+		expect(settings()).toMatchObject({ touchAi: false, activityContext: false });
+		await operations.setActiveSuiteId("future");
+		expect(settings().touchAi).toBe(true);
+		await operations.deleteSuite("future");
+		expect(repository.readDecodedEnvelope()!.preferences.petInteractions).not.toHaveProperty("future");
+		await operations.appendImportedSuite({ ...suite, id: "future" });
+		await operations.setActiveSuiteId("future");
+		expect(settings()).toMatchObject({ suiteId: "future", touchAi: false, activityContext: false });
+		service.unmount();
+	});
+
+	it("merges concurrent field writes, rejects a stale suite switch and keeps confirmed choices after disk failure", async () => {
+		const preferences = createDefaultPetPreferences();
+		const suiteId = preferences.suiteLibrary.activeSuiteId;
+		const initial = { revision: 7, preferences };
+		const other = { ...preferences.suiteLibrary.suites[0], id: "other" };
+		const updated = { ...preferences, petInteractions: { [suiteId]: { touchAi: false, activityContext: true } } };
+		const concurrent = createConvergenceRepository(initial, { conflictOnceWith: { revision: 8, preferences: updated } });
+		const writer = await open(concurrent.repository);
+		expect((await writer.operations.setPetInteraction(suiteId, "touchAi", true)).status).toBe("committed");
+		expect(desktopPetSettings(writer.service.getSnapshot()!)).toMatchObject({ touchAi: true, activityContext: true });
+		expect(concurrent.commits.map(request => request.expectedRevision)).toEqual([7, 8]);
+		writer.service.unmount();
+		const switched = createConvergenceRepository(initial, { conflictOnceWith: { revision: 8, preferences: {
+			...updated, suiteLibrary: { activeSuiteId: other.id, suites: [...preferences.suiteLibrary.suites, other] },
+		} } });
+		const stale = await open(switched.repository);
+		expect(await stale.operations.setPetInteraction(suiteId, "touchAi", true)).toMatchObject({
+			status: "conflict", reason: "active-suite-changed",
+		});
+		expect(switched.commits).toHaveLength(1);
+		stale.service.unmount();
+		const failed = await open(createConvergenceRepository(initial, { failCommit: true }).repository);
+		expect((await failed.operations.setPetInteraction(suiteId, "touchAi", true)).status).toBe("storage-failure");
+		expect(desktopPetSettings(failed.service.getSnapshot()!).touchAi).toBe(false);
+		failed.service.unmount();
+	});
+});
 
 describe("global free-activity settings", () => {
 	it("defaults old profiles to clips on and changes only that field across windows and restarts", async () => {

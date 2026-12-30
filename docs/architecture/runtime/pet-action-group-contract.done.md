@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-29（ZP-2026-0231 素材短片绑定与隔离试演）
+> 最后更新：2026-12-30（动作组台词、素材与阶段描述）
 > 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影；登记共享预览 session 的受控例外、presence lease 与动作模板库图库临时选图边界；动作模板播放语义、默认候选或退休 ID 兼容边界变化
 
 ## 职责
@@ -113,6 +113,8 @@
 这两层不能互相污染。空闲自由活动、点击反馈或 AI 表情入口仍然先选择动作组；动作组被选中以后，才在这个动作组的素材池内选择雪糕、喝水、饼干或其他具体图片表现。素材池的存在不应让 scheduler 直接调度单张图片，也不应让某张图片反向变成独立行为触发条件。
 
 `PetSuite.actionGroupsV2` / `PetPreferences.actionGroupsV2` 是 suite-scoped canonical action group 容器，显式带 `version: 2`；`actionRoutes` 是同一边界上的 canonical trigger / selection / completion 事实。它把动作组 identity、source、lifecycle、trigger、motion、duration、return target、visual slot ref 与 material pool 放在同一份 action group contract 中，routes 则承接多目标、pool 和完成回落。一个动作组的单张素材和多张素材统一使用同一个 material pool；增加素材不会增加 scheduler 候选或改变动作组被选中的概率。
+
+动作组的可选 `lines` 与 `descriptions` 也是 canonical 作者数据。`lines` 支持触摸单句、自由活动静图单句和片中台词。`descriptions` 支持按素材的静图描述和短片阶段描述。`updatePetActionGroupText` 校验提交的完整列表，拒绝无效修改。本机读取逐条隔离损坏内容，遇到损坏的短片序列按整段隔离。片中条目须引用本组素材当前绑定的短片，时点须位于实际片长内，停用素材或短片时保留作者编排。文字和计数限制见[开放桌宠包格式](../../product/开放桌宠包格式.md#v4-动作短片)。
 
 `appearanceRefs` / `appearanceSources` / 用户动作组 `assetRef` / `actionGroupMaterialPools` / flat `triggerBindings` 保留为编辑与消费投影；v1 / v2 旧包只经独立离线转换入口读取，普通 importer 不转换旧自由活动槽位。旧 UI 编辑通过 `src/suite/pet-action-group-updates.ts` 转成 V2 + routes 更新，再派生消费字段；读取和无关设置保存不再用整份旧字段覆盖已有 V2。直接 V2 / routes 更新优先于冲突的旧投影，已有素材 ID、描述、权重和标签随局部编辑保留。权重目前只保存元数据，运行时素材选择仍使用原有 shuffle bag。
 

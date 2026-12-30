@@ -23,6 +23,13 @@ import {
   sanitizeActionEditorSuiteActionGroups,
 } from './pet-suite-sanitizers';
 import { createDefaultSystemSuiteActionGroupMaterialPools } from './pet-system-suite-template';
+import {
+  findPetActionTextReferenceIssue,
+  sanitizePetActionDescriptions,
+  sanitizePetActionLines,
+  type PetActionDescription,
+  type PetActionLine,
+} from './pet-action-lines';
 
 type ActionGroupState = Pick<
   PetSuite,
@@ -39,6 +46,32 @@ type ActionGroupState = Pick<
 >;
 
 export type PetActionGroupUpdate = Partial<ActionGroupState>;
+
+export function updatePetActionGroupText(
+  state: ActionGroupState & Pick<PetSuite, 'clips'>,
+  actionGroupId: string,
+  patch: { lines?: unknown; descriptions?: unknown },
+) {
+  const group = state.actionGroupsV2?.groups.find((candidate) => candidate.id === actionGroupId);
+  if (!group) throw new Error('Unknown action group');
+  const checkReferences = (entry: PetActionLine | PetActionDescription) =>
+    !findPetActionTextReferenceIssue(entry, group.visual.materialPool.materials, state.clips);
+  const lines = sanitizePetActionLines(patch.lines, { accepts: checkReferences });
+  const descriptions = sanitizePetActionDescriptions(patch.descriptions, { accepts: checkReferences });
+  if ((patch.lines !== undefined && (!Array.isArray(patch.lines) || lines?.length !== patch.lines.length)) ||
+    (patch.descriptions !== undefined && (!Array.isArray(patch.descriptions) || descriptions?.length !== patch.descriptions.length))) {
+    throw new Error('动作台词或描述无效，请检查引用、文字和时点。');
+  }
+  const groups = state.actionGroupsV2!.groups.map((candidate) => candidate.id === actionGroupId
+    ? {
+        ...candidate,
+        ...(lines ? { lines: lines.length ? lines : undefined } : {}),
+        ...(descriptions ? { descriptions: descriptions.length ? descriptions : undefined } : {}),
+      }
+    : candidate);
+  return updatePetActionGroupState(state, { actionGroupsV2: { version: 2, groups } });
+}
+
 
 /** Copy an installed definition into an editor draft. Selecting a different
  * suite's identically named clip must not replace other materials' bindings. */

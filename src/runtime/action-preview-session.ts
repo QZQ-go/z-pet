@@ -100,6 +100,11 @@ export interface ActionPreviewSession<TRequest extends ActionPreviewRequest = Ac
 	play(request: TRequest): void;
 	stop(): void;
 	replay(): void;
+	/** Seek pauses playback and pins the decoded frame until resumed. */
+	seek(atMs: number): void;
+	pause(): void;
+	resume(): void;
+	isPaused(): boolean;
 	/** Update the isolated preview appearance without changing host state. */
 	updateAppearance(appearance: PetAppearanceConfig): void;
 	setIdleMotionStyle(style: PetIdleMotionStyle | undefined): void;
@@ -175,6 +180,8 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	let pendingRequest: { request: TRequest; prepared?: PetRuntimeActionGroup } | null = null;
 	let transitionPending = false;
 	let clipPhase: 'preparing' | 'visible' | undefined;
+	let paused = false;
+	let pendingSeek: number | undefined;
 	let mounted = false;
 	let disposed = false;
 	let requestGeneration = 0;
@@ -261,13 +268,24 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 				clipPhase = event.selection.kind === 'clip-candidate' ? 'preparing' : undefined;
 			} else if (event.type === 'visible') {
 				clipPhase = event.presentation === 'clip' ? 'visible' : undefined;
+				// Scrubbing may begin before the first page has decoded or during
+				// the incoming flip. Only the latest target belongs to this request.
+				const player = runtime.getPreviewClip();
+				if (player && pendingSeek !== undefined) {
+					player.seek(pendingSeek);
+					if (!paused) player.resume();
+				} else if (player && paused) player.pause();
+				pendingSeek = undefined;
+				if (!player) paused = false;
 				if (event.reason && state.request?.presentation === 'clip') {
 					state = { ...state, message: event.reason === 'idle-mismatch'
 						? '静息图已更换，改用代表图' : event.reason === 'restricted'
 						? '本机限制动态播放，改用代表图' : '短片资源不可用，改用代表图' };
 				}
-			} else {
+			} else if (event.type === 'finished') {
 				clipPhase = undefined;
+				paused = false;
+				pendingSeek = undefined;
 				if (event.outcome === 'failed') {
 					state = { ...state, phase: 'error', request: null, message: messages.dispatchFailed };
 					emit();
@@ -414,6 +432,8 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 
 	function stop(): void {
 		pendingRequest = null;
+		paused = false;
+		pendingSeek = undefined;
 		requestGeneration += 1;
 		const loop = activeLoopPresence;
 		stopLoopPresence();
@@ -524,6 +544,24 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 	return {
 		play, stop,
 		replay() { if (state.lastRequest) play(state.lastRequest); },
+		seek(atMs) {
+			if (disposed || !Number.isFinite(atMs) || (!clipPhase && !pendingRequest)) return;
+			paused = true;
+			const player = runtime.getPreviewClip();
+			if (player) player.seek(atMs);
+			else pendingSeek = atMs;
+		},
+		pause() {
+			if (disposed || (!clipPhase && !pendingRequest)) return;
+			paused = true;
+			runtime.getPreviewClip()?.pause();
+		},
+		resume() {
+			if (disposed || !paused) return;
+			paused = false;
+			runtime.getPreviewClip()?.resume();
+		},
+		isPaused: () => !disposed && paused,
 		updateAppearance(nextAppearance: PetAppearanceConfig) {
 			if (disposed) return;
 			void runtime.dispatch({ type: 'update-appearance', appearance: nextAppearance });

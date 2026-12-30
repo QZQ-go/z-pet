@@ -592,6 +592,10 @@ pub fn run() {
                 chat_turns::chat_turn_list,
                 chat_turns::chat_turn_stop,
                 chat_turns::chat_turn_delete,
+                commands::pet_interaction::pet_interaction_status,
+                commands::pet_interaction::pet_interaction_report,
+                commands::pet_interaction::pet_interaction_confirm,
+                commands::pet_interaction::pet_interaction_cancel,
                 chat_turns::fork_hosted_chat_session,
                 commands::chat_event_relay::read_chat_event_relay_token,
                 commands::chat_event_relay::relay_chat_runtime_event,
@@ -770,6 +774,7 @@ pub fn run() {
                     tauri::RunEvent::ExitRequested { .. } | tauri::RunEvent::Exit
                 )
             {
+                commands::pet_interaction::interrupt_all(app);
                 ai::shutdown_streams();
                 chat_turns::shutdown();
             }

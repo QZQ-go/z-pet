@@ -946,6 +946,15 @@
   box-shadow: var(--pet-ui-shadow-floating);
 }
 
+.pet-console-interaction-model {
+  padding: 10px 16px;
+  border-top: 1px solid var(--pet-ui-border);
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
 .pet-console-setting-help__icon:is(:hover, :focus) + .pet-console-setting-help__tooltip {
   display: block;
 }

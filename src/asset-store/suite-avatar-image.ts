@@ -95,8 +95,8 @@ export async function loadSuiteAvatarSource(src: string): Promise<HTMLImageEleme
 	return image;
 }
 
-export function samplePetPortrait(image: HTMLImageElement): ImageData {
-	const size = { width: image.naturalWidth, height: image.naturalHeight };
+export function samplePetPortrait(image: HTMLImageElement | HTMLCanvasElement): ImageData {
+	const size = "naturalWidth" in image ? { width: image.naturalWidth, height: image.naturalHeight } : image;
 	const scale = Math.min(1, SCAN_SIZE / Math.max(size.width, size.height));
 	const canvas = document.createElement("canvas");
 	canvas.width = Math.max(1, Math.round(size.width * scale));

@@ -76,6 +76,7 @@ pub(super) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: 
 }
 
 pub(super) fn update_chat_window_visibility<R: Runtime>(manager: &impl Manager<R>, hidden: bool) {
+    crate::commands::pet_interaction::interrupt_all(manager.app_handle());
     let state = manager.state::<PetVisibilityState>();
     let revision = state
         .chat

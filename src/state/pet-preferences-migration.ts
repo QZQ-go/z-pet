@@ -26,6 +26,7 @@ import {
   type PetPreferences,
 } from './pet-preferences-types';
 import { normalizeSuiteGalleryCatalog } from './pet-suite-asset-catalog';
+import { sanitizePetInteractions } from './pet-interaction-settings';
 
 /**
  * 候选是否已经拥有真正的套组库。空 `suiteLibrary`（`{}`、`{ suites: [] }` 或
@@ -63,6 +64,8 @@ export function sanitizeSuitePackageReplacementPreferences(
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds,
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds,
     freeActivityClipsEnabled: preferences.freeActivityClipsEnabled,
+    actionLinesEnabled: preferences.actionLinesEnabled,
+    petInteractions: preferences.petInteractions,
     petRecommendationsDismissed: preferences.petRecommendationsDismissed,
     globalShortcuts: preferences.globalShortcuts,
     installedAssetRegistry,
@@ -139,6 +142,8 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
       migratedIntervalSeconds,
     ),
     freeActivityClipsEnabled: preferences.freeActivityClipsEnabled !== false,
+    actionLinesEnabled: preferences.actionLinesEnabled !== false,
+    petInteractions: sanitizePetInteractions(preferences.petInteractions, suiteLibrary.suites),
     ...(arePetRecommendationsDismissed({ petRecommendationsDismissed: preferences.petRecommendationsDismissed, suiteLibrary })
       ? { petRecommendationsDismissed: true } : {}),
     globalShortcuts: sanitizeGlobalShortcuts(preferences.globalShortcuts),

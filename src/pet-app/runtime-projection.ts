@@ -47,6 +47,7 @@ import type {
   PetRuntimeActionGroupMode,
   PetRuntimeAvailableActionGroupMode,
   PetRuntimeClickFeedbackMode,
+  PetRuntimeMaterialSelection,
   PetRuntimeTriggerBindingTarget,
   PetRuntimeTriggerBindings,
   PetSchedulerConfig,
@@ -60,6 +61,29 @@ import {
 } from "./runtime-action-adapter";
 import type { PetRuntimeProjection, PetRuntimeSpeechPoseCandidate } from "../runtime/pet-runtime-projection";
 export type { PetRuntimeProjection } from "../runtime/pet-runtime-projection";
+
+/** A read-only view of the authored facts for one accepted desktop selection.
+ * The scheduler, model and expression routes never draw from this list. */
+export function projectPetInteractionAction(preferences: PetPreferences, selection: PetRuntimeMaterialSelection) {
+  if (selection.suiteId !== preferences.suiteLibrary.activeSuiteId) return;
+  const group = preferences.actionGroupsV2?.groups.find(group => group.id === selection.actionGroupId);
+  if (!group || group.lifecycle.state !== "active") return;
+  const materials = group.visual.materialPool.materials;
+  const legacy = selection.materialId === selection.actionGroupId + ":legacy-single";
+  const material = materials.find(item => item.id === selection.materialId)
+    ?? (legacy && materials.length === 1 ? materials[0] : undefined);
+  if (!material?.enabled && !(legacy && materials.length === 0)) return;
+  const materialId = material?.id ?? selection.materialId;
+  const clipId = selection.clipRef?.id;
+  if (selection.kind === "clip-candidate" && (material?.clipRef?.id !== clipId || !material?.clipRef?.enabled)) return;
+  return {
+    materialId,
+    lines: group.lines ?? [],
+    descriptions: group.descriptions ?? [],
+    // Losing this binding or editing the acting group invalidates late receipts.
+    revision: JSON.stringify([group, preferences.actionRoutes]),
+  } as const;
+}
 
 function isUnmodifiedDefaultSystemMaterialPool(
   pool: PetActionEditorResolvedActionGroupMaterialPool,

@@ -4,7 +4,11 @@ const LOAD_TIMEOUT_MS = 2_000;
 
 export interface PreparedPetClip {
 	/** Single-use clock. The painted first frame can wait for a flip indefinitely. */
-	start(): Promise<'ended' | 'failed' | 'cancelled'>;
+	start(onProgress?: (atMs: number) => void): Promise<'ended' | 'failed' | 'cancelled'>;
+	/** Used by the isolated authoring session only. Seek holds the requested frame. */
+	seek(atMs: number): void;
+	pause(): void;
+	resume(): void;
 }
 
 /** Decode only the current and next page. The canvas outlives the bitmaps so the
@@ -25,11 +29,16 @@ export async function prepareClip(
 	const ctx = canvas.getContext('2d');
 	if (!ctx) throw new Error('Missing clip canvas context');
 	const duration = frameCount * 1_000 / fps;
+	const lastMs = Math.ceil(duration) - 1;
 	const controller = new AbortController();
 	const pages = new Map<number, { controller: AbortController; decoded?: DecodedPetClipPage }>();
 	let animation = 0;
 	let shown = -1;
+	let shownAtMs = 0;
+	let seekMs: number | undefined;
+	let paused = false;
 	let started: number | undefined;
+	let onProgress: ((atMs: number) => void) | undefined;
 	let resolveEnd!: (reason: 'ended' | 'failed' | 'cancelled') => void;
 	const done = new Promise<'ended' | 'failed' | 'cancelled'>(resolve => { resolveEnd = resolve; });
 	let timeout = setTimeout(fail, LOAD_TIMEOUT_MS);
@@ -71,31 +80,63 @@ export async function prepareClip(
 		}
 	}
 
-	function paint(frame: number) {
+	function paint(frame: number, targetMs?: number) {
 		const page = pages.get(Math.floor(frame / cells))?.decoded;
-		if (!page || !ctx || shown === frame) return;
-		const cell = frame % cells;
-		// Replace translucent pixels in one operation. A failed draw leaves the
-		// previous frame intact for handoff, unlike clearRect + drawImage.
-		ctx.drawImage(page.image, cell % columns * width, Math.floor(cell / columns) * height,
-			width, height, 0, 0, width, height);
-		shown = frame;
-		onFrame(page.masks.subarray(cell * stride, (cell + 1) * stride), frame);
+		if (!page || !ctx || (shown === frame && targetMs === undefined)) return;
+		if (shown !== frame) {
+			const cell = frame % cells;
+			// A failed draw leaves the previous frame intact for handoff.
+			ctx.drawImage(page.image, cell % columns * width, Math.floor(cell / columns) * height,
+				width, height, 0, 0, width, height);
+			shown = frame;
+			onFrame(page.masks.subarray(cell * stride, (cell + 1) * stride), frame);
+		}
+		// All valid times in the final cell belong to the last visible frame.
+		// Round up to the first integer time that seeks back to this frame.
+		// A deliberate seek can also land within a cell already on screen.
+		shownAtMs = targetMs ?? (frame === frameCount - 1 ? lastMs : Math.ceil(frame * 1_000 / fps));
+		onProgress?.(shownAtMs);
+	}
+
+	function requestTick() {
+		if (!animation && !controller.signal.aborted) animation = requestAnimationFrame(tick);
+	}
+
+	function restartClock(atMs: number) {
+		started = performance.now() - atMs;
+		clearTimeout(timeout);
+		timeout = setTimeout(fail, duration - atMs + LOAD_TIMEOUT_MS);
+		requestTick();
 	}
 
 	function tick(now: number) {
+		animation = 0;
 		if (controller.signal.aborted || started === undefined) return;
-		const elapsed = Math.max(0, now - started);
-		// Always leave the last frame on screen for at least one paint.
-		if (elapsed >= duration && shown === frameCount - 1) return finish('ended');
+		const target = seekMs;
+		const elapsed = target ?? Math.max(0, now - started);
+		// A one-frame clip was painted before start. A seek can also have
+		// stopped inside the last cell. Report its remaining cues once, only
+		// after the face is visible, and allow a paint before returning idle.
+		if (target === undefined && shown === frameCount - 1) {
+			if (shownAtMs < lastMs) {
+				paint(shown, lastMs);
+				return requestTick();
+			}
+			if (elapsed >= duration) return finish('ended');
+		}
 		const frame = Math.min(frameCount - 1, Math.floor(elapsed * fps / 1_000));
 		const page = Math.floor(frame / cells);
-		for (const index of pages.keys()) if (index < page) release(index);
+		for (const index of pages.keys()) if (index < page || index > page + 1) release(index);
 		void load(page);
-		void load(page + 1);
+		if (!paused) void load(page + 1);
 		try {
-			paint(frame);
-			if (!controller.signal.aborted) animation = requestAnimationFrame(tick);
+			if (target !== undefined && pages.get(page)?.decoded) {
+				seekMs = undefined;
+				clearTimeout(timeout);
+				if (!paused) restartClock(target);
+			}
+			paint(frame, target);
+			if (!paused || seekMs !== undefined) requestTick();
 		} catch { fail(); }
 	}
 
@@ -106,7 +147,7 @@ export async function prepareClip(
 		canvas.width = width;
 		canvas.height = height;
 		ctx.globalCompositeOperation = 'copy';
-		paint(0);
+		paint(0, 0);
 		controller.signal.throwIfAborted();
 		clearTimeout(timeout);
 	} catch (error) {
@@ -115,13 +156,34 @@ export async function prepareClip(
 	}
 
 	return {
-		start() {
+		start(progress) {
 			if (started !== undefined || controller.signal.aborted) return done;
-			started = performance.now();
-			timeout = setTimeout(fail, duration + LOAD_TIMEOUT_MS);
+			onProgress = progress;
+			restartClock(0);
 			void load(1);
-			animation = requestAnimationFrame(tick);
 			return done;
+		},
+		seek(atMs) {
+			if (started === undefined || controller.signal.aborted || !Number.isFinite(atMs)) return;
+			paused = true;
+			seekMs = Math.min(lastMs, Math.max(0, Math.floor(atMs)));
+			clearTimeout(timeout);
+			timeout = setTimeout(fail, LOAD_TIMEOUT_MS);
+			requestTick();
+		},
+		pause() {
+			if (started === undefined || controller.signal.aborted || paused) return;
+			paused = true;
+			if (seekMs !== undefined) return;
+			clearTimeout(timeout);
+			if (animation) cancelAnimationFrame(animation);
+			animation = 0;
+		},
+		resume() {
+			if (controller.signal.aborted || !paused) return;
+			paused = false;
+			// When a seek is decoding, restart from its first successful paint.
+			if (seekMs === undefined) restartClock(Math.max(shownAtMs, shown * 1_000 / fps));
 		},
 	};
 }

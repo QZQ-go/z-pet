@@ -2,10 +2,11 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-29（ZP-2026-0237 本机推荐偏好）
+> 最后更新：2026-12-30（本机台词开关与按套组启用互动）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
-> Verified: 2026-12-29
-> Code-Anchor: src/state/pet-free-activity-persistence.ts#persistFreeActivitySetting
+> Verified: 2026-12-30
+> Code-Anchor: src/state/pet-interaction-settings.ts#desktopPetSettings
+> Code-Anchor: src/state/pet-desktop-setting.ts#persistDesktopPetSetting
 > Code-Anchor: src/state/pet-preferences-types.ts#PetSuiteLibrary
 > Code-Anchor: src/state/pet-preferences-repository.ts#PreferencesSnapshot
 > Code-Anchor: src/state/pet-preferences-repository-service.ts#createPetPreferencesRepositoryService
@@ -65,6 +66,8 @@
 - `replyBubbleDurationSeconds`（应用级桌面快捷回复气泡时长，默认 5 秒，sanitize 限制为 3–15 秒；不随套组导出）
 - `freeActivityIntervalSeconds`（当前用户 profile 共用的自由活动基础间隔，5–60 秒，默认 10 秒）
 - `freeActivityClipsEnabled`（当前用户 profile 共用的桌面自动短片开关，默认开启）
+- `actionLinesEnabled`（同一 profile 的桌面自动台词，默认开启）
+- `petInteractions[suiteId]`（本机当前套组的 `touchAi`、`activityContext`，均只接受显式的布尔值 `true` 启用）
 - `globalShortcuts`（本机保存的快捷输入和桌宠显隐组合，缺失时使用平台默认值）
 - `localAppState.petWindowPosition`（旧版主桌宠窗口位置兼容字段；新事实源在 Host Shell 的 app local data `pet-window-state.json`，该字段仅作为迁移来源，不随套组导出）
 
@@ -108,7 +111,9 @@
 
 旧 profile 缺少 `freeActivityIntervalSeconds` 时，偏好迁移从当时激活套组的有效基础间隔取整到秒，兼容旧 `restConfig`。新 profile 初始化为 10 秒。控制台通过 `setFreeActivityIntervalSeconds` 提交 `app-field` mutation。`resolvePetRuntimeSchedulerConfig` 将该值投影到桌面和聊天窗口的桌宠调度器，包含初始参数及后续 revision 快照，并继续沿用套组的随机浮动。切换套组和导入或替换套组时沿用应用偏好。`.zpet` 继续读写套组自己的 `schedulerConfig`、动作池、动作路线及各动作时长。[偏好迁移](../../../src/state/pet-preferences-migration.ts) · [调度投影](../../../src/state/pet-preferences-projection.ts) · [套组导出](../../../src/suite/pet-suite-package-export.ts)
 
-「通用 → 自由活动」通过 `setFreeActivityClipsEnabled` 保存短片偏好。只有布尔值 `false` 关闭，旧数据缺少此字段时按开启读取，无须专门回写。开关与间隔共用[单字段保存](../../../src/state/pet-free-activity-persistence.ts)，遇到并发写入时基于最新修订重试。开关不随套组切换、替换或恢复而改变，也不进入 `.zpet`。此偏好限制[桌面自动短片](../runtime/pet-runtime.done.md#自由活动短片)。蓝图可明确试演选中素材，试演不改开关或桌面抽取进度。
+「通用 → 自由活动」通过 `setFreeActivityClipsEnabled` 保存短片偏好。只有布尔值 `false` 关闭，旧数据缺少此字段时按开启读取，无须专门回写。开关与间隔共用[单字段保存](../../../src/state/pet-desktop-setting.ts)，遇到并发写入时基于最新修订重试。开关不随套组切换、替换或恢复而改变，也不进入 `.zpet`。此偏好限制[桌面自动短片](../runtime/pet-runtime.done.md#自由活动短片)。蓝图可明确试演选中素材，试演不改开关或桌面抽取进度。
+
+「通用 → 桌宠互动」的三项选择共用 `persistDesktopPetSetting`。并发冲突后按最新修订重算单个字段。指定套组已切换或移除时放弃写入，失败时控件恢复已确认值。读取时过滤未安装的 ID，复制、导入或删后重装不继承旧授权。两个聊天选项分别影响触摸请求和自动活动上报。关闭台词只抑制桌面自动展示，蓝图仍可试演。作者的 `lines` 与 `descriptions` 跟随动作组，以上三个开关、冷却与互动事实均不进入桌宠包或应用备份。[互动偏好](../../../src/state/pet-interaction-settings.ts) · [动作组契约](../runtime/pet-action-group-contract.done.md)
 
 本机应用偏好 `petRecommendationsDismissed` 仅保存显式的 `true`。用户点 × 时通过 `dismissPetRecommendations` 提交。读取、保存时按[套组数量和既有偏好](../../../src/state/pet-preferences-suite-library.ts)判断是否已收起，保存同时检查变更前的库，覆盖旧用户首次操作即删除的情况。此字段不随单只桌宠导出。
 

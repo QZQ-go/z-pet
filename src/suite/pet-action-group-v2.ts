@@ -23,6 +23,16 @@ import type {
 	SuiteAssetRef,
 } from "./pet-suite-model";
 import { SUPPORTED_PET_VISUAL_SLOTS } from "./pet-suite-model";
+import {
+	clonePetActionDescriptions,
+	clonePetActionLines,
+	findPetActionTextReferenceIssue,
+	sanitizePetActionDescriptions,
+	sanitizePetActionLines,
+	type PetActionDescription,
+	type PetActionLine,
+} from "./pet-action-lines";
+import { sanitizePetSuiteClip } from "./pet-suite-clips";
 
 export interface PetSuiteActionGroupsV2 {
 	version: 2;
@@ -34,6 +44,8 @@ export interface PetSuiteActionGroupV2 {
 	source: "system" | "user" | "imported";
 	lifecycle: PetActionGroupLifecycleV2;
 	display: PetActionGroupDisplayV2;
+	lines?: PetActionLine[];
+	descriptions?: PetActionDescription[];
 	behavior: PetActionGroupBehaviorV2;
 	visual: PetActionGroupVisualV2;
 }
@@ -145,6 +157,8 @@ export function clonePetSuiteActionGroupsV2(
 			source: group.source,
 			lifecycle: { ...group.lifecycle },
 			display: { ...group.display },
+			...(group.lines ? { lines: clonePetActionLines(group.lines) } : {}),
+			...(group.descriptions ? { descriptions: clonePetActionDescriptions(group.descriptions) } : {}),
 			behavior: {
 				stateGroupId: group.behavior.stateGroupId,
 				trigger: { ...group.behavior.trigger },
@@ -175,6 +189,7 @@ export function clonePetSuiteActionGroupsV2(
 
 export function sanitizePetSuiteActionGroupsV2(
 	value: unknown,
+	options?: { clips: unknown },
 ): PetSuiteActionGroupsV2 | undefined {
 	if (typeof value !== "object" || value === null) {
 		return undefined;
@@ -187,7 +202,7 @@ export function sanitizePetSuiteActionGroupsV2(
 
 	const seenIds = new Set<string>();
 	const groups = candidate.groups.reduce<PetSuiteActionGroupV2[]>((nextGroups, groupCandidate) => {
-		const group = sanitizePetSuiteActionGroupV2(groupCandidate);
+		const group = sanitizePetSuiteActionGroupV2(groupCandidate, options);
 		if (!group || seenIds.has(group.id)) {
 			return nextGroups;
 		}
@@ -203,7 +218,7 @@ export function sanitizePetSuiteActionGroupsV2(
 	};
 }
 
-function sanitizePetSuiteActionGroupV2(value: unknown): PetSuiteActionGroupV2 | undefined {
+function sanitizePetSuiteActionGroupV2(value: unknown, options?: { clips: unknown }): PetSuiteActionGroupV2 | undefined {
 	if (typeof value !== "object" || value === null) {
 		return undefined;
 	}
@@ -232,6 +247,21 @@ function sanitizePetSuiteActionGroupV2(value: unknown): PetSuiteActionGroupV2 | 
 	const description = typeof display.description === "string"
 		? display.description.trim()
 		: "";
+	const materials = visual.materialPool.materials;
+	const validTextReference = (entry: PetActionLine | PetActionDescription): boolean => {
+		if (entry.materialId === undefined) return true;
+		const material = materials.find((candidate) => candidate.id === entry.materialId);
+		if (!material) return false;
+		if (!("cues" in entry)) return true;
+		if (material.clipRef?.id !== entry.clipId) return false;
+		if (!options) return true;
+		const input = options.clips;
+		if (!input || typeof input !== "object" || !Object.prototype.hasOwnProperty.call(input, entry.clipId)) return false;
+		const clip = sanitizePetSuiteClip((input as Record<string, unknown>)[entry.clipId]);
+		return Boolean(clip && !findPetActionTextReferenceIssue(entry, materials, { [entry.clipId]: clip }));
+	};
+	const validLines = sanitizePetActionLines(candidate.lines, { accepts: validTextReference });
+	const validDescriptions = sanitizePetActionDescriptions(candidate.descriptions, { accepts: validTextReference });
 
 	return {
 		id,
@@ -241,6 +271,8 @@ function sanitizePetSuiteActionGroupV2(value: unknown): PetSuiteActionGroupV2 | 
 			...(name.length > 0 ? { name } : {}),
 			...(description.length > 0 ? { description } : {}),
 		},
+		...(validLines && validLines.length > 0 ? { lines: validLines } : {}),
+		...(validDescriptions && validDescriptions.length > 0 ? { descriptions: validDescriptions } : {}),
 		behavior,
 		visual,
 	};
@@ -895,6 +927,8 @@ function mergePetSuiteActionGroupV2(
 			...existingGroup.display,
 			...projectedGroup.display,
 		},
+		...(existingGroup.lines ? { lines: clonePetActionLines(existingGroup.lines) } : {}),
+		...(existingGroup.descriptions ? { descriptions: clonePetActionDescriptions(existingGroup.descriptions) } : {}),
 		behavior: {
 			...projectedGroup.behavior,
 			trigger: {

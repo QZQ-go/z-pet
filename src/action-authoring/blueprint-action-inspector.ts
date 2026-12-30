@@ -27,9 +27,20 @@ import {
 import type { createActionWorkflowPreviewData } from './pet-action-workflow-preview';
 import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
+	ACTION_WORKFLOW_EDIT_CLIP_EVENT,
+	ACTION_WORKFLOW_LINES_EVENT,
+	ACTION_WORKFLOW_LINE_TRIAL_EVENT,
 	ACTION_WORKFLOW_SPEECH_POSE_EVENT,
 	ACTION_WORKFLOW_TRIGGER_EVENT,
 } from './pet-action-workflow-events';
+import {
+	mountActionLineEditor,
+	renderActionLineEditor,
+	type ActionLineEditorOptions,
+	type ActionTextChange,
+	type ActionTextSaveResult,
+} from './pet-action-line-editor';
+import type { PetActionLine } from '../suite/pet-action-lines';
 
 type ActionWorkflowWorkspaceData = ReturnType<typeof createActionWorkflowPreviewData>;
 
@@ -60,6 +71,23 @@ export interface ActionWorkflowSpeechPoseUpdateDetail {
 	actionGroupId?: string;
 	member?: boolean;
 	frequency?: PetSpeechPoseFrequency;
+}
+
+export interface ActionWorkflowLinesUpdateDetail extends ActionTextChange {
+	actionGroupId: string;
+	/** The console attaches its queued write before the event returns. */
+	saving?: Promise<ActionTextSaveResult>;
+}
+
+export interface ActionWorkflowEditClipDetail {
+	actionGroupId: string;
+	materialId: string;
+}
+
+export interface ActionWorkflowLineTrialDetail {
+	actionGroupId: string;
+	line: PetActionLine;
+	cueIndex?: number;
 }
 
 function formatMotionDuration(durationMs: number | null): string {
@@ -448,6 +476,23 @@ function renderInspectorBehaviorSection(data: ActionWorkflowWorkspaceData, actio
 	`;
 }
 
+function lineEditorOptions(action: PetActionWorkflowActionGroup, editable: boolean): ActionLineEditorOptions {
+	return {
+		action, editable,
+		select(name, index, label, value, options) {
+			return renderInspectorSelectField({
+				selectAttributes: `data-action-${name}="${index}"`,
+				nativeOptions: options.map(option => `<option value="${escapeHtml(option.value)}"${option.value === value ? ' selected' : ''}>${escapeHtml(option.label)}</option>`).join(''),
+				menuOptions: options,
+				currentValue: value,
+				ariaLabel: label,
+				menuAttribute: `data-action-workflow-select-menu="${name}-${index}"`,
+				disabled: !editable,
+			});
+		},
+	};
+}
+
 function renderInspectorTriggerBinding(
 	data: ActionWorkflowWorkspaceData,
 	group: WorkflowStateGroup,
@@ -568,6 +613,7 @@ export function renderInspector(
 						${action.materials.length > 0 ? action.materials.map((material, index) => renderInspectorMaterialCard(material, action.name, index)).join('') : renderInspectorEmptyMaterials()}
 					</ul>
 				</section>
+				${renderActionLineEditor(lineEditorOptions(action, editable))}
 				<details class="pet-action-workflow__inspector-section pet-action-workflow__action-display-editor" data-action-workflow-display-editor>
 					<summary>基本资料</summary>
 					<label class="pet-action-workflow__display-field" for="action-workflow-display-name-${escapeHtml(action.id)}">动作组名称
@@ -575,6 +621,7 @@ export function renderInspector(
 					</label>
 					<label class="pet-action-workflow__display-field" for="action-workflow-display-description-${escapeHtml(action.id)}">描述
 						<textarea id="action-workflow-display-description-${escapeHtml(action.id)}" class="pet-ui-input" data-action-workflow-display-description="${escapeHtml(action.id)}" rows="2" maxlength="240">${escapeHtml(action.description)}</textarea>
+						<span class="pet-ui-field__hint">启用桌宠互动后，聊天可以用这段公开描述理解刚才的动作。</span>
 					</label>
 					<div class="pet-action-workflow__display-actions">
 						<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-display-cancel>取消</button>
@@ -608,9 +655,14 @@ export function createBlueprintInspectorControls(
 	// Inspector 内的自绘选择菜单随选中对象重绘重建：每次重绘先 dispose 上一批
 	// controller（连带 document 级外点 / 滚动监听），再为新 DOM 重新挂载。
 	let inspectorSelectMenus: SelectMenuController | null = null;
+	let lineEditorCleanup: (() => void) | null = null;
 	const disposeInspectorSelectMenus = (): void => {
 		inspectorSelectMenus?.dispose();
 		inspectorSelectMenus = null;
+	};
+	const disposeLineEditor = (): void => {
+		lineEditorCleanup?.();
+		lineEditorCleanup = null;
 	};
 	// 弹层位于 overflow:auto 的 inspector 卡片内，按卡片可视空间决定向下 / 向上展开并限高。
 	const fitInspectorSelectMenu = (menu: HTMLElement): void => {
@@ -648,12 +700,38 @@ export function createBlueprintInspectorControls(
 		}
 	};
 
+	const mountLineEditor = (): void => {
+		const editor = inspectorHost.querySelector<HTMLElement>('[data-action-line-editor]');
+		const action = currentGroup().actions.find(item => item.id === editor?.dataset.actionLineEditor);
+		if (!editor || !action) return;
+		const actionGroupId = action.id;
+		lineEditorCleanup = mountActionLineEditor(editor, lineEditorOptions(action, editable), {
+			refreshMenus: mountInspectorSelectMenus,
+			onSave(change) {
+				const detail: ActionWorkflowLinesUpdateDetail = { actionGroupId, ...change };
+				host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_LINES_EVENT, { bubbles: true, detail }));
+				return detail.saving ?? Promise.resolve('error');
+			},
+			onTrial(line, cueIndex) {
+				host.dispatchEvent(new CustomEvent<ActionWorkflowLineTrialDetail>(ACTION_WORKFLOW_LINE_TRIAL_EVENT, {
+					bubbles: true, detail: { actionGroupId, line, cueIndex },
+				}));
+			},
+			onEditClip(opener, materialId) {
+				opener.dispatchEvent(new CustomEvent<ActionWorkflowEditClipDetail>(ACTION_WORKFLOW_EDIT_CLIP_EVENT, {
+					bubbles: true, detail: { actionGroupId, materialId },
+				}));
+			},
+		});
+	};
+
 	const renderSelection = (group: WorkflowStateGroup, action: PetActionWorkflowActionGroup | undefined): void => {
 		// 重绘替换整个 inspector DOM；焦点落在自绘菜单内时记录菜单键，重绘后回到同一控件。
 		const focusedMenuKey = document.activeElement instanceof HTMLElement && inspectorHost.contains(document.activeElement)
 			? document.activeElement.closest<HTMLElement>('[data-action-workflow-select-menu]')?.dataset.actionWorkflowSelectMenu ?? null
 			: null;
 		disposeInspectorSelectMenus();
+		disposeLineEditor();
 		inspectorHost.hidden = !action;
 		if (!action) {
 			inspectorHost.innerHTML = '';
@@ -661,6 +739,7 @@ export function createBlueprintInspectorControls(
 		}
 		inspectorHost.innerHTML = renderInspector(data, group, action, editable);
 		mountInspectorSelectMenus();
+		mountLineEditor();
 		if (focusedMenuKey) {
 			const menu = Array.from(inspectorHost.querySelectorAll<HTMLElement>('[data-action-workflow-select-menu]'))
 				.find((candidate) => candidate.dataset.actionWorkflowSelectMenu === focusedMenuKey);
@@ -668,6 +747,7 @@ export function createBlueprintInspectorControls(
 		}
 	};
 	mountInspectorSelectMenus();
+	mountLineEditor();
 
 	const dispatchBehaviorUpdate = (detail: ActionWorkflowBehaviorUpdateDetail): void => {
 		host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_BEHAVIOR_EVENT, {
@@ -820,6 +900,6 @@ export function createBlueprintInspectorControls(
 		handleDisplayClick: handleDisplayEditorClick,
 		dispatchTriggerUpdate,
 		dispatchSpeechPoseUpdate,
-		dispose: disposeInspectorSelectMenus,
+		dispose: () => { disposeInspectorSelectMenus(); disposeLineEditor(); },
 	};
 }

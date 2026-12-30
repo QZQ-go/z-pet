@@ -73,6 +73,41 @@ describe('prepareClip', () => {
 		expect(vi.getTimerCount()).toBe(0);
 	});
 
+	it('publishes the final time of a single frame after entry and respects an exact seek within it', async () => {
+		const p = setup(1);
+		const player = await p.prepare();
+		const progress = vi.fn();
+		const done = player.start(progress);
+		expect(progress).not.toHaveBeenCalled();
+		await p.step(16);
+		await p.step(32);
+		expect(progress.mock.calls).toEqual([[41]]);
+		player.seek(12);
+		await p.step(48);
+		expect(progress.mock.calls).toEqual([[41], [12]]);
+		player.resume();
+		await p.step(64);
+		await p.step(80);
+		expect(progress.mock.calls).toEqual([[41], [12], [41]]);
+		expect(p.ctx.drawImage).toHaveBeenCalledOnce();
+		await expect(done).resolves.toBe('ended');
+	});
+
+	it('returns to the painted frame when a fractional frame boundary becomes a timeline mark', async () => {
+		const p = setup();
+		const player = await p.prepare();
+		const progress = vi.fn();
+		const done = player.start(progress);
+		await p.step(299);
+		player.pause();
+		expect(progress).toHaveBeenLastCalledWith(292);
+		player.seek(progress.mock.lastCall![0]);
+		await p.step(349);
+		expect(p.onFrame).toHaveBeenLastCalledWith(new Uint8Array(25).fill(7), 7);
+		p.controller.abort();
+		expect(await done).toBe('cancelled');
+	});
+
 	it('starts a cold 240-page clip after one decode and discards a skipped prefetch', async () => {
 		const p = setup(1440);
 		// A full scan at 50 ms per page would exceed the 2 s first-frame budget.
@@ -100,17 +135,73 @@ describe('prepareClip', () => {
 
 	it('drops missed pages and keeps the last frame for one paint on a late callback', async () => {
 		const p = setup(120);
-		const done = (await p.prepare()).start();
+		const progress = vi.fn();
+		const done = (await p.prepare()).start(progress);
 		const end = vi.fn();
 		void done.then(end);
 		await p.step(2000);
+		expect(progress).not.toHaveBeenCalled();
 		await p.step(2020);
 		await p.step(5100);
 		await p.step(5130);
 		expect(p.onFrame.mock.calls.map(([, frame]) => frame)).toEqual([0, 48, 119]);
+		expect(progress.mock.calls).toEqual([[2000], [4999]]);
 		expect(end).not.toHaveBeenCalled();
 		await p.step(5160);
 		expect(end).toHaveBeenCalledExactlyOnceWith('ended');
+	});
+
+	it('holds the exact decoded frame across a long pause, scrubs back and resumes from that position', async () => {
+		const p = setup(240);
+		const player = await p.prepare();
+		const progress = vi.fn();
+		const done = player.start(progress);
+		player.pause();
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(p.onFrame).toHaveBeenCalledOnce();
+		player.seek(8_000);
+		await p.step(60_000);
+		expect(progress).not.toHaveBeenCalled();
+		await p.step(60_017);
+		expect(progress).toHaveBeenLastCalledWith(8_000);
+		expect(p.onFrame.mock.lastCall?.[1]).toBe(192);
+		player.seek(2_200);
+		await p.step(60_040);
+		await p.step(60_060);
+		expect(p.onFrame.mock.lastCall?.[1]).toBe(52);
+		expect(progress).toHaveBeenLastCalledWith(2_200);
+		player.seek(2_201);
+		await p.step(60_080);
+		expect(progress).toHaveBeenLastCalledWith(2_201);
+		expect(p.pages[32].close).toHaveBeenCalledOnce();
+		await vi.advanceTimersByTimeAsync(10_000);
+		player.resume();
+		await p.step(70_024);
+		expect(p.onFrame.mock.lastCall?.[1]).toBe(53);
+		p.controller.abort();
+		await expect(done).resolves.toBe('cancelled');
+		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('discards an obsolete seek and resumes only once the new target is painted', async () => {
+		const p = setup(240);
+		const player = await p.prepare();
+		const progress = vi.fn();
+		const done = player.start(progress);
+		await p.step(0);
+		let release!: (page: DecodedPetClipPage) => void;
+		p.decode.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+		player.seek(1_000);
+		await p.step(16);
+		player.seek(8_000);
+		player.resume();
+		await p.step(32);
+		release(p.decoded(4));
+		await p.step(48);
+		expect(p.pages[4].close).toHaveBeenCalledOnce();
+		expect(progress.mock.calls).toEqual([[8_000]]);
+		p.controller.abort();
+		await expect(done).resolves.toBe('cancelled');
 	});
 
 	it('aborts an in-flight preparation and closes the late decoded bitmap', async () => {

@@ -1,4 +1,12 @@
 import { isPetClipId, isPetMaterialClipRef, type PetMaterialClipRef } from './pet-material-clip';
+import {
+  findPetActionTextReferenceIssue,
+  sanitizePetActionDescriptions,
+  sanitizePetActionLines,
+  type ActionTextOptions,
+  type PetActionDescription,
+  type PetActionLine,
+} from './pet-action-lines';
 import { ZPET_PACKAGE_LIMITS as limits } from './pet-suite-package-format';
 import type { PetSuitePackageManifest } from './pet-suite-package-manifest';
 
@@ -51,7 +59,9 @@ function record(value: unknown): value is Fields {
 }
 
 export class InvalidPackage extends Error {
-  constructor(readonly code: string, readonly path: string) { super(code); }
+  constructor(readonly code: string, readonly path: string, readonly location?: {
+    actionGroupId?: string; materialId?: string;
+  }) { super(code); }
 }
 
 export function reject(code: string, path: string): never {
@@ -160,6 +170,41 @@ function checkPreserved(input: unknown, parsed: unknown, path: string) {
   } else reject('lossy-manifest', path);
 }
 
+export function readPackageActionGroupText(
+  group: Fields,
+  materials: readonly { id: string; clipRef?: PetMaterialClipRef }[],
+  clips: Record<string, PetPackageClip>,
+  groupPath: string,
+): { lines?: PetActionLine[]; descriptions?: PetActionDescription[] } {
+  function readField<T extends PetActionLine | PetActionDescription>(
+    field: 'lines' | 'descriptions',
+    sanitize: (value: unknown, options: ActionTextOptions<T>) => T[] | undefined,
+  ): T[] | undefined {
+    if (!Object.prototype.hasOwnProperty.call(group, field)) return undefined;
+    const input = group[field];
+    const path = `${groupPath}.${field}`;
+    function invalid(suffix: string, candidate?: unknown): never {
+      throw new InvalidPackage('invalid-action-text', path + suffix, {
+        ...(typeof group.id === 'string' ? { actionGroupId: group.id } : {}),
+        ...(record(candidate) && typeof candidate.materialId === 'string' ? { materialId: candidate.materialId } : {}),
+      });
+    }
+    if (!Array.isArray(input)) invalid('');
+    const entries = sanitize(input, {
+      onInvalid: (index) => invalid(`[${index}]`, input[index]),
+      accepts: (entry, index) => {
+        const issue = findPetActionTextReferenceIssue(entry, materials, clips);
+        if (issue) invalid(`[${index}].${issue}`, entry);
+        return true;
+      },
+    });
+    return entries?.length ? entries : undefined;
+  }
+  const lines = readField<PetActionLine>('lines', sanitizePetActionLines);
+  const descriptions = readField<PetActionDescription>('descriptions', sanitizePetActionDescriptions);
+  return { ...(lines ? { lines } : {}), ...(descriptions ? { descriptions } : {}) };
+}
+
 export function readManifest(raw: Fields, sanitizeBase: (input: unknown) => PetSuitePackageManifest | null) {
   const version = raw.version as 3 | 4;
   if (!record(raw.suite) || !record(raw.suite.actionGroups) || !Array.isArray(raw.suite.actionGroups.groups)) {
@@ -172,6 +217,7 @@ export function readManifest(raw: Fields, sanitizeBase: (input: unknown) => PetS
   }
   const used = new Set<string>();
   const bindings: { group: number; material: number; ref: PetMaterialClipRef }[] = [];
+  const actionText: ReturnType<typeof readPackageActionGroupText>[] = [];
   // Work on the private parsed JSON tree, never the caller's source bytes.
   // The shared parser preserves group/material order or refuses the package.
   for (const [g, group] of raw.suite.actionGroups.groups.entries()) {
@@ -179,10 +225,13 @@ export function readManifest(raw: Fields, sanitizeBase: (input: unknown) => PetS
     const materials = group?.visual?.materialPool?.materials;
     if (!Array.isArray(materials)) reject('invalid-material-pool', groupPath + '.visual.materialPool');
     const ids = new Set<string>();
+    const textMaterials: { id: string; clipRef?: PetMaterialClipRef }[] = [];
     for (const [m, material] of materials.entries()) {
       const path = `${groupPath}.visual.materialPool.materials[${m}]`;
       if (!record(material) || typeof material.id !== 'string' || ids.has(material.id)) reject('invalid-material', path + '.id');
       ids.add(material.id);
+      const textMaterial: (typeof textMaterials)[number] = { id: material.id.trim() };
+      textMaterials.push(textMaterial);
       if (!('clipRef' in material)) continue;
       if (version === 3) reject('clips-in-v3', path + '.clipRef');
       const ref = material.clipRef;
@@ -193,8 +242,12 @@ export function readManifest(raw: Fields, sanitizeBase: (input: unknown) => PetS
       }
       used.add(ref.id);
       bindings.push({ group: g, material: m, ref });
+      textMaterial.clipRef = ref;
       delete material.clipRef;
     }
+    actionText.push(readPackageActionGroupText(group, textMaterials, clips, groupPath));
+    delete group.lines;
+    delete group.descriptions;
   }
   for (const id of Object.keys(clips)) {
     if (!used.has(id)) reject('unbound-clip', 'suite.clips.' + id);
@@ -203,6 +256,7 @@ export function readManifest(raw: Fields, sanitizeBase: (input: unknown) => PetS
   delete raw.suite.clips;
   const base = sanitizeBase({ ...raw, version: 3 });
   if (!base) reject('invalid-manifest', 'manifest.json');
+  base.suite.actionGroups.groups.forEach((group, index) => Object.assign(group, actionText[index]));
   if (version === 3) return { base, manifest: { ...base, version } as const, clips };
   checkPreserved(raw, { ...base, version }, '');
   checkPreserved(originalClips, clips, 'suite.clips');

@@ -173,6 +173,7 @@ export function planPetSuitePackageExport(
     });
   const portableActionGroups = packageActionGroupsV2({
     actionGroupsV2,
+    packageVersion: suitePackage.version,
     installedAssetsById,
     manifestAssets,
     sources,
@@ -344,12 +345,14 @@ function packageAvatar({
 
 function packageActionGroupsV2({
   actionGroupsV2,
+  packageVersion,
   installedAssetsById,
   manifestAssets,
   sources,
   packagedAssetsByUserAssetId,
 }: {
   actionGroupsV2: NonNullable<ReturnType<typeof clonePetSuiteActionGroupsV2>>;
+  packageVersion: 3 | 4;
   installedAssetsById: Map<string, InstalledUserAssetEntry>;
   manifestAssets: PetSuitePackageManifestAssets;
   sources: Map<string, ExportSource>;
@@ -385,11 +388,19 @@ function packageActionGroupsV2({
       });
     }
 
+    const lines = packageVersion === 3
+      ? group.lines?.filter((line) => !('cues' in line))
+      : group.lines;
+    const descriptions = packageVersion === 3
+      ? group.descriptions?.filter((description) => !('cues' in description))
+      : group.descriptions;
     groups.push({
       id: group.id,
       source: group.source,
       lifecycle: { ...group.lifecycle },
       display: { ...group.display },
+      ...(lines?.length ? { lines } : {}),
+      ...(descriptions?.length ? { descriptions } : {}),
       behavior: {
         stateGroupId: group.behavior.stateGroupId,
         trigger: { ...group.behavior.trigger },

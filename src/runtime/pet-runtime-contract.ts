@@ -165,6 +165,8 @@ export type PetRuntimeMaterialSelection = {
   actionGroupId: string;
   materialId: string;
   source: PetRuntimeMaterialSource;
+  /** Only the card's trusted, pixel-tested pointer path can set this. */
+  userTouch?: true;
 } & (
   | { kind: "clip-candidate"; clipRef: PetRuntimeClipRef }
   | { kind: "static"; clipRef?: PetRuntimeClipRef; reason: "unbound" | "disabled" | "source-not-eligible" }
@@ -221,6 +223,7 @@ export type PetRuntimePlaybackEvent = {
 } & (
   | { type: "started" }
   | { type: "visible"; presentation: "clip" | "static"; reason?: PetClipUnavailableReason | "restricted" }
+  | { type: "progress"; atMs: number }
   | { type: "finished"; outcome: "completed" | "failed" | "cancelled" }
 );
 

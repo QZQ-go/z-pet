@@ -27,7 +27,8 @@ import {
 } from './pet-preferences-tauri-repository';
 import { resolveFreeActivityIntervalSeconds, sanitizePetPreferences } from './pet-preferences-migration';
 import { sanitizeGlobalShortcuts } from './pet-preferences-sanitizers';
-import { persistFreeActivitySetting } from './pet-free-activity-persistence';
+import { persistDesktopPetSetting } from './pet-desktop-setting';
+import { sanitizePetInteractions } from './pet-interaction-settings';
 import {
   createPetPreferencesRepositoryService,
   type PetPreferencesRepositoryService,
@@ -173,6 +174,8 @@ export async function bootstrapPetPreferences(options: {
       ...preferences,
       freeActivityIntervalSeconds: resolveFreeActivityIntervalSeconds(preferences),
       freeActivityClipsEnabled: preferences.freeActivityClipsEnabled !== false,
+      actionLinesEnabled: preferences.actionLinesEnabled !== false,
+      petInteractions: sanitizePetInteractions(preferences.petInteractions, preferences.suiteLibrary.suites),
       globalShortcuts: sanitizeGlobalShortcuts(preferences.globalShortcuts),
     }),
   });
@@ -203,11 +206,11 @@ export async function bootstrapPetPreferences(options: {
   const operations = createPetPreferencesOperations(service, {
     installedAssetRegistry: options.installedAssetRegistry,
 		suiteHandoff: options.suiteHandoff ?? (isTauriRuntime() ? createTauriPetSuiteHandoffHooks() : undefined),
-    persistFreeActivitySetting: (setting) => persistFreeActivitySetting(rawRepository, service, setting),
+    persistDesktopPetSetting: (setting) => persistDesktopPetSetting(rawRepository, service, setting),
   });
 
   try {
-    const outcome = await persistFreeActivitySetting(rawRepository, service);
+    const outcome = await persistDesktopPetSetting(rawRepository, service);
     if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
       options.onDiagnostic?.({
         category: 'preferences-repository',

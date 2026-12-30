@@ -395,7 +395,7 @@ export function createFallbackSuite(input: LegacySuiteInput): PetSuite {
     sanitizeActionEditorSuiteActionGroups(input.actionGroups, fallbackActionGroups, legacyRestDurationFallbackMs),
     input.installedAssetRegistry,
   );
-  const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(input.actionGroupsV2);
+  const actionGroupsV2 = sanitizePetSuiteActionGroupsV2(input.actionGroupsV2, { clips: input.retainedClips });
   const actionRoutes = sanitizePetActionRoutesV1(input.actionRoutes);
   const routedActionGroupsV2 = actionGroupsV2 && actionRoutes
     ? applyPetActionRoutesToActionGroupsV2TriggerRefs(actionGroupsV2, actionRoutes)
@@ -493,7 +493,7 @@ export function sanitizeSuite(
   }
 
   const rawCandidate = value as Partial<PetSuite>;
-  const canonical = sanitizePetSuiteActionGroupsV2(rawCandidate.actionGroupsV2);
+  const canonical = sanitizePetSuiteActionGroupsV2(rawCandidate.actionGroupsV2, { clips: rawCandidate.clips });
   const candidate: Partial<PetSuite> = canonical
     ? projectPetActionGroupState({
         ...rawCandidate,

@@ -58,6 +58,11 @@ export interface PetGlobalShortcuts {
   togglePet: string;
 }
 
+export interface PetInteractionSettings {
+  touchAi: boolean;
+  activityContext: boolean;
+}
+
 export interface PetPreferences {
   petScale: number;
   schedulerConfig?: PetSchedulerConfig;
@@ -94,6 +99,10 @@ export interface PetPreferences {
   freeActivityIntervalSeconds: number;
   /** App-scoped opt-out for automatic desktop clips. Ordinary activities keep their own schedule. */
   freeActivityClipsEnabled: boolean;
+  /** Profile-wide, independent of explicit authoring previews. */
+  actionLinesEnabled?: boolean;
+  /** Explicit opt-ins keyed by local suite ID, never part of a shared suite. */
+  petInteractions?: Record<string, PetInteractionSettings>;
   /** Profile-local, one-way dismissal of the online suggestions beside owned pets. */
   petRecommendationsDismissed?: boolean;
   /** Native global keyboard shortcuts, independent of suite packages. */

@@ -1,4 +1,5 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { emitTo } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import { invokeTauriCommand } from './tauri-command-policy';
@@ -29,6 +30,8 @@ export function openPetQuickInputSurface(): Promise<void> {
 export async function hidePetQuickInputWindow(): Promise<void> {
 	try {
 		await getCurrentWindow().hide();
+		// A retained window receives no native destruction event on hide.
+		await emitTo('main', 'z-pet://interaction/interrupt').catch(() => {});
 	} catch (error) {
 		recordRendererDiagnostic({
 			surface: 'quick-input',

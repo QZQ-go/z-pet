@@ -5,6 +5,7 @@ import { updateSuiteById } from "../state/pet-preferences-service-state";
 import type {
   PetActionGroupMaterialPool,
   PetPreferences,
+  PetSuite,
   SuiteAssetRef,
 } from "../state/pet-preferences";
 
@@ -58,11 +59,30 @@ export interface MaterialTarget {
   assetRef: SuiteAssetRef;
 }
 
+export function resolveTextMaterialId(suite: PetSuite, target: MaterialTarget): string | undefined {
+  const materials = suite.actionGroupsV2?.groups.find(({ id }) => id === target.actionGroupId)
+    ?.visual.materialPool.materials ?? [];
+  const matchedId = materials.find(({ id }) => id === target.materialId);
+  if (matchedId) return areSuiteAssetRefsEqual(matchedId.assetRef, target.assetRef) ? matchedId.id : undefined;
+
+  const pool = suite.actionGroupMaterialPools?.find(({ actionGroupId }) => actionGroupId === target.actionGroupId);
+  const isLegacy = !target.materialId || (pool
+    ? pool.materialRefs.some((item, index) => !item.materialId &&
+        target.materialId === target.actionGroupId + ":material-" + (index + 1) &&
+        areSuiteAssetRefsEqual(item.assetRef, target.assetRef))
+    : target.materialId === target.actionGroupId + ":legacy-single");
+  if (!isLegacy) return undefined;
+  const matches = materials.filter(({ assetRef }) => areSuiteAssetRefsEqual(assetRef, target.assetRef));
+  return matches.length === 1 ? matches[0].id : undefined;
+}
+
+export type MaterialPortrait = { assetRef: SuiteAssetRef; label: string; src: string };
+
 /** Resolve against the latest suite on each submit attempt, including CAS retries. */
 export function editActionGroupMaterial(
   pool: PetActionGroupMaterialPool,
   target: MaterialTarget,
-  operation: "toggle" | "cover" | "remove",
+  operation: "toggle" | "cover" | "remove" | MaterialPortrait,
 ): PetActionGroupMaterialPool {
   const matches = pool.materialRefs.filter(item =>
     (item.materialId ? item.materialId === target.materialId : true) &&
@@ -72,14 +92,22 @@ export function editActionGroupMaterial(
     throw new PetPreferencesMutationConflictError("revision-conflict");
   }
   const [selected] = matches;
+  const replaced = typeof operation !== "string"
+    ? { ...selected, assetRef: { ...operation.assetRef }, label: operation.label }
+    : null;
   const materialRefs = operation === "remove"
     ? pool.materialRefs.filter(item => item !== selected)
     : operation === "toggle"
       ? pool.materialRefs.map(item => item === selected ? { ...item, enabled: !item.enabled } : item)
-      : pool.materialRefs;
+      : replaced ? pool.materialRefs.map(item => item === selected ? replaced : item) : pool.materialRefs;
   const wasCover = pool.coverMaterialId
     ? pool.coverMaterialId === selected.materialId
     : areSuiteAssetRefsEqual(pool.coverAssetRef, selected.assetRef);
+  if (typeof operation !== "string") {
+    return withActionGroupMaterialPoolResolvedSource({
+      ...pool, materialRefs, ...(wasCover ? { coverAssetRef: { ...operation.assetRef } } : {}),
+    }, operation.assetRef, operation.src);
+  }
   if (operation !== "cover" && !wasCover) return { ...pool, materialRefs };
   const cover = operation === "cover"
     ? selected

@@ -62,6 +62,10 @@ pub(super) struct AiModelRequestOptions {
     // Host-assigned only (ZP-2026-0195.4); never accepted from a WebView.
     #[serde(skip)]
     pub(super) session: Option<super::pi_transport::PiSessionBinding>,
+    #[serde(skip)]
+    pub(super) desktop_observation: Option<String>,
+    #[serde(skip)]
+    pub(super) touch_reply: bool,
 }
 
 #[derive(Clone, Default, Deserialize, Serialize)]

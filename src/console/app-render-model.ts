@@ -1,4 +1,5 @@
 import type { AiCredentialStore } from "../ai/ai-credential-store";
+import { desktopPetSettings } from "../state/pet-interaction-settings";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import { inspectAiModelPoolReadiness } from "../ai/ai-chat-readiness";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
@@ -93,6 +94,7 @@ export function createConsoleRenderModel({
 		replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds,
 		freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds,
 		freeActivityClipsEnabled: preferences.freeActivityClipsEnabled,
+		interactionSettings: desktopPetSettings(preferences),
 		globalShortcuts: preferences.globalShortcuts,
 		appearance: preferencesState.getAppearanceConfig(),
 		appearanceSources: preferences.appearanceSources,

@@ -38,6 +38,7 @@ import {
 } from "./pet-app/layout";
 import type { PetHitTester } from "./runtime/pet-hit-test";
 import type { PetRuntime } from "./runtime/pet-runtime";
+import type { PetRuntimePlaybackEvent } from "./runtime/pet-runtime-contract";
 import type { PetSuite } from "./suite/pet-suite-model";
 import {
 	createPetPerformanceProfile,
@@ -59,6 +60,8 @@ import { createPetResizeEditorHandoff } from "./pet-app/resize-editor-handoff";
 import type { PetResizeEditorVisualGeometryPayload } from "./resize-editor/events";
 
 interface MountPetAppOptions {
+	onPlaybackEvent?: (event: PetRuntimePlaybackEvent) => void;
+	onInteractionInterrupt?: () => void;
 	onReplyBubblePlacementReady?: (setBubble: SetReplyBubble) => void;
 	onPreferencesReady?: (service: PetAppInitialMountState["preferencesService"]) => void;
 	onChatActionRuntimeReady?: (bridge: PetChatActionRuntimeBridge) => void;
@@ -116,6 +119,8 @@ export async function mountPetApp(
 		interactiveOverlays: providedInteractiveOverlays,
 		quickReplyExpressionLifecycle,
 		onReplyBubblePlacementReady,
+		onPlaybackEvent,
+		onInteractionInterrupt,
 		onPreferencesReady,
 		onChatActionRuntimeReady,
 		onPetVisibilityChanged,
@@ -443,6 +448,15 @@ export async function mountPetApp(
 		initialPreferences,
 		initialRuntimeProjection,
 		performanceProfile,
+		onPlaybackEvent: !isDcompNativePetSurfaceSpikeMode() && !idleExperiment && onPlaybackEvent ? event => {
+			// An accepted action hides hover controls during the transition. Sample
+			// first-use guidance before that happens and discard this whole run.
+			if (event.type === "started" && (!mountedElements.quickInputHint.hidden || controlSurface.isContextMenuOpen())) {
+				onInteractionInterrupt?.();
+				return;
+			}
+			onPlaybackEvent(event);
+		} : undefined,
 		enableHover: !isDcompNativePetSurfaceSpikeMode() && !idleExperiment,
 		enableClips: !isDcompNativePetSurfaceSpikeMode() && !idleExperiment && typeof createImageBitmap === "function",
 		resolveIdleAnimationRenderer: (profile) =>
@@ -634,6 +648,9 @@ export async function mountPetApp(
 		getInteractiveOverlays: () => Array.from(interactiveOverlays),
 		openResizeEditor: resizeEditor.open,
 		dispatchRuntimeCommand(command) {
+			if (command.type === "open-context-menu-pose" || command.type === "interrupt-rest-cycle") {
+				onInteractionInterrupt?.();
+			}
 			void dispatchRuntimeCommand(command);
 		},
 	});

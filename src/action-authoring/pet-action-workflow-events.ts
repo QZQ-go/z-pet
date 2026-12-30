@@ -11,3 +11,6 @@ export const ACTION_WORKFLOW_BEHAVIOR_EVENT = 'pet-action-workflow:update-behavi
 export const ACTION_WORKFLOW_TRIGGER_EVENT = 'pet-action-workflow:update-trigger';
 export const ACTION_WORKFLOW_SPEECH_POSE_EVENT = 'pet-action-workflow:update-speech-pose';
 export const ACTION_WORKFLOW_DELETE_EVENT = 'pet-action-workflow:delete-action';
+export const ACTION_WORKFLOW_LINES_EVENT = 'pet-action-workflow:update-lines';
+export const ACTION_WORKFLOW_LINE_TRIAL_EVENT = 'pet-action-workflow:trial-line';
+export const ACTION_WORKFLOW_EDIT_CLIP_EVENT = 'pet-action-workflow:edit-clip';

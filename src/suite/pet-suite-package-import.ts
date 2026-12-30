@@ -85,7 +85,7 @@ export type StagedPetSuitePackageImport<T> =
 	| {
 			status: "failed";
 			reason?: ImportPetSuitePackageArchiveFailureReason;
-			issue?: { code: string; path: string };
+			issue?: { code: string; path: string; actionGroupId?: string; materialId?: string };
 	  };
 
 export async function stagePetSuitePackageArchive<T>(
@@ -96,7 +96,13 @@ export async function stagePetSuitePackageArchive<T>(
 ): Promise<StagedPetSuitePackageImport<T>> {
 	const bundle = await parsePetSuitePackageArchive(archiveBytes);
 	if (!bundle) {
-		return { status: "failed", reason: await diagnoseArchiveFailureReason(archiveBytes) };
+		const manifestJson = await readPetSuitePackageArchiveManifestJson(archiveBytes).catch(() => null);
+		const issue = manifestJson ? diagnosePetSuitePackageManifest(manifestJson) : null;
+		return {
+			status: "failed",
+			reason: mapManifestIssueToFailureReason(issue),
+			...(issue?.code === "invalid-action-text" ? { issue } : {}),
+		};
 	}
 
 	return stagePetSuitePackageBundle(
@@ -112,13 +118,6 @@ export async function stagePetSuitePackageArchive<T>(
  * pre-v3 `zpet` and old `z-pet-suite` archives are never silently projected
  * into the current action-group contract by the app importer.
  */
-async function diagnoseArchiveFailureReason(
-	archiveBytes: Uint8Array,
-): Promise<ImportPetSuitePackageArchiveFailureReason | undefined> {
-	const manifestJson = await readPetSuitePackageArchiveManifestJson(archiveBytes);
-	return manifestJson ? mapManifestIssueToFailureReason(diagnosePetSuitePackageManifest(manifestJson)) : undefined;
-}
-
 export function mapManifestIssueToFailureReason(
 	issue: PetSuitePackageManifestIssue | null,
 ): ImportPetSuitePackageArchiveFailureReason | undefined {
@@ -181,15 +180,17 @@ export async function stagePetSuitePackageBundle<T>(
 	// install so malformed templates or payloads cannot partially write state.
 	const validatedManifest = sanitizePetSuitePackageManifest(bundle.manifest);
 	if (!validatedManifest) {
-		let reason: ImportPetSuitePackageArchiveFailureReason = "invalid-manifest";
 		try {
-			reason = mapManifestIssueToFailureReason(
-				diagnosePetSuitePackageManifest(JSON.stringify(bundle.manifest)),
-			) ?? reason;
+			const issue = diagnosePetSuitePackageManifest(JSON.stringify(bundle.manifest));
+			return {
+				status: "failed",
+				reason: mapManifestIssueToFailureReason(issue) ?? "invalid-manifest",
+				...(issue?.code === "invalid-action-text" ? { issue } : {}),
+			};
 		} catch {
 			// A non-JSON value cannot supply more precise portable diagnostics.
+			return { status: "failed", reason: "invalid-manifest" };
 		}
-		return { status: "failed", reason };
 	}
 	const validatedBundle = createPetSuitePackageBundle(
 		validatedManifest,

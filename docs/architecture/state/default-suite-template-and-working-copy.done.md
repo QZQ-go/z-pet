@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-29（模板 v7 携带六段自由活动短片）
+> 最后更新：2026-12-30（模板 v8 加入台词和阶段描述样例）
 > 更新触发：默认桌宠可编辑体验、系统内置套组保护、恢复默认、suite provenance / policy 或 System Registry seed 规则变化
 
 ## 职责
@@ -245,7 +245,7 @@ System Suite Template
 
 这保证用户创作不被升级破坏，同时又允许官方默认体验继续演进。
 
-新建、添加默认套组或显式恢复默认时，[模板 v7](../../../src/suite/pet-system-suite-template.ts)提供六组自由活动。打瞌睡、伸懒腰与左右张望使用静息衔接，吃冰棍、玩手机和扑蝴蝶使用翻牌演出。每组默认只启用带片的代表图，其他静图可在编辑器中重新启用。短片可用时每次自动活动都播放一段，关闭后仍使用候选的静态代表图和动效。
+新建、添加默认套组或显式恢复默认时，[模板 v8](../../../src/suite/pet-system-suite-template.ts)提供六组自由活动。打瞌睡、伸懒腰与左右张望使用静息衔接，吃冰棍、玩手机和扑蝴蝶使用翻牌演出。每组默认只启用带片的代表图，其他静图可在编辑器中重新启用。短片可用时每次自动活动都播放一段，关闭后仍使用候选的静态代表图和动效。默认模板还为摸头写入单次和连续台词，为吃冰棍写入巧克力味与缩肩阶段描述，为扑蝴蝶写入发现蝴蝶和扑空坐地的阶段描述及对应台词。模板专属文本只在 template-seeded 小 Z 工作副本中生成，构造其他角色套组时会被清除。
 
 六段共引用 135 页，其中吃冰棍 90 帧、扑蝴蝶 240 帧。系统另保留 v6 版吃冰棍最后 5 页，以便旧副本继续读取和导出完整 120 帧。分页以系统资产 ID 引用，和用户导入片段一样进入套组短片声明、动作素材绑定与运行时投影。已有工作副本保留自己的活动池。添加一只默认桌宠即可体验全部六段并保留旧副本。
 
@@ -341,7 +341,7 @@ Action Editor 编辑当前 active suite。
 本方案已经在当前代码中落地，主要位置如下：
 
 - `src/suite/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
-- `src/suite/pet-system-suite-clips.ts`：模板 v7 的短片声明与系统分页引用；
+- `src/suite/pet-system-suite-clips.ts`：模板 v8 的短片声明与系统分页引用；
 - `src/suite/pet-suite-policy.ts`：suite provenance sanitize、template-seeded 判断与 suite policy projection；
 - `src/suite/pet-suite-normalization.ts` 承接默认套组 seed 与单套组兼容规范化，`src/state/pet-preferences-suite-library.ts` 将规则应用到整库；
 - `src/state/pet-preferences-service-state.ts`：suite CRUD helper、policy-driven delete guard、duplicate provenance 转换、template seed helper 与 template reset helper；

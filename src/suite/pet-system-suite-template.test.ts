@@ -9,6 +9,7 @@ import { parsePetSuitePackageArchive } from './pet-suite-package-archive';
 import { createPetRuntimeProjectionFromPreferences } from '../pet-app/runtime-projection';
 import { createPetRuntimeMaterialSelector } from '../runtime/pet-runtime-material-selector';
 import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from './pet-system-suite-template';
+import { updatePetActionGroupText } from './pet-action-group-updates';
 
 function previousWorkingCopy(version: 5 | 6) {
   const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
@@ -42,6 +43,52 @@ function previousWorkingCopy(version: 5 | 6) {
 }
 
 describe('working copies of 小 Z', () => {
+  it('keeps a v7 working copy free of the v8 sample text until reset', () => {
+    const old = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+    old.provenance = { type: 'template-seeded', templateId: DEFAULT_SYSTEM_SUITE_TEMPLATE.id, templateVersion: 7 };
+    for (const group of old.actionGroupsV2!.groups) {
+      delete group.lines;
+      delete group.descriptions;
+    }
+    const loaded = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: old.id, suites: [old] } });
+    expect(getActiveSuite(loaded).provenance).toMatchObject({ templateVersion: 7 });
+    expect(getActiveSuite(loaded).actionGroupsV2!.groups.every((group) => !group.lines && !group.descriptions)).toBe(true);
+    const reset = getActiveSuite(resetSuiteFromTemplateInPreferences(loaded, old.id));
+    expect(reset.provenance).toMatchObject({ templateVersion: 8 });
+    expect(reset.actionGroupsV2!.groups.find(({ id }) => id === 'xiaoz-butterfly')).toMatchObject({
+      lines: [{ cues: [{ atMs: 1000, text: '哇，有一只蝴蝶～' }, { atMs: 8000, text: '呜呜...' }] }],
+      descriptions: [{ cues: [{ atMs: 1000 }, { atMs: 3000 }, { atMs: 8000 }] }],
+    });
+  });
+
+  it('isolates invalid text entries on load and refuses invalid author edits', () => {
+    const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+    const group = suite.actionGroupsV2!.groups.find(({ id }) => id === 'rest-popsicle')!;
+    const [still, sequence] = group.lines!;
+    const [stillDescription, stageDescriptions] = group.descriptions!;
+    if (!('cues' in sequence) || !('cues' in stageDescriptions)) throw new Error('Expected timed samples');
+    const overrun = { ...sequence, cues: [{ atMs: 3750, text: '片尾越界。' }] };
+    const overrunDescription = { ...stageDescriptions, cues: [{ atMs: 3750, description: '片尾越界。' }] };
+    expect(() => updatePetActionGroupText(suite, group.id, { lines: [still, overrun] })).toThrow();
+    expect(() => updatePetActionGroupText(suite, group.id, { descriptions: [stillDescription, overrunDescription] })).toThrow();
+    expect(group.lines).toEqual([still, sequence]);
+    expect(group.descriptions).toEqual([stillDescription, stageDescriptions]);
+
+    group.lines = [overrun, still, { ...sequence, clipId: 'look' }, sequence];
+    group.descriptions = [overrunDescription, stillDescription, { ...stageDescriptions, materialId: 'missing' }, stageDescriptions];
+    const preferences = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: suite.id, suites: [suite] } });
+    const loaded = getActiveSuite(preferences).actionGroupsV2!.groups.find(({ id }) => id === group.id)!;
+    expect(loaded.lines).toEqual([still, sequence]);
+    expect(loaded.descriptions).toEqual([stillDescription, stageDescriptions]);
+
+    const material = group.visual.materialPool.materials[0];
+    delete material.clipRef;
+    const withoutBinding = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: suite.id, suites: [suite] } });
+    const repaired = getActiveSuite(withoutBinding).actionGroupsV2!.groups.find(({ id }) => id === group.id)!;
+    expect(repaired.lines).toEqual([still]);
+    expect(repaired.descriptions).toEqual([stillDescription]);
+  });
+
   it('seeds six ordinary playable bindings and keeps every still when copied', async () => {
     const original = createDefaultPetPreferences();
     const suite = getActiveSuite(original);
@@ -49,7 +96,7 @@ describe('working copies of 小 Z', () => {
     const next = setActiveSuiteInPreferences({
       ...original, suiteLibrary: {...original.suiteLibrary, suites: [suite, copy]},
     }, copy.id);
-    expect(suite.provenance).toMatchObject({templateVersion: 7});
+    expect(suite.provenance).toMatchObject({templateVersion: 8});
     const signal = new AbortController().signal;
     for (const prefs of [original, next]) {
       const projection = createPetRuntimeProjectionFromPreferences(prefs);
@@ -84,6 +131,14 @@ describe('working copies of 小 Z', () => {
     copy.clips!.butterfly.pages.pop();
     expect(copy.clips!.butterfly.pages).toHaveLength(39);
     expect(suite.clips!.butterfly.pages).toHaveLength(40);
+    const originalGroup = suite.actionGroupsV2!.groups.find(({ id }) => id === 'xiaoz-butterfly')!;
+    const copiedGroup = copy.actionGroupsV2!.groups.find(({ id }) => id === originalGroup.id)!;
+    expect(copiedGroup.lines).toEqual(originalGroup.lines);
+    expect(copiedGroup.descriptions).toEqual(originalGroup.descriptions);
+    const copiedLine = copiedGroup.lines![0];
+    if (!('cues' in copiedLine)) throw new Error('Expected butterfly cues');
+    copiedLine.cues[0].text = '蝴蝶飞过来了。';
+    expect(originalGroup.lines).toMatchObject([{ cues: [{ atMs: 1000, text: '哇，有一只蝴蝶～' }, { atMs: 8000 }] }]);
   });
 
   it('reopens and exports all twenty ice pages of a version 6 working copy', async () => {
@@ -120,7 +175,7 @@ describe('working copies of 小 Z', () => {
     expect(still).toMatchObject({id: original.id, enabled: !edited});
     expect(still.clipRef).toBeUndefined();
     const reset = resetSuiteFromTemplateInPreferences(loaded, old.id);
-    expect(getActiveSuite(reset).provenance).toMatchObject({templateVersion: 7});
+    expect(getActiveSuite(reset).provenance).toMatchObject({templateVersion: 8});
     expect(getActiveSuite(reset).clips?.ice.frameCount).toBe(90);
     expect(getActiveSuite(reset).clips?.butterfly.frameCount).toBe(240);
     expect(getActiveSuite(loaded).clips).toBeUndefined();

@@ -10,6 +10,8 @@ import { createAppUpdateService, type AppUpdateInfo } from "../update/app-update
 import { createDefaultGlobalShortcuts, loadPetPreferences } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { resolveActivePetSuite } from "./panels";
+import { derivePetActionRoutesFromLegacy } from "../suite/pet-action-routes";
+import { petInteractionHost } from "../shell/pet-interaction";
 import {
 	createStorageStub,
 	createTestAppearance,
@@ -580,6 +582,89 @@ describe("console app", () => {
 		root.querySelector<HTMLButtonElement>("[data-action-workflow-menu-container] [data-action-workflow-create-action]")!.click();
 		expect(navigate).toHaveBeenCalledTimes(1);
 		cleanup();
+	});
+
+	it("serializes rapid line edits under the selected groups even if the inspector is replaced before the receipts", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
+		selectBlueprintStateGroup(root);
+		function select(group: string) {
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-node="' + group + '"]')!.click();
+			root.querySelector<HTMLDetailsElement>('[data-action-line-editor]')!.open = true;
+		}
+		function edit(value: string) {
+			const input = root.querySelector<HTMLTextAreaElement>('[data-action-line-text="0"]')!;
+			input.value = value;
+			input.dispatchEvent(new Event("change", { bubbles: true }));
+		}
+		select("feedback-head-pat");
+		edit("第一版。");
+		edit("第二版。");
+		select("feedback-shy");
+		root.querySelector<HTMLButtonElement>('[data-action-line-add]')!.click();
+		edit("有点痒！");
+		select("feedback-head-pat");
+		expect(root.querySelector<HTMLTextAreaElement>('[data-action-line-text="0"]')!.value).toBe("第二版。");
+		edit("最终版。");
+		await vi.waitFor(() => {
+			const { groups } = resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary).actionGroupsV2!;
+			expect(groups.find(group => group.id === "feedback-head-pat")?.lines?.[0]).toMatchObject({ trigger: "pet-click.head", text: "最终版。" });
+			expect(groups.find(group => group.id === "feedback-shy")?.lines).toEqual([{ trigger: "pet-click.body", text: "有点痒！" }]);
+		});
+		cleanup();
+	});
+
+	it("preserves authored single-line bindings, clip cues and material descriptions across a failed write and reopening", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const read = () => resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+		const readIce = () => read().actionGroupsV2!.groups.find(group => group.id === "rest-popsicle")!;
+		const open = async () => {
+			const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+			root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')!.click();
+			selectBlueprintStateGroup(root, "free-activity");
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-popsicle"]')!.click();
+			root.querySelector<HTMLDetailsElement>('[data-action-line-editor]')!.open = true;
+			return cleanup;
+		};
+		const cleanup = await open();
+		const { actionGroupsV2, actionRoutes, triggerBindings } = read();
+		const routes = actionRoutes ?? derivePetActionRoutesFromLegacy({ actionGroupsV2: actionGroupsV2!, triggerBindings });
+		const before = readIce();
+		const text = root.querySelector<HTMLTextAreaElement>('[data-action-line-text="0"]')!;
+		const save = vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("quota"); });
+		text.value = "还想再吃一口。";
+		text.dispatchEvent(new Event("change", { bubbles: true }));
+		const retry = root.querySelector<HTMLButtonElement>('[data-action-line-save]')!;
+		await vi.waitFor(() => expect(retry.hidden).toBe(false));
+		expect(readIce()).toEqual(before);
+		expect(text.value).toBe("还想再吃一口。");
+		save.mockRestore();
+		retry.click();
+		await vi.waitFor(() => expect(readIce().lines?.[0]).toEqual({ ...before.lines![0], text: text.value }));
+		const description = root.querySelector<HTMLTextAreaElement>('[data-action-description-text="0"]')!;
+		description.value = "小 Z 手里拿着最后一支冰棍。";
+		description.dispatchEvent(new Event("change", { bubbles: true }));
+		await vi.waitFor(() => expect(readIce().descriptions?.[0]).toEqual({ ...before.descriptions![0], description: description.value }));
+		expect(readIce().lines?.[1]).toEqual(before.lines![1]);
+		expect(readIce().descriptions?.[1]).toEqual(before.descriptions![1]);
+		expect(readIce().visual).toEqual(before.visual);
+		expect(read().actionRoutes).toEqual(routes);
+		expect(read().triggerBindings).toEqual(triggerBindings);
+		cleanup();
+		const close = await open();
+		expect(root.querySelector<HTMLTextAreaElement>('[data-action-line-text="0"]')!.value).toBe(text.value);
+		expect(root.querySelector<HTMLTextAreaElement>('[data-action-description-text="0"]')!.value).toBe(description.value);
+		root.querySelector<HTMLButtonElement>('[data-clip-edit-material]')!.click();
+		await vi.waitFor(() => expect(root.querySelector('[data-clip-timeline]')).not.toBeNull());
+		expect(root.querySelector<HTMLInputElement>('[data-clip-cue-text="0"]')!.value).toBe("嘶，冰到牙了。");
+		root.querySelector<HTMLButtonElement>('[data-clip-cancel]')!.click();
+		expect(readIce().lines?.[1]).toEqual(before.lines![1]);
+		close();
 	});
 
 	it("opens the selected material pool in a blueprint secondary window", async () => {
@@ -1172,6 +1257,55 @@ describe("console app", () => {
 		)?.completion).toEqual({ type: "return", target: "previous" });
 
 		cleanup();
+	});
+
+	it("allows a confirmed opt-in only on this pet and can turn it off even if the model stops working", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		document.body.append(root);
+		const status = vi.spyOn(petInteractionHost, "status").mockResolvedValue({ available: false, reason: "chat-not-established" });
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const lines = root.querySelector<HTMLButtonElement>('[data-pet-interaction="actionLinesEnabled"]')!;
+		const touch = root.querySelector<HTMLButtonElement>('[data-pet-interaction="touchAi"]')!;
+		const activity = root.querySelector<HTMLButtonElement>('[data-pet-interaction="activityContext"]')!;
+		const details = root.querySelector<HTMLElement>("#interaction-model")!;
+		await vi.waitFor(() => expect(details.textContent).toContain("建立主聊天"));
+		expect(touch.disabled && activity.disabled).toBe(true);
+		expect(touch.getAttribute("aria-describedby")).toContain(details.id);
+		expect(root.textContent).toContain("可能产生费用");
+		expect(lines.disabled).toBe(false);
+		expect(lines.getAttribute("aria-checked")).toBe("true");
+		lines.click();
+		await vi.waitFor(() => expect(lines.getAttribute("aria-checked")).toBe("false"));
+		expect(readSandboxPreferences(storage).actionLinesEnabled).toBe(false);
+		status.mockResolvedValue({ available: true, providerName: "本机服务", modelName: "模型 <A>" });
+		window.dispatchEvent(new Event("focus"));
+		await vi.waitFor(() => expect(details.textContent).toContain("本机服务 · 模型 <A>"));
+		expect(details.children).toHaveLength(0);
+		touch.focus();
+		touch.click();
+		expect(touch.disabled).toBe(true);
+		expect(touch.getAttribute("aria-checked")).toBe("false");
+		await vi.waitFor(() => expect(touch.getAttribute("aria-checked")).toBe("true"));
+		expect(document.activeElement).toBe(touch);
+		expect(readSandboxPreferences(storage).petInteractions?.["default-suite"]).toEqual({ touchAi: true, activityContext: false });
+		status.mockResolvedValue({ available: false, reason: "model-unavailable" });
+		window.dispatchEvent(new Event("focus"));
+		await vi.waitFor(() => expect(details.textContent).toContain("停用"));
+		expect(activity.disabled).toBe(true);
+		expect(touch.disabled).toBe(false);
+		touch.click();
+		await vi.waitFor(() => expect(touch.getAttribute("aria-checked")).toBe("false"));
+		expect(touch.disabled).toBe(true);
+		storage.setItem = () => { throw new Error("quota exceeded"); };
+		lines.click();
+		await vi.waitFor(() => expect(lines.disabled).toBe(false));
+		expect(lines.getAttribute("aria-checked")).toBe("false");
+		expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "保存失败" }));
+		cleanup();
+		status.mockRestore();
+		root.remove();
 	});
 
 	it("toggles clips after confirmation and keeps the last saved state if a write fails", async () => {
@@ -2107,7 +2241,7 @@ describe("console app", () => {
 			delete document.documentElement.dataset.petTheme;
 		});
 
-		it("renders the appearance and notifications group third with a hidden select proxy and a visible shared menu trigger", async () => {
+		it("places appearance after desktop interactions with a hidden select proxy and a visible shared menu trigger", async () => {
 			window.history.replaceState({}, "", "http://localhost:3000/?view=console&section=general");
 			const root = document.createElement("div");
 			const storage = createStorageStub();
@@ -2123,8 +2257,9 @@ describe("console app", () => {
 			const groups = Array.from(
 				generalWorkspace?.querySelectorAll<HTMLElement>(".pet-console-general-group") ?? [],
 			);
-			expect(groups[2]?.getAttribute("data-theme-preference-workspace")).not.toBeNull();
-			expect(groups[2]?.textContent).toContain("外观与提示");
+			expect(groups[2]?.hasAttribute("data-pet-interactions")).toBe(true);
+			expect(groups[3]?.hasAttribute("data-theme-preference-workspace")).toBe(true);
+			expect(groups[3]?.textContent).toContain("外观与提示");
 			// 两个选项的唯一入口：通用页只有这一个原生 select（隐藏状态代理），且不带“跟随系统”。
 			expect(generalWorkspace?.querySelectorAll("select")).toHaveLength(1);
 			expect(root.querySelectorAll("[data-theme-preference-select]")).toHaveLength(1);

@@ -52,6 +52,18 @@ fn require_active_suite(profile: &Profile, suite_id: &str) -> Result<(), String>
     }
 }
 
+/// Host-owned companion identity lookup for desktop interaction.  It never
+/// accepts a model or conversation from the WebView.
+pub(crate) fn interaction_companion_target(suite_id: &str) -> Result<CompanionTarget, String> {
+    let host = HOST
+        .get()
+        .ok_or_else(|| "hosted-chat-unavailable".to_string())?;
+    host.lock()
+        .map_err(|_| "hosted-chat-unavailable".to_string())?
+        .store
+        .companion_target(suite_id)
+}
+
 #[tauri::command]
 pub(crate) fn chat_companion_target(
     window: WebviewWindow,
@@ -77,6 +89,7 @@ pub(crate) fn chat_companion_set_model(
     let target = state
         .store
         .set_companion_model(&suite_id, &model_selection, expected_version)?;
+    crate::commands::pet_interaction::invalidate_all(window.app_handle());
     state.views.changed(&TurnTarget {
         suite_id,
         conversation_id: target.conversation_id.clone(),
@@ -129,7 +142,7 @@ pub(crate) fn chat_turn_submit(
     {
         return Err("hosted-model-selection-changed".into());
     }
-    let context = context.unwrap_or_default();
+    let mut context = context.unwrap_or_default();
     context.validate()?;
     input.has_attachments = context.has_attachments();
     let (admission, receiver) =
@@ -154,6 +167,16 @@ pub(crate) fn chat_turn_submit(
             })
         })??;
     if let (TurnAdmission::Accepted(turn), Some(cancel)) = (&admission, receiver) {
+        if input.companion.is_some() {
+            let fresh = input.retry_attempt_id.is_none() && input.edits_message_id.is_none();
+            context.set_desktop_observation(crate::commands::pet_interaction::admitted(
+                window.app_handle(),
+                &input.suite_id,
+                &turn.target.conversation_id,
+                &route,
+                fresh,
+            ));
+        }
         tauri::async_runtime::spawn(run_turn(
             Arc::clone(host),
             window.app_handle().clone(),
@@ -544,8 +567,13 @@ pub(crate) async fn chat_turn_delete(
     }
     let _lifecycle = suite_lifecycle::read_guard();
     require_active_suite(&profile, &suite_id)?;
-    host.lock()?
-        .delete_conversation(&suite_id, &conversation_id)
+    let mut state = host.lock()?;
+    let companion = state.store.is_companion(&suite_id, &conversation_id)?;
+    state.delete_conversation(&suite_id, &conversation_id)?;
+    if companion {
+        crate::commands::pet_interaction::invalidate_all(window.app_handle());
+    }
+    Ok(())
 }
 
 pub(crate) fn guard_legacy_delete(suite_id: &str, conversation_id: &str) -> Result<(), String> {

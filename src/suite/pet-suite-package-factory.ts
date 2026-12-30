@@ -9,6 +9,8 @@ export function createSystemBackedPetSuiteManifest(metadata: PetSuitePackageMeta
   const suite = createDefaultTemplateSeededSuite();
   const actionGroups = clonePetSuiteActionGroupsV2(suite.actionGroupsV2)!;
   for (const group of actionGroups.groups) {
+    delete group.lines;
+    delete group.descriptions;
     for (const material of group.visual.materialPool.materials) delete material.clipRef;
   }
   const actionRoutes = suite.actionRoutes ?? derivePetActionRoutesFromLegacy({

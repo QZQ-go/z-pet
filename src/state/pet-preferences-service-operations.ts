@@ -22,7 +22,7 @@ import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile
 import { sanitizePetPreferences, sanitizeSuitePackageReplacementPreferences } from './pet-preferences-migration';
 import { createPetPreferencesSaveCandidate, createStoredPetPreferencesValue } from './pet-preferences-storage';
 import { clampFreeActivityIntervalSeconds } from './pet-preferences-sanitizers';
-import type { FreeActivitySetting } from './pet-free-activity-persistence';
+import { patchDesktopPetSetting, type DesktopPetSetting } from './pet-desktop-setting';
 import { createNextImportedSuiteId } from './pet-preferences-suite-library';
 import {
   PetPreferencesMutationConflictError,
@@ -60,6 +60,7 @@ import type {
   PetSuiteRecoverySlot,
   PetThemePreference,
   PetGlobalShortcuts,
+  PetInteractionSettings,
 } from './pet-preferences-types';
 import type { PetChatStageProfile } from './pet-chat-stage-profile';
 
@@ -128,6 +129,8 @@ export interface PetPreferencesOperations {
   setReplyBubbleDurationSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
   setFreeActivityIntervalSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
   setFreeActivityClipsEnabled(enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
+  setActionLinesEnabled(enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
+  setPetInteraction(suiteId: string, key: keyof PetInteractionSettings, enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
   dismissPetRecommendations(): Promise<PetPreferencesSubmitOutcome>;
   setGlobalShortcuts(shortcuts: PetGlobalShortcuts): Promise<PetPreferencesSubmitOutcome>;
   setSchedulerConfig(schedulerConfig: PetSchedulerConfig): Promise<PetPreferencesSubmitOutcome>;
@@ -206,7 +209,7 @@ export function createPetPreferencesOperations(
 	options: {
     installedAssetRegistry?: InstalledAssetRegistry;
     suiteHandoff?: PetSuiteHandoffHooks;
-    persistFreeActivitySetting?: (setting: FreeActivitySetting) => Promise<PetPreferencesSubmitOutcome>;
+    persistDesktopPetSetting?: (setting: DesktopPetSetting) => Promise<PetPreferencesSubmitOutcome>;
   } = {},
 ): PetPreferencesOperations {
   const installedAssetRegistry = options.installedAssetRegistry;
@@ -352,13 +355,16 @@ export function createPetPreferencesOperations(
     return suite;
   }
 
-  function setFreeActivitySetting(setting: FreeActivitySetting): Promise<PetPreferencesSubmitOutcome> {
-    if (options.persistFreeActivitySetting) return options.persistFreeActivitySetting(setting);
-    const { key, value } = setting;
+  function setDesktopPetSetting(setting: DesktopPetSetting): Promise<PetPreferencesSubmitOutcome> {
+    if (options.persistDesktopPetSetting) return options.persistDesktopPetSetting(setting);
     return service.submit({
       kind: 'app-field',
       fingerprintSource: setting,
-      recompute: (current) => current[key] === value ? current : { ...current, [key]: value },
+      recompute(current) {
+        const next = patchDesktopPetSetting(current, setting);
+        if (!next) throw new PetPreferencesMutationConflictError('active-suite-changed');
+        return next;
+      },
     });
   }
 
@@ -789,11 +795,19 @@ export function createPetPreferencesOperations(
     },
 
     setFreeActivityIntervalSeconds(seconds) {
-      return setFreeActivitySetting({ key: 'freeActivityIntervalSeconds', value: clampFreeActivityIntervalSeconds(seconds) });
+      return setDesktopPetSetting({ key: 'freeActivityIntervalSeconds', value: clampFreeActivityIntervalSeconds(seconds) });
     },
 
     setFreeActivityClipsEnabled(enabled) {
-      return setFreeActivitySetting({ key: 'freeActivityClipsEnabled', value: enabled });
+      return setDesktopPetSetting({ key: 'freeActivityClipsEnabled', value: enabled });
+    },
+
+    setActionLinesEnabled(enabled) {
+      return setDesktopPetSetting({ key: 'actionLinesEnabled', value: enabled });
+    },
+
+    setPetInteraction(suiteId, key, enabled) {
+      return setDesktopPetSetting({ suiteId, key, value: enabled });
     },
 
     dismissPetRecommendations() {

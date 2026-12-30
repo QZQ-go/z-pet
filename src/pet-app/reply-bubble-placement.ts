@@ -121,12 +121,20 @@ export interface ReplyBubbleLayoutHost {
 	applyLayout(layout?: PetLayoutContract): Promise<void>;
 }
 
-export type SetReplyBubble = (bubble: HTMLElement | null, speech?: SpeechLayout) => void;
+export type SetReplyBubble = (bubble: HTMLElement | null, speech?: SpeechLayout, onPlaced?: () => void) => void;
 
 export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowController, host: ReplyBubbleLayoutHost) {
 	const overlayWindow = isSingleDisplayPetOverlayMode();
 	let element: HTMLElement | null = null;
 	let speech: SpeechLayout | undefined;
+	let placed: (() => void) | undefined;
+
+	function reveal(bubble: HTMLElement) {
+		bubble.style.visibility = "";
+		const acknowledge = placed;
+		placed = undefined;
+		acknowledge?.();
+	}
 	// Reuse the cheek relative to the subject, independent of breathing, drag
 	// and native origin changes. A new portrait or reply gets a fresh sample.
 	let pinned: (Anchor & { src: string }) | undefined;
@@ -180,7 +188,8 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		let expand = false;
 		const petScale = host.petScale();
 		const frame = root.querySelector("[data-pet-subject-frame]")?.getBoundingClientRect();
-		const image = speech && root.querySelector<HTMLImageElement>('[data-pet-face-visibility="visible"] .pet-image');
+		const image = (speech || bubble.hasAttribute("data-pet-action-line"))
+			? root.querySelector<HTMLImageElement>('[data-pet-face-visibility="visible"] .pet-image') : undefined;
 		const src = image?.currentSrc || image?.src;
 		const reuse = src && pinned?.src === src && frame?.width && frame.height
 			&& !root.querySelector("." + PET_FLIP_TRANSITION_CLASS);
@@ -255,7 +264,8 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			? { ...layout, ...resolveBubbleSide(anchor, work, currentSide ? layout.width : speech!.preferredWidth() ?? layout.width, currentSide) }
 			: measurePreview(bubble, anchor, work);
 		if (layout) bubble.style.setProperty("--pet-reply-max-width", width + "px");
-		const position = resolveBubblePosition(anchor, work, side, width, height, ACTION_ROW_RESERVE_PX);
+		const bottomReserve = bubble.hasAttribute("data-pet-action-line") ? 0 : ACTION_ROW_RESERVE_PX;
+		const position = resolveBubblePosition(anchor, work, side, width, height, bottomReserve);
 		if (layout) {
 			// Pin the first line to the cheek. The panel can then grow downwards.
 			position.y = clamp(anchor.y - 30, work.y + EDGE, work.y + work.height - EDGE - height - ACTION_ROW_RESERVE_PX);
@@ -268,7 +278,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			const currentLayout = frame?.width
 				? { ...host.currentLayout(), subjectFrameOffset: { x: frame.left, y: frame.top } }
 				: host.currentLayout();
-			const plan = fitPetOverlayInWindow(position, { width, height: height + ACTION_ROW_RESERVE_PX }, currentLayout, petScale);
+			const plan = fitPetOverlayInWindow(position, { width, height: height + bottomReserve }, currentLayout, petScale);
 			point = plan.position;
 			await host.applyLayout(plan.layout);
 		} else if (scaleChangePending) {
@@ -288,7 +298,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		bubble.style.left = (layout && side === "left" ? point.x + width : point.x) + "px";
 		bubble.style.top = point.y + "px";
 		bubble.style.setProperty("--pet-reply-tail-y", position.tailY + "px");
-		bubble.style.visibility = "";
+		reveal(bubble);
 		speech?.play();
 	}
 
@@ -309,7 +319,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			if (version === revision && element && !host.blocked()) {
 				element.style.left = EDGE + "px";
 				element.style.top = EDGE + "px";
-				element.style.visibility = "";
+				reveal(element);
 				if (speech) {
 					element.dataset.petReplyBubbleSide = "right";
 					element.dataset.petSpeechBubbleSide = "left";
@@ -366,8 +376,9 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		retry = window.setTimeout(schedule, 120);
 	}
 
-	function setBubble(next: HTMLElement | null, nextSpeech?: SpeechLayout) {
-		if (nextSpeech !== speech) {
+	function setBubble(next: HTMLElement | null, nextSpeech?: SpeechLayout, onPlaced?: () => void) {
+		placed = onPlaced;
+		if (nextSpeech !== speech || next !== element) {
 			pinned = undefined;
 			if (next && nextSpeech) delete next.dataset.petReplyBubbleSide;
 		}

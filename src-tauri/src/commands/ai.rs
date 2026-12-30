@@ -35,7 +35,7 @@ pub(crate) use streaming::{
     run_hosted_pi, HostedActivity, HostedPiRoute, HostedPiTurnContext, HostedSession,
     HostedToolNote,
 };
-pub(crate) use types::OpenAiPetActionSuggestion;
+pub(crate) use types::{AiTextOnlyChatMessage, OpenAiPetActionSuggestion};
 
 /// ZP-2026-0159 C：assistant broker 内的委托分析子请求入口。父任务的取消
 /// 信号贯穿子 worker。模型配置与凭据由原生受理时固定，工具结果仅返回分析与图像元数据。
@@ -216,7 +216,7 @@ pub(crate) async fn ai_stream_text_chat(
             reasoning_toggle,
             reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
             reasoning_profile,
-            session: None,
+            ..Default::default()
         },
     ));
     let mut result = trace.scope(stream).await;
@@ -234,7 +234,7 @@ pub(crate) async fn ai_cancel_text_chat(window: tauri::Window, request_id: Strin
 
 use self::types::{
     AiChatCommandError, AiConnectionDiagnostic, AiModelDiscoveryConfig, AiModelDiscoveryResult,
-    AiTextOnlyChatMessage, OpenAiCompatibleChatResult,
+    OpenAiCompatibleChatResult,
 };
 use std::time::Instant;
 use tauri::Manager;
@@ -291,7 +291,7 @@ pub(crate) async fn ai_complete_text_chat(
             reasoning_toggle,
             reasoning_catalog_selection: reasoning_catalog_selection.unwrap_or_default(),
             reasoning_profile,
-            session: None,
+            ..Default::default()
         },
     )
     .await;

@@ -26,7 +26,8 @@ use stream::start_observed_stream;
 // (`companion`), which the worker compacts by capacity instead of by model
 // window (ZP-2026-0226). Native, worker and runtime manifest must move
 // together (`ops/pi/protocol-versions.mjs`).
-pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 13;
+// v14 adds ephemeral main-chat observations and strict tool-free touch replies.
+pub(in crate::commands) const WORKER_PROTOCOL_VERSION: u8 = 14;
 pub(super) const MAX_REQUEST_BYTES: usize = 512 * 1024;
 pub(super) const MAX_REQUEST_MESSAGES: usize = 128;
 const MAX_WORK_CALLS: usize = 64;
@@ -622,8 +623,30 @@ fn request_with_route(
         }
         payload["credentialPolicy"] = json!(credential_policy);
     }
-    let bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
-    if bytes.len() > MAX_REQUEST_BYTES + image_data_bytes {
+    if model_request_options.touch_reply {
+        payload["touchReply"] = json!(true);
+    }
+    if let Some(observation) = model_request_options.desktop_observation.filter(|text| {
+        !text.is_empty()
+            && text.len() <= 8192
+            && model_request_options
+                .session
+                .as_ref()
+                .is_some_and(|session| session.companion && session.retry_of.is_none())
+    }) {
+        payload["desktopObservation"] = Value::String(observation);
+    }
+    let mut bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
+    let frame_limit = MAX_REQUEST_BYTES + image_data_bytes;
+    // Preserve the exact serialized budget even with escaped text and image data.
+    if bytes.len() > frame_limit && payload.get("desktopObservation").is_some() {
+        payload
+            .as_object_mut()
+            .ok_or_else(unavailable)?
+            .remove("desktopObservation");
+        bytes = serde_json::to_vec(&payload).map_err(|_| unavailable())?;
+    }
+    if bytes.len() > frame_limit {
         return Err(AiNativeChatError::with_stage(
             "unsupported-capability",
             "request-build",

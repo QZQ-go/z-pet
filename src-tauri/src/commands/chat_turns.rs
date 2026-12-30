@@ -86,11 +86,11 @@ struct CompanionSubmission {
 pub(crate) struct CompanionTarget {
     suite_id: String,
     companion_day: String,
-    conversation_id: String,
-    exists: bool,
-    model_selection: Option<ChatModelSelection>,
-    model_version: i64,
-    active_target: Option<TurnTarget>,
+    pub(crate) conversation_id: String,
+    pub(crate) exists: bool,
+    pub(crate) model_selection: Option<ChatModelSelection>,
+    pub(crate) model_version: i64,
+    pub(crate) active_target: Option<TurnTarget>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, Hash, PartialEq, Serialize)]

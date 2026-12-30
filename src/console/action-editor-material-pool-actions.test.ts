@@ -4,6 +4,7 @@ import {
   cloneActionGroupMaterialPool,
   createInitialActionGroupMaterialPool,
   withActionGroupMaterialPoolResolvedSource,
+  editActionGroupMaterial,
 } from "./action-editor-material-pool-actions";
 import type { PetActionGroupMaterialPool } from "../state/pet-preferences";
 
@@ -114,5 +115,28 @@ describe("withActionGroupMaterialPoolResolvedSource", () => {
     };
 
     expect(withActionGroupMaterialPoolResolvedSource(pool, { type: "user", assetId: "x" }, undefined)).toBe(pool);
+  });
+});
+
+describe("material replacement", () => {
+  it("replaces only the addressed material while preserving its stable id and enabled state", () => {
+    const pool: PetActionGroupMaterialPool = {
+      actionGroupId: "rest-phone",
+      coverMaterialId: "stable-a",
+      coverAssetRef: { type: "user", assetId: "user:a" },
+      materialRefs: [
+        { materialId: "stable-a", assetRef: { type: "user", assetId: "user:a" }, enabled: false },
+        { materialId: "stable-b", assetRef: { type: "user", assetId: "user:b" }, enabled: true },
+      ],
+    };
+    const next = editActionGroupMaterial(pool, {
+      actionGroupId: "rest-phone", materialId: "stable-a", assetRef: { type: "user", assetId: "user:a" },
+    }, { assetRef: { type: "user", assetId: "user:c" }, label: "新代表图", src: "data:image/webp;base64,c" });
+    expect(next.materialRefs).toEqual([
+      { materialId: "stable-a", assetRef: { type: "user", assetId: "user:c" }, enabled: false, label: "新代表图" },
+      { materialId: "stable-b", assetRef: { type: "user", assetId: "user:b" }, enabled: true },
+    ]);
+    expect(next.coverMaterialId).toBe("stable-a");
+    expect(next.coverAssetRef).toEqual({ type: "user", assetId: "user:c" });
   });
 });

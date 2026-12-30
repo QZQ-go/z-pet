@@ -10,13 +10,16 @@ const TEXT_BATCH_DELAY_MS = 16;
 export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs = 1000 } = {}) {
   const controller = new AbortController();
   const diagnostic = createDiagnosticWriter();
+  let metadataOnly = false;
   // The diagnostic pipe is optional and cannot abort the model request.
   process.stderr.on("error", () => {});
   // The SDK prints malformed provider stream fragments through console.error.
   // This dedicated worker keeps all console output inside the same redaction
   // boundary and protects stdout's protocol in both detailed and quiet modes.
   for (const method of ["debug", "error", "info", "log", "warn", "dir", "trace"]) {
-    console[method] = (...values) => diagnostic(`worker.console.${method}`, { values });
+    console[method] = (...values) => {
+      if (!metadataOnly) diagnostic("worker.console." + method, { values });
+    };
   }
   let shutdown;
   let bufferedText = "";
@@ -76,10 +79,11 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
   try {
     await emit({ type: "ready", sdk: PI_SDK_VERSION, node: process.versions.node });
     const request = await input.readRequest();
+    metadataOnly = Boolean(request.desktopObservation || request.touchReply);
     diagnostic.registerSecret(request.apiKey);
     const imagePartCount = request.messages.reduce((count, message) =>
       count + (Array.isArray(message.parts) ? message.parts.filter((part) => part?.type === "image").length : 0), 0);
-    diagnostic("worker.request", { model: request.model, servicePresetId: request.servicePresetId, messageCount: request.messages.length, imagePartCount, fileTools: request.fileTools, webSearch: request.webSearch, petFeedback: request.petFeedback, appTools: request.appTools, dailyTools: request.dailyTools === true });
+    if (!metadataOnly) diagnostic("worker.request", { model: request.model, servicePresetId: request.servicePresetId, messageCount: request.messages.length, imagePartCount, fileTools: request.fileTools, webSearch: request.webSearch, petFeedback: request.petFeedback, appTools: request.appTools, dailyTools: request.dailyTools === true });
     await emit(await run(request, emit, {
       signal: controller.signal,
       executeTool: input.executeTool,
@@ -87,7 +91,7 @@ export async function runWorker({ run = runTurn, deadlineMs = 120000, shutdownMs
       ...(request.reasoning === undefined ? {} : { reasoning: request.reasoning }),
     }));
   } catch (error) {
-    diagnostic("worker.exception", { error });
+    diagnostic("worker.exception", metadataOnly ? {} : { error });
     await emit({ type: "error", kind: "provider-unavailable" }).catch(() => {});
     process.exitCode = 1;
   } finally {

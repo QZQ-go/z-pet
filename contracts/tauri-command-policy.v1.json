@@ -45,6 +45,8 @@
     {"domain":"chat-companion-target","windows":["pet-chat","pet-quick-input"],"access":"read","paths":"managed-hosted-turn-database","commands":["chat_companion_target"]},
     {"domain":"chat-companion-model","windows":["pet-chat"],"access":"read-write","paths":"managed-hosted-turn-database","commands":["chat_companion_set_model"]},
     {"domain":"chat-turn-control","windows":["pet-chat","pet-quick-input"],"access":"read-write","paths":"managed-hosted-turn-database","commands":["chat_turn_submit","chat_turn_stop"]},
+    {"domain":"pet-interaction-status","windows":["main","pet-console"],"access":"read-only-host-status","paths":"managed-preferences-and-hosted-chat","commands":["pet_interaction_status"]},
+    {"domain":"pet-interaction-host","windows":["main"],"access":"host-write-bounded-observation","paths":"managed-preferences-and-hosted-chat","commands":["pet_interaction_report","pet_interaction_confirm","pet_interaction_cancel"]},
     {"domain":"chat-turn-fork","windows":["pet-chat"],"access":"read-write","paths":"managed-hosted-turn-database","commands":["fork_hosted_chat_session"]},
     {"domain":"chat-turn-delete","windows":["pet-chat"],"access":"delete-with-active-attempt-confirmation","paths":"managed-hosted-turn-database","commands":["chat_turn_delete"]},
     {"domain":"hosted-app-tool-claim","windows":["pet-chat"],"access":"claim-matching-pending-request-once","paths":"managed-assistant-task","commands":["assistant_claim_hosted_app_tool"]},

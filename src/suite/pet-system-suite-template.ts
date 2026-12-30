@@ -184,6 +184,62 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       materialRefs: hoverAssetIds.map((assetId) => ({ assetRef: { type: 'system', assetId }, enabled: true })),
     });
 
+    const actionGroupsV2 = materializePetSuiteActionGroupsV2(projectPetSuiteActionGroupsV2({
+      provenance: {
+        type: 'template-seeded',
+        templateId: DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
+        templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+      },
+      appearanceRefs,
+      actionEditorActionGroupSettings,
+      actionGroups,
+      actionGroupMaterialPools,
+      triggerBindings,
+    }));
+    const firstMaterialId = (id: string) => actionGroupsV2.groups.find((group) => group.id === id)
+      ?.visual.materialPool.materials[0]?.id;
+    const iceMaterialId = firstMaterialId('rest-popsicle');
+    const butterflyMaterialId = firstMaterialId('xiaoz-butterfly');
+    const headPatMaterialId = firstMaterialId('feedback-head-pat');
+    const seededTextGroups = actionGroupsV2.groups.map((group) => {
+      if (group.id === 'rest-popsicle' && iceMaterialId) {
+        return {
+          ...group,
+          descriptions: [
+            { materialId: iceMaterialId, description: '小 Z 手里拿着一支巧克力味的冰棍。' },
+            { materialId: iceMaterialId, clipId: 'ice', cues: [{ atMs: 2200, description: '小 Z 吃了一口巧克力味的冰棍，被冰得缩了缩肩。' }] },
+          ],
+          lines: [
+            { trigger: 'scheduler.free-activity' as const, materialId: iceMaterialId, text: '要来一口吗？' },
+            { trigger: 'scheduler.free-activity' as const, materialId: iceMaterialId, clipId: 'ice', cues: [{ atMs: 2200, text: '嘶，冰到牙了。' }] },
+          ],
+        };
+      }
+      if (group.id === 'xiaoz-butterfly' && butterflyMaterialId) {
+        return {
+          ...group,
+          descriptions: [{ materialId: butterflyMaterialId, clipId: 'butterfly', cues: [
+            { atMs: 1000, description: '小 Z 抬头看见一只蝴蝶。' },
+            { atMs: 3000, description: '小 Z 正在追蝴蝶。' },
+            { atMs: 8000, description: '小 Z 没扑到蝴蝶，委屈地坐在地上。' },
+          ] }],
+          lines: [{ trigger: 'scheduler.free-activity' as const, materialId: butterflyMaterialId, clipId: 'butterfly', cues: [
+            { atMs: 1000, text: '哇，有一只蝴蝶～' },
+            { atMs: 8000, text: '呜呜...' },
+          ] }],
+        };
+      }
+      if (group.id === 'feedback-head-pat' && headPatMaterialId) {
+        return {
+          ...group,
+          lines: [
+            { trigger: 'pet-click.head' as const, touch: 'single' as const, materialId: headPatMaterialId, text: '轻一点，发带要歪啦。' },
+            { trigger: 'pet-click.head' as const, touch: 'repeat' as const, materialId: headPatMaterialId, text: '……怎么停了？' },
+          ],
+        };
+      }
+      return group;
+    });
     return {
       id: overrides.id ?? DEFAULT_PET_SUITE_ID,
       name: overrides.name ?? DEFAULT_PET_SUITE_NAME,
@@ -200,18 +256,7 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       actionTemplatePlaybackVersion: 2,
       clips: createSystemSuiteClips(),
       actionGroups,
-      actionGroupsV2: materializePetSuiteActionGroupsV2(projectPetSuiteActionGroupsV2({
-        provenance: {
-          type: 'template-seeded',
-          templateId: DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
-          templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
-        },
-        appearanceRefs,
-        actionEditorActionGroupSettings,
-        actionGroups,
-        actionGroupMaterialPools,
-        triggerBindings,
-      })),
+      actionGroupsV2: { version: 2, groups: seededTextGroups },
       createdActionGroups,
       actionGroupMaterialPools,
       removedActionEditorActionGroupIds: [],

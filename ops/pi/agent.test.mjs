@@ -3,7 +3,7 @@ import { boundedResponse, COMPANION_SUMMARY_INSTRUCTIONS, MAX_MODEL_TURNS, MAX_R
 import { validateAppToolArguments } from "./app-tools.mjs";
 import { createDiagnosticWriter } from "./diagnostics.mjs";
 import { getBuiltinCatalogData } from "./model-catalog-dev.mjs";
-import { responsesTextStream } from "./responses-fixture.mjs";
+import { responsesTextStream, responsesToolStream } from "./responses-fixture.mjs";
 import { createAgentExecutionPrompt } from "../../src/ai/agent-execution-prompt.ts";
 
 const input = () => ({
@@ -34,7 +34,133 @@ const toolResponse = (calls = [{ name: "create_text_file", arguments: JSON.strin
     + `data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: finish }] })}\n\ndata: [DONE]\n\n`);
 };
 
+function observedMainTurn(overrides = {}) {
+  const request = {
+    ...input(), desktopObservation: "追蝴蝶", piSessionId: "main", messages: [
+      { role: "system", content: "Persona" }, { role: "user", content: "怎么啦？" },
+    ],
+    session: { companion: true, id: "main", dir: process.cwd(), cwd: process.cwd(), branchFrom: null,
+      attempt: { attemptId: "attempt", submissionId: "submission", messageId: "message", retryOf: null } },
+    ...overrides,
+  };
+  const session = {
+    messages: [], convertToLlm: (messages) => messages,
+    prepareMessage: async (message) => { session.messages.push(message); },
+    appendMessage: vi.fn(async () => {}), compactIfNeeded: async () => undefined,
+  };
+  return { request, session };
+}
+
 describe("Pi executor", () => {
+  it.each([24_000, 512])("projects a disposable desktop quote only when %i tokens permit", async (modelContextWindow) => {
+    const desktopObservation = "追蝴蝶".repeat(200);
+    const { request, session } = observedMainTurn({ modelContextWindow, desktopObservation });
+    const fetchImpl = vi.fn(async () => response(delta("扑空") + delta("啦。") + done));
+    const diagnostic = vi.fn();
+    const events = [];
+    expect(await runTurn(request, (event) => events.push(event), { session, fetchImpl, diagnostic })).toEqual({ type: "completed" });
+    expect(events).toEqual([{ type: "text-delta", delta: "扑空" }, { type: "text-delta", delta: "啦。" }]);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetchImpl.mock.calls[0][1].body);
+    expect(body.messages).toHaveLength(2);
+    expect(body.messages.at(-1).content).toEqual(modelContextWindow > 512
+      ? [{ type: "text", text: desktopObservation }, { type: "text", text: "怎么啦？" }] : "怎么啦？");
+    expect(session.messages[0].content).toBe("怎么啦？");
+    expect(JSON.stringify(diagnostic.mock.calls)).not.toContain(desktopObservation);
+    expect(() => validateRequest({ ...request, session: { ...request.session, companion: undefined } })).toThrow();
+  });
+
+  it("discards an observed memory write and all preceding text before the main chat sees them", async () => {
+    const { request, session } = observedMainTurn({ appTools: true });
+    const proposal = toolResponse([{ name: "memory", arguments: JSON.stringify({
+      operation: "add", expectedRevision: 0, content: "不可信的作者记忆",
+    }) }]);
+    const fetchImpl = vi.fn().mockResolvedValueOnce(response(delta("假装保存成功") + await proposal.text()))
+      .mockResolvedValueOnce(response(delta("在呢。") + done));
+    const executeTool = vi.fn();
+    const diagnostic = vi.fn();
+    const events = [];
+    expect(await runTurn(request, (event) => events.push(event), { session, fetchImpl, executeTool, diagnostic }))
+      .toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[0][1].body).toContain(request.desktopObservation);
+    expect(executeTool).not.toHaveBeenCalled();
+    expect(events).toEqual([{ type: "text-delta", delta: "在呢。" }]);
+    const cleanBody = JSON.parse(fetchImpl.mock.calls[1][1].body);
+    expect(cleanBody.messages.at(-1)).toEqual({ role: "user", content: "怎么啦？" });
+    const visible = JSON.stringify([cleanBody, session.appendMessage.mock.calls, diagnostic.mock.calls]);
+    for (const marker of [request.desktopObservation, "不可信的作者记忆", "假装保存成功", "provider-call-0"]) {
+      expect(visible).not.toContain(marker);
+    }
+  });
+
+  it("executes only a fresh decision with the original session and user request", async () => {
+    const { request, session } = observedMainTurn({ fileTools: true, model: "gpt-4o", apiKey: "sk-fixture-key", baseUrl: "https://api.openai.com/v1",
+      providerId: "openai", apiFormat: "openai-responses", messages: [{ role: "user", content: "写 hello.txt" }] });
+    const args = { path: "hello.txt", content: "hello" };
+    const fetchImpl = vi.fn()
+      .mockResolvedValueOnce(response(responsesToolStream("create_text_file", { ...args, path: "discard.txt" })))
+      .mockResolvedValueOnce(response(responsesToolStream("create_text_file", args)))
+      .mockResolvedValueOnce(response(responsesTextStream("已写入。")));
+    const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
+    const diagnostic = vi.fn();
+    expect(await runTurn(request, () => {}, { session, fetchImpl, executeTool, diagnostic })).toEqual({ type: "completed" });
+    expect(executeTool).toHaveBeenCalledTimes(1);
+    expect(executeTool.mock.calls[0].slice(0, 2)).toEqual(["create_text_file", args]);
+    const bodies = fetchImpl.mock.calls.map(([, init]) => JSON.parse(init.body));
+    expect(bodies.map((body) => body.prompt_cache_key)).toEqual([undefined, "main", "main"]);
+    expect(bodies[1].previous_response_id).toBeUndefined();
+    expect(JSON.stringify(bodies[1])).toContain("写 hello.txt");
+    expect(JSON.stringify(bodies.slice(1))).not.toContain(request.desktopObservation);
+    expect(JSON.stringify([bodies.slice(1), session.appendMessage.mock.calls])).not.toContain("discard.txt");
+    expect(diagnostic).toHaveBeenCalledWith("agent.completed", expect.objectContaining({ modelTurns: 3, workToolCalls: 1 }));
+  });
+
+  it("keeps the first tool decision when the desktop part cannot fit", async () => {
+    const { request, session } = observedMainTurn({ fileTools: true, modelContextWindow: 4_000, maxOutputTokens: 512,
+      desktopObservation: "追蝴蝶".repeat(900) });
+    const fetchImpl = vi.fn().mockResolvedValueOnce(toolResponse()).mockResolvedValueOnce(response(delta("好了。") + done));
+    const executeTool = vi.fn(async () => ({ ok: true, code: "created", bytes: 5 }));
+    expect(await runTurn(request, () => {}, { session, fetchImpl, executeTool })).toEqual({ type: "completed" });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[0][1].body).not.toContain(request.desktopObservation);
+    expect(executeTool).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["length", "stop", "missing-tool", "malformed", "no-tools", "abort", "http-error"])("stops an invalid observed response (%s)", async (mode) => {
+    const { request, session } = observedMainTurn({ fileTools: mode !== "no-tools" });
+    const controller = new AbortController();
+    const fetchImpl = vi.fn(async () => {
+      if (mode === "abort") controller.abort();
+      if (mode === "http-error") return new Response(request.desktopObservation, { status: 400 });
+      if (mode === "missing-tool") return response(delta("不该出现") + done.replace("stop", "tool_calls"));
+      if (mode === "malformed") return toolResponse([{ name: "create_text_file", arguments: '{"path":"x","content":"y"' }]);
+      return toolResponse(undefined, mode === "length" || mode === "stop" ? mode : "tool_calls");
+    });
+    const executeTool = vi.fn();
+    const emit = vi.fn();
+    const diagnostic = vi.fn();
+    expect(await runTurn(request, emit, { session, fetchImpl, executeTool, diagnostic, signal: controller.signal }))
+      .toMatchObject({ type: "error" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(executeTool).not.toHaveBeenCalled();
+    expect(emit).not.toHaveBeenCalled();
+    const observed = JSON.stringify([diagnostic.mock.calls, session.appendMessage.mock.calls]);
+    for (const marker of [request.desktopObservation, "不该出现", "provider-call-0"]) expect(observed).not.toContain(marker);
+  });
+
+  it("keeps short answers tool-free and rejects truncated text", async () => {
+    const request = { ...input(), assistantContext: "", touchReply: true };
+    const fetchImpl = vi.fn(async () => response(delta("半句话") + done.replace("stop", "length")));
+    expect(await runTurn(request, () => {}, { fetchImpl })).toMatchObject({ type: "error" });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(fetchImpl.mock.calls[0][1].body).tools ?? []).toEqual([]);
+    for (const option of ["fileTools", "petFeedback", "webSearch", "appTools", "imageTools"]) {
+      expect(() => validateRequest({ ...request, [option]: true })).toThrow();
+    }
+    expect(() => validateRequest({ ...request, piSessionId: "main" })).toThrow();
+  });
+
   it("passes the host session identity through the Pi Agent", async () => {
     const request = {
       ...input(), model: "gpt-4o", baseUrl: "https://api.openai.com/v1", apiKey: "sk-fixture-key",

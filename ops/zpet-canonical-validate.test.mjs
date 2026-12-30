@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { strFromU8, strToU8, zipSync } from 'fflate';
 import { execFile as execFileCallback } from 'node:child_process';
 import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -12,6 +13,7 @@ import {
   CANONICAL_DIRECTORY_READ_LIMITS,
 } from './zpet-canonical-validate-core.mjs';
 import { ZPET_PACKAGE_LIMITS } from '../src/suite/pet-suite-package-format';
+import { createPetSuiteClipPackageFixture } from '../src/suite/pet-suite-clip-package-fixture';
 import {
   serializePetSuitePackageArchive,
   parsePetSuitePackageArchive,
@@ -272,6 +274,33 @@ describe('canonical validation adapter core (ZP-2026-0152)', () => {
 });
 
 describe('canonical validation adapter CLI (dev entry)', () => {
+  it.each(['zpet', 'directory'])('keeps the v1 protocol and locates invalid v4 text in a %s', async (kind) => {
+    const entries = createPetSuiteClipPackageFixture();
+    const manifest = JSON.parse(strFromU8(entries['manifest.json']));
+    manifest.suite.actionGroups.groups[1].descriptions = [{
+      materialId: 'open-gift', clipId: 'gift', cues: [{ atMs: 292, description: 'Example description.' }],
+    }];
+    entries['manifest.json'] = strToU8(JSON.stringify(manifest));
+    let source;
+    if (kind === 'directory') {
+      source = await mkdtemp(path.join(tmpdir(), 'zpet-canonical-text-'));
+      await mkdir(path.join(source, 'assets'));
+      await Promise.all(Object.entries(entries).map(([name, contents]) => writeFile(path.join(source, name), contents)));
+    } else {
+      source = await makeTempFile(zipSync(entries));
+    }
+    const run = await runNode([path.join(here, 'zpet-canonical-validate.mjs'), source]);
+    expect(run.code).toBe(contract.exitCodes.invalid);
+    expect(contract.issueCodes).toContain('invalid-action-text');
+    expect(JSON.parse(run.stdout)).toMatchObject({
+      format: contract.format, version: 1, ok: false, source: { kind },
+      result: { ok: false, summary: null, issue: {
+        code: 'invalid-action-text', actionGroupId: 'break', materialId: 'open-gift',
+        path: 'suite.actionGroups.groups[1].descriptions[0].cues[0].atMs',
+      } },
+    });
+  });
+
   it('exits 0 for a valid package, 1 for an invalid one and 2 for bad input', async () => {
     const valid = await makeFixturePackage();
     const validFile = await makeTempFile(valid.bytes);

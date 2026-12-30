@@ -100,6 +100,8 @@ import {
 import { escapeHtml } from "./rendering";
 import { renderSelectMenu } from "./select-menu";
 import { renderShortcutSettingsRows } from "./shortcut-settings";
+import { renderPetInteractionSettings } from "./pet-interaction-settings";
+import { desktopPetSettings } from "../state/pet-interaction-settings";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import {
 	renderConsoleWorkspaceHeaderAction,
@@ -118,6 +120,7 @@ export interface RenderConsoleMarkupOptions {
 	replyBubbleDurationSeconds: number;
 	freeActivityIntervalSeconds: number;
 	freeActivityClipsEnabled: boolean;
+	interactionSettings?: ReturnType<typeof desktopPetSettings>;
 	globalShortcuts: PetGlobalShortcuts;
 	appearance: PetAppearanceConfig;
 	appearanceSources: Partial<Record<PetVisualSlot, string>>;
@@ -432,6 +435,7 @@ function renderGeneralWorkspace(
 	freeActivityIntervalSeconds: number,
 	freeActivityClipsEnabled: boolean,
 	shortcuts: PetGlobalShortcuts,
+	interactionSettings: ReturnType<typeof desktopPetSettings>,
 ): string {
 	return `
 		<section class="pet-console-panel" data-console-panel="general">
@@ -480,6 +484,7 @@ function renderGeneralWorkspace(
 						</div>
 					</div>
 				</section>
+				${renderPetInteractionSettings(interactionSettings)}
 				<section class="pet-ui-settings-group ${PET_CONSOLE_UI_CLASSES.compactControls} pet-console-general-group" data-theme-preference-workspace>
 					<div class="pet-ui-settings-group__header pet-console-general-group__header"><h2>外观与提示</h2></div>
 					<div class="pet-ui-settings-block pet-console-advanced-block pet-console-advanced-block--allow-overlay">
@@ -795,6 +800,7 @@ export function renderConsoleMarkup({
 	replyBubbleDurationSeconds,
 	freeActivityIntervalSeconds,
 	freeActivityClipsEnabled,
+	interactionSettings,
 	globalShortcuts,
 	appearance,
 	appearanceSources,
@@ -913,7 +919,8 @@ export function renderConsoleMarkup({
 					openMenuId: openSuiteMenuId,
 				})
 			: activeSection === "general"
-				? renderGeneralWorkspace(themePreference, replyBubbleDurationSeconds, freeActivityIntervalSeconds, freeActivityClipsEnabled, globalShortcuts)
+				? renderGeneralWorkspace(themePreference, replyBubbleDurationSeconds, freeActivityIntervalSeconds,
+					freeActivityClipsEnabled, globalShortcuts, interactionSettings ?? desktopPetSettings({ suiteLibrary }))
 			: activeSection === "traits"
 				? renderPetTraitsPanel({ traitsDraft })
 				: activeSection === "ai"

@@ -19,6 +19,7 @@ import {
 	type PetTriggerToken,
 } from "../state/pet-preferences";
 import { updateSuiteById } from "../state/pet-preferences-service-state";
+import { mountBlueprintActionText } from "./blueprint-action-text";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
@@ -84,6 +85,7 @@ import type {
 import { mountTraitsPanelInteractions } from "./traits-panel";
 import { createDefaultBackupService } from "../backup/backup-service";
 import { mountConsoleShortcutSettings } from "./shortcut-settings";
+import { mountPetInteractionSettings } from "./pet-interaction-settings";
 import { mountBackupPanelInteractions } from "./backup-panel";
 import { mountAssistantSkillsPanelInteractions } from "./assistant-skills-panel";
 import { createTauriSkillRegistryClient, type PetSkillRegistryClient } from "../skills/pet-skill-registry-client";
@@ -617,6 +619,13 @@ export function mountActiveConsoleSectionInteractions({
 			if (hadFocus && document.activeElement === document.body) clips.focus();
 			if (!saved) toastController.show({ title: "保存失败", message: "短片设置未更改，请重试。" });
 		}, { signal });
+		mountPetInteractionSettings({
+			root, signal, getPreferences,
+			save: (suiteId, key, enabled) => applyLocalPreferenceUpdate(() => key === "actionLinesEnabled"
+				? preferencesService.setActionLinesEnabled(enabled)
+				: preferencesService.setPetInteraction(suiteId, key, enabled)),
+			onError: () => toastController.show({ title: "保存失败", message: "桌宠互动设置未更改，请重试。" }),
+		});
 		mountConsoleShortcutSettings({
 			root,
 			signal,
@@ -1309,6 +1318,11 @@ export function mountActiveConsoleSectionInteractions({
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
+			const cleanupText = mountBlueprintActionText({
+				root, blueprintRoot, activeSuite, installedAssetRegistry, installedAssetStoreIndex, appDataAssetStoreDriver,
+				getPerformanceProfile, createGalleryCatalog, preferencesService, preferencesRepositoryService,
+				applyLocalPreferenceUpdate, getPreferences, syncMarkup, toastController,
+			});
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, handleSpeechPoseUpdate);
 			const previousCleanup = mounted.actionBlueprintCleanup;
@@ -1316,6 +1330,7 @@ export function mountActiveConsoleSectionInteractions({
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
+				cleanupText();
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, handleSpeechPoseUpdate);
 				previousCleanup?.();
