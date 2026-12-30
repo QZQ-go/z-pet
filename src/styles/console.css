@@ -955,6 +955,16 @@
   overflow-wrap: anywhere;
 }
 
+.pet-console-activity-line-frequency {
+  position: relative;
+  width: 128px;
+}
+
+.pet-console-activity-line-frequency .is-opening-up .pet-ui-select-menu__list {
+  top: auto;
+  bottom: calc(100% + 4px);
+}
+
 .pet-console-setting-help__icon:is(:hover, :focus) + .pet-console-setting-help__tooltip {
   display: block;
 }

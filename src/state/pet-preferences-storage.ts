@@ -51,6 +51,7 @@ interface StoredPetPreferencesValue {
   freeActivityIntervalSeconds?: unknown;
   freeActivityClipsEnabled?: unknown;
   actionLinesEnabled?: unknown;
+  freeActivityLineChancePercent?: unknown;
   petInteractions?: unknown;
   petRecommendationsDismissed?: unknown;
   globalShortcuts?: unknown;
@@ -98,6 +99,7 @@ export function parseStoredPetPreferencesCandidate(
       freeActivityIntervalSeconds: parsed.freeActivityIntervalSeconds,
       freeActivityClipsEnabled: parsed.freeActivityClipsEnabled,
       actionLinesEnabled: parsed.actionLinesEnabled,
+      freeActivityLineChancePercent: parsed.freeActivityLineChancePercent,
       petInteractions: parsed.petInteractions,
       petRecommendationsDismissed: parsed.petRecommendationsDismissed,
       globalShortcuts: parsed.globalShortcuts,
@@ -224,6 +226,7 @@ export function createPetPreferencesSaveCandidate(
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds ?? currentPreferences.freeActivityIntervalSeconds,
     freeActivityClipsEnabled: preferences.freeActivityClipsEnabled ?? currentPreferences.freeActivityClipsEnabled,
     actionLinesEnabled: preferences.actionLinesEnabled ?? currentPreferences.actionLinesEnabled,
+    freeActivityLineChancePercent: preferences.freeActivityLineChancePercent ?? currentPreferences.freeActivityLineChancePercent,
     petInteractions: preferences.petInteractions ?? currentPreferences.petInteractions,
     globalShortcuts: preferences.globalShortcuts ?? currentPreferences.globalShortcuts,
     petRecommendationsDismissed: alreadyDismissed || preferences.petRecommendationsDismissed,

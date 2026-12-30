@@ -20,6 +20,7 @@ import {
 import { normalizePetIdleMotionStyle, type PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import { sanitizePetPreferences, sanitizeSuitePackageReplacementPreferences } from './pet-preferences-migration';
+import { sanitizeFreeActivityLineChancePercent } from './pet-interaction-settings';
 import { createPetPreferencesSaveCandidate, createStoredPetPreferencesValue } from './pet-preferences-storage';
 import { clampFreeActivityIntervalSeconds } from './pet-preferences-sanitizers';
 import { patchDesktopPetSetting, type DesktopPetSetting } from './pet-desktop-setting';
@@ -52,6 +53,7 @@ import {
   updateSuiteGalleryItemsById,
 } from './pet-preferences-service-state';
 import type {
+  FreeActivityLineChancePercent,
   PetGalleryItem,
   PetPreferences,
   PetRendererPreference,
@@ -130,6 +132,7 @@ export interface PetPreferencesOperations {
   setFreeActivityIntervalSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
   setFreeActivityClipsEnabled(enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
   setActionLinesEnabled(enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
+  setFreeActivityLineChancePercent(chance: FreeActivityLineChancePercent): Promise<PetPreferencesSubmitOutcome>;
   setPetInteraction(suiteId: string, key: keyof PetInteractionSettings, enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
   dismissPetRecommendations(): Promise<PetPreferencesSubmitOutcome>;
   setGlobalShortcuts(shortcuts: PetGlobalShortcuts): Promise<PetPreferencesSubmitOutcome>;
@@ -804,6 +807,10 @@ export function createPetPreferencesOperations(
 
     setActionLinesEnabled(enabled) {
       return setDesktopPetSetting({ key: 'actionLinesEnabled', value: enabled });
+    },
+
+    setFreeActivityLineChancePercent(chance) {
+      return setDesktopPetSetting({ key: 'freeActivityLineChancePercent', value: sanitizeFreeActivityLineChancePercent(chance) });
     },
 
     setPetInteraction(suiteId, key, enabled) {

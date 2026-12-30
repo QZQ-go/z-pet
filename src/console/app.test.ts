@@ -1308,6 +1308,43 @@ describe("console app", () => {
 		root.remove();
 	});
 
+	it("saves the activity line frequency independently of AI and restores the confirmed option on failure", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		document.body.append(root);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const menu = root.querySelector<HTMLElement>("[data-free-activity-line-menu]")!;
+		const trigger = menu.querySelector<HTMLButtonElement>("[data-select-menu-trigger]")!;
+		const lines = root.querySelector<HTMLButtonElement>('[data-pet-interaction="actionLinesEnabled"]')!;
+		expect(trigger.textContent).toContain("25%");
+		trigger.click();
+		menu.querySelector<HTMLButtonElement>('[data-select-menu-value="100"]')!.click();
+		expect(trigger.disabled).toBe(true);
+		expect(trigger.textContent).toContain("25%");
+		await vi.waitFor(() => expect(trigger.textContent).toContain("100%"));
+		expect(document.activeElement).toBe(trigger);
+		expect(readSandboxPreferences(storage).freeActivityLineChancePercent).toBe(100);
+
+		const failedWrite = vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("quota exceeded"); });
+		trigger.click();
+		menu.querySelector<HTMLButtonElement>('[data-select-menu-value="10"]')!.click();
+		await vi.waitFor(() => expect(trigger.disabled).toBe(false));
+		expect(trigger.textContent).toContain("100%");
+		expect(readSandboxPreferences(storage).freeActivityLineChancePercent).toBe(100);
+		expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "保存失败" }));
+		failedWrite.mockRestore();
+
+		lines.click();
+		await vi.waitFor(() => expect(lines.getAttribute("aria-checked")).toBe("false"));
+		expect(trigger.disabled).toBe(true);
+		lines.click();
+		await vi.waitFor(() => expect(trigger.disabled).toBe(false));
+		expect(trigger.textContent).toContain("100%");
+		cleanup();
+		root.remove();
+	});
+
 	it("toggles clips after confirmation and keeps the last saved state if a write fails", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -2260,8 +2297,8 @@ describe("console app", () => {
 			expect(groups[2]?.hasAttribute("data-pet-interactions")).toBe(true);
 			expect(groups[3]?.hasAttribute("data-theme-preference-workspace")).toBe(true);
 			expect(groups[3]?.textContent).toContain("外观与提示");
-			// 两个选项的唯一入口：通用页只有这一个原生 select（隐藏状态代理），且不带“跟随系统”。
-			expect(generalWorkspace?.querySelectorAll("select")).toHaveLength(1);
+			// 外观分组只有一个原生 select，承接浅色和深色的状态代理。
+			expect(groups[3]?.querySelectorAll("select")).toHaveLength(1);
 			expect(root.querySelectorAll("[data-theme-preference-select]")).toHaveLength(1);
 
 			const select = getThemePreferenceSelect(root);

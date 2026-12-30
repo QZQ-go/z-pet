@@ -253,7 +253,7 @@ describe("free activity follows the presented material", () => {
     expect(host.confirm).not.toHaveBeenCalled();
   });
 
-  it("draws once, leaves the chase quiet and completes both cues during the 90s cooldown", async () => {
+  it("draws once per activity, leaves the chase quiet and speaks again in the next activity", async () => {
     const { start, present, hide, random, host, preferences, interactions } = mount();
     const clip = start(butterfly);
     clip.frame(1_000);
@@ -273,16 +273,36 @@ describe("free activity follows the presented material", () => {
     clip.frame(8_041);
     clip.finish();
     expect(hide).toHaveBeenCalledTimes(2);
-    start(ice).visible("static");
     expect(random).toHaveBeenCalledOnce();
-    await advance(87_000);
     start(ice).visible("static");
     expect(random).toHaveBeenCalledTimes(2);
     expect(present.mock.calls.map(([text]) => text)).toEqual(["哇，有一只蝴蝶～", "呜呜...", "要来一口吗？"]);
     expect(host.status).not.toHaveBeenCalled();
   });
 
-  it("uses only the still on first-frame fallback and drops expired or interrupted clip cues", async () => {
+  it("applies a new chance to subsequent activities and always allows matching lines at 100%", () => {
+    const { start, present, preferences, interactions } = mount({ draw: 0.999 });
+    interactions.update({ ...preferences, freeActivityLineChancePercent: 75 });
+    const chase = start(butterfly);
+    chase.visible();
+    chase.frame(1_000);
+    interactions.update({ ...preferences, freeActivityLineChancePercent: 100 });
+    chase.frame(8_000);
+    chase.finish();
+    expect(present).not.toHaveBeenCalled();
+
+    const iceClip = start(ice);
+    iceClip.visible();
+    iceClip.frame(2_200);
+    iceClip.finish();
+    const nextChase = start(butterfly);
+    nextChase.visible();
+    nextChase.frame(1_000);
+    nextChase.frame(8_000);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["嘶，冰到牙了。", "哇，有一只蝴蝶～", "呜呜..."]);
+  });
+
+  it("uses only the still on first-frame fallback and drops expired or interrupted clip cues", () => {
     const { start, present, hide } = mount();
     const clip = start(butterfly);
     clip.visible();
@@ -290,11 +310,9 @@ describe("free activity follows the presented material", () => {
     clip.frame(8_500);
     clip.finish("failed");
     expect(hide).toHaveBeenCalledOnce();
-    await advance(90_000);
     const fallback = start(ice);
     fallback.visible("static");
     fallback.frame(2_200);
-    await advance(90_000);
     const serving = start(ice);
     serving.visible();
     serving.frame(2_190);

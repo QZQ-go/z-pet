@@ -624,6 +624,7 @@ export function mountActiveConsoleSectionInteractions({
 			save: (suiteId, key, enabled) => applyLocalPreferenceUpdate(() => key === "actionLinesEnabled"
 				? preferencesService.setActionLinesEnabled(enabled)
 				: preferencesService.setPetInteraction(suiteId, key, enabled)),
+			saveActivityLineChance: (chance) => applyLocalPreferenceUpdate(() => preferencesService.setFreeActivityLineChancePercent(chance)),
 			onError: () => toastController.show({ title: "保存失败", message: "桌宠互动设置未更改，请重试。" }),
 		});
 		mountConsoleShortcutSettings({

@@ -1,11 +1,12 @@
 import { resolveFreeActivityIntervalSeconds } from './pet-preferences-migration';
 import { createPreferencesMutationIdentity, type PetPreferencesRepository } from './pet-preferences-repository';
 import type { PetPreferencesRepositoryService, PetPreferencesSubmitOutcome } from './pet-preferences-repository-service';
-import type { PetInteractionSettings, PetPreferences } from './pet-preferences-types';
+import type { FreeActivityLineChancePercent, PetInteractionSettings, PetPreferences } from './pet-preferences-types';
 import { desktopPetSettings, sanitizePetInteractions } from './pet-interaction-settings';
 
 export type DesktopPetSetting =
   | { key: 'freeActivityIntervalSeconds'; value: number }
+  | { key: 'freeActivityLineChancePercent'; value: FreeActivityLineChancePercent }
   | { key: 'freeActivityClipsEnabled' | 'actionLinesEnabled'; value: boolean }
   | { key: keyof PetInteractionSettings; suiteId: string; value: boolean };
 

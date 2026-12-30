@@ -418,6 +418,16 @@ describe("pet-preferences", () => {
 		expect(loadPetPreferences(storage).freeActivityClipsEnabled).toBe(false);
 	});
 
+	it("defaults unsupported activity line chances and preserves the selected chance on partial saves", () => {
+		for (const value of [undefined, null, 0, 50, 101, "100"]) {
+			expect(sanitizePetPreferences({ freeActivityLineChancePercent: value }).freeActivityLineChancePercent).toBe(25);
+		}
+		const storage = createStorageStub();
+		savePetPreferences(storage, { ...loadPetPreferences(storage), freeActivityLineChancePercent: 100 });
+		savePetPreferences(storage, { ...loadPetPreferences(storage), freeActivityLineChancePercent: undefined, petScale: 0.8 });
+		expect(loadPetPreferences(storage).freeActivityLineChancePercent).toBe(100);
+	});
+
 	it("sanitizes stored global shortcut combinations and chooses platform defaults", () => {
 		expect(sanitizePetPreferences({}).globalShortcuts).toEqual(
 			/Win/i.test(`${globalThis.navigator?.userAgent ?? ""} ${globalThis.navigator?.platform ?? ""}`)
@@ -470,6 +480,7 @@ describe("pet-preferences", () => {
 			replyBubbleDurationSeconds: 10,
 			freeActivityIntervalSeconds: 32,
 			freeActivityClipsEnabled: false,
+			freeActivityLineChancePercent: 100,
 			globalShortcuts: { quickInput: "Ctrl+Alt+Space", togglePet: "Ctrl+Alt+P" },
 		});
 
@@ -483,6 +494,7 @@ describe("pet-preferences", () => {
 		).not.toContain("replyBubbleDurationSeconds");
 		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("freeActivityIntervalSeconds");
 		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("freeActivityClipsEnabled");
+		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("freeActivityLineChancePercent");
 		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("globalShortcuts");
 	});
 

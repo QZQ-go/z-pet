@@ -1,7 +1,9 @@
 import { petInteractionHost, type PetInteractionStatus } from "../shell/pet-interaction";
 import { desktopPetSettings } from "../state/pet-interaction-settings";
-import type { PetPreferences } from "../state/pet-preferences-types";
+import { FREE_ACTIVITY_LINE_CHANCE_PERCENTS, type FreeActivityLineChancePercent, type PetPreferences } from "../state/pet-preferences-types";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
+import { createSelectMenuController, renderSelectMenu, syncSelectMenuFromSelect } from "./select-menu";
+import { fitSelectMenuWithinContainer } from "./select-menu-fit";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 
 const rows = [
@@ -25,8 +27,13 @@ const rows = [
 type SettingKey = typeof rows[number]["key"];
 type Settings = ReturnType<typeof desktopPetSettings>;
 
+const chanceLabels: Record<FreeActivityLineChancePercent, string> = { 10: "少", 25: "适中", 75: "多", 100: "每次" };
+const chanceOptions = FREE_ACTIVITY_LINE_CHANCE_PERCENTS.map(chance => ({
+  value: String(chance), label: `${chanceLabels[chance]} · ${chance}%`,
+}));
+
 export function renderPetInteractionSettings(settings: Settings): string {
-  const controls = rows.map(({ key, title, help }) => {
+  const [actionLines, ...chatControls] = rows.map(({ key, title, help }) => {
     const selected = settings[key];
     const needsModel = key !== "actionLinesEnabled";
     return `<div class="pet-ui-settings-row pet-console-general-row">
@@ -42,10 +49,33 @@ export function renderPetInteractionSettings(settings: Settings): string {
         </div>
       </div>`;
   });
+  const chance = String(settings.freeActivityLineChancePercent);
   return `<section class="pet-ui-settings-group pet-console-general-group" data-pet-interactions>
     <div class="pet-ui-settings-group__header pet-console-general-group__header"><h2>桌宠互动</h2></div>
-    <div class="pet-ui-settings-block pet-console-advanced-block">
-      ${controls.join("")}
+    <div class="pet-ui-settings-block pet-console-advanced-block pet-console-advanced-block--allow-overlay">
+      ${actionLines}
+      <div class="pet-ui-settings-row pet-console-general-row">
+        <div class="pet-ui-settings-row__copy">
+          <strong>自由活动台词频率</strong>
+          <span id="free-activity-line-chance-help">所有桌宠共用，仅在活动配有台词时生效。</span>
+        </div>
+        <div class="pet-ui-settings-row__actions pet-console-general-row__actions">
+          <div class="pet-console-activity-line-frequency">
+            <select class="pet-ui-native-select-proxy" data-free-activity-line-chance aria-hidden="true" tabindex="-1"${settings.actionLinesEnabled ? "" : " disabled"}>
+              ${chanceOptions.map(({ value, label }) => `<option value="${value}"${value === chance ? " selected" : ""}>${label}</option>`).join("")}
+            </select>
+            ${renderSelectMenu({
+              options: chanceOptions,
+              currentValue: chance,
+              ariaLabel: "自由活动台词频率",
+              ariaDescribedby: "free-activity-line-chance-help",
+              menuAttribute: "data-free-activity-line-menu",
+              disabled: !settings.actionLinesEnabled,
+            })}
+          </div>
+        </div>
+      </div>
+      ${chatControls.join("")}
       <div id="interaction-model" class="pet-console-interaction-model" role="status">正在读取当前桌宠的主聊天模型…</div>
     </div>
   </section>`;
@@ -73,27 +103,39 @@ function describeModel(status: PetInteractionStatus): string {
   return [scope, cost, reason].filter(Boolean).join("");
 }
 
-export function mountPetInteractionSettings({ root, signal, getPreferences, save, onError, readStatus = petInteractionHost.status }: {
+export function mountPetInteractionSettings({ root, signal, getPreferences, save, saveActivityLineChance, onError, readStatus = petInteractionHost.status }: {
   root: HTMLElement;
   signal: AbortSignal;
   getPreferences(): PetPreferences;
   save(suiteId: string, key: SettingKey, enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
+  saveActivityLineChance(chance: FreeActivityLineChancePercent): Promise<PetPreferencesSubmitOutcome>;
   onError(): void;
   readStatus?: (suiteId: string) => Promise<PetInteractionStatus>;
 }): void {
   const info = root.querySelector<HTMLElement>("#interaction-model")!;
   const switches = rows.map(({ key }) => ({ key, button: root.querySelector<HTMLButtonElement>(`[data-pet-interaction="${key}"]`)! }));
+  const menu = root.querySelector<HTMLElement>("[data-free-activity-line-menu]")!;
+  const select = root.querySelector<HTMLSelectElement>("[data-free-activity-line-chance]")!;
+  const trigger = menu.querySelector<HTMLButtonElement>("[data-select-menu-trigger]")!;
+  createSelectMenuController({ menus: [menu], signal, dismissOnOutsidePointerDown: true, dismissOnScroll: true })
+    .mountSelectMenu({
+      menu, select,
+      onBeforeOpen: () => fitSelectMenuWithinContainer(menu, menu.closest<HTMLElement>("[data-console-main-scroll]")),
+    });
   let ready = false;
   let generation = 0;
-  let pending: SettingKey | undefined;
+  let pending = false;
   function sync() {
     const settings = desktopPetSettings(getPreferences());
     for (const { key, button } of switches) {
       const selected = settings[key];
-      button.disabled = !!pending || (key !== "actionLinesEnabled" && !selected && !ready);
+      button.disabled = pending || (key !== "actionLinesEnabled" && !selected && !ready);
       button.setAttribute("aria-checked", String(selected));
       button.textContent = selected ? "已开启" : "已关闭";
     }
+    select.value = String(settings.freeActivityLineChancePercent);
+    select.disabled = pending || !settings.actionLinesEnabled;
+    syncSelectMenuFromSelect({ menu, select });
   }
   async function refresh() {
     const id = ++generation;
@@ -104,28 +146,40 @@ export function mountPetInteractionSettings({ root, signal, getPreferences, save
     ready = status.available || status.reason === "occupied";
     sync();
   }
+  async function commit(control: HTMLButtonElement, write: () => Promise<PetPreferencesSubmitOutcome>) {
+    const suiteId = getPreferences().suiteLibrary.activeSuiteId;
+    const focused = document.activeElement === control;
+    pending = true;
+    sync();
+    let saved = false;
+    try {
+      const outcome = await write();
+      saved = outcome.status === "committed" || outcome.status === "unchanged";
+    } catch {
+      // A failed commit keeps the previously confirmed value.
+    }
+    if (signal.aborted) return;
+    pending = false;
+    sync();
+    if (focused && document.activeElement === document.body) control.focus({ preventScroll: true });
+    if (!saved) onError();
+    if (suiteId !== getPreferences().suiteLibrary.activeSuiteId) void refresh();
+  }
   for (const { key, button } of switches) {
-    button.addEventListener("click", async () => {
+    button.addEventListener("click", () => {
       if (button.disabled || pending) return;
       const settings = desktopPetSettings(getPreferences());
-      const focused = document.activeElement === button;
-      pending = key;
-      sync();
-      let saved = false;
-      try {
-        const outcome = await save(settings.suiteId, key, !settings[key]);
-        saved = outcome.status === "committed" || outcome.status === "unchanged";
-      } catch {
-        // A failed commit keeps the previously confirmed value.
-      }
-      if (signal.aborted) return;
-      pending = undefined;
-      sync();
-      if (focused && document.activeElement === document.body) button.focus({ preventScroll: true });
-      if (!saved) onError();
-      if (settings.suiteId !== getPreferences().suiteLibrary.activeSuiteId) void refresh();
+      void commit(button, () => save(settings.suiteId, key, !settings[key]));
     }, { signal });
   }
+  select.addEventListener("change", () => {
+    const chance = FREE_ACTIVITY_LINE_CHANCE_PERCENTS.find(value => String(value) === select.value);
+    if (select.disabled || pending || chance === undefined) {
+      sync();
+      return;
+    }
+    void commit(trigger, () => saveActivityLineChance(chance));
+  }, { signal });
   window.addEventListener("focus", refresh, { signal });
   void refresh();
 }

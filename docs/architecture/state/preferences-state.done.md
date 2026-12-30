@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-30（本机台词开关与按套组启用互动）
+> 最后更新：2026-12-30（本机台词频率与按套组启用互动）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
 > Verified: 2026-12-30
 > Code-Anchor: src/state/pet-interaction-settings.ts#desktopPetSettings
@@ -67,6 +67,7 @@
 - `freeActivityIntervalSeconds`（当前用户 profile 共用的自由活动基础间隔，5–60 秒，默认 10 秒）
 - `freeActivityClipsEnabled`（当前用户 profile 共用的桌面自动短片开关，默认开启）
 - `actionLinesEnabled`（同一 profile 的桌面自动台词，默认开启）
+- `freeActivityLineChancePercent`（同一 profile 的自由活动台词概率，可选 10、25、75、100，缺失或不支持的值按 25 读取）
 - `petInteractions[suiteId]`（本机当前套组的 `touchAi`、`activityContext`，均只接受显式的布尔值 `true` 启用）
 - `globalShortcuts`（本机保存的快捷输入和桌宠显隐组合，缺失时使用平台默认值）
 - `localAppState.petWindowPosition`（旧版主桌宠窗口位置兼容字段；新事实源在 Host Shell 的 app local data `pet-window-state.json`，该字段仅作为迁移来源，不随套组导出）
@@ -113,7 +114,7 @@
 
 「通用 → 自由活动」通过 `setFreeActivityClipsEnabled` 保存短片偏好。只有布尔值 `false` 关闭，旧数据缺少此字段时按开启读取，无须专门回写。开关与间隔共用[单字段保存](../../../src/state/pet-desktop-setting.ts)，遇到并发写入时基于最新修订重试。开关不随套组切换、替换或恢复而改变，也不进入 `.zpet`。此偏好限制[桌面自动短片](../runtime/pet-runtime.done.md#自由活动短片)。蓝图可明确试演选中素材，试演不改开关或桌面抽取进度。
 
-「通用 → 桌宠互动」的三项选择共用 `persistDesktopPetSetting`。并发冲突后按最新修订重算单个字段。指定套组已切换或移除时放弃写入，失败时控件恢复已确认值。读取时过滤未安装的 ID，复制、导入或删后重装不继承旧授权。两个聊天选项分别影响触摸请求和自动活动上报。关闭台词只抑制桌面自动展示，蓝图仍可试演。作者的 `lines` 与 `descriptions` 跟随动作组，以上三个开关、冷却与互动事实均不进入桌宠包或应用备份。[互动偏好](../../../src/state/pet-interaction-settings.ts) · [动作组契约](../runtime/pet-action-group-contract.done.md)
+「通用 → 桌宠互动」的选择共用 `persistDesktopPetSetting`。并发冲突后按最新修订重算单个字段，失败时控件恢复已确认值。自由活动在下一次播放使用新频率。两个按套组保存的聊天选项分别影响触摸请求和自动活动上报。指定套组已切换或移除时放弃写入，读取时过滤未安装的 ID。复制、导入或删后重装需重新开启这两项。关闭台词只抑制桌面自动展示，蓝图仍可试演。作者的 `lines` 与 `descriptions` 跟随动作组，开关、频率与互动事实留在本机配置，不进入桌宠包或应用备份。[互动偏好](../../../src/state/pet-interaction-settings.ts) · [动作组契约](../runtime/pet-action-group-contract.done.md)
 
 本机应用偏好 `petRecommendationsDismissed` 仅保存显式的 `true`。用户点 × 时通过 `dismissPetRecommendations` 提交。读取、保存时按[套组数量和既有偏好](../../../src/state/pet-preferences-suite-library.ts)判断是否已收起，保存同时检查变更前的库，覆盖旧用户首次操作即删除的情况。此字段不随单只桌宠导出。
 

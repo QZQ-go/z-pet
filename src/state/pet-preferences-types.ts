@@ -53,6 +53,10 @@ export type PetThemePreference = 'light' | 'dark';
 /** App-scoped lifetime for the desktop quick-reply bubble, in whole seconds. */
 export type PetReplyBubbleDurationSeconds = number;
 
+export const FREE_ACTIVITY_LINE_CHANCE_PERCENTS = [10, 25, 75, 100] as const;
+export type FreeActivityLineChancePercent = typeof FREE_ACTIVITY_LINE_CHANCE_PERCENTS[number];
+export const DEFAULT_FREE_ACTIVITY_LINE_CHANCE_PERCENT: FreeActivityLineChancePercent = 25;
+
 export interface PetGlobalShortcuts {
   quickInput: string;
   togglePet: string;
@@ -101,6 +105,8 @@ export interface PetPreferences {
   freeActivityClipsEnabled: boolean;
   /** Profile-wide, independent of explicit authoring previews. */
   actionLinesEnabled?: boolean;
+  /** Profile-wide chance of speaking when an automatic activity has matching lines. */
+  freeActivityLineChancePercent?: FreeActivityLineChancePercent;
   /** Explicit opt-ins keyed by local suite ID, never part of a shared suite. */
   petInteractions?: Record<string, PetInteractionSettings>;
   /** Profile-local, one-way dismissal of the online suggestions beside owned pets. */

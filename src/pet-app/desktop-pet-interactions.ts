@@ -17,8 +17,6 @@ const TOUCH_INTERVAL_MS = 450;
 const MAX_TOUCH_RUN_MS = 3_000;
 const TOUCH_LINE_COOLDOWN_MS = 3_000;
 const TOUCH_REPLY_TIMEOUT_MS = 2_500;
-const ACTIVITY_LINE_COOLDOWN_MS = 90_000;
-const ACTIVITY_LINE_CHANCE = 0.25;
 const MAX_TOUCH_HISTORY = 8;
 
 type Timer = ReturnType<typeof setTimeout>;
@@ -38,7 +36,6 @@ interface TouchRun {
 
 interface LineHistory {
   nextTouch: number;
-  nextActivity: number;
   previous: Map<string, string>;
 }
 
@@ -58,7 +55,6 @@ interface Playback {
   atMs: number;
   cueIndex: number;
   activityPoints: number[];
-  activitySpoken?: boolean;
 }
 
 export type PresentPetLine = (text: string, onDisplayed: () => void) => () => void;
@@ -149,10 +145,6 @@ export function createDesktopPetInteractions({
       if (line) {
         playing.history.previous.set(lineKey(playing), text);
         if (playing.touch) playing.history.nextTouch = now() + TOUCH_LINE_COOLDOWN_MS;
-        else if (!playing.activitySpoken) {
-          playing.activitySpoken = true;
-          playing.history.nextActivity = now() + ACTIVITY_LINE_COOLDOWN_MS;
-        }
       }
       playing.observation?.confirm(line && playing.action.lines.indexOf(line), cueIndex);
       timer = setTimeout(bubble.hide, PET_ACTION_LINE_DURATION_MS);
@@ -252,10 +244,10 @@ export function createDesktopPetInteractions({
       playing.observation = observe(playing);
       playing.observation.activity(clipId, 0);
     }
-    if (settings.actionLinesEnabled && now() >= playing.history.nextActivity) {
+    if (settings.actionLinesEnabled) {
       const candidate = clipId ? findPetActionClipLines(action.lines, action.materialId, clipId)
         : single(playing, "scheduler.free-activity");
-      if (candidate && random() < ACTIVITY_LINE_CHANCE) {
+      if (candidate && random() < settings.freeActivityLineChancePercent / 100) {
         if ("cues" in candidate) playing.sequence = candidate;
         else show(playing, candidate.text, candidate);
       }
@@ -279,7 +271,7 @@ export function createDesktopPetInteractions({
     const settings = desktopPetSettings(preferences);
     let history = histories.get(settings.suiteId);
     if (!history) {
-      history = { nextTouch: 0, nextActivity: 0, previous: new Map() };
+      history = { nextTouch: 0, previous: new Map() };
       histories.set(settings.suiteId, history);
     }
     current = {
