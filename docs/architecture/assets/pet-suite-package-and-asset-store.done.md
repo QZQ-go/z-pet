@@ -1,5 +1,7 @@
 # Pet Suite Package / Asset Store
 
+> Product-Decision: [ADR 0020](../../KB/decisions/0020-app-owned-default-xiaoz.md) defines the target split between app-owned Xiao Z and imported user copies. This document records current package and provenance behavior until [ZP-2026-0238](../../tasks/ready/ZP-2026-0238-app-owned-default-xiaoz.md) reconciles it.
+
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-12-29（ZP-2026-0231 便携短片与 v4 安装）

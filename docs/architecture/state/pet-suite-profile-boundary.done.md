@@ -8,6 +8,7 @@
 > Code-Anchor: src/suite/pet-suite-model.ts#PetSuite
 > Code-Anchor: src/suite/pet-suite-normalization.ts#sanitizeSuite
 > Code-Anchor: src/state/pet-preferences-suite-library.ts#sanitizeSuiteLibrary
+> Product-Decision: 新的内置小 Z 所有权目标见 [ADR 0020](../../KB/decisions/0020-app-owned-default-xiaoz.md)；本文相关的 template-seeded 工作副本段落记录当前实现，待 [ZP-2026-0238](../../tasks/ready/ZP-2026-0238-app-owned-default-xiaoz.md) 完成后回填
 
 ## 职责
 

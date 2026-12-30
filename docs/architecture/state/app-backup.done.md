@@ -6,6 +6,7 @@
 > 更新触发：ZP-2026-0067 Wave 4 备份迁移至 preferences repository port
 > Verified: 2026-12-30
 > Code-Anchor: src/backup/backup-service.ts#createBackupService
+> Product-Decision: [ADR 0020](../../KB/decisions/0020-app-owned-default-xiaoz.md) 将内置小 Z 改为稳定应用身份；本文中的 template-seeded 备份和恢复逻辑是当前实现事实，由 [ZP-2026-0238](../../tasks/ready/ZP-2026-0238-app-owned-default-xiaoz.md) 实现与验证
 
 ## 格式与职责
 

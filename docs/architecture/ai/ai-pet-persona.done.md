@@ -1,5 +1,7 @@
 # AI Pet Persona
 
+> Product-Decision: [ADR 0020](../../KB/decisions/0020-app-owned-default-xiaoz.md) makes the default Xiao Z public persona app-owned. Existing template-seeded editing and reset details below describe current code until [ZP-2026-0238](../../tasks/ready/ZP-2026-0238-app-owned-default-xiaoz.md) reconciles them.
+
 > 状态：done
 > 维护人：qzq
 > 最后更新：2026-11-28（ZP-2026-0181：canonical preferences 与聊天记录迁入用户 profile；此前为 ZP-2026-0178：稳定宿主 Agent 执行契约与桌宠陪伴 / persona 作为独立必保留 system 块；补充 Pi 最终顺序、预算和工具往返评测边界；此前改动见 ZP-2026-0149 等）
