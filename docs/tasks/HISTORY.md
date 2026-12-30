@@ -8,6 +8,9 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0231](./done/ZP-2026-0231-free-activity-clips-roadmap.md) | 自定义桌宠视频演出与分享 | 2026-12-30 |
+| [ZP-2026-0231.5](./done/ZP-2026-0231.5-clip-playback-and-preview.md) | 静息衔接与翻牌演出的桌面播放和蓝图试演 | 2026-12-30 |
+| [ZP-2026-0231.6](./done/ZP-2026-0231.6-portable-clip-packages.md) | 含视频的 v4 桌宠包、制作与跨机分享 | 2026-12-30 |
 | [ZP-2026-0231.4](./done/ZP-2026-0231.4-material-clip-bindings.md) | 稳定动作素材身份并绑定短片 | 2026-12-29 |
 | [ZP-2026-0237](./done/ZP-2026-0237-pet-discovery.md) | 应用内发现、下载和切换桌宠 | 2026-12-29 |
 | [ZP-2026-0232](./done/ZP-2026-0232-large-module-decomposition.md) | 分步拆分聊天窗口、桌宠窗口、Pi 与助理等大模块 | 2026-12-28 |

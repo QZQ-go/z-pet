@@ -401,7 +401,7 @@ interaction profile 只决定包内 action routes 与绑定来源，不改变 sl
 
 2026-10-07 核对主仓库 task facade、snapshot parser、typed app tools、canonical v2 package parser 与产品入口说明；共享 interaction fixture 已由 ZP-2026-0109.4 验收。本仓库的 code anchors 只覆盖本仓库消费边界，独立工具链的版本和测试回执需在 `QZQ/z-pet-tool` 中核对，不能以本文日期推定其最新测试结果。
 
-v4 作者配置、手写包和像素校验的跨仓验收由 [ZP-2026-0231.6](../../tasks/verifying/ZP-2026-0231.6-portable-clip-packages.md) 记录。
+v4 作者配置、手写包和像素校验的跨仓验收由 [ZP-2026-0231.6](../../tasks/done/ZP-2026-0231.6-portable-clip-packages.md) 记录。
 
 以下为各阶段落地时的历史验证范围；保留当时命令、用例和日期，不把旧计数当成本次重跑结果：
 

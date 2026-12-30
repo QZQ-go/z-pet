@@ -53,6 +53,8 @@ shasum -a 256 -c SHA256SUMS
 
 组装器会用 Z-Pet 的 canonical validator 校验成品。三个 `exports/*.report.json` 的 `canonicalValidation.status` 均应为 `passed`。`SHA256SUMS` 覆盖 48 张分页和三个导出包。字节复现已在 macOS arm64、Python 3.13.5、Cairo 1.18.4、Pillow 12.2.0、libwebp 1.6.0 和 Node.js 24.21.0 上验证。渲染库和编码器的版本变化可能改变摘要。构包报告包含本机路径，公开分享前请移除这些路径。
 
+在 Windows 上核对收到的 Mac 成品时，可直接使用 `SHA256SUMS`。跨平台重新构包时，ZIP 中央目录会记录创建系统，重新绘制也可能出现细微色差。复核时可先比对解压后的清单、立绘和分页，再核对解码后的像素和点击轮廓。[Windows 复建实测](../../docs/material/reports/portable-clip-windows-2026-12-30.md#离线构包与工程检查)
+
 ## 正式制作路径
 
 改动作画布、帧数或静息图时，使用维护者提供的 `z-pet-tool` 做通用裁切、对齐、分页和报告。原样例使用 0.3.5 的提交 `6549ea0362d5876bc2021895d1f00616f801a7b8`。先运行 `"$PYTHON" draw.py` 生成编号帧，再在新目录用同一组对齐参数生成分页，随后执行上面的组装命令。

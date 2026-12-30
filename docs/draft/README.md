@@ -22,7 +22,7 @@
 
 ## 当前草稿
 
-- [小 Z 的自由活动短片与活跃程度](./pet-free-activity-rhythm.md)讨论让大部分自由活动用短片表现，保留立绘互动，让用户在只互动与近连续演出之间选择节奏。含试用方案及与 [ZP-2026-0231](../tasks/verifying/ZP-2026-0231-free-activity-clips-roadmap.md) 的分工，待立项。
+- [小 Z 的自由活动短片与活跃程度](./pet-free-activity-rhythm.md)讨论让大部分自由活动用短片表现，保留立绘互动，让用户在只互动与近连续演出之间选择节奏。含试用方案及与 [ZP-2026-0231](../tasks/done/ZP-2026-0231-free-activity-clips-roadmap.md) 的分工，待立项。
 - [小 Z 第一次见面](./pet-first-meeting.md)用挑位置和右键接电话教会桌面操作，包含没有模型时的承接、跳过与重看、可用性试验。基于 [2026-12-28 的首启调查](../material/reports/pet-first-meeting-research-2026-12-28.md)，待讨论。
 - [桌宠渲染路线决策讨论稿](./pet-renderer-strategy-review.md)：2026-12-16 汇总竞品、Nano Banana 3 小 Z 动态演示、当前图片运行时边界与可选实时 renderer 的验证建议；尚未形成产品或架构决定。
 - [Z-Pet 开源后的产品演进方向](./pet-product-directions.md) 记录自由定制、超低占用常驻、轻量 harness 插件三个方向，以及用 DSH 和一个可分享角色验证它们的设想。

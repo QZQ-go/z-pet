@@ -2,14 +2,14 @@
 
 > 状态：done
 > 维护人：qzq
-> Verified: 2026-12-29
+> Verified: 2026-12-30
 > Code-Anchor: src/suite/pet-suite-clip-manifest.ts#readManifest
 > Code-Anchor: src/suite/pet-suite-clip-package.ts#validatePetSuiteClipBundlePixels
 > Code-Anchor: src/asset-store/pet-clip-assets.ts#createRuntimePetClipReaders
 > Code-Anchor: src/suite/pet-suite-clip-package-webp.ts#inspectPetClipPixels
 > Code-Anchor: src/suite/pet-action-group-updates.ts#setPetActionMaterialClip
 
-[ADR 0019](../../KB/decisions/0019-portable-pet-clips.md) 确定静息衔接与翻牌演出。应用、作者工具和发现客户端支持[纯图 v3 与带片 v4](../../product/开放桌宠包格式.md)。内置小 Z 和导入角色从同一套组模型选材，播放与回退见[自由活动短片](../runtime/pet-runtime.done.md#自由活动短片)。官网服务需另外更新其锁定的校验器。[验收记录](../../material/reports/portable-clip-acceptance-2026-12-29.md)区分本地验证和待验平台。
+[ADR 0019](../../KB/decisions/0019-portable-pet-clips.md) 确定静息衔接与翻牌演出。应用、作者工具和发现客户端支持[纯图 v3 与带片 v4](../../product/开放桌宠包格式.md)。内置小 Z 和导入角色从同一套组模型选材，播放与回退见[自由活动短片](../runtime/pet-runtime.done.md#自由活动短片)。[Windows 与 macOS 跨机回传](../../material/reports/portable-clip-windows-2026-12-30.md)覆盖成品包和单段替换。[官网服务](../../material/reports/portable-clip-acceptance-2026-12-29.md#官网联验与后续范围)另行管理上传限额和锁定的校验器。
 
 ## 取一对可复现样包
 
