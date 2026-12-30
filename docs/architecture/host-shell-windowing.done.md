@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-28
-> 更新触发：ZP-2026-0234 主桌宠悬停快捷输入入口
+> 最后更新：2026-12-30
+> 更新触发：ZP-2026-0236 Windows 快捷输入首次建窗验收
 
 ## 职责
 
@@ -237,7 +237,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - `read_performance_power_mode_override`：读取进程环境变量中的本次启动诊断性能模式 override，供 Windows production 测量临时进入低功耗 profile；该命令不写入用户偏好，也不改变主窗口入口 URL 或窗口恢复流程
 - `read_pet_visibility_reason` / `write_pet_visibility_reason` / `mark_pet_hidden_by_chat_handoff` / `clear_pet_chat_handoff_visibility_reason`：读写 shell 层主桌宠可见性意图，供系统级入口与聊天 handoff 共享
 - `read_pet_presence_snapshot`：读取 shell 层低敏 presence fact，供前端诊断、未来 unified presence controller 和系统入口语义对齐使用
-- `open_pet_quick_input_surface`：只允许 `main` caller，复用 `open_quick_input_surface` 打开快捷输入窗；若完整聊天可见则聚焦聊天输入框。此 IPC caller policy 未扩展 Tauri capability。
+- `open_pet_quick_input_surface` 仅允许 `main` 调用。使用异步 Tauri 命令，让 Windows 首次创建 WebView2 时能继续处理窗口事件，避免同步 IPC 卡住。复用 `open_quick_input_surface` 打开或聚焦快捷窗，完整聊天可见时聚焦聊天输入框。[Windows 实测](../material/reports/pet-action-lines-and-interaction-2026-12-30.md#windows-yoga-实机验收)
 
 小窗模式下，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标交给 native resolver 兼容并补全 placement，但启动恢复优先以 shell 状态为准；旧坐标没有原屏幕与 DPI 元数据，跨混合缩放屏幕的首次升级只能尽力恢复。
 
