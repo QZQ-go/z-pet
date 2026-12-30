@@ -54,7 +54,7 @@ describe("projectPetSuiteCardSummary", () => {
 		});
 
 		expect(summary.primaryPreviewSrc).toBe("/src/assets/pet-xiaoz-idle.webp");
-		expect(summary.imageCount).toBe(24);
+		expect(summary.imageCount).toBe(16);
 		expect(summary.actionGroupCount).toBe(21);
 		expect(summary.galleryItemCount).toBe(15);
 		expect(summary.completeness).toMatchObject({
@@ -71,7 +71,7 @@ describe("projectPetSuiteCardSummary", () => {
 		const summary = projectPetSuiteCardSummary({ suite: persisted.suiteLibrary.suites[0], activeSuiteId: suite.id });
 
 		expect(Object.keys(persisted.suiteLibrary.suites[0].appearanceSources).length).toBeGreaterThan(0);
-		expect(summary.imageCount).toBe(24);
+		expect(summary.imageCount).toBe(16);
 		expect(summary.actionGroupCount).toBe(21);
 	});
 

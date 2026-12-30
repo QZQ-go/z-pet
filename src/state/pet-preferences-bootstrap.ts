@@ -173,7 +173,6 @@ export async function bootstrapPetPreferences(options: {
     projectSnapshot: (preferences) => ({
       ...preferences,
       freeActivityIntervalSeconds: resolveFreeActivityIntervalSeconds(preferences),
-      freeActivityClipsEnabled: preferences.freeActivityClipsEnabled !== false,
       actionLinesEnabled: preferences.actionLinesEnabled !== false,
       freeActivityLineChancePercent: sanitizeFreeActivityLineChancePercent(preferences.freeActivityLineChancePercent),
       petInteractions: sanitizePetInteractions(preferences.petInteractions, preferences.suiteLibrary.suites),

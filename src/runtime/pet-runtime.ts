@@ -138,7 +138,6 @@ export interface CreatePetRuntimeOptions {
   enableHover?: boolean;
   clipSource?: PetRuntimeClipSource;
   enableClips?: boolean;
-  freeActivityClipsEnabled?: boolean;
   onPlaybackEvent?: (event: PetRuntimePlaybackEvent) => void;
   performanceProfile?: PetPerformanceProfile;
   resolveIdleAnimationRenderer?: (profile: PetPerformanceProfile) => PetIdleAnimationRenderer;
@@ -206,7 +205,6 @@ export function createPetRuntime({
   enableHover = false,
   clipSource,
   enableClips = true,
-  freeActivityClipsEnabled = true,
   onPlaybackEvent,
   performanceProfile = DEFAULT_PET_PERFORMANCE_PROFILE,
   resolveIdleAnimationRenderer,
@@ -869,8 +867,18 @@ export function createPetRuntime({
   function enterSelectedAction(plan: PetTransitionPlan): void {
     const selection = activeRuntimeActionGroup?.selection;
     const canPlay = plan.to === "free-activity" && allowClips()
-      && (selection?.source === "preview" || (selection?.source === "automatic" && freeActivityClipsEnabled));
+      && (selection?.source === "preview" || selection?.source === "automatic");
     playback.begin(selection, clipSource, canPlay, clip => {
+      // A free-activity material with an enabled clip is clip-only. If the
+      // clip cannot be shown, do not substitute its still portrait; return to
+      // idle and let the scheduler try again later.
+      if (!clip && selection?.kind === "clip-candidate" && selection.source === "automatic"
+          && selection.clipRef.enabled) {
+        playback.finish("cancelled");
+        applyTransitionPlan(orchestrator.handleIntent({ type: "scheduler-return" }));
+        scheduler.refresh();
+        return;
+      }
       const entry = clip ? { ...plan, appliedAction: null, animateFlip: clip.flipOnEntry } : plan;
       applyTransitionPlan(entry, clip);
       if (clip) return;
@@ -1639,9 +1647,8 @@ export function createPetRuntime({
         );
         imageManager?.updateAppearance(snapshot.appearance);
         clipSource = snapshot.clipSource;
-        freeActivityClipsEnabled = snapshot.freeActivityClipsEnabled ?? true;
         if (playback.hasClip) {
-          if (playback.active?.revision !== clipSource?.revision || !freeActivityClipsEnabled
+          if (playback.active?.revision !== clipSource?.revision
             || !isActionGroupModeAvailable(state.mode) || !clipStillBound(freeActivityActionGroups)) {
             returnActiveActionGroupToIdle();
           }

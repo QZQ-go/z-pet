@@ -6,13 +6,29 @@ import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets"
 import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import { flushMicrotasks, readSandboxPreferences, seedSandboxPreferences } from "../pet-app/test-helpers";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
-import { getActiveSuite } from "../state/pet-preferences-service-state";
+import { getActiveSuite, updateActiveSuite } from "../state/pet-preferences-service-state";
 import * as clipResolver from "../runtime/pet-clip-resolver";
 import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import { findPetActionClipLines } from "../suite/pet-action-line-selection";
+import { projectPetActionEditorInputsFromActionGroupsV2, type PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
 import { clipMaterials, installedClipChoices } from "./action-editor-clip-draft";
 import { mountPetConsoleApp } from "./app";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
+
+function withPopsicleAlternate(preferences: ReturnType<typeof createDefaultPetPreferences>) {
+  const base = getActiveSuite(preferences);
+  const groups = structuredClone(base.actionGroupsV2!);
+  const group = groups.groups.find(group => group.id === "rest-popsicle")!;
+  const [first] = group.visual.materialPool.materials;
+  const second: PetActionGroupMaterialV2 = {
+    id: "popsicle-alternate",
+    assetRef: { type: "system", assetId: "bundled/xiaoz-rest-popsicle-2" },
+    enabled: true,
+  };
+  group.visual.materialPool = { coverMaterialId: first.id, materials: [first, second] };
+  const pools = projectPetActionEditorInputsFromActionGroupsV2(groups)!.actionGroupMaterialPools;
+  return updateActiveSuite(preferences, { actionGroupsV2: groups, actionGroupMaterialPools: pools });
+}
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -32,7 +48,7 @@ async function openMaterials(
   document.body.append(root);
   const storage = createStorageStub();
   vi.stubGlobal("localStorage", storage);
-  await seedSandboxPreferences(storage, { ...preferences, freeActivityClipsEnabled: false });
+  await seedSandboxPreferences(storage, preferences);
   dispose = await mountPetConsoleApp(root, {
     appearance: createTestAppearance(), storage, bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
     ...(appDataAssetStoreDriver ? { appDataAssetStoreDriver } : {}),
@@ -66,13 +82,12 @@ async function openMaterials(
 }
 
 describe("free activity material clips", () => {
-  it("runs a local trial despite the automatic setting, discards the draft on Escape and restores focus", async () => {
+  it("runs a local trial, discards the draft on Escape and restores focus", async () => {
     const { root, button, bindings } = await openMaterials();
     const before = bindings();
     const trigger = button("open");
     trigger.click();
-    await flushMicrotasks(12);
-    expect(button("availability").textContent).toContain("本机已关闭自动短片");
+    await vi.waitFor(() => expect(button("play=clip").disabled).toBe(false));
     expect(button("play=clip").disabled).toBe(false);
     button("play=static").click();
     expect(button("stop").disabled).toBe(false);
@@ -87,7 +102,7 @@ describe("free activity material clips", () => {
   });
 
   it.each([
-    ["rest-popsicle", 90, 2200, 52, "嘶，冰到牙了。"],
+    ["rest-popsicle", 90, 1900, 45, "嘶，冰到牙了。"],
     ["xiaoz-butterfly", 240, 8000, 192, "呜呜..."],
   ] as const)("seeks before playing %s, edits the paused caption and replays from frame zero", async (id, frameCount, ms, frame, text) => {
     const { root, button, input, field } = await openMaterials(undefined, undefined, id);
@@ -156,7 +171,7 @@ describe("free activity material clips", () => {
     input("timeline-range", "1200");
     button("add-line-at").click();
     expect(document.activeElement).toBe(field('cue-text="0"'));
-    expect(field('cue-time="1"').value).toBe("2200");
+    expect(field('cue-time="1"').value).toBe("1900");
     button("save").click();
     expect(field('cue-text="0"').getAttribute("aria-invalid")).toBe("true");
     input('cue-text="0"', " 🧊 ");
@@ -172,12 +187,12 @@ describe("free activity material clips", () => {
     expect(document.activeElement).toBe(field('cue-text="1"'));
     input('cue-text="1"', "🍦".repeat(48));
     button("add-description-at").click();
-    input('description-cue-text="0"', "冰".repeat(161));
+    input('description-cue-text="1"', "冰".repeat(161));
     button("save").click();
-    expect(document.activeElement).toBe(field('description-cue-text="0"'));
-    input('description-cue-text="0"', "望着冰棍。");
+    expect(document.activeElement).toBe(field('description-cue-text="1"'));
+    input('description-cue-text="1"', "望着冰棍。");
     button("toggle").click();
-    expect(field('description-cue-text="0"').value).toBe("望着冰棍。");
+    expect(field('description-cue-text="1"').value).toBe("望着冰棍。");
     const failure = vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("disk full"); });
     button("save").click();
     await flushMicrotasks(60);
@@ -190,7 +205,7 @@ describe("free activity material clips", () => {
     await flushMicrotasks(60);
     expect(button("save")).toBeUndefined();
     expect(findPetActionClipLines(savedGroup().lines!, materialId, "ice")?.cues).toEqual([
-      { atMs: 1200, text: "🧊" }, { atMs: 2200, text: "🍦".repeat(48) },
+      { atMs: 1200, text: "🧊" }, { atMs: 2200, text: "🍦".repeat(48) }, { atMs: 3000, text: "好冰……" },
     ]);
     expect(savedGroup().descriptions).toContainEqual(expect.objectContaining({
       clipId: "ice", cues: expect.arrayContaining([{ atMs: 1200, description: "望着冰棍。" }]),
@@ -206,7 +221,7 @@ describe("free activity material clips", () => {
     const warning = root.querySelector('[role="alertdialog"]')!;
     expect(warning.textContent).toContain("新的台词 <br>");
     expect(warning.querySelector("br")).toBeNull();
-    expect(warning.textContent).toContain("缩了缩肩");
+    expect(warning.textContent).toContain("缩起肩膀");
     expect(warning.textContent).not.toContain("要来一口吗");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(field("cue-text").value).toBe("新的台词 <br>");
@@ -221,14 +236,13 @@ describe("free activity material clips", () => {
     button("save").click();
     await flushMicrotasks(48);
     expect(savedGroup().lines).toEqual([
-      expect.objectContaining({ text: "要来一口吗？" }),
       expect.objectContaining({ clipId: "butterfly", cues: [{ atMs: 0, text: "蝴蝶！" }] }),
     ]);
-    expect(savedGroup().descriptions).toEqual(original.descriptions?.filter(item => "description" in item));
+    expect(savedGroup().descriptions).toBeUndefined();
   });
 
   it("keeps a rejected clip draft open for a different choice and commits only the valid replacement", async () => {
-    const preferences = createDefaultPetPreferences();
+    const preferences = withPopsicleAlternate(createDefaultPetPreferences());
     const source = structuredClone(getActiveSuite(preferences));
     source.id = "broken-source";
     source.name = "已丢失分页的副本";
@@ -255,7 +269,7 @@ describe("free activity material clips", () => {
   });
 
   it("saves another flip, disables both in one draft and unbinds only the requested material", async () => {
-    const { button, bindings, storage, choice } = await openMaterials();
+    const { button, bindings, storage, choice } = await openMaterials(withPopsicleAlternate(createDefaultPetPreferences()));
     const save = async () => {
       button("save").click();
       expect(button("save").disabled).toBe(true);
@@ -280,13 +294,12 @@ describe("free activity material clips", () => {
     await save();
     expect(bindings()).toEqual([{ ...ref, enabled: false }, undefined]);
     expect(getActiveSuite(readSandboxPreferences(storage)).clips?.ice).toBeDefined();
-    expect(readSandboxPreferences(storage).freeActivityClipsEnabled).toBe(false);
   });
 
   it("saves bundled system clips in a browser without loading the Tauri asset index", async () => {
     const readIndexJson = vi.fn(async () => { throw new Error("Tauri invoke is unavailable in a browser"); });
     const driver = { readIndexJson } as unknown as AppDataAssetStoreDriver;
-    const preferences = createDefaultPetPreferences();
+    const preferences = withPopsicleAlternate(createDefaultPetPreferences());
     const { button, bindings, choice, root } = await openMaterials(preferences, driver);
 
     button("open", 1).click();

@@ -2,14 +2,30 @@ import { describe, expect, it } from "vitest";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { getActiveSuite, updateActiveSuite } from "../state/pet-preferences-service-state";
 import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
+import { projectPetActionEditorInputsFromActionGroupsV2, type PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
 import {
   clipMaterials, clipTextReferences, installedClipChoices, materialTrialSuite, replaceMaterialPortrait,
   saveClipDraft, selectMaterialClip, setMaterialClipEnabled,
 } from "./action-editor-clip-draft";
 
+function withPopsicleAlternate(preferences: ReturnType<typeof createDefaultPetPreferences>) {
+  const base = getActiveSuite(preferences);
+  const groups = structuredClone(base.actionGroupsV2!);
+  const group = groups.groups.find(group => group.id === "rest-popsicle")!;
+  const [first] = group.visual.materialPool.materials;
+  const second: PetActionGroupMaterialV2 = {
+    id: "popsicle-alternate",
+    assetRef: { type: "system", assetId: "bundled/xiaoz-rest-popsicle-2" },
+    enabled: true,
+  };
+  group.visual.materialPool = { coverMaterialId: first.id, materials: [first, second] };
+  const pools = projectPetActionEditorInputsFromActionGroupsV2(groups)!.actionGroupMaterialPools;
+  return updateActiveSuite(preferences, { actionGroupsV2: groups, actionGroupMaterialPools: pools });
+}
+
 describe("material clip drafts", () => {
   it("keeps distinct names and portraits for a shared clip, even when reused earlier in the pool", () => {
-    const base = getActiveSuite(createDefaultPetPreferences());
+    const base = getActiveSuite(withPopsicleAlternate(createDefaultPetPreferences()));
     const original = installedClipChoices([base]).find(choice => choice.id === "butterfly")!;
     const [first, second] = clipMaterials(base).filter(item => item.actionGroupId === "rest-popsicle");
     let draft = selectMaterialClip(base, second, original);
@@ -26,7 +42,7 @@ describe("material clip drafts", () => {
   });
 
   it("isolates identical portraits, preserves manual stops and changes only the requested representation", () => {
-    const preferences = createDefaultPetPreferences();
+    const preferences = withPopsicleAlternate(createDefaultPetPreferences());
     const base = getActiveSuite(preferences);
     const [first, second] = clipMaterials(base).filter(item => item.actionGroupId === "rest-popsicle");
     const shared = replaceMaterialPortrait(base, second, first.material.assetRef, "同一代表图");
@@ -52,7 +68,6 @@ describe("material clip drafts", () => {
       .map(item => item.material.clipRef)).toEqual([undefined, { id: flip.id, enabled: false }]);
     const detached = selectMaterialClip(suite, second, null);
     expect(detached.clips?.[flip.id]).toBeUndefined();
-    expect(saveClipDraft(saved, suite, detached).freeActivityClipsEnabled).toBe(preferences.freeActivityClipsEnabled);
   });
 
   it("detaches the last clip without dropping the avatar, public persona, knowledge or still-only behavior", () => {
@@ -85,7 +100,7 @@ describe("material clip drafts", () => {
   });
 
   it("cleans only the requested binding, even when a sibling uses both the same image and clip", () => {
-    const preferences = createDefaultPetPreferences();
+    const preferences = withPopsicleAlternate(createDefaultPetPreferences());
     const base = getActiveSuite(preferences);
     const [first, second] = clipMaterials(base).filter(item => item.actionGroupId === "rest-popsicle");
     const choices = installedClipChoices([base]);
@@ -99,21 +114,27 @@ describe("material clip drafts", () => {
     group.lines!.push(general, sibling);
     group.descriptions!.push(siblingStage);
     expect(clipTextReferences(draft, first, "ice")).toEqual([
-      expect.stringContaining("冰到牙"), expect.stringContaining("缩了缩肩"),
+      "1.9 秒 · 台词「嘶，冰到牙了。」",
+      "3 秒 · 台词「好冰……」",
+      "0.6 秒 · 阶段描述「小 Z 把手绕到身后，抽出一支巧克力冰棍。」",
+      "1.4 秒 · 阶段描述「小 Z 咬了一口，冰得眯起眼睛。」",
+      "1.9 秒 · 阶段描述「小 Z 缩起肩膀，抱着冰棍打寒颤。」",
+      "3 秒 · 阶段描述「小 Z 闭着眼睛，缩成一团还在发抖。」",
+      "3.5 秒 · 阶段描述「小 Z 还没缓过来，紧紧抱着冰棍。」",
     ]);
-    expect(clipTextReferences(draft, first)).toHaveLength(4);
+    expect(clipTextReferences(draft, first)).toHaveLength(7);
     const replacement = choices.find(choice => choice.id === "butterfly")!;
     const changed = selectMaterialClip(draft, first, replacement);
     const saved = getActiveSuite(saveClipDraft(preferences, base, changed));
     const result = saved.actionGroupsV2!.groups.find(group => group.id === first.actionGroupId)!;
-    expect(result.lines).toEqual([expect.objectContaining({ text: "要来一口吗？" }), general, sibling]);
-    expect(result.descriptions).toEqual([expect.objectContaining({ description: expect.stringContaining("手里") }), siblingStage]);
+    expect(result.lines).toEqual([general, sibling]);
+    expect(result.descriptions).toEqual([siblingStage]);
     expect(clipTextReferences(saved, first, "butterfly")).toEqual([]);
-    expect(clipTextReferences(getActiveSuite(preferences), first, "ice")).toHaveLength(2);
+    expect(clipTextReferences(getActiveSuite(preferences), first, "ice")).toHaveLength(7);
   });
 
   it("copies an installed definition from a different suite and refuses stale source or target writes", () => {
-    const preferences = createDefaultPetPreferences();
+    const preferences = withPopsicleAlternate(createDefaultPetPreferences());
     const base = getActiveSuite(preferences);
     const other = structuredClone(base);
     other.id = "other";
@@ -122,10 +143,9 @@ describe("material clip drafts", () => {
     const selected = installedClipChoices([other]).find(choice => choice.id === "ice")!;
     const target = clipMaterials(base).find(item => !item.material.clipRef)!;
     const draft = selectMaterialClip(base, target, selected);
-    const current = { ...preferences, freeActivityClipsEnabled: false };
+    const current = { ...preferences };
     const saved = saveClipDraft(current, base, draft);
     const suite = getActiveSuite(saved);
-    expect(saved.freeActivityClipsEnabled).toBe(false);
     expect(suite.clips?.ice.frameCount).toBe(base.clips!.ice.frameCount);
     expect(clipMaterials(suite).find(item => item.materialId === target.materialId && item.actionGroupId === target.actionGroupId)
       ?.clip?.frameCount).toBe(other.clips!.ice.frameCount);

@@ -274,9 +274,11 @@ describe("free activity follows the presented material", () => {
     clip.finish();
     expect(hide).toHaveBeenCalledTimes(2);
     expect(random).toHaveBeenCalledOnce();
-    start(ice).visible("static");
+    const iceClip = start(ice);
+    iceClip.visible();
     expect(random).toHaveBeenCalledTimes(2);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["哇，有一只蝴蝶～", "呜呜...", "要来一口吗？"]);
+    iceClip.frame(1_908);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["哇，有一只蝴蝶～", "呜呜...", "嘶，冰到牙了。"]);
     expect(host.status).not.toHaveBeenCalled();
   });
 
@@ -302,7 +304,7 @@ describe("free activity follows the presented material", () => {
     expect(present.mock.calls.map(([text]) => text)).toEqual(["嘶，冰到牙了。", "哇，有一只蝴蝶～", "呜呜..."]);
   });
 
-  it("uses only the still on first-frame fallback and drops expired or interrupted clip cues", () => {
+  it("uses only the clip cues and drops expired or interrupted clip cues", () => {
     const { start, present, hide } = mount();
     const clip = start(butterfly);
     clip.visible();
@@ -310,15 +312,12 @@ describe("free activity follows the presented material", () => {
     clip.frame(8_500);
     clip.finish("failed");
     expect(hide).toHaveBeenCalledOnce();
-    const fallback = start(ice);
-    fallback.visible("static");
-    fallback.frame(2_200);
     const serving = start(ice);
     serving.visible();
-    serving.frame(2_190);
-    expect(present).toHaveBeenCalledTimes(2);
-    serving.frame(2_208);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["呜呜...", "要来一口吗？", "嘶，冰到牙了。"]);
+    serving.frame(1_890);
+    expect(present).toHaveBeenCalledOnce();
+    serving.frame(1_908);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["呜呜...", "嘶，冰到牙了。"]);
   });
 
   it.each(["lines off", "missed draw", "no lines"])("shares only reached stages when silent (%s)", async reason => {

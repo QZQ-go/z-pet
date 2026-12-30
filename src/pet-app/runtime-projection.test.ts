@@ -6,11 +6,12 @@ import {
 } from "./runtime-projection";
 import { DEFAULT_PET_REST_CONFIG, type PetRuntimeActionGroup, type PetRuntimeAvailableActionGroupMode } from "../runtime/pet-runtime-contract";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
-import { BUILT_IN_ASSET_REGISTRY, DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS } from "../asset-store/pet-asset-registry";
+import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import type { PetActionGroupMaterialPool } from "../state/pet-preferences";
 import { DEFAULT_PET_TRIGGER_BINDINGS } from "../state/pet-trigger-bindings";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { getAppliedPetActionForMode } from "../runtime/pet-applied-actions";
+import type { PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
 
 function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
@@ -81,11 +82,17 @@ describe("createPetRuntimeProjection", () => {
 
     suite.speechPose = { version: 1, actionGroupIds: ["system:quick-reply-narration", "expression-happy", "rest-phone"], frequency: "paragraph" };
     const actionGroupsV2 = structuredClone(preferences.actionGroupsV2!);
-    const [phone, alternate, remaining] = actionGroupsV2.groups.find(({ id }) => id === "rest-phone")!.visual.materialPool.materials;
+    const phoneGroup = actionGroupsV2.groups.find(({ id }) => id === "rest-phone")!;
+    const [phone] = phoneGroup.visual.materialPool.materials;
+    const alternate: PetActionGroupMaterialV2 = {
+      id: "speech-alternate",
+      assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+      enabled: false,
+    };
+    phoneGroup.visual.materialPool = { coverMaterialId: phone.id, materials: [phone, alternate] };
     const [happy] = actionGroupsV2.groups.find(({ id }) => id === "expression-happy")!.visual.materialPool.materials;
     expect(phone).toMatchObject({ enabled: true, clipRef: { id: "phone", enabled: true } });
     expect(alternate.enabled).toBe(false);
-    expect(remaining.enabled).toBe(false);
     const configured = createPetRuntimeProjectionFromPreferences(preferences);
     expect(configured.quickReplySpeechPose.frequency).toBe("paragraph");
     expect(configured.quickReplySpeechPose.candidates).toEqual([
@@ -508,7 +515,7 @@ describe("createPetRuntimeProjection", () => {
     expect(headPat?.materialPool.materials[0]?.label).toBe("张望");
   });
 
-  it("keeps bundled variants in the default multi-material pool when a base appearance exists", () => {
+  it("keeps the clip-only material in the default pool when a base appearance exists", () => {
     const projection = createPetRuntimeProjectionFromPreferences(
       createDefaultPetPreferences(),
       { appearanceSources: { "free-activity": "/rest-phone.webp" } },
@@ -522,7 +529,7 @@ describe("createPetRuntimeProjection", () => {
       restPhone?.materialPool.materials.map(
         (material) => material.assetRef?.assetId,
       ),
-    ).toEqual(DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS["rest-phone"]);
+    ).toEqual(["default-pet/idle"]);
   });
 
   it("keeps custom action group ids while projecting their runtime action token", () => {

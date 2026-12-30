@@ -186,12 +186,12 @@ describe("profile-only desktop interaction settings", () => {
 });
 
 describe("global free-activity settings", () => {
-	it("defaults missing clip and line settings and saves each field across windows and restarts", async () => {
+	it("defaults missing line settings and saves the field across windows and restarts", async () => {
 		const repository = createFakePreferencesRepository();
 		await repository.initializeDefault();
 		const legacy = repository.readDecodedEnvelope()!;
 		const preferences = {
-			...legacy.preferences, freeActivityClipsEnabled: undefined, freeActivityLineChancePercent: undefined,
+			...legacy.preferences, freeActivityLineChancePercent: undefined,
 			freeActivityIntervalSeconds: 27,
 		};
 		preferences.suiteLibrary.suites[0].triggerBindings!["scheduler.free-activity"] = null;
@@ -200,28 +200,19 @@ describe("global free-activity settings", () => {
 		const pet = await bootstrapPetPreferences(options);
 		const settings = await bootstrapPetPreferences({ ...options, installedAssetRegistry: {} });
 		if (settings.status !== "ready" || pet.status !== "ready") throw new Error("Failed to load settings");
-		expect(pet.service.getSnapshot()?.freeActivityClipsEnabled).toBe(true);
-		expect(settings.service.getSnapshot()?.freeActivityClipsEnabled).toBe(true);
 		expect(pet.service.getSnapshot()?.freeActivityLineChancePercent).toBe(25);
 		expect(settings.service.getSnapshot()?.freeActivityLineChancePercent).toBe(25);
 		expect(repository.readDecodedEnvelope()!.revision).toBe(legacy.revision);
 
-		expect((await settings.operations.setFreeActivityClipsEnabled(false)).status).toBe("committed");
-		await vi.waitFor(() => expect(pet.service.getSnapshot()?.freeActivityClipsEnabled).toBe(false));
-		expect(repository.readDecodedEnvelope()!.preferences).toEqual({ ...preferences, freeActivityClipsEnabled: false });
-		expect((await settings.operations.setFreeActivityClipsEnabled(false)).status).toBe("unchanged");
 		expect((await settings.operations.setFreeActivityLineChancePercent(100)).status).toBe("committed");
 		await vi.waitFor(() => expect(pet.service.getSnapshot()?.freeActivityLineChancePercent).toBe(100));
-		expect(repository.readDecodedEnvelope()!.preferences).toEqual({ ...preferences, freeActivityClipsEnabled: false, freeActivityLineChancePercent: 100 });
+		expect(repository.readDecodedEnvelope()!.preferences).toEqual({ ...preferences, freeActivityLineChancePercent: 100 });
 		settings.service.unmount();
 		pet.service.unmount();
 
 		const reopened = await bootstrapPetPreferences(options);
 		if (reopened.status !== "ready") throw new Error(reopened.status);
-		expect(reopened.service.getSnapshot()?.freeActivityClipsEnabled).toBe(false);
 		expect(reopened.service.getSnapshot()?.freeActivityLineChancePercent).toBe(100);
-		expect((await reopened.operations.setFreeActivityClipsEnabled(true)).status).toBe("committed");
-		expect(repository.readDecodedEnvelope()!.preferences).toEqual({ ...preferences, freeActivityClipsEnabled: true, freeActivityLineChancePercent: 100 });
 		reopened.service.unmount();
 	});
 

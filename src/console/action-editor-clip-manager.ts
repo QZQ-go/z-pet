@@ -49,10 +49,9 @@ function motionLimit(profile?: PetPerformanceProfile) {
   return "";
 }
 
-function desktopStatus(entry: Entry, data: Preview, preferences: PetPreferences) {
+function desktopStatus(entry: Entry, data: Preview) {
   if (!entry.material.enabled) return "素材已停用";
   if (!entry.material.clipRef?.enabled) return "短片已停用";
-  if (preferences.freeActivityClipsEnabled === false) return "本机已关闭自动短片";
   const route = data.projection.triggerBindings["scheduler.free-activity"];
   if (!route || (route.poolActionGroupIds ? !route.poolActionGroupIds.includes(entry.actionGroupId)
     : route.actionGroupId && route.actionGroupId !== entry.actionGroupId)) return "未加入自动自由活动";
@@ -120,7 +119,7 @@ export function mountMaterialClipManager(options: ClipManagerOptions) {
     }
     summary.textContent = label;
     preview ??= createActionWorkflowPreviewData(base, installedAssetRegistry, performanceProfile);
-    const status = desktopStatus(entry, preview, preferences);
+    const status = desktopStatus(entry, preview);
     void checkClip(preview, base.id, entry, signal).then(error => {
       if (signal.aborted) return;
       const hint = error || motionLimit(performanceProfile) || status;
@@ -270,7 +269,7 @@ function openEditor(
         if (controller.signal.aborted) return;
         playClip.disabled = !!(error || limit);
         editor?.setPlayable(!playClip.disabled);
-        availability.textContent = error || limit || `可试演 · ${desktopStatus(target, data, preferences) || "桌面选中此素材时会自动播放"}`;
+        availability.textContent = error || limit || `可试演 · ${desktopStatus(target, data) || "桌面选中此素材时会自动播放"}`;
         if (error) setStatus(error);
       });
     } else {

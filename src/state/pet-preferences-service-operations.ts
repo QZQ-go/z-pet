@@ -130,7 +130,6 @@ export interface PetPreferencesOperations {
   setThemePreference(themePreference: PetThemePreference): Promise<PetPreferencesSubmitOutcome>;
   setReplyBubbleDurationSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
   setFreeActivityIntervalSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
-  setFreeActivityClipsEnabled(enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
   setActionLinesEnabled(enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
   setFreeActivityLineChancePercent(chance: FreeActivityLineChancePercent): Promise<PetPreferencesSubmitOutcome>;
   setPetInteraction(suiteId: string, key: keyof PetInteractionSettings, enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
@@ -799,10 +798,6 @@ export function createPetPreferencesOperations(
 
     setFreeActivityIntervalSeconds(seconds) {
       return setDesktopPetSetting({ key: 'freeActivityIntervalSeconds', value: clampFreeActivityIntervalSeconds(seconds) });
-    },
-
-    setFreeActivityClipsEnabled(enabled) {
-      return setDesktopPetSetting({ key: 'freeActivityClipsEnabled', value: enabled });
     },
 
     setActionLinesEnabled(enabled) {

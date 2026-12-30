@@ -116,7 +116,6 @@ export function projectPreferencesFromSuiteLibrary(
     themePreference: DEFAULT_PET_THEME_PREFERENCE,
     replyBubbleDurationSeconds: DEFAULT_PET_REPLY_BUBBLE_DURATION_SECONDS,
     freeActivityIntervalSeconds: DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS,
-    freeActivityClipsEnabled: true,
     globalShortcuts: createDefaultGlobalShortcuts(),
     suiteLibrary,
     suiteRecoverySlots: {},

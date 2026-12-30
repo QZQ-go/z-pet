@@ -20,7 +20,8 @@ function sample() {
   const initial = loadPetPreferences(store);
   const groups = structuredClone(initial.actionGroupsV2!);
   const phone = groups.groups.find(group => group.id === 'rest-phone')!;
-  const [{ assetRef: sharedPortrait }, { assetRef: alternatePortrait }] = phone.visual.materialPool.materials;
+  const sharedPortrait = { type: 'system' as const, assetId: 'default-pet/idle' };
+  const alternatePortrait = { type: 'system' as const, assetId: 'bundled/xiaoz-rest-phone-2' };
   const materials: PetActionGroupMaterialV2[] = [
     { id: 'A', assetRef: sharedPortrait, enabled: true, clipRef: { id: 'yawn', enabled: true }, tags: ['light'] },
     { id: 'B', assetRef: alternatePortrait, enabled: true },
@@ -78,7 +79,14 @@ describe('suite material identity', () => {
     const projection = (prefs: typeof initial) => createPetRuntimeProjectionFromPreferences(prefs)
       .runtimeFreeActivityActionGroups.find(group => group.id === 'rest-popsicle')!.materialPool;
     const groups = structuredClone(initial.actionGroupsV2!);
-    const [ice, alternate] = groups.groups.find(group => group.id === 'rest-popsicle')!.visual.materialPool.materials;
+    const group = groups.groups.find(group => group.id === 'rest-popsicle')!;
+    const [ice] = group.visual.materialPool.materials;
+    const alternate: PetActionGroupMaterialV2 = {
+      id: 'authored-alternate',
+      assetRef: { type: 'system', assetId: 'bundled/xiaoz-rest-popsicle-2' },
+      enabled: false,
+    };
+    group.visual.materialPool = { coverMaterialId: ice.id, materials: [ice, alternate] };
     expect(ice).toMatchObject({ enabled: true, clipRef: { id: 'ice', enabled: true } });
     expect(alternate).toMatchObject({ enabled: false });
     expect(alternate.clipRef).toBeUndefined();
@@ -144,7 +152,7 @@ describe('suite material identity', () => {
       actionGroupMaterialPools: active.actionGroupMaterialPools!.filter(pool => pool.actionGroupId !== 'rest-phone'),
     });
     const restored = next.actionGroupsV2!.groups.find(group => group.id === 'rest-phone')!;
-    expect(restored.visual.materialPool.materials).toHaveLength(3);
+    expect(restored.visual.materialPool.materials).toHaveLength(1);
     expect(restored.visual.materialPool.materials.every(m => !m.clipRef)).toBe(true);
   });
 
@@ -160,6 +168,6 @@ describe('suite material identity', () => {
   it('rejects ambiguous edits instead of borrowing a sibling binding', () => {
     const { pool, save } = sample();
     pool.materialRefs = [{ assetRef: pool.materialRefs[0].assetRef, enabled: true }];
-    expect(save).toThrow(/rest-phone.*rest-phone/);
+    expect(save).toThrow(/Ambiguous material in rest-phone/);
   });
 });

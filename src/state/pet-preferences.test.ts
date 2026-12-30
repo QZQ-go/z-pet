@@ -111,13 +111,10 @@ describe("pet-preferences", () => {
 		const preferences = loadPetPreferences(createStorageStub());
 
 		expect(getDefaultMaterialAssetIds(preferences, "rest-phone")).toEqual([
-			"default-pet/rest-phone",
-			"bundled/xiaoz-rest-phone-2",
-			"bundled/xiaoz-rest-phone-3",
+			"default-pet/idle",
 		]);
 		expect(getDefaultMaterialAssetIds(preferences, "rest-popsicle")).toEqual([
-			"default-pet/rest-popsicle",
-			"bundled/xiaoz-rest-popsicle-2",
+			"default-pet/idle",
 		]);
 		expect(getDefaultMaterialAssetIds(preferences, "feedback-shy")).toEqual([
 			"default-pet/feedback-shy",
@@ -407,17 +404,6 @@ describe("pet-preferences", () => {
 		expect(sanitizePetPreferences({}).freeActivityIntervalSeconds).toBe(DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS);
 	});
 
-	it("disables clips only for an explicit false and preserves the preference on partial saves", () => {
-		for (const value of [undefined, null, 0, "false", true]) {
-			expect(sanitizePetPreferences({ freeActivityClipsEnabled: value }).freeActivityClipsEnabled).toBe(true);
-		}
-		const storage = createStorageStub();
-		savePetPreferences(storage, { ...loadPetPreferences(storage), freeActivityClipsEnabled: false });
-		expect(loadPetPreferences(storage).freeActivityClipsEnabled).toBe(false);
-		savePetPreferences(storage, { ...loadPetPreferences(storage), freeActivityClipsEnabled: undefined, petScale: 0.8 });
-		expect(loadPetPreferences(storage).freeActivityClipsEnabled).toBe(false);
-	});
-
 	it("defaults unsupported activity line chances and preserves the selected chance on partial saves", () => {
 		for (const value of [undefined, null, 0, 50, 101, "100"]) {
 			expect(sanitizePetPreferences({ freeActivityLineChancePercent: value }).freeActivityLineChancePercent).toBe(25);
@@ -479,7 +465,6 @@ describe("pet-preferences", () => {
 			themePreference: "dark",
 			replyBubbleDurationSeconds: 10,
 			freeActivityIntervalSeconds: 32,
-			freeActivityClipsEnabled: false,
 			freeActivityLineChancePercent: 100,
 			globalShortcuts: { quickInput: "Ctrl+Alt+Space", togglePet: "Ctrl+Alt+P" },
 		});
@@ -493,7 +478,6 @@ describe("pet-preferences", () => {
 			JSON.stringify(exportActivePetSuitePackage(preferences)),
 		).not.toContain("replyBubbleDurationSeconds");
 		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("freeActivityIntervalSeconds");
-		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("freeActivityClipsEnabled");
 		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("freeActivityLineChancePercent");
 		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toContain("globalShortcuts");
 	});
@@ -3241,7 +3225,6 @@ describe("pet-preferences", () => {
 	it("imports a portable suite package as a new inactive local suite", () => {
 		const preferences = sanitizePetPreferences({
 			freeActivityIntervalSeconds: 60,
-			freeActivityClipsEnabled: false,
 			petScale: 1.25,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -3278,7 +3261,6 @@ describe("pet-preferences", () => {
 
 		expect(imported).not.toBeNull();
 		expect(imported?.freeActivityIntervalSeconds).toBe(60);
-		expect(imported?.freeActivityClipsEnabled).toBe(false);
 		expect(imported?.suiteLibrary.activeSuiteId).toBe(DEFAULT_PET_SUITE_ID);
 		expect(imported?.suiteLibrary.suites).toHaveLength(2);
 		expect(imported?.suiteLibrary.suites[1]).toMatchObject({
@@ -3721,15 +3703,13 @@ describe("pet-preferences", () => {
 				{
 					materialId,
 					assetRef: { type: "system", assetId: "default-pet/rest-phone" },
-					clipRef: { id: "phone", enabled: true },
 					enabled: true,
 					label: "Phone",
 				},
 			],
 		});
 		expect(getDefaultMaterialAssetIds(preferences, "rest-popsicle")).toEqual([
-			"default-pet/rest-popsicle",
-			"bundled/xiaoz-rest-popsicle-2",
+			"default-pet/idle",
 		]);
 		expect(getDefaultMaterialAssetIds(preferences, "feedback-shy")).toEqual([
 			"default-pet/feedback-shy",

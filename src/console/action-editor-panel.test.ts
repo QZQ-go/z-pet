@@ -142,10 +142,8 @@ describe("action-editor-panel", () => {
       const accept = () => dialog()!.querySelector<HTMLButtonElement>("[data-material-dialog-confirm]")!.click();
 
       button("remove").click();
-      expect(dialog()?.textContent).toContain("台词「要来一口吗？」");
-      expect(dialog()?.textContent).toContain("2.2 秒 · 台词「嘶，冰到牙了。」");
-      expect(dialog()?.textContent).toContain("素材描述");
-      expect(dialog()?.textContent).toContain("2.2 秒 · 阶段描述");
+      expect(dialog()?.textContent).toContain("1.9 秒 · 台词「嘶，冰到牙了。」");
+      expect(dialog()?.textContent).toContain("0.6 秒 · 阶段描述");
       expect(dialog()?.textContent).not.toContain("同图另一份的台词。");
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       expect(dialog()).toBeNull();
@@ -155,8 +153,7 @@ describe("action-editor-panel", () => {
       expect(savedGroup().visual.materialPool.materials).toContainEqual(first);
 
       button("replace").click();
-      expect(dialog()?.textContent).toContain("请核对以下台词和素材描述");
-      expect(dialog()?.textContent).toContain("要来一口吗？");
+      expect(dialog()?.textContent).toContain("更换代表图");
       expect(dialog()?.textContent).not.toContain("嘶，冰到牙了。");
       expect(dialog()?.textContent).not.toContain("同图另一份的台词。");
       const choice = dialog()!.querySelector<HTMLSelectElement>("select")!;
@@ -330,7 +327,7 @@ describe("action-editor-panel", () => {
     expect(getActionGroupMaterialAssetIds(restored, "rest-phone")).toEqual(
       getActionGroupMaterialAssetIds(originalPreferences, "rest-phone"),
     );
-    expect(restored.actionGroupsV2?.groups.find((group) => group.id === "rest-phone")?.visual.materialPool.materials).toHaveLength(3);
+    expect(restored.actionGroupsV2?.groups.find((group) => group.id === "rest-phone")?.visual.materialPool.materials).toHaveLength(1);
     expect(restored.triggerBindings).toEqual(originalPreferences.triggerBindings);
     expect(root.querySelector('[data-action-editor-material-manager="rest-phone"]')).not.toBeNull();
     expect(root.querySelector("[data-action-editor-material-pool-menu]")?.hasAttribute("hidden")).toBe(true);
@@ -509,9 +506,7 @@ describe("action-editor-panel", () => {
     await flushMicrotasks(12);
     expectDefaultSuiteRestPhoneSource(readSandboxPreferences(storage));
     expect(getActionGroupMaterialAssetIds(readSandboxPreferences(storage), "rest-phone")).toEqual([
-      "default-pet/rest-phone",
-      "bundled/xiaoz-rest-phone-2",
-      "bundled/xiaoz-rest-phone-3",
+      "default-pet/idle",
     ]);
     expect(
       root.querySelector("[data-action-editor-state-group-entry]"),
@@ -693,24 +688,21 @@ describe("action-editor-panel", () => {
     const restPhonePool = getActionGroupMaterialPool(preferences, "rest-phone");
     expect(restPhonePool).toMatchObject({
       actionGroupId: "rest-phone",
-      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      coverAssetRef: { type: "system", assetId: "default-pet/idle" },
       materialRefs: [
         {
-          assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+          assetRef: { type: "system", assetId: "default-pet/idle" },
+          clipRef: { id: "phone", enabled: true },
           enabled: true,
-        },
-        {
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-          enabled: false,
-        },
-        {
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-          enabled: false,
         },
         {
           assetRef: { type: "user", assetId: "user:gallery-2" },
           enabled: true,
           label: "Happy pose",
+        },
+        {
+          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+          enabled: true,
         },
       ],
     });
@@ -720,7 +712,7 @@ describe("action-editor-panel", () => {
       ),
     ).toMatchObject({
       actionGroupId: "rest-phone",
-      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      coverAssetRef: { type: "system", assetId: "default-pet/idle" },
       materialRefs: restPhonePool?.materialRefs,
     });
 
@@ -742,14 +734,10 @@ describe("action-editor-panel", () => {
     ).not.toBeNull();
 
     clickMaterialAction(
-      '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="system:bundled/xiaoz-rest-phone-2"]',
-    );
-    await flushMicrotasks(12);
-    clickMaterialAction(
       '[data-action-editor-material-cover="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
     clickMaterialAction(
-      '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="system:default-pet/rest-phone"]',
+      '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="system:default-pet/idle"]',
     );
 
     await flushMicrotasks(12);
@@ -767,7 +755,7 @@ describe("action-editor-panel", () => {
     expect(
       getActionGroupMaterialPool(preferences, "rest-phone")?.materialRefs.find(
         (materialRef) =>
-          materialRef.assetRef.assetId === "default-pet/rest-phone",
+          materialRef.assetRef.assetId === "default-pet/idle",
       )?.enabled,
     ).toBe(false);
 
@@ -815,16 +803,12 @@ describe("action-editor-panel", () => {
       coverAssetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
       materialRefs: [
           {
-            assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+            assetRef: { type: "system", assetId: "default-pet/idle" },
             enabled: false,
           },
           {
             assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
             enabled: true,
-          },
-          {
-            assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-            enabled: false,
           },
       ],
     });
@@ -834,10 +818,10 @@ describe("action-editor-panel", () => {
       tone: "success",
     });
 
-    expect(root.querySelectorAll("[data-action-editor-material-item]")).toHaveLength(3);
+    expect(root.querySelectorAll("[data-action-editor-material-item]")).toHaveLength(2);
     expect(
       root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
-    ).toBe("3 张素材");
+    ).toBe("2 张素材");
   });
 
   it("updates the material manager immediately when adding and removing a catalog item", async () => {
@@ -882,7 +866,7 @@ describe("action-editor-panel", () => {
     ).not.toBeNull();
     expect(
       root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
-    ).toBe("4 张素材");
+    ).toBe("2 张素材");
 
     const removeAction = root.querySelector<HTMLButtonElement>(
       '[data-action-editor-material-remove="rest-phone"][data-action-editor-material-ref="user:user:gallery-1"]',
@@ -896,7 +880,7 @@ describe("action-editor-panel", () => {
     ).toBeNull();
     expect(
       root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
-    ).toBe("3 张素材");
+    ).toBe("1 张素材");
   });
 
   it("keeps the advanced editor free of material switching controls", async () => {
@@ -1715,19 +1699,12 @@ describe("action-editor-panel", () => {
     expect(preferences.appearanceSources["free-activity"]).toBe("/rest-phone.webp");
     expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
-      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      coverAssetRef: { type: "system", assetId: "default-pet/idle" },
       materialRefs: [
         {
-          assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+          assetRef: { type: "system", assetId: "default-pet/idle" },
+          clipRef: { id: "phone", enabled: true },
           enabled: true,
-        },
-        {
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-          enabled: false,
-        },
-        {
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-          enabled: false,
         },
         {
           assetRef: { type: "user", assetId: "user:gallery-2" },
@@ -1742,16 +1719,9 @@ describe("action-editor-panel", () => {
       )?.visual.materialPool.materials,
     ).toEqual([
       expect.objectContaining({
-        assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+        assetRef: { type: "system", assetId: "default-pet/idle" },
+        clipRef: { id: "phone", enabled: true },
         enabled: true,
-      }),
-      expect.objectContaining({
-        assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-        enabled: false,
-      }),
-      expect.objectContaining({
-        assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-        enabled: false,
       }),
       expect.objectContaining({
         assetRef: { type: "user", assetId: "user:gallery-2" },
@@ -1808,13 +1778,14 @@ describe("action-editor-panel", () => {
 
     expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
-      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      coverAssetRef: { type: "system", assetId: "default-pet/idle" },
       materialRefs: [
         {
           assetRef: {
             type: "system",
-            assetId: "default-pet/rest-phone",
+            assetId: "default-pet/idle",
           },
+          clipRef: { id: "phone", enabled: true },
           enabled: true,
         },
         {
@@ -1822,11 +1793,7 @@ describe("action-editor-panel", () => {
             type: "system",
             assetId: "bundled/xiaoz-rest-phone-2",
           },
-          enabled: false,
-        },
-        {
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-          enabled: false,
+          enabled: true,
         },
       ],
     });
@@ -1836,16 +1803,13 @@ describe("action-editor-panel", () => {
       )?.visual.materialPool.materials,
     ).toEqual([
       expect.objectContaining({
-        assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+        assetRef: { type: "system", assetId: "default-pet/idle" },
+        clipRef: { id: "phone", enabled: true },
         enabled: true,
       }),
       expect.objectContaining({
         assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-        enabled: false,
-      }),
-      expect.objectContaining({
-        assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-        enabled: false,
+        enabled: true,
       }),
     ]);
     expect(root.querySelector("[data-action-editor-picker]")).toBeNull();

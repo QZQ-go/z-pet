@@ -65,7 +65,6 @@
 - `themePreference`（应用级 `light | dark`，默认 light；缺失 / 非法旧值经 sanitize 回落 light）
 - `replyBubbleDurationSeconds`（应用级桌面快捷回复气泡时长，默认 5 秒，sanitize 限制为 3–15 秒；不随套组导出）
 - `freeActivityIntervalSeconds`（当前用户 profile 共用的自由活动基础间隔，5–60 秒，默认 10 秒）
-- `freeActivityClipsEnabled`（当前用户 profile 共用的桌面自动短片开关，默认开启）
 - `actionLinesEnabled`（同一 profile 的桌面自动台词，默认开启）
 - `freeActivityLineChancePercent`（同一 profile 的自由活动台词概率，可选 10、25、75、100，缺失或不支持的值按 25 读取）
 - `petInteractions[suiteId]`（本机当前套组的 `touchAi`、`activityContext`，均只接受显式的布尔值 `true` 启用）

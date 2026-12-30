@@ -94,7 +94,7 @@ describe('action line authoring', () => {
 		expect(writes.map(write => write.actionGroupId)).toEqual(['feedback-head-pat', 'feedback-head-pat']);
 	});
 
-	it('uses the source of an actual line and shows only the matching static fallback on an unavailable pool clip', () => {
+	it('uses the source of an actual line and stays silent for a clip-only action on an unavailable pool clip', () => {
 		vi.useFakeTimers();
 		const data = createActionWorkflowPreviewData();
 		const chains = data.viewModel.stateGroups.flatMap(group => group.chains);
@@ -121,7 +121,7 @@ describe('action line authoring', () => {
 		expect(caption()).toBeUndefined();
 		trial.play(ice);
 		settle();
-		expect(caption()).toBe('要来一口吗？');
+		expect(caption()).toBeUndefined();
 		trial.stop();
 		expect(caption()).toBeUndefined();
 	});

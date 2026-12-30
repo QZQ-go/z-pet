@@ -49,7 +49,6 @@ interface StoredPetPreferencesValue {
   themePreference?: unknown;
   replyBubbleDurationSeconds?: unknown;
   freeActivityIntervalSeconds?: unknown;
-  freeActivityClipsEnabled?: unknown;
   actionLinesEnabled?: unknown;
   freeActivityLineChancePercent?: unknown;
   petInteractions?: unknown;
@@ -97,7 +96,6 @@ export function parseStoredPetPreferencesCandidate(
       themePreference: parsed.themePreference,
       replyBubbleDurationSeconds: parsed.replyBubbleDurationSeconds,
       freeActivityIntervalSeconds: parsed.freeActivityIntervalSeconds,
-      freeActivityClipsEnabled: parsed.freeActivityClipsEnabled,
       actionLinesEnabled: parsed.actionLinesEnabled,
       freeActivityLineChancePercent: parsed.freeActivityLineChancePercent,
       petInteractions: parsed.petInteractions,
@@ -224,7 +222,6 @@ export function createPetPreferencesSaveCandidate(
     themePreference: preferences.themePreference ?? currentPreferences.themePreference,
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds ?? currentPreferences.replyBubbleDurationSeconds,
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds ?? currentPreferences.freeActivityIntervalSeconds,
-    freeActivityClipsEnabled: preferences.freeActivityClipsEnabled ?? currentPreferences.freeActivityClipsEnabled,
     actionLinesEnabled: preferences.actionLinesEnabled ?? currentPreferences.actionLinesEnabled,
     freeActivityLineChancePercent: preferences.freeActivityLineChancePercent ?? currentPreferences.freeActivityLineChancePercent,
     petInteractions: preferences.petInteractions ?? currentPreferences.petInteractions,

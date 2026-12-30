@@ -12,6 +12,7 @@ import {
 import {
 	commitSandboxPreferencesFromAnotherWindow,
 	createHitTesterSpy,
+	createStaticFreeActivityPreferences,
 	createStorageStub,
 	createTestAppearance,
 	createWindowControllerSpy,
@@ -1313,12 +1314,14 @@ describe("pet-app window layout", () => {
 	it("refreshes the idle free-activity cycle after resize mode closes without flipping the pet", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
+		const storage = createStorageStub();
+		await seedSandboxPreferences(storage, createStaticFreeActivityPreferences());
 		vi.spyOn(Math, "random").mockReturnValue(0);
 
 		await mountPetApp(root, {
 			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 			windowController,
 		});
 

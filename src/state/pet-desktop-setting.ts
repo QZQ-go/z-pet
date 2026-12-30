@@ -7,7 +7,7 @@ import { desktopPetSettings, sanitizePetInteractions } from './pet-interaction-s
 export type DesktopPetSetting =
   | { key: 'freeActivityIntervalSeconds'; value: number }
   | { key: 'freeActivityLineChancePercent'; value: FreeActivityLineChancePercent }
-  | { key: 'freeActivityClipsEnabled' | 'actionLinesEnabled'; value: boolean }
+  | { key: 'actionLinesEnabled'; value: boolean }
   | { key: keyof PetInteractionSettings; suiteId: string; value: boolean };
 
 export function patchDesktopPetSetting(preferences: PetPreferences, setting: DesktopPetSetting): PetPreferences | null {

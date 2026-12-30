@@ -124,7 +124,6 @@ export function createMountedPetRuntime({
 }: CreateMountedPetRuntimeOptions): PetRuntime {
 	return createPetRuntime({
 		clipSource: initialRuntimeProjection.clipSource,
-		freeActivityClipsEnabled: initialPreferences.freeActivityClipsEnabled,
 		enableHover,
 		enableClips,
 		stage: elements.stage,

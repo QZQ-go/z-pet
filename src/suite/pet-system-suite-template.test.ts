@@ -43,7 +43,7 @@ function previousWorkingCopy(version: 5 | 6) {
 }
 
 describe('working copies of 小 Z', () => {
-  it('keeps a v7 working copy free of the v8 sample text until reset', () => {
+  it('keeps a v7 working copy free of the v10 sample text until reset', () => {
     const old = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
     old.provenance = { type: 'template-seeded', templateId: DEFAULT_SYSTEM_SUITE_TEMPLATE.id, templateVersion: 7 };
     for (const group of old.actionGroupsV2!.groups) {
@@ -54,7 +54,7 @@ describe('working copies of 小 Z', () => {
     expect(getActiveSuite(loaded).provenance).toMatchObject({ templateVersion: 7 });
     expect(getActiveSuite(loaded).actionGroupsV2!.groups.every((group) => !group.lines && !group.descriptions)).toBe(true);
     const reset = getActiveSuite(resetSuiteFromTemplateInPreferences(loaded, old.id));
-    expect(reset.provenance).toMatchObject({ templateVersion: 8 });
+    expect(reset.provenance).toMatchObject({ templateVersion: 10 });
     expect(reset.actionGroupsV2!.groups.find(({ id }) => id === 'xiaoz-butterfly')).toMatchObject({
       lines: [{ cues: [{ atMs: 1000, text: '哇，有一只蝴蝶～' }, { atMs: 8000, text: '呜呜...' }] }],
       descriptions: [{ cues: [{ atMs: 1000 }, { atMs: 3000 }, { atMs: 8000 }] }],
@@ -64,39 +64,39 @@ describe('working copies of 小 Z', () => {
   it('isolates invalid text entries on load and refuses invalid author edits', () => {
     const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
     const group = suite.actionGroupsV2!.groups.find(({ id }) => id === 'rest-popsicle')!;
-    const [still, sequence] = group.lines!;
-    const [stillDescription, stageDescriptions] = group.descriptions!;
+    const [sequence] = group.lines!;
+    const [stageDescriptions] = group.descriptions!;
     if (!('cues' in sequence) || !('cues' in stageDescriptions)) throw new Error('Expected timed samples');
     const overrun = { ...sequence, cues: [{ atMs: 3750, text: '片尾越界。' }] };
     const overrunDescription = { ...stageDescriptions, cues: [{ atMs: 3750, description: '片尾越界。' }] };
-    expect(() => updatePetActionGroupText(suite, group.id, { lines: [still, overrun] })).toThrow();
-    expect(() => updatePetActionGroupText(suite, group.id, { descriptions: [stillDescription, overrunDescription] })).toThrow();
-    expect(group.lines).toEqual([still, sequence]);
-    expect(group.descriptions).toEqual([stillDescription, stageDescriptions]);
+    expect(() => updatePetActionGroupText(suite, group.id, { lines: [overrun] })).toThrow();
+    expect(() => updatePetActionGroupText(suite, group.id, { descriptions: [overrunDescription] })).toThrow();
+    expect(group.lines).toEqual([sequence]);
+    expect(group.descriptions).toEqual([stageDescriptions]);
 
-    group.lines = [overrun, still, { ...sequence, clipId: 'look' }, sequence];
-    group.descriptions = [overrunDescription, stillDescription, { ...stageDescriptions, materialId: 'missing' }, stageDescriptions];
+    group.lines = [overrun, { ...sequence, clipId: 'look' }, sequence];
+    group.descriptions = [overrunDescription, { ...stageDescriptions, materialId: 'missing' }, stageDescriptions];
     const preferences = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: suite.id, suites: [suite] } });
     const loaded = getActiveSuite(preferences).actionGroupsV2!.groups.find(({ id }) => id === group.id)!;
-    expect(loaded.lines).toEqual([still, sequence]);
-    expect(loaded.descriptions).toEqual([stillDescription, stageDescriptions]);
+    expect(loaded.lines).toEqual([sequence]);
+    expect(loaded.descriptions).toEqual([stageDescriptions]);
 
     const material = group.visual.materialPool.materials[0];
     delete material.clipRef;
     const withoutBinding = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: suite.id, suites: [suite] } });
     const repaired = getActiveSuite(withoutBinding).actionGroupsV2!.groups.find(({ id }) => id === group.id)!;
-    expect(repaired.lines).toEqual([still]);
-    expect(repaired.descriptions).toEqual([stillDescription]);
+    expect(repaired.lines).toBeUndefined();
+    expect(repaired.descriptions).toBeUndefined();
   });
 
-  it('seeds six ordinary playable bindings and keeps every still when copied', async () => {
+  it('seeds six clip-only bindings and preserves them when copied', async () => {
     const original = createDefaultPetPreferences();
     const suite = getActiveSuite(original);
     const copy = cloneSuite(suite, {id: 'copy', name: '副本'});
     const next = setActiveSuiteInPreferences({
       ...original, suiteLibrary: {...original.suiteLibrary, suites: [suite, copy]},
     }, copy.id);
-    expect(suite.provenance).toMatchObject({templateVersion: 8});
+    expect(suite.provenance).toMatchObject({templateVersion: 10});
     const signal = new AbortController().signal;
     for (const prefs of [original, next]) {
       const projection = createPetRuntimeProjectionFromPreferences(prefs);
@@ -106,12 +106,12 @@ describe('working copies of 小 Z', () => {
       ]);
       const groups = projection.runtimeFreeActivityActionGroups;
       for (const [groupId, clipId, assetId, kind, frameCount, pageCount] of [
-        ['rest-phone', 'phone', 'default-pet/rest-phone', 'flip', 120, 20],
-        ['rest-tiptoe', 'look', 'default-pet/rest-tiptoe', 'idle', 120, 20],
-        ['rest-popsicle', 'ice', 'default-pet/rest-popsicle', 'flip', 90, 15],
-        ['xiaoz-sleep', 'sleep', 'bundled/xiaoz-rest-sleep', 'idle', 120, 20],
-        ['xiaoz-stretch', 'stretch', 'bundled/xiaoz-rest-stretch', 'idle', 120, 20],
-        ['xiaoz-butterfly', 'butterfly', 'default-pet/rest-tiptoe', 'flip', 240, 40],
+        ['rest-phone', 'phone', 'default-pet/idle', 'flip', 240, 40],
+        ['rest-tiptoe', 'look', 'default-pet/idle', 'idle', 120, 20],
+        ['rest-popsicle', 'ice', 'default-pet/idle', 'flip', 90, 15],
+        ['xiaoz-sleep', 'sleep', 'default-pet/idle', 'idle', 120, 20],
+        ['xiaoz-stretch', 'stretch', 'default-pet/idle', 'idle', 120, 20],
+        ['xiaoz-butterfly', 'butterfly', 'default-pet/idle', 'flip', 240, 40],
       ] as const) {
         const group = groups.find(item => item.id === groupId)!;
         expect(group.materialPool.enabledMaterials).toHaveLength(1);
@@ -123,7 +123,7 @@ describe('working copies of 小 Z', () => {
         if (selected.kind !== 'clip-candidate') throw new Error(groupId);
         const result = await resolveClip(source, selected, source.revision, signal);
         if (!result.ok) throw new Error(result.reason);
-        expect(result.entryIdleMatch).toBe(clipId === 'butterfly');
+        expect(result.entryIdleMatch).toBe(clipId === 'ice' || clipId === 'phone' || clipId === 'butterfly');
         expect(result.description).toMatchObject({kind, frameCount, pageCount});
         expect((await result.description.readPage(pageCount - 1, signal)).size).toBeGreaterThan(0);
       }
@@ -168,14 +168,18 @@ describe('working copies of 小 Z', () => {
     const loaded = sanitizePetPreferences({suiteLibrary: {activeSuiteId: old.id, suites: [old]}});
     const projection = createPetRuntimeProjectionFromPreferences(loaded);
     expect(projection.clipSource).toBeUndefined();
-    expect(projection.runtimeFreeActivityActionGroups.map(group => group.id)).toEqual(['rest-phone', 'rest-tiptoe', 'rest-popsicle']);
+    expect(projection.runtimeFreeActivityActionGroups.map(group => group.id)).toEqual(
+      edited ? ['rest-phone', 'rest-tiptoe'] : ['rest-phone', 'rest-tiptoe', 'rest-popsicle'],
+    );
     expect(getActiveSuite(loaded).provenance).toMatchObject({templateVersion: 5});
     expect(getActiveSuite(loaded).clips).toBeUndefined();
-    const still = projection.runtimeFreeActivityActionGroups[2].materialPool.materials[0];
-    expect(still).toMatchObject({id: original.id, enabled: !edited});
-    expect(still.clipRef).toBeUndefined();
+    if (!edited) {
+      const still = projection.runtimeFreeActivityActionGroups[2].materialPool.materials[0];
+      expect(still).toMatchObject({id: original.id, enabled: true});
+      expect(still.clipRef).toBeUndefined();
+    }
     const reset = resetSuiteFromTemplateInPreferences(loaded, old.id);
-    expect(getActiveSuite(reset).provenance).toMatchObject({templateVersion: 8});
+    expect(getActiveSuite(reset).provenance).toMatchObject({templateVersion: 10});
     expect(getActiveSuite(reset).clips?.ice.frameCount).toBe(90);
     expect(getActiveSuite(reset).clips?.butterfly.frameCount).toBe(240);
     expect(getActiveSuite(loaded).clips).toBeUndefined();

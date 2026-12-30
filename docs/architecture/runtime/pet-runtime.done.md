@@ -76,7 +76,7 @@
 - 来自宿主环境的上下文，例如窗口交互状态、鼠标位置、命中检测结果
 - 来自渲染边界的点击位置语义，例如头部反馈区或下半身反馈区
 
-运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、action capability diagnostics、runtime action groups、free-activity pool、模板定义、appearance、短片来源、自动短片开关和 generation。`commit-snapshot` 以 generation 拒绝过期提交，并按上一次已提交的 scheduler 配置应用 A→B→A 回滚。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
+运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、action capability diagnostics、runtime action groups、free-activity pool、模板定义、appearance、短片来源和 generation。`commit-snapshot` 以 generation 拒绝过期提交，并按上一次已提交的 scheduler 配置应用 A→B→A 回滚。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
 
 `PetRuntimeProjection` 位于 `src/runtime/pet-runtime-projection.ts`。runtime preview 以类型引用 suite 动作组、route diagnostics 与动作能力契约，保留试演的内存编辑覆盖。 `src/pet-app/runtime-projection.ts` 持有 suite / preferences 到该 shape 的编译实现，供桌宠、聊天舞台、控制台和动作试演复用。预览 DTO 收敛的重启条件见 [ZP-2026-0185.5](../../tasks/deferred/ZP-2026-0185.5-runtime-preview-projection-contract.md)。
 
@@ -169,7 +169,7 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 
 WebView 先按自由活动路由抽取动作组，再在组内轮换素材，最后决定该素材走短片还是代表图与模板。小 Z 默认模板和自定义套组共用这条路径。自动活动和蓝图指定素材试演可以解析短片，即时活动、点击、悬停、工作、说话和聊天舞台沿用各自静图表现。[素材绑定](./pet-action-group-contract.done.md#3-visual-contract)
 
-本机开关仅影响桌面自动播放。单片停用、静息图不匹配、首帧准备失败或本机无法播放短片时，本次选择沿用同一素材的代表图、模板和普通计时。本机限制包括低功耗、减少动态效果和桌面渲染模式的支持范围。显式试演在独立运行时指定素材与表现，仍会检查资源、低功耗及减少动态效果。准备、可见和终态以 `playbackId` 关联，首帧落到可见面才发出 `visible`，静图回退沿用同一次播放序号。[自动短片开关](../state/preferences-state.done.md)
+自动自由活动抽到带启用短片的素材时，素材是 clip-only：短片不可用（低功耗、减少动态效果、静息图不匹配、首帧准备失败或解码失败）就取消本次活动并回到静息，不再用同一素材的代表图替代。只有未绑定或已停用短片的素材才沿用代表图、模板和普通计时。本机限制包括低功耗、减少动态效果和桌面渲染模式的支持范围。显式试演在独立运行时指定素材与表现，仍会检查资源、低功耗及减少动态效果。准备、可见和终态以 `playbackId` 关联，首帧落到可见面才发出 `visible`，静图回退沿用同一次播放序号。
 
 静息衔接核对静息图原始字节摘要及当前可见面，等第 0 帧准备好后收回呼吸，在原面播放并恢复呼吸。翻牌演出通常翻入首帧，也可用 `entryIdleSha256` 标明首帧对应的静息图。500 ms 内核对成功且原面就绪时收回呼吸直接起播，超时、换图或未就绪则照常翻入。两种入场均在首帧可见后起算片内时钟，从最后一帧翻回目标，由编排器处理回落。播放中暂停基础呼吸和模板，片长由有效帧数决定。中途失败保留最后可见画面交接。进出场见[双面卡片约定](../../design/desktop-pet-ui-design.md#31-flip-transition-is-a-core-identity)。
 

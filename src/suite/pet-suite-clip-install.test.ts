@@ -183,7 +183,7 @@ describe('portable v4 performances', () => {
       id: 'yawn', clip: other.clips!.gift, enabled: false,
     });
     const changed = updateSuiteById({
-      ...preferences, freeActivityClipsEnabled: false,
+      ...preferences,
       suiteLibrary: { ...preferences.suiteLibrary, suites: [...preferences.suiteLibrary.suites, copy] },
     }, copy.id, patch);
     expect(materials(suite)[1].clipRef).toEqual({ id: 'gift', enabled: true });

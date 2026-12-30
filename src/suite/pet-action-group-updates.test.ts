@@ -123,6 +123,8 @@ describe('canonical action group updates', () => {
     const initial = loadPetPreferences(store);
     const canonical = structuredClone(initial.actionGroupsV2!);
     const phone = canonical.groups.find((group) => group.id === 'rest-phone')!;
+    delete phone.lines;
+    delete phone.descriptions;
     phone.display = { name: 'Phone variants', description: 'Author description' };
     phone.behavior.duration.durationMs = 7300;
     phone.visual.materialPool.materials = [

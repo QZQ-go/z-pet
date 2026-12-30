@@ -26,7 +26,10 @@ vi.mock('./pet-system-suite-template', async importOriginal => {
       // These fixtures use only the first six frames of each clip. Assign
       // separate, in-bounds cue times for testing their metadata round trips.
       for (const entry of [...(group.lines ?? []), ...(group.descriptions ?? [])]) {
-        if ('cues' in entry) entry.cues.forEach((cue, index) => { cue.atMs = 50 * (index + 1); });
+        if ('cues' in entry) {
+          const cues = entry.cues;
+          cues.forEach((cue, index) => { cue.atMs = Math.floor(200 * (index + 1) / (cues.length + 1)); });
+        }
       }
     }
     return suite;

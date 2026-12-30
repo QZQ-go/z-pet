@@ -255,7 +255,6 @@ export type PetRuntimeTriggerBindings = Record<
 export interface PetRuntimeSnapshot {
   generation: number;
   clipSource?: PetRuntimeClipSource;
-  freeActivityClipsEnabled?: boolean;
   idleMotionStyle?: PetIdleMotionStyle;
   schedulerConfig: PetSchedulerConfig;
   restDurationOverrides: PetRuntimeFreeActivityDurationOverrides;

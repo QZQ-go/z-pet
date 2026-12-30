@@ -21,9 +21,9 @@ export function createSystemSuiteClips(): Record<string, PetSuiteClip> {
     sleep: bundledClip('sleep', 'idle'),
     stretch: bundledClip('stretch', 'idle'),
     // New copies finish on the shiver. Older copies still reference all 20 pages.
-    ice: bundledClip('ice', 'flip', 90),
+    ice: { ...bundledClip('ice', 'flip', 90), entryIdleSha256: IDLE_SHA256 },
     look: bundledClip('look', 'idle'),
-    phone: bundledClip('phone', 'flip'),
+    phone: { ...bundledClip('phone', 'flip', 240), entryIdleSha256: IDLE_SHA256 },
     butterfly: { ...bundledClip('butterfly', 'flip', 240), entryIdleSha256: IDLE_SHA256 },
   };
 }

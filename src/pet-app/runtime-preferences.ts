@@ -48,7 +48,6 @@ export function syncPetRuntimePreferences({
 	const nextSchedulerConfig = resolvePetRuntimeSchedulerConfig(nextPreferences);
 	const snapshot: PetRuntimeSnapshot = {
 		clipSource: runtimeProjection.clipSource,
-		freeActivityClipsEnabled: nextPreferences.freeActivityClipsEnabled,
 		generation,
 		idleMotionStyle: getActiveSuite(nextPreferences).idleMotionStyle,
 		schedulerConfig: nextSchedulerConfig,

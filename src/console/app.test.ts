@@ -623,48 +623,53 @@ describe("console app", () => {
 		vi.stubGlobal("localStorage", storage);
 		const read = () => resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
 		const readIce = () => read().actionGroupsV2!.groups.find(group => group.id === "rest-popsicle")!;
-		const open = async () => {
+		const open = async (stateGroupId: string, groupId: string) => {
 			const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 			root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')!.click();
-			selectBlueprintStateGroup(root, "free-activity");
-			root.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-popsicle"]')!.click();
+			selectBlueprintStateGroup(root, stateGroupId);
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-node="' + groupId + '"]')!.click();
 			root.querySelector<HTMLDetailsElement>('[data-action-line-editor]')!.open = true;
 			return cleanup;
 		};
-		const cleanup = await open();
+		const cleanup = await open("user-feedback", "feedback-head-pat");
 		const { actionGroupsV2, actionRoutes, triggerBindings } = read();
 		const routes = actionRoutes ?? derivePetActionRoutesFromLegacy({ actionGroupsV2: actionGroupsV2!, triggerBindings });
 		const before = readIce();
+		const headPatBefore = read().actionGroupsV2!.groups.find(group => group.id === "feedback-head-pat")!;
 		const text = root.querySelector<HTMLTextAreaElement>('[data-action-line-text="0"]')!;
 		const save = vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("quota"); });
-		text.value = "还想再吃一口。";
+		text.value = "再摸就要睡着啦。";
 		text.dispatchEvent(new Event("change", { bubbles: true }));
 		const retry = root.querySelector<HTMLButtonElement>('[data-action-line-save]')!;
 		await vi.waitFor(() => expect(retry.hidden).toBe(false));
 		expect(readIce()).toEqual(before);
-		expect(text.value).toBe("还想再吃一口。");
+		expect(text.value).toBe("再摸就要睡着啦。");
 		save.mockRestore();
 		retry.click();
-		await vi.waitFor(() => expect(readIce().lines?.[0]).toEqual({ ...before.lines![0], text: text.value }));
-		const description = root.querySelector<HTMLTextAreaElement>('[data-action-description-text="0"]')!;
-		description.value = "小 Z 手里拿着最后一支冰棍。";
-		description.dispatchEvent(new Event("change", { bubbles: true }));
-		await vi.waitFor(() => expect(readIce().descriptions?.[0]).toEqual({ ...before.descriptions![0], description: description.value }));
-		expect(readIce().lines?.[1]).toEqual(before.lines![1]);
-		expect(readIce().descriptions?.[1]).toEqual(before.descriptions![1]);
+		await vi.waitFor(() => expect(read().actionGroupsV2!.groups.find(group => group.id === "feedback-head-pat")?.lines?.[0])
+			.toEqual({ ...headPatBefore.lines![0], text: text.value }));
+		cleanup();
+		const close = await open("free-activity", "rest-popsicle");
+		root.querySelector<HTMLButtonElement>('[data-action-description-add]')!.click();
+		const descriptionInput = root.querySelector<HTMLTextAreaElement>('[data-action-description-text="1"]')!;
+		descriptionInput.value = "小 Z 手里拿着最后一支冰棍。";
+		descriptionInput.dispatchEvent(new Event("change", { bubbles: true }));
+		const addedDescription = { materialId: before.descriptions![0].materialId, description: descriptionInput.value };
+		await vi.waitFor(() => expect(readIce().descriptions?.[1]).toEqual(addedDescription));
+		expect(readIce().descriptions?.[0]).toEqual(before.descriptions![0]);
+		expect(readIce().lines).toEqual(before.lines);
 		expect(readIce().visual).toEqual(before.visual);
 		expect(read().actionRoutes).toEqual(routes);
 		expect(read().triggerBindings).toEqual(triggerBindings);
-		cleanup();
-		const close = await open();
-		expect(root.querySelector<HTMLTextAreaElement>('[data-action-line-text="0"]')!.value).toBe(text.value);
-		expect(root.querySelector<HTMLTextAreaElement>('[data-action-description-text="0"]')!.value).toBe(description.value);
+		close();
+		const reopen = await open("free-activity", "rest-popsicle");
+		expect(root.querySelector<HTMLTextAreaElement>('[data-action-description-text="1"]')!.value).toBe(descriptionInput.value);
 		root.querySelector<HTMLButtonElement>('[data-clip-edit-material]')!.click();
 		await vi.waitFor(() => expect(root.querySelector('[data-clip-timeline]')).not.toBeNull());
 		expect(root.querySelector<HTMLInputElement>('[data-clip-cue-text="0"]')!.value).toBe("嘶，冰到牙了。");
 		root.querySelector<HTMLButtonElement>('[data-clip-cancel]')!.click();
-		expect(readIce().lines?.[1]).toEqual(before.lines![1]);
-		close();
+		expect(readIce().lines).toEqual(before.lines);
+		reopen();
 	});
 
 	it("opens the selected material pool in a blueprint secondary window", async () => {
@@ -1341,35 +1346,6 @@ describe("console app", () => {
 		lines.click();
 		await vi.waitFor(() => expect(trigger.disabled).toBe(false));
 		expect(trigger.textContent).toContain("100%");
-		cleanup();
-		root.remove();
-	});
-
-	it("toggles clips after confirmation and keeps the last saved state if a write fails", async () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-		vi.stubGlobal("localStorage", storage);
-		document.body.append(root);
-		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
-		const clips = root.querySelector<HTMLButtonElement>('[data-free-activity-workspace] [role="switch"][data-free-activity-clips]')!;
-		const slider = root.querySelector<HTMLInputElement>("[data-free-activity-interval]")!;
-		expect(clips.getAttribute("aria-checked")).toBe("true");
-		clips.focus();
-		clips.click();
-		expect(clips.disabled).toBe(true);
-		expect(clips.getAttribute("aria-checked")).toBe("true");
-		await vi.waitFor(() => expect(clips.disabled).toBe(false));
-		expect(clips.getAttribute("aria-checked")).toBe("false");
-		expect(document.activeElement).toBe(clips);
-		expect(slider.disabled).toBe(false);
-		expect(readSandboxPreferences(storage).freeActivityClipsEnabled).toBe(false);
-
-		storage.setItem = () => { throw new Error("quota exceeded"); };
-		clips.click();
-		await vi.waitFor(() => expect(clips.disabled).toBe(false));
-		expect(clips.getAttribute("aria-checked")).toBe("false");
-		expect(readSandboxPreferences(storage).freeActivityClipsEnabled).toBe(false);
-		expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "保存失败" }));
 		cleanup();
 		root.remove();
 	});

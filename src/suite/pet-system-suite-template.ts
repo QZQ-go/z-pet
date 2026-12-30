@@ -32,13 +32,29 @@ export function createDefaultSystemSuiteAppearanceRefs(): SuiteAppearanceRefs {
   ) as SuiteAppearanceRefs;
 }
 
+// Free activities are clip-only in the default template. The still image is
+// the idle pose: it is the clip entry/return anchor and the safe fallback when
+// a clip cannot play, not a second performance of the same action.
+const CLIP_ONLY_FREE_ACTIVITY_GROUP_IDS = new Set([
+  'rest-phone',
+  'rest-tiptoe',
+  'rest-popsicle',
+  'xiaoz-sleep',
+  'xiaoz-stretch',
+  'xiaoz-butterfly',
+]);
+
+function createClipOnlyFreeActivityAssetRef() {
+  return { type: 'system' as const, assetId: DEFAULT_SYSTEM_ASSET_IDS.idle };
+}
+
 export function createDefaultSystemSuiteActionGroups(
   options: Parameters<typeof createDefaultPetActionEditorSuiteActionGroups>[0],
 ): PetActionEditorSuiteActionGroupInput[] {
 	const defaultFreeActivityDisplay: Record<string, { name: string; description: string }> = {
-		"rest-phone": { name: "玩手机", description: "小 Z 闲下来时看看手机。" },
+		"rest-phone": { name: "玩手机", description: "小 Z 从背后掏出手机，走到沙发边坐下刷手机。" },
 		"rest-tiptoe": { name: "踮脚张望", description: "小 Z 踮起脚四处张望。" },
-		"rest-popsicle": { name: "吃冰棍", description: "小 Z 坐下来吃一支冰棍。" },
+		"rest-popsicle": { name: "吃冰棍", description: "小 Z 从背后掏出一支冰棍，咬一口被冰得发抖。" },
 	};
 
   return createDefaultPetActionEditorSuiteActionGroups(options).map((group) => (
@@ -46,25 +62,34 @@ export function createDefaultSystemSuiteActionGroups(
       ? {
           ...group,
           ...(defaultFreeActivityDisplay[group.id] ?? {}),
-          assetRef: {
-            type: 'system',
-            assetId: DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS[group.id]?.[0]
-              ?? DEFAULT_SYSTEM_ASSET_IDS[group.visualSlot],
-          },
+          assetRef: CLIP_ONLY_FREE_ACTIVITY_GROUP_IDS.has(group.id)
+            ? createClipOnlyFreeActivityAssetRef()
+            : {
+                type: 'system',
+                assetId: DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS[group.id]?.[0]
+                  ?? DEFAULT_SYSTEM_ASSET_IDS[group.visualSlot],
+              },
         }
       : group
   ));
 }
 
 export function createDefaultSystemSuiteActionGroupMaterialPools(): PetActionGroupMaterialPool[] {
-  return Object.entries(DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS).map(([actionGroupId, assetIds]) => ({
-    actionGroupId,
-    coverAssetRef: { type: 'system', assetId: assetIds[0] },
-    materialRefs: assetIds.map((assetId) => ({
-      assetRef: { type: 'system', assetId },
-      enabled: true,
-    })),
-  }));
+  return Object.entries(DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS).map(([actionGroupId, assetIds]) => {
+    const clipOnly = CLIP_ONLY_FREE_ACTIVITY_GROUP_IDS.has(actionGroupId);
+    return {
+      actionGroupId,
+      coverAssetRef: clipOnly
+        ? createClipOnlyFreeActivityAssetRef()
+        : { type: 'system', assetId: assetIds[0] },
+      materialRefs: clipOnly
+        ? [{ assetRef: createClipOnlyFreeActivityAssetRef(), enabled: true }]
+        : assetIds.map((assetId) => ({
+            assetRef: { type: 'system', assetId },
+            enabled: true,
+          })),
+    };
+  });
 }
 
 export function createDefaultSystemSuiteGalleryItems(suiteId = DEFAULT_PET_SUITE_ID): PetGalleryItem[] {
@@ -129,14 +154,14 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
       description: '小 Z 追着蝴蝶跑了一圈。',
       stateGroupId: 'free-activity',
       visualSlot: 'free-activity',
-      assetRef: { type: 'system', assetId: DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS['rest-tiptoe'][0] },
+      assetRef: createClipOnlyFreeActivityAssetRef(),
       durationMs: DEFAULT_PET_REST_CONFIG.restDurationMs,
       selectedAppliedActionId: 'soft-breath',
     };
     const createdActionGroups: PetActionEditorCreatedActionGroupInput[] = [
       ...idleClips.map(({ id, name, description, motion }): PetActionEditorCreatedActionGroupInput => ({
         id: 'xiaoz-' + id, name, description, stateGroupId: 'free-activity', visualSlot: 'free-activity',
-        assetRef: { type: 'system', assetId: 'bundled/xiaoz-rest-' + id },
+        assetRef: createClipOnlyFreeActivityAssetRef(),
         durationMs: DEFAULT_PET_REST_CONFIG.restDurationMs,
         selectedAppliedActionId: motion,
       })),
@@ -161,7 +186,7 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
     }
     for (const { id } of idleClips) {
       const actionGroupId = 'xiaoz-' + id;
-      const assetRef = { type: 'system' as const, assetId: 'bundled/xiaoz-rest-' + id };
+      const assetRef = createClipOnlyFreeActivityAssetRef();
       actionGroupMaterialPools.push({
         actionGroupId, coverAssetRef: assetRef, coverMaterialId: actionGroupId,
         materialRefs: [{ materialId: actionGroupId, assetRef, enabled: true, clipRef: { id, enabled: true } }],
@@ -199,19 +224,47 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
     const firstMaterialId = (id: string) => actionGroupsV2.groups.find((group) => group.id === id)
       ?.visual.materialPool.materials[0]?.id;
     const iceMaterialId = firstMaterialId('rest-popsicle');
+    const phoneMaterialId = firstMaterialId('rest-phone');
     const butterflyMaterialId = firstMaterialId('xiaoz-butterfly');
     const headPatMaterialId = firstMaterialId('feedback-head-pat');
     const seededTextGroups = actionGroupsV2.groups.map((group) => {
+      if (group.id === 'rest-phone' && phoneMaterialId) {
+        return {
+          ...group,
+          descriptions: [
+            { materialId: phoneMaterialId, clipId: 'phone', cues: [
+              { atMs: 800, description: '小 Z 从背后掏出手机，低头看了一眼。' },
+              { atMs: 2500, description: '小 Z 端着手机向右走，走向画面右侧的白色小沙发。' },
+              { atMs: 4800, description: '小 Z 在沙发前坐下，窝进沙发里。' },
+              { atMs: 7000, description: '小 Z 刷着手机被逗笑，开心地晃着双腿。' },
+            ] },
+          ],
+          lines: [
+            { trigger: 'scheduler.free-activity' as const, materialId: phoneMaterialId, clipId: 'phone', cues: [
+              { atMs: 800, text: '看看有什么好玩的～' },
+              { atMs: 4800, text: '这个沙发好软。' },
+              { atMs: 7000, text: '嘿嘿，太好笑了。' },
+            ] },
+          ],
+        };
+      }
       if (group.id === 'rest-popsicle' && iceMaterialId) {
         return {
           ...group,
           descriptions: [
-            { materialId: iceMaterialId, description: '小 Z 手里拿着一支巧克力味的冰棍。' },
-            { materialId: iceMaterialId, clipId: 'ice', cues: [{ atMs: 2200, description: '小 Z 吃了一口巧克力味的冰棍，被冰得缩了缩肩。' }] },
+            { materialId: iceMaterialId, clipId: 'ice', cues: [
+              { atMs: 600, description: '小 Z 把手绕到身后，抽出一支巧克力冰棍。' },
+              { atMs: 1400, description: '小 Z 咬了一口，冰得眯起眼睛。' },
+              { atMs: 1900, description: '小 Z 缩起肩膀，抱着冰棍打寒颤。' },
+              { atMs: 3000, description: '小 Z 闭着眼睛，缩成一团还在发抖。' },
+              { atMs: 3500, description: '小 Z 还没缓过来，紧紧抱着冰棍。' },
+            ] },
           ],
           lines: [
-            { trigger: 'scheduler.free-activity' as const, materialId: iceMaterialId, text: '要来一口吗？' },
-            { trigger: 'scheduler.free-activity' as const, materialId: iceMaterialId, clipId: 'ice', cues: [{ atMs: 2200, text: '嘶，冰到牙了。' }] },
+            { trigger: 'scheduler.free-activity' as const, materialId: iceMaterialId, clipId: 'ice', cues: [
+              { atMs: 1900, text: '嘶，冰到牙了。' },
+              { atMs: 3000, text: '好冰……' },
+            ] },
           ],
         };
       }
