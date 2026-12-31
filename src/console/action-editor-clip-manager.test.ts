@@ -102,8 +102,8 @@ describe("free activity material clips", () => {
   });
 
   it.each([
-    ["rest-popsicle", 120, 2800, 67, "好冷……"],
-    ["xiaoz-butterfly", 240, 8000, 192, "呜呜..."],
+    ["rest-popsicle", 120, 2800, 67, "好冷……喵。"],
+    ["xiaoz-butterfly", 240, 8000, 192, "喵呜……"],
   ] as const)("seeks before playing %s, edits the paused caption and replays from frame zero", async (id, frameCount, ms, frame, text) => {
     const { root, button, input, field } = await openMaterials(undefined, undefined, id);
     vi.useFakeTimers();
@@ -130,7 +130,7 @@ describe("free activity material clips", () => {
       button("cue-marker").click();
       await vi.advanceTimersByTimeAsync(50);
       expect(visibleFrame()).toBe("24");
-      expect(caption()).toBe("哇，有一只蝴蝶～");
+      expect(caption()).toBe("喵！蝴蝶，等等我～");
       input("timeline-range", "5000");
       await vi.advanceTimersByTimeAsync(50);
       expect(visibleFrame()).toBe("120");

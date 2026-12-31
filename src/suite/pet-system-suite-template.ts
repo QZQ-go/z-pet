@@ -221,9 +221,9 @@ export function createBuiltinPetSuite(): PetSuite {
         ],
         lines: [
           { trigger: 'scheduler.free-activity' as const, materialId: phoneMaterialId, clipId: 'phone', cues: [
-            { atMs: 800, text: '看看有什么好玩的～' },
-            { atMs: 4800, text: '这个沙发好软。' },
-            { atMs: 7000, text: '嘿嘿，太好笑了。' },
+            { atMs: 800, text: '就看一眼喵。' },
+            { atMs: 4800, text: '喵～这沙发好软。' },
+            { atMs: 7000, text: '嘿嘿……再看一眼喵～' },
           ] },
         ],
       };
@@ -243,7 +243,7 @@ export function createBuiltinPetSuite(): PetSuite {
         ],
         lines: [
           { trigger: 'scheduler.free-activity' as const, materialId: iceMaterialId, clipId: 'ice', cues: [
-            { atMs: 2800, text: '好冷……' },
+            { atMs: 2800, text: '好冷……喵。' },
           ] },
         ],
       };
@@ -257,8 +257,8 @@ export function createBuiltinPetSuite(): PetSuite {
           { atMs: 8000, description: '小 Z 没扑到蝴蝶，委屈地坐在地上。' },
         ] }],
         lines: [{ trigger: 'scheduler.free-activity' as const, materialId: butterflyMaterialId, clipId: 'butterfly', cues: [
-          { atMs: 1000, text: '哇，有一只蝴蝶～' },
-          { atMs: 8000, text: '呜呜...' },
+          { atMs: 1000, text: '喵！蝴蝶，等等我～' },
+          { atMs: 8000, text: '喵呜……' },
         ] }],
       };
     }
@@ -266,8 +266,8 @@ export function createBuiltinPetSuite(): PetSuite {
       return {
         ...group,
         lines: [
-          { trigger: 'pet-click.head' as const, touch: 'single' as const, materialId: headPatMaterialId, text: '轻一点，发带要歪啦。' },
-          { trigger: 'pet-click.head' as const, touch: 'repeat' as const, materialId: headPatMaterialId, text: '……怎么停了？' },
+          { trigger: 'pet-click.head' as const, touch: 'single' as const, materialId: headPatMaterialId, text: '轻一点点喵，发带要歪啦～' },
+          { trigger: 'pet-click.head' as const, touch: 'repeat' as const, materialId: headPatMaterialId, text: '……怎么停了喵？' },
         ],
       };
     }

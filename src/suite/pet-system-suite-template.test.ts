@@ -68,7 +68,7 @@ describe('bundled Xiao Z and user-owned pets', () => {
     expect(loaded.suiteRecoveryCorruptSuiteIds).toEqual([]);
     expect(() => cloneSuite(builtin, { id: 'copy', name: '副本' })).toThrow('suite-protected');
     expect(builtin.actionGroupsV2!.groups.find(({ id }) => id === 'xiaoz-butterfly')).toMatchObject({
-      lines: [{ cues: [{ atMs: 1000, text: '哇，有一只蝴蝶～' }, { atMs: 8000, text: '呜呜...' }] }],
+      lines: [{ cues: [{ atMs: 1000, text: '喵！蝴蝶，等等我～' }, { atMs: 8000, text: '喵呜……' }] }],
       descriptions: [{ cues: [{ atMs: 1000 }, { atMs: 3000 }, { atMs: 8000 }] }],
     });
   });
@@ -151,7 +151,7 @@ describe('bundled Xiao Z and user-owned pets', () => {
     const copiedLine = copiedGroup.lines![0];
     if (!('cues' in copiedLine)) throw new Error('Expected butterfly cues');
     copiedLine.cues[0].text = '蝴蝶飞过来了。';
-    expect(originalGroup.lines).toMatchObject([{ cues: [{ atMs: 1000, text: '哇，有一只蝴蝶～' }, { atMs: 8000 }] }]);
+    expect(originalGroup.lines).toMatchObject([{ cues: [{ atMs: 1000, text: '喵！蝴蝶，等等我～' }, { atMs: 8000 }] }]);
   });
 
   it('reopens and exports all twenty ice pages of an existing user suite', async () => {

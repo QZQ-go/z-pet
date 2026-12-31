@@ -153,7 +153,7 @@ describe("action-editor-panel", () => {
       const accept = () => dialog()!.querySelector<HTMLButtonElement>("[data-material-dialog-confirm]")!.click();
 
       button("remove").click();
-      expect(dialog()?.textContent).toContain("2.8 秒 · 台词「好冷……」");
+      expect(dialog()?.textContent).toContain("2.8 秒 · 台词「好冷……喵。」");
       expect(dialog()?.textContent).toContain("0.4 秒 · 阶段描述");
       expect(dialog()?.textContent).not.toContain("同图另一份的台词。");
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
@@ -165,7 +165,7 @@ describe("action-editor-panel", () => {
 
       button("replace").click();
       expect(dialog()?.textContent).toContain("更换代表图");
-      expect(dialog()?.textContent).not.toContain("好冷……");
+      expect(dialog()?.textContent).not.toContain("好冷……喵。");
       expect(dialog()?.textContent).not.toContain("同图另一份的台词。");
       const choice = dialog()!.querySelector<HTMLSelectElement>("select")!;
       choice.value = "idle";

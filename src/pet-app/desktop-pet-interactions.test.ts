@@ -69,7 +69,7 @@ describe("desktop interaction ownership", () => {
     expect(present).not.toHaveBeenCalled();
     first.visible();
     first.visible();
-    expect(present).toHaveBeenCalledExactlyOnceWith("轻一点，发带要歪啦。", expect.any(Function));
+    expect(present).toHaveBeenCalledExactlyOnceWith("轻一点点喵，发带要歪啦～", expect.any(Function));
     await advance(500);
     touch();
     expect(hide).toHaveBeenCalledOnce();
@@ -82,7 +82,7 @@ describe("desktop interaction ownership", () => {
     await advance(450);
     touch();
     await advance(451);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["轻一点，发带要歪啦。", "……怎么停了？"]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["轻一点点喵，发带要歪啦～", "……怎么停了喵？"]);
     await advance(3_000);
     expect(hide).toHaveBeenCalledTimes(2);
     expect(host.status).not.toHaveBeenCalled();
@@ -151,7 +151,7 @@ describe("desktop interaction ownership", () => {
     host.report.mockResolvedValue(status === "reply" ? { status, text: "收到啦。" } : { status });
     touch();
     await advance(3_200);
-    const expected = status === "reply" ? ["收到啦。"] : status === "fallback" ? ["轻一点，发带要歪啦。"] : [];
+    const expected = status === "reply" ? ["收到啦。"] : status === "fallback" ? ["轻一点点喵，发带要歪啦～"] : [];
     expect(present.mock.calls.map(([text]) => text)).toEqual(expected);
     expect(host.confirm).toHaveBeenCalledTimes(expected.length);
   });
@@ -169,7 +169,7 @@ describe("desktop interaction ownership", () => {
     await advance();
     expect(host.cancel).toHaveBeenCalledTimes(2);
     expect(host.cancel.mock.calls[1][0]).not.toHaveProperty("fallback");
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["轻一点，发带要歪啦。"]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["轻一点点喵，发带要歪啦～"]);
   });
 
   it("includes placement in the reply deadline and confirms only the visible fallback", async () => {
@@ -182,7 +182,7 @@ describe("desktop interaction ownership", () => {
     expect(host.cancel.mock.calls[0][0]).toMatchObject({ fallback: true });
     latePlacement();
     expect(host.confirm).not.toHaveBeenCalled();
-    expect(present.mock.calls[1][0]).toBe("轻一点，发带要歪啦。");
+    expect(present.mock.calls[1][0]).toBe("轻一点点喵，发带要歪啦～");
     present.mock.calls[1][1]();
     await advance();
     expect(host.confirm).toHaveBeenCalledOnce();
@@ -278,7 +278,7 @@ describe("free activity follows the presented material", () => {
     iceClip.visible();
     expect(random).toHaveBeenCalledTimes(2);
     iceClip.frame(2_808);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["哇，有一只蝴蝶～", "呜呜...", "好冷……"]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["喵！蝴蝶，等等我～", "喵呜……", "好冷……喵。"]);
     expect(host.status).not.toHaveBeenCalled();
   });
 
@@ -301,7 +301,7 @@ describe("free activity follows the presented material", () => {
     nextChase.visible();
     nextChase.frame(1_000);
     nextChase.frame(8_000);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["好冷……", "哇，有一只蝴蝶～", "呜呜..."]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["好冷……喵。", "喵！蝴蝶，等等我～", "喵呜……"]);
   });
 
   it("uses only the clip cues and drops expired or interrupted clip cues", () => {
@@ -317,7 +317,7 @@ describe("free activity follows the presented material", () => {
     serving.frame(2_790);
     expect(present).toHaveBeenCalledOnce();
     serving.frame(2_808);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["呜呜...", "好冷……"]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["喵呜……", "好冷……喵。"]);
   });
 
   it.each(["lines off", "missed draw", "no lines"])("shares only reached stages when silent (%s)", async reason => {
@@ -362,7 +362,7 @@ describe("free activity follows the presented material", () => {
       suiteId: "default-suite", playbackId: 1, interactionId: expect.any(String), lineIndex: 0, cueIndex: 0,
     });
     expect(host.report.mock.calls).toHaveLength(4);
-    expect(JSON.stringify(host.report.mock.calls)).not.toMatch(/蝴蝶|呜呜|text|description|cues/);
+    expect(JSON.stringify(host.report.mock.calls)).not.toMatch(/蝴蝶|喵呜|text|description|cues/);
     expect(host.cancel).toHaveBeenCalledOnce();
   });
 
