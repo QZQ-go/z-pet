@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { APP_PATH, CORE_PATH, PROJECT_SOURCE, RECEIPT_NAME, parseArgs, syncPetProductionSkill, validateBundle } from './sync-pet-production-skill.mjs';
+import { createDirectoryLink } from './test-utils/filesystem-links.mjs';
 
 const roots = [];
 afterEach(() => roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true })));
@@ -106,9 +107,13 @@ describe('pet production skill distribution', () => {
     expect(validateBundle(new Map([['assets/oversized.webp', Buffer.alloc(8 * 1024 * 1024 + 1)]]))).
       toContainEqual(expect.stringContaining('8388608 byte limit'));
     const options = fixture();
-    const outside = file(options.toolDir, 'private.json', '{"private":true}');
+    file(options.toolDir, 'private.json', '{"private":true}');
+    const outsideDir = path.join(options.toolDir, 'private-dir');
+    mkdirSync(outsideDir);
     file(options.repoRoot, CORE_PATH + '/assets/keep.json', '{}');
-    symlinkSync(outside, path.join(options.repoRoot, CORE_PATH, 'assets/linked.json'));
+    // Directory junctions provide the same lstat/isSymbolicLink signal on
+    // Windows without requiring Developer Mode or administrator privileges.
+    createDirectoryLink(outsideDir, path.join(options.repoRoot, CORE_PATH, 'assets/linked.json'));
     const linked = await syncPetProductionSkill({ ...options, write: true });
     expect(linked.failures).toContainEqual(expect.stringContaining('symlink'));
     expect(linked.changed).toEqual([]);
@@ -251,14 +256,16 @@ describe('pet production skill distribution', () => {
   it('rejects source and destination symlinks and unsafe receipt paths', async () => {
     const options = fixture();
     const outside = file(options.toolDir, 'outside.md', '# outside\n');
+    const outsideDir = path.join(options.toolDir, 'outside-dir');
+    mkdirSync(outsideDir);
     const unsafe = path.join(options.repoRoot, CORE_PATH, 'references/link.md');
-    symlinkSync(outside, unsafe);
+    createDirectoryLink(outsideDir, unsafe);
     expect((await syncPetProductionSkill({ ...options, write: true })).failures).toContainEqual(expect.stringContaining('symlink'));
     rmSync(unsafe);
     expect((await syncPetProductionSkill({ ...options, write: true })).failures).toEqual([]);
     const target = path.join(options.repoRoot, APP_PATH, 'references/tools-local.md');
     rmSync(target);
-    symlinkSync(outside, target);
+    createDirectoryLink(outsideDir, target);
     expect((await syncPetProductionSkill({ ...options, write: true })).failures).toContainEqual(expect.stringContaining('symlink'));
     rmSync(target);
     const receipt = JSON.parse(read(options.repoRoot, APP_PATH + '/' + RECEIPT_NAME));
