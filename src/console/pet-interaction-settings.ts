@@ -84,7 +84,6 @@ export function renderPetInteractionSettings(settings: Settings): string {
 const unavailableReasons: Record<string, string> = {
   "unsupported-platform": "请在桌面应用中使用互动聊天。",
   "suite-not-active": "桌宠已切换，请重新打开通用设置。",
-  "chat-not-established": "先与当前桌宠建立主聊天，即可开启两项聊天功能。",
   "model-not-selected": "请先为当前桌宠的主聊天选择模型。",
   "model-unavailable": "主聊天的服务或模型已停用，请在 AI 设置中检查。",
   "missing-credential": "请在 AI 设置中填写主聊天服务的 API Key。",
@@ -98,7 +97,7 @@ const unavailableReasons: Record<string, string> = {
 function describeModel(status: PetInteractionStatus): string {
   const model = [status.providerName, status.modelName].filter(Boolean).join(" · ");
   const reason = status.available ? "" : unavailableReasons[status.reason ?? ""] ?? "暂时无法读取主聊天设置，请稍后再试。";
-  const scope = model && `两项聊天设置仅对当前桌宠生效，使用 ${model}。`;
+  const scope = model && `互动使用当前桌宠已选的 ${model}。主聊天会在首条正式消息受理时建立。`;
   const cost = model && "带互动的追问若涉及工具，会用原问题再请求一次模型，可能额外计费。";
   return [scope, cost, reason].filter(Boolean).join("");
 }

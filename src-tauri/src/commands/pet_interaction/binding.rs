@@ -102,14 +102,26 @@ pub(super) fn saved_model<'a>(
     Ok((config, model))
 }
 
+pub(super) fn binding_version(
+    suite: &Value,
+    conversation_id: &str,
+    model_version: i64,
+    model: &Value,
+    route: &ai::HostedPiRoute,
+) -> Result<String, &'static str> {
+    // The candidate conversation ID is stable when the first main message is
+    // admitted. Keep this identity independent of whether its display row has
+    // been persisted yet so observations can cross that promotion boundary.
+    let identity = (suite, conversation_id, model_version, model, route);
+    let bytes = serde_json::to_vec(&identity).map_err(|_| "settings-unavailable")?;
+    Ok(format!("{:x}", Sha256::digest(bytes)))
+}
+
 pub(super) fn resolve(suite_id: &str) -> Result<Binding, &'static str> {
     let preferences = load_preferences()?;
     let suite = active_suite(&preferences, suite_id)?;
     let target =
         chat_turns::interaction_companion_target(suite_id).map_err(|_| "host-unavailable")?;
-    if !target.exists {
-        return Err("chat-not-established");
-    }
     let selection = target
         .model_selection
         .as_ref()
@@ -120,16 +132,14 @@ pub(super) fn resolve(suite_id: &str) -> Result<Binding, &'static str> {
     let context_window = model["contextWindowTokens"]
         .as_u64()
         .and_then(|n| u32::try_from(n).ok());
-    let identity = (
-        suite,
-        &target.conversation_id,
-        target.model_version,
-        model,
-        &route,
-    );
-    let bytes = serde_json::to_vec(&identity).map_err(|_| "settings-unavailable")?;
     Ok(Binding {
-        version: format!("{:x}", Sha256::digest(bytes)),
+        version: binding_version(
+            suite,
+            &target.conversation_id,
+            target.model_version,
+            model,
+            &route,
+        )?,
         flags: interaction_flags(&preferences, suite_id),
         // Keep the version tied to the original data, including rejected entries.
         suite: suite_for_observation(suite),

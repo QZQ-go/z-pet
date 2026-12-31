@@ -3,7 +3,7 @@ Kind: feature
 Priority: P1
 Title: 首次聊天前也能和桌宠互动
 Created: 2026-12-30
-Updated: 2026-12-30
+Updated: 2026-12-31
 Scope: desktop-pet, companion-chat, control-surface, host-shell
 Source: product-review, user-feedback
 Parent: -
@@ -17,7 +17,7 @@ Related: ZP-2026-0225, ZP-2026-0235
 
 ## 当前交接摘要
 
-当前实现把已持久化的主聊天绑定同时当作桌面互动的准入条件。产品复核确认，主聊天应提供连续历史和持久记录，但不应阻止用户第一次摸桌宠或让自由活动先发生。本任务调整这一边界，保留惰性创建主聊天、模型可用性、费用提示和短期观察的失效规则。
+已移除主聊天存在状态对桌面互动的限制，并补齐候选会话晋升、空历史触摸和首发观察接续覆盖。主聊天仍在第一条正式消息受理时惰性建立；开关、模型路由、费用提示及短期观察的失效规则继续沿用。
 
 本任务的首发范围是**已保存陪伴模型、但主聊天尚未落库**。这里的“已保存”特指宿主 `companion_models` 已有明确的连接和模型选择，不等同于 AI 模型池里存在可用模型。未选陪伴模型时是否允许自由活动记录或如何从模型池明确选择，另行讨论，不在本任务中用隐式 fallback 解决。
 
@@ -45,12 +45,12 @@ Related: ZP-2026-0225, ZP-2026-0235
 
 ## 当前事实与代码入口
 
-- [主聊天目标解析](../../../src-tauri/src/commands/chat_turns/store/companion.rs) 在未绑定时已经返回宿主内存中的 `companion-*` 临时候选 ID，并从独立的 `companion_models` 读取已保存模型。
-- [互动绑定](../../../src-tauri/src/commands/pet_interaction/binding.rs) 当前在 `target.exists` 为假时返回 `chat-not-established`。这道检查是本任务要移除的主要准入门槛，模型选择、凭据、路由和占用检查仍然保留。
+- [主聊天目标解析](../../../src-tauri/src/commands/chat_turns/store/companion.rs) 在未绑定时返回宿主内存中的 `companion-*` 临时候选 ID，并从独立的 `companion_models` 读取已保存模型。
+- [互动绑定](../../../src-tauri/src/commands/pet_interaction/binding.rs) 已移除 `target.exists` 为假时的 `chat-not-established` 门槛，模型选择、凭据、路由和占用检查仍然保留。
 - [触摸短答历史](../../../src-tauri/src/commands/pet_interaction/answer.rs) 按会话 ID读取最近三轮成功可见文字。候选 ID没有展示索引行时自然得到空历史，仍可使用角色与当前动作资料。
 - [互动内存状态](../../../src-tauri/src/commands/pet_interaction/state.rs) 已按套组保存触摸和自由活动观察，默认两分钟过期，并在切宠、换模型、关闭开关或应用退出时清理。
 - [主聊天首发接续](../../../src-tauri/src/commands/pet_interaction.rs) 的 `admitted` 已在首条主聊天受理后重新核对会话与路由，再一次性取走观察资料。`Binding.version` 的身份摘要包含套组、会话 ID、模型版本和路由，不包含 `target.exists`，候选会话晋升为正式会话时应保持一致。
-- [控制台设置](../../../src/console/pet-interaction-settings.ts) 已按 `status.available` 控制开关，后端开放未绑定状态后可复用现有同步逻辑。
+- [控制台设置](../../../src/console/pet-interaction-settings.ts) 已按 `status.available` 控制开关，未绑定但已保存模型时显示实际服务和模型，并说明主聊天由首条正式消息建立。
 
 ## 范围
 
@@ -102,6 +102,15 @@ Related: ZP-2026-0225, ZP-2026-0235
 
 - [AI 桌宠聊天产品说明](../../product/AI桌宠聊天产品说明.md#桌面互动与主聊天)
 - [Chat Persistence Boundary](../../architecture/ai/chat-persistence-boundary.done.md#主聊天与独立对话绑定)
-- [互动成为聊天输入](../done/ZP-2026-0236-interaction-chat-input.md) 中仍描述“主聊天未建立即阻断”的当前段落，必要时以本任务为后续修订来源
+- [互动成为聊天输入](../done/ZP-2026-0236-interaction-chat-input.md) 已回填本任务修订后的互动准入边界
 - [互动验收报告](../../material/reports/pet-action-lines-and-interaction-2026-12-30.md) 中的“无主聊天时显示建立提示”观察
 - 控制台互动设置的状态文案和回归测试
+
+## 收尾记录
+
+- `npx vitest run src/console/app.test.ts`：76 项通过。
+- `cargo test --manifest-path src-tauri/Cargo.toml --lib commands::pet_interaction::tests`：25 项通过。全量 `cargo test --manifest-path src-tauri/Cargo.toml --lib`：966 项通过，21 项忽略。新增覆盖候选绑定版本稳定、空历史触摸提示和首发抢占后的观察一次性消费。
+- `npm test`：491 个文件、7,088 项通过、2 项跳过。`npm run build`：Pi 运行时、authoring 组件、TypeScript 和 Vite 构建通过。`npm run docs:check` 通过，保留一个既有的 ZP-2026-0200 日期复核 warning。
+- UI 参考页 `?view=console-smoke&scenario=blueprint-pool-small&section=general` 在 1100×760、820×620、560×420 检查横向溢出均为 0。纯浏览器入口没有 Tauri 互动宿主，因此状态行显示“请在桌面应用中使用互动聊天”，已保存模型状态由控制台单元测试覆盖。
+- `rustfmt --edition 2021 --check src-tauri/src/commands/pet_interaction/binding.rs src-tauri/src/commands/pet_interaction/tests.rs` 与 `git diff --check` 通过。
+- 12 月 30 日现场报告中的无主聊天提示仍作为历史基线保留，未冒充本次未重新执行的实机验收。

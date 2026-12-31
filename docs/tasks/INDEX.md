@@ -17,7 +17,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2026-0238](./ready/ZP-2026-0238-app-owned-default-xiaoz.md) | 将小 Z 收敛为应用内置默认桌宠 | 2026-12-30 |
-| [ZP-2026-0239](./ready/ZP-2026-0239-desktop-interaction-before-first-chat.md) | 首次聊天前也能和桌宠互动 | 2026-12-30 |
 
 ## proposed
 

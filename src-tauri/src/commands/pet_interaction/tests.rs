@@ -147,6 +147,90 @@ fn route_binding_rejects_unbound_touch_and_accepts_only_pool_activity() {
     ));
 }
 
+#[test]
+fn binding_version_tracks_candidate_identity_without_chat_existence() {
+    let suite = json!({"id":"suite","aiPersona":{"identity":{"name":"小Z"}}});
+    let config = json!({
+        "providerId":"openai-compatible",
+        "servicePresetId":"custom-openai-compatible",
+        "baseURL":"http://127.0.0.1:3100/v1",
+        "authPolicy":"none",
+        "apiFormat":"openai-chat-completions"
+    });
+    let model = json!({"id":"selected","enabled":true,"apiFormat":"openai-chat-completions"});
+    let selection = chat_database::ChatModelSelection {
+        configuration_id: "connection".into(),
+        model_id: "selected".into(),
+    };
+    let route = ai::HostedPiRoute::interaction_route(&selection, &config, &model).unwrap();
+    let candidate_version =
+        binding_version(&suite, "companion-candidate", 3, &model, &route).unwrap();
+    let promoted_version =
+        binding_version(&suite, "companion-candidate", 3, &model, &route).unwrap();
+    assert_eq!(candidate_version, promoted_version);
+    assert!(!candidate_version.is_empty());
+    assert_ne!(
+        candidate_version,
+        binding_version(&suite, "different-candidate", 3, &model, &route).unwrap()
+    );
+    assert_ne!(
+        candidate_version,
+        binding_version(&suite, "companion-candidate", 4, &model, &route).unwrap()
+    );
+}
+
+#[test]
+fn touch_prompt_with_empty_history_uses_only_public_persona_and_touch_facts() {
+    let suite = json!({
+        "aiPersona": {
+            "identity": {"name":"小Z", "shortDescription":"公开角色"},
+            "soul": {"personality":"活泼", "relationshipToUser":"朋友"},
+            "speechStyle": {"tone":"轻快", "exampleLines":["喵"]}
+        }
+    });
+    let group = json!({"display":{"description":"摸头动作"}});
+    let messages = touch_messages(&suite, &group, &touch_request(), Vec::new());
+    assert_eq!(messages.len(), 2);
+    assert!(messages[0].content.contains("小Z"));
+    assert!(messages[0].content.contains("公开角色"));
+    assert!(messages[1].content.contains("头部"));
+}
+
+#[test]
+fn first_chat_observation_is_consumed_once_and_fails_closed_on_identity_mismatch() {
+    let now = Instant::now();
+    let mut state = SuiteRuntime::default();
+    activity(&mut state, now, 1);
+    let touch = report(&mut state, now, 2);
+    let cancel = state
+        .start_touch(&touch, "pet-click.head", true, now)
+        .unwrap();
+
+    // The first admitted main-chat message interrupts an in-flight short
+    // answer before it can be shown, then detaches the available observation.
+    state.interrupt();
+    assert!(*cancel.borrow());
+    assert_eq!(
+        state
+            .finish_touch(&touch, Ok(Some("迟到短答".into())))
+            .status,
+        "ignored"
+    );
+    let mut snapshot = state.detach();
+    assert!(!state.has_observations());
+    let facts = snapshot.take("binding", ENABLED).unwrap();
+    assert!(facts.contains("追蝴蝶"));
+    assert!(!facts.contains("迟到短答"));
+    assert!(snapshot.take("binding", ENABLED).is_none());
+
+    let mut stale_state = SuiteRuntime::default();
+    activity(&mut stale_state, now, 2);
+    stale_state.interrupt();
+    let mut stale = stale_state.detach();
+    assert!(stale.take("changed-binding", ENABLED).is_none());
+    assert!(stale.take("binding", ENABLED).is_none());
+}
+
 fn local_clip(frames: usize) -> Value {
     let pages: Vec<_> = (0..frames.div_ceil(6))
         .map(|i| json!({"type":"user", "assetId":format!("user:imported/pet/page-{i}")}))

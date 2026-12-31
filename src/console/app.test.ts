@@ -1264,19 +1264,27 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("allows a confirmed opt-in only on this pet and can turn it off even if the model stops working", async () => {
+	it("enables interactions with the saved model before the first main-chat message", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
-		const status = vi.spyOn(petInteractionHost, "status").mockResolvedValue({ available: false, reason: "chat-not-established" });
+		const status = vi.spyOn(petInteractionHost, "status").mockResolvedValue({
+			available: true,
+			providerName: "本机服务",
+			modelName: "模型 <A>",
+		});
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const lines = root.querySelector<HTMLButtonElement>('[data-pet-interaction="actionLinesEnabled"]')!;
 		const touch = root.querySelector<HTMLButtonElement>('[data-pet-interaction="touchAi"]')!;
 		const activity = root.querySelector<HTMLButtonElement>('[data-pet-interaction="activityContext"]')!;
 		const details = root.querySelector<HTMLElement>("#interaction-model")!;
-		await vi.waitFor(() => expect(details.textContent).toContain("建立主聊天"));
-		expect(touch.disabled && activity.disabled).toBe(true);
+		await vi.waitFor(() => expect(details.textContent).toContain("本机服务 · 模型 <A>"));
+		expect(details.textContent).toContain("互动使用当前桌宠已选的");
+		expect(details.textContent).toContain("首条正式消息受理时建立");
+		expect(details.textContent).not.toContain("先与当前桌宠建立主聊天");
+		expect(touch.disabled).toBe(false);
+		expect(activity.disabled).toBe(false);
 		expect(touch.getAttribute("aria-describedby")).toContain(details.id);
 		expect(root.textContent).toContain("可能产生费用");
 		expect(lines.disabled).toBe(false);
@@ -1284,25 +1292,33 @@ describe("console app", () => {
 		lines.click();
 		await vi.waitFor(() => expect(lines.getAttribute("aria-checked")).toBe("false"));
 		expect(readSandboxPreferences(storage).actionLinesEnabled).toBe(false);
-		status.mockResolvedValue({ available: true, providerName: "本机服务", modelName: "模型 <A>" });
-		window.dispatchEvent(new Event("focus"));
-		await vi.waitFor(() => expect(details.textContent).toContain("本机服务 · 模型 <A>"));
-		expect(details.children).toHaveLength(0);
 		touch.focus();
 		touch.click();
 		expect(touch.disabled).toBe(true);
 		expect(touch.getAttribute("aria-checked")).toBe("false");
 		await vi.waitFor(() => expect(touch.getAttribute("aria-checked")).toBe("true"));
 		expect(document.activeElement).toBe(touch);
-		expect(readSandboxPreferences(storage).petInteractions?.["default-suite"]).toEqual({ touchAi: true, activityContext: false });
+		activity.focus();
+		activity.click();
+		await vi.waitFor(() => expect(activity.getAttribute("aria-checked")).toBe("true"));
+		expect(readSandboxPreferences(storage).petInteractions?.["default-suite"]).toEqual({ touchAi: true, activityContext: true });
 		status.mockResolvedValue({ available: false, reason: "model-unavailable" });
 		window.dispatchEvent(new Event("focus"));
 		await vi.waitFor(() => expect(details.textContent).toContain("停用"));
-		expect(activity.disabled).toBe(true);
+		expect(activity.disabled).toBe(false);
 		expect(touch.disabled).toBe(false);
 		touch.click();
 		await vi.waitFor(() => expect(touch.getAttribute("aria-checked")).toBe("false"));
+		activity.click();
+		await vi.waitFor(() => expect(activity.getAttribute("aria-checked")).toBe("false"));
 		expect(touch.disabled).toBe(true);
+		expect(activity.disabled).toBe(true);
+		status.mockResolvedValue({ available: false, reason: "model-not-selected" });
+		window.dispatchEvent(new Event("focus"));
+		await vi.waitFor(() => expect(details.textContent).toContain("选择模型"));
+		status.mockResolvedValue({ available: false, reason: "missing-credential" });
+		window.dispatchEvent(new Event("focus"));
+		await vi.waitFor(() => expect(details.textContent).toContain("API Key"));
 		storage.setItem = () => { throw new Error("quota exceeded"); };
 		lines.click();
 		await vi.waitFor(() => expect(lines.disabled).toBe(false));

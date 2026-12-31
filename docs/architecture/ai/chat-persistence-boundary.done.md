@@ -33,6 +33,7 @@ Tauri 初始化无论成功或失败，均不构造 browser history store、不�
 按 [ADR 0018](../../KB/decisions/0018-companion-and-work-chat.md)，宿主按 profile 内的 `suiteId` 为每只桌宠绑定唯一一条主聊天。`companion_day` 不再是分片键：非空只表示「本套组的主聊天」，值是主聊天首次受理新消息时的本地日期（来自宿主时钟）。跨日完成的轮次、工具事件和停止操作仍跟随同一会话，日期变化不会运行后台任务、另起 Pi 历史或生成摘要。
 
 - [宿主存储](../../../src-tauri/src/commands/chat_turns/store/companion.rs)用 `hosted-turns.sqlite` 的 `turn_sessions.companion_day` 记录绑定，`user_version` 2 以 `one_companion_session_per_suite` 唯一索引（`suite_id`，`WHERE companion_day IS NOT NULL`）取代原按日唯一索引。打开、定位或选择模型只需要套组：尚未绑定时宿主返回临时候选 ID 和今天的日期，首次受理在同一事务中持久化会话（写入打开日）、Pi 绑定、尝试和默认模型。模型引用与版本保存在 `companion_models`，每宠一条，允许先手选再发消息。手选需要匹配预期版本。删除主聊天记录保留该模型和独立的私人记忆。
+- 主聊天尚未绑定时，候选 ID 只由当前宿主进程按套组保存在内存中。它用于身份核对，也可让已保存陪伴模型的桌面互动先行使用空历史运行触摸短答和记录短期活动观察。候选不会创建展示索引行、消息、未读记录或 Pi 历史。首条正式主聊天消息受理时沿用同一候选 ID，在上述事务中完成正式绑定。
 - [展示索引](../../../src-tauri/src/commands/chat_database/schema.rs)在 `chat.sqlite` v11 增加可空的 `chat_sessions.companion_day`，v12 改为按套组唯一（`idx_chat_main_chat_per_suite`）。非空表示主聊天，标题为「主聊天」，日期由宿主投影和修复，跨日不设置 `archived_at`。普通会话写入接口无权分配该标记、覆盖宿主的主聊天 ID、给主聊天改名或替换主聊天模型。
 - 标记为空的旧会话（含被降级的按日陪伴片段）整体保留在列表中作为独立对话，既有可写性和套组归属不变。`chat_meta` 中的 `work_session_id:<suiteId>`（v11 升级时从有效的 `active_session_id` 初始化）仍由 `chat_set_active_session` 维护，含义是本宠最近选中的独立对话：主聊天被排除也不能写入该键，`chat_get_active_session_id(suiteId)` 供连接意图入口核对当前选择。0225 起它不再决定任何入口的消息去向，普通打开默认进入主聊天。按宠读取时验证归属和可见性。快捷输入和只读工具都不以列表选择为发送依据。
 - 宿主删除已受理会话时先登记 `turn_sessions.deleting`，再清理 Pi 文件、展示行、附件和轮次。失败时保留待处理标志，冷启动先继续删除，再恢复其余记录。删除主聊天后再次发送将获得新 ID 并重新成为主聊天，原定位不会转向新记录。
