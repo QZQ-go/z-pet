@@ -7,6 +7,8 @@ export const PET_GALLERY_PREVIEW_STORAGE_KEY = 'z-pet.gallery-preview';
 
 /** 单张图片的详情载荷：详情窗口当前项与浏览序列共用同一形状。 */
 export interface PetGalleryPreviewItemPayload {
+	/** The window can outlive the active suite that supplied its browsing sequence. */
+	suiteId?: string;
 	itemId: string | null;
 	src: string;
 	title: string;
@@ -33,6 +35,7 @@ export function writePetGalleryPreviewPayload(
 ): void {
 	const serialize = (sequence: readonly PetGalleryPreviewItemPayload[] | undefined): string =>
 		JSON.stringify({
+			suiteId: payload.suiteId,
 			itemId: payload.itemId,
 			src: payload.src,
 			title: payload.title,

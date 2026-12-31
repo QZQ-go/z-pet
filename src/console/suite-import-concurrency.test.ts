@@ -1,8 +1,7 @@
 // @vitest-environment jsdom
 
 import { describe, expect, it, vi } from 'vitest';
-import { savePetPreferences, type PetPreferences } from '../state/pet-preferences';
-import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { type PetPreferences } from '../state/pet-preferences';
 import { mountPetConsoleApp } from './app';
 import type { PetSuitePackageImportResult } from './suite-package-actions';
 import { createNextSuiteId } from '../state/pet-preferences-service-state';
@@ -10,19 +9,14 @@ import {
 	commitSandboxPreferencesFromAnotherWindow,
 	readSandboxPreferences,
 } from '../pet-app/test-helpers';
-import { createStorageStub, createTestAppearance, openSuitePanel } from './test-helpers';
+import { createStorageStub, createTestAppearance, openSuitePanel, seedTwoSuitePreferences } from './test-helpers';
 
 describe('suite import concurrency', () => {
   it('preserves saved edits and new suites while a package import is pending', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
     vi.stubGlobal('localStorage', storage);
-    savePetPreferences(storage, {
-      petScale: 1,
-      restConfig: DEFAULT_PET_REST_CONFIG,
-      appearanceSources: {},
-      dividerPercent: 50,
-    });
+    await seedTwoSuitePreferences(storage, 'suite-bunny');
     let beforeImport: PetPreferences | undefined;
     let finishImport!: () => void;
     const importSuitePackage = vi.fn((preferences: PetPreferences) => {
@@ -36,7 +30,7 @@ describe('suite import concurrency', () => {
             suiteLibrary: {
               ...latest.suiteLibrary,
               suites: [...latest.suiteLibrary.suites, {
-                ...latest.suiteLibrary.suites[0],
+                ...latest.suiteLibrary.suites[1],
                 id: 'imported-suite', name: 'Imported suite', provenance: { type: 'imported' },
                 galleryItems: [{
                   id: 'imported-image', suiteId: 'imported-suite', name: 'Imported image',
@@ -61,14 +55,14 @@ describe('suite import concurrency', () => {
       openSuitePanel(root);
       root.querySelector<HTMLButtonElement>('[data-suite-import]')!.click();
       expect(importSuitePackage).toHaveBeenCalledOnce();
-      expect(beforeImport!.suiteLibrary.suites).toHaveLength(1);
+      expect(beforeImport!.suiteLibrary.suites).toHaveLength(2);
       // 模拟另一窗口的并发编辑：rename、缩放与新建套组都推进 canonical。
       commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
         ...preferences,
         suiteLibrary: {
           ...preferences.suiteLibrary,
-          suites: preferences.suiteLibrary.suites.map((suite, index) =>
-            index === 0 ? { ...suite, name: 'Edited during import' } : suite,
+          suites: preferences.suiteLibrary.suites.map((suite) =>
+            suite.id === 'suite-bunny' ? { ...suite, name: 'Edited during import' } : suite,
           ),
         },
       }));
@@ -85,23 +79,23 @@ describe('suite import concurrency', () => {
           ...preferences.suiteLibrary,
           activeSuiteId: occupiedId,
           suites: [...preferences.suiteLibrary.suites, {
-            ...preferences.suiteLibrary.suites[0],
+            ...preferences.suiteLibrary.suites[1],
             id: occupiedId, name: 'Created during import', provenance: { type: 'user' },
             galleryItems: [],
           }],
         },
       }));
       finishImport();
-      await vi.waitFor(() => expect(readSandboxPreferences(storage).suiteLibrary.suites).toHaveLength(3));
+      await vi.waitFor(() => expect(readSandboxPreferences(storage).suiteLibrary.suites).toHaveLength(4));
       const saved = readSandboxPreferences(storage);
       expect(saved.petScale).toBe(0.75);
       expect(saved.suiteLibrary.activeSuiteId).toBe(occupiedId);
       expect(saved.suiteLibrary.suites.map((suite) => suite.name)).toEqual([
-        'Edited during import', 'Created during import', 'Imported suite',
+        '猫娘小Z', 'Edited during import', 'Created during import', 'Imported suite',
       ]);
-      expect(new Set(saved.suiteLibrary.suites.map((suite) => suite.id)).size).toBe(3);
-      expect(saved.suiteLibrary.suites[2].provenance?.type).toBe('imported');
-      expect(saved.suiteLibrary.suites[2].galleryItems[0].suiteId).toBe(saved.suiteLibrary.suites[2].id);
+      expect(new Set(saved.suiteLibrary.suites.map((suite) => suite.id)).size).toBe(4);
+      expect(saved.suiteLibrary.suites[3].provenance?.type).toBe('imported');
+      expect(saved.suiteLibrary.suites[3].galleryItems[0].suiteId).toBe(saved.suiteLibrary.suites[3].id);
       // 控制台刷新表面：安装结果出现在套组卡片列表中。
       await vi.waitFor(() => expect(
         root.querySelector('[data-suite-card="imported-suite"]'),

@@ -1,82 +1,50 @@
-import { getSystemSuiteTemplate } from './pet-system-suite-template';
-import type {
-  PetSuite,
-  PetSuitePolicy,
-  PetSuiteProvenance,
-} from './pet-suite-model';
 import {
-  DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
-  DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
+  DEFAULT_PET_SUITE_ID,
+  type PetSuite,
+  type PetSuitePolicy,
+  type PetSuiteProvenance,
 } from './pet-suite-model';
+
+// Only the reserved local identity confers ownership. Package metadata and
+// persisted provenance are untrusted, including a claim to be built in.
+export function isBuiltinPetSuiteId(suiteId: string | undefined): boolean {
+  return typeof suiteId === 'string' && suiteId.trim() === DEFAULT_PET_SUITE_ID;
+}
+
+export function isBuiltinPetSuite(suite: Pick<PetSuite, 'id'> | undefined): boolean {
+  return isBuiltinPetSuiteId(suite?.id);
+}
+
+export function assertPetSuiteWritable(suiteId: string): void {
+  if (isBuiltinPetSuiteId(suiteId)) throw new Error('suite-protected');
+}
 
 export function sanitizePetSuiteProvenance(
   provenance: unknown,
   suiteId: string,
 ): PetSuiteProvenance {
+  if (isBuiltinPetSuiteId(suiteId)) return { type: 'builtin' };
   if (typeof provenance === 'object' && provenance !== null) {
     const candidate = provenance as Partial<PetSuiteProvenance>;
-
-    if (
-      candidate.type === 'template-seeded' &&
-      typeof candidate.templateId === 'string' &&
-      typeof candidate.templateVersion === 'number' &&
-      Number.isInteger(candidate.templateVersion) &&
-      getSystemSuiteTemplate(candidate.templateId)
-    ) {
-      return {
-        type: 'template-seeded',
-        templateId: candidate.templateId,
-        templateVersion: candidate.templateVersion,
-      };
-    }
-
     if (candidate.type === 'imported') {
       return typeof candidate.packageId === 'string' && candidate.packageId.trim().length > 0
         ? { type: 'imported', packageId: candidate.packageId.trim() }
         : { type: 'imported' };
     }
-
-    if (candidate.type === 'user') {
-      return { type: 'user' };
-    }
   }
-
-  return suiteId === 'default-suite'
-    ? {
-        type: 'template-seeded',
-        templateId: DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
-        templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
-      }
-    : { type: 'user' };
+  return { type: 'user' };
 }
 
 export function projectPetSuitePolicy(
   suite: PetSuite | undefined,
   suiteLibrary: { suites: readonly PetSuite[] },
 ): PetSuitePolicy {
-  const provenance = suite ? sanitizePetSuiteProvenance(suite.provenance, suite.id) : undefined;
-  const resetTemplateId = provenance?.type === 'template-seeded' &&
-    getSystemSuiteTemplate(provenance.templateId)
-    ? provenance.templateId
-    : undefined;
-
+  const editable = Boolean(suite) && !isBuiltinPetSuite(suite);
   return {
-    canEdit: Boolean(suite),
-    canRename: Boolean(suite),
-    canDelete: Boolean(suite) && suiteLibrary.suites.length > 1,
-    canDuplicate: Boolean(suite),
+    canEdit: editable,
+    canRename: editable,
+    canDelete: editable && suiteLibrary.suites.length > 1,
+    canDuplicate: editable,
     canExport: Boolean(suite),
-    canResetFromTemplate: resetTemplateId !== undefined,
-    ...(resetTemplateId ? { resetTemplateId } : {}),
   };
-}
-
-export function isTemplateSeededSuite(suite: PetSuite | undefined): boolean {
-  if (!suite) {
-    return false;
-  }
-
-  const provenance = sanitizePetSuiteProvenance(suite.provenance, suite.id);
-  return provenance.type === 'template-seeded' &&
-    getSystemSuiteTemplate(provenance.templateId) !== null;
 }

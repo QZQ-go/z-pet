@@ -1,3 +1,5 @@
+import { changesBuiltinPet } from './pet-preferences-builtin';
+import { isBuiltinPetSuiteId } from './pet-suite-policy';
 import {
   createDefaultPetActionEditorSuiteActionGroups,
   type PetActionGroupSetting,
@@ -34,7 +36,6 @@ import { createPetPreferencesSaveCandidate } from './pet-preferences-storage';
 import { createNextImportedSuiteId } from './pet-preferences-suite-library';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import {
-  addDefaultSuiteFromTemplateToPreferences,
   canDeleteSuite,
   clonePreferences,
   cloneSuite,
@@ -44,7 +45,6 @@ import {
   deleteCreatedActionGroupFromPreferences,
   getActiveSuite,
   normalizeSuiteName,
-  resetSuiteFromTemplateInPreferences,
   retainCanonicalLegacyMemory,
   setCreatedActionGroupAssetInPreferences,
   type PetCreatedActionGroupAssetSelection,
@@ -62,7 +62,6 @@ export interface PetPreferencesService {
   appendImportedSuite(suite: PetSuite): PetPreferences;
   setActiveSuiteId(suiteId: string): PetPreferences;
   createSuite(name: string): PetPreferences;
-  addDefaultSuiteFromTemplate(): PetPreferences;
   duplicateActiveSuite(name: string): PetPreferences;
   renameActiveSuite(name: string): PetPreferences;
   deleteSuite(suiteId: string): PetPreferences;
@@ -78,7 +77,6 @@ export interface PetPreferencesService {
   setDividerPercent(dividerPercent: number): PetPreferences;
   setActionEditorActionGroupSetting(slot: PetVisualSlot, setting: PetActionGroupSetting): PetPreferences;
   resetActionEditorActionGroupSetting(slot: PetVisualSlot): PetPreferences;
-  resetActiveSuiteFromTemplate(): PetPreferences;
   setCreatedActionGroupAsset(actionGroupId: string, selection: PetCreatedActionGroupAssetSelection): PetPreferences;
   deleteActionEditorActionGroup(actionGroupId: string): PetPreferences;
   deleteCreatedActionGroup(actionGroupId: string): PetPreferences;
@@ -278,12 +276,14 @@ export function createPetPreferencesService({
     },
     replacePreferences(preferences) {
       return commit((current) =>
+        changesBuiltinPet(current, preferences) ? current :
         preferences.suiteLibrary.activeSuiteId === current.suiteLibrary.activeSuiteId
           ? sanitizePetPreferences(createPetPreferencesSaveCandidate(preferences, current))
           : preferences,
       );
     },
     appendImportedSuite(suite) {
+      if (isBuiltinPetSuiteId(suite.id)) return clonePreferences(snapshot);
       return commit((current) => {
         const id = current.suiteLibrary.suites.some((existing) => existing.id === suite.id)
           ? createNextImportedSuiteId(current.suiteLibrary.suites)
@@ -296,6 +296,7 @@ export function createPetPreferencesService({
               ...current.suiteLibrary.suites,
               {
                 ...suite,
+                provenance: suite.provenance?.type === 'imported' ? suite.provenance : { type: 'imported' },
                 id,
                 galleryItems: suite.galleryItems.map((item) => ({ ...item, suiteId: id })),
               },
@@ -329,11 +330,9 @@ export function createPetPreferencesService({
         };
       });
     },
-    addDefaultSuiteFromTemplate() {
-      return commit((currentSnapshot) => addDefaultSuiteFromTemplateToPreferences(currentSnapshot));
-    },
     duplicateActiveSuite(name) {
       return commit((currentSnapshot) => {
+        if (isBuiltinPetSuiteId(currentSnapshot.suiteLibrary.activeSuiteId)) return currentSnapshot;
         const activeSuite = getActiveSuite(currentSnapshot);
         const suite = cloneSuite(activeSuite, {
           id: createNextSuiteId(currentSnapshot),
@@ -354,6 +353,7 @@ export function createPetPreferencesService({
     },
     renameActiveSuite(name) {
       return commit((currentSnapshot) => {
+        if (isBuiltinPetSuiteId(currentSnapshot.suiteLibrary.activeSuiteId)) return currentSnapshot;
         const activeSuiteId = currentSnapshot.suiteLibrary.activeSuiteId;
 
         return {
@@ -520,12 +520,6 @@ export function createPetPreferencesService({
         });
       });
     },
-    resetActiveSuiteFromTemplate() {
-      return commit((currentSnapshot) => resetSuiteFromTemplateInPreferences(
-        currentSnapshot,
-        currentSnapshot.suiteLibrary.activeSuiteId,
-      ));
-    },
     setCreatedActionGroupAsset(actionGroupId, selection) {
       return commit((currentSnapshot) => setCreatedActionGroupAssetInPreferences(
         currentSnapshot,
@@ -544,6 +538,7 @@ export function createPetPreferencesService({
     },
     appendSuiteGalleryItems(suiteId, galleryItems) {
       return commit((currentSnapshot) => {
+        if (isBuiltinPetSuiteId(suiteId)) return currentSnapshot;
         const targetSuite = currentSnapshot.suiteLibrary.suites.find((suite) => suite.id === suiteId);
         if (!targetSuite) {
           throw new Error('Target suite no longer exists');
@@ -575,6 +570,7 @@ export function createPetPreferencesService({
     },
     prependSuiteGalleryItems(suiteId, galleryItems) {
       return commit((currentSnapshot) => {
+        if (isBuiltinPetSuiteId(suiteId)) return currentSnapshot;
         const targetSuite = currentSnapshot.suiteLibrary.suites.find((suite) => suite.id === suiteId);
         if (!targetSuite) {
           throw new Error('Target suite no longer exists');
@@ -606,6 +602,7 @@ export function createPetPreferencesService({
     },
     deleteSuiteGalleryItems(suiteId, itemIds) {
       return commit((currentSnapshot) => {
+        if (isBuiltinPetSuiteId(suiteId)) return currentSnapshot;
         const plan = planPetGalleryBatchDeletion(
           currentSnapshot,
           suiteId,
@@ -680,6 +677,7 @@ export function createPetPreferencesService({
     },
     setGallerySystemItemName(itemId, name) {
       return commit((currentSnapshot) => {
+        if (isBuiltinPetSuiteId(currentSnapshot.suiteLibrary.activeSuiteId)) return currentSnapshot;
         const nextGallerySystemItemNames = { ...currentSnapshot.gallerySystemItemNames };
         const normalizedName = name.trim();
 

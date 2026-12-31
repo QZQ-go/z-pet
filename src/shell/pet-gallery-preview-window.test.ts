@@ -8,6 +8,7 @@ interface MockImageDimensions {
 }
 
 interface GalleryDetailWindowOptions {
+	suiteId?: string;
 	itemId: string | null;
 	src: string;
 	title: string;
@@ -274,6 +275,7 @@ function openGalleryDetailWindow(options: GalleryDetailWindowOptions): Promise<v
 		getByLabelMock.mockResolvedValue(null);
 
 		await openGalleryDetailWindow({
+			suiteId: 'user-suite',
 			itemId: 'gallery-2',
 			src: '/working.webp',
 			title: '工作状态',
@@ -293,6 +295,7 @@ function openGalleryDetailWindow(options: GalleryDetailWindowOptions): Promise<v
 		});
 
 		const stored = JSON.parse(localStorage.getItem(PET_GALLERY_PREVIEW_STORAGE_KEY) ?? '{}');
+		expect(stored.suiteId).toBe('user-suite');
 		expect(stored.itemId).toBe('gallery-2');
 		expect(stored.sequence.map((entry: { itemId: string }) => entry.itemId)).toEqual([
 			'gallery-1',

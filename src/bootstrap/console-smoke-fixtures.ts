@@ -17,7 +17,7 @@ import type { PetSkillRegistryClient } from "../skills/pet-skill-registry-client
 import type { PetSkillRegistrySkill, PetSkillRegistrySnapshot, PetSkillSourceStatus } from "../skills/pet-skill-contract";
 import type { ConsoleSmokeScenarioId } from "./console-smoke-scenarios";
 
-/** 图库 smoke：被默认套组外观引用，用于展示「使用中」锁定态的用户资产。 */
+/** 图库 smoke：被示例用户套组外观引用，用于展示「使用中」锁定态的用户资产。 */
 const SMOKE_GALLERY_LOCKED_ASSET_ID = "user:smoke-gallery/phone-alt";
 
 function createSmokeGalleryImageSrc(hue: number): string {
@@ -73,14 +73,13 @@ function createSmokeGalleryUserItems(suiteId: string): PetGalleryItem[] {
 	}));
 }
 
-/** 图库 smoke：默认套组补充用户资产，其中一项被外观引用（锁定态）。 */
+/** 图库 smoke：示例用户套组补充用户资产，其中一项被外观引用（锁定态）。 */
 function seedSmokeGalleryAssets(suite: PetSuite): void {
 	suite.galleryItems = [
 		...suite.galleryItems,
 		...createSmokeGalleryUserItems(suite.id),
 	];
-	// 用外观引用建立锁定态：默认套组的 legacy 素材池 / 自建动作组在偏好清洗时
-	// 会按模板重建，只有显式 appearanceRef 的 user 引用能稳定保留。
+	// 用显式外观引用建立「使用中」锁定态。
 	suite.appearanceRefs = {
 		...suite.appearanceRefs,
 		"free-activity": { type: "user", assetId: SMOKE_GALLERY_LOCKED_ASSET_ID },
@@ -287,12 +286,13 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 			});
 		}
 	}
-	// 图库 smoke：默认套组始终带用户资产，?view=console-smoke&section=gallery
-	// 与 scenario=gallery-assets 都能看到普通网格、可选 / 锁定 / 系统卡片。
-	seedSmokeGalleryAssets(template);
-	// gallery-pages 场景补足三页用户资产，验收分页控件状态与页码跳转。
-	if (scenario === "gallery-pages") {
-		seedSmokeGalleryPagedAssets(template);
+	// 内置桌宠由应用投影，可编辑的图库和蓝图样例只挂在用户套组上。
+	const example = suites[0];
+	if (scenario === undefined || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "blueprint-notices") {
+		preferences.suiteLibrary.suites.push(example);
+		preferences.suiteLibrary.activeSuiteId = example.id;
+		seedSmokeGalleryAssets(example);
+		if (scenario === "gallery-pages") seedSmokeGalleryPagedAssets(example);
 	}
 	if (scenario === "action-templates") {
 		const actionTemplateSuite = createSmokeActionTemplateSuite(template);
@@ -300,16 +300,16 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 		preferences.suiteLibrary.activeSuiteId = actionTemplateSuite.id;
 	}
 	if (scenario === "blueprint-notices") {
-		const routes = template.actionRoutes ?? derivePetActionRoutesFromLegacy(template);
-		template.actionRoutes = {
+		const routes = example.actionRoutes ?? derivePetActionRoutesFromLegacy(example);
+		example.actionRoutes = {
 			...routes,
 			routes: routes.routes.filter(({ trigger }) => trigger.token !== "ai.expression.shy" && trigger.token !== "ai.presence.thinking"),
 		};
-		const feedbackGroup = template.actionGroupsV2?.groups.find((group) => group.behavior.stateGroupId === "user-feedback");
+		const feedbackGroup = example.actionGroupsV2?.groups.find((group) => group.behavior.stateGroupId === "user-feedback");
 		if (!feedbackGroup) throw new Error("smoke blueprint fixture missing user-feedback group");
 		for (const material of feedbackGroup.visual.materialPool.materials) material.enabled = false;
 		// ZP-2026-0229：两个说话候选跨状态组，蓝图 inspector 可核对候选顺序、频率与说话线路。
-		template.speechPose = { version: 1, actionGroupIds: [feedbackGroup.id, "feedback-shy"], frequency: "reply" };
+		example.speechPose = { version: 1, actionGroupIds: [feedbackGroup.id, "feedback-shy"], frequency: "reply" };
 	}
 	if (isBlueprintPoolScenario(scenario)) {
 		const blueprintSuite = createSmokeBlueprintPoolSuite(template, scenario);

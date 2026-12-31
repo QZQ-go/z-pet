@@ -15,7 +15,7 @@ import {
 } from '../suite/pet-suite-asset-resolver';
 import type { PetSuite } from '../suite/pet-suite-model';
 import { resolveSuiteAvatarIdleSource } from '../suite/resolve-suite-avatar-src';
-import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../suite/pet-system-suite-template';
+import { createBuiltinPetSuite } from '../suite/pet-system-suite-template';
 import { DEFAULT_PET_TRIGGER_BINDINGS, sanitizePetTriggerBindings } from '../suite/pet-trigger-bindings';
 import { clonePetActionDescriptions, clonePetActionLines, type PetActionLine } from '../suite/pet-action-lines';
 import {
@@ -28,7 +28,7 @@ import { createPreviewCaption } from './pet-action-preview-caption';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 
 export function createActionWorkflowPreviewData(
-	suite: PetSuite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite(),
+	suite: PetSuite = createBuiltinPetSuite(),
 	installedAssetRegistry: InstalledAssetRegistry = {},
 	performanceProfile?: PetPerformanceProfile,
 ) {

@@ -1,3 +1,4 @@
+import { createEditablePetPreferences } from './editable-pet-test-fixture';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakePreferencesRepository } from './pet-preferences-repository-fake';
 import { encodePreferencesEnvelope } from './pet-preferences-envelope';
@@ -34,12 +35,18 @@ function createOperationIds(): () => string {
   };
 }
 
-async function createMountedOperations(): Promise<{
+async function createMountedOperations(active: 'builtin' | 'user' = 'builtin'): Promise<{
   repository: ReturnType<typeof createFakePreferencesRepository>;
   operations: PetPreferencesOperations;
   service: ReturnType<typeof createPetPreferencesRepositoryService>;
 }> {
   const repository = createFakePreferencesRepository();
+  if (active === 'user') {
+    await repository.initializeDefault();
+    const envelope = repository.readDecodedEnvelope()!;
+    envelope.preferences = createEditablePetPreferences({ galleryItems: [] });
+    repository.writeCanonicalRaw(encodePreferencesEnvelope(envelope));
+  }
   const service = createPetPreferencesRepositoryService({
     repository,
     createOperationId: createOperationIds(),
@@ -51,9 +58,10 @@ async function createMountedOperations(): Promise<{
 }
 
 function addSecondSuite(preferences: PetPreferences): PetPreferences {
-  const template = preferences.suiteLibrary.suites[0];
+  const template = preferences.suiteLibrary.suites.find(suite => suite.id === preferences.suiteLibrary.activeSuiteId)!;
   const suite: PetSuite = {
     ...template,
+    provenance: { type: 'user' },
     id: 'second-suite',
     name: '第二套组',
     galleryItems: [],
@@ -107,8 +115,81 @@ function createAvatarFixtures(nonce: string) {
 }
 
 describe('createPetPreferencesOperations', () => {
+  it('rejects bundled pet edits before any commit, handoff or revision change', async () => {
+    const { service, repository } = await createMountedOperations();
+    const begin = vi.fn();
+    const operations = createPetPreferencesOperations(service, {
+      suiteHandoff: { begin, listActiveRequestIds: vi.fn(), stopRequest: vi.fn(), end: vi.fn() },
+    });
+    const commit = vi.spyOn(repository, 'commit');
+    const before = service.getSnapshot()!;
+    const suite = before.suiteLibrary.suites[0];
+    const id = suite.id;
+    const { avatar, galleryItems } = createAvatarFixtures('blocked');
+    const replacement = { ...suite, id: 'replacement', name: '替换' };
+    const writes = [
+      operations.renameActiveSuite('改名'),
+      operations.duplicateActiveSuite('复制'),
+      operations.deleteSuite(id),
+      operations.setActiveSuiteAvatar(avatar, galleryItems),
+      operations.setActiveSuitePersona({ ...suite.aiPersona!, identity: { ...suite.aiPersona!.identity, name: '改名' } }),
+      operations.setActiveSuiteChatStage({ schemaVersion: 1, scaleMultiplier: 1.2, offsetX: 0, offsetY: 0 }),
+      operations.setSuiteIdleMotionStyle(id, 'vertical'),
+      operations.setAppearanceSource('idle', '/other.webp'),
+      operations.resetAppearanceSource('idle'),
+      operations.setSchedulerConfig(DEFAULT_PET_SCHEDULER_CONFIG),
+      operations.deleteCreatedActionGroup('xiaoz-butterfly'),
+      operations.resetActionEditorActionGroupSetting('idle'),
+      operations.setGalleryItems(galleryItems),
+      operations.appendSuiteGalleryItems(id, galleryItems),
+      operations.prependSuiteGalleryItems(id, galleryItems),
+      operations.deleteSuiteGalleryItems(id, [suite.galleryItems[0].id]),
+      operations.setGalleryItemUserImageName(suite.galleryItems[0].id, '改名'),
+      operations.setGallerySystemItemName(suite.galleryItems[0].id, '改名'),
+      operations.resetSurfaceEditablePreferences(),
+      operations.appendImportedSuite(suite),
+      operations.appendImportedSuite(replacement, { suiteId: id }),
+      operations.replaceSuitePackage(id, replacement, { kind: 'suite-package-upgrade', expectedRevision: 0, operationId: 'upgrade' }),
+      operations.replaceSuitePackage(id, replacement, { kind: 'suite-package-restore', expectedRevision: 0, operationId: 'restore' }),
+      operations.replacePreferences({ ...before, suiteLibrary: { activeSuiteId: id, suites: [] } }, { expectedRevision: 0 }),
+      operations.replacePreferences({ ...before, suiteLibrary: { activeSuiteId: id, suites: [suite, suite] } }, { expectedRevision: 0 }),
+      operations.submitPlan({ kind: 'app-field', targetSuiteId: ' default-suite ', fingerprintSource: 'edit', recompute: vi.fn() }),
+      operations.submitPlan({
+        kind: 'app-field', fingerprintSource: 'edit', recompute(current) {
+          current.suiteLibrary.suites[0].name = '改名';
+          return current;
+        },
+      }),
+      service.submit({ kind: 'app-field', fingerprintSource: 'edit', recompute: current => ({ ...current, galleryItems: [] }) }),
+    ];
+    for (const result of await Promise.all(writes)) {
+      expect(result).toMatchObject({ status: 'conflict', reason: 'suite-protected' });
+    }
+    expect(begin).not.toHaveBeenCalled();
+    expect(commit).not.toHaveBeenCalled();
+    expect(service.getSnapshot()).toEqual(before);
+    expect(repository.readDecodedEnvelope()?.revision).toBe(0);
+  });
+
+  it('blocks forged active projections and returns to the bundled pet when deleting the final user pet', async () => {
+    const { service, operations, repository } = await createMountedOperations('user');
+    const before = service.getSnapshot()!;
+    const builtin = before.suiteLibrary.suites[0];
+    const result = await service.submit({
+      kind: 'app-field', fingerprintSource: 'switch',
+      recompute: current => ({ ...setActiveSuiteInPreferences(current, builtin.id), appearanceSources: { idle: 'forged' } }),
+    });
+    expect(result).toMatchObject({ status: 'conflict', reason: 'suite-protected' });
+    expect(service.getSnapshot()).toEqual(before);
+    expect(repository.readDecodedEnvelope()?.revision).toBe(0);
+    expect((await operations.deleteSuite(before.suiteLibrary.activeSuiteId)).status).toBe('committed');
+    expect(service.getSnapshot()!.suiteLibrary).toMatchObject({
+      activeSuiteId: builtin.id, suites: [{ id: builtin.id, provenance: { type: 'builtin' } }],
+    });
+  });
+
   it('persists chat stage only on the captured suite and clears it without changing desktop scale', async () => {
-    const { repository, operations, service } = await createMountedOperations();
+    const { repository, operations, service } = await createMountedOperations('user');
     await operations.submitPlan({ kind: 'library-restore', fingerprintSource: 'seed-stage', recompute: addSecondSuite });
     const original = service.getSnapshot()!;
     const target = original.suiteLibrary.activeSuiteId;
@@ -140,7 +221,7 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('persists idle motion on the specified suite across switching, reloading and copying', async () => {
-    const { repository, operations, service } = await createMountedOperations();
+    const { repository, operations, service } = await createMountedOperations('user');
     const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
     await operations.submitPlan({ kind: 'library-restore', fingerprintSource: 'seed-idle-motion', recompute: addSecondSuite });
     await operations.setActiveSuiteId('second-suite');
@@ -187,7 +268,7 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('sets the theme preference as an app-field mutation and keeps suite data intact', async () => {
-    const { repository, operations, service } = await createMountedOperations();
+    const { repository, operations, service } = await createMountedOperations('user');
     await operations.submitPlan({
       kind: 'library-restore',
       fingerprintSource: 'seed-second-suite',
@@ -281,7 +362,7 @@ describe('createPetPreferencesOperations', () => {
     const seeded = await service.submit({
       kind: 'library-restore',
       fingerprintSource: 'seed',
-      recompute: (current) => addSecondSuite(current),
+      recompute: () => addSecondSuite(createEditablePetPreferences()),
     });
     expect(seeded.status).toBe('committed');
 
@@ -293,7 +374,7 @@ describe('createPetPreferencesOperations', () => {
 
     const activeId = outcome.snapshot.suiteLibrary.activeSuiteId;
     const active = outcome.snapshot.suiteLibrary.suites.find((suite) => suite.id === activeId)!;
-    const other = outcome.snapshot.suiteLibrary.suites.find((suite) => suite.id !== activeId)!;
+    const other = outcome.snapshot.suiteLibrary.suites.find((suite) => suite.id === 'second-suite')!;
 
     expect(active.name).toBe('新名字');
     expect(other.name).toBe('第二套组');
@@ -541,7 +622,7 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('deletes a deduplicated batch with reliable removed, locked, and missing counts', async () => {
-    const { operations, service } = await createMountedOperations();
+    const { operations, service } = await createMountedOperations('user');
     const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
     const item = (id: string, src = `/${id}.webp`) => ({
       id,
@@ -584,7 +665,7 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('locks a target item referenced by another suite and binds deletion to the target suite', async () => {
-    const { operations, service } = await createMountedOperations();
+    const { operations, service } = await createMountedOperations('user');
     const firstSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
     await operations.appendSuiteGalleryItems(firstSuiteId, [{
       id: 'shared-item',
@@ -621,7 +702,7 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('returns a target-suite conflict and preserves the request when the suite is removed', async () => {
-    const { operations, service } = await createMountedOperations();
+    const { operations, service } = await createMountedOperations('user');
     const targetSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
     await operations.submitPlan({
       kind: 'library-restore',
@@ -641,7 +722,7 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('does not report a batch as committed when storage fails', async () => {
-    const { operations, repository, service } = await createMountedOperations();
+    const { operations, repository, service } = await createMountedOperations('user');
     const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
     await operations.appendSuiteGalleryItems(suiteId, [{
       id: 'storage-failure-item',
@@ -663,7 +744,7 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('performs one repository submission for the batch and does not delete system items', async () => {
-    const { operations, repository, service } = await createMountedOperations();
+    const { operations, repository, service } = await createMountedOperations('user');
     const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
     await operations.appendSuiteGalleryItems(suiteId, ['one', 'two'].map((id) => ({
       id,
@@ -703,7 +784,7 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('rechecks all-suite references after a CAS retry and keeps the original target suite', async () => {
-    const { operations, repository, service } = await createMountedOperations();
+    const { operations, repository, service } = await createMountedOperations('user');
     const targetSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
     await operations.appendSuiteGalleryItems(targetSuiteId, ['newly-used', 'still-free'].map((id) => ({
       id,
@@ -761,7 +842,7 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('reports unchanged with zero deletions for an empty or missing-only batch', async () => {
-    const { operations, repository, service } = await createMountedOperations();
+    const { operations, repository, service } = await createMountedOperations('user');
     const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
     const commitSpy = vi.spyOn(repository, 'commit');
 
@@ -795,11 +876,10 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('retires recommendations on the third pet even if acquired out of the console and later deleted', async () => {
-    const { operations, service, repository } = await createMountedOperations();
-    await operations.addDefaultSuiteFromTemplate();
+    const { operations, service, repository } = await createMountedOperations('user');
     const two = service.getSnapshot()!;
     expect(arePetRecommendationsDismissed(two)).toBe(false);
-    await operations.appendImportedSuite(two.suiteLibrary.suites[0], { suiteId: 'third' });
+    await operations.appendImportedSuite(two.suiteLibrary.suites[1], { suiteId: 'third' });
     expect(repository.readDecodedEnvelope()!.preferences.petRecommendationsDismissed).toBe(true);
     await operations.deleteSuite('third');
     expect(repository.readDecodedEnvelope()!.preferences.petRecommendationsDismissed).toBe(true);
@@ -807,10 +887,10 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('remembers a legacy profile with three pets when its first mutation removes the active one', async () => {
-    const { operations, service, repository } = await createMountedOperations();
+    const { operations, service, repository } = await createMountedOperations('user');
     const legacy = repository.readDecodedEnvelope()!;
-    const first = legacy.preferences.suiteLibrary.suites[0];
-    legacy.preferences.suiteLibrary.suites.push({ ...first, id: 'b' }, { ...first, id: 'c' });
+    const first = legacy.preferences.suiteLibrary.suites[1];
+    legacy.preferences.suiteLibrary.suites.push({ ...first, id: 'b' });
     repository.writeCanonicalRaw(JSON.stringify(legacy));
     service.unmount();
     await service.mount();
@@ -840,8 +920,8 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('assigns a fresh suite id when an imported suite id collides', async () => {
-    const { operations, service } = await createMountedOperations();
-    const existing = service.getSnapshot()!.suiteLibrary.suites[0];
+    const { operations, service } = await createMountedOperations('user');
+    const existing = service.getSnapshot()!.suiteLibrary.suites[1];
 
     const outcome = await operations.appendImportedSuite({
       ...existing,
@@ -854,7 +934,7 @@ describe('createPetPreferencesOperations', () => {
 
     const ids = outcome.snapshot.suiteLibrary.suites.map((suite) => suite.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.length).toBe(2);
+    expect(ids.length).toBe(3);
   });
 
   it('forwards an imported suite operation id to the repository commit', async () => {
@@ -874,13 +954,13 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('persists the complete active package and swaps the single recovery slot on restore', async () => {
-    const { operations, service, repository } = await createMountedOperations();
+    const { operations, service, repository } = await createMountedOperations('user');
     const oldAvatar = createAvatarFixtures('before-package-upgrade');
     await operations.dismissPetRecommendations();
     await operations.setThemePreference('dark');
     await operations.setActiveSuiteAvatar(oldAvatar.avatar, oldAvatar.galleryItems);
     const initial = service.getSnapshot()!;
-    const target = initial.suiteLibrary.suites[0];
+    const target = initial.suiteLibrary.suites[1];
     const [appearance] = createAvatarFixtures('replacement-package').galleryItems;
     const actionGroupsV2 = {
       ...target.actionGroupsV2!,
@@ -917,7 +997,7 @@ describe('createPetPreferencesOperations', () => {
     expect(first.snapshot.suiteLibrary.activeSuiteId).toBe(initial.suiteLibrary.activeSuiteId);
     expect(first.snapshot.themePreference).toBe('dark');
     const storedUpgrade = repository.readDecodedEnvelope()!.preferences;
-    expect(storedUpgrade.suiteLibrary.suites[0]).toMatchObject({
+    expect(storedUpgrade.suiteLibrary.suites[1]).toMatchObject({
       id: target.id,
       name: 'Upgraded Pet',
       idleMotionStyle: 'vertical',
@@ -933,10 +1013,10 @@ describe('createPetPreferencesOperations', () => {
     expect(storedUpgrade.appearanceRefs).toEqual(upgraded.appearanceRefs);
     expect(storedUpgrade.avatar).toBeUndefined();
     expect(storedUpgrade.aiPersona).toBeUndefined();
-    expect(storedUpgrade.suiteLibrary.suites[0].avatar).toBeUndefined();
-    expect(storedUpgrade.localAppState.galleryItems).toEqual(storedUpgrade.suiteLibrary.suites[0].galleryItems);
-    expect(storedUpgrade.suiteLibrary.suites[0].galleryItems.map((item) => item.id)).toContain(appearance.id);
-    expect(storedUpgrade.suiteLibrary.suites[0].galleryItems.map((item) => item.id)).not.toContain(oldAvatar.avatarAssetId);
+    expect(storedUpgrade.suiteLibrary.suites[1].avatar).toBeUndefined();
+    expect(storedUpgrade.localAppState.galleryItems).toEqual(storedUpgrade.suiteLibrary.suites[1].galleryItems);
+    expect(storedUpgrade.suiteLibrary.suites[1].galleryItems.map((item) => item.id)).toContain(appearance.id);
+    expect(storedUpgrade.suiteLibrary.suites[1].galleryItems.map((item) => item.id)).not.toContain(oldAvatar.avatarAssetId);
     expect(storedUpgrade.suiteRecoverySlots[target.id]?.suite).toMatchObject({
       id: target.id, name: target.name, avatar: oldAvatar.avatar,
     });
@@ -967,9 +1047,9 @@ describe('createPetPreferencesOperations', () => {
     if (restored.status !== 'committed') return;
     const storedRestore = repository.readDecodedEnvelope()!.preferences;
     expect(storedRestore.petRecommendationsDismissed).toBe(true);
-    expect(storedRestore.suiteLibrary.suites[0].importedPackageSha256).toBe('a'.repeat(64));
+    expect(storedRestore.suiteLibrary.suites[1].importedPackageSha256).toBe('a'.repeat(64));
     expect(storedRestore.suiteRecoverySlots[target.id].suite.importedPackageSha256).toBe('b'.repeat(64));
-    expect(storedRestore.suiteLibrary.suites[0]).toMatchObject({
+    expect(storedRestore.suiteLibrary.suites[1]).toMatchObject({
       id: target.id, name: 'Upgraded Pet', idleMotionStyle: 'vertical', schedulerConfig: upgraded.schedulerConfig,
     });
     expect(storedRestore.schedulerConfig).toEqual(upgraded.schedulerConfig);
@@ -1021,9 +1101,9 @@ describe('createPetPreferencesOperations', () => {
   });
 
   it('rejects suite package replacement on a stale revision without changing current or recovery state', async () => {
-    const { operations, service } = await createMountedOperations();
+    const { operations, service } = await createMountedOperations('user');
     const initial = service.getSnapshot()!;
-    const target = initial.suiteLibrary.suites[0];
+    const target = initial.suiteLibrary.suites[1];
     await operations.setThemePreference('dark');
     const outcome = await operations.replaceSuitePackage(target.id, { ...target, name: 'Stale Update' }, {
       operationId: 'upgrade-stale-revision',
@@ -1032,7 +1112,7 @@ describe('createPetPreferencesOperations', () => {
     });
     expect(outcome.status).toBe('conflict');
     if (outcome.status === 'conflict') expect(outcome.reason).toBe('revision-conflict');
-    expect(service.getSnapshot()?.suiteLibrary.suites[0]?.name).toBe(target.name);
+    expect(service.getSnapshot()?.suiteLibrary.suites[1]?.name).toBe(target.name);
     expect(service.getSnapshot()?.suiteRecoverySlots[target.id]).toBeUndefined();
   });
 
@@ -1044,7 +1124,7 @@ describe('createPetPreferencesOperations', () => {
 
     const outcome = await operations.deleteSuite(suiteId);
 
-    expect(outcome.status).toBe('unchanged');
+    expect(outcome).toMatchObject({ status: 'conflict', reason: 'suite-protected' });
     expect(repository.readDecodedEnvelope()?.revision).toBe(0);
   });
 
@@ -1185,12 +1265,12 @@ describe('createPetPreferencesOperations', () => {
     };
 
     const seedProjectionSourceSuite = async () => {
-      const mounted = await createMountedOperations();
+      const mounted = await createMountedOperations('user');
       const seeded = await mounted.operations.submitPlan({
         kind: 'library-restore',
         fingerprintSource: 'seed-suite-owned-projection-source',
         recompute: (current) => {
-          const sourceSuite = current.suiteLibrary.suites[0];
+          const sourceSuite = current.suiteLibrary.suites[1];
           const fixtures = buildFixtures(sourceSuite);
           const targetSuite: PetSuite = {
             ...sourceSuite,
@@ -1203,7 +1283,7 @@ describe('createPetPreferencesOperations', () => {
             ...fixtures,
             suiteLibrary: {
               activeSuiteId: sourceSuite.id,
-              suites: [{ ...sourceSuite, ...fixtures }, targetSuite],
+              suites: [current.suiteLibrary.suites[0], { ...sourceSuite, ...fixtures }, targetSuite],
             },
           };
         },
@@ -1228,7 +1308,7 @@ describe('createPetPreferencesOperations', () => {
         typeof value === 'object' && value !== null &&
         ((value as { groups?: Array<{ display?: { name?: string } }> }).groups?.[0]?.display?.name === '源套组专属动作组'),
       actionRoutes: (value) =>
-        JSON.stringify(value).includes('source-only-route'),
+        JSON.stringify(value ?? null).includes('source-only-route'),
     };
 
     const expectDoesNotCarrySourceMarkers = (
@@ -1284,14 +1364,14 @@ describe('createPetPreferencesOperations', () => {
       const deleted = await operations.deleteSuite(sourceId);
       expect(deleted.status).toBe('committed');
       if (deleted.status === 'committed') {
-        expect(deleted.snapshot.suiteLibrary.activeSuiteId).toBe('target-suite');
+        expect(deleted.snapshot.suiteLibrary.activeSuiteId).toBe('default-suite');
         expectDoesNotCarrySourceMarkers('post-delete top-level', (key) => deleted.snapshot[key]);
         expectDoesNotCarrySourceMarkers('fallback suite', (key) =>
-          deleted.snapshot.suiteLibrary.suites.find((suite) => suite.id === 'target-suite')?.[key]);
+          deleted.snapshot.suiteLibrary.suites.find((suite) => suite.id === 'default-suite')?.[key]);
       }
       const stored = repository.readDecodedEnvelope()!.preferences;
       expectDoesNotCarrySourceMarkers('stored fallback suite', (key) =>
-        stored.suiteLibrary.suites.find((suite) => suite.id === 'target-suite')?.[key]);
+        stored.suiteLibrary.suites.find((suite) => suite.id === 'default-suite')?.[key]);
       service.unmount();
     }
 
@@ -1383,7 +1463,7 @@ describe("suite gallery membership scoping (ZP-2026-0144)", () => {
 	});
 
 	it("keeps duplicated suite avatar candidates when the copy clears its avatar", async () => {
-		const { repository, operations, service } = await createMountedOperations();
+		const { repository, operations, service } = await createMountedOperations('user');
 		const defaultSuiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
 		const fixtures = createAvatarFixtures("avatar-copy-0003");
 		expect((await operations.setActiveSuiteAvatar(fixtures.avatar, fixtures.galleryItems)).status).toBe("committed");
@@ -1449,7 +1529,7 @@ describe('suite mutation target binding across CAS retry (ZP-2026-0151 R1)', () 
 		external: PetPreferences;
 		targetSuiteId: string;
 	}> {
-		const { repository, operations, service } = await createMountedOperations();
+		const { repository, operations, service } = await createMountedOperations('user');
 		const seeded = await operations.submitPlan({
 			kind: 'library-restore',
 			fingerprintSource: 'seed-second-suite',
@@ -1631,20 +1711,4 @@ describe('suite mutation target binding across CAS retry (ZP-2026-0151 R1)', () 
 		expect(stored.suiteLibrary.activeSuiteId).toBe(OTHER_SUITE_ID);
 	});
 
-	it('resets the captured suite from its template without projecting onto the active suite', async () => {
-		const { outcome, stored, external, targetSuiteId } = await runWithExternalActiveSwitch(
-			(operations) => operations.resetActiveSuiteFromTemplate(),
-			async (operations) => {
-				await operations.setAppearanceSource('idle', '/reset-me.webp');
-			},
-		);
-
-		expect(outcome.status).toBe('committed');
-		const target = suiteOf(stored, targetSuiteId);
-		expect(target.appearanceSources.idle).not.toBe('/reset-me.webp');
-		const other = expectOtherSuiteUnchanged(stored, external);
-		expect(stored.appearanceSources.idle).toBe(other.appearanceSources.idle);
-		expect(stored.appearanceSources.idle).not.toBe('/reset-me.webp');
-		expect(stored.suiteLibrary.activeSuiteId).toBe(OTHER_SUITE_ID);
-	});
 });

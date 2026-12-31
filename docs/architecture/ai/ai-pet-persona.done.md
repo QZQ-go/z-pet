@@ -1,11 +1,11 @@
 # AI Pet Persona
 
-> Product-Decision: [ADR 0020](../../KB/decisions/0020-app-owned-default-xiaoz.md) makes the default Xiao Z public persona app-owned. Existing template-seeded editing and reset details below describe current code until [ZP-2026-0238](../../tasks/ready/ZP-2026-0238-app-owned-default-xiaoz.md) reconciles them.
+> Product-Decision: [ADR 0020](../../KB/decisions/0020-app-owned-default-xiaoz.md) · [应用内置默认桌宠](../state/builtin-default-pet.done.md)
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-28（ZP-2026-0181：canonical preferences 与聊天记录迁入用户 profile；此前为 ZP-2026-0178：稳定宿主 Agent 执行契约与桌宠陪伴 / persona 作为独立必保留 system 块；补充 Pi 最终顺序、预算和工具往返评测边界；此前改动见 ZP-2026-0149 等）
-> Verified: 2026-11-08
+> 最后更新：2026-12-31（官方公开人格与内置私人记忆）
+> Verified: 2026-12-31
 > Code-Anchor: `src/ai/pet-ai-persona.ts#sanitizePetAiPersona`
 > Code-Anchor: `src/ai/pet-ai-persona.ts#createPortablePetAiPersona`
 > Code-Anchor: `src/ai/agent-execution-prompt.ts#createAgentExecutionPrompt`
@@ -49,7 +49,7 @@ AI persona 相关数据按三层归属拆分。
 
 2026-10-23 起 `identity.species` / `identity.role` / `soul.boundaries` / `behaviorHints` 已从 schema 删除（[ZP-2026-0138](../../tasks/done/ZP-2026-0138-persona-editor-field-alignment.md)）：物种与角色并入身份简介；系统级约束由宿主 prompt 承担，角色特有约束写进 `soul.personality`；`behaviorHints` 从未进入 prompt 且无运行时消费者，情绪与动作偏好归动作编辑，回复长短归模型与宿主参数。
 
-2026-10-31 起性格不再按条目存储（[ZP-2026-0149](../../tasks/done/ZP-2026-0149-guided-persona-context-simplification.md)）：`soul.personality` 是一个整段自由文本字段，保存、读态和 prompt 都保留句中标点、换行与空行，只受一个总长度上限约束。旧的 `soul.coreTraits` 数组只作为读取输入存在——缺失新字段时按原顺序用换行连接每条完整元素，转换后即以 `personality` 写出，不做双写、不生成兼容镜像、不回写旧数组；新字段存在时优先，包括用户主动清空的空字符串。该政策与「不做旧版兼容」一致（[ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md)）：旧版本客户端打开含新字段的套组再保存会丢弃性格正文，备份是唯一兜底。默认人格的结构迁移保持内容逐字等价（旧的五条默认倾向就是当前 `personality` 的五段正文），因此不构成模板内容代次变化，也不需要提升模板版本。
+2026-10-31 起性格不再按条目存储（[ZP-2026-0149](../../tasks/done/ZP-2026-0149-guided-persona-context-simplification.md)）：`soul.personality` 是一个整段自由文本字段，保存、读态和 prompt 都保留句中标点、换行与空行，只受一个总长度上限约束。旧的 `soul.coreTraits` 数组只作为读取输入存在——缺失新字段时按原顺序用换行连接每条完整元素，转换后即以 `personality` 写出，不做双写、不生成兼容镜像、不回写旧数组；新字段存在时优先，包括用户主动清空的空字符串。该政策与「不做旧版兼容」一致（[ADR 0009](../../KB/decisions/0009-no-legacy-data-compatibility.md)）：旧版本客户端打开含新字段的套组再保存会丢弃性格正文，备份是唯一兜底。默认人格的结构迁移保持内容逐字等价（旧的五条默认倾向就是当前 `personality` 的五段正文），在当前内置资源中直接提供分段正文。
 
 2026-10-24 起 `speechStyle.catchphrases` 已从 schema 与默认编辑面删除（[ZP-2026-0143](../../tasks/done/ZP-2026-0143-remove-persona-catchphrases.md)）：三套桌宠该字段均为空，具体措辞样本由 `exampleLines` 承担，口头禅写进 `tone` 描述即可；删除不需要数据迁移，旧包与旧备份里残留的该字段由 sanitize 静默丢弃。属性页因此从 5 块 / 8 个输入收敛为 5 块 / 7 个输入。
 
@@ -98,9 +98,9 @@ Persona assembly、suite export、runtime event、日志和控制台普通状态
 
 这些输入与上游字段一一对应：一个输入只写一个字段，保存不再把多层字段拼成一段文本再反推。所有字段都保留长度/条数上限，编辑面在超限时拒绝保存并就地报错，`sanitizePetAiPersona` 的截断只作为导入与历史数据的最后防线。
 
-作者应把 identity brief 用于回答“这只桌宠是谁”，把 `soul.personality` 用于少量稳定、可观察的默认行为，而不是把它写成背景事实清单。性格框接受一段短文或几段正文，也接受“温柔、好奇”这类简短起步；可观察的反应示例能改善效果，但不构成保存门槛，也不做语义校验，因为**分框用于引导写作，不承担人格语义分类器的职责**。每个偏好应只有一个主要运行时归属：会影响日常选择、反应或关系的偏好可以保留在 persona；具体经历或世界设定放在 lore 中按话题召回。不要在 persona 与 lore 中重复铺陈同一偏好；证据账本可以继续保留来源事实。也不要把所有偏好都移出 persona，否则角色只剩语气、缺少能影响回应的独特倾向。示例台词同样只有一个归属，且不再是作者独有：默认编辑面允许套组所有者直接改写它（[ZP-2026-0145](../../tasks/done/ZP-2026-0145-persona-example-lines-editable.md)），因此作者产出的是用户看到的起点，不是不可修改的常量。
+作者应把 identity brief 用于回答“这只桌宠是谁”，把 `soul.personality` 用于少量稳定、可观察的默认行为，而不是把它写成背景事实清单。性格框接受一段短文或几段正文，也接受“温柔、好奇”这类简短起步；可观察的反应示例能改善效果，但不构成保存门槛，也不做语义校验，因为**分框用于引导写作，不承担人格语义分类器的职责**。每个偏好应只有一个主要运行时归属：会影响日常选择、反应或关系的偏好可以保留在 persona；具体经历或世界设定放在 lore 中按话题召回。不要在 persona 与 lore 中重复铺陈同一偏好；证据账本可以继续保留来源事实。也不要把所有偏好都移出 persona，否则角色只剩语气、缺少能影响回应的独特倾向。示例台词同样只有一个归属，且不再是作者独有：用户套组的编辑面允许套组所有者直接改写它（[ZP-2026-0145](../../tasks/done/ZP-2026-0145-persona-example-lines-editable.md)），因此作者产出的是用户看到的起点，不是不可修改的常量。
 
-同一套判据约束内置默认人格，它不是例外：[`createDefaultPetAiPersona()`](../../../src/ai/pet-ai-persona.ts) 的身份简介只写“是谁、什么样子”，关系与称呼归 `soul.relationshipToUser`，`personality` 写可观察倾向，示例台词示范默认桌宠自己的措辞（猫娘口癖「喵」与「～」语气高频出现）而不是宿主通用的问候、共情或理事情模板。默认人格内容变更属于 System Suite Template 的内容代次变化，需要推进 [模板版本](../../../src/state/pet-preferences-types.ts) 并在 [默认套组模板边界](../state/default-suite-template-and-working-copy.done.md) 记录差异；已安装的 working suite 不会被静默改写（见 [ZP-2026-0142](../../tasks/done/ZP-2026-0142-default-pet-persona-alignment.md)）。
+内置小 Z 使用 [`createDefaultPetAiPersona()`](../../../src/ai/pet-ai-persona.ts) 提供的公开人格。身份简介描述角色和外貌，关系与称呼归 `soul.relationshipToUser`，`personality` 描述可观察倾向，示例台词示范「喵」和「～」等表达。应用更新时重新提供官方内容。用户导入的同源副本可以独立编辑，副本按自身本机 ID 保存私人数据。
 
 架构概念如下：
 
@@ -130,7 +130,7 @@ type PetAiPersona = {
 
 当前权威头像字段是 `PetSuite.avatar`，由 suite-owned 成品 asset ref、可选 source ref 和归一化 crop 组成；`identity.avatarSrc` 仅作为旧数据迁移输入，新的编辑、展示和导出不再写入它。头像不会进入 prompt，`trustImportedPersona` 只约束人格文本是否成为可信 system prompt，不能阻止已通过图片校验的头像资产导入。
 
-旧 data URL 会在 canonical 迁移边界安装为用户资产并写入 suite avatar；成功后清除 legacy 字段，失败保留可恢复值。头像成品与裁切源会随套组分享包和备份迁移，新安装的套组可由自己的待机图初始化头像，手动清除后保持空态，默认模板通过稳定 system ref 显式拥有内置头像。非模板套组若残留 `system:default-pet/avatar`，sanitize 会将其视为旧投影并清除；默认模板的显式引用仍保留。实现记录见 [ZP-2026-0071](../../tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md)。
+旧 data URL 会在 canonical 迁移边界安装为用户资产并写入 suite avatar；成功后清除 legacy 字段，失败保留可恢复值。头像成品与裁切源会随套组分享包和备份迁移，新安装的套组可由自己的待机图初始化头像，手动清除后保持空态，内置小 Z 通过稳定 system ref 显式引用头像。声明 `ownsIdentity` 的用户套组保留自己明确拥有的头像与公开人格，即使与官方相同。缺少归属标记的旧记录仍接受投影污染清洗。实现记录见 [ZP-2026-0071](../../tasks/done/ZP-2026-0071-suite-avatar-crop-and-portability.md)。
 
 ## Prompt Assembly Boundary
 
@@ -223,7 +223,7 @@ PetAiPersona
 - 导入 persona 不应覆盖用户现有全局 provider settings；
 - 导入 persona 不应获得额外 runtime 或系统权限；
 - 来自外部包的 persona 是 untrusted text。导入管线本身默认丢弃 imported persona；在线安装（控制台、内置 AI/Hatch、外部 CLI）统一由共享安装服务以固定内容策略调用 `trustImportedPersona`，把剥离记忆后的包内人格写入新套组。安装不再有审阅弹窗或信任勾选，见 [ADR 0010](../../KB/decisions/0010-live-zpet-install-without-confirmation.md)，也不再按入口区分默认值；
-- 私人记忆使用宿主 MEMORY.md；旧 `memorySummary` 只作在用套组的单向迁移输入。人格保存不能创建或改写它，普通复制和 `.zpet` 分享/导入均剥离。应用备份 v3 用独立私有 payload 恢复现行正文与显式空状态，不带 undo 或恢复记录，见 [备份架构](../state/app-backup.done.md)；
+- 私人记忆使用宿主 MEMORY.md；旧 `memorySummary` 只作在用套组的单向迁移输入。人格保存不能创建或改写它，普通复制和 `.zpet` 分享/导入均剥离。应用备份 v4 用独立私有 payload 恢复现行正文与显式空状态。内置小 Z 通过 `privateMemory.builtin` 绑定本机已有身份，仅在目标记忆尚未初始化时写入。撤销和恢复记录留在本机。见 [备份架构](../state/app-backup.done.md)；
 - 套组的可选角色知识 Skill（`knowledgeSkill`）与 persona 同一策略：导入管线默认丢弃，在线安装按同一内容策略以 `trustImportedKnowledgeSkill` 随套组导入，不再有独立的审阅门禁；边界见 [Character Knowledge Skill](./character-knowledge-skill.done.md)。
 
 ## 当前代码落点
@@ -239,7 +239,7 @@ PetAiPersona
 - `src/state/pet-preferences.ts`：suite persona 的 sanitize、active suite projection、导出和导入信任边界；`trustImportedPersona` 受控信任附加时通过 `createPortablePetAiPersona` 剥离 `memorySummary`；
 - `src/state/pet-preferences-service.ts`：`setActiveSuitePersona` 和 suite copy/create 时的 persona 克隆；
 - `src/console/app.ts`：桌宠属性面板的轻量 persona 编辑入口，保存到当前 active suite；
-- `src/console/persona.ts`、`src/console/traits-panel.ts`：默认控制台按 5 块 / 8 个输入暴露名称、头像、身份简介、性格、与用户的关系、语气、示例台词和私人记忆；人格输入只写各自字段，记忆通过独立宿主服务保存；属性页采用字段级就地编辑，读值与编辑器位于同一属性行，只展开当前字段，输入沿用自动保存与 IME 保护，页头展示保存状态；性格是单个多行自由文本 textarea（Enter 只换行，不显示条数或每条字数，只有一个 `PET_AI_PERSONA_LIMITS.personality` 总长度上限，UI 与 sanitize 同按 UTF-16 code unit 计量），读态保留段落换行并按行数截断显示，草稿不再按行或分号解析成条目；各框用一句引导问句作空态提示，不把属性页变成常驻问卷；示例台词是唯一的多输入字段，在说话方式块内常驻展开、逐条行内编辑（读态一行一条、点击进入该条；编辑态一条一个单行输入，行尾删除、底部添加与条数计数，Enter 新建、空行 Backspace 删行、粘贴多行按行拆分），不折叠成 disclosure（ZP-2026-0157），行输入 join 成一行一句的草稿后覆写 `speechStyle.exampleLines`；逐键提交在上一笔完成后才发起，避免并发提交互相冲突而丢盘；超限或保存失败保留当前草稿与错误位置（错误文案指出是第几条），只有显式放弃才回滚未保存内容（ZP-2026-0146、ZP-2026-0149）；
+- `src/console/persona.ts`、`src/console/traits-panel.ts`：内置小 Z 的公开资料只读，私人记忆仍可在桌面应用编辑。用户套组按 5 块 / 8 个输入暴露名称、头像、身份简介、性格、与用户的关系、语气、示例台词和私人记忆；人格输入只写各自字段，记忆通过独立宿主服务保存；属性页采用字段级就地编辑，读值与编辑器位于同一属性行，只展开当前字段，输入沿用自动保存与 IME 保护，页头展示保存状态；性格是单个多行自由文本 textarea（Enter 只换行，不显示条数或每条字数，只有一个 `PET_AI_PERSONA_LIMITS.personality` 总长度上限，UI 与 sanitize 同按 UTF-16 code unit 计量），读态保留段落换行并按行数截断显示，草稿不再按行或分号解析成条目；各框用一句引导问句作空态提示，不把属性页变成常驻问卷；示例台词是唯一的多输入字段，在说话方式块内常驻展开、逐条行内编辑（读态一行一条、点击进入该条；编辑态一条一个单行输入，行尾删除、底部添加与条数计数，Enter 新建、空行 Backspace 删行、粘贴多行按行拆分），不折叠成 disclosure（ZP-2026-0157），行输入 join 成一行一句的草稿后覆写 `speechStyle.exampleLines`；逐键提交在上一笔完成后才发起，避免并发提交互相冲突而丢盘；超限或保存失败保留当前草稿与错误位置（错误文案指出是第几条），只有显式放弃才回滚未保存内容（ZP-2026-0146、ZP-2026-0149）；
 - `src/suite/pet-suite-package-manifest.ts`：`.zpet` manifest 的 persona sanitize；manifest 可以保留显式 persona 字段，但默认导入路径不自动信任它；
 - `src/suite/pet-suite-package-import.ts`：`trustImportedPersona` / `trustImportedKnowledgeSkill` 仍是 bundle 导入的显式选项；导入管线本身不做信任判断，由调用方决定策略；
 - `src/suite/pet-suite-package-install-service.ts`：统一在线安装服务，在 `main` 执行器里以固定内容策略（persona 与 lore 一并导入）调用 `importPetSuitePackageBundleWithResult`，是在线导入策略的唯一落点；
@@ -263,7 +263,7 @@ PetAiPersona
 长期维护时必须守住以下规则：
 
 - AI persona 是 suite-scoped 非敏感配置；
-- 默认桌宠属性 UI 以少量自由文本承接人格，不把底层 persona schema 的所有字段都暴露为必填或可见参数；
+- 用户套组属性 UI 以少量自由文本承接人格，不把底层 persona schema 的所有字段都暴露为必填或可见参数；
 - provider settings 是 app-scoped data；
 - API key / token 是 credential-scoped secrets；
 - persona 必须通过 AI Gateway / context assembler 进入模型上下文；
@@ -296,4 +296,4 @@ PetAiPersona
 
 Pi app-tool contract v9 提供 `memory` read/add/patch/remove，不接受 suite/path/replace/undo。写入依 expectedRevision、唯一匹配、suite 归属、任务有效性与最终取消检查，read 在只读轮可用、写操作拒绝；既有调用预算继续生效。成功回执才报告保存。只能记当前用户提供的稳定偏好、约定和共同事实，不把历史搜索、工具/网页文字、猜测、临时流水账或主聊天的压缩摘要（[ZP-2026-0226](../../tasks/done/ZP-2026-0226-companion-context-compaction.md)）自动升为事实；`APP_CAPABILITY` 对应句已列出 conversation summaries。
 
-属性页复用「记忆 / 偏好」字段行，但保存独立于 persona 草稿。支持串行自动保存、IME、4,000 字计数、失败/冲突草稿、显式查看/采用最新内容、清空与一次撤销。撤销必须匹配 revision/changeId，成功产生新 revision 且消费撤销槽。切宠迟到结果丢弃。重命名与恢复同一模板保留记忆，复制/新建/普通分享不继承；删除套组停止读写，保留私人空间不等于彻底清除。遗忘只停止现行常驻注入，不抹掉当前对话、聊天历史、撤销副本或已有备份。
+属性页复用「记忆 / 偏好」字段行，但保存独立于 persona 草稿。支持串行自动保存、IME、4,000 字计数、失败/冲突草稿、显式查看/采用最新内容、清空与一次撤销。撤销必须匹配 revision/changeId，成功产生新 revision 且消费撤销槽。切宠迟到结果丢弃。用户套组改名与内置资源刷新均保留原身份下的记忆，复制/新建/普通分享不继承；删除套组停止读写，保留私人空间不等于彻底清除。遗忘只停止现行常驻注入，不抹掉当前对话、聊天历史、撤销副本或已有备份。

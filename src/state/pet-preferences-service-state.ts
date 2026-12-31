@@ -25,10 +25,8 @@ import {
   DEFAULT_PET_SUITE_NAME,
 } from './pet-preferences-types';
 import {
-  DEFAULT_SYSTEM_SUITE_TEMPLATE,
-  getSystemSuiteTemplate,
-} from './pet-system-suite-template';
-import {
+  assertPetSuiteWritable,
+  isBuiltinPetSuite,
   projectPetSuitePolicy,
 } from './pet-suite-policy';
 import type {
@@ -212,25 +210,6 @@ export function normalizeSuiteName(name: string): string {
   return normalizedName.length > 0 ? normalizedName : DEFAULT_PET_SUITE_NAME;
 }
 
-export function createUniqueSuiteName(preferences: PetPreferences, name: string): string {
-  const baseName = normalizeSuiteName(name);
-  const existingNames = new Set(
-    preferences.suiteLibrary.suites.map((suite) => normalizeSuiteName(suite.name)),
-  );
-
-  if (!existingNames.has(baseName)) {
-    return baseName;
-  }
-
-  for (let index = 1; ; index += 1) {
-    const candidateName = `${baseName}(${index})`;
-
-    if (!existingNames.has(candidateName)) {
-      return candidateName;
-    }
-  }
-}
-
 export function getActiveSuite(preferences: PetPreferences): PetSuite {
   return preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId)
     ?? preferences.suiteLibrary.suites[0];
@@ -242,6 +221,8 @@ export function canDeleteSuite(preferences: PetPreferences, suiteId: string): bo
 }
 
 export function cloneSuite(suite: PetSuite, overrides: Pick<PetSuite, 'id' | 'name'>): PetSuite {
+  assertPetSuiteWritable(suite.id);
+  assertPetSuiteWritable(overrides.id);
   return {
     id: overrides.id,
     name: overrides.name,
@@ -285,63 +266,6 @@ export function retainCanonicalLegacyMemory(persona: PetAiPersona, canonical?: P
   return { ...publicPersona, ...(canonical?.memorySummary !== undefined ? { memorySummary: canonical.memorySummary } : {}) };
 }
 
-export function addDefaultSuiteFromTemplateToPreferences(
-  preferences: PetPreferences,
-): PetPreferences {
-  const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite({
-    id: createNextSuiteId(preferences),
-    name: createUniqueSuiteName(preferences, DEFAULT_PET_SUITE_NAME),
-  });
-  const suiteLibrary = {
-    activeSuiteId: preferences.suiteLibrary.activeSuiteId,
-    suites: [
-      ...preferences.suiteLibrary.suites,
-      suite,
-    ],
-  };
-
-  return {
-    ...preferences,
-    suiteLibrary,
-  };
-}
-
-export function resetSuiteFromTemplateInPreferences(
-  preferences: PetPreferences,
-  suiteId: string,
-): PetPreferences {
-  const suite = preferences.suiteLibrary.suites.find((candidate) => candidate.id === suiteId);
-  const policy = projectPetSuitePolicy(suite, preferences.suiteLibrary);
-
-  if (!suite || !policy.canResetFromTemplate || !policy.resetTemplateId) {
-    return preferences;
-  }
-
-  const template = getSystemSuiteTemplate(policy.resetTemplateId);
-  if (!template) {
-    return preferences;
-  }
-
-  const resetSuite = template.createWorkingSuite({ id: suite.id });
-  // The synchronous/browser projection cannot migrate host files. Preserve the
-  // old input until the native reset preflight has safely migrated and retired it.
-  if (suite.aiPersona?.memorySummary !== undefined) {
-    resetSuite.aiPersona = retainCanonicalLegacyMemory(resetSuite.aiPersona ?? suite.aiPersona, suite.aiPersona);
-  }
-  const suiteLibrary = {
-    ...preferences.suiteLibrary,
-    suites: preferences.suiteLibrary.suites.map((candidate) =>
-      candidate.id === suite.id ? resetSuite : candidate,
-    ),
-  };
-
-  return {
-    ...preferences,
-    ...resetSuite,
-    suiteLibrary,
-  };
-}
-
 /**
  * 切换 active suite：顶层投影字段（schedulerConfig、appearance、动作组等）
  * 改由目标套组派生，避免旧顶层默认值经 synchronizeSuiteLibraryInput 反向
@@ -369,6 +293,7 @@ export function setActiveSuiteInPreferences(
   return {
     ...stripSuiteOwnedOptionalProjections(preferences),
     ...targetSuite,
+    localAppState: { ...preferences.localAppState, galleryItems: targetSuite.galleryItems },
     suiteLibrary: {
       ...preferences.suiteLibrary,
       activeSuiteId: suiteId,
@@ -381,6 +306,7 @@ function applySuitePatch(
   suite: PetSuite,
   suitePatch: Partial<Omit<PetSuite, 'id' | 'name'>>,
 ): PetPreferences {
+  if (isBuiltinPetSuite(suite)) return preferences;
   const actionState = updatePetActionGroupState(suite, suitePatch);
   const { clips: draftClips, ...mergedPatch } = { ...suitePatch, ...actionState };
   // Clips live only on their suite, never in the top-level active projection.

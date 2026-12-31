@@ -1,7 +1,7 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
-import type { PetGalleryItem, PetPreferences } from "../state/pet-preferences";
+import { isBuiltinPetSuite, type PetGalleryItem, type PetPreferences, type PetSuite } from "../state/pet-preferences";
 import {
   createSuiteScopedBundledGalleryItems,
   createSuiteScopedGalleryItems,
@@ -14,6 +14,33 @@ export interface ActionEditorPickerCatalog {
   systemItems: PetSystemGalleryItem[];
   galleryItems: PetGalleryItem[];
   allItems: (PetGalleryItem | PetSystemGalleryItem)[];
+}
+
+function declaredSystemItems(suite: PetSuite): PetSystemGalleryItem[] {
+  const items = new Map<string, PetSystemGalleryItem>();
+  for (const item of suite.galleryItems) {
+    const id = item.assetRef?.type === "system"
+      ? item.assetRef.assetId
+      : item.assetId?.replace(/^system:/u, "");
+    const entry = id ? BUILT_IN_ASSET_REGISTRY[id] : undefined;
+    if (entry?.type !== "system" || items.has(entry.assetId)) continue;
+    items.set(entry.assetId, {
+      id: item.id,
+      assetId: `system:${entry.assetId}`,
+      title: item.userImageName || item.name || item.originalImageName,
+      description: "",
+      src: entry.src,
+    });
+  }
+  return [...items.values()];
+}
+
+/** The gallery shows explicit membership. Picker-only appearance fallbacks stay out of the grid and preview. */
+export function createGalleryPanelCatalog(suite: PetSuite, pickerSystemItems: PetSystemGalleryItem[]) {
+  return {
+    systemItems: isBuiltinPetSuite(suite) ? pickerSystemItems : declaredSystemItems(suite),
+    galleryItems: createSuiteScopedGalleryItems(suite),
+  };
 }
 
 export function createActionEditorPickerCatalog({
@@ -47,19 +74,8 @@ export function createActionEditorPickerCatalog({
   }
 
   const systemAssetIds = new Set(systemItems.map((item) => item.assetId));
-  for (const item of activeSuite.galleryItems) {
-    const entry = item.assetId ? BUILT_IN_ASSET_REGISTRY[item.assetId] : undefined;
-    if (!entry || entry.type !== "system") continue;
-    const assetId = `system:${entry.assetId}`;
-    if (systemAssetIds.has(assetId)) continue;
-    systemAssetIds.add(assetId);
-    systemItems.push({
-      id: item.id,
-      assetId,
-      title: item.userImageName || item.name || item.originalImageName,
-      description: "",
-      src: entry.src,
-    });
+  for (const item of declaredSystemItems(activeSuite)) {
+    if (!systemAssetIds.has(item.assetId)) systemItems.push(item);
   }
 
   return {

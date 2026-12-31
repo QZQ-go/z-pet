@@ -6,18 +6,23 @@ import {
 import { readPetImageDataUrl } from '../asset-store/pet-image-data-url';
 import { createTauriAppDataAssetStoreDriver } from '../asset-store/pet-tauri-app-data-asset-store';
 import type { PetGalleryItem } from '../suite/pet-suite-model';
+import { assertPetSuiteWritable } from '../suite/pet-suite-policy';
 
 let pendingUploads: Promise<void> = Promise.resolve();
 
-export function installPetGalleryUploads(
+export async function installPetGalleryUploads(
   items: PetGalleryItem[],
   driver: AppDataAssetStoreDriver | null = createDefaultUploadDriver(),
 ): Promise<PetGalleryItem[]> {
-  if (!driver) {
-    return Promise.resolve(items);
-  }
+  // Validate the complete batch before a single file can reach the asset store.
+  const batch = items.map((item) => {
+    if (!item.suiteId?.trim()) throw new Error('suite-target-required');
+    assertPetSuiteWritable(item.suiteId);
+    return { ...item };
+  });
+  if (!driver) return batch;
 
-  const result = pendingUploads.then(() => installGalleryUploads(items, driver));
+  const result = pendingUploads.then(() => installGalleryUploads(batch, driver));
   pendingUploads = result.then(() => undefined, () => undefined);
   return result;
 }

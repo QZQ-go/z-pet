@@ -3,7 +3,7 @@
 - Status: accepted
 - Date: 2026-12-30
 - Deciders: qzq
-- Sources: [ZP-2026-0238](../../tasks/ready/ZP-2026-0238-app-owned-default-xiaoz.md)
+- Sources: [ZP-2026-0238](../../tasks/done/ZP-2026-0238-app-owned-default-xiaoz.md)
 
 ## Context
 

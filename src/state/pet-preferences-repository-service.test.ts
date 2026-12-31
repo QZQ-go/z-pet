@@ -1,3 +1,5 @@
+import { setActiveSuiteInPreferences } from './pet-preferences-service-state';
+import { createEditablePetPreferences } from './editable-pet-test-fixture';
 import { describe, expect, it, vi } from 'vitest';
 import { createFakePreferencesRepository } from './pet-preferences-repository-fake';
 import {
@@ -208,6 +210,10 @@ describe('createPetPreferencesRepositoryService', () => {
 
   it('fails suite edits when the target suite was deleted by another window mid-flight', async () => {
     const repository = createFakePreferencesRepository();
+    await repository.initializeDefault();
+    const envelope = repository.readDecodedEnvelope()!;
+    envelope.preferences = createEditablePetPreferences();
+    repository.writeCanonicalRaw(JSON.stringify(envelope));
     const editor = await mountService(repository);
     const competitor = await mountService(repository);
 
@@ -219,18 +225,10 @@ describe('createPetPreferencesRepositoryService', () => {
       fingerprintSource: { edit: 'delete-suite' },
       recompute: (current) => {
         const remaining = current.suiteLibrary.suites.filter((suite) => suite.id !== targetSuiteId);
-        const replacement = {
-          ...current.suiteLibrary.suites[0],
-          id: 'replacement-suite',
-          name: 'Replacement',
-          galleryItems: [],
-        };
-        const suites = remaining.length > 0 ? remaining : [replacement, ...remaining];
-
-        return {
+        return setActiveSuiteInPreferences({
           ...current,
-          suiteLibrary: { activeSuiteId: suites[0].id, suites },
-        };
+          suiteLibrary: { ...current.suiteLibrary, suites: remaining },
+        }, remaining[0].id);
       },
     });
     expect(removed.status).toBe('committed');

@@ -291,6 +291,7 @@ async function main() {
 		// 3. packaged origin：读 → 写 → 再读。
 		const firstRead = await runE2eBinary("read");
 		assert(firstRead.status === "ready", `packaged first read ready (got ${firstRead.status})`);
+		assert(firstRead.suiteCount === 1 && firstRead.activeSuiteId === "default-suite", "first boot selects the only built-in pet");
 		const revision0 = firstRead.revision;
 		assert(typeof revision0 === "number", `initial revision is numeric (${revision0})`);
 		assert(firstRead.themePreference === "light", `default theme preference is light (got ${firstRead.themePreference})`);
@@ -330,20 +331,29 @@ async function main() {
 		assert(crossWindow.themePreference === "light", "main window confirms the flipped theme");
 		assert(crossWindow.dividerPercent === 62, "theme flip does not regress divider 62");
 
-		// 6. dev origin（http://127.0.0.1:1420）读同一 canonical（含 cross-window 提交）。
+		// 6. 在隔离实例退出后放入过期官方内容，验证冷启动原位更新和重复启动幂等。
+		const canonical = join(E2E_APP_DATA, "profile", "data", "suite-library", "preferences.json");
+		const envelope = JSON.parse(readFileSync(canonical, "utf8"));
+		const [builtin] = envelope.preferences.suiteLibrary.suites;
+		assert(builtin.id === "default-suite" && builtin.provenance.type === "builtin", "canonical has the stable built-in identity");
+		const official = structuredClone(builtin);
+		builtin.name = "旧版小 Z";
+		builtin.aiPersona.identity.name = "旧版人格";
+		builtin.clips = {};
+		writeFileSync(canonical, JSON.stringify(envelope));
+		const refreshed = await runE2eBinary("read");
+		assert(refreshed.status === "ready" && refreshed.revision === crossWindow.revision + 1, "refresh commits exactly once");
+		assert(refreshed.suiteCount === 1 && refreshed.activeSuiteId === official.id, "refresh preserves the selected identity");
+		const updated = JSON.parse(readFileSync(canonical, "utf8"));
+		assert(JSON.stringify(updated.preferences.suiteLibrary.suites[0]) === JSON.stringify(official), "native cache has the current name, persona, actions and clips");
+
+		// 7. dev origin（http://127.0.0.1:1420）读同一 canonical（含 cross-window 提交）。
 		const devRead = await runE2eDevOrigin();
 		assert(devRead.status === "ready", `dev-origin read ready (got ${devRead.status})`);
-		assert(devRead.revision === crossWindow.revision, `dev origin reads same revision (${devRead.revision} === ${crossWindow.revision})`);
+		assert(devRead.revision === refreshed.revision, `dev origin reads same revision (${devRead.revision} === ${refreshed.revision})`);
 		assert(devRead.dividerPercent === 62, "dev origin reads divider 62");
 		assert(devRead.themePreference === crossWindow.facts.targetTheme, `dev origin reads the cross-window theme (${devRead.themePreference})`);
 		assert(devRead.activeSuiteId === thirdRead.activeSuiteId, "dev origin reads same active suite");
-
-		// 7. 隔离 profile 只含 e2e identifier 数据。
-		// 非默认 identifier 的实例由壳层隔离到自己 application support 下的 profile（ZP-2026-0181）。
-		assert(
-			existsSync(join(E2E_APP_DATA, "profile", "data", "suite-library", "preferences.json")),
-			"canonical exists in the isolated profile",
-		);
 
 		log("ALL CHECKS PASSED");
 	} finally {

@@ -7,6 +7,7 @@ import { arch, homedir, platform, tmpdir } from 'node:os';
 import { delimiter, dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createE2eCapabilityOverlay } from './e2e-capability-overlay.mjs';
+import { resolveProfilePaths } from './profile-paths.mjs';
 import { parsePiResponsesResult } from './run-pi-responses-webview-e2e.mjs';
 import { resolveAppData, snapshotIdentityDirectory } from './run-pi-live-webview-e2e.mjs';
 
@@ -15,6 +16,7 @@ const stamp = String(Date.now());
 const identifier = `com.qzq.zpet.pi-live-memory-${stamp}`;
 const temporary = realpathSync(mkdtempSync(join(tmpdir(), 'zpet-memory-storage-')));
 const home = join(temporary, 'home');
+const profile = resolveProfilePaths({ ZPET_PROFILE_HOME: join(temporary, 'profile') });
 const reportDir = join(repo, 'local', 'e2e', 'companion-memory-storage', stamp);
 const report = { schema: 'zpet-companion-memory-storage/1', outcome: 'fail', meta: { identifier, platform: platform(), arch: arch(),
   commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repo, encoding: 'utf8' }).trim(), renderer: 'WebView', providerRequests: 0 }, actions: [], checks: [] };
@@ -51,7 +53,8 @@ try {
   for (const action of ['memory-storage-save', 'memory-storage-reopen']) {
     console.log(`[memory-storage-e2e] ${action}`);
     const resultFile = join(reportDir, `${action}.result.json`);
-    const env = { ...buildEnv, HOME: home, ZPET_AI_PERSISTENCE_E2E: '1', ZPET_AI_PERSISTENCE_E2E_ACTION: action,
+    const env = { ...buildEnv, HOME: home, ZPET_PROFILE_HOME: profile.home, ZPET_CREDENTIALS_FILE: profile.credentialsFile,
+      ZPET_AI_PERSISTENCE_E2E: '1', ZPET_AI_PERSISTENCE_E2E_ACTION: action,
       ZPET_E2E_EXIT: '1', ZPET_E2E_RESULT_FILE: resultFile, ZPET_CHAT_DIAGNOSTICS: 'off' };
     if (platform() === 'win32') {
       env.USERPROFILE = home; env.APPDATA = join(home, 'AppData', 'Roaming'); env.LOCALAPPDATA = join(home, 'AppData', 'Local'); env.WEBVIEW2_USER_DATA_FOLDER = join(home, 'webview2');
@@ -65,7 +68,7 @@ try {
   }
   report.checks.push({ id: 'production-profiles-unmodified', ok: production.every((entry) => JSON.stringify(entry.before) === JSON.stringify(snapshotIdentityDirectory(entry.directory))) });
   const data = resolveAppData(home, identifier);
-  const body = join(data.roaming, 'assistant', createHash('sha256').update('default-suite').digest('hex'), 'context', 'MEMORY.md');
+  const body = join(profile.assistantPrivateRoot, createHash('sha256').update('default-suite').digest('hex'), 'context', 'MEMORY.md');
   report.checks.push({ id: 'disk:restored-source-fact', ok: existsSync(body) && readFileSync(body, 'utf8').includes('合成 Windows/macOS 记忆 M0130') });
   report.meta.appDataSource = data.source;
   if (data.source === 'user-profile') {

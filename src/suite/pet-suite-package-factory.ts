@@ -1,4 +1,4 @@
-import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
+import { createBuiltinPetSuite } from './pet-system-suite-template';
 import { clonePetSuiteActionGroupsV2 } from './pet-action-group-v2';
 import { derivePetActionRoutesFromLegacy } from './pet-action-routes';
 import { DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
@@ -6,7 +6,7 @@ import type { PetSuitePackageManifest, PetSuitePackageMetadata } from './pet-sui
 
 /** Still-only v3 seed for Node authoring. Export of an actual suite uses the archive writer. */
 export function createSystemBackedPetSuiteManifest(metadata: PetSuitePackageMetadata): PetSuitePackageManifest {
-  const suite = createDefaultTemplateSeededSuite();
+  const suite = createBuiltinPetSuite();
   const actionGroups = clonePetSuiteActionGroupsV2(suite.actionGroupsV2)!;
   for (const group of actionGroups.groups) {
     delete group.lines;

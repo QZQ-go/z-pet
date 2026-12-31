@@ -189,6 +189,19 @@ describe("runCommand instances", () => {
 });
 
 describe("runCommand external upgrade", () => {
+  it.each(["delete", "restore", "upgrade"])("rejects %s of the built-in pet before delivery", async (command) => {
+    const { managementRoot } = await createInstance();
+    const installCommand = vi.fn();
+    const result = await runCommand(argvWithBase([
+      "suites", command, "default-suite", "--instance", INSTANCE_ID,
+      "--apply", "--expected-revision", "17", "--operation-id", "op-protected",
+      ...(command === "upgrade" ? ["--package", "/tmp/package.zpet"] : []),
+    ]), createDeps({ installCommand }));
+    expect(result).toMatchObject({ ok: false, code: "suite-protected", exitCode: 1 });
+    expect(installCommand).not.toHaveBeenCalled();
+    expect(await fsp.readdir(path.join(managementRoot, "inbox"))).toEqual([]);
+  });
+
 	it("routes an explicit target upgrade into the app-owned install job protocol", async () => {
 		await createInstance({ withManagement: false });
 		const installCommand = vi.fn(async (argv) => ({

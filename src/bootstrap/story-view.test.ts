@@ -155,26 +155,30 @@ describe('story-owned companion in the real window bootstrap', () => {
     expect(window.localStorage.getItem(PREFERENCES_KEY)).toBe(original);
   });
 
-  it('starts a default adventure when the only installed pet is unrelated', async () => {
+  it('adds the bundled companion to a library containing only an unrelated pet', async () => {
     const preferences = createDefaultPetPreferences();
     preferences.suiteLibrary = { activeSuiteId: 'other', suites: [anotherPet(preferences)] };
     await seedSandboxPreferences(window.localStorage, preferences);
     await mountStoryView(root);
-    expect(root.textContent).toContain('无需安装或切换桌宠');
+    expect(root.textContent).toContain('本篇由「猫娘小Z」与你同行');
     startJourney(); write('我们看看这里'); send();
     await vi.waitFor(() => expect(root.textContent).toContain('我还在这里'));
     expect(responder.mock.calls[0][0]?.aiPersona?.identity.name).toBe('猫娘小Z');
-    expect(readSandboxPreferences(window.localStorage).suiteLibrary).toMatchObject({ activeSuiteId: 'other', suites: [{ id: 'other' }] });
+    expect(readSandboxPreferences(window.localStorage).suiteLibrary).toMatchObject({ activeSuiteId: 'other', suites: [{ id: 'default-suite' }, { id: 'other' }] });
     expect(createAdventureStore(window.localStorage, 'default-suite').read()).toHaveLength(1);
   });
 
   it('keeps the draft, request and turn persona when the desktop changes during a journey', async () => {
     const preferences = createDefaultPetPreferences();
     const smallZ = preferences.suiteLibrary.suites[0];
+    smallZ.id = 'custom-z';
+    smallZ.provenance = { type: 'user' };
+    preferences.suiteLibrary.activeSuiteId = smallZ.id;
     smallZ.name = '我的小Z';
     smallZ.aiPersona!.identity.name = '小星';
     preferences.suiteLibrary.suites.push(anotherPet(preferences));
     await seedSandboxPreferences(window.localStorage, preferences);
+    window.localStorage.setItem('z-pet.story.companion.v1', JSON.stringify({ version: 1, suiteId: smallZ.id, saveSuiteId: smallZ.id }));
     await mountStoryView(root); startJourney(); write('草稿还在');
     preferences.suiteLibrary.activeSuiteId = 'other'; preferencesChanged(preferences);
     await vi.waitFor(() => expect(root.querySelector<HTMLTextAreaElement>('[data-adventure-field="draft"]')?.value).toBe('草稿还在'));
@@ -202,10 +206,13 @@ describe('story-owned companion in the real window bootstrap', () => {
 
   it('continues in the same save with default Xiao Z after the participating pet is removed', async () => {
     const preferences = createDefaultPetPreferences();
-    preferences.suiteLibrary.suites[0].id = 'custom-z'; preferences.suiteLibrary.activeSuiteId = 'custom-z';
+    preferences.suiteLibrary.suites[0].id = 'custom-z';
+    preferences.suiteLibrary.suites[0].provenance = { type: 'user' };
+    preferences.suiteLibrary.activeSuiteId = 'custom-z';
     const other = anotherPet(preferences);
     preferences.suiteLibrary.suites.push(other);
     await seedSandboxPreferences(window.localStorage, preferences);
+    window.localStorage.setItem('z-pet.story.companion.v1', JSON.stringify({ version: 1, suiteId: 'custom-z', saveSuiteId: 'custom-z' }));
     await mountStoryView(root); startJourney(); write('别弄丢这段旅途');
     const originalId = createAdventureStore(window.localStorage, 'custom-z').read()[0].id;
     preferences.suiteLibrary = { activeSuiteId: other.id, suites: [other] }; preferencesChanged(preferences);

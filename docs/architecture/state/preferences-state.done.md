@@ -2,9 +2,9 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-30（本机台词频率与按套组启用互动）
+> 最后更新：2026-12-31（内置套组的启动刷新与提交保护）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
-> Verified: 2026-12-30
+> Verified: 2026-12-31
 > Code-Anchor: src/state/pet-interaction-settings.ts#desktopPetSettings
 > Code-Anchor: src/state/pet-desktop-setting.ts#persistDesktopPetSetting
 > Code-Anchor: src/state/pet-preferences-types.ts#PetSuiteLibrary
@@ -30,6 +30,7 @@
 
 - canonical 文件位于用户 profile 的 `~/.zpet/data/suite-library/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一 profile 的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。路径由 `src-tauri/src/profile.rs` 解析，Tauri 的 AppData / AppLocalData 只剩 application support；分区合同与隔离规则见[用户 profile 存储](./user-profile-storage.done.md)。
 - 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口记录最高已观察 revision，并以有界 reload 追平。reload 失败保留最后成功快照，卸载后完成的读取不再发布。
+- 内置套组 `default-suite` 是当前应用资源的缓存。启动时经 `refreshBuiltinPet` 校准活动投影与原生宿主读取的记录，存在差异才经 `builtin-refresh` 提交。用户操作不能提交该类型。普通写入在操作层和仓库服务检查目标与候选内容，宿主按写锁内的版本复核内置记录。整库恢复使用本机内置身份，个人记忆独立持久化。[应用内置默认桌宠](./builtin-default-pet.done.md)
 - 套组追加（`suite-import`）在 `committed` / `already-committed` 后额外落一份安装证据 `install-jobs/evidence/<operationId>.json`（application support，Tauri AppLocalData）（operationId → 实际 suiteId + committed revision）。滚动回执只有 256 条，安装结果的持久对账以这份证据为准；写证据失败只记诊断，不否定已成立的提交。
 - 显式整包升级与恢复使用独立 `suite-package-upgrade` / `suite-package-restore` mutation，绑定 `targetSuiteId` 和 expected revision；成功提交后同一 preferences CAS 交换 current 与唯一 `suiteRecoverySlots` 快照。目标是当前激活套组时，同一次保存以替换后的套组为事实源重新派生顶层投影。损坏快照仅由 `suiteRecoveryCorruptSuiteIds` 标记，不伪装为可恢复版本；快照不导出到开放桌宠包。
 - **套组移除身份保全（ZP-2026-0155 交付的 0154-A 切片）**：native commit 在同一串行写锁内、CAS 通过后、canonical 替换之前对比旧 / 新套组集合，为被移除、绑定专属工作区且该目录已存在的套组，在其私有目录 `<profile>/data/assistant-private/<sha256(suiteId)>/space.json` 写入版本化身份 sidecar（原 suiteId、最后已知名称、登记时间、来源 `delete-preservation`）；使用共享工作区的套组不产生保留项（ZP-2026-0181）。已有同身份 sidecar 幂等跳过；符号链接、非目录、损坏或身份不符的 sidecar 拒绝覆盖；保全失败时提交按可重试 storage-failure 中止、canonical 不变。无套组移除的提交不做任何额外 I/O。`restore_backup()`（旧 canonical 已损坏、旧集合不可读）不在该切片覆盖范围，空间目录发现与归属待确认由 ZP-2026-0154 承接。实现：`src-tauri/src/commands/preferences/space_preservation.rs`。

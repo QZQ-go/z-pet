@@ -2,7 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { PetPreferencesPersistenceError } from '../state/pet-preferences';
 import { mountPetConsoleApp } from './app';
-import { createStorageStub, createTestAppearance, openSuitePanel } from './test-helpers';
+import { createStorageStub, createTestAppearance, seedTwoSuitePreferences, openSuitePanel } from './test-helpers';
 import { readSandboxPreferences } from '../pet-app/test-helpers';
 import { mountPreferencesPersistenceErrorHandlers } from './preferences-persistence-errors';
 
@@ -32,24 +32,25 @@ describe('preference persistence error feedback', () => {
     expect(onFailure).toHaveBeenCalledTimes(2);
   });
 
-  it('reports a failed console command without adding a suite or showing success', async () => {
+  it('reports a failed console command without switching suites or showing success', async () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
+    await seedTwoSuitePreferences(storage);
     const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
     try {
       openSuitePanel(root);
       vi.spyOn(storage, 'setItem').mockImplementation(() => {
         throw new DOMException('Storage full', 'QuotaExceededError');
       });
-      const addAction = root.querySelector<HTMLButtonElement>('[data-suite-add-default]');
-      expect(addAction).not.toBeNull();
-      addAction!.click();
+      const switchAction = root.querySelector<HTMLButtonElement>('[data-suite-switch="suite-bunny"]');
+      expect(switchAction).not.toBeNull();
+      switchAction!.click();
       await vi.waitFor(() => {
         // 新链路失败反馈来自提交 outcome，比全局兜底更精确。
-        expect(root.querySelector('[data-console-toast-host]')?.textContent).toContain('添加失败');
+        expect(root.querySelector('[data-console-toast-host]')?.textContent).toContain('切换失败');
       });
-      expect(readSandboxPreferences(storage).suiteLibrary.suites).toHaveLength(1);
+      expect(readSandboxPreferences(storage).suiteLibrary.activeSuiteId).toBe("default-suite");
       expect(root.querySelector('[data-console-toast-item][data-tone="success"]')).toBeNull();
     } finally {
       cleanup();

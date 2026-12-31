@@ -246,6 +246,11 @@
   white-space: pre-wrap;
 }
 
+.pet-console-traits-read__row--block > .pet-console-traits-read__value {
+  display: block;
+  white-space: pre-wrap;
+}
+
 .pet-console-field--inline {
   display: grid;
   grid-template-columns: minmax(96px, 0.24fr) minmax(0, 1fr);

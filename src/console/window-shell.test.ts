@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
-import { createStorageStub, createTestAppearance } from "./test-helpers";
+import { createStorageStub, createTestAppearance, seedEditableSuitePreferences } from "./test-helpers";
 
 const disposers: Array<() => void> = [];
 async function mount(storage = createStorageStub()) {
@@ -69,7 +69,9 @@ describe("console window navigation", () => {
 	});
 
 	it("keeps manual expansion through edits and child routes within the current authoring visit", async () => {
-		const root = await mount();
+		const storage = createStorageStub();
+		await seedEditableSuitePreferences(storage);
+		const root = await mount(storage);
 		click(root, '[data-console-nav="blueprint"]');
 		click(root, "[data-console-sidebar-toggle]");
 		click(root, "[data-console-sidebar-toggle]");
@@ -84,7 +86,9 @@ describe("console window navigation", () => {
 	});
 
 	it("keeps the mounted canvas, manual zoom, pan, selection and inspector while toggling", async () => {
-		const root = await mount();
+		const storage = createStorageStub();
+		await seedEditableSuitePreferences(storage);
+		const root = await mount(storage);
 		click(root, '[data-console-nav="blueprint"]');
 		const select = root.querySelector<HTMLSelectElement>("[data-action-workflow-state-select]")!;
 		select.value = "expression";

@@ -39,6 +39,20 @@ fn arguments(name: &str) -> Value {
 }
 
 #[test]
+fn builtin_pet_can_be_activated_but_never_upgraded_or_restored() {
+    for name in ["suite_package_upgrade", "suite_package_restore"] {
+        let mut input = arguments(name);
+        input["suiteId"] = json!(crate::BUILTIN_PET_SUITE_ID);
+        assert_eq!(
+            ParsedAppTool::new(name, &input).err(),
+            Some("suite-protected")
+        );
+    }
+    let activate = json!({ "suiteId": crate::BUILTIN_PET_SUITE_ID });
+    assert!(ParsedAppTool::new("suite_activate", &activate).is_ok());
+}
+
+#[test]
 fn parses_every_application_tool_strictly() {
     for name in APP_TOOL_NAMES {
         let parsed = ParsedAppTool::new(name, &arguments(name)).unwrap();

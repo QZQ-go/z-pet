@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createDefaultPetPreferences } from './pet-preferences-defaults';
+import { createEditablePetPreferences } from './editable-pet-test-fixture';
 import {
   applyInlineImageRefReplacements,
   createInlineImageAssetKey,
@@ -36,7 +36,7 @@ function cloneSuiteWithMutation(
 describe('planInlineImageMigration', () => {
   it('collects inline images across suite gallery, appearance, action groups and persona', () => {
     const preferences = cloneSuiteWithMutation(
-      createDefaultPetPreferences(),
+      createEditablePetPreferences(),
       (suite) => ({
         ...suite,
         galleryItems: [
@@ -87,7 +87,7 @@ describe('planInlineImageMigration', () => {
 
   it('collects top-level legacy projection fields', () => {
     const preferences = {
-      ...createDefaultPetPreferences(),
+      ...createEditablePetPreferences(),
       galleryItems: [
         {
           id: 'top-gallery',
@@ -116,7 +116,7 @@ describe('planInlineImageMigration', () => {
     const bigDataUrl = `data:image/png;base64,${'A'.repeat(100)}`;
 
     const createGallery = (urls: string[]) =>
-      cloneSuiteWithMutation(createDefaultPetPreferences(), (suite) => ({
+      cloneSuiteWithMutation(createEditablePetPreferences(), (suite) => ({
         ...suite,
         appearanceSources: { ...suite.appearanceSources, idle: SVG_DATA_URL },
         galleryItems: [
@@ -174,7 +174,7 @@ describe('planInlineImageMigration', () => {
 describe('applyInlineImageRefReplacements', () => {
   it('rewrites gallery src + assetId, appearance sources and action group refs', () => {
     const preferences = cloneSuiteWithMutation(
-      createDefaultPetPreferences(),
+      createEditablePetPreferences(),
       (suite) => ({
         ...suite,
         galleryItems: [
@@ -234,7 +234,7 @@ describe('applyInlineImageRefReplacements', () => {
   });
 
   it('keeps legacy data URLs untouched when no replacement is provided', () => {
-    const preferences = cloneSuiteWithMutation(createDefaultPetPreferences(), (suite) => ({
+    const preferences = cloneSuiteWithMutation(createEditablePetPreferences(), (suite) => ({
       ...suite,
       appearanceSources: { ...suite.appearanceSources, idle: PNG_DATA_URL },
     }));

@@ -54,7 +54,7 @@ import type {
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 import { createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
-import { isTemplateSeededSuite } from "../state/pet-suite-policy";
+import { isBuiltinPetSuite } from "../state/pet-suite-policy";
 import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 import {
   compilePetRuntimeActionGroups,
@@ -475,7 +475,7 @@ export function createPetRuntimeProjectionFromPreferences(
   const activeSuite = preferences.suiteLibrary.suites.find(
     (suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
   );
-  const allowsSystemDefaultMaterialPools = isTemplateSeededSuite(activeSuite);
+  const allowsSystemDefaultMaterialPools = isBuiltinPetSuite(activeSuite);
   const triggerBindings = projectPetTriggerBindingsFromActionGroupsV2(
     preferences.actionGroupsV2,
     preferences.triggerBindings,

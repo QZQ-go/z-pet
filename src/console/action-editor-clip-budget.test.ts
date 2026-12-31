@@ -1,3 +1,4 @@
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import { buildInstalledUserAssetRegistry, resolveInstalledUserAssetPath } from "../asset-store/pet-installed-asset-store";
@@ -117,7 +118,7 @@ describe("clip save preflight", () => {
   });
 
   it("saves individually valid clips beyond the former cumulative contour budget", () => {
-    const preferences = createDefaultPetPreferences();
+    const preferences = createEditablePetPreferences();
     const base = getActiveSuite(preferences);
     const index = { version: 1 as const, assets: [{
       assetId: "user:imported/cat/sheet", mime: "image/webp" as const, size: 222,

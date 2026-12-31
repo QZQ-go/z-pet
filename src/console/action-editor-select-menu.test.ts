@@ -16,6 +16,7 @@ import {
 } from "./action-editor-template-field";
 import {
   createStorageStub,
+  seedEditableSuitePreferences,
   createTestAppearance,
   getActionEditorActionCard,
   openActionEditorAdvancedEditor,
@@ -74,6 +75,7 @@ async function mountConsole(storage: Storage): Promise<HTMLElement> {
   const root = document.createElement("div");
   document.body.append(root);
   vi.stubGlobal("localStorage", storage);
+  await seedEditableSuitePreferences(storage);
   await mountPetConsoleApp(root, {
     appearance: createTestAppearance(),
     storage,

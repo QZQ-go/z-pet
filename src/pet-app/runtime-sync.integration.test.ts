@@ -7,8 +7,9 @@ import {
 	cloneSuite,
 	getActiveSuite,
 	setActiveSuiteInPreferences,
+	updateActiveSuite,
 } from "../state/pet-preferences-service-state";
-import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import {
 	DEFAULT_PET_REST_CONFIG,
 	PET_IDLE_REST_DELAY_JITTER_MS,
@@ -102,6 +103,7 @@ describe("pet-app runtime sync", () => {
 	it("syncs appearance updates pushed from the external console storage", async () => {
 		const storage = createStorageStub();
 		stubGlobalLocalStorage(storage);
+		await seedSandboxPreferences(storage, createEditablePetPreferences());
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
@@ -134,14 +136,12 @@ describe("pet-app runtime sync", () => {
 	it("applies a late installed asset to the mounted pet after same-revision reload", async () => {
 		const storage = createStorageStub();
 		stubGlobalLocalStorage(storage);
-		await seedSandboxPreferences(storage, {
-			petScale: 1,
-			dividerPercent: 50,
+		await seedSandboxPreferences(storage, createEditablePetPreferences({
 			appearanceSources: { idle: "" },
 			appearanceRefs: {
 				idle: { type: "user", assetId: "user:upload/late-idle" },
 			},
-		});
+		}));
 		const registry: InstalledAssetRegistry = {};
 		let notifyLateResolution: (() => void | Promise<void>) | undefined;
 		const root = document.createElement("div");
@@ -177,8 +177,7 @@ describe("pet-app runtime sync", () => {
 	it("keeps the last rapidly switched suite appearance on the mounted runtime", async () => {
 		const storage = createStorageStub();
 		stubGlobalLocalStorage(storage);
-		const defaultPreferences = createDefaultPetPreferences();
-		const sourceSuite = getActiveSuite(defaultPreferences);
+		const sourceSuite = getActiveSuite(createEditablePetPreferences());
 		const suiteA = {
 			...cloneSuite(sourceSuite, { id: "suite-a", name: "Suite A" }),
 			appearanceRefs: Object.fromEntries(Object.entries(sourceSuite.appearanceRefs)
@@ -242,6 +241,7 @@ describe("pet-app runtime sync", () => {
 	it("uses the configured head-pat applied action after external preference reloads", async () => {
 		const storage = createStorageStub();
 		stubGlobalLocalStorage(storage);
+		await seedSandboxPreferences(storage, createEditablePetPreferences());
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
@@ -292,6 +292,7 @@ describe("pet-app runtime sync", () => {
 	it("returns to idle when an external preference reload names a retired head-pat template", async () => {
 		const storage = createStorageStub();
 		stubGlobalLocalStorage(storage);
+		await seedSandboxPreferences(storage, createEditablePetPreferences());
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
@@ -365,6 +366,7 @@ describe("pet-app runtime sync", () => {
 	it("uses externally reloaded head-pat feedback durations without remounting", async () => {
 		const storage = createStorageStub();
 		stubGlobalLocalStorage(storage);
+		await seedSandboxPreferences(storage, createEditablePetPreferences());
 		const root = document.createElement("div");
 
 		await mountPetApp(root, {
@@ -517,11 +519,7 @@ describe("pet-app runtime sync", () => {
 		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 
-		await seedSandboxPreferences(storage, {
-			petScale: 1,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
-			actionEditorActionGroupSettings: {},
+		await seedSandboxPreferences(storage, updateActiveSuite(createEditablePetPreferences(), {
 			createdActionGroups: [
 				{
 					id: "user-rest-phone",
@@ -531,8 +529,7 @@ describe("pet-app runtime sync", () => {
 					selectedAppliedActionId: null,
 				},
 			],
-			dividerPercent: 50,
-		});
+		}));
 
 		await mountPetApp(root, {
 			hitTester: createHitTesterSpy(),
@@ -585,19 +582,14 @@ describe("pet-app runtime sync", () => {
 		stubGlobalLocalStorage(storage);
 		const root = document.createElement("div");
 
-		await seedSandboxPreferences(storage, {
-			petScale: 1,
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
-			actionEditorActionGroupSettings: {},
+		await seedSandboxPreferences(storage, updateActiveSuite(createEditablePetPreferences(), {
 			createdActionGroups: [],
 			removedActionEditorActionGroupIds: [
 				"rest-phone",
 				"rest-tiptoe",
 				"rest-popsicle",
 			],
-			dividerPercent: 50,
-		});
+		}));
 
 		await mountPetApp(root, {
 			hitTester: createHitTesterSpy(),
@@ -620,14 +612,12 @@ describe("pet-app runtime sync", () => {
 		const storage = createStorageStub();
 		stubGlobalLocalStorage(storage);
 
-		await seedSandboxPreferences(storage, {
-			petScale: 1,
-			restConfig: DEFAULT_PET_REST_CONFIG,
+		await seedSandboxPreferences(storage, createEditablePetPreferences({
+			appearanceRefs: {},
 			appearanceSources: {
 				idle: "data:image/png;base64,custom-idle",
 			},
-			dividerPercent: 50,
-		});
+		}));
 
 		const remountRoot = document.createElement("div");
 		await mountPetApp(remountRoot, {

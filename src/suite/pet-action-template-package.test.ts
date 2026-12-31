@@ -6,6 +6,7 @@ import { copyPetActionTemplateDefinition, getBuiltInPetActionTemplateDefinitions
 import { adaptAppliedPetActionForMode } from '../runtime/pet-applied-actions';
 import { resolveAppliedActionMotionDurationMs } from '../runtime/pet-motion-lifecycle';
 import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
+import { createEditablePetPreferences } from '../state/editable-pet-test-fixture';
 import { importPetSuitePackage, exportActivePetSuitePackage } from '../state/pet-preferences';
 import { setActiveSuiteInPreferences, updateActiveSuite } from '../state/pet-preferences-service-state';
 import { parsePetSuitePackageArchive, serializePetSuitePackageArchive } from './pet-suite-package-archive';
@@ -50,7 +51,7 @@ function createBundle(actionTemplates: unknown): PetSuitePackageBundle {
 
 describe('action template package boundaries', () => {
 	it('preserves builtin copy preset timing and completion through an actual zpet archive', async () => {
-		const defaults = createDefaultPetPreferences();
+		const defaults = createEditablePetPreferences();
 		const source = getBuiltInPetActionTemplateDefinitions().find((definition) => definition.id === 'expression-angry-pop')!;
 		const copied = copyPetActionTemplateDefinition(source, { id: 'user/stumble-copy' })!;
 		const preferences = updateActiveSuite(defaults, { actionTemplates: [copied] });
@@ -73,7 +74,7 @@ describe('action template package boundaries', () => {
 	});
 
 	it('preserves a custom definition and its stable group reference through an actual zpet archive', async () => {
-		const defaults = createDefaultPetPreferences();
+		const defaults = createEditablePetPreferences();
 		const preferences = updateActiveSuite(defaults, {
 			actionTemplates: [template],
 			actionGroupsV2: {
@@ -135,7 +136,7 @@ describe('action template package boundaries', () => {
 	});
 
 	it('keeps missing explicit template references for an unavailable runtime projection', async () => {
-		const defaults = createDefaultPetPreferences();
+		const defaults = createEditablePetPreferences();
 		const preferences = updateActiveSuite(defaults, {
 			actionGroupsV2: {
 				version: 2,

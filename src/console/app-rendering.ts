@@ -1,3 +1,4 @@
+import { projectPetSuitePolicy } from "../state/pet-preferences";
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import { renderAiSettingsIcon } from "./ai-settings-model-overview";
 import packageMetadata from "../../package.json";
@@ -67,7 +68,7 @@ import { renderSpaceManagementWindow, type ConsoleSpaceManagementSnapshot } from
 import type { SuiteSpaceProbeState } from "../assistant/assistant-space-client";
 import { renderActionTemplatesPage } from "./action-templates-page";
 import { createActionTemplatesViewModel } from "./action-templates-view-model";
-import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
+import { createActionEditorPickerCatalog, createGalleryPanelCatalog } from "./action-editor-gallery-catalog-adapter";
 import {
 	APP_UPDATE_ACTION_ATTRIBUTES,
 	describeAppUpdateSettings,
@@ -79,7 +80,6 @@ import { renderDividerSettingsGroup } from "./divider-panel";
 import {
 	createSuiteScopedGalleryItems,
 	createSystemGalleryItems,
-	isDefaultPetSuite,
 	renderConsoleSidebar,
 	renderGalleryPanel,
 	renderPetSuitePanel,
@@ -103,10 +103,7 @@ import { renderShortcutSettingsRows } from "./shortcut-settings";
 import { renderPetInteractionSettings } from "./pet-interaction-settings";
 import { desktopPetSettings } from "../state/pet-interaction-settings";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
-import {
-	renderConsoleWorkspaceHeaderAction,
-	renderConsoleWorkspaceHeaderMenuAction,
-} from "./workspace-header-actions";
+import { renderConsoleWorkspaceHeaderAction } from "./workspace-header-actions";
 
 import { renderConsoleWindowToolbar, type ConsoleWindowShellSnapshot } from "./window-shell";
 import type { AppUpdateSnapshot } from "../update/app-update-service";
@@ -620,6 +617,7 @@ function renderConsoleWorkspace({
 	returnToBlueprint,
 	actionTemplateState,
 	gallerySelectionMode,
+	canEditSuite,
 }: {
 	activeSection: PetConsoleSection;
 	returnToBlueprint: boolean;
@@ -628,6 +626,7 @@ function renderConsoleWorkspace({
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	actionTemplateState: ActionTemplatePanelState;
 	gallerySelectionMode: boolean;
+	canEditSuite: boolean;
 }): string {
 	const sectionMeta = getPetConsoleSectionMeta(activeSection);
 	const workspaceMeta =
@@ -644,6 +643,7 @@ function renderConsoleWorkspace({
 		returnToBlueprint,
 		actionTemplateState,
 		gallerySelectionMode,
+		canEditSuite,
 	});
 	const isImmersiveWorkspace = activeSection === "blueprint";
 	// AI 设置 workspace 消费共享紧凑控件密度；弹窗另在自身 class 上显式声明。
@@ -679,13 +679,19 @@ function renderConsoleWorkspaceHeaderActions({
 	returnToBlueprint,
 	actionTemplateState,
 	gallerySelectionMode,
+	canEditSuite,
 }: {
 	activeSection: PetConsoleSection;
 	aiPersistenceFailureReason?: string;
 	returnToBlueprint: boolean;
 	actionTemplateState: ActionTemplatePanelState;
 	gallerySelectionMode: boolean;
+	canEditSuite: boolean;
 }): string {
+	if (!canEditSuite && (activeSection === "traits" || activeSection === "gallery")) {
+		return `<span class="${PET_CONSOLE_UI_CLASSES.tag}" title="从官网导入小 Z 桌宠包后，可编辑独立副本。">官方内置 · ${activeSection === "traits" ? "公开资料只读" : "只读"}</span>`;
+	}
+
 	if (activeSection === "traits") {
 		return renderPetTraitsHeaderStatus();
 	}
@@ -757,18 +763,6 @@ function renderConsoleWorkspaceHeaderActions({
 				},
 			})}
 			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-space-management-open>空间管理</button>
-			${renderConsoleWorkspaceHeaderMenuAction({
-				label: "管理桌宠",
-				icon: null,
-				menuId: "suite-toolbar-menu",
-				menuDataAttribute: "data-suite-toolbar-menu",
-				attributes: {
-					"data-suite-toolbar-menu-trigger": null,
-				},
-				menuItemsMarkup: `
-				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-add-default>添加默认套组</button>
-				`.trim(),
-			})}
 		</div>
 	`.trim();
 }
@@ -861,7 +855,7 @@ export function renderConsoleMarkup({
 	customActionGroupDraft,
 }: RenderConsoleMarkupOptions): string {
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
-	const scopedGalleryItems = createSuiteScopedGalleryItems(activeSuite);
+	const { canEdit: canEditSuite } = projectPetSuitePolicy(activeSuite, suiteLibrary);
 	const galleryUsage = collectGalleryAssetUsage(suiteLibrary);
 	const actionEditorCatalog = createActionEditorPickerCatalog({
 		appearance,
@@ -869,9 +863,6 @@ export function renderConsoleMarkup({
 		preferencesSnapshot: { suiteLibrary, appearanceSources },
 	});
 	const systemGalleryItems = actionEditorCatalog.systemItems;
-	const galleryPanelSystemItems = isDefaultPetSuite(activeSuite)
-		? systemGalleryItems
-		: [];
 	const actionEditorModel = createDesktopPetActionEditorModel({
 		appearanceSources,
 		actionGroupSettings: actionEditorActionGroupSettings,
@@ -902,7 +893,7 @@ export function renderConsoleMarkup({
 				? renderGeneralWorkspace(themePreference, replyBubbleDurationSeconds, freeActivityIntervalSeconds,
 					globalShortcuts, interactionSettings ?? desktopPetSettings({ suiteLibrary }))
 			: activeSection === "traits"
-				? renderPetTraitsPanel({ traitsDraft })
+				? renderPetTraitsPanel({ traitsDraft, canEdit: canEditSuite })
 				: activeSection === "ai"
 					? aiPersistenceFailureReason
 						? `
@@ -945,7 +936,7 @@ export function renderConsoleMarkup({
 							? renderActionWorkflowWorkspace(
 									createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
 									blueprintWorkspaceState,
-									{ behaviorEditable: true },
+									{ behaviorEditable: canEditSuite, showActivitySettings: true },
 								)
 								: renderActionEditorPanelMarkup({
 									section: activeSection,
@@ -985,8 +976,8 @@ export function renderConsoleMarkup({
 									? renderAssistantSkillsPanel()
 							: activeSection === "gallery"
 																? renderGalleryPanel({
-										systemItems: galleryPanelSystemItems,
-										galleryItems: scopedGalleryItems,
+										...createGalleryPanelCatalog(activeSuite, systemGalleryItems),
+										canEdit: canEditSuite,
 										usage: galleryUsage,
 										openMenuId: openGalleryMenuId,
 										sourceFilter: gallerySourceFilter,
@@ -1005,6 +996,7 @@ export function renderConsoleMarkup({
 										? renderAdvancedWorkspace(performancePowerMode, dividerPercent, appUpdateSnapshot)
 								: "";
 	const materialManagerModalMarkup =
+		canEditSuite &&
 		activeSection === "blueprint" &&
 		activeActionEditorAssetsPage === "material-manager" &&
 		activeActionEditorMaterialManagerActionGroup
@@ -1032,6 +1024,7 @@ export function renderConsoleMarkup({
 						returnToBlueprint,
 						actionTemplateState,
 						gallerySelectionMode,
+						canEditSuite,
 	        })}
 	      </main>
 	      ${materialManagerModalMarkup}

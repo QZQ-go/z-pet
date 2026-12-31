@@ -1,3 +1,4 @@
+import { isBuiltinPetSuite, isBuiltinPetSuiteId } from './pet-suite-policy';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type {
   PetActionEditorCreatedActionGroupInput,
@@ -232,8 +233,8 @@ export function planInlineImageMigration(
 ): PreferencesInlineImageMigrationPlan {
   const effectiveLimits = { ...DEFAULT_PREFERENCES_INLINE_IMAGE_LIMITS, ...limits };
   const candidates = [
-    ...preferences.suiteLibrary.suites.flatMap((suite) => collectSuiteCandidates(suite)),
-    ...collectTopLevelCandidates(preferences),
+    ...preferences.suiteLibrary.suites.flatMap((suite) => isBuiltinPetSuite(suite) ? [] : collectSuiteCandidates(suite)),
+    ...(isBuiltinPetSuiteId(preferences.suiteLibrary.activeSuiteId) ? [] : collectTopLevelCandidates(preferences)),
   ];
 
   const items: PreferencesInlineImagePlanItem[] = [];
@@ -382,7 +383,7 @@ export function applyInlineImageRefReplacements(
     };
   };
 
-  const suites = preferences.suiteLibrary.suites.map((suite) => ({
+  const suites = preferences.suiteLibrary.suites.map((suite) => isBuiltinPetSuite(suite) ? suite : ({
     ...suite,
     galleryItems: replaceGalleryItems(suite.galleryItems),
     appearanceSources: replaceAppearanceSources(suite.appearanceSources),
@@ -390,6 +391,10 @@ export function applyInlineImageRefReplacements(
     actionGroups: replaceCreatedActionGroups(suite.actionGroups ?? []),
     aiPersona: replacePersona(suite.aiPersona),
   }));
+
+  if (isBuiltinPetSuiteId(preferences.suiteLibrary.activeSuiteId)) {
+    return { ...preferences, suiteLibrary: { ...preferences.suiteLibrary, suites } };
+  }
 
   return {
     ...preferences,

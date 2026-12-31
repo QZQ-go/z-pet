@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import { getActiveSuite, updateActiveSuite } from "../state/pet-preferences-service-state";
 import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
 import { projectPetActionEditorInputsFromActionGroupsV2, type PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
@@ -8,7 +9,7 @@ import {
   saveClipDraft, selectMaterialClip, setMaterialClipEnabled,
 } from "./action-editor-clip-draft";
 
-function withPopsicleAlternate(preferences: ReturnType<typeof createDefaultPetPreferences>) {
+function withPopsicleAlternate(preferences: ReturnType<typeof createEditablePetPreferences>) {
   const base = getActiveSuite(preferences);
   const groups = structuredClone(base.actionGroupsV2!);
   const group = groups.groups.find(group => group.id === "rest-popsicle")!;
@@ -24,8 +25,15 @@ function withPopsicleAlternate(preferences: ReturnType<typeof createDefaultPetPr
 }
 
 describe("material clip drafts", () => {
+  it("rejects a clip draft targeting the built-in suite before persistence", () => {
+    const preferences = createDefaultPetPreferences();
+    const suite = getActiveSuite(preferences);
+    const draft = setMaterialClipEnabled(suite, "all-flips", false);
+    expect(() => saveClipDraft(preferences, suite, draft)).toThrow("suite-protected");
+  });
+
   it("keeps distinct names and portraits for a shared clip, even when reused earlier in the pool", () => {
-    const base = getActiveSuite(withPopsicleAlternate(createDefaultPetPreferences()));
+    const base = getActiveSuite(withPopsicleAlternate(createEditablePetPreferences()));
     const original = installedClipChoices([base]).find(choice => choice.id === "butterfly")!;
     const [first, second] = clipMaterials(base).filter(item => item.actionGroupId === "rest-popsicle");
     let draft = selectMaterialClip(base, second, original);
@@ -42,7 +50,7 @@ describe("material clip drafts", () => {
   });
 
   it("isolates identical portraits, preserves manual stops and changes only the requested representation", () => {
-    const preferences = withPopsicleAlternate(createDefaultPetPreferences());
+    const preferences = withPopsicleAlternate(createEditablePetPreferences());
     const base = getActiveSuite(preferences);
     const [first, second] = clipMaterials(base).filter(item => item.actionGroupId === "rest-popsicle");
     const shared = replaceMaterialPortrait(base, second, first.material.assetRef, "同一代表图");
@@ -71,7 +79,7 @@ describe("material clip drafts", () => {
   });
 
   it("detaches the last clip without dropping the avatar, public persona, knowledge or still-only behavior", () => {
-    const preferences = createDefaultPetPreferences();
+    const preferences = createEditablePetPreferences();
     const suite = getActiveSuite(preferences);
     suite.knowledgeSkill = { schemaVersion: 1, kind: "lore", text: "小 Z 喜欢观察窗外。" };
     const expected = structuredClone(suite);
@@ -100,7 +108,7 @@ describe("material clip drafts", () => {
   });
 
   it("cleans only the requested binding, even when a sibling uses both the same image and clip", () => {
-    const preferences = withPopsicleAlternate(createDefaultPetPreferences());
+    const preferences = withPopsicleAlternate(createEditablePetPreferences());
     const base = getActiveSuite(preferences);
     const [first, second] = clipMaterials(base).filter(item => item.actionGroupId === "rest-popsicle");
     const choices = installedClipChoices([base]);
@@ -134,7 +142,7 @@ describe("material clip drafts", () => {
   });
 
   it("copies an installed definition from a different suite and refuses stale source or target writes", () => {
-    const preferences = withPopsicleAlternate(createDefaultPetPreferences());
+    const preferences = withPopsicleAlternate(createEditablePetPreferences());
     const base = getActiveSuite(preferences);
     const other = structuredClone(base);
     other.id = "other";

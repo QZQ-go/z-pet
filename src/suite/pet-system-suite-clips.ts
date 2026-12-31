@@ -15,12 +15,12 @@ function bundledClip(id: string, kind: PetSuiteClip['kind'], frameCount = 120): 
   };
 }
 
-/** Only a fresh working copy or explicit template reset gets these bindings. */
+/** The app supplies these bindings for the reserved Xiao Z identity. */
 export function createSystemSuiteClips(): Record<string, PetSuiteClip> {
   return {
     sleep: bundledClip('sleep', 'idle'),
     stretch: bundledClip('stretch', 'idle'),
-    // New copies play the full five seconds and end on the small shiver.
+    // The full five seconds end on the small shiver.
     ice: { ...bundledClip('ice', 'flip', 120), entryIdleSha256: IDLE_SHA256 },
     look: bundledClip('look', 'idle'),
     phone: { ...bundledClip('phone', 'flip', 240), entryIdleSha256: IDLE_SHA256 },

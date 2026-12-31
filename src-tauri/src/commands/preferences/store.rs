@@ -28,6 +28,7 @@ const LEGACY_DIRECTORY_NAME: &str = "legacy";
 
 const PREFERENCES_MUTATION_KINDS: &[&str] = &[
     "app-field",
+    "builtin-refresh",
     "suite-field",
     "suite-create",
     "suite-import",
@@ -291,6 +292,73 @@ fn write_file_atomically(path: &Path, contents: &str) -> Result<(), ()> {
     temporary.persist(path).map(|_| ()).map_err(|_| ())
 }
 
+fn builtin_records(preferences: &Value) -> impl Iterator<Item = &Value> {
+    preferences["suiteLibrary"]["suites"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|suite| {
+            suite["id"]
+                .as_str()
+                .is_some_and(|id| id.trim() == crate::BUILTIN_PET_SUITE_ID)
+        })
+}
+
+// The webview supplies the bundled record at initialization and on app updates.
+// Check ordinary commits against the locked canonical revision, even if the
+// operation claims to change an app setting or replace the whole library.
+fn protects_builtin(previous: &Value, request: &CommitRequest<'_>) -> bool {
+    let mutation = &request.mutation;
+    if mutation
+        .target_suite_id
+        .as_deref()
+        .is_some_and(|id| id.trim() == crate::BUILTIN_PET_SUITE_ID)
+    {
+        return false;
+    }
+    let mut current = builtin_records(previous);
+    let before = current.next();
+    let next = request.next_preferences;
+    let mut candidates = builtin_records(next);
+    let Some(builtin) = candidates.next() else {
+        return before.is_none() && mutation.kind != "builtin-refresh";
+    };
+    if builtin["id"] != crate::BUILTIN_PET_SUITE_ID
+        || candidates.next().is_some()
+        || !next["suiteRecoverySlots"][crate::BUILTIN_PET_SUITE_ID].is_null()
+        || next["suiteLibrary"]["suites"]
+            .as_array()
+            .is_some_and(|suites| {
+                suites.iter().any(|suite| {
+                    suite["id"] != crate::BUILTIN_PET_SUITE_ID
+                        && suite["provenance"]["type"] == "builtin"
+                })
+            })
+    {
+        return false;
+    }
+    if mutation.kind == "builtin-refresh" {
+        let memory = builtin_records(previous)
+            .find(|suite| suite["id"] == crate::BUILTIN_PET_SUITE_ID)
+            .and_then(|suite| suite["aiPersona"]["memorySummary"].as_str());
+        return mutation.target_suite_id.is_none()
+            && builtin["provenance"]["type"] == "builtin"
+            && builtin["aiPersona"]["memorySummary"].as_str() == memory;
+    }
+    let Some(before) = before else {
+        return false;
+    };
+    if before == builtin {
+        return true;
+    }
+    // The first normal save strips obsolete restConfig from every record.
+    let mut without_legacy = before.clone();
+    if let Some(record) = without_legacy.as_object_mut() {
+        record.remove("restConfig");
+    }
+    without_legacy == *builtin
+}
+
 impl PreferencesStore {
     /// `data_root` 是用户 profile 的 data 根；store 自身位于其 `suite-library/` 下。
     pub(crate) fn new(data_root: &Path) -> Self {
@@ -529,13 +597,23 @@ impl PreferencesStore {
     }
 
     pub(crate) fn commit(&self, request: &CommitRequest<'_>) -> CommitOutcome {
-        self.commit_with_change(request, |_, _| {})
+        // Trusted host writers also retire legacy private memory in place.
+        self.commit_inner(request, false, |_, _| {})
     }
 
     /// Observe exactly the committed transition before the suite gate reopens.
-    pub(super) fn commit_with_change(
+    pub(super) fn commit_from_webview(
         &self,
         request: &CommitRequest<'_>,
+        changed: impl FnOnce(&Value, &Value),
+    ) -> CommitOutcome {
+        self.commit_inner(request, true, changed)
+    }
+
+    fn commit_inner(
+        &self,
+        request: &CommitRequest<'_>,
+        from_webview: bool,
         changed: impl FnOnce(&Value, &Value),
     ) -> CommitOutcome {
         let _guard = match PREFERENCES_WRITE_LOCK.lock() {
@@ -588,6 +666,9 @@ impl PreferencesStore {
             };
         }
 
+        if from_webview && !protects_builtin(&envelope.preferences, request) {
+            return CommitOutcome::InvalidRequest("suite-protected");
+        }
         let active_suite = &envelope.preferences["suiteLibrary"]["activeSuiteId"];
         if active_suite != &request.next_preferences["suiteLibrary"]["activeSuiteId"] {
             if let Some(suite_id) = active_suite.as_str() {

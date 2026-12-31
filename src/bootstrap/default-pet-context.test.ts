@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { compilePetClipPages } from "../asset-store/pet-clip-assets";
 import type { TauriAppDataAssetStoreDriver } from "../asset-store/pet-tauri-app-data-asset-store";
 import type { PetSuite } from "../suite/pet-suite-model";
-import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from "../suite/pet-system-suite-template";
+import { createBuiltinPetSuite } from "../suite/pet-system-suite-template";
 
 const { recordRendererDiagnosticMock } = vi.hoisted(() => ({
 	recordRendererDiagnosticMock: vi.fn(),
@@ -239,7 +239,8 @@ describe("default pet bootstrap context", () => {
 			resolveInstalledAssets: false,
 		});
 		const suite = (id: string): PetSuite => ({
-			...DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite({ id }),
+			...createBuiltinPetSuite(),
+			id,
 			clips: { ice: {
 				kind: "flip", width: 32, height: 32, frameCount: 7, fps: 24, columns: 3, rows: 2,
 				alignment: { centerX: 16, baselineY: 32, scale: 1 },

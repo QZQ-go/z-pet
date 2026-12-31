@@ -18,12 +18,13 @@ import {
 import type { OpenPetGalleryPreviewWindowOptions } from "../shell/pet-gallery-preview-window";
 import type { SuiteSpaceProbeState } from "../assistant/assistant-space-client";
 import {
-	isTemplateSeededSuite,
+	isBuiltinPetSuite,
+	isBuiltinPetSuiteId,
 	type PetGalleryItem,
 	type PetPreferences,
 	type PetSuite,
-		type PetSuiteLibrary,
-		type SuiteAppearanceRefs,
+	type PetSuiteLibrary,
+	type SuiteAppearanceRefs,
 	projectPetSuitePolicy,
 } from "../state/pet-preferences";
 import {
@@ -279,14 +280,16 @@ function renderSuiteIdleMotionMenu(suiteId: string, style: PetIdleMotionStyle): 
 function renderSuiteMetadata(summary: PetSuiteCardSummary): string {
 	return `
 		<p class="pet-console-suite-card__metrics" aria-label="${escapeHtml(summary.name)} 套组摘要">
-			${summary.imageCount} 张图片 · ${summary.actionGroupCount} 个动作组
+			${isBuiltinPetSuiteId(summary.suiteId) ? "官方内置 · " : ""}${summary.imageCount} 张图片 · ${summary.actionGroupCount} 个动作组
 		</p>
 	`.trim();
 }
 
 function renderSuiteDetailsDialog(summary: PetSuiteCardSummary): string {
 	const detailItems = [
-		["导入时间", summary.importedAt ?? "未记录"],
+		...(isBuiltinPetSuiteId(summary.suiteId)
+			? [["更新方式", "随应用更新。可从官网导入小 Z 桌宠包，编辑独立副本。"]]
+			: [["导入时间", summary.importedAt ?? "未记录"]]),
 		["图片", `${summary.imageCount} 张`],
 		["图库", `${summary.galleryItemCount} 项`],
 		["核心状态", summary.completeness.label],
@@ -437,12 +440,7 @@ export function renderPetSuitePanel({
 							});
 							const suiteId = escapeHtml(suite.id);
 							const suiteName = escapeHtml(suite.name);
-							const canDeleteSuite = canShowSuiteDeleteAction(
-								suite,
-								suiteLibrary,
-							);
 							const suitePolicy = projectPetSuitePolicy(suite, suiteLibrary);
-							const canResetSuite = isActiveSuite && suitePolicy.canResetFromTemplate;
 							const recoverySuite = suiteRecoverySlots[suite.id]?.suite;
 							const recoveryCorrupt = suiteRecoveryCorruptSuiteIds.includes(suite.id);
 							const isMenuOpen = openMenuId === suite.id;
@@ -469,48 +467,35 @@ export function renderPetSuitePanel({
 									role="menu"
 									${isMenuOpen ? "" : "hidden"}
 								>
-									<button
-										class="${PET_CONSOLE_UI_CLASSES.menuItem}"
-										type="button"
-										data-suite-action="upgrade"
-										data-suite-id="${suiteId}"
-										role="menuitem"
-									>
-										升级桌宠
-									</button>
-									${recoverySuite ? `
+									${suitePolicy.canEdit ? `
 										<button
 											class="${PET_CONSOLE_UI_CLASSES.menuItem}"
 											type="button"
-											data-suite-action="restore-package"
+											data-suite-action="upgrade"
 											data-suite-id="${suiteId}"
-											data-suite-recovery-corrupt="false"
 											role="menuitem"
-											title="${escapeHtml(recoverySuite.name)}${recoverySuite.packageMetadata?.version ? ` ${escapeHtml(recoverySuite.packageMetadata.version)}` : ""}"
 										>
-											恢复上一版本
+											升级桌宠
 										</button>
-									`.trim() : ""}
-									${!recoverySuite && recoveryCorrupt ? `
-										<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" disabled data-suite-recovery-corrupt="true" data-suite-id="${suiteId}" data-suite-action="restore-package" title="恢复快照无法读取">
-											上一版本损坏
-										</button>
-									`.trim() : ""}
-									${
-										canResetSuite
-											? `
-												<button
-													class="${PET_CONSOLE_UI_CLASSES.menuItem}"
-													type="button"
-													data-suite-action="reset-from-template"
-													data-suite-id="${suiteId}"
-													role="menuitem"
-												>
-													恢复默认
-												</button>
-											`.trim()
-											: ""
-									}
+										${recoverySuite ? `
+											<button
+												class="${PET_CONSOLE_UI_CLASSES.menuItem}"
+												type="button"
+												data-suite-action="restore-package"
+												data-suite-id="${suiteId}"
+												data-suite-recovery-corrupt="false"
+												role="menuitem"
+												title="${escapeHtml(recoverySuite.name)}${recoverySuite.packageMetadata?.version ? ` ${escapeHtml(recoverySuite.packageMetadata.version)}` : ""}"
+											>
+												恢复上一版本
+											</button>
+										`.trim() : ""}
+										${!recoverySuite && recoveryCorrupt ? `
+											<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" disabled data-suite-recovery-corrupt="true" data-suite-id="${suiteId}" data-suite-action="restore-package" title="恢复快照无法读取">
+												上一版本损坏
+											</button>
+										`.trim() : ""}
+									` : ""}
 									<button
 										class="${PET_CONSOLE_UI_CLASSES.menuItem}"
 										type="button"
@@ -529,9 +514,9 @@ export function renderPetSuitePanel({
 									>
 										导出套组
 									</button>
-									${renderSuiteIdleMotionMenu(suiteId, idleMotionStyle)}
+									${suitePolicy.canEdit ? renderSuiteIdleMotionMenu(suiteId, idleMotionStyle) : ""}
 									${
-										canDeleteSuite
+										suitePolicy.canDelete
 											? `
 												<button
 													class="${PET_CONSOLE_UI_CLASSES.menuItemDanger}"
@@ -871,15 +856,16 @@ export function resolveGalleryOriginalImageName(
 
 export function createGalleryDetailWindowOptions(
 	item: PetGalleryItem | PetSystemGalleryItem,
-	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">,
+	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames"> & { suiteId: string },
 ): OpenPetGalleryPreviewWindowOptions {
 	return {
+		suiteId: preferencesSnapshot.suiteId,
 		itemId: item.id,
 		src: item.src,
 		title: resolveGalleryItemLabel(item, preferencesSnapshot),
 		fallbackTitle: resolveGalleryFallbackTitle(item),
 		originalImageName: resolveGalleryOriginalImageName(item),
-		editable: true,
+		editable: !isBuiltinPetSuiteId(preferencesSnapshot.suiteId),
 	};
 }
 
@@ -936,10 +922,6 @@ export function createSystemGalleryItems(
 	});
 }
 
-export function isDefaultPetSuite(suite: PetSuite): boolean {
-	return isTemplateSeededSuite(suite);
-}
-
 export function shouldHideUserGalleryDuplicateSystemItem({
 	item,
 	galleryItems,
@@ -978,7 +960,7 @@ export function createSuiteScopedGalleryItems(
 }
 
 function isSystemSuiteGalleryItem(item: PetGalleryItem): boolean {
-	return isSystemGalleryAsset(item.assetId);
+	return item.assetRef?.type === "system" || isSystemGalleryAsset(item.assetId);
 }
 
 function isSystemGalleryAsset(assetId: string | undefined): boolean {
@@ -990,7 +972,7 @@ export function createSuiteScopedBundledGalleryItems(
 	bundledGalleryItems: readonly BundledSystemGalleryItem[],
 	activeSuite: PetSuite,
 ): readonly BundledSystemGalleryItem[] {
-	return isDefaultPetSuite(activeSuite) ? bundledGalleryItems : [];
+	return isBuiltinPetSuite(activeSuite) ? bundledGalleryItems : [];
 }
 
 function renderConsoleNavigationIcon(section: PetConsoleSection): string {
@@ -1481,13 +1463,15 @@ function renderGalleryEmptyState({
 	sourceFilter,
 	isFiltered,
 	sourceHasItems,
+	canEdit,
 }: {
 	suiteName: string;
 	sourceFilter: PetGallerySourceFilter;
 	isFiltered: boolean;
 	sourceHasItems: boolean;
+	canEdit: boolean;
 }): string {
-	if (!sourceHasItems && !isFiltered && sourceFilter !== "system") {
+	if (canEdit && !sourceHasItems && !isFiltered && sourceFilter !== "system") {
 		return `
 			<div class="pet-gallery-library__empty" data-gallery-empty>
 				<div class="pet-gallery-library__empty-icon" aria-hidden="true">
@@ -1500,7 +1484,7 @@ function renderGalleryEmptyState({
 		`.trim();
 	}
 
-	const message = sourceHasItems || isFiltered
+	const message = sourceHasItems || isFiltered || !canEdit
 		? "没有匹配的图片"
 		: "当前套组没有系统素材";
 	return `
@@ -1540,6 +1524,7 @@ export function renderGalleryDeleteConfirmation({
 
 export function renderGalleryPanel({
 	systemItems,
+	canEdit = true,
 	galleryItems,
 	usage,
 	openMenuId,
@@ -1556,6 +1541,7 @@ export function renderGalleryPanel({
 	activeSuiteName = "当前套组",
 }: {
 	systemItems: readonly PetSystemGalleryItem[];
+	canEdit?: boolean;
 	galleryItems: readonly PetGalleryItem[];
 	usage: GalleryAssetUsageMap;
 	openMenuId: string | null;
@@ -1616,6 +1602,7 @@ export function renderGalleryPanel({
 								sourceFilter,
 								isFiltered,
 								sourceHasItems: sourceItems.length > 0,
+								canEdit,
 							})
 							: `
 								<div class="pet-gallery-grid" data-gallery-grid>
@@ -1645,14 +1632,14 @@ export function renderGalleryPanel({
 					activeSuiteName,
 					isDeleting: isDeletingGalleryItems,
 				}) : ""}
-				<input
+				${canEdit ? `<input
 					class="pet-gallery-library__upload-input"
 					data-gallery-upload
 					type="file"
 					accept="image/*"
 					multiple
 					hidden
-				/>
+				/>` : ""}
 			</div>
 		</section>
 	`.trim();

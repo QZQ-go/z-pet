@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { getActiveSuite } from "../state/pet-preferences-service-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
@@ -7,12 +8,12 @@ import { loadPetPreferences } from "../state/pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import {
 	createStorageStub,
+	seedEditableSuitePreferences,
 	createTestAppearance,
 	openGalleryPanel as openGalleryPanelDefault,
 	openSuitePanel,
 } from "./test-helpers";
 import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
-import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from "../asset-store/pet-bundled-assets";
 import type { PetGalleryItem } from "../state/pet-preferences";
 import * as galleryUpload from "../gallery/pet-gallery-upload";
@@ -24,13 +25,14 @@ import { commitSandboxPreferencesFromAnotherWindow } from "../pet-app/test-helpe
 import { renderGalleryPanel } from "./panels";
 
 interface PreviewWindowCallOptions {
+	suiteId: string;
 	itemId: string | null;
 	src: string;
 	title: string;
 	fallbackTitle: string;
 	originalImageName: string;
 	editable: boolean;
-	sequence: { itemId: string | null; src: string; title: string }[];
+	sequence: { suiteId: string; itemId: string | null; src: string; title: string; editable: boolean }[];
 }
 
 const {
@@ -120,14 +122,6 @@ function switchGallerySource(
 function openGalleryPanel(root: HTMLElement): void {
 	openGalleryPanelDefault(root);
 	switchGallerySource(root, "user");
-}
-
-function expectActiveDefaultSuiteGalleryProjection(
-	galleryItems: readonly PetGalleryItem[] | undefined,
-): void {
-	expect(galleryItems?.map((item) => item.assetId)).toEqual(
-		Object.values(DEFAULT_SYSTEM_ASSET_IDS),
-	);
 }
 
 function getUserGalleryItems(galleryItems: readonly PetGalleryItem[]): PetGalleryItem[] {
@@ -276,16 +270,16 @@ describe("gallery-panel", () => {
 		root.querySelector<HTMLButtonElement>("[data-gallery-delete-confirm]")?.click();
 		await flushMicrotasks(16);
 		expect(root.querySelector("[data-gallery-selection-toolbar]")).toBeNull();
-		expect(readSandboxPreferences(storage).suiteLibrary.suites[0].galleryItems).toEqual([]);
+		expect(getActiveSuite(readSandboxPreferences(storage)).galleryItems).toEqual([]);
 		expect(toastControllerShowMock).toHaveBeenLastCalledWith(expect.objectContaining({ title: "图片库已更新" }));
 	});
 
-	it("renders the gallery as a flat image-first grid with centered captions and read-only system menus", async () => {
+	it("renders the gallery as a flat image-first grid with centered captions and editable user menus", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -299,9 +293,6 @@ describe("gallery-panel", () => {
 					src: "data:image/png;base64,gallery-idle",
 				},
 			],
-			gallerySystemItemNames: {
-				idle: "默认待机姿势",
-			},
 			dividerPercent: 50,
 		});
 
@@ -361,48 +352,18 @@ describe("gallery-panel", () => {
 		expect(root.querySelectorAll('[data-gallery-origin="user"]')).toHaveLength(1);
 		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(0);
 
-		// 切到「全部图片」后用户 + 系统卡片同时出现。
 		switchGallerySource(root, "all");
-		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-15 / 15 项");
-		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(15);
-		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(15);
-		expect(root.querySelectorAll('[data-gallery-origin="user"]')).toHaveLength(
-			1,
-		);
-		expect(
-			root.querySelectorAll('[data-gallery-origin="system"]'),
-		).toHaveLength(14);
-		const systemLockBadges = root.querySelectorAll(
-			'[data-gallery-origin="system"] [data-gallery-lock-badge]',
-		);
-		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
-			0,
-		);
-		expect(systemLockBadges).toHaveLength(14);
-		expect(systemLockBadges[0]?.textContent).toBe("系统");
-		expect(systemLockBadges[0]?.hasAttribute("title")).toBe(false);
-		expect(
-			root.querySelector<HTMLElement>(
-				'[data-gallery-origin="system"] [data-gallery-lock-hint]',
-			)?.textContent,
-		).toBe("系统内置图片，不能删除");
-		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(
-			15,
-		);
-		const idleMenuTrigger = root.querySelector<HTMLButtonElement>(
-			'[data-gallery-menu-trigger="idle"]',
-		);
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-1 / 1 项");
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(1);
 		const userPreview = root.querySelector<HTMLButtonElement>(
 			'[data-gallery-preview-open="gallery-1"]',
 		);
 		const userMenuTrigger = root.querySelector<HTMLButtonElement>(
 			'[data-gallery-menu-trigger="gallery-1"]',
 		);
-		expect(idleMenuTrigger?.classList.contains("pet-ui-menu-trigger")).toBe(true);
 		expect(userMenuTrigger?.classList.contains("pet-ui-menu-trigger")).toBe(true);
-		expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(
-			15,
-		);
+		expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(1);
 		expect(
 			root.querySelectorAll(".pet-gallery-card__preview-hint"),
 		).toHaveLength(0);
@@ -414,11 +375,6 @@ describe("gallery-panel", () => {
 		);
 		expect(userCaption).not.toBeNull();
 		expect(userCaption?.textContent).toBe("安静待机");
-		expect(
-			root.querySelector<HTMLElement>(
-				'[data-gallery-item-id="idle"] [data-gallery-caption]',
-			)?.textContent,
-		).toBe("默认待机姿势");
 		expect(userPreview?.getAttribute("aria-label")).toBe("预览 安静待机");
 		expect(root.querySelector(".pet-gallery-card__status")).toBeNull();
 		expect(root.textContent).not.toContain(
@@ -434,28 +390,9 @@ describe("gallery-panel", () => {
 			),
 		).toBeNull();
 
-		if (!idleMenuTrigger || !userPreview || !userMenuTrigger) {
+		if (!userPreview || !userMenuTrigger) {
 			throw new Error("Expected gallery preview and menu triggers to mount");
 		}
-
-		idleMenuTrigger.click();
-
-		const idleMenu = root.querySelector<HTMLElement>(
-			'[data-gallery-menu="idle"]',
-		);
-
-		expect(idleMenu).not.toBeNull();
-		expect(idleMenu?.hidden).toBe(false);
-		expect(
-			root.querySelector(
-				'[data-gallery-action="details"][data-gallery-item-id="idle"]',
-			),
-		).not.toBeNull();
-		expect(
-			root.querySelector(
-				'[data-gallery-action="delete"][data-gallery-item-id="idle"]',
-			),
-		).toBeNull();
 
 		await flushMicrotasks(12);
 		const preferencesBeforePreview = readSandboxPreferences(storage);
@@ -465,6 +402,7 @@ describe("gallery-panel", () => {
 		expect(readSandboxPreferences(storage)).toEqual(preferencesBeforePreview);
 		const userPreviewCall = readPreviewWindowCall(0);
 		expect(userPreviewCall).toMatchObject({
+			suiteId: "user-suite",
 			itemId: "gallery-1",
 			src: "data:image/png;base64,gallery-idle",
 			title: "安静待机",
@@ -506,7 +444,7 @@ describe("gallery-panel", () => {
 		deleteAction?.click();
 
 		await flushMicrotasks(12);
-		expectActiveDefaultSuiteGalleryProjection(readSandboxPreferences(storage).galleryItems);
+		expect(getActiveSuite(readSandboxPreferences(storage)).galleryItems).toEqual([]);
 		expect(readSandboxPreferences(storage).appearanceSources).toEqual(DEFAULT_BUNDLED_PET_ASSET_SOURCES);
 		expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).toBeNull();
 		expect(root.querySelector("[data-gallery-feedback]")).toBeNull();
@@ -520,7 +458,7 @@ describe("gallery-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -548,9 +486,6 @@ describe("gallery-panel", () => {
 					src: "data:image/png;base64,legacy-name",
 				},
 			],
-			gallerySystemItemNames: {
-				idle: "默认待机姿势",
-			},
 			dividerPercent: 50,
 		});
 
@@ -569,11 +504,6 @@ describe("gallery-panel", () => {
 		).toBe("用户命名");
 		expect(
 			root.querySelector<HTMLElement>(
-				'[data-gallery-item-id="idle"] [data-gallery-caption]',
-			)?.textContent,
-		).toBe("默认待机姿势");
-		expect(
-			root.querySelector<HTMLElement>(
 				'[data-gallery-item-id="gallery-original-name"] [data-gallery-caption]',
 			)?.textContent,
 		).toBe("Legacy fallback");
@@ -589,11 +519,6 @@ describe("gallery-panel", () => {
 				)
 				?.getAttribute("aria-label"),
 		).toBe("预览 用户命名");
-		expect(
-			root
-				.querySelector<HTMLButtonElement>('[data-gallery-preview-open="idle"]')
-				?.getAttribute("aria-label"),
-		).toBe("预览 默认待机姿势");
 		expect(
 			root.querySelector<HTMLImageElement>(
 				'[data-gallery-item-id="gallery-original-name"] .pet-gallery-card__image',
@@ -750,7 +675,7 @@ describe("gallery-panel", () => {
 	  vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -987,7 +912,7 @@ describe("gallery-panel", () => {
 	  vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1092,6 +1017,7 @@ describe("gallery-panel", () => {
 
 		vi.stubGlobal("FileReader", MockFileReader);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -1171,7 +1097,7 @@ describe("gallery-panel", () => {
 				.querySelector('[data-console-nav="gallery"]')
 				?.getAttribute("aria-current"),
 		).toBe("page");
-		// 当前「用户资产」视图保留上传后的新图；切到全部图片可见系统素材共存。
+		// 切换到全部图片也只显示当前套组的资产。
 		expect(
 			root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]'),
 		).toHaveLength(1);
@@ -1181,7 +1107,7 @@ describe("gallery-panel", () => {
 			root.querySelectorAll(
 				'[data-gallery-card][data-gallery-origin="system"]',
 			),
-		).toHaveLength(14);
+		).toHaveLength(0);
 		expect(root.querySelector("[data-gallery-delete]")).toBeNull();
 
 		const uploadedItemId = uploadedUserItems[0]?.id;
@@ -1236,6 +1162,7 @@ describe("gallery-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const unmount = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		openGalleryPanel(root);
 		await flushMicrotasks(12);
@@ -1341,33 +1268,119 @@ describe("gallery-panel", () => {
 		unmount();
 	});
 
-	it("opens a system gallery image preview in a standalone window", async () => {
+	it("shows just the declared system artwork of an imported copy alongside its editable uploads", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		const preferencesBeforePreview = loadPetPreferences(storage);
+		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage, {
+			gallerySystemItemNames: { "copy-idle": "旧命名" },
+			galleryItems: [
+				{
+					id: "copy-idle", assetId: "system:default-pet/idle",
+					assetRef: { type: "system", assetId: "default-pet/idle" },
+					name: "副本待机", originalImageName: "idle.webp", userImageName: "", src: "",
+				},
+				{
+					id: "copy-phone", assetId: "system:bundled/xiaoz-rest-phone-2",
+					name: "副本手机", originalImageName: "phone.webp", userImageName: "", src: "",
+				},
+				{
+					id: "copy-upload", name: "上传图片", originalImageName: "custom.webp",
+					userImageName: "", src: "data:image/png;base64,custom",
+				},
+			],
+		});
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openGalleryPanelDefault(root);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(2);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(1);
+		expect(root.querySelector("[data-gallery-upload-trigger]")).not.toBeNull();
+		openSystemGalleryPreview(root, "copy-idle");
+		const preview = readPreviewWindowCall(0);
+		expect(preview).toMatchObject({ suiteId: "user-suite", title: "副本待机", editable: true });
+		expectPreviewSequenceToMatchRenderedCards(root, preview);
+		expect(preview.sequence.every(item => item.suiteId === "user-suite" && item.editable)).toBe(true);
+		expect(root.querySelector('[data-gallery-action="delete"][data-gallery-item-id="copy-idle"]')).toBeNull();
+		cleanup();
+	});
+
+	it("keeps the official gallery and its standalone preview sequence read-only", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedSandboxPreferences(storage, {
+			...loadPetPreferences(storage),
+			gallerySystemItemNames: { idle: "旧的自定义名称" },
+		});
+		const preferencesBeforePreview = readSandboxPreferences(storage);
 
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
 		});
 
-		openGalleryPanel(root);
+		openGalleryPanelDefault(root);
+		expect(root.querySelector("[data-gallery-upload-trigger], [data-gallery-upload]")).toBeNull();
+		expect(root.querySelector("[data-gallery-selection-action]")).toBeNull();
 		switchGallerySource(root, "system");
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(15);
+		expect(root.querySelectorAll("[data-gallery-caption]")).toHaveLength(15);
+		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(15);
+		expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(15);
+		expect(root.querySelector('[data-gallery-item-id="idle"] [data-gallery-caption]')?.textContent).toBe("待机默认");
+		const systemLockBadges = root.querySelectorAll(
+			'[data-gallery-origin="system"] [data-gallery-lock-badge]',
+		);
+		expect(root.querySelectorAll("[data-gallery-system-badge]")).toHaveLength(
+			0,
+		);
+		expect(systemLockBadges).toHaveLength(15);
+		expect(systemLockBadges[0]?.textContent).toBe("系统");
+		expect(systemLockBadges[0]?.hasAttribute("title")).toBe(false);
+		expect(
+			root.querySelector<HTMLElement>(
+				'[data-gallery-origin="system"] [data-gallery-lock-hint]',
+			)?.textContent,
+		).toBe("系统内置图片，不能删除");
+		const idleMenuTrigger = root.querySelector<HTMLButtonElement>('[data-gallery-menu-trigger="idle"]')!;
+		expect(idleMenuTrigger.classList.contains("pet-ui-menu-trigger")).toBe(true);
+		idleMenuTrigger.click();
 
-		openSystemGalleryPreview(root);
+		const idleMenu = root.querySelector<HTMLElement>(
+			'[data-gallery-menu="idle"]',
+		);
+
+		expect(idleMenu).not.toBeNull();
+		expect(idleMenu?.hidden).toBe(false);
+		expect(
+			root.querySelector(
+				'[data-gallery-action="details"][data-gallery-item-id="idle"]',
+			),
+		).not.toBeNull();
+		expect(
+			root.querySelector(
+				'[data-gallery-action="delete"][data-gallery-item-id="idle"]',
+			),
+		).toBeNull();
+
+		expect(openSystemGalleryPreview(root).getAttribute("aria-label")).toBe("预览 待机默认");
 
 		const systemPreviewCall = readPreviewWindowCall(0);
 		expect(systemPreviewCall).toMatchObject({
+			suiteId: "default-suite",
 			itemId: "idle",
 			src: DEFAULT_BUNDLED_PET_ASSET_SOURCES.idle,
 			title: "待机默认",
 			fallbackTitle: "待机默认",
 			originalImageName: "pet-xiaoz-idle.webp",
-			editable: true,
+			editable: false,
 		});
 		// 系统素材页签同样按当前渲染顺序给出浏览序列。
 		expectPreviewSequenceToMatchRenderedCards(root, systemPreviewCall);
+		expect(systemPreviewCall.sequence.every(item => item.suiteId === "default-suite" && !item.editable)).toBe(true);
+		switchGallerySource(root, "user");
+		expect(root.querySelector("[data-gallery-empty]")).not.toBeNull();
+		expect(root.querySelector("[data-gallery-upload-trigger], [data-gallery-upload]")).toBeNull();
 		await flushMicrotasks(12);
 		expect(readSandboxPreferences(storage)).toEqual(preferencesBeforePreview);
 		expect(root.querySelector("[data-gallery-preview-overlay]")).toBeNull();
@@ -1870,7 +1883,7 @@ describe("gallery-panel", () => {
 		).toBeNull();
 		expect(getUserGalleryItems(readSandboxPreferences(storage).galleryItems)).toEqual([]);
 			expect(
-				readSandboxPreferences(storage).suiteLibrary.suites[0]?.galleryItems,
+				getActiveSuite(readSandboxPreferences(storage))?.galleryItems,
 			).toEqual([]);
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "已从当前套组移除",
@@ -1897,7 +1910,7 @@ describe("gallery-panel", () => {
 			const storage = createStorageStub();
 		  vi.stubGlobal("localStorage", storage);
 
-			await seedSandboxPreferences(storage, {
+			await seedEditableSuitePreferences(storage, {
 				petScale: 1,
 				restConfig: DEFAULT_PET_REST_CONFIG,
 				appearanceSources: {},
@@ -2319,7 +2332,7 @@ describe("gallery-panel", () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -2370,7 +2383,7 @@ describe("gallery-panel", () => {
 			?.click();
 
 		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(0);
-		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(14);
+		expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(0);
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toContain("系统素材");
 		expect(
 			root.querySelector<HTMLSelectElement>("[data-gallery-source-filter]")?.value,
@@ -2386,7 +2399,7 @@ describe("gallery-panel", () => {
 
 		switchGallerySource(root, "all");
 
-		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(15);
+		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
 		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toContain("全部图片");
 		expect(document.activeElement).toBe(
 			root.querySelector("[data-gallery-source-filter-menu] [data-select-menu-trigger]"),

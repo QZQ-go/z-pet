@@ -75,6 +75,37 @@ Depends-On: -
 - 应用版本更新会改变官方公开表现。需维持角色身份连续性，且将私人数据单独保存。
 - 本任务只退役默认工作副本生命周期；现有 template registry 是否保留为官方内容生成源由新架构实现收敛，不得因此维护第二条 runtime schema。
 
+## 收尾记录与验收证据（2026-12-31）
+
+官方小 Z 使用保留的 `default-suite`，公开内容来自 `createBuiltinPetSuite()`。新建、复制和导入各自产生独立本机身份。旧模板工作副本生命周期已退役。内置卡片保留查看详情、查看空间和导出，导出的开放包再次导入时与官网包一样成为可编辑用户套组。
+
+| 验收项 | 结果与证据 |
+| --- | --- |
+| 首次使用、回落和更新 | macOS Apple Silicon 隔离 WebView 首次启动只有一只内置桌宠。旧名、旧人格与缺失短片的缓存经冷启动按本版资源重建，revision 从 3 到 4，随后开发窗口读回 4。`pet-preferences-bootstrap.test.ts` 覆盖选中用户套组、缺失记录、顶层污染和待转存的私人记忆。`pet-preferences-service-operations.test.ts` 覆盖删除最后一只用户桌宠。 |
+| 写入保护 | 具名编辑、同步和异步偏好入口、直接提交、整库恢复、跨套组切换、图库修复、安装任务与宿主提交覆盖保留身份。拒绝时核对原快照、revision、套组交接和素材安装调用。 |
+| 官网可编辑副本 | `pet-suite-package-import.test.ts` 导出本版 v4 包，分别夹带伪造内置及旧模板来源再导入，核对两个独立 ID、同名、公开人格、分页、改名和删除。升级、恢复槽交换与命令拒绝见安装服务、管理、Agent 和 CLI 测试。 |
+| 运行时 | 六段短片共 160 页。动作描述、台词、悬停、聊天舞台与窗口布局沿用统一投影。旧用户套组的吃冰棍短片仍可重新导出 20 页。 |
+| 备份和本机数据 | v4 单列内置记忆，仅向目标端已有且记忆尚未初始化的身份写入。保留本机既有正文及主动清空状态。旧版包按普通套组导入。原生验收覆盖合成记忆冷启动读回、正文与空值备份恢复、磁盘读回及日常实例目录核对。 |
+
+### 视觉核对
+
+2026-12-31 使用 `http://127.0.0.1:1428/`，DPR 1。以下为 CSS 像素。所有场景文档横纵溢出均为 0，控制台主区 `scrollWidth - clientWidth` 均为 0，已加载图片损坏数为 0。长内容在主区或详情对话框内滚动。
+
+| 入口 | 1100×760 | 820×620 | 560×420 |
+| --- | --- | --- | --- |
+| `?view=console&section=suite` | 880×716 | 820×576 | 560×376 |
+| `?view=console&section=traits`、`gallery`、`blueprint` 和 `?view=console-smoke&scenario=suite-list` | 880×716 | 820×576 | 560×376 |
+| `/` 和 `?view=chat` | 1100×760 | 820×620 | 560×420 |
+
+核对官方标识、窄窗详情的官网副本引导、公开资料只读、图库仅查看详情、用户套组的升级与删除菜单。蓝图触发星星眼后出现五秒试演、重播和停止控件。聊天舞台显示小 Z 且菜单仅有窗口操作。打开菜单后首项获得焦点，Escape 关闭菜单和详情后焦点回到触发按钮。浏览器展示桌面私人记忆管理提示，桌面读写由隔离原生验收覆盖。
+
+### 门禁
+
+- `npm test`，491 个文件，7,121 项通过，1 项按平台跳过（不受支持的原生验收主机检查）。
+- `npm run build`、`npm run docs:check` 和 `git diff --check`。
+- `cargo test --manifest-path src-tauri/Cargo.toml --lib`，969 项通过，21 项忽略。
+- `npm run ops:preferences-e2e` 与 `node ops/run-companion-memory-storage-e2e.mjs`，macOS Apple Silicon 隔离 WebView。记忆脚本通过 profile 路径解析器定位 `assistant-private`，使用专属临时目录。
+
 ## 长期结论回填
 
-实现验收后将新架构行为回填到对应的已实现架构正文，并核对产品规范、ADR、测试和代码引用一致。
+[应用内置默认桌宠](../../architecture/state/builtin-default-pet.done.md)记录官方身份、启动刷新和写入策略。[官方资源](../../architecture/state/default-suite-template-and-working-copy.done.md)、[套组归属](../../architecture/state/pet-suite-profile-boundary.done.md)、[开放包与资产](../../architecture/assets/pet-suite-package-and-asset-store.done.md)、[备份](../../architecture/state/app-backup.done.md)与[人格](../../architecture/ai/ai-pet-persona.done.md)分别记录当前实现。产品、设计、ADR 与导航入口同步更新。

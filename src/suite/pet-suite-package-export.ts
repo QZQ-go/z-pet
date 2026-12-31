@@ -4,11 +4,10 @@ import { BUILT_IN_CLIP_PAGE_BYTES } from '../asset-store/pet-bundled-clip-pages'
 import { InvalidPackage, measureClips, type PetPackageClip } from './pet-suite-clip-manifest';
 import { loadAppDataAssetStoreIndex } from '../asset-store/pet-app-data-asset-store';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
-import { BUILT_IN_ASSET_REGISTRY, DEFAULT_SYSTEM_ASSET_IDS } from '../asset-store/pet-asset-registry';
+import { BUILT_IN_ASSET_REGISTRY } from '../asset-store/pet-asset-registry';
 import { buildInstalledUserAssetRegistry, isUserAssetId, type InstalledAssetStoreIndex, type InstalledUserAssetEntry } from '../asset-store/pet-installed-asset-store';
 import { resolveSuiteAvatarIdleSource } from './resolve-suite-avatar-src';
 import { readPetImageDataUrl } from '../asset-store/pet-image-data-url';
-import { isTemplateSeededSuite } from './pet-suite-policy';
 import type { PetGalleryItem, PetSuite, PetSuiteAvatar, SuiteAssetRef } from './pet-suite-model';
 import type { PetSuitePackage } from './pet-suite-package-dto';
 import {
@@ -97,7 +96,7 @@ export function planPetSuitePackageExport(
   if (exportSourceSuite && hasUncataloguedUserReference(exportSourceSuite)) {
     return { ok: false, issue: 'missing-asset' };
   }
-  const exportAppearanceRefs = resolveExportAppearanceRefs(exportSourceSuite, suitePackage, installedIndex);
+  const exportAppearanceRefs = resolveExportAppearanceRefs(suitePackage, installedIndex);
   if (suitePackage.version === 4 && !exportAppearanceRefs.idle) return { ok: false, issue: 'missing-idle' };
   const packagedAssetsByUserAssetId = new Map<string, string>();
 
@@ -156,7 +155,7 @@ export function planPetSuitePackageExport(
     ? clonePetSuiteActionGroupsV2(suitePackage.suite.actionGroupsV2)!
     : materializePetSuiteActionGroupsV2(
         projectPetSuiteActionGroupsV2({
-          provenance: suitePackage.suite.provenance,
+          provenance: exportSourceSuite?.provenance,
           appearanceRefs: suitePackage.suite.appearanceRefs,
           actionEditorActionGroupSettings: {},
           actionGroups: suitePackage.suite.actionGroups,
@@ -187,8 +186,7 @@ export function planPetSuitePackageExport(
   const clips: Record<string, PetPackageClip> = {};
   if (suitePackage.suite.clips) {
     if (suitePackage.version !== 4) return { ok: false, issue: 'invalid-manifest' };
-    // Both a freshly seeded suite and its normalized, reloaded copy must
-    // assign the same archive page IDs, independent of object key order.
+    // Assign the same archive page IDs on reload regardless of object key order.
     for (const id of Object.keys(suitePackage.suite.clips).sort()) {
       const clip = suitePackage.suite.clips[id];
       const pages: string[] = [];
@@ -236,7 +234,6 @@ export function planPetSuitePackageExport(
       name: suitePackage.suite.name,
       ...(suitePackage.suite.interactionProfile ? { interactionProfile: suitePackage.suite.interactionProfile } : {}),
       ...(speechPose ? { speechPose } : {}),
-      ...(suitePackage.suite.provenance ? { provenance: suitePackage.suite.provenance } : {}),
       schedulerConfig: suitePackage.suite.schedulerConfig,
       ...(suitePackage.suite.idleMotionStyle ? { idleMotionStyle: suitePackage.suite.idleMotionStyle } : {}),
       actionTemplatePlaybackVersion: suitePackage.suite.actionTemplatePlaybackVersion,
@@ -457,7 +454,6 @@ function packageMaterialPoolAssetRef({
 }
 
 function resolveExportAppearanceRefs(
-  exportSourceSuite: PetSuite | undefined,
   suitePackage: PetSuitePackage,
   installedIndex: InstalledAssetStoreIndex,
 ): PetSuitePackageAppearanceRefs {
@@ -468,18 +464,7 @@ function resolveExportAppearanceRefs(
     const idle = resolveSuiteAvatarIdleSource(suitePackage.suite, buildInstalledUserAssetRegistry(installedIndex));
     if (idle?.assetRef) return { ...appearanceRefs, idle: idle.assetRef };
   }
-  const hasRefs = Object.keys(appearanceRefs).length > 0;
-
-  if (!isTemplateSeededSuite(exportSourceSuite) || hasRefs) {
-    return appearanceRefs;
-  }
-
-  return Object.fromEntries(
-    Object.entries(DEFAULT_SYSTEM_ASSET_IDS).map(([slot, assetId]) => [
-      slot,
-      { type: 'system', assetId },
-    ]),
-  ) as PetSuitePackageAppearanceRefs;
+  return appearanceRefs;
 }
 
 function createPackageAssetId(slot: PetVisualSlot): string {

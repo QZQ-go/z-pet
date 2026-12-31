@@ -63,6 +63,46 @@ fn initialize_default(store: &PreferencesStore) -> u64 {
 }
 
 #[test]
+fn webview_cannot_target_replace_remove_or_duplicate_the_bundled_pet() {
+    let root = tempfile::tempdir().expect("tempdir");
+    let store = PreferencesStore::new(root.path());
+    initialize_default(&store);
+    let current = valid_preferences();
+    let mut targeted = commit_request(0, "edit", "edit", &current);
+    targeted.mutation.target_suite_id = Some(" default-suite ".into());
+    assert!(matches!(
+        store.commit_from_webview(&targeted, |_, _| panic!()),
+        CommitOutcome::InvalidRequest("suite-protected")
+    ));
+    let builtin = &current["suiteLibrary"]["suites"][0];
+    for suites in [
+        json!([]),
+        json!([builtin, builtin]),
+        json!([{"id":"default-suite", "name":"replacement"}]),
+        json!([builtin, {"id":"user", "provenance":{"type":"builtin"}}]),
+    ] {
+        let mut next = valid_preferences();
+        next["suiteLibrary"]["suites"] = suites;
+        let request = commit_request(0, "replace", "replace", &next);
+        assert!(matches!(
+            store.commit_from_webview(&request, |_, _| panic!()),
+            CommitOutcome::InvalidRequest("suite-protected")
+        ));
+    }
+    assert!(
+        matches!(store.load(), LoadStatus::Ready { revision: 0, preferences } if preferences == current)
+    );
+    let mut refreshed = current.clone();
+    refreshed["suiteLibrary"]["suites"][0]["provenance"] = json!({"type":"builtin"});
+    let mut request = commit_request(0, "refresh", "refresh", &refreshed);
+    request.mutation.kind = "builtin-refresh".into();
+    assert!(matches!(
+        store.commit_from_webview(&request, |_, _| {}),
+        CommitOutcome::Committed { revision: 1, .. }
+    ));
+}
+
+#[test]
 fn global_shortcut_commit_only_changes_its_app_preference() {
     use crate::platform::shortcuts::{ShortcutAction, SYSTEM_PRESENCE_SHORTCUT};
 

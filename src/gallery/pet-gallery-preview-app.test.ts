@@ -11,7 +11,8 @@ import { seedSandboxPreferences, flushMicrotasks } from '../pet-app/test-helpers
 import { decodePreferencesEnvelope, encodePreferencesEnvelope } from '../state/pet-preferences-envelope';
 import { PREFERENCES_SANDBOX_STORAGE_KEY } from '../state/pet-preferences-sandbox-keys';
 import type { PetPreferences } from '../state/pet-preferences-types';
-import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { createEditablePetPreferences } from '../state/editable-pet-test-fixture';
+import { setActiveSuiteInPreferences } from '../state/pet-preferences-service-state';
 
 vi.mock('@tauri-apps/api/window', async (importOriginal) => ({
 	...await importOriginal<typeof import('@tauri-apps/api/window')>(),
@@ -44,6 +45,7 @@ function createStorageStub(): Storage {
 }
 
 type GalleryDetailPayloadOverrides = Partial<{
+	suiteId: string;
 	itemId: string | null;
 	src: string;
 	title: string;
@@ -64,6 +66,7 @@ function seedDetailPayload(storage: Storage, overrides: GalleryDetailPayloadOver
 	storage.setItem(
 		PET_GALLERY_PREVIEW_STORAGE_KEY,
 		JSON.stringify({
+			suiteId: 'user-suite',
 			itemId: 'gallery-1',
 			src: '/idle.webp',
 			title: 'Quiet idle',
@@ -76,11 +79,7 @@ function seedDetailPayload(storage: Storage, overrides: GalleryDetailPayloadOver
 }
 
 async function seedPreferences(storage: Storage, theme: 'light' | 'dark' = 'light'): Promise<void> {
-	await seedSandboxPreferences(storage, {
-		petScale: 1,
-		restConfig: DEFAULT_PET_REST_CONFIG,
-		appearanceSources: {},
-		actionEditorActionGroupSettings: {},
+	const preferences = createEditablePetPreferences({
 		galleryItems: [
 			{
 				id: 'gallery-1',
@@ -104,10 +103,8 @@ async function seedPreferences(storage: Storage, theme: 'light' | 'dark' = 'ligh
 				src: '/rest.webp',
 			},
 		],
-		gallerySystemItemNames: {},
-		dividerPercent: 50,
-		themePreference: theme,
 	});
+	await seedSandboxPreferences(storage, { ...preferences, themePreference: theme });
 }
 
 function readSandboxPreferences(storage: Storage): PetPreferences {
@@ -383,7 +380,7 @@ describe('pet-gallery-preview-app', () => {
 		);
 		// legacy key 不再被写入：种子与桌面消费者都只落 sandbox canonical。
 		expect(storage.getItem('z-pet:preferences')).toBeNull();
-		expect(readSandboxPreferences(storage).galleryItems.every((item) => item.suiteId === 'default-suite')).toBe(true);
+		expect(readSandboxPreferences(storage).galleryItems.every((item) => item.suiteId === 'user-suite')).toBe(true);
 
 		cleanup();
 	});
@@ -398,7 +395,7 @@ describe('pet-gallery-preview-app', () => {
 			originalImageName: 'pet-idle.webp',
 			editable: true,
 		});
-		seedPreferences(storage);
+		await seedPreferences(storage);
 		window.history.replaceState({}, '', 'http://localhost:3000/?view=gallery-preview');
 
 		const root = document.createElement('div');
@@ -435,6 +432,39 @@ describe('pet-gallery-preview-app', () => {
 		expect(getDisplayName(root).textContent).toContain('安静待机');
 		expect(root.querySelector('.pet-gallery-preview-window__actions')?.textContent?.trim()).toBe('');
 
+		cleanup();
+	});
+
+	it('rejects a stale or forged editable payload for the built-in gallery, including sequence navigation', async () => {
+		const { root, cleanup, storage } = await mountDetailWindow({
+			suiteId: 'default-suite', editable: true, sequence: GALLERY_BROWSE_SEQUENCE,
+		});
+		expect(root.querySelector('[data-gallery-detail-action="edit"]')).toBeNull();
+		pressArrow('ArrowRight');
+		expect(getPositionLabel(root).textContent).toBe('2 / 3');
+		expect(root.querySelector('[data-gallery-detail-action="edit"]')).toBeNull();
+		expect(JSON.parse(storage.getItem(PET_GALLERY_PREVIEW_STORAGE_KEY)!)).toMatchObject({ suiteId: 'default-suite' });
+		cleanup();
+	});
+
+	it('cancels a draft when another window switches to the built-in pet and ignores the old save action', async () => {
+		const { root, cleanup, storage } = await mountDetailWindow();
+		root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="edit"]')!.click();
+		const input = getNameInput(root);
+		input.value = '过期草稿';
+		input.dispatchEvent(new Event('input'));
+		const staleSave = root.querySelector<HTMLButtonElement>('[data-gallery-detail-action="save"]')!;
+		commitFromAnotherWindow(storage, (preferences) => setActiveSuiteInPreferences(preferences, 'default-suite'));
+		await vi.waitFor(() => expect(root.querySelector('[data-gallery-detail-name-input]')).toBeNull());
+		const canonical = storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical);
+		staleSave.click();
+		window.dispatchEvent(new StorageEvent('storage', {
+			key: PET_GALLERY_PREVIEW_STORAGE_KEY,
+			newValue: JSON.stringify({ ...GALLERY_BROWSE_SEQUENCE[0], suiteId: 'default-suite', editable: true }),
+		}));
+		await flushMicrotasks(6);
+		expect(root.querySelector('[data-gallery-detail-action="edit"]')).toBeNull();
+		expect(storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical)).toBe(canonical);
 		cleanup();
 	});
 

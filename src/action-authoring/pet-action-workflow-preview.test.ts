@@ -3,7 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
 import { createPetPerformanceProfile, type PetPerformanceProfile } from '../runtime/pet-performance-profile';
-import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
+import { createBuiltinPetSuite } from '../state/pet-system-suite-template';
 import { createActionWorkflowPreviewData, mountActionWorkflowPreview, type WorkflowPreviewState } from './pet-action-workflow-preview';
 
 let dispose: (() => void) | undefined;
@@ -27,7 +27,7 @@ function mountPreview(data = createActionWorkflowPreviewData()) {
 }
 
 function createTemplatePreviewData(templateId: string, performanceProfile?: PetPerformanceProfile, actionGroupId = 'rest-phone') {
-	const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+	const suite = createBuiltinPetSuite();
 	suite.actionGroups = suite.actionGroups!.map((group) => group.id === actionGroupId
 		? { ...group, selectedAppliedActionId: templateId }
 		: group);

@@ -16,6 +16,7 @@ import {
 	createStoredPetPreferencesValue,
 } from "../state/pet-preferences-storage";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import { getActiveSuite, updateActiveSuite } from "../state/pet-preferences-service-state";
 import { PREFERENCES_SANDBOX_STORAGE_KEY } from "../state/pet-preferences-sandbox-keys";
 import type { PetPreferences, PetPreferencesInput } from "../state/pet-preferences-types";
@@ -23,7 +24,7 @@ import type { PetPreferences, PetPreferencesInput } from "../state/pet-preferenc
 /** Free-activity materials with an enabled clip are clip-only. Tests that
  * only need an ordinary static activity can disable those bindings. */
 export function createStaticFreeActivityPreferences(
-	preferences: PetPreferences = createDefaultPetPreferences(),
+	preferences: PetPreferences = createEditablePetPreferences(),
 ): PetPreferences {
 	const groups = structuredClone(getActiveSuite(preferences).actionGroupsV2!);
 	for (const group of groups.groups) {

@@ -14,6 +14,7 @@ import { pathToFileURL } from "node:url";
  * that instance to wake. Everything else is read-only status.
  */
 export const INSTALL_SCHEMA_VERSION = 1;
+export const BUILTIN_PET_SUITE_ID = "default-suite";
 export const INSTALL_PROTOCOL_VERSION = 1;
 export const INSTALL_WAKE_FLAG = "--install-wake";
 export const LIMITS = Object.freeze({
@@ -330,6 +331,7 @@ async function writeJsonAtomic(target, value) {
 export async function publishDrop({ instance, payloadPath, operationId, operationKind = "install", suiteId, expectedRevision, now = Date.now(), spawn = nodeSpawn } = {}) {
   if (!instance || !boundedString(instance.dropDirectory)) throw new Error("instance-unavailable");
   if (!OPERATION_ID_PATTERN.test(operationId ?? "")) throw new Error("invalid-operation-id");
+  if (suiteId === BUILTIN_PET_SUITE_ID) throw new Error("suite-protected");
   const source = await hashSource(payloadPath);
   if (source.bytes === 0) throw new Error("invalid-payload");
   if (!new Set(["install", "upgrade"]).has(operationKind)
@@ -548,6 +550,7 @@ export async function runCommand(argv, deps = {}) {
     return { ok: false, code: "invalid-arguments", exitCode: 1 };
   }
   if (options.help) return { ok: true, code: "help", exitCode: 0, help: USAGE };
+  if (options.suiteId === BUILTIN_PET_SUITE_ID) return { ok: false, code: "suite-protected", exitCode: 1 };
   const base = options.base ?? deps.base ?? defaultDataBase(platform, home, env);
   if (options.command === "instances") {
     const instances = await scanInstances({ platform, home, env, base, isRunning: deps.isRunning });

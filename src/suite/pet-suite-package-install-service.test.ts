@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { expect, it, vi } from 'vitest';
 import type { AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
 import type { InstallJobClient, InstallJobSnapshot } from './pet-install-job-client';
-import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
+import { createBuiltinPetSuite } from './pet-system-suite-template';
 import { serializePetSuitePackageArchive } from './pet-suite-package-archive';
 import { createPetSuitePackageBundle } from './pet-suite-package-bundle';
 import { createSystemBackedPetSuiteManifest } from './pet-suite-package-factory';
@@ -13,9 +13,9 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 it.each(['committed', 'commit-outcome-unknown'] as const)(
 	'keeps the install journal aligned with a %s repository outcome',
 	async (commitStatus) => {
-		const suite = { ...createDefaultTemplateSeededSuite(), id: 'suite-imported' };
+		const suite = { ...createBuiltinPetSuite(), id: 'suite-imported', provenance: { type: 'imported' as const } };
 		const snapshot = {
-			suiteLibrary: { suites: [createDefaultTemplateSeededSuite()] },
+			suiteLibrary: { suites: [createBuiltinPetSuite()] },
 			suiteRecoverySlots: {},
 			suiteRecoveryCorruptSuiteIds: [],
 		};
@@ -134,10 +134,10 @@ it.each(['committed', 'commit-outcome-unknown'] as const)(
 );
 
 it('restores the recovery snapshot without trying to open a nonexistent archive', async () => {
-  const current = createDefaultTemplateSeededSuite();
+  const current = { ...createBuiltinPetSuite(), id: 'suite-imported', provenance: { type: 'imported' as const } };
   const recovered = { ...current, name: 'Previous version' };
   const snapshot = {
-    suiteLibrary: { suites: [current] },
+    suiteLibrary: { suites: [createBuiltinPetSuite(), current] },
     suiteRecoverySlots: { [current.id]: { suite: recovered } },
     suiteRecoveryCorruptSuiteIds: [],
   };
@@ -180,3 +180,53 @@ it('restores the recovery snapshot without trying to open a nonexistent archive'
   expect(replace).toHaveBeenCalledWith(current.id, recovered, expect.objectContaining({ kind: 'suite-package-restore' }));
   expect(complete).toHaveBeenCalledWith(expect.objectContaining({ status: 'committed', suiteName: recovered.name }));
 });
+
+it.each(['install', 'upgrade', 'restore'] as const)(
+	'rejects both submitted and already queued %s jobs targeting the built-in identity', async (operationKind) => {
+		const builtin = createBuiltinPetSuite();
+		const snapshot = {
+			suiteLibrary: { suites: [builtin] },
+			suiteRecoverySlots: { [builtin.id]: { suite: builtin } },
+			suiteRecoveryCorruptSuiteIds: [],
+		};
+		const job: InstallJobSnapshot = {
+			operationId: 'protected', requestId: 'request', instanceId: 'test', origin: 'external',
+			sourceKind: operationKind === 'restore' ? 'recovery' : 'zpet', payloadPath: '/test.zpet',
+			payloadSha256: 'a'.repeat(64), payloadBytes: 1, contentPolicyVersion: 1, plannedSuiteId: builtin.id,
+			packageInstanceId: 'claim', operationKind, expectedRevision: 8, status: 'queued',
+			attempt: 1, executionEpoch: 1, createdAt: 0, updatedAt: 0,
+		};
+		const client: InstallJobClient = {
+			submit: vi.fn(), status: vi.fn(), list: vi.fn(), registerExecutor: vi.fn(),
+			claim: vi.fn().mockResolvedValueOnce(job).mockResolvedValue(null),
+			markInstalling: vi.fn(), complete: vi.fn().mockResolvedValue({ ...job, status: 'failed' }),
+			onChanged: vi.fn(), onWake: vi.fn(),
+		};
+		const write = vi.fn();
+		const service = createPackageInstallService({
+			client,
+			preferences: { getSnapshot: () => snapshot, getRevision: () => 8, reload: vi.fn() },
+			executor: {
+				id: 'main', stageImport: write,
+				journal: { begin: write, markAssetsInstalled: write, markPreferencesCommitted: write, finish: write },
+				driver: {
+					readIndexJson: async () => null, writeIndexJson: write, writeAssetFile: write,
+					deleteAssetFile: write, assetPathToSrc: path => path,
+				},
+				operations: { appendImportedSuite: write, replaceSuitePackage: write },
+				readAssetReferenceSnapshot: () => JSON.stringify(snapshot),
+			},
+		});
+		vi.mocked(invoke).mockClear();
+		const submitted = await service.submit(operationKind === 'restore' ? {} : { path: job.payloadPath }, {
+			operationKind, origin: 'assistant', suiteId: builtin.id, expectedRevision: 8, expectedPayloadSha256: job.payloadSha256,
+		});
+		expect(submitted).toEqual({ status: 'failed', reason: 'suite-protected' });
+		expect(client.submit).not.toHaveBeenCalled();
+		await service.drainNow();
+		expect(client.complete).toHaveBeenCalledWith(expect.objectContaining({ status: 'failed', errorCode: 'suite-protected' }));
+		expect(invoke).not.toHaveBeenCalled();
+		expect(client.markInstalling).not.toHaveBeenCalled();
+		expect(write).not.toHaveBeenCalled();
+	},
+);

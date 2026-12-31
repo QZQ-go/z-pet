@@ -191,7 +191,7 @@ describe("pet-chat-companion-stage-lifecycle", () => {
 
 		try {
 			const snapshot = createSnapshot();
-			snapshot.preferences = createStaticFreeActivityPreferences(snapshot.preferences);
+			snapshot.preferences = createStaticFreeActivityPreferences();
 			snapshot.preferences.freeActivityIntervalSeconds = 60;
 			snapshot.preferences.schedulerConfig = { freeActivityDelayMs: 14_000, freeActivityDelayJitterMs: 0 };
 			const mountKey = controller.getMountKey(snapshot);

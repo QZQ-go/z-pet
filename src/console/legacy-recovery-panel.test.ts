@@ -13,6 +13,7 @@ import {
 	renderLegacyRecoverySettingsGroup,
 } from "./legacy-recovery-panel";
 import { PREFERENCES_KEY } from "../state/pet-preferences-types";
+import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { LegacyCandidateSummary } from "../state/pet-preferences-repository";
 
 function candidateSummary(overrides: Record<string, unknown> = {}): LegacyCandidateSummary {
@@ -101,7 +102,7 @@ describe("legacy recovery panel interactions", () => {
 			root,
 			toastController: { show },
 			operations: { replacePreferences },
-			readSnapshot: () => ({ revision: 7 }),
+			readSnapshot: () => ({ revision: 7, preferences: createDefaultPetPreferences() }),
 			onRestored,
 		});
 		cleanups.push(() => {
@@ -186,7 +187,7 @@ describe("legacy recovery panel interactions", () => {
 		expect(replacePreferences).toHaveBeenCalledTimes(1);
 		const restored = replacePreferences.mock.calls[0]?.[0] as { suiteLibrary: { suites: Array<{ id: string }> } } | undefined;
 		expect(replacePreferences.mock.calls[0]?.[1]).toEqual({ expectedRevision: 7 });
-		expect(restored?.suiteLibrary?.suites?.[0]?.id).toBe("s1");
+		expect(restored?.suiteLibrary.suites.map((suite) => suite.id)).toEqual(["default-suite", "s1"]);
 		expect(show).toHaveBeenCalledWith(expect.objectContaining({ title: "旧设置已恢复" }));
 	});
 

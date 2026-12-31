@@ -1,3 +1,4 @@
+import { createEditablePetPreferences } from './editable-pet-test-fixture';
 import { describe, expect, it, vi } from "vitest";
 
 const invokeMock = vi.fn();
@@ -44,11 +45,12 @@ function createReadyRepository(snapshot: PreferencesSnapshot): PetPreferencesRep
 }
 
 function createOrphanAppearanceSnapshot(revision = 3): PreferencesSnapshot {
-	const preferences = createDefaultPetPreferences();
+	const preferences = createEditablePetPreferences();
 	const activeSuite = preferences.suiteLibrary.suites.find(
 		(suite) => suite.id === preferences.suiteLibrary.activeSuiteId,
 	)!;
 	activeSuite.appearanceRefs.idle = { type: "user", assetId: "user:upload/orphan-idle" };
+	delete activeSuite.appearanceSources.idle;
 	preferences.appearanceRefs = { ...activeSuite.appearanceRefs };
 	return { revision, preferences };
 }
@@ -88,6 +90,63 @@ function createConvergenceRepository(
 	};
 	return { repository, commits };
 }
+
+describe("bundled pet cache at startup", () => {
+	it.each([true, false])("refreshes official content once and preserves the active user pet and local memory (registry %s)", async withRegistry => {
+		const repository = createFakePreferencesRepository();
+		await repository.initializeDefault();
+		const envelope = repository.readDecodedEnvelope()!;
+		const preferences = createEditablePetPreferences({ name: "用户的小 Z" });
+		const [cached, user] = preferences.suiteLibrary.suites;
+		cached.name = "旧版";
+		cached.clips = {};
+		cached.aiPersona!.identity.name = "旧版";
+		cached.aiPersona!.memorySummary = "待转存到 MEMORY.md";
+		preferences.petInteractions = { [cached.id]: { touchAi: true, activityContext: false } };
+		repository.writeCanonicalRaw(JSON.stringify({ ...envelope, preferences }));
+		const options = { repository, assetStoreDriver: null, installedAssetRegistry: withRegistry ? {} : undefined };
+		const current = createDefaultPetPreferences().suiteLibrary.suites[0];
+		for (let start = 0; start < 2; start++) {
+			const opened = await bootstrapPetPreferences(options);
+			if (opened.status !== "ready") throw new Error(opened.status);
+			const snapshot = opened.service.getSnapshot()!;
+			expect(snapshot.suiteLibrary.activeSuiteId).toBe(user.id);
+			expect(snapshot.petInteractions).toEqual(preferences.petInteractions);
+			const [builtin] = snapshot.suiteLibrary.suites;
+			expect(builtin.id).toBe(cached.id);
+			expect(builtin.name).toBe(current.name);
+			expect(builtin.clips).toEqual(current.clips);
+			expect(builtin.aiPersona).toEqual({ ...current.aiPersona, memorySummary: cached.aiPersona!.memorySummary });
+			const stored = repository.readDecodedEnvelope()!;
+			expect(stored.revision).toBe(envelope.revision + 1);
+			expect(stored.preferences.suiteLibrary.suites[1]).toEqual(user);
+			opened.service.unmount();
+		}
+	});
+
+	it.each([true, false])("corrects stale active fields even if the cached record is current (missing %s)", async missing => {
+		const repository = createFakePreferencesRepository();
+		await repository.initializeDefault();
+		const envelope = repository.readDecodedEnvelope()!;
+		const preferences = envelope.preferences;
+		if (missing) preferences.suiteLibrary.suites = [];
+		preferences.appearanceSources = { idle: "forged" };
+		preferences.galleryItems = [];
+		preferences.aiPersona!.identity.name = "旧版";
+		preferences.petInteractions = { "default-suite": { touchAi: true, activityContext: true } };
+		repository.writeCanonicalRaw(JSON.stringify(envelope));
+		const opened = await bootstrapPetPreferences({ repository, assetStoreDriver: null });
+		if (opened.status !== "ready") throw new Error(opened.status);
+		const snapshot = opened.service.getSnapshot()!;
+		expect(snapshot.suiteLibrary.suites).toHaveLength(1);
+		expect(snapshot.appearanceSources).toEqual({});
+		expect(snapshot.petInteractions).toEqual(preferences.petInteractions);
+		expect(snapshot.aiPersona).toEqual(createDefaultPetPreferences().aiPersona);
+		expect(snapshot.galleryItems).toEqual(snapshot.suiteLibrary.suites[0].galleryItems);
+		expect(repository.readDecodedEnvelope()!.preferences.appearanceSources).toEqual({});
+		opened.service.unmount();
+	});
+});
 
 describe("profile-only desktop interaction settings", () => {
 	const options = { convergeSuiteGalleryOnLoad: false, assetStoreDriver: null };
@@ -191,10 +250,10 @@ describe("global free-activity settings", () => {
 		await repository.initializeDefault();
 		const legacy = repository.readDecodedEnvelope()!;
 		const preferences = {
-			...legacy.preferences, freeActivityLineChancePercent: undefined,
+			...createEditablePetPreferences(), freeActivityLineChancePercent: undefined,
 			freeActivityIntervalSeconds: 27,
 		};
-		preferences.suiteLibrary.suites[0].triggerBindings!["scheduler.free-activity"] = null;
+		preferences.suiteLibrary.suites[1].triggerBindings!["scheduler.free-activity"] = null;
 		repository.writeCanonicalRaw(JSON.stringify({ ...legacy, preferences }));
 		const options = { repository, convergeSuiteGalleryOnLoad: false, assetStoreDriver: null };
 		const pet = await bootstrapPetPreferences(options);
@@ -224,6 +283,7 @@ describe("global free-activity settings", () => {
 		const secondSuite = {
 			...originalSuite,
 			id: "second-suite",
+			provenance: { type: "user" as const },
 			name: "Second suite",
 			schedulerConfig: { freeActivityDelayMs: 37_000, freeActivityDelayJitterMs: 4_000 },
 			galleryItems: [],
@@ -349,7 +409,7 @@ describe("bootstrap inline-image migration revision binding", () => {
 			const seedService = createPetPreferencesRepositoryService({ repository });
 			expect((await seedService.mount()).status).toBe("ready");
 			const seedOperations = createPetPreferencesOperations(seedService);
-			const seed = seedService.readSnapshot()!;
+			const seed = { ...seedService.readSnapshot()!, preferences: createEditablePetPreferences() };
 			const activeSuiteId = seed.preferences.suiteLibrary.activeSuiteId;
 			const withInlineImage = {
 				...seed.preferences,
@@ -445,7 +505,7 @@ describe("bootstrap inline-image migration revision binding", () => {
 		const repository = createFakePreferencesRepository();
 		const seedService = createPetPreferencesRepositoryService({ repository });
 		expect((await seedService.mount()).status).toBe("ready");
-		const seed = seedService.readSnapshot()!;
+		const seed = { ...seedService.readSnapshot()!, preferences: createEditablePetPreferences() };
 		const activeSuiteId = seed.preferences.suiteLibrary.activeSuiteId;
 		const seededPreferences = {
 			...seed.preferences,
@@ -530,7 +590,7 @@ describe("bootstrapPetPreferences installed asset registry refresh", () => {
 		expect(commits).toHaveLength(1);
 		expect(commits[0].mutation.kind).toBe("library-restore");
 		if (bootstrap.status !== "ready") return;
-		const suite = bootstrap.service.getSnapshot()?.suiteLibrary.suites[0];
+		const suite = bootstrap.service.getSnapshot()?.suiteLibrary.suites[1];
 		expect(suite?.galleryItems).toContainEqual(expect.objectContaining({
 			assetRef: { type: "user", assetId: "user:upload/orphan-idle" },
 			src: "",
@@ -546,7 +606,7 @@ describe("bootstrapPetPreferences installed asset registry refresh", () => {
 		expect(bootstrap.status).toBe("ready");
 		expect(commits).toHaveLength(1);
 		if (bootstrap.status !== "ready") return;
-		expect(bootstrap.service.getSnapshot()?.suiteLibrary.suites[0].galleryItems).not.toEqual(
+		expect(bootstrap.service.getSnapshot()?.suiteLibrary.suites[1].galleryItems).not.toEqual(
 			expect.arrayContaining([expect.objectContaining({ assetId: "user:upload/orphan-idle" })]),
 		);
 		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
@@ -582,7 +642,7 @@ describe("bootstrapPetPreferences installed asset registry refresh", () => {
 		expect(commits[1].nextPreferences.themePreference).toBe("dark");
 		if (bootstrap.status !== "ready") return;
 		expect(bootstrap.service.getSnapshot()?.themePreference).toBe("dark");
-		expect(bootstrap.service.getSnapshot()?.suiteLibrary.suites[0].galleryItems).toContainEqual(
+		expect(bootstrap.service.getSnapshot()?.suiteLibrary.suites[1].galleryItems).toContainEqual(
 			expect.objectContaining({ assetId: "user:upload/orphan-idle" }),
 		);
 	});
@@ -719,7 +779,7 @@ function createRepairMembers() {
 function createRepairEvidence() {
 	return createRepairMembers().map((member) => ({
 		evidenceId: `evidence-${member.id}`,
-		contaminatedSuiteId: "default-suite",
+		contaminatedSuiteId: "user-suite",
 		ownerSuiteId: "suite-firefly",
 		itemId: member.id,
 		assetRef: { ...member.assetRef },
@@ -729,14 +789,15 @@ function createRepairEvidence() {
 
 /** 真实形态：默认套组被旧写路径塞进了流萤的头像成品 / 裁切源成员。 */
 function createContaminatedSnapshot(revision = 7): PreferencesSnapshot {
-	const base = createDefaultPetPreferences();
-	const template = base.suiteLibrary.suites[0];
+	const base = createEditablePetPreferences();
+	const template = base.suiteLibrary.suites[1];
 	const members = createRepairMembers();
 	const preferences: PetPreferences = {
 		...base,
 		suiteLibrary: {
-			activeSuiteId: "default-suite",
+			activeSuiteId: "user-suite",
 			suites: [
+				base.suiteLibrary.suites[0],
 				{
 					...template,
 					galleryItems: [...template.galleryItems, ...members.map((member) => ({ ...member }))],
@@ -858,7 +919,7 @@ describe("bootstrapPetPreferences suite gallery contamination repair (ZP-2026-01
 		expect(repair[0].mutation.kind).toBe("library-restore");
 
 		const stored = readSnapshot().preferences;
-		const defaultSuite = stored.suiteLibrary.suites.find((suite) => suite.id === "default-suite")!;
+		const defaultSuite = stored.suiteLibrary.suites.find((suite) => suite.id === "user-suite")!;
 		const ownerSuite = stored.suiteLibrary.suites.find((suite) => suite.id === "suite-firefly")!;
 		expect(defaultSuite.galleryItems.some((item) => item.id === REPAIR_AVATAR_REF.assetId)).toBe(false);
 		expect(defaultSuite.galleryItems.some((item) => item.id === REPAIR_SOURCE_REF.assetId)).toBe(false);
@@ -875,7 +936,7 @@ describe("bootstrapPetPreferences suite gallery contamination repair (ZP-2026-01
 		if (bootstrap.status !== "ready") return;
 		expect(
 			bootstrap.service.getSnapshot()!.suiteLibrary.suites
-				.find((suite) => suite.id === "default-suite")!.galleryItems
+				.find((suite) => suite.id === "user-suite")!.galleryItems
 				.some((item) => item.id === REPAIR_AVATAR_REF.assetId),
 		).toBe(false);
 
@@ -883,7 +944,7 @@ describe("bootstrapPetPreferences suite gallery contamination repair (ZP-2026-01
 			message: "suite gallery contamination contaminated-membership-removed",
 			detail: expect.objectContaining({
 				evidenceId: `evidence-${REPAIR_AVATAR_REF.assetId}`,
-				suiteId: "default-suite",
+				suiteId: "user-suite",
 				ownerSuiteId: "suite-firefly",
 				memberId: REPAIR_AVATAR_REF.assetId,
 				committedRevision: 8,
@@ -940,7 +1001,7 @@ describe("bootstrapPetPreferences suite gallery contamination repair (ZP-2026-01
 		expect(readSnapshot().revision).toBe(7);
 		expect(
 			readSnapshot().preferences.suiteLibrary.suites
-				.find((suite) => suite.id === "default-suite")!.galleryItems
+				.find((suite) => suite.id === "user-suite")!.galleryItems
 				.some((item) => item.id === REPAIR_AVATAR_REF.assetId),
 		).toBe(true);
 		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
@@ -974,7 +1035,7 @@ describe("bootstrapPetPreferences suite gallery contamination repair (ZP-2026-01
 		expect(readSnapshot().preferences.themePreference).toBe("dark");
 		expect(
 			readSnapshot().preferences.suiteLibrary.suites
-				.find((suite) => suite.id === "default-suite")!.galleryItems
+				.find((suite) => suite.id === "user-suite")!.galleryItems
 				.some((item) => item.id === REPAIR_AVATAR_REF.assetId),
 		).toBe(false);
 		if (bootstrap.status === "ready") bootstrap.service.unmount();
@@ -985,7 +1046,7 @@ describe("bootstrapPetPreferences suite gallery contamination repair (ZP-2026-01
 		concurrent.preferences.suiteLibrary = {
 			...concurrent.preferences.suiteLibrary,
 			suites: concurrent.preferences.suiteLibrary.suites.map((suite) =>
-				suite.id === "default-suite"
+				suite.id === "user-suite"
 					? { ...suite, appearanceRefs: { ...suite.appearanceRefs, idle: { ...REPAIR_AVATAR_REF } } }
 					: suite,
 			),
@@ -1008,7 +1069,7 @@ describe("bootstrapPetPreferences suite gallery contamination repair (ZP-2026-01
 		expect(repairCommits(commits)).toHaveLength(2);
 		expect(readSnapshot().revision).toBe(9);
 		const concurrentDefaultSuite = readSnapshot().preferences.suiteLibrary.suites
-			.find((suite) => suite.id === "default-suite")!;
+			.find((suite) => suite.id === "user-suite")!;
 		expect(concurrentDefaultSuite.galleryItems.some((item) => item.id === REPAIR_AVATAR_REF.assetId)).toBe(true);
 		expect(concurrentDefaultSuite.galleryItems.some((item) => item.id === REPAIR_SOURCE_REF.assetId)).toBe(false);
 		expect(concurrentDefaultSuite.appearanceRefs.idle).toEqual(REPAIR_AVATAR_REF);
@@ -1059,13 +1120,13 @@ describe("bootstrapPetPreferences suite gallery contamination repair (ZP-2026-01
 		expect(readSnapshot().revision).toBe(7);
 		expect(
 			readSnapshot().preferences.suiteLibrary.suites
-				.find((suite) => suite.id === "default-suite")!.galleryItems
+				.find((suite) => suite.id === "user-suite")!.galleryItems
 				.some((item) => item.id === REPAIR_AVATAR_REF.assetId),
 		).toBe(true);
 		expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
 			message: "suite gallery contamination contaminated-membership-suspected",
 			detail: expect.objectContaining({
-				suiteId: "default-suite",
+				suiteId: "user-suite",
 				ownerSuiteId: "suite-firefly",
 				memberId: REPAIR_AVATAR_REF.assetId,
 			}),

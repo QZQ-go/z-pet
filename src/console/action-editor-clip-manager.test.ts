@@ -5,7 +5,7 @@ import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../action-authoring/pet-action-w
 import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
 import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import { flushMicrotasks, readSandboxPreferences, seedSandboxPreferences } from "../pet-app/test-helpers";
-import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import { getActiveSuite, updateActiveSuite } from "../state/pet-preferences-service-state";
 import * as clipResolver from "../runtime/pet-clip-resolver";
 import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
@@ -15,7 +15,7 @@ import { clipMaterials, installedClipChoices } from "./action-editor-clip-draft"
 import { mountPetConsoleApp } from "./app";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
 
-function withPopsicleAlternate(preferences: ReturnType<typeof createDefaultPetPreferences>) {
+function withPopsicleAlternate(preferences: ReturnType<typeof createEditablePetPreferences>) {
   const base = getActiveSuite(preferences);
   const groups = structuredClone(base.actionGroupsV2!);
   const group = groups.groups.find(group => group.id === "rest-popsicle")!;
@@ -40,7 +40,7 @@ afterEach(() => {
 });
 
 async function openMaterials(
-  preferences = createDefaultPetPreferences(),
+  preferences = createEditablePetPreferences(),
   appDataAssetStoreDriver?: AppDataAssetStoreDriver,
   actionGroupId = "rest-popsicle",
 ) {
@@ -242,7 +242,7 @@ describe("free activity material clips", () => {
   });
 
   it("keeps a rejected clip draft open for a different choice and commits only the valid replacement", async () => {
-    const preferences = withPopsicleAlternate(createDefaultPetPreferences());
+    const preferences = withPopsicleAlternate(createEditablePetPreferences());
     const source = structuredClone(getActiveSuite(preferences));
     source.id = "broken-source";
     source.name = "已丢失分页的副本";
@@ -269,7 +269,7 @@ describe("free activity material clips", () => {
   });
 
   it("saves another flip, disables both in one draft and unbinds only the requested material", async () => {
-    const { button, bindings, storage, choice } = await openMaterials(withPopsicleAlternate(createDefaultPetPreferences()));
+    const { button, bindings, storage, choice } = await openMaterials(withPopsicleAlternate(createEditablePetPreferences()));
     const save = async () => {
       button("save").click();
       expect(button("save").disabled).toBe(true);
@@ -299,7 +299,7 @@ describe("free activity material clips", () => {
   it("saves bundled system clips in a browser without loading the Tauri asset index", async () => {
     const readIndexJson = vi.fn(async () => { throw new Error("Tauri invoke is unavailable in a browser"); });
     const driver = { readIndexJson } as unknown as AppDataAssetStoreDriver;
-    const preferences = withPopsicleAlternate(createDefaultPetPreferences());
+    const preferences = withPopsicleAlternate(createEditablePetPreferences());
     const { button, bindings, choice, root } = await openMaterials(preferences, driver);
 
     button("open", 1).click();

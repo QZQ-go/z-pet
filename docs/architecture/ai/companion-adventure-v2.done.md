@@ -1,7 +1,8 @@
 # 小Z共同探索剧情第二版
 
 > 状态：done（本机原型实现与必要验证完成）
-> 最后更新：2026-09-20
+> 最后更新：2026-12-31
+> 异闻簿入口已冻结，以下记录封存代码的行为。[ADR 0007](../../KB/decisions/0007-freeze-story-product-line.md)
 
 用户范围见[小Z剧情体验](../../product/小Z剧情体验.md)，任务见 [ZP-2026-0038](../../tasks/done/ZP-2026-0038-companion-adventure-v2.md)。第一版架构保留于[单章原型](./companion-story-prototype.done.md)。
 
@@ -10,7 +11,7 @@
 | 模块 | 职责 |
 | --- | --- |
 | `src/shell/pet-story-window.ts`、`src/bootstrap/story-view.ts` | 原生单例窗口、独立入口、AI 就绪状态、同行角色与关闭生命周期 |
-| `src/story/pet-story-availability.ts` | 查找同行小Z、记忆上次关联、默认人格兜底和兼容存档归属 |
+| `src/story/pet-story-availability.ts` | 按内置 ID 或本机绑定解析同行桌宠、默认人格与原存档归属 |
 | `src/story/pet-story-app.ts` | 独立文本工作区；Demo 不挂载舞台，情绪回调不消费也不广播 |
 | `src/story/pet-story-hub.ts` | 新旧两篇目录与 controller 生命周期；第一版原存储不迁移 |
 | `src/story/adventure/content.ts` | 开场、地点描述、分层事实目录、NPC 外观/语气与物品名称 |
@@ -25,11 +26,15 @@
 
 ## 同行角色与默认内容
 
-内置两篇由异闻窗口主动寻找小Z，不以当前 active suite 的来源决定是否提供目录。首次发现优先当前 `template-seeded/default-pet` 套组；当前不匹配时读取本机 `z-pet.story.companion.v1` 的最近关联，否则寻找默认 ID 的小Z或库中其他小Z。来源只作为候选发现线索，不通过名称猜测角色。打开窗口后绑定同行对象，桌面 active suite 改变不会重建 controller、切换存档或取消请求。
+两篇共用 `loadPetStoryCompanion`。目录独立于桌面当前套组。窗口创建时按以下顺序确定同行角色与存档空间。[同行解析](../../../src/story/pet-story-availability.ts) · [应用内置默认桌宠边界](../state/builtin-default-pet.done.md)
 
-`PetStoryCompanion` 分开 `suiteId`（实际同行桌宠，可缺省）与 `saveSuiteId`（现有 v1/v2 存档空间）。没有可用角色时直接使用默认小Z人格，不新增套组、不修改偏好或切换桌面。首次兜底沿用 `default-suite` 旧存档空间；原同行桌宠被删除时，保留它的 saveSuiteId 并改用默认人格。最近关联仅保存这两个 ID 与版本，不复制 persona，不进入 `.zpet` 或应用备份。损坏或无法读写的关联提示不阻断默认篇章，实际旅途存储错误仍由 controller 显式处理。打开前显式选择另一只可识别的小Z可进入其原存档空间，历史存档不迁移或合并。
+1. 桌面选中内置小 Z 时，以保留 ID `default-suite` 读取当前官方人格及该身份的存档。
+2. 其他情况下，优先读取本机 `z-pet.story.companion.v1`。记录必须为版本 1，`saveSuiteId` 为有效 ID。可选的 `suiteId` 如存在，须与 `saveSuiteId` 一致。按记录的 `suiteId` 找到桌宠时沿用它的人格，包括已有的用户套组绑定。
+3. 记录缺失、损坏或无法读取时，按 `default-suite` 查找内置小 Z。若该身份也缺失，则用默认人格与 `default-suite` 存档空间。套组名称、素材、包元数据和来源标记均不参与匹配。
 
-`story-view` 在偏好变化、窗口聚焦和提交前刷新同行信息，只更新提示与后续轮次人格。提交时捕获一份人格供整轮 planner/world/companion 使用，避免中途配置变更造成同一轮角色变化。顶部使用纯文本同行提示，包括默认角色接续；`pet-story-app` 继续不加载舞台。未来故事驱动 runtime 与通用角色身份关系属于产品方向，本次没有接入。
+`PetStoryCompanion.suiteId` 表示实际同行桌宠，`saveSuiteId` 定位 v1 / v2 存档。若原同行桌宠已删除，或有效记录中仅有 `saveSuiteId`，默认小 Z 人格接续原旅途，沿用原 `saveSuiteId`。窗口打开期间删除同行桌宠也按此规则处理。`rememberPetStoryCompanion` 只保存版本和这两个 ID，允许省略 `suiteId`。关联记录独立于 `.zpet` 和应用备份。关联写入失败时可继续阅读，实际旅途保存失败由 controller 显式处理。
+
+`story-view` 在偏好变化、窗口聚焦和提交前按已绑定的 ID 刷新提示与后续轮次人格。桌面切换期间，当前窗口继续使用同一 controller 和存档，进行中的请求与草稿保留。提交时捕获一份人格供本轮使用。顶部显示同行提示，`pet-story-app` 采用无舞台模式。[异闻窗口](../../../src/bootstrap/story-view.ts)
 
 ## 一轮请求
 

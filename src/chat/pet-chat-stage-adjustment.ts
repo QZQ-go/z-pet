@@ -1,3 +1,4 @@
+import { isBuiltinPetSuiteId } from '../state/pet-suite-policy';
 import type { PetStageViewportLayout } from '../runtime/pet-stage-viewport';
 import {
 	DEFAULT_PET_CHAT_STAGE_PROFILE,
@@ -165,8 +166,12 @@ export function createPetChatStageAdjustment({
 		if (save) save.textContent = isChatStageSaving ? '保存中…' : '保存';
 	}
 
+	function canAdjust(): boolean {
+		return Boolean(snapshot) && !isBuiltinPetSuiteId(snapshot?.preferences.suiteLibrary.activeSuiteId);
+	}
+
 	function beginChatStageAdjustment(): void {
-		if (disposed || !snapshot || isChatStageSaving) return;
+		if (disposed || !snapshot || isChatStageSaving || !canAdjust()) return;
 		chatStageEditGeneration += 1;
 		const suiteId = snapshot.preferences.suiteLibrary.activeSuiteId;
 		chatStageEditingSuiteId = suiteId;
@@ -344,6 +349,7 @@ export function createPetChatStageAdjustment({
 	}
 
 	return {
+		canAdjust,
 		begin: beginChatStageAdjustment,
 		cancel: cancelChatStageAdjustment,
 		isAdjusting: () => isChatStageAdjusting,

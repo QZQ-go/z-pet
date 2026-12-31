@@ -1,3 +1,4 @@
+import { createEditablePetPreferences } from './editable-pet-test-fixture';
 import { describe, expect, it } from 'vitest';
 import { createDefaultPetPreferences } from './pet-preferences-defaults';
 import {
@@ -43,7 +44,7 @@ describe('action template persistence', () => {
 
 	it('round-trips suite-owned definitions through preferences storage and portable package values', () => {
 		const storage = new MemoryStorage();
-		const preferences = createDefaultPetPreferences();
+		const preferences = createEditablePetPreferences({ actionTemplates: [userTemplate] });
 		savePetPreferences(storage, {
 			...preferences,
 			actionTemplates: [userTemplate],
@@ -51,7 +52,7 @@ describe('action template persistence', () => {
 
 		const loaded = loadPetPreferences(storage);
 		expect(loaded.actionTemplates).toEqual([userTemplate]);
-		expect(loaded.suiteLibrary.suites[0]?.actionTemplates).toEqual([userTemplate]);
+		expect(loaded.suiteLibrary.suites[1]?.actionTemplates).toEqual([userTemplate]);
 
 		const portable = exportActivePetSuitePackage(loaded);
 		expect(portable.suite.actionTemplates).toEqual([userTemplate]);
@@ -62,6 +63,7 @@ describe('action template persistence', () => {
 	it('copies template definitions independently and clears their projection when switching to a blank suite', () => {
 		const storage = new MemoryStorage();
 		const service = createPetPreferencesService({ storage });
+		service.createSuite('My pet');
 		service.replacePreferences(updateActiveSuite(service.getSnapshot(), { actionTemplates: [userTemplate] }));
 		const originalId = service.getSnapshot().suiteLibrary.activeSuiteId;
 		service.duplicateActiveSuite('Template copy');

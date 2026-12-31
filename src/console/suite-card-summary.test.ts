@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { sanitizePetPreferences, type PetSuite } from "../state/pet-preferences";
-import { createDefaultTemplateSeededSuite } from "../state/pet-system-suite-template";
+import { createBuiltinPetSuite } from "../state/pet-system-suite-template";
 import {
 	formatSuiteImportedAt,
 	formatSuiteSizeLabel,
@@ -12,11 +12,7 @@ function createSuite(overrides: Partial<PetSuite> = {}): PetSuite {
 	return {
 		id: "suite-default",
 		name: "猫娘小Z",
-		provenance: {
-			type: "template-seeded",
-			templateId: "default-pet",
-			templateVersion: 2,
-		},
+		provenance: { type: "user" },
 		restConfig: DEFAULT_PET_REST_CONFIG,
 		appearanceSources: {},
 		appearanceRefs: {},
@@ -47,9 +43,9 @@ describe("projectPetSuiteCardSummary", () => {
 		expect(formatSuiteImportedAt(undefined)).toBeNull();
 	});
 
-	it("summarizes the default template suite as a complete system-backed suite", () => {
+	it("summarizes the builtin pet as a complete system-backed suite", () => {
 		const summary = projectPetSuiteCardSummary({
-			suite: createDefaultTemplateSeededSuite(),
+			suite: createBuiltinPetSuite(),
 			activeSuiteId: "suite-imported",
 		});
 
@@ -66,17 +62,17 @@ describe("projectPetSuiteCardSummary", () => {
 	});
 
 	it("keeps image counts stable after persistence resolves duplicate source URLs", () => {
-		const suite = createDefaultTemplateSeededSuite();
+		const suite = createBuiltinPetSuite();
 		const persisted = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: suite.id, suites: [suite] } });
 		const summary = projectPetSuiteCardSummary({ suite: persisted.suiteLibrary.suites[0], activeSuiteId: suite.id });
 
-		expect(Object.keys(persisted.suiteLibrary.suites[0].appearanceSources).length).toBeGreaterThan(0);
+		expect(summary.provenanceLabel).toBe("官方内置");
 		expect(summary.imageCount).toBe(16);
 		expect(summary.actionGroupCount).toBe(21);
 	});
 
 	it("counts active V2 groups and pool-only images without reviving removed legacy groups", () => {
-		const template = createDefaultTemplateSeededSuite();
+		const template = createBuiltinPetSuite();
 		const active = structuredClone(template.actionGroupsV2!.groups[0]);
 		active.visual.materialPool.materials = [{
 			id: "pool-only", assetRef: { type: "user", assetId: "user:upload/pool-only" }, enabled: true,
@@ -113,7 +109,7 @@ describe("projectPetSuiteCardSummary", () => {
 		}).hasKnowledgeSkill).toBe(false);
 	});
 
-	it("summarizes a template-seeded suite with system preview refs", () => {
+	it("summarizes a user suite with system preview refs", () => {
 		const summary = projectPetSuiteCardSummary({
 			suite: createSuite({
 				appearanceRefs: {
@@ -129,7 +125,7 @@ describe("projectPetSuiteCardSummary", () => {
 			suiteId: "suite-default",
 			name: "猫娘小Z",
 			isActive: true,
-			provenanceLabel: "默认套组",
+			provenanceLabel: "本地创建",
 			imageCount: 3,
 			galleryItemCount: 0,
 			configuredSlotCount: 3,

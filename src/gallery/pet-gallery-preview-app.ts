@@ -1,5 +1,6 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import type { PetGalleryItem } from '../suite/pet-suite-model';
+import { isBuiltinPetSuiteId } from '../suite/pet-suite-policy';
 import type { PetPreferences } from '../state/pet-preferences-types';
 import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 import { PET_CONSOLE_UI_CLASSES } from '../console/ui-classes';
@@ -144,6 +145,7 @@ function parsePreviewItemPayload(value: unknown): PetGalleryPreviewItemPayload |
 	}
 
 	return {
+		suiteId: typeof candidate.suiteId === 'string' ? candidate.suiteId : undefined,
 		itemId: typeof candidate.itemId === 'string' ? candidate.itemId : null,
 		src: candidate.src,
 		title: candidate.title,
@@ -239,7 +241,7 @@ function resolveSystemDisplayName(
 	itemId: string | null,
 	fallbackTitle: string,
 ): string {
-	if (!itemId) {
+	if (!itemId || isBuiltinPetSuiteId(snapshot.suiteLibrary.activeSuiteId)) {
 		return fallbackTitle;
 	}
 
@@ -298,10 +300,13 @@ function reconcileInitialPayload(
 	payload: GalleryPreviewPayload,
 	snapshot: PetPreferences,
 ): GalleryPreviewPayload {
+	const suiteId = payload.suiteId ?? snapshot.suiteLibrary.activeSuiteId;
+	if (suiteId !== snapshot.suiteLibrary.activeSuiteId) return payload;
 	const galleryItem = findGalleryItem(snapshot, payload.itemId);
 
 	return {
 		...payload,
+		suiteId,
 		title: resolveGalleryDisplayName(snapshot, payload.itemId, payload.fallbackTitle),
 		originalImageName: galleryItem
 			? galleryItem.originalImageName.trim().length > 0
@@ -409,6 +414,9 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 	let previewState = createGalleryPreviewState(
 		reconcileInitialPayload(resolveInitialPayload(storage), service.getSnapshot()!),
 	);
+	const canRename = (): boolean => Boolean(previewState.itemId && previewState.editable && previewState.suiteId
+		&& previewState.suiteId === service.getSnapshot()?.suiteLibrary.activeSuiteId
+		&& !isBuiltinPetSuiteId(previewState.suiteId));
 
 	root.innerHTML = `
 		<div class="pet-gallery-preview-window" data-gallery-detail-window>
@@ -504,6 +512,12 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 	};
 
 	const syncInspector = (): void => {
+		const editable = canRename();
+		if (!editable && previewState.isEditing) {
+			previewState.isEditing = false;
+			previewState.editSessionId += 1;
+			previewState.draftName = previewState.title;
+		}
 		const displayName = escapeHtml(previewState.title);
 		const originalImageName = escapeHtml(previewState.originalImageName || '—');
 		const resolution = escapeHtml(previewState.metadata.resolution);
@@ -516,10 +530,10 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 				<div class="pet-gallery-preview-window__inspector-copy">
 					<p class="pet-gallery-preview-window__eyebrow">图片详情</p>
 					<h1 class="pet-gallery-preview-window__title" data-gallery-detail-display-name>${displayName}</h1>
-					<p class="pet-gallery-preview-window__subtitle">预览在左侧保持可缩放与拖拽，右侧仅承接轻量信息与命名编辑。</p>
+					<p class="pet-gallery-preview-window__subtitle">滚轮缩放图片，放大后可拖动查看。</p>
 				</div>
 				<div class="pet-gallery-preview-window__actions">
-					${previewState.editable
+					${editable
 						? previewState.isEditing
 							? `
 								<button class="${PET_CONSOLE_UI_CLASSES.buttonPrimary}" type="button" data-gallery-detail-action="save">保存</button>
@@ -572,6 +586,7 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 		const nameInput = inspectorPane.querySelector<HTMLInputElement>('[data-gallery-detail-name-input]');
 
 		editAction?.addEventListener('click', () => {
+			if (!canRename() || !inspectorPane.contains(editAction)) return;
 			previewState.editSessionId += 1;
 			previewState.isEditing = true;
 			previewState.draftName = previewState.title;
@@ -593,13 +608,7 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 
 		saveAction?.addEventListener('click', () => {
 			void (async () => {
-				if (!previewState.itemId) {
-					previewState.isEditing = false;
-					previewState.editSessionId += 1;
-					syncInspector();
-					focusEditAction();
-					return;
-				}
+				if (!previewState.itemId || !canRename() || !inspectorPane.contains(saveAction)) return;
 
 				const editingStateAtSubmit = previewState;
 				const editSessionAtSubmit = previewState.editSessionId;
@@ -704,7 +713,8 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 		}
 
 		const snapshot = service.getSnapshot();
-		const nextPayload = snapshot ? reconcileInitialPayload(target, snapshot) : target;
+		const ownedTarget = { ...target, suiteId: previewState.suiteId };
+		const nextPayload = snapshot ? reconcileInitialPayload(ownedTarget, snapshot) : ownedTarget;
 		const { sequence } = previewState;
 		const navHadFocus = document.activeElement === previousNav || document.activeElement === nextNav;
 
@@ -847,7 +857,8 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 
 	const refreshTitleFromSnapshot = (): void => {
 		const nextSnapshot = service.getSnapshot();
-		if (!nextSnapshot) {
+		if (!nextSnapshot || previewState.suiteId !== nextSnapshot.suiteLibrary.activeSuiteId) {
+			syncWindowPreservingInspectorFocus();
 			return;
 		}
 
@@ -879,7 +890,7 @@ export async function mountPetGalleryPreviewApp(root: HTMLElement): Promise<() =
 
 		const payload = parsePayload(event.newValue);
 		if (payload) {
-			replacePayload(payload);
+			replacePayload({ ...payload, suiteId: payload.suiteId ?? service.getSnapshot()?.suiteLibrary.activeSuiteId });
 		}
 	};
 

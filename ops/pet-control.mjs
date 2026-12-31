@@ -17,6 +17,7 @@ import crypto from "node:crypto";
 import fsp from "node:fs/promises";
 import os from "node:os";
 import {
+  BUILTIN_PET_SUITE_ID,
   formatReport as formatInstallReport,
   isProcessRunning,
   readJobRecord,
@@ -620,7 +621,13 @@ export async function runCommand(argv, deps = {}) {
     return await runStatus(options, resolvedDeps);
   }
 
-  // suites 子命令：list / show / activate / delete。
+  if (options.apply && options.target === BUILTIN_PET_SUITE_ID) {
+    return {
+      ok: false, code: "suite-protected", exitCode: MANAGEMENT_EXIT_CODES.failed,
+      command: `suites ${options.subcommand}`, suiteId: options.target, instanceId: options.instanceId,
+    };
+  }
+
   const resolved = await resolveInstance(options, resolvedDeps);
   if (resolved.error) return resolved.error;
   const { instance } = resolved;

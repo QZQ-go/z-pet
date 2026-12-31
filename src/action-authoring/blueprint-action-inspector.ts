@@ -608,13 +608,13 @@ export function renderInspector(
 			${isUnboundAction ? renderInspectorTriggerBinding(data, group, chains[0], editable) : `
 				${renderBlueprintActionRepairHint(action)}
 				<section class="pet-action-workflow__inspector-section" aria-label="动作素材">
-					<div class="pet-action-workflow__section-heading"><h4>动作素材 · ${action.enabledCount} / ${action.materialCount} 启用</h4><button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button></div>
+					<div class="pet-action-workflow__section-heading"><h4>动作素材 · ${action.enabledCount} / ${action.materialCount} 启用</h4>${editable ? `<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button>` : ''}</div>
 					<ul class="pet-action-workflow__material-list">
 						${action.materials.length > 0 ? action.materials.map((material, index) => renderInspectorMaterialCard(material, action.name, index)).join('') : renderInspectorEmptyMaterials()}
 					</ul>
 				</section>
 				${renderActionLineEditor(lineEditorOptions(action, editable))}
-				<details class="pet-action-workflow__inspector-section pet-action-workflow__action-display-editor" data-action-workflow-display-editor>
+				${editable ? `<details class="pet-action-workflow__inspector-section pet-action-workflow__action-display-editor" data-action-workflow-display-editor>
 					<summary>基本资料</summary>
 					<label class="pet-action-workflow__display-field" for="action-workflow-display-name-${escapeHtml(action.id)}">动作组名称
 						<input id="action-workflow-display-name-${escapeHtml(action.id)}" class="pet-ui-input" data-action-workflow-display-name="${escapeHtml(action.id)}" value="${escapeHtml(action.name)}" maxlength="80" />
@@ -627,7 +627,7 @@ export function renderInspector(
 						<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-display-cancel>取消</button>
 						<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-display-save="${escapeHtml(action.id)}">保存</button>
 					</div>
-				</details>
+				</details>` : ''}
 				${renderInspectorBehaviorSection(data, action, editable)}
 				${renderBlueprintActionInspectorInfo(action, editable)}
 				<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="动作操作">

@@ -113,6 +113,7 @@ export function getPetContextMenuGroups(
 	surface: PetContextMenuSurface,
 	options: {
 		chatPresenceFolded?: boolean;
+		canAdjustStage?: boolean;
 	} = {},
 ): PetContextMenuGroup[] {
 	return baseGroups
@@ -128,6 +129,7 @@ export function getPetContextMenuGroups(
 					return [];
 				}
 				if (surface === "chatDocked") {
+					if (action.id === "adjust-chat-stage" && options.canAdjustStage === false) return [];
 					if (action.id === "hide-pet" && options.chatPresenceFolded) {
 						return [];
 					}

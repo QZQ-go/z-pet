@@ -9,12 +9,13 @@ import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
+	seedEditableSuitePreferences,
 	createTestAppearance,
 	getActionEditorActionCard,
 	openActionEditorAdvancedEditor,
 	openRestPhoneActionEditorCard,
 } from "./test-helpers";
-import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
+import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
 
 type CreateDesktopPetActionEditorModel = (
 	input: PetActionEditorModelInput,
@@ -94,6 +95,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -164,6 +166,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -197,6 +200,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -244,6 +248,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -278,6 +283,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -370,7 +376,7 @@ describe("action-editor-duration-template", () => {
 			],
 		}));
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -407,7 +413,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -471,6 +477,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -532,6 +539,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -592,6 +600,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -622,7 +631,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -718,7 +727,7 @@ describe("action-editor-duration-template", () => {
 			],
 		}));
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -759,6 +768,7 @@ describe("action-editor-duration-template", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -794,6 +804,7 @@ describe("action-editor-duration-template", () => {
 	  vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,

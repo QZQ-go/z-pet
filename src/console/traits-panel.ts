@@ -1,7 +1,7 @@
 import { mountCompanionMemoryPanel } from "./companion-memory-panel";
 import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import { createEmptyPetAiPersona, PET_AI_PERSONA_LIMITS } from "../ai/pet-ai-persona";
-import type { PetPreferences } from "../state/pet-preferences";
+import { isBuiltinPetSuiteId, type PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import {
@@ -60,6 +60,11 @@ export function mountTraitsPanelInteractions({
 	appDataAssetStoreDriver,
 	installedAssetRegistry,
 }: MountTraitsPanelInteractionsOptions): () => void {
+	const suiteId = getPreferences().suiteLibrary.activeSuiteId;
+	const getSuiteId = () => getPreferences().suiteLibrary.activeSuiteId;
+	if (isBuiltinPetSuiteId(suiteId)) {
+		return mountCompanionMemoryPanel(root, suiteId, getSuiteId, memoryClient);
+	}
 	let traitsDraft = initialTraitsDraft;
 	let activeField: PetTraitsEditableField | null = null;
 	let pendingField: PetTraitsEditableField | null = null;
@@ -476,6 +481,7 @@ export function mountTraitsPanelInteractions({
 			queuedTraitsDraft = nextTraitsDraft;
 			return;
 		}
+		if (lifetime.signal.aborted || getSuiteId() !== suiteId) return;
 		const sequence = ++traitsSaveSequence;
 		isSavingTraits = true;
 		hasSaveFailure = false;
@@ -1003,7 +1009,7 @@ export function mountTraitsPanelInteractions({
 	};
 	avatarEdit?.addEventListener("click", () => {
 		const suite = getActiveSuite();
-		if (!suite) return;
+		if (lifetime.signal.aborted || suite?.id !== suiteId) return;
 		const saved = suite.avatar?.source;
 		const savedSrc = resolveSuiteAssetRef(saved?.assetRef, installedAssetRegistry)?.src;
 		if (saved && savedSrc) {
@@ -1017,7 +1023,7 @@ export function mountTraitsPanelInteractions({
 	});
 	syncTraitsPanel();
 	syncActiveField();
-	const disposeMemory = mountCompanionMemoryPanel(root, getPreferences().suiteLibrary.activeSuiteId, () => getPreferences().suiteLibrary.activeSuiteId, memoryClient, () => {
+	const disposeMemory = mountCompanionMemoryPanel(root, suiteId, getSuiteId, memoryClient, () => {
     if (!canLeaveActiveField()) { showDraftBlockedFeedback(); return false; }
     finishActiveField(false);
     return true;

@@ -1,4 +1,6 @@
 import { createDefaultPetPreferences } from './pet-preferences-defaults';
+import { changesBuiltinPet, refreshBuiltinPet } from './pet-preferences-builtin';
+import { isBuiltinPetSuiteId } from './pet-suite-policy';
 import {
   decodePreferencesEnvelope,
   encodePreferencesEnvelope,
@@ -250,6 +252,13 @@ export class PreferencesRepositoryEngine implements PetPreferencesRepository {
 
     if (request.expectedRevision !== envelope.revision) {
       return { status: 'revision-conflict', currentRevision: envelope.revision };
+    }
+
+    // Browser and offline tools can commit directly, including at startup.
+    // Only the bundled record of this build can replace a stale cache.
+    if (isBuiltinPetSuiteId(request.mutation.targetSuiteId)
+      || changesBuiltinPet(refreshBuiltinPet(envelope.preferences), request.nextPreferences)) {
+      return { status: 'invalid-request', reason: 'suite-protected' };
     }
 
     const committedAt = this.now();

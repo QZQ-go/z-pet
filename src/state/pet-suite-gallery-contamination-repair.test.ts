@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { sanitizePetPreferences } from './pet-preferences';
+import { createEditablePetPreferences } from './editable-pet-test-fixture';
 import type { PetGalleryItem, PetPreferences, PetSuite, SuiteAssetRef } from './pet-preferences-types';
 import {
   createSuiteGalleryContaminationRepairIdentity,
@@ -45,14 +45,15 @@ function createFixture(nonce: string): {
 }
 
 function createBasePreferences(): PetPreferences {
-  const base = sanitizePetPreferences({});
-  const template = base.suiteLibrary.suites[0];
+  const base = createEditablePetPreferences();
+  const [builtin, template] = base.suiteLibrary.suites;
 
   return {
     ...base,
     suiteLibrary: {
       activeSuiteId: template.id,
       suites: [
+        builtin,
         { ...template, galleryItems: [...template.galleryItems] },
         {
           ...template,
@@ -79,6 +80,7 @@ function withSuiteOverrides(
     if (suite.id === preferences.suiteLibrary.activeSuiteId) {
       return { ...suite, galleryItems: overrides.defaultGallery };
     }
+    if (suite.id !== OWNER_SUITE_ID) return suite;
     return {
       ...suite,
       ...(overrides.ownerAvatar ? { avatar: overrides.ownerAvatar } : {}),
@@ -104,7 +106,7 @@ function createEvidence(
 ): SuiteGalleryContaminationEvidence {
   return {
     evidenceId: `evidence-${item.id}`,
-    contaminatedSuiteId: 'default-suite',
+    contaminatedSuiteId: 'user-suite',
     ownerSuiteId: OWNER_SUITE_ID,
     itemId: item.id,
     assetRef: ref,
@@ -117,6 +119,15 @@ function suiteById(preferences: PetPreferences, suiteId: string): PetSuite {
 }
 
 describe('planSuiteGalleryContaminationRepair', () => {
+  it('skips evidence targeting the immutable bundled gallery', () => {
+    const preferences = createBasePreferences();
+    const { members: [item], avatar } = createFixture('protected');
+    preferences.suiteLibrary.suites[0].galleryItems.push(item);
+    suiteById(preferences, OWNER_SUITE_ID).galleryItems.push(item);
+    const entry = createEvidence(item, avatar, { contaminatedSuiteId: 'default-suite' });
+    expect(planSuiteGalleryContaminationRepair(preferences, [entry]).changed).toBe(false);
+  });
+
   it('removes the evidenced membership from the contaminated suite and keeps the owner membership', () => {
     const fixtures = createFixture('history-0001');
     const [avatar, source] = fixtures.members;
@@ -138,7 +149,7 @@ describe('planSuiteGalleryContaminationRepair', () => {
       'contaminated-membership-removal-planned',
     ]);
 
-    const defaultSuite = suiteById(plan.nextPreferences, 'default-suite');
+    const defaultSuite = suiteById(plan.nextPreferences, 'user-suite');
     expect(defaultSuite.galleryItems.some((item) => item.id === avatar.id)).toBe(false);
     expect(defaultSuite.galleryItems.some((item) => item.id === source.id)).toBe(false);
 
@@ -172,7 +183,7 @@ describe('planSuiteGalleryContaminationRepair', () => {
     ]);
 
     expect(plan.changed).toBe(true);
-    expect(suiteById(plan.nextPreferences, 'default-suite').galleryItems).toHaveLength(0);
+    expect(suiteById(plan.nextPreferences, 'user-suite').galleryItems).toHaveLength(0);
     expect(suiteById(plan.nextPreferences, OWNER_SUITE_ID).galleryItems).toEqual([firstAvatar, secondAvatar]);
   });
 
@@ -188,7 +199,7 @@ describe('planSuiteGalleryContaminationRepair', () => {
       createEvidence(clearedAvatar, cleared.avatar),
     ]);
     expect(clearedPlan.changed).toBe(true);
-    expect(suiteById(clearedPlan.nextPreferences, 'default-suite').galleryItems).toHaveLength(0);
+    expect(suiteById(clearedPlan.nextPreferences, 'user-suite').galleryItems).toHaveLength(0);
     expect(suiteById(clearedPlan.nextPreferences, OWNER_SUITE_ID).galleryItems).toEqual([clearedAvatar]);
 
     // 裁切源已更换：旧 source 成员仍在图库，但不能因当前 avatar.source 变化而漏清。
@@ -211,7 +222,7 @@ describe('planSuiteGalleryContaminationRepair', () => {
       createEvidence(replacedOldSource, replaced.source),
     ]);
     expect(replacedPlan.changed).toBe(true);
-    expect(suiteById(replacedPlan.nextPreferences, 'default-suite').galleryItems).toHaveLength(0);
+    expect(suiteById(replacedPlan.nextPreferences, 'user-suite').galleryItems).toHaveLength(0);
     expect(suiteById(replacedPlan.nextPreferences, OWNER_SUITE_ID).galleryItems).toEqual([
       replacedAvatar,
       replacedOldSource,
@@ -232,7 +243,7 @@ describe('planSuiteGalleryContaminationRepair', () => {
       expect.objectContaining({
         code: 'contaminated-membership-suspected',
         assetId: fixtures.avatar.assetId,
-        suiteId: 'default-suite',
+        suiteId: 'user-suite',
         ownerSuiteId: OWNER_SUITE_ID,
         memberId: avatar.id,
       }),
@@ -257,7 +268,7 @@ describe('planSuiteGalleryContaminationRepair', () => {
 
     const plan = planSuiteGalleryContaminationRepair(preferences, []);
     expect(plan.changed).toBe(false);
-    expect(suiteById(plan.nextPreferences, 'default-suite').galleryItems).toEqual([avatar, source]);
+    expect(suiteById(plan.nextPreferences, 'user-suite').galleryItems).toEqual([avatar, source]);
   });
 
   it('keeps members when the claimed owner suite is gone or no longer holds the asset', () => {
@@ -392,7 +403,7 @@ describe('planSuiteGalleryContaminationRepair', () => {
     // 不能按 assetId 全局过滤：真实归属套组激活时成员仍在其投影里。
     expect(plan.nextPreferences.galleryItems).toEqual([avatar]);
     expect(plan.nextPreferences.localAppState.galleryItems).toEqual([avatar]);
-    expect(suiteById(plan.nextPreferences, 'default-suite').galleryItems).toHaveLength(0);
+    expect(suiteById(plan.nextPreferences, 'user-suite').galleryItems).toHaveLength(0);
   });
 
   it('derives a stable repair identity from the evidence set', () => {

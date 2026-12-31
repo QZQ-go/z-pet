@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { createAppearancePreviewSources } from "../state/pet-appearance-preferences";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import { sanitizePetPreferences } from "../state/pet-preferences";
 import { createConsolePreferencesProjection } from "./preferences-projection";
 
@@ -18,7 +19,9 @@ function createProjectionTestAppearance() {
 
 describe("preferences-projection", () => {
 	it("creates traits draft from a saved AI persona", () => {
-		const preferences = sanitizePetPreferences({
+		const preferences = createEditablePetPreferences({
+			avatar: undefined,
+			appearanceRefs: {},
 			aiPersona: {
 				schemaVersion: 1,
 				identity: {
@@ -88,7 +91,9 @@ describe("preferences-projection", () => {
 	});
 
 	it("projects suite-scoped appearance sources into the console appearance config", () => {
-		const preferences = sanitizePetPreferences({
+		const preferences = createEditablePetPreferences({
+			avatar: undefined,
+			appearanceRefs: {},
 			appearanceSources: {
 				idle: "/custom-idle.webp",
 			},
@@ -102,6 +107,7 @@ describe("preferences-projection", () => {
 		expect(createAppearancePreviewSources(projection.appearanceConfig)).toMatchObject({
 			idle: "/custom-idle.webp",
 			working: "/working.webp",
+			expression: "",
 		});
 	});
 });

@@ -3,6 +3,8 @@ mod platform;
 pub(crate) mod profile;
 pub mod runtime_lifecycle;
 
+pub(crate) const BUILTIN_PET_SUITE_ID: &str = "default-suite";
+
 use commands::{
     ai, app_data_assets, app_update, assistant, backup, chat_database, chat_turns, diagnostics,
     diagnostics_database, e2e, hatch_tasks, install_jobs, native_pet_surface, pet_management,

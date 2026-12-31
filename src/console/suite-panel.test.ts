@@ -19,10 +19,7 @@ import type {
 	AssistantSpaceAdminClient,
 	AssistantSpaceList,
 } from "../assistant/assistant-space-client";
-import { sanitizeRestConfig } from "../state/pet-preferences-sanitizers";
-import { loadPetPreferences,
-	DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
- } from "../state/pet-preferences";
+import { loadPetPreferences } from "../state/pet-preferences";
 import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
@@ -152,7 +149,7 @@ describe("suite-panel", () => {
 			expect(root.querySelector('[data-suite-card="suite-bunny"] [data-suite-idle-motion-style="vertical"]')?.getAttribute("aria-checked")).toBe("true");
 		});
 
-		expect(root.querySelector('[data-suite-card="default-suite"] [data-suite-idle-motion-style="sway"]')?.getAttribute("aria-checked")).toBe("true");
+		expect(root.querySelector('[data-suite-card="default-suite"] [data-suite-idle-motion-style]')).toBeNull();
 		expect(root.querySelector('[data-suite-card="suite-bunny"] [data-suite-idle-motion-style="vertical"]')?.getAttribute("aria-checked")).toBe("true");
 		expect(root.querySelector('[data-suite-card="suite-bunny"] [data-suite-idle-motion-style="sway"]')?.getAttribute("aria-checked")).toBe("false");
 
@@ -193,34 +190,31 @@ describe("suite-panel", () => {
 		expect(
 			defaultCard.querySelector(".pet-console-suite-card__status")?.classList.contains("pet-ui-tag--selected"),
 		).toBe(true);
-		expect(
-			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-suite-toolbar-menu-trigger]"),
-		).not.toBeNull();
+		expect(root.querySelector("[data-suite-toolbar-menu-trigger], [data-suite-add-default]")).toBeNull();
+		expect(defaultCard.querySelector(".pet-console-suite-card__metrics")?.textContent).toContain("官方内置");
+		expect(defaultCard.querySelector("[data-suite-details-dialog]")?.textContent).toContain("从官网导入");
+		expect(bunnyCard.querySelector(".pet-console-suite-card__metrics")?.textContent).not.toContain("官方内置");
 
 		const defaultTrigger = defaultCard.querySelector<HTMLButtonElement>(
 			'[data-suite-menu-trigger="default-suite"]',
 		);
 		if (!defaultTrigger) {
-			throw new Error("Expected template-seeded suite menu controls to mount");
+			throw new Error("Expected builtin suite menu controls to mount");
 		}
 
 		expect(defaultTrigger.classList.contains("pet-ui-menu-trigger")).toBe(true);
 
 		defaultTrigger.click();
 
-		expect(
-			defaultCard.querySelector('[data-suite-action="reset-from-template"]')?.textContent?.trim(),
-		).toBe("恢复默认");
-		expect(
-			defaultCard.querySelector('[data-suite-action="delete"]')?.textContent?.trim(),
-		).toBe("删除套组");
+		expect(Array.from(defaultCard.querySelectorAll<HTMLElement>("[data-suite-action]"),
+			(action) => action.dataset.suiteAction)).toEqual(["view-space", "export"]);
 		// ZP-2026-0097.5 第二批：菜单项接共享 pet-ui-menu__item，危险项带 --danger。
 		defaultCard.querySelectorAll("[data-suite-menu] [role='menuitem']").forEach((item) => {
 			expect(item.classList.contains("pet-ui-menu__item")).toBe(true);
 			expect(item.classList.contains("pet-context-menu__action")).toBe(false);
 		});
 		expect(
-			defaultCard.querySelector('[data-suite-action="delete"]')?.classList.contains("pet-ui-menu__item--danger"),
+			bunnyCard.querySelector('[data-suite-action="delete"]')?.classList.contains("pet-ui-menu__item--danger"),
 		).toBe(true);
 
 		const trigger = bunnyCard.querySelector<HTMLButtonElement>(
@@ -261,7 +255,11 @@ describe("suite-panel", () => {
 						savedAt: "2026-11-21T00:00:00.000Z",
 					},
 				},
-				suiteRecoveryCorruptSuiteIds: ["default-suite"],
+				suiteLibrary: {
+					...preferences.suiteLibrary,
+					suites: [...preferences.suiteLibrary.suites, { ...bunny, id: "suite-fox", name: "小狐狸" }],
+				},
+				suiteRecoveryCorruptSuiteIds: ["suite-fox", "default-suite"],
 			};
 		});
 
@@ -272,8 +270,9 @@ describe("suite-panel", () => {
 		expect(restore?.disabled).toBe(false);
 		expect(restore?.title).toContain("棉花兔旧版");
 
-		root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="default-suite"]')?.click();
-		const corrupt = root.querySelector<HTMLButtonElement>('[data-suite-action="restore-package"][data-suite-id="default-suite"]');
+		expect(root.querySelector('[data-suite-action="restore-package"][data-suite-id="default-suite"]')).toBeNull();
+		root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-fox"]')?.click();
+		const corrupt = root.querySelector<HTMLButtonElement>('[data-suite-action="restore-package"][data-suite-id="suite-fox"]');
 		expect(corrupt?.disabled).toBe(true);
 		expect(corrupt?.textContent).toContain("上一版本损坏");
 	});
@@ -333,50 +332,6 @@ describe("suite-panel", () => {
 		expect(menu.style.getPropertyValue("top")).toBe("40px");
 	});
 
-	it("keeps the suite toolbar and card menus mutually exclusive", async () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-		vi.stubGlobal("localStorage", storage);
-		await seedTwoSuitePreferences(storage);
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-		openSuitePanel(root);
-
-		const toolbarTrigger = root.querySelector<HTMLButtonElement>("[data-suite-toolbar-menu-trigger]");
-		const toolbarMenu = root.querySelector<HTMLElement>("[data-suite-toolbar-menu]");
-		const cardTrigger = root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]');
-		const cardMenu = root.querySelector<HTMLElement>('[data-suite-menu="suite-bunny"]');
-		if (!toolbarTrigger || !toolbarMenu || !cardTrigger || !cardMenu) {
-			throw new Error("Expected suite toolbar and card menu controls to mount");
-		}
-
-		toolbarTrigger.click();
-		expect(toolbarMenu.hidden).toBe(false);
-		expect(
-			root.querySelector("[data-console-workspace-header]")?.getAttribute("data-suite-toolbar-menu-open"),
-		).toBe("true");
-		expect(cardMenu.hidden).toBe(true);
-
-		cardTrigger.click();
-		expect(toolbarMenu.hidden).toBe(true);
-		expect(
-			root.querySelector("[data-console-workspace-header]")?.getAttribute("data-suite-toolbar-menu-open"),
-		).toBe("false");
-		expect(toolbarTrigger.getAttribute("aria-expanded")).toBe("false");
-		expect(cardMenu.hidden).toBe(false);
-
-		toolbarTrigger.click();
-		expect(toolbarMenu.hidden).toBe(false);
-		expect(
-			root.querySelector("[data-console-workspace-header]")?.getAttribute("data-suite-toolbar-menu-open"),
-		).toBe("true");
-		expect(cardMenu.hidden).toBe(true);
-		expect(cardTrigger.getAttribute("aria-expanded")).toBe("false");
-	});
-
 	it("moves keyboard focus into suite menus and restores the trigger on Escape", async () => {
 		const root = document.createElement("div");
 		document.body.append(root);
@@ -390,35 +345,35 @@ describe("suite-panel", () => {
 		});
 		openSuitePanel(root);
 
-		const toolbarTrigger = root.querySelector<HTMLButtonElement>("[data-suite-toolbar-menu-trigger]")!;
-		toolbarTrigger.click();
+		const builtinTrigger = root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="default-suite"]')!;
+		builtinTrigger.click();
 
-		const toolbarMenu = root.querySelector<HTMLElement>("[data-suite-toolbar-menu]")!;
-		const toolbarItems = Array.from(
-			toolbarMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+		const builtinMenu = root.querySelector<HTMLElement>('[data-suite-menu="default-suite"]')!;
+		const builtinItems = Array.from(
+			builtinMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
 		);
-		expect(toolbarItems).toHaveLength(1);
-		expect(toolbarMenu.hidden).toBe(false);
-		expect(document.activeElement).toBe(toolbarItems[0]);
+		expect(builtinItems).toHaveLength(2);
+		expect(builtinMenu.hidden).toBe(false);
+		expect(document.activeElement).toBe(builtinItems[0]);
 
 		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
 			key: "ArrowDown", bubbles: true,
 		}));
-		expect(document.activeElement).toBe(toolbarItems[0]);
+		expect(document.activeElement).toBe(builtinItems[1]);
 		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
 			key: "End", bubbles: true,
 		}));
-		expect(document.activeElement).toBe(toolbarItems[toolbarItems.length - 1]);
+		expect(document.activeElement).toBe(builtinItems[builtinItems.length - 1]);
 		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
 			key: "Home", bubbles: true,
 		}));
-		expect(document.activeElement).toBe(toolbarItems[0]);
+		expect(document.activeElement).toBe(builtinItems[0]);
 
 		document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", {
 			key: "Escape", bubbles: true,
 		}));
-		expect(toolbarMenu.hidden).toBe(true);
-		expect(document.activeElement).toBe(toolbarTrigger);
+		expect(builtinMenu.hidden).toBe(true);
+		expect(document.activeElement).toBe(builtinTrigger);
 
 		const cardTrigger = root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')!;
 		cardTrigger.click();
@@ -527,132 +482,8 @@ describe("suite-panel", () => {
 		expect(root.querySelector('[data-suite-card="suite-bunny"]')).toBeNull();
 		// 被删卡片的菜单入口随 re-render 消失：确认流程仍持有焦点时回到工具条入口。
 		expect(document.activeElement).toBe(
-			root.querySelector("[data-suite-toolbar-menu-trigger]"),
+			root.querySelector("[data-suite-import]"),
 		);
-	});
-
-	it("resets the active template-seeded suite from the suite panel", async () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		await seedTwoSuitePreferences(storage);
-		let preferences = readSandboxPreferences(storage);
-		preferences = {
-			...preferences,
-			restConfig: {
-				...DEFAULT_PET_REST_CONFIG,
-				idleRestDelayMs: 15_000,
-			},
-			appearanceSources: {
-				idle: "data:image/png;base64,custom-idle",
-			},
-			suiteLibrary: {
-				...preferences.suiteLibrary,
-				suites: preferences.suiteLibrary.suites.map((suite) =>
-					suite.id === "default-suite"
-						? {
-							...suite,
-							restConfig: {
-								...DEFAULT_PET_REST_CONFIG,
-								idleRestDelayMs: 15_000,
-							},
-							appearanceSources: {
-								idle: "data:image/png;base64,custom-idle",
-							},
-						}
-						: suite,
-				),
-			},
-		};
-		commitSandboxPreferencesFromAnotherWindow(storage, () => preferences);
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-		openSuitePanel(root);
-
-		root
-			.querySelector<HTMLButtonElement>(
-				'[data-suite-menu-trigger="default-suite"]',
-			)
-			?.click();
-		root
-			.querySelector<HTMLButtonElement>('[data-suite-action="reset-from-template"]')
-			?.click();
-		await flushMicrotasks(12);
-
-		const persistedPreferences = readSandboxPreferences(storage);
-		expect(persistedPreferences.suiteLibrary.suites[0]).toMatchObject({
-			id: "default-suite",
-			name: "猫娘小Z",
-			appearanceSources: {},
-		});
-		// legacy restConfig 不再落盘；消费投影应恢复默认值。
-		expect(
-			sanitizeRestConfig(persistedPreferences.suiteLibrary.suites[0]?.restConfig),
-		).toEqual(DEFAULT_PET_REST_CONFIG);
-		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "已恢复默认",
-			message: "猫娘小Z",
-			tone: "success",
-		});
-	});
-
-	it("adds a fresh default suite from the suite panel without switching to it", async () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-	  vi.stubGlobal("localStorage", storage);
-		await seedTwoSuitePreferences(storage, "suite-bunny");
-		let preferences = readSandboxPreferences(storage);
-		preferences = {
-			...preferences,
-			suiteLibrary: {
-				activeSuiteId: "suite-bunny",
-				suites: preferences.suiteLibrary.suites.filter(
-					(suite) => suite.id !== "default-suite",
-				),
-			},
-		};
-		commitSandboxPreferencesFromAnotherWindow(storage, () => preferences);
-
-		await mountPetConsoleApp(root, {
-			appearance: createTestAppearance(),
-			storage,
-		});
-		openSuitePanel(root);
-
-		const addDefaultButton = root.querySelector<HTMLButtonElement>(
-			"[data-suite-add-default]",
-		);
-		if (!addDefaultButton) {
-			throw new Error("Expected add default suite button to mount");
-		}
-
-		addDefaultButton.click();
-		await flushMicrotasks(12);
-
-		const persistedPreferences = readSandboxPreferences(storage);
-		expect(persistedPreferences.suiteLibrary.activeSuiteId).toBe("suite-bunny");
-		expect(persistedPreferences.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
-			"suite-bunny",
-			"suite-1",
-		]);
-		expect(persistedPreferences.suiteLibrary.suites[1]).toMatchObject({
-			id: "suite-1",
-			name: "猫娘小Z",
-			provenance: {
-				type: "template-seeded",
-				templateId: "default-pet",
-				templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
-			},
-		});
-		expect(root.querySelector('[data-suite-card="suite-1"]')).not.toBeNull();
-		expect(toastControllerShowMock).toHaveBeenCalledWith({
-			title: "已添加默认套组",
-			message: "猫娘小Z",
-			tone: "success",
-		});
 	});
 
 	it("confirms suite deletion and falls back when deleting the active suite", async () => {
@@ -1667,9 +1498,10 @@ describe("suite-panel", () => {
 			"棉花兔",
 		);
 		const suiteCards = Array.from(root.querySelectorAll("[data-suite-card]"));
-		expect(suiteCards).toHaveLength(2);
+		expect(suiteCards).toHaveLength(3);
 		expect(suiteCards.map((card) => card.getAttribute("data-suite-card"))).toEqual([
 			"suite-bunny",
+			"default-suite",
 			"suite-fox",
 		]);
 		const bunnyCard = root.querySelector<HTMLElement>(
@@ -1765,7 +1597,7 @@ describe("suite-panel", () => {
 			Array.from(root.querySelectorAll("[data-suite-card]")).map((card) =>
 				card.getAttribute("data-suite-card")
 			),
-		).toEqual(["suite-fox", "suite-bunny"]);
+		).toEqual(["suite-fox", "default-suite", "suite-bunny"]);
 		expect(
 			root
 				.querySelector('[data-suite-card="suite-fox"]')
@@ -2153,10 +1985,8 @@ describe("suite-panel", () => {
 			"[data-space-management-open]",
 		);
 		expect(entry?.textContent).toBe("空间管理");
-		// 管理套组菜单不重复承载空间管理。
-		expect(
-			root.querySelector("[data-suite-toolbar-menu]")?.textContent,
-		).not.toContain("空间管理");
+		expect(entry?.closest("[data-console-workspace-header]")).not.toBeNull();
+		expect(root.querySelectorAll("[data-space-management-open]")).toHaveLength(1);
 
 		entry?.click();
 		await flushMicrotasks(12);

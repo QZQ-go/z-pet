@@ -13,7 +13,7 @@ async function createHarness() {
 		fingerprintSource: 'add-second-suite',
 		recompute: (current) => {
 			const first = current.suiteLibrary.suites[0];
-			const second = { ...first, id: 'suite-b', name: 'B', galleryItems: [] };
+			const second = { ...first, id: 'suite-b', name: 'B', provenance: { type: 'user' as const }, galleryItems: [] };
 			return { ...current, suiteLibrary: { ...current.suiteLibrary, suites: [...current.suiteLibrary.suites, second] } };
 		},
 	});

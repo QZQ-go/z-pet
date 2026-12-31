@@ -9,7 +9,7 @@ import type { PetPreferences, PetSuite } from './pet-preferences-types';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { PetAiPersona } from '../ai/pet-ai-persona';
 import petXiaozAvatarUrl from '../assets/pet-xiaoz-avatar.webp';
-import { DEFAULT_SYSTEM_AVATAR_ASSET_ID } from '../asset-store/pet-asset-registry';
+import { isBuiltinPetSuite, isBuiltinPetSuiteId } from './pet-suite-policy';
 
 /**
  * ZP-2026-0067 Wave 3：legacy 内联图片迁移。
@@ -72,6 +72,7 @@ export function countInlineImages(preferences: PetPreferences): number {
 	let count = 0;
 
 	for (const suite of preferences.suiteLibrary.suites) {
+		if (isBuiltinPetSuite(suite)) continue;
 		for (const item of suite.galleryItems) {
 			const hasStableUserRef = item.assetRef?.type === 'user'
 				|| item.assetId?.startsWith('user:') === true;
@@ -101,7 +102,8 @@ export function countInlineImages(preferences: PetPreferences): number {
 		}
 	}
 
-	if (typeof preferences.aiPersona?.identity.avatarSrc === 'string'
+	if (!isBuiltinPetSuiteId(preferences.suiteLibrary.activeSuiteId)
+		&& typeof preferences.aiPersona?.identity.avatarSrc === 'string'
 		&& preferences.aiPersona.identity.avatarSrc.trim().length > 0) {
 		count += 1;
 	}
@@ -112,18 +114,6 @@ export function countInlineImages(preferences: PetPreferences): number {
 function clonePersonaWithoutLegacyAvatar(persona: PetAiPersona): PetAiPersona {
 	const { avatarSrc: _avatarSrc, ...identity } = persona.identity;
 	return { ...persona, identity };
-}
-
-function isDefaultTemplateSuite(suite: PetSuite): boolean {
-	return suite.provenance?.type === 'template-seeded'
-		&& suite.provenance.templateId === 'default-pet';
-}
-
-function createDefaultSystemAvatar() {
-	return {
-		schemaVersion: 1 as const,
-		assetRef: { type: 'system' as const, assetId: DEFAULT_SYSTEM_AVATAR_ASSET_ID },
-	};
 }
 
 function isKnownDefaultAvatarSrc(src: string): boolean {
@@ -370,9 +360,6 @@ async function migrateSuite(
 			// A committed independent avatar is authoritative. Drop the
 			// compatibility field so a subsequent load cannot resurrect it.
 			aiPersona = clonePersonaWithoutLegacyAvatar(persona);
-		} else if (isDefaultTemplateSuite(suite) && isKnownDefaultAvatarSrc(legacyAvatarSrc)) {
-			avatar = createDefaultSystemAvatar();
-			aiPersona = clonePersonaWithoutLegacyAvatar(persona);
 		} else if (isKnownDefaultAvatarSrc(legacyAvatarSrc)) {
 			// The historical renderer supplied this URL as a fallback for suites
 			// without an avatar. It is safe to discard only after exact URL
@@ -451,7 +438,7 @@ export async function migrateInlineImagesToAssetStore(
 	try {
 		const suites: PetSuite[] = [];
 		for (const suite of preferences.suiteLibrary.suites) {
-			suites.push(await migrateSuite(suite, installer, violations));
+			suites.push(isBuiltinPetSuite(suite) ? suite : await migrateSuite(suite, installer, violations));
 		}
 
 		// Top-level aiPersona is a legacy projection of the active suite. When a
@@ -464,16 +451,8 @@ export async function migrateInlineImagesToAssetStore(
 				suites.findIndex((suite) => suite.id === preferences.suiteLibrary.activeSuiteId),
 			);
 			const activeSuite = suites[activeIndex];
-			if (activeSuite && !activeSuite.avatar) {
-				if (isDefaultTemplateSuite(activeSuite) && isKnownDefaultAvatarSrc(topLevelAvatarSrc)) {
-					suites[activeIndex] = {
-						...activeSuite,
-						avatar: createDefaultSystemAvatar(),
-						aiPersona: preferences.aiPersona
-							? clonePersonaWithoutLegacyAvatar(preferences.aiPersona)
-							: activeSuite.aiPersona,
-					};
-				} else if (isInlineImageSrc(topLevelAvatarSrc)) {
+			if (activeSuite && !isBuiltinPetSuite(activeSuite) && !activeSuite.avatar) {
+				if (isInlineImageSrc(topLevelAvatarSrc)) {
 					const result = await installer.install(topLevelAvatarSrc, 'preferences:persona-avatar');
 					if (result.status === 'installed') {
 						const galleryItems = [...activeSuite.galleryItems];

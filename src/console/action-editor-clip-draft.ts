@@ -7,6 +7,7 @@ import { createSuitePackageForExport } from "../suite/pet-suite-portable";
 import { computePreferencesMutationFingerprint } from "../state/pet-preferences-repository";
 import { PetPreferencesMutationConflictError } from "../state/pet-preferences-repository-service";
 import { updateSuiteById } from "../state/pet-preferences-service-state";
+import { assertPetSuiteWritable } from "../suite/pet-suite-policy";
 import type { PetPreferences } from "../state/pet-preferences";
 import { bindPetActionMaterialClip, updatePetActionGroupState } from "../suite/pet-action-group-updates";
 import type { PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
@@ -225,6 +226,7 @@ export function saveClipDraft(
   current: PetPreferences, base: PetSuite, draft: PetSuite,
   index: InstalledAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 ): PetPreferences {
+  assertPetSuiteWritable(base.id);
   const suite = current.suiteLibrary.suites.find(candidate => candidate.id === base.id);
   if (!suite) throw new PetPreferencesMutationConflictError("target-suite-missing");
   if (draft.id !== suite.id || clipDraftRevision(suite) !== clipDraftRevision(base)) {

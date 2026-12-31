@@ -10,7 +10,7 @@ import { getAiMessageSize, MAX_AI_CONTEXT_CHARS, MAX_AI_CONTEXT_MESSAGES, resolv
 import { PET_SKILL_LIMITS } from '../skills/pet-skill-contract';
 import { createAgentExecutionPrompt } from '../ai/agent-execution-prompt';
 import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
-import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { createEditablePetPreferences } from '../state/editable-pet-test-fixture';
 
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
@@ -704,49 +704,15 @@ describe('pet chat AI responder', () => {
 
   it('loads active suite persona for the default responder when preference storage is provided', async () => {
     const storage = createStorageStub();
-    savePetPreferences(storage, {
-      petScale: 1,
-      restConfig: DEFAULT_PET_REST_CONFIG,
-      appearanceSources: {},
-      actionEditorActionGroupSettings: {},
-      createdActionGroups: [],
-      galleryItems: [],
-      gallerySystemItemNames: {},
-      dividerPercent: 50,
+    savePetPreferences(storage, createEditablePetPreferences({
+      id: 'custom-suite', name: '猫娘小Z',
       aiPersona: {
         schemaVersion: 1,
         identity: { name: '小火花' },
-        soul: { personality: "温柔" },
+        soul: { personality: '温柔' },
         speechStyle: { tone: '元气' },
       },
-      suiteLibrary: {
-        activeSuiteId: 'default-suite',
-        suites: [
-          {
-            id: 'default-suite',
-            name: '猫娘小Z',
-            restConfig: DEFAULT_PET_REST_CONFIG,
-            appearanceSources: {},
-            appearanceRefs: {},
-            actionEditorActionGroupSettings: {},
-            createdActionGroups: [],
-            galleryItems: [],
-            aiPersona: {
-              schemaVersion: 1,
-              identity: { name: '小火花' },
-              soul: { personality: "温柔" },
-              speechStyle: { tone: '元气' },
-            },
-          },
-        ],
-      },
-      localAppState: {
-        petScale: 1,
-        galleryItems: [],
-        gallerySystemItemNames: {},
-        dividerPercent: 50,
-      },
-    });
+    }));
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const responder = await createDefaultPetChatAiResponder({
       petPreferencesSnapshot: loadPetPreferences(storage),
@@ -778,38 +744,9 @@ describe('pet chat AI responder', () => {
 
   it('does not synthesize a responder persona when the active user suite has no explicit persona', async () => {
     const storage = createStorageStub();
-    savePetPreferences(storage, {
-      petScale: 1,
-      restConfig: DEFAULT_PET_REST_CONFIG,
-      appearanceSources: {},
-      actionEditorActionGroupSettings: {},
-      createdActionGroups: [],
-      galleryItems: [],
-      gallerySystemItemNames: {},
-      dividerPercent: 50,
-      suiteLibrary: {
-        activeSuiteId: 'firefly-suite',
-        suites: [
-          {
-            id: 'firefly-suite',
-            name: 'Q版流萤',
-            provenance: { type: 'user' },
-            restConfig: DEFAULT_PET_REST_CONFIG,
-            appearanceSources: {},
-            appearanceRefs: {},
-            actionEditorActionGroupSettings: {},
-            createdActionGroups: [],
-            galleryItems: [],
-          },
-        ],
-      },
-      localAppState: {
-        petScale: 1,
-        galleryItems: [],
-        gallerySystemItemNames: {},
-        dividerPercent: 50,
-      },
-    });
+    savePetPreferences(storage, createEditablePetPreferences({
+      id: 'firefly-suite', name: 'Q版流萤', aiPersona: undefined,
+    }));
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const responder = await createDefaultPetChatAiResponder({
       petPreferencesSnapshot: loadPetPreferences(storage),
@@ -841,43 +778,14 @@ describe('pet chat AI responder', () => {
 
   it('loads the active suite knowledge skill for the default responder from preference storage', async () => {
     const storage = createStorageStub();
-    savePetPreferences(storage, {
-      petScale: 1,
-      restConfig: DEFAULT_PET_REST_CONFIG,
-      appearanceSources: {},
-      actionEditorActionGroupSettings: {},
-      createdActionGroups: [],
-      galleryItems: [],
-      gallerySystemItemNames: {},
-      dividerPercent: 50,
-      suiteLibrary: {
-        activeSuiteId: 'firefly-suite',
-        suites: [
-          {
-            id: 'firefly-suite',
-            name: 'Q版流萤',
-            provenance: { type: 'user' },
-            restConfig: DEFAULT_PET_REST_CONFIG,
-            appearanceSources: {},
-            appearanceRefs: {},
-            actionEditorActionGroupSettings: {},
-            createdActionGroups: [],
-            galleryItems: [],
-            knowledgeSkill: {
-              schemaVersion: 1,
-              kind: 'lore',
-              text: '# 星穹列车\n\n流萤在星穹列车上担任见习队员。',
-            },
-          },
-        ],
+    savePetPreferences(storage, createEditablePetPreferences({
+      id: 'firefly-suite', name: 'Q版流萤', aiPersona: undefined,
+      knowledgeSkill: {
+        schemaVersion: 1,
+        kind: 'lore',
+        text: '# 星穹列车\n\n流萤在星穹列车上担任见习队员。',
       },
-      localAppState: {
-        petScale: 1,
-        galleryItems: [],
-        gallerySystemItemNames: {},
-        dividerPercent: 50,
-      },
-    });
+    }));
     const runnerRequests: Parameters<AiTextStreamRunner>[0][] = [];
     const responder = await createDefaultPetChatAiResponder({
       petPreferencesSnapshot: loadPetPreferences(storage),

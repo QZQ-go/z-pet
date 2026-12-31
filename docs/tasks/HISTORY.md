@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0238](./done/ZP-2026-0238-app-owned-default-xiaoz.md) | 将小 Z 收敛为应用内置默认桌宠 | 2026-12-31 |
 | [ZP-2026-0239](./done/ZP-2026-0239-desktop-interaction-before-first-chat.md) | 首次聊天前也能和桌宠互动 | 2026-12-31 |
 | [ZP-2026-0231](./done/ZP-2026-0231-free-activity-clips-roadmap.md) | 自定义桌宠视频演出与分享 | 2026-12-30 |
 | [ZP-2026-0231.5](./done/ZP-2026-0231.5-clip-playback-and-preview.md) | 静息衔接与翻牌演出的桌面播放和蓝图试演 | 2026-12-30 |

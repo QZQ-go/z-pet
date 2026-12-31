@@ -2,8 +2,9 @@
 
 import { describe, expect, it, vi } from "vitest";
 import { createPetPerformanceProfile } from "../runtime/pet-performance-profile";
-import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import {
+	getActiveSuite,
 	setActiveSuiteInPreferences,
 	updateActiveSuite,
 } from "../state/pet-preferences-service-state";
@@ -20,7 +21,7 @@ describe("action editor local preview redraw", () => {
 	it.each(["default", "low-power"] as const)("preserves %s effects and authored timing during a panel redraw", (powerMode) => {
 		const templateId = "user/slow-loop";
 		const groupId = "created-slow-loop";
-		const preferences = updateActiveSuite(createDefaultPetPreferences(), {
+		const preferences = updateActiveSuite(createEditablePetPreferences(), {
 			actionTemplates: [{
 				schemaVersion: 1, id: templateId, display: { label: "Slow loop" }, baseSlot: "free-activity",
 				motion: { effectPresets: ["micro-tilt", "soft-opacity-breath"], playbackType: "loop", motionCycleMs: 3400, timingPolicy: "uniform" },
@@ -50,7 +51,7 @@ describe("action editor local preview redraw", () => {
 
 describe("created action group plan binds the captured suite (ZP-2026-0151 R1)", () => {
 	it("writes captured created groups to the suite that was active when the plan started", async () => {
-		const preferences = updateActiveSuite(createDefaultPetPreferences(), {
+		const preferences = updateActiveSuite(createEditablePetPreferences(), {
 			createdActionGroups: [{
 				id: "created-a", name: "分组 A", stateGroupId: "free-activity", visualSlot: "free-activity",
 				imageSrc: "/a.webp", durationMs: 8000, selectedAppliedActionId: null,
@@ -58,7 +59,7 @@ describe("created action group plan binds the captured suite (ZP-2026-0151 R1)",
 		});
 		const targetSuiteId = preferences.suiteLibrary.activeSuiteId;
 		const otherSuite: PetSuite = {
-			...preferences.suiteLibrary.suites[0],
+			...getActiveSuite(preferences),
 			id: "second-suite",
 			name: "第二套组",
 			galleryItems: [],

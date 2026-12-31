@@ -11,7 +11,7 @@ import {
 import type { PetPreferencesOperations } from './pet-preferences-service-operations';
 import { setActiveSuiteInPreferences } from './pet-preferences-service-state';
 import type { PetPreferences, PetSuite } from './pet-preferences-types';
-import { projectPetSuitePolicy } from './pet-suite-policy';
+import { isBuiltinPetSuite, isBuiltinPetSuiteId, projectPetSuitePolicy } from './pet-suite-policy';
 
 /**
  * 外部管理通道的套组管理 façade（ZP-2026-0155 阶段 A）。
@@ -23,9 +23,7 @@ import { projectPetSuitePolicy } from './pet-suite-policy';
  *
  * - 查询读 repository service 的完整快照：main 窗口快照不受原生
  *   `suite_library` 投影 128 截断影响，coverage 恒为 full；
- * - 删除复用 UI 的“剩余第一只回落”与“最后一只不可删”规则，但把
- *   `unchanged` 转换为可解释的 `suite-not-found` / `last-suite` 失败，
- *   不包装成删除成功；
+ * - 删除与恢复受套组策略约束，拒绝内置身份时不发起聊天交接；
  * - 预览只读：探测函数由装配层注入（原生 space probe），不初始化助理空间。
  */
 
@@ -66,7 +64,7 @@ export interface PetSuiteManagementDeletePreview {
     assistantWorkspace?: 'shared' | 'dedicated';
   };
   /** 命中即拒绝执行（如 last-suite）。 */
-  blockers: ('last-suite')[];
+  blockers: ('suite-protected' | 'last-suite')[];
 }
 
 export type PetSuiteManagementDeletePreviewOutcome =
@@ -76,6 +74,7 @@ export type PetSuiteManagementDeletePreviewOutcome =
 
 export type PetSuiteManagementWriteFailureCode =
   | 'suite-not-found'
+  | 'suite-protected'
   | 'last-suite'
   | 'recovery-slot-unavailable'
   | 'recovery-slot-corrupt'
@@ -140,22 +139,25 @@ export function projectPetManagementSuiteSummary(
     (source) => typeof source === 'string' && source.length > 0,
   ).length;
   const currentVersion = suite.packageMetadata?.version;
+  const builtin = isBuiltinPetSuite(suite);
+  const imported = suite.provenance?.type === 'imported' || typeof suite.importedAt === 'string';
+  const recovery = builtin ? undefined : recoverySuite;
 
   return {
     suiteId: suite.id,
     name: suite.name,
     active: suite.id === activeSuiteId,
-    source: typeof suite.importedAt === 'string' ? 'imported' : 'builtin',
+    source: builtin ? 'builtin' : imported ? 'imported' : 'user',
     ...(currentVersion ? { currentVersion } : {}),
     appearanceSlotCount,
     assetCount: appearanceSlotCount,
-    ...(recoverySuite ? {
+    ...(recovery ? {
       recoveryVersion: {
-        name: recoverySuite.name,
-        ...(recoverySuite.packageMetadata?.version ? { version: recoverySuite.packageMetadata.version } : {}),
+        name: recovery.name,
+        ...(recovery.packageMetadata?.version ? { version: recovery.packageMetadata.version } : {}),
       },
     } : {}),
-    recoveryState: recoverySuite ? 'available' : recoveryCorrupt ? 'corrupt' : 'none',
+    recoveryState: recovery ? 'available' : !builtin && recoveryCorrupt ? 'corrupt' : 'none',
   };
 }
 
@@ -174,6 +176,8 @@ function mapSubmitFailure(
   switch (outcome.reason) {
     case 'suite-not-found':
       return { status: 'failed', command, code: 'suite-not-found', retryable: false };
+    case 'suite-protected':
+      return { status: 'failed', command, code: 'suite-protected', retryable: false };
     case 'last-suite':
       return { status: 'failed', command, code: 'last-suite', retryable: false };
     case 'recovery-slot-unavailable':
@@ -263,12 +267,13 @@ export function createPetSuiteManagementFacade(
       const isActive = library.activeSuiteId === suiteId;
       const remaining = library.suites.filter((candidate) => candidate.id !== suiteId);
       const probe = probeAssistantSpace ? await probeAssistantSpace(suiteId) : null;
+      const policy = projectPetSuitePolicy(suite, library);
 
       return {
         status: 'ready',
         revision,
         target: { suiteId, name: suite.name, isActive },
-        fallbackSuiteId: isActive && remaining.length > 0 ? remaining[0].id : null,
+        fallbackSuiteId: isActive && policy.canDelete ? remaining[0].id : null,
         suiteCount: library.suites.length,
         retention: {
           assets: 'preserved',
@@ -278,7 +283,7 @@ export function createPetSuiteManagementFacade(
             ? { assistantWorkspace: petManagementWorkspaceBinding(probe) }
             : {}),
         },
-        blockers: projectPetSuitePolicy(suite, library).canDelete ? [] : ['last-suite'],
+        blockers: policy.canDelete ? [] : [isBuiltinPetSuite(suite) ? 'suite-protected' : 'last-suite'],
       };
     },
 
@@ -365,6 +370,9 @@ export function createPetSuiteManagementFacade(
     },
 
     async deleteSuite({ suiteId, operationId, expectedRevision }) {
+		if (isBuiltinPetSuiteId(suiteId)) {
+			return { status: 'failed', command: 'suite-delete', code: 'suite-protected', retryable: false };
+		}
 		const before = readSnapshot();
 		if (!before) return { status: 'failed', command: 'suite-delete', code: 'preferences-unavailable', retryable: true };
 		const oldActiveSuiteId = before.preferences.suiteLibrary.activeSuiteId;
@@ -437,6 +445,9 @@ export function createPetSuiteManagementFacade(
     },
 
     async restoreSuite({ suiteId, operationId, expectedRevision }) {
+      if (isBuiltinPetSuiteId(suiteId)) {
+        return { status: 'failed', command: 'suite-restore', code: 'suite-protected', retryable: false };
+      }
       const snapshot = readSnapshot();
       if (!snapshot) return { status: 'failed', command: 'suite-restore', code: 'preferences-unavailable', retryable: true };
       const suite = snapshot.preferences.suiteLibrary.suites.find((candidate) => candidate.id === suiteId);
@@ -447,8 +458,8 @@ export function createPetSuiteManagementFacade(
         code: snapshot.preferences.suiteRecoveryCorruptSuiteIds.includes(suiteId) ? 'recovery-slot-corrupt' : 'recovery-slot-unavailable',
         retryable: false,
       };
-      if (!projectPetSuitePolicy(suite, snapshot.preferences.suiteLibrary).canEdit) {
-        return { status: 'failed', command: 'suite-restore', code: 'invalid-request', retryable: false };
+      if (recovery.id !== suiteId) {
+        return { status: 'failed', command: 'suite-restore', code: 'recovery-slot-corrupt', retryable: false };
       }
       const outcome = await operations.replaceSuitePackage(suiteId, recovery, {
         operationId,

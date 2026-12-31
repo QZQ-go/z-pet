@@ -254,6 +254,9 @@ export function readManifest(raw: Fields, sanitizeBase: (input: unknown) => PetS
   }
   const originalClips = raw.suite.clips;
   delete raw.suite.clips;
+  // A sender's local ownership never participates in portable content.
+  // Ignore it even on older v4 exports, preserving strict checks on the rest.
+  delete raw.suite.provenance;
   const base = sanitizeBase({ ...raw, version: 3 });
   if (!base) reject('invalid-manifest', 'manifest.json');
   base.suite.actionGroups.groups.forEach((group, index) => Object.assign(group, actionText[index]));

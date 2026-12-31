@@ -10,7 +10,7 @@
  * 时间轴只负责「按真实状态推进」：等 phase 从 trigger/action 走完再决定下一步，
  * 不写死任何动画时长。
  */
-import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
+import { createBuiltinPetSuite } from '../state/pet-system-suite-template';
 import { createActionWorkflowPreviewData, mountActionWorkflowPreview } from '../action-authoring/pet-action-workflow-preview';
 import type { PetActionWorkflowActionGroup } from '../action-authoring/pet-action-orchestration-workflow-view-model';
 import type { PetPlaygroundDemoDefinition } from './pet-playground-registry';
@@ -58,7 +58,7 @@ interface MotionReelImages {
  * user ref，原始 src 才会生效；否则系统套组的 assetRef 仍会指向内置素材。
  */
 function createSceneSuite(images: MotionReelImages) {
-	const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+	const suite = createBuiltinPetSuite();
 	const appearanceSources = { ...suite.appearanceSources };
 	const appearanceRefs = { ...suite.appearanceRefs };
 	for (const [slot, src] of Object.entries(images) as [keyof MotionReelImages, string | undefined][]) {

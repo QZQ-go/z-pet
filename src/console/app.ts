@@ -40,6 +40,7 @@ import {
 import { openPetAssistantSpaceWindow } from "../shell/pet-assistant-space-window";
 import { createPetConsoleToastController } from "./pet-console-toast";
 import { mountPetTheme } from "../pet-theme";
+import { isBuiltinPetSuiteId } from "../state/pet-preferences";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import type { PetSuiteHandoffHooks } from "../state/pet-preferences-service-operations";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
@@ -500,9 +501,18 @@ export async function mountPetConsoleApp(
 
 	const unsubscribePreferences = preferencesRepositoryService.subscribe(
 		(nextPreferences) => {
+			const switched = preferencesState.getPreferences().suiteLibrary.activeSuiteId !== nextPreferences.suiteLibrary.activeSuiteId;
 			preferencesState.syncSnapshot(nextPreferences);
+			if (switched) {
+				Object.assign(actionEditorPanelState, createDefaultActionEditorPanelState());
+				surfaceState.setGallerySourceFilter("all");
+				surfaceState.setGalleryPage(1);
+			}
 
-			if (preferencesState.isApplyingLocalPreferenceWrite()) {
+			// The suite panel restores focus after its own change. Other panels must drop
+			// stale editing controls immediately if another window changes the active pet.
+			const refreshAfterSwitch = switched && surfaceState.getSnapshot().activeSection !== "suite";
+			if (!refreshAfterSwitch && preferencesState.isApplyingLocalPreferenceWrite()) {
 				return;
 			}
 
@@ -520,6 +530,11 @@ export async function mountPetConsoleApp(
 	function renderCurrentConsoleMarkup(): string {
 		if (hasAddedAiChatModel(aiSettingsStore)) {
 			aiSettingsState.setAiFirstRunSetupView(null);
+		}
+		// 直接打开内部编辑地址或在编辑中切回内置桌宠时，统一回到可试演的蓝图。
+		if (isActionAuthoringChildSection(surfaceState.getSnapshot().activeSection) &&
+			isBuiltinPetSuiteId(preferencesState.getPreferences().suiteLibrary.activeSuiteId)) {
+			surfaceState.setActiveSection("blueprint");
 		}
 		// 管理面属于套组页；离开时关闭，避免其他 section 挂着一个失效的模态窗口。
 		const section = surfaceState.getSnapshot().activeSection;

@@ -25,6 +25,11 @@ pub(super) fn parse(name: &str, args: &Value) -> Result<ParsedAppTool, &'static 
         _ => request_id,
     };
     let suite_id = optional_id(args.get("suiteId"))?;
+    if matches!(name, "suite_package_upgrade" | "suite_package_restore")
+        && suite_id.as_deref() == Some(crate::BUILTIN_PET_SUITE_ID)
+    {
+        return Err("suite-protected");
+    }
     let payload_path = optional_path(args.get("path"))?;
     let source_kind = if name == "suite_package_select" {
         match (args.get("path"), args.get("sourceKind")) {

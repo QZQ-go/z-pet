@@ -217,6 +217,12 @@ export function createPetPreferencesSaveCandidate(
   }, patch);
   const nextPreferences: PetPreferencesInput = {
     ...preferences,
+    suiteLibrary: preferences.suiteLibrary ?? {
+      ...currentPreferences.suiteLibrary,
+      suites: currentPreferences.suiteLibrary.suites.map(suite =>
+        suite === activeSuite && preferences.galleryItems ? { ...suite, galleryItems: preferences.galleryItems } : suite,
+      ),
+    },
     performancePowerMode: preferences.performancePowerMode ?? currentPreferences.performancePowerMode,
     rendererPreference: preferences.rendererPreference ?? currentPreferences.rendererPreference,
     themePreference: preferences.themePreference ?? currentPreferences.themePreference,
@@ -232,7 +238,6 @@ export function createPetPreferencesSaveCandidate(
 
   return {
     ...nextPreferences,
-    ...(!preferences.suiteLibrary && activeSuite?.clips ? { retainedClips: activeSuite.clips } : {}),
     suiteLibrary: synchronizeSuiteLibraryInput(nextPreferences, actionState.createdActionGroups, actionState.removedActionEditorActionGroupIds ?? []),
     localAppState: synchronizeLocalAppStateInput(nextPreferences, currentPreferences.localAppState),
   };

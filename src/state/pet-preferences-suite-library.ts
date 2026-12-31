@@ -1,3 +1,5 @@
+import { isBuiltinPetSuite } from './pet-suite-policy';
+import { builtinWithLocalMemory } from './pet-preferences-builtin';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import { sanitizePetActionTemplateDefinitions } from '../runtime/pet-action-template-registry';
 import { DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
@@ -49,22 +51,15 @@ export function arePetRecommendationsDismissed(preferences: {
   return preferences.petRecommendationsDismissed === true || preferences.suiteLibrary.suites.length >= 3;
 }
 
-/**
- * 顶层 `galleryItems` / `localAppState.galleryItems` 是旧数据通道（pre-suite-library
- * 时代的投影）。只有候选**没有 suiteLibrary**时它们才代表唯一的成员事实源；已有
- * 套组库时无主条目不能再被判给默认套组，否则任意写路径漏打的成员都会泄漏过去
- * （ZP-2026-0144）。
- */
+/** Only explicitly owned legacy items may be attached to a user suite. */
 export function attachLegacyGalleryItemsToSuites(
   suiteLibrary: PetSuiteLibrary,
   legacyGalleryItems: PetGalleryItem[],
-  options: { allowUnlabeledItemsForDefaultSuite?: boolean } = {},
 ): PetSuiteLibrary {
-  const allowUnlabeledItemsForDefaultSuite = options.allowUnlabeledItemsForDefaultSuite === true;
-
   return {
     ...suiteLibrary,
     suites: suiteLibrary.suites.map((suite) => {
+      if (isBuiltinPetSuite(suite)) return suite;
       const suiteGalleryItems = suite.galleryItems;
       const existingIds = new Set(suiteGalleryItems.map((item) => item.id));
       const migratedItems = legacyGalleryItems.reduce<PetGalleryItem[]>((items, item) => {
@@ -72,10 +67,7 @@ export function attachLegacyGalleryItemsToSuites(
           return items;
         }
 
-        if (
-          item.suiteId === suite.id
-          || (allowUnlabeledItemsForDefaultSuite && !item.suiteId && suite.id === DEFAULT_PET_SUITE_ID)
-        ) {
+        if (item.suiteId === suite.id) {
           // 迁移进套组的成员同样按「归属即所在套组」打标，规范形态不允许无主成员。
           items.push({ ...item, suiteId: suite.id });
           existingIds.add(item.id);
@@ -97,41 +89,25 @@ export function attachLegacyGalleryItemsToSuites(
 
 export function sanitizeSuiteLibrary(
   value: unknown,
-  fallbackSuite: PetSuite,
   installedAssetRegistry?: InstalledAssetRegistry,
 ): PetSuiteLibrary {
-  if (typeof value !== 'object' || value === null) {
-    return {
-      activeSuiteId: fallbackSuite.id,
-      suites: [fallbackSuite],
-    };
+  const candidate = (value ?? {}) as { activeSuiteId?: unknown; suites?: unknown };
+  const builtin = builtinWithLocalMemory(candidate.suites);
+  const suites = [builtin];
+  const seenSuiteIds = new Set([builtin.id]);
+  if (Array.isArray(candidate.suites)) {
+    for (const entry of candidate.suites) {
+      const suite = sanitizeSuite(entry, builtin, installedAssetRegistry);
+      if (suite && !seenSuiteIds.has(suite.id)) {
+        suites.push(suite);
+        seenSuiteIds.add(suite.id);
+      }
+    }
   }
-
-  const candidate = value as { activeSuiteId?: unknown; suites?: unknown };
-  const seenSuiteIds = new Set<string>();
-  const suites = Array.isArray(candidate.suites)
-    ? candidate.suites.reduce<PetSuite[]>((sanitizedSuites, suiteCandidate) => {
-        const suite = sanitizeSuite(suiteCandidate, fallbackSuite, installedAssetRegistry);
-
-        if (suite && !seenSuiteIds.has(suite.id)) {
-          sanitizedSuites.push(suite);
-          seenSuiteIds.add(suite.id);
-        }
-
-        return sanitizedSuites;
-      }, [])
-    : [];
-  const effectiveSuites = suites.length > 0 ? suites : [fallbackSuite];
-  const requestedActiveSuiteId = typeof candidate.activeSuiteId === 'string'
-    ? candidate.activeSuiteId.trim()
-    : '';
-  const activeSuiteId = effectiveSuites.some((suite) => suite.id === requestedActiveSuiteId)
-    ? requestedActiveSuiteId
-    : effectiveSuites[0].id;
-
+  const requestedId = typeof candidate.activeSuiteId === 'string' ? candidate.activeSuiteId.trim() : '';
   return {
-    activeSuiteId,
-    suites: effectiveSuites,
+    activeSuiteId: seenSuiteIds.has(requestedId) ? requestedId : DEFAULT_PET_SUITE_ID,
+    suites,
   };
 }
 
@@ -151,7 +127,7 @@ export function synchronizeSuiteLibraryInput(
   return {
     ...preferences.suiteLibrary,
     suites: preferences.suiteLibrary.suites.map((suite) =>
-      suite.id === preferences.suiteLibrary?.activeSuiteId
+      suite.id === preferences.suiteLibrary?.activeSuiteId && !isBuiltinPetSuite(suite)
         ? (() => {
             const actionEditorActionGroupSettings = preferences.actionEditorActionGroupSettings ?? {};
             const fallbackActionGroups = createDefaultPetActionEditorSuiteActionGroups({

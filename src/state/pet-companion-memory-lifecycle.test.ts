@@ -1,10 +1,11 @@
+import { createEditablePetPreferences } from './editable-pet-test-fixture';
+import { sanitizePetPreferences } from './pet-preferences-migration';
 import { describe, expect, it } from 'vitest';
 import { createDefaultPetPreferences } from './pet-preferences-defaults';
 import {
   clonePreferences,
   cloneSuite,
   getActiveSuite,
-  resetSuiteFromTemplateInPreferences,
   retainCanonicalLegacyMemory,
 } from './pet-preferences-service-state';
 import { createPetPreferencesOperations } from './pet-preferences-service-operations';
@@ -23,7 +24,7 @@ describe('private memory suite lifecycle', () => {
   } as const;
 
   it('copies public lore independently and keeps legacy memory on the source', () => {
-    const preferences = createDefaultPetPreferences();
+    const preferences = createEditablePetPreferences();
     const suite = getActiveSuite(preferences);
     suite.aiPersona = { ...persona, memorySummary: '只属于原桌宠的合成事实' };
     suite.knowledgeSkill = { ...knowledgeSkill };
@@ -72,11 +73,11 @@ describe('private memory suite lifecycle', () => {
     reloaded.unmount();
   });
 
-  it('keeps unmigrated legacy input when the synchronous projection resets a template', () => {
+  it('keeps unmigrated legacy input when refreshing the official content', () => {
     const preferences = createDefaultPetPreferences();
     const suite = preferences.suiteLibrary.suites[0];
     suite.aiPersona = { ...suite.aiPersona!, memorySummary: '尚未迁移的合成事实' };
-    const reset = resetSuiteFromTemplateInPreferences(preferences, suite.id);
+    const reset = sanitizePetPreferences(preferences);
     expect(reset.suiteLibrary.suites[0].aiPersona?.memorySummary).toBe('尚未迁移的合成事实');
   });
 
@@ -92,8 +93,9 @@ describe('private memory suite lifecycle', () => {
     await service.mount();
     const operations = createPetPreferencesOperations(service);
     const persona = service.getSnapshot()!.suiteLibrary.suites[0].aiPersona!;
+    await operations.createSuite('可编辑');
     const outcome = await operations.setActiveSuitePersona({ ...persona, memorySummary: '迟到的旧草稿' });
     expect(['committed', 'unchanged']).toContain(outcome.status);
-    expect(service.getSnapshot()!.suiteLibrary.suites[0].aiPersona).not.toHaveProperty('memorySummary');
+    expect(getActiveSuite(service.getSnapshot()!).aiPersona).not.toHaveProperty('memorySummary');
   });
 });

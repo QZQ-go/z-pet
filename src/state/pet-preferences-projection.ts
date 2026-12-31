@@ -41,6 +41,7 @@ import type {
   PetLocalAppState,
   PetPreferences,
   PetPreferencesInput,
+  PetSuite,
   PetSuiteLibrary,
 } from './pet-preferences-types';
 /** Runtime scheduler view with the profile-wide interval and suite-owned jitter. */
@@ -70,24 +71,12 @@ export function sanitizeLocalAppState(value: unknown, fallback: PetLocalAppState
   };
 }
 
-export function projectPreferencesFromSuiteLibrary(
-  suiteLibrary: PetSuiteLibrary,
-  localAppState: PetLocalAppState,
-): PetPreferences {
-  const activeSuite = suiteLibrary.suites.find((suite) => suite.id === suiteLibrary.activeSuiteId)
-    ?? suiteLibrary.suites[0];
+export function projectActiveSuiteFields(activeSuite: PetSuite) {
   const activeSchedulerConfig = activeSuite.schedulerConfig ?? {
     freeActivityDelayMs: activeSuite.restConfig?.idleRestDelayMs ?? DEFAULT_PET_REST_CONFIG.idleRestDelayMs,
     freeActivityDelayJitterMs: activeSuite.restConfig?.idleRestDelayJitterMs ?? DEFAULT_PET_REST_CONFIG.idleRestDelayJitterMs,
   };
-  const activeSuiteGalleryItems = cloneGalleryItems(activeSuite.galleryItems);
-  const projectedLocalAppState = {
-    ...localAppState,
-    galleryItems: cloneGalleryItems(activeSuiteGalleryItems),
-  };
-
   return {
-    petScale: projectedLocalAppState.petScale,
     schedulerConfig: { ...activeSchedulerConfig },
     restConfig: {
       ...(activeSuite.restConfig ?? DEFAULT_PET_REST_CONFIG),
@@ -106,9 +95,27 @@ export function projectPreferencesFromSuiteLibrary(
     actionGroupMaterialPools: cloneActionGroupMaterialPools(activeSuite.actionGroupMaterialPools ?? []),
     removedActionEditorActionGroupIds: [...(activeSuite.removedActionEditorActionGroupIds ?? [])],
     triggerBindings: clonePetTriggerBindings(activeSuite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
-    galleryItems: cloneGalleryItems(activeSuiteGalleryItems),
+    galleryItems: cloneGalleryItems(activeSuite.galleryItems),
     ...(activeSuite.avatar ? { avatar: clonePetSuiteAvatar(activeSuite.avatar) } : {}),
     ...(activeSuite.aiPersona ? { aiPersona: clonePetAiPersona(activeSuite.aiPersona) } : {}),
+  };
+}
+
+export function projectPreferencesFromSuiteLibrary(
+  suiteLibrary: PetSuiteLibrary,
+  localAppState: PetLocalAppState,
+): PetPreferences {
+  const activeSuite = suiteLibrary.suites.find((suite) => suite.id === suiteLibrary.activeSuiteId)
+    ?? suiteLibrary.suites[0];
+  const activeSuiteGalleryItems = cloneGalleryItems(activeSuite.galleryItems);
+  const projectedLocalAppState = {
+    ...localAppState,
+    galleryItems: cloneGalleryItems(activeSuiteGalleryItems),
+  };
+
+  return {
+    petScale: projectedLocalAppState.petScale,
+    ...projectActiveSuiteFields(activeSuite),
     gallerySystemItemNames: { ...projectedLocalAppState.gallerySystemItemNames },
     dividerPercent: projectedLocalAppState.dividerPercent,
     performancePowerMode: DEFAULT_PERFORMANCE_POWER_MODE,

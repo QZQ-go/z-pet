@@ -1,10 +1,12 @@
 // @vitest-environment jsdom
 
+import { getActiveSuite } from "../state/pet-preferences-service-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
 import { DEFAULT_PET_REST_CONFIG, PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import {
 	createStorageStub,
+	seedEditableSuitePreferences,
 	createTestAppearance,
 	expectDefaultSuiteRestPhoneSource,
 	getActionEditorActionCard,
@@ -12,11 +14,11 @@ import {
 	openActionEditorAssetsPanel,
 	openActionEditorCreateGroupForm,
 } from "./test-helpers";
-import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
+import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
 import { mountActionEditorCreateGroupPanelInteractions } from "./action-editor-create-group-panel";
 import { renderCustomActionGroupForm } from "./action-editor-custom-group-form";
 import { createDefaultActionEditorPanelState } from "./action-editor-assets-state";
-import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import { createDesktopPetActionEditorModel } from "../suite/pet-action-editor-model";
 import type { PetPreferencesMutationPlan } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
@@ -58,6 +60,7 @@ describe("action-editor-create-group-panel", () => {
 
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -87,6 +90,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -133,7 +137,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -179,6 +183,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -314,6 +319,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -342,6 +348,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -368,8 +375,8 @@ describe("action-editor-create-group-panel", () => {
 		await flushMicrotasks(14);
 
 		const afterTemplate = readSandboxPreferences(storage);
-		expect(afterTemplate.suiteLibrary.suites[0]?.actionTemplates?.some((template) => template.id === "user/blueprint-cheer")).toBe(true);
-		expect(afterTemplate.suiteLibrary.suites[0]?.actionTemplates?.find((template) => template.id === "user/blueprint-cheer")?.motion.timingPolicy).toBe("uniform");
+		expect(getActiveSuite(afterTemplate)?.actionTemplates?.some((template) => template.id === "user/blueprint-cheer")).toBe(true);
+		expect(getActiveSuite(afterTemplate)?.actionTemplates?.find((template) => template.id === "user/blueprint-cheer")?.motion.timingPolicy).toBe("uniform");
 		const updatedForm = root.querySelector<HTMLFormElement>("[data-action-editor-create-group-form]");
 		if (!updatedForm) throw new Error("Expected the blueprint form to remain mounted after saving a template");
 		expect(updatedForm.querySelector('[data-action-editor-create-group-template] option[value="user/blueprint-cheer"]')).not.toBeNull();
@@ -380,7 +387,7 @@ describe("action-editor-create-group-panel", () => {
 		expect(updatedForm.dataset.actionEditorCreateGroupPreviewPhase).toBe("action");
 		expect(preview?.dataset.petAppliedActionId).toBe("user/blueprint-cheer");
 		expect(preview?.dataset.petMotionCycleMs).toBe("3000");
-		expect(afterTemplate.createdActionGroups).toMatchObject(createDefaultPetPreferences().createdActionGroups);
+		expect(afterTemplate.createdActionGroups).toMatchObject(createEditablePetPreferences().createdActionGroups);
 
 		updatedForm.querySelector<HTMLButtonElement>("[data-action-editor-create-group-submit]")?.click();
 		await flushMicrotasks(14);
@@ -393,7 +400,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			appearanceSources: {},
 			dividerPercent: 50,
@@ -442,6 +449,7 @@ describe("action-editor-create-group-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const form = openActionEditorCreateGroupForm(root);
 		const selectedId = form.querySelector<HTMLSelectElement>("[data-action-editor-create-group-template]")!.value;
@@ -477,6 +485,7 @@ describe("action-editor-create-group-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const form = openActionEditorCreateGroupForm(root);
 		form.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="create"]')!.click();
@@ -519,6 +528,7 @@ describe("action-editor-create-group-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const form = openActionEditorCreateGroupForm(root);
 		const templateSelect = form.querySelector<HTMLSelectElement>("[data-action-editor-create-group-template]")!;
@@ -541,7 +551,7 @@ describe("action-editor-create-group-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			appearanceSources: {},
 			dividerPercent: 50,
@@ -593,6 +603,7 @@ describe("action-editor-create-group-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const form = openActionEditorCreateGroupForm(root);
 		form.querySelector<HTMLButtonElement>('[data-action-template-authoring-open="create"]')?.click();
@@ -611,7 +622,7 @@ describe("action-editor-create-group-panel", () => {
 
 	it("rebases template additions on the target suite and rejects a concurrent id conflict", async () => {
 		const root = document.createElement("div");
-		const preferences = createDefaultPetPreferences();
+		const preferences = createEditablePetPreferences();
 		const targetSuiteId = preferences.suiteLibrary.activeSuiteId;
 		const model = createDesktopPetActionEditorModel({ appearanceSources: {}, actionGroupSettings: {} });
 		root.innerHTML = renderCustomActionGroupForm({
@@ -653,7 +664,7 @@ describe("action-editor-create-group-panel", () => {
 			baseSlot: "free-activity" as const,
 			motion: { effectPresets: ["micro-tilt" as const], playbackType: "once" as const, motionCycleMs: 3000 },
 		};
-		const targetSuite = { ...preferences.suiteLibrary.suites[0], actionTemplates: [existingTemplate] };
+		const targetSuite = { ...getActiveSuite(preferences), actionTemplates: [existingTemplate] };
 		const otherSuite = { ...targetSuite, id: "other-suite", actionTemplates: [] };
 		const current = {
 			...preferences,
@@ -674,6 +685,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -702,6 +714,7 @@ describe("action-editor-create-group-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const form = openActionEditorCreateGroupForm(root);
 		const name = form.querySelector<HTMLInputElement>("[data-action-editor-create-group-name]");
@@ -727,6 +740,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -805,6 +819,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -844,7 +859,7 @@ describe("action-editor-create-group-panel", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -981,6 +996,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -1040,7 +1056,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {
@@ -1197,7 +1213,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1272,7 +1288,7 @@ describe("action-editor-create-group-panel", () => {
 	  vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1339,6 +1355,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -1374,7 +1391,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1422,6 +1439,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -1456,6 +1474,7 @@ describe("action-editor-create-group-panel", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -1466,7 +1485,7 @@ describe("action-editor-create-group-panel", () => {
 			root.querySelector('[data-action-editor-add-action-group="free-activity"]'),
 		).toBeNull();
 		await flushMicrotasks(12);
-		expect(readSandboxPreferences(storage).createdActionGroups).toEqual(createDefaultPetPreferences().createdActionGroups);
+		expect(readSandboxPreferences(storage).createdActionGroups).toEqual(createEditablePetPreferences().createdActionGroups);
 	});
 
 });

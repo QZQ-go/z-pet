@@ -1,7 +1,7 @@
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
-import type { PetSuite, SuiteAssetRef } from "../state/pet-preferences";
+import { isBuiltinPetSuite, type PetSuite, type SuiteAssetRef } from "../state/pet-preferences";
 import {
 	DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 	type InstalledAssetStoreIndex,
@@ -389,15 +389,11 @@ function projectCoreCompleteness(configured: number): PetSuiteCardSummary["compl
 }
 
 function formatSuiteProvenanceLabel(suite: PetSuite): string {
-	if (!suite.provenance) {
-		return "本地创建";
+	if (isBuiltinPetSuite(suite)) {
+		return "官方内置";
 	}
 
-	if (suite.provenance.type === "template-seeded") {
-		return "默认套组";
-	}
-
-	if (suite.provenance.type === "user") {
+	if (suite.provenance?.type !== "imported") {
 		return "本地创建";
 	}
 

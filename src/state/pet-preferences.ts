@@ -1,3 +1,5 @@
+import { changesBuiltinPet } from './pet-preferences-builtin';
+import { stripSuiteOwnedOptionalProjections } from './pet-suite-owned-projections';
 import {
   PREFERENCES_KEY,
 } from './pet-preferences-types';
@@ -86,7 +88,8 @@ export {
   importPetSuitePackage,
 } from './pet-preferences-suite-package';
 export {
-  isTemplateSeededSuite,
+  isBuiltinPetSuite,
+  isBuiltinPetSuiteId,
   projectPetSuitePolicy,
 } from './pet-suite-policy';
 export {
@@ -102,8 +105,6 @@ export {
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
   DEFAULT_PET_THEME_PREFERENCE,
-  DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
-  DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
   MAX_DIVIDER_PERCENT,
   MAX_IDLE_REST_DELAY_MS,
   MAX_PET_SCALE,
@@ -175,6 +176,10 @@ export function savePetPreferences(
     installedAssetRegistry: preferences.installedAssetRegistry,
     onDiagnostic: options.onDiagnostic,
   });
+  const baseline = preferences.suiteLibrary
+    ? stripSuiteOwnedOptionalProjections(currentPreferences)
+    : currentPreferences;
+  if (changesBuiltinPet(currentPreferences, { ...baseline, ...preferences })) return;
   const sanitizedPreferences = sanitizePetPreferences(createPetPreferencesSaveCandidate(preferences, currentPreferences));
 
   try {

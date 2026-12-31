@@ -1,7 +1,10 @@
 import { expect } from "vitest";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
-import { type PetPreferences } from "../state/pet-preferences";
+import { sanitizePetPreferences, type PetPreferences, type PetPreferencesInput } from "../state/pet-preferences";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
+import { createPetPreferencesSaveCandidate } from "../state/pet-preferences-storage";
+import { getActiveSuite } from "../state/pet-preferences-service-state";
 import { seedSandboxPreferences } from "../pet-app/test-helpers";
 import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../action-authoring/pet-action-workflow-events";
 
@@ -30,6 +33,24 @@ export function createStorageStub(): Storage {
 	};
 }
 
+/** Seed an independent editable pet, including its own gallery and action projections. */
+export async function seedEditableSuitePreferences(
+	storage: Storage,
+	overrides: Partial<PetPreferencesInput> = {},
+): Promise<void> {
+	const base = createEditablePetPreferences({
+		galleryItems: overrides.galleryItems ?? [],
+		...(overrides.appearanceSources?.idle ? { clips: undefined } : {}),
+	});
+	const appearanceRefs = { ...base.appearanceRefs };
+	// Raw image fixtures model a saved slot without a competing bundled asset reference.
+	for (const slot of Object.keys(overrides.appearanceSources ?? {}) as (keyof typeof appearanceRefs)[]) {
+		delete appearanceRefs[slot];
+	}
+	const candidate = createPetPreferencesSaveCandidate({ ...base, appearanceRefs, ...overrides }, base);
+	await seedSandboxPreferences(storage, sanitizePetPreferences(candidate));
+}
+
 export function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
 		idle: "/idle.webp",
@@ -47,7 +68,7 @@ export function expectDefaultSuiteRestPhoneSource(
 	expect(preferences.appearanceSources["free-activity"]).toBe(
 		"/src/assets/pet-xiaoz-idle.webp",
 	);
-	expect(preferences.suiteLibrary.suites[0]?.appearanceSources["free-activity"]).toBe(
+	expect(getActiveSuite(preferences).appearanceSources["free-activity"]).toBe(
 		"/src/assets/pet-xiaoz-idle.webp",
 	);
 }
@@ -58,7 +79,7 @@ export function expectRestPhoneSlotOverrideCleared(
 ): void {
 	expect(preferences.appearanceSources["free-activity"]).toBeUndefined();
 	expect(
-		preferences.suiteLibrary.suites[0]?.appearanceSources["free-activity"],
+		getActiveSuite(preferences).appearanceSources["free-activity"],
 	).toBeUndefined();
 }
 

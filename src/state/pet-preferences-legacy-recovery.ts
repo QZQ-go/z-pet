@@ -1,8 +1,10 @@
 import { invoke } from '@tauri-apps/api/core';
-import { PREFERENCES_KEY, type PetPreferences } from './pet-preferences-types';
+import { PREFERENCES_KEY } from './pet-preferences-types';
+import { refreshBuiltinPet } from './pet-preferences-builtin';
 import { sanitizeLegacyPreferencesCandidate } from './pet-preferences-legacy-candidate';
-import type { LegacyCandidateSummary } from './pet-preferences-repository';
-import type { PetPreferencesSubmitOutcome } from './pet-preferences-repository-service';
+import type { LegacyCandidateSummary, PreferencesSnapshot } from './pet-preferences-repository';
+import type { PetPreferencesOperations } from './pet-preferences-service-operations';
+import { isBuiltinPetSuite } from './pet-suite-policy';
 
 /**
  * 控制台"旧设置恢复"域层（ZP-2026-0067 Wave 3）。
@@ -74,8 +76,11 @@ export async function importLegacyPreferencesCandidateFile(input: {
  */
 export async function restoreArchivedLegacyPreferencesCandidate(
   candidateId: string,
-  port: { commit(next: PetPreferences): Promise<PetPreferencesSubmitOutcome> },
+  { base, commit }: { base: PreferencesSnapshot; commit: PetPreferencesOperations['replacePreferences'] },
 ): Promise<LegacyCandidateRestoreResult> {
+  const builtin = base.preferences.suiteLibrary.suites.find(isBuiltinPetSuite);
+  if (!builtin) return { status: 'not-ready' };
+
   const raw = await readLegacyPreferencesCandidateRaw(candidateId);
   if (!raw) {
     return { status: 'candidate-unavailable' };
@@ -86,7 +91,16 @@ export async function restoreArchivedLegacyPreferencesCandidate(
     return { status: 'invalid-candidate' };
   }
 
-  const outcome = await port.commit(sanitized);
+  // The archived identity may carry another profile's pending memory. Use
+  // the local record from the same CAS revision, including its active projection.
+  const restored = refreshBuiltinPet({
+    ...sanitized,
+    suiteLibrary: {
+      ...sanitized.suiteLibrary,
+      suites: sanitized.suiteLibrary.suites.map(suite => isBuiltinPetSuite(suite) ? builtin : suite),
+    },
+  });
+  const outcome = await commit(restored, { expectedRevision: base.revision });
   if (outcome.status === 'committed' || outcome.status === 'unchanged') {
     return { status: 'restored' };
   }

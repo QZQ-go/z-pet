@@ -2,7 +2,7 @@
 
 > 状态：done（macOS Apple Silicon / Windows x64 通用工具基线）
 > 维护人：qzq
-> 最后更新：2026-12-30（Pi v14 互动资料与工具执行边界）
+> 最后更新：2026-12-31（内置小 Z 的稳定身份和套组替换边界）
 
 ## 所有权与入口
 
@@ -21,7 +21,7 @@
 - 可编辑工程由 `skill_run` 的 `project` 承接：`project` 是 `projects/` 下已有工程的目录名，或用户指定的位置（文件边界同 `pet_hatch_start`）。构建快照仍在工作区 `authoring/` 下（`runDirectory` 合同不变），宿主只向脚本注入按上述边界解析的工程根 `ZPET_AUTHORING_PROJECT_ROOT`；`inputs` 此时还可以是目标工程里的普通文件（快照里仍平铺到 `inputs/<文件名>`，同名拒绝）。`assemble.py` 在工程模式下就地写入 `authoring.json`（以工程里已有的一份为准；与分块不一致报 `project-config-conflict`）、`picture/` 当前成品、`assets/source/` 输入历史、`records/`（追加）与 `exports/<桌宠名>-v版本.zpet`（同一版本只导出一次，`output-exists`）；已有 `README.md` 与 `planning/` 不动，上游组装器需要的 `picture/` 引用先暂存到运行目录。宿主在 `exitCode` 为 0 时读运行目录里的公开报告，把导出登记进 `project.json`（`currentVersion`、状态改为“现役”）与 `PROJECTS.md`；结果带 `projectPath`。不带 `project` 的旧行为不变（运行目录下的 `project/` 副本）。
 - `state.json`：版本 1，最近 100 个任务；记录目标、工具、结果、字节数、时间及备份路径；命令另记 command / exitCode / outputPath，不存储读取正文。新增审计字段可选，旧状态仍可读。任务另保存可选 conversationId / messageId，来自请求上下文，随任务创建原子持久化，用于恢复聊天轮次归属；诊断关闭不影响这些字段。
 
-新建、默认模板副本、复制及导入分配 `suite-<UUID>`，现有本机 ID 不迁移。重命名保留 ID；删除不删除 suite 私有目录，也不删除任何工作区。删除确认按原生探测结果区分：使用共享工作区的桌宠删除后文件继续供其他桌宠使用，绑定专属的桌宠删除后其专属目录成为保留项，可在控制台空间管理的“已保留”中继续打开。后续新宠不会复用旧 ID。工作区绑定、任务记录和私人记忆均不进入 preferences suite 或 `.zpet`；结构化文件工具只把当前绑定的工作区当作自有空间，profile 根下其余子树（`data/`、凭据、其他桌宠的专属工作区）、application support 与凭据文件一律私有。
+内置小 Z 沿用 `default-suite`，随应用更新官方内容，原有工作区绑定和私人记忆继续按该 ID 读取。普通套组的新建、复制及导入分配各自的本机 ID，包含重复导入的同名小 Z。重命名保留 ID。删除套组时保留其私有目录与工作区。删除确认按原生探测结果区分：使用共享工作区的桌宠删除后文件继续供其他桌宠使用，绑定专属的桌宠删除后其专属目录成为保留项，可在控制台空间管理的“已保留”中继续打开。后续新宠不会复用旧 ID。工作区绑定、任务记录和私人记忆均不进入 preferences suite 或 `.zpet`；结构化文件工具只把当前绑定的工作区当作自有空间，profile 根下其余子树（`data/`、凭据、其他桌宠的专属工作区）、application support 与凭据文件一律私有。
 
 ## 空间管理只读投影（ZP-2026-0154）
 
@@ -125,7 +125,7 @@ Windows 终端没有 OS 文件系统沙箱，当前用户能访问的磁盘文�
 
 `suite_package_status`（ZP-2026-0158 D 首次作为第 21 个工具加入）按 `suite_package_install` / `suite_package_upgrade` / `suite_package_restore` 返回的 operationId 只读查询既有 install-jobs 事实源（与外部 CLI 同源，含 evidence 对账），只回 status / operationKind / suiteId / suiteName / assetCount / errorCode / updatedAt——committed 才携带套组事实，pending 族保持空值，failed 携带错误码；payload 路径、origin、instance 等路由证据不进入模型结果。pending 全程保留同一 operationId，轮询受共享应用工具调用预算约束；job 缺失返回 `install-job-not-found` 而不重投，重启后仍可查原任务终态。
 
-ZP-2026-0173 在 v12 新增 `suite_package_upgrade` 与 `suite_package_restore`。Agent 先用 `suite_list` 明确目标；升级提交已投递包、suiteId 与投递时的 preferences revision，job 绑定 payload hash 并走相同 main executor，整包替换且保留 suite identity。恢复按 suiteId 和 expectedRevision 交换唯一持久恢复槽，不接收 path。`suite_list` 只投影 recoveryState 和上一版本名称 / 版本；不输出快照内容或 asset refs。两类 job 共用 `suite_package_status`，pending 继续查同一 operationId。外部 `ops:pet-control suites upgrade` 复用 install job drop，`suites restore` 通过 management `suite-restore` 命令投递；普通 `suite_package_install` 与 `ops:install-zpet install` 仍只创建新套组。
+ZP-2026-0173 在 v12 新增 `suite_package_upgrade` 与 `suite_package_restore`。Agent 先用 `suite_list` 明确目标。可替换的来源是 `user` 和 `imported`。内置小 Z 投影为 `source=builtin`、`recoveryState=none`，直接指定它升级或恢复会在包投递前返回 `suite-protected`。升级提交已投递包、suiteId 与投递时的 preferences revision，job 绑定 payload hash 并走相同 main executor，整包替换且保留 suite identity。恢复按 suiteId 和 expectedRevision 交换唯一持久恢复槽，不接收 path。`suite_list` 的恢复摘要只投影 recoveryState 和上一版本名称 / 版本。两类 job 共用 `suite_package_status`，pending 继续查同一 operationId。外部 `ops:pet-control suites upgrade` 复用 install job drop，`suites restore` 通过 management `suite-restore` 命令投递。普通 `suite_package_install` 与 `ops:install-zpet install` 只创建新套组。
 
 `authoring_attach_image` 支持三种互斥输入：聊天的 `attachmentId + storageRef`、图片文件 `path`，或已有原生生成图的 `hatchTaskId + slotId`。原生槽位只映射已生成且可解码的当前 final/raw 文件，状态返回有界 `availableImages` 与截断标记；交接以内容 hash 命名并保留已复制的旧候选，不接收私有路径、不发起生成，详见 [作者产线](../assets/zpet-hatch-authoring-pipeline.done.md#native-generation-plan-zp-2026-0158)。外部文件路径复用当前任务的 native `read`：检查私有路径、取消与文件身份。执行时以 descriptor-pinned 二进制读取复核身份，最多 8 MiB，并以内容 hash 派生 `external-…` artifact ID；模型结果只含 `authoring/inputs/` 相对路径、hash、字节数与媒体类型，不含源文件绝对路径。artifact 通过同目录完整临时文件原子发布，拒绝覆盖不同内容或链接目标，后续 `skill_run.inputs` 使用相同交接合同。
 

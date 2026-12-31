@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sanitizePetPreferences } from '../state/pet-preferences';
+import { createEditablePetPreferences } from '../state/editable-pet-test-fixture';
 import { deleteActionEditorActionGroupFromPreferences } from '../state/pet-preferences-service-state';
 import { createSuiteScopedGalleryItems } from '../console/panels';
 import { planSuiteGalleryContaminationRepair } from '../state/pet-suite-gallery-contamination-repair';
@@ -113,7 +114,7 @@ describe('pet-suite-package-export', () => {
 			appearanceRefs: { idle: { type: 'user', assetId: 'user:upload/custom-idle' } },
 			actionEditorActionGroupSettings: {}, createdActionGroups: [], galleryItems: [], actionGroupsV2: groups,
 		}] } });
-		const suite = preferences.suiteLibrary.suites[0];
+		const suite = preferences.suiteLibrary.suites.find(item => item.id === 'identity')!;
 		suite.actionGroups![0].imageSrc = 'data:image/png;base64,STALE-IMAGE';
 		(suite.actionGroupMaterialPools![0] as { resolvedMaterialSources?: Record<string, string> }).resolvedMaterialSources = {
 			'user:upload/custom-idle': 'asset://stale-cache',
@@ -141,7 +142,7 @@ describe('pet-suite-package-export', () => {
 			appearanceRefs: { idle: { type: 'user', assetId: 'user:upload/custom-idle' } },
 			actionEditorActionGroupSettings: {}, createdActionGroups: [], galleryItems: [],
 		}] } });
-		preferences.suiteLibrary.suites[0].galleryItems = [];
+		preferences.suiteLibrary.suites.find(item => item.id === 'orphan')!.galleryItems = [];
 
 		await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
 	});
@@ -159,6 +160,8 @@ describe('pet-suite-package-export', () => {
 		const bundle = await parsePetSuitePackageArchive(archiveBytes);
 
 		expect(bundle?.manifest.suite.name).toBe('猫娘小Z');
+		expect(bundle?.manifest.suite).not.toHaveProperty('provenance');
+		expect(bundle?.manifest.suite).not.toHaveProperty('id');
 		expect(bundle?.manifest.suite.appearanceRefs).toMatchObject({
 			idle: { type: 'system', assetId: 'default-pet/idle' },
 			working: { type: 'system', assetId: 'default-pet/working' },
@@ -293,16 +296,9 @@ describe('pet-suite-package-export', () => {
 
 	// This full-template round trip includes pixel validation of all 160 bundled sheets.
 	it('exports the suite speech pose config and keeps it through an import roundtrip', async () => {
-		const base = sanitizePetPreferences({});
-		const template = base.suiteLibrary.suites[0];
 		const speechPose = { version: 1 as const, actionGroupIds: ['idle', 'feedback-shy'], frequency: 'paragraph' as const };
-		const preferences = sanitizePetPreferences({
-			...base,
-			suiteLibrary: {
-				activeSuiteId: template.id,
-				suites: [{ ...template, speechPose }],
-			},
-		});
+		const preferences = createEditablePetPreferences({ speechPose });
+		const template = preferences.suiteLibrary.suites[1];
 
 		const archiveBytes = await exportActivePetSuitePackageArchive(preferences, createDriver());
 		expect(archiveBytes).not.toBeNull();
@@ -337,19 +333,10 @@ describe('pet-suite-package-export', () => {
 	});
 
 	it('prunes speaking candidates whose group no longer exists instead of failing the export', async () => {
-		const base = sanitizePetPreferences({});
-		const template = base.suiteLibrary.suites[0];
-		const preferences = sanitizePetPreferences({
-			...base,
-			suiteLibrary: {
-				activeSuiteId: template.id,
-				suites: [{
-					...template,
-					// Local data tolerates stale candidates until pruned; the package
-					// may only reference declared groups, so the export drops them.
-					speechPose: { version: 1, actionGroupIds: ['idle', 'deleted-group', 'feedback-shy'], frequency: 'reply' },
-				}],
-			},
+		const preferences = createEditablePetPreferences({
+			// Local data tolerates stale candidates until pruned; the package
+			// may only reference declared groups, so the export drops them.
+			speechPose: { version: 1, actionGroupIds: ['idle', 'deleted-group', 'feedback-shy'], frequency: 'reply' },
 		});
 
 		const afterDelete = deleteActionEditorActionGroupFromPreferences(preferences, 'feedback-shy');
@@ -514,9 +501,10 @@ describe('pet-suite-package-export', () => {
     'data:image/jpeg;base64,YnJva2Vu',
     '/missing.png',
   ])('fails export instead of omitting an unresolvable gallery image: %s', async (src) => {
-    const preferences = sanitizePetPreferences({
+    const preferences = createEditablePetPreferences({
       galleryItems: [{ id: 'legacy-upload', name: 'Legacy', originalImageName: 'legacy.png', userImageName: '', src }],
     });
+    expect(preferences.galleryItems).toHaveLength(1);
     await expect(exportActivePetSuitePackageArchive(preferences, createDriver())).resolves.toBeNull();
   });
 
@@ -678,7 +666,7 @@ describe('pet-suite-package-export', () => {
       },
     });
 
-    expect(preferences.suiteLibrary.suites[0].galleryItems).toEqual([
+    expect(preferences.suiteLibrary.suites.find(item => item.id === 'suite-custom')!.galleryItems).toEqual([
       expect.objectContaining({
         id: 'unused-gallery-idle',
         assetId: 'user:upload/custom-idle',
@@ -819,8 +807,8 @@ function createRepairExportDriver(): PetSuitePackageExportDriver {
 }
 
 function createContaminatedGalleryPreferences() {
-  const base = sanitizePetPreferences({});
-  const template = base.suiteLibrary.suites[0];
+  const base = createEditablePetPreferences();
+  const template = base.suiteLibrary.suites[1];
   const ownerGalleryItems = [
     createRepairMember(REPAIR_AVATAR_REF, 'Avatar', 'avatar.png'),
     createRepairMember(REPAIR_SOURCE_REF, 'Avatar source', 'avatar-source.png'),
@@ -830,7 +818,7 @@ function createContaminatedGalleryPreferences() {
   return sanitizePetPreferences({
     ...base,
     suiteLibrary: {
-      activeSuiteId: 'default-suite',
+      activeSuiteId: template.id,
       suites: [
         {
           ...template,
@@ -857,14 +845,14 @@ function createContaminatedGalleryPreferences() {
 }
 
 describe('pet-suite-package-export suite gallery contamination boundary (ZP-2026-0144)', () => {
-  it('drops leaked avatar residue from the reloaded default suite export while the owner suite keeps its candidates', async () => {
+  it('drops leaked avatar residue from the reloaded user suite export while the owner suite keeps its candidates', async () => {
     const contaminated = createContaminatedGalleryPreferences();
 
-    // 缺陷影响面：污染状态下导出的默认套组资产清单会带上流萤的头像。
+    // 污染状态下导出的用户套组资产清单会带上流萤的头像。
     const contaminatedArchive = await exportActivePetSuitePackageArchive(
       contaminated,
       createRepairExportDriver(),
-      'default-suite',
+      'user-suite',
     );
     const contaminatedBundle = await parsePetSuitePackageArchive(contaminatedArchive!);
     const packageAvatarIds = ['avatar-fixture-0144', 'avatar-source-fixture-0144', 'avatar-history-0144'];
@@ -874,21 +862,21 @@ describe('pet-suite-package-export suite gallery contamination boundary (ZP-2026
     const plan = planSuiteGalleryContaminationRepair(contaminated, [
       {
         evidenceId: 'evidence-avatar',
-        contaminatedSuiteId: 'default-suite',
+        contaminatedSuiteId: 'user-suite',
         ownerSuiteId: 'suite-firefly',
         itemId: REPAIR_AVATAR_REF.assetId,
         assetRef: { ...REPAIR_AVATAR_REF },
       },
       {
         evidenceId: 'evidence-source',
-        contaminatedSuiteId: 'default-suite',
+        contaminatedSuiteId: 'user-suite',
         ownerSuiteId: 'suite-firefly',
         itemId: REPAIR_SOURCE_REF.assetId,
         assetRef: { ...REPAIR_SOURCE_REF },
       },
       {
         evidenceId: 'evidence-history',
-        contaminatedSuiteId: 'default-suite',
+        contaminatedSuiteId: 'user-suite',
         ownerSuiteId: 'suite-firefly',
         itemId: REPAIR_HISTORY_REF.assetId,
         assetRef: { ...REPAIR_HISTORY_REF },
@@ -901,7 +889,7 @@ describe('pet-suite-package-export suite gallery contamination boundary (ZP-2026
     const reloadedAgain = sanitizePetPreferences(reloaded);
     expect(
       reloadedAgain.suiteLibrary.suites
-        .find((suite) => suite.id === 'default-suite')!.galleryItems
+        .find((suite) => suite.id === 'user-suite')!.galleryItems
         .map((item) => item.id),
     ).not.toEqual(expect.arrayContaining([
       REPAIR_AVATAR_REF.assetId,
@@ -912,7 +900,7 @@ describe('pet-suite-package-export suite gallery contamination boundary (ZP-2026
     const repairedArchive = await exportActivePetSuitePackageArchive(
       reloadedAgain,
       createRepairExportDriver(),
-      'default-suite',
+      'user-suite',
     );
     const repairedBundle = await parsePetSuitePackageArchive(repairedArchive!);
     expect(repairedBundle?.manifest.suite.galleryItems.filter(item =>
@@ -935,11 +923,11 @@ describe('pet-suite-package-export suite gallery contamination boundary (ZP-2026
 
   it('hides only the suite-owned avatar-derived assets instead of masking contamination', () => {
     const contaminated = createContaminatedGalleryPreferences();
-    const defaultSuite = contaminated.suiteLibrary.suites.find((suite) => suite.id === 'default-suite')!;
+    const affectedSuite = contaminated.suiteLibrary.suites.find((suite) => suite.id === 'user-suite')!;
     const ownerSuite = contaminated.suiteLibrary.suites.find((suite) => suite.id === 'suite-firefly')!;
 
-    // 默认套组没有把该资产用作当前头像，隐藏规则不会掩盖污染。
-    expect(createSuiteScopedGalleryItems(defaultSuite).map((item) => item.id)).toEqual(
+    // 受影响的套组没有把该资产用作当前头像，隐藏规则不会掩盖污染。
+    expect(createSuiteScopedGalleryItems(affectedSuite).map((item) => item.id)).toEqual(
       expect.arrayContaining([REPAIR_AVATAR_REF.assetId, REPAIR_SOURCE_REF.assetId]),
     );
     // 归属套组按自己的当前头像隐藏成品与裁切源，历史头像候选仍然可见。

@@ -90,6 +90,7 @@ export type PreferencesRevisionEvent = {
 
 export type PreferencesMutationKind =
   | 'app-field'
+  | 'builtin-refresh'
   | 'suite-field'
   | 'suite-create'
   | 'suite-import'
@@ -134,6 +135,7 @@ export type PreferencesInvalidCommitReason =
   | 'invalid-mutation-identity'
   | 'invalid-expected-revision'
   | 'invalid-preferences'
+  | 'suite-protected'
   | 'mutation-identity-mismatch'
   /** native 侧返回未知 reason 时的兜底映射。 */
   | 'invalid-request';
@@ -264,6 +266,7 @@ const PREFERENCES_LOAD_AND_SUBSCRIBE_MAX_CATCH_UP_ROUNDS = 8;
 
 const PREFERENCES_MUTATION_KINDS: readonly PreferencesMutationKind[] = [
   'app-field',
+  'builtin-refresh',
   'suite-field',
   'suite-create',
   'suite-import',

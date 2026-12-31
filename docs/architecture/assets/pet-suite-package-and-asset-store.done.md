@@ -1,15 +1,16 @@
 # Pet Suite Package / Asset Store
 
-> Product-Decision: [ADR 0020](../../KB/decisions/0020-app-owned-default-xiaoz.md) defines the target split between app-owned Xiao Z and imported user copies. This document records current package and provenance behavior until [ZP-2026-0238](../../tasks/ready/ZP-2026-0238-app-owned-default-xiaoz.md) reconciles it.
+> Product-Decision: [应用内置小 Z 与可编辑副本分离](../../KB/decisions/0020-app-owned-default-xiaoz.md) · [ZP-2026-0238](../../tasks/done/ZP-2026-0238-app-owned-default-xiaoz.md)
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-29（ZP-2026-0231 便携短片与 v4 安装）
-> Verified: 2026-12-29
+> 最后更新：2026-12-31（ZP-2026-0238 内置身份保护与普通包导入）
+> Verified: 2026-12-31
 > Code-Anchor: src/state/pet-preferences-service-operations.ts#createPetPreferencesOperations
 > Code-Anchor: src/suite/pet-suite-package-install-service.ts#createPackageInstallService
 > Code-Anchor: src/suite/pet-suite-package-import.ts#stagePetSuitePackageBundle
 > Code-Anchor: src/state/pet-preferences-package-io.ts#importPetSuitePackageBundleWithResult
+> Code-Anchor: src/state/pet-preferences-suite-package.ts#validatePetSuiteImportTarget
 > 更新触发：开放桌宠包格式、资产引用与回收、套组头像或外部创作工具读写边界变化；动作模板 package migration 与显式选择兼容边界变化
 
 ## 职责
@@ -90,47 +91,11 @@ type SuiteAssetRef =
 
 ### Suite Provenance
 
-`Suite Provenance` 表示一只套组来自哪里，而不是表示另一种 suite schema。
-
-长期上，用户可见套组都应进入同一个 `PetSuite` 模型，只通过来源与能力策略区分。系统默认桌宠本体应优先作为 `System Suite Template` 留在底层；用户列表中出现的是由模板 seed 出来的 working suite，而不是模板本体：
-
-```ts
-type SuiteProvenance =
-  | { type: "template-seeded"; templateId: string; templateVersion: number }
-  | { type: "user" }
-  | { type: "imported"; packageId?: string };
-
-interface PetSuitePolicy {
-  canDelete: boolean;
-  canExport: boolean;
-  canRename: boolean;
-  canEdit: boolean;
-  canDuplicate: boolean;
-  canResetFromTemplate: boolean;
-}
-```
-
-其中：
-
-- `template-seeded` 表示由系统默认模板生成、但属于用户可编辑空间的本地 working suite。
-- `user` 表示用户新建、复制或长期编辑出的本机套组。
-- `imported` 表示从 portable package 导入后属于当前用户的套组。
-
-`provenance` 与 policy 只影响控制面和 suite management 行为，不影响 runtime 投影。Runtime、action editor model 和 image manager 不应因为套组是 template-seeded、user 或 imported 而走不同消费路径。
+`PetSuite.provenance` 描述本机套组来源。应用内置小 Z 使用 `builtin`，用户新建或复制的套组使用 `user`，开放包导入的副本使用 `imported`。三者共用 `PetSuite` 和运行时投影。套组策略按保留 ID 判定所有权，拒绝从名称、包元数据或持久化的来源声明推断内置身份。[套组策略](../../../src/suite/pet-suite-policy.ts)
 
 ### System Registry
 
-`System Registry` 表示随应用代码和安装包一起分发的内置套组模板与内置素材注册表。
-
-系统模板不应作为用户日常编辑对象直接暴露。长期边界应是：
-
-1. `System Registry` 是 system suite template 和 built-in asset 的来源。
-2. Suite library 是运行、切换、管理和 runtime 投影时消费的统一模型。
-3. 应用首次启动或用户数据缺失时，从 `System Registry` seed 一个 `template-seeded` working suite。
-4. 用户编辑的是 working suite；底层 template 不被用户编辑，也不被导出为 `.zpet`。
-5. 应用升级可以更新 template，但不能静默覆盖用户已有 working suite；只有用户显式恢复默认时，才从 template 重建 suite-scoped data。
-
-因此，system template 和 user-visible suite 的关系是 seed / reset，而不是“只读 system suite 与 user suite 并列展示”。工程仍然可以通过代码注册、Vite 静态 import 或后续内置 manifest 保持开箱即用的默认桌宠。
+`createBuiltinPetSuite()` 使用随应用发布的动作、公开人格和系统素材声明构造 `default-suite`。偏好加载时重新生成该投影，应用更新后使用新版内容。导出时系统立绘保留稳定素材 ID，短片分页以 v4 资产随包携带。[应用内置默认桌宠边界](../state/builtin-default-pet.done.md) · [系统素材注册表](../../../src/asset-store/pet-asset-registry.ts)
 
 ### Installed Asset Store
 
@@ -388,6 +353,7 @@ v4 的 `suite.clips[*].pages` 专用顶层 `assets` 键具有 `clip-page` 资产
 - 提交约束为 `operationId → payloadSha256 + contentPolicyVersion + plannedSuiteId + packageInstanceId`；同 ID 不同输入返回身份冲突，重试不产生副本，新 operation 才允许复制同一包。
 - 每个 operation 独占 `packageInstanceId`，资产仍落在 `user:imported/<package-instance-id>/…`；commit 前失败只回收本 operation 未被引用的资产，commit 后只补写回执。
 - 提交证据 `install-jobs/evidence/<operationId>.json` 记录 operationId、实际 suiteId 与 committed revision，使 256 条滚动 mutation 回执淘汰后仍能对账“已提交但 job/回执未更新”。
+- 保留身份检查覆盖提交方、原生队列和主窗口执行器。安装、升级或恢复若指定 `default-suite`，返回 `suite-protected`。宿主在快照复制和 job 持久化前拒绝请求，执行器在读取包、写 journal 和安装素材前复查已入队的目标。[安装服务](../../../src/suite/pet-suite-package-install-service.ts) · [宿主队列](../../../src-tauri/src/commands/install_jobs.rs)
 
 ### 官方桌宠目录与按需安装
 
@@ -405,7 +371,9 @@ v4 的 `suite.clips[*].pages` 专用顶层 `assets` 键具有 `clip-page` 资产
 
 普通 `suite-import` 仍只追加新 suite。升级和恢复使用独立 `suite-package-upgrade` / `suite-package-restore` mutation，目标绑定明确 suite ID 与读取时 revision；升级 job 另绑定 payload SHA-256。包导入器只有在显式传入 replacement target 时才重用现有 suite ID，不按公开 metadata 推断目标。
 
-每个 suite 的 preferences 本机字段 `suiteRecoverySlots[suiteId]` 最多存一份 `PetSuite` 快照和时间戳，独立于 `.zpet` 的 `PetPortableSuite`。快照和当前套组中的立绘与短片分页引用一同交给 `collectAppDataAssetReferenceCounts`。升级交换提交前旧资源受当前引用保护。提交确认后，GC 只回收当前套组、恢复槽和其他套组均未引用的文件。`suiteRecoveryCorruptSuiteIds` 记录无法结构化读取的槽位，恢复拒绝并保留当前套组。
+应用内置小 Z 没有上一版本恢复槽。Agent 在校验工具参数时拒绝升级、恢复内置身份，CLI 在投递前拒绝对保留身份的写请求。管理通道仍支持选择内置小 Z，删除预览会列出 `suite-protected`，实际删除或恢复会在交接和偏好提交前失败。[Agent 包工具](../../../src-tauri/src/commands/assistant/app_tools/package_contract.rs) · [套组管理](../../../src/state/pet-suite-management.ts) · [管理 CLI](../../../ops/pet-control.mjs)
+
+每个用户套组的 preferences 本机字段 `suiteRecoverySlots[suiteId]` 最多存一份 `PetSuite` 快照和时间戳，独立于 `.zpet` 的 `PetPortableSuite`。快照和当前套组中的立绘与短片分页引用一同交给 `collectAppDataAssetReferenceCounts`。升级交换提交前旧资源受当前引用保护。提交确认后，GC 只回收当前套组、恢复槽和其他套组均未引用的文件。`suiteRecoveryCorruptSuiteIds` 记录无法结构化读取的槽位，恢复拒绝并保留当前套组。
 
 升级与恢复复用 `install-jobs` 持久队列、单一 main executor、preferences CAS 和 `state/imports/` journal。升级先验证不可变 payload 并写本 operation 拥有的新资源，再单次 CAS 替换 suite 与旋转槽位。恢复不接受包 payload，按 suite ID 和 expected revision 单次 CAS 交换 current 与 slot。只有 commit 确认后才完成 job 并做资产 GC；提交结果未知时依赖 canonical commit evidence / journal 对账，不提前清理。
 
@@ -472,20 +440,20 @@ Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v2.json` 
 
 推荐流程为：
 
-1. 将包解压到临时 staging 目录。
+1. 检查指定的安装或替换目标，再将包解压到临时 staging 目录。
 2. 校验 manifest schema、format、version。
 3. 校验每个资源路径必须是包内相对路径，禁止 `../`、绝对路径、空字节、超长路径和 symlink/hardlink。
 4. 校验文件数量、总大小、单文件大小、mime 类型、扩展名、实际文件头、图片尺寸、package ref 和 system ref。v4 还需在写文件前完成分页测量、解码及像素校验。
 5. 将资源安装到 app data asset store。
 6. 为安装后的 package asset 生成新的本机 user asset id。
-7. 创建新的本地 suite id。
+7. 普通安装使用这次导入独有的本地 suite id，在线 job 使用受理时已固定的 ID。
 8. 恢复 suite gallery membership，并把立绘和短片分页的包内引用重写成本机 user asset refs。
 9. 把 suite 追加到 suite library，但不改变当前 active suite，除非后续产品明确要求导入后自动切换。
 10. 清理 staging 目录。
 
 任一步失败都应回滚，不应留下半安装资源或半创建 suite。
 
-`src/suite/pet-suite-package-import.ts` 校验包，将 package asset 安装为本机 `user:imported/<package-instance-id>/<asset-id>`，并重写外观、动作、图库与分页引用。短片分页跳过单张立绘几何预计算。state adapter 在素材重写后按当前库解析本机套组身份、同名编号与替换目标，交回套组供 staging 生成可选头像及恢复图库成员。state adapter 随后将该套组写入待提交的 preferences snapshot。导入同一内容也会追加新的本地 suite 副本，本机 asset namespace 取自 package instance id。
+归档与 bundle 入口先调用 `validatePetSuiteImportTarget`，拒绝保留身份、重复占用的安装 ID、缺失的替换目标及两种 ID 不一致的请求。随后 `src/suite/pet-suite-package-import.ts` 校验包，将 package asset 安装为本机 `user:imported/<package-instance-id>/<asset-id>`，并重写外观、动作、图库与分页引用。短片分页跳过单张立绘几何预计算。导入适配层组装本机套组，在生成可选头像和恢复图库成员后返回待提交的 preferences snapshot。每次普通导入均保留包名，同名套组按本地 ID 区分。
 
 线上安装完成 staging 后，main 执行器以 job 已绑定的套组 ID 向最新 preferences 提交候选套组。普通安装按 operation ID 对账，保留期间保存的设置、套组和当前 active suite。显式替换和恢复还校验目标 revision。
 
@@ -511,64 +479,9 @@ Hatch `interactionProfile` 是受 `contracts/hatch-interaction-profile.v2.json` 
 
 ## Suite Provenance 与 Capability Policy
 
-由系统模板 seed 出来的默认工作副本、用户新建套组和用户导入套组在架构上应是平级的 `PetSuite`。它们不应发展成三套互相平行的 suite schema、三套路由或三套 runtime 消费模型。
+内置小 Z 可以选择和只读导出。编辑、重命名、删除、复制、包升级和上一版本恢复只面向用户套组。应用更新后，用户套组仍使用各自的配置与本机素材，系统素材引用由当前注册表解析。[应用内置默认桌宠边界](../state/builtin-default-pet.done.md)
 
-差异应收敛到两层：
-
-1. `provenance`：说明这只套组来自 system template seed、user creation 还是 imported package。
-2. `capability policy`：说明这只套组当前允许哪些管理操作。
-
-这意味着 suite library 可以统一保存：
-
-```text
-Suite Library
-  PetSuite(provenance: template-seeded, policy: editable / exportable / resettable)
-  PetSuite(provenance: user, policy: deletable / exportable / editable)
-  PetSuite(provenance: imported, policy: deletable / exportable / editable)
-```
-
-控制台只渲染一类 suite card；删除、导出、重命名、编辑和复制按钮由 policy 决定是否出现或可用。应用状态层仍从 active suite 生成同一种 runtime-facing config。
-
-### System Suite Template
-
-System Suite Template 可以由代码、Vite 静态 import 或内置 manifest 注册。它的素材来自应用 bundle，适合默认套组、官方示例和预装角色。
-
-默认模板本体不进入用户 suite library。应用首次启动时，应由它 seed 出一只用户可见 working suite，通常带有：
-
-- `provenance.type: "template-seeded"`
-- `canEdit: true`
-- `canExport: true`
-- `canRename: true`
-- `canDuplicate: true`
-- `canResetFromTemplate: true`
-
-模板本体可以随应用升级刷新，因为它不是用户创作内容。刷新来源是 `System Registry`。但已经 seed 到 suite library 中的 working suite 属于用户数据，不应被应用升级静默覆盖。
-
-用户如果想恢复默认，应显式触发 reset-from-template。恢复结果仍然是一只用户可见 `PetSuite`，而不是把底层模板本体暴露出来。
-
-因此，`System Registry` 是 system template 的来源，不是与 user suite 平行的第二套消费模型。
-
-如果某个 system asset id 在应用升级后无法解析，resolver 应失败得安全：优先回退到默认系统素材或明确的缺失占位，而不是让 runtime、image manager 或 renderer 直接接触不存在的文件路径。
-
-### User Suite
-
-User suite 是用户创建、复制、导入或编辑后的本机套组。它属于用户数据，不能被应用升级静默覆盖。
-
-User suite 中引用的 user asset 应通过 installed asset store 恢复；引用的 system asset 应通过 `System Registry` 恢复。
-
-### Imported Suite
-
-Imported suite 是从开放桌宠包导入后创建的本地套组。
-
-它可以保留 `provenance: "imported"`，用于 UI 表示“来自导入包”或后续审计来源。但从能力上看，它通常接近 user suite：
-
-- 可以删除
-- 可以重命名
-- 可以编辑
-- 可以再次导出
-- 不应被原 package 或系统模板覆盖
-
-如果用户复制 imported suite，复制结果可以转为 `provenance: "user"`，因为它已经成为用户自己的派生作品。
+开放包只传递可分享的内容，导出省略 `suite.id` 和 `suite.provenance`。v3 与 v4 读取时忽略包内自报的 `suite.provenance`，包括旧版小 Z 包的模板来源。v4 对其他字段继续执行无损校验。导入适配层使用独立的本机身份，强制将结果标记为 `imported`。官方小 Z 包、同名包、重复导入和备份中的用户包共用此规则。[包导入适配](../../../src/state/pet-preferences-suite-package.ts) · [可移植字段](../../../src/suite/pet-suite-portable.ts) · [v4 清单校验](../../../src/suite/pet-suite-clip-manifest.ts)
 
 ## 与 Gallery 的边界
 
@@ -684,7 +597,7 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - 系统立绘通过稳定 system asset id 恢复，系统短片分页字节随 v4 包携带。
 - 短片分页纳入当前套组和恢复槽的引用回收，以 `clip-page` 用途排除出图库、头像和立绘几何。
 - User assets 如果被 suite 使用，或已经加入 suite gallery space，导出时必须进入 package。
-- Template-seeded、user、imported suite 使用同一个 `PetSuite` 模型，只通过 provenance 与 capability policy 区分管理行为；System Suite Template 本体不作为用户日常编辑套组暴露。
+- 内置与用户套组共用 `PetSuite` 模型，只有保留身份 `default-suite` 享有内置保护。
 - Gallery 不拥有 suite package；suite gallery space 记录这只桌宠拥有的可分享素材空间。
 - Runtime 不读取 package、不理解 asset store。
 - Import 默认创建新本地 suite，不覆盖已有 suite，不破坏 active suite。
@@ -701,15 +614,15 @@ Runtime 不读取 package，不理解 asset store，也不消费 suite 原始结
 - 是否仍避免让 Lab、Hatch、Agent skill 或脚本输出绕过 package validation 直接写 suite library / preferences / runtime。免 UI 导入脚本（`ops/import-zpet.mjs`）当前经共享 TS 提交管线写入，属于白名单内的运维通道；若它开始自己解析包、自己改 JSON 或对运行中实例写入，本条即被破坏。
 - 外部构包 / 校验是否仍以 canonical parser 结果为唯一判定（`zpet-canonical-validation` v1 适配），没有出现第二种语言的成功规则；适配是否仍只暴露 parse + diagnose + 低敏投影，不携带 importer 私有状态。
 - suite export 是否仍打包当前 suite gallery space 中的 user/imported assets；历史孤立引用是否只在兼容窗口补收并留下诊断。
-- System Suite Template 与用户 working suite 是否仍保持 seed / reset 关系，而不是把模板本体作为用户日常编辑套组暴露。
-- template-seeded/user/imported suite 是否仍保持同一个 `PetSuite` 模型，而不是分裂成多套消费路径。
+- 导入、升级、恢复、Agent 和 CLI 是否都在素材安装前拒绝保留身份。
+- 官网包与内置小 Z 同名、同源时是否仍创建独立、可编辑的 `imported` 用户套组。
 - runtime 是否仍只消费解析后的 runtime-facing config。
 
 ## Related Docs
 
 - `docs/product/桌宠套组产品说明.md`
 - `docs/product/开放桌宠包格式.md`
-- `docs/architecture/state/default-suite-template-and-working-copy.done.md`
+- [应用内置默认桌宠边界](../state/builtin-default-pet.done.md)
 - `docs/architecture/state/pet-suite-profile-boundary.done.md`
 - `docs/architecture/state/pet-suite-gallery-space.done.md`
 - `docs/architecture/state/preferences-state.done.md`

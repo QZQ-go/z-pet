@@ -1,3 +1,4 @@
+import { createDefaultSystemSuiteAppearanceRefs, createDefaultSystemSuiteGalleryItems } from './pet-system-suite-template';
 import { describe, expect, it, vi } from 'vitest';
 
 // Stable fixture identities keep these tests focused on suite content and UI.
@@ -17,15 +18,10 @@ import {
   type PetPreferencesService,
 } from './pet-preferences-service';
 import {
-  DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
   PREFERENCES_KEY,
 } from './pet-preferences-types';
 import { PetPreferencesPersistenceError, sanitizePetPreferences } from './pet-preferences';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
-import {
-  createDefaultSystemSuiteAppearanceRefs,
-  createDefaultSystemSuiteGalleryItems,
-} from './pet-system-suite-template';
 
 function createStorageStub(): Storage {
   const map = new Map<string, string>();
@@ -50,6 +46,14 @@ function createStorageStub(): Storage {
       map.set(key, value);
     },
   };
+}
+
+function createUserStorage(): Storage {
+  const storage = createStorageStub();
+  storage.setItem(PREFERENCES_KEY, JSON.stringify({
+    suiteLibrary: { activeSuiteId: 'user-suite', suites: [{ id: 'user-suite', name: '我的桌宠' }] },
+  }));
+  return storage;
 }
 
 describe('createPetPreferencesService', () => {
@@ -198,67 +202,26 @@ describe('createPetPreferencesService', () => {
 		});
 	});
 
-	it('adds a fresh default working suite from the system template without activating it', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
-		service.createSuite('Custom Pet');
-		service.setRestConfig({
-			...DEFAULT_PET_REST_CONFIG,
-			idleRestDelayMs: 12_000,
-			restDurationMs: 4_500,
-		});
-		service.deleteSuite('default-suite');
-
-		const added = service.addDefaultSuiteFromTemplate();
-
-		expect(added.suiteLibrary.activeSuiteId).toBe('suite-1');
-		expect(added.suiteLibrary.suites.map((suite) => suite.id)).toEqual([
-			'suite-1',
-			'suite-2',
-		]);
-		expect(added.suiteLibrary.suites[1]).toMatchObject({
-			id: 'suite-2',
-			name: '猫娘小Z',
-			provenance: {
-				type: 'template-seeded',
-				templateId: 'default-pet',
-				templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
-			},
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
-			appearanceRefs: createDefaultSystemSuiteAppearanceRefs(),
-			createdActionGroups: [{ id: 'xiaoz-sleep' }, { id: 'xiaoz-stretch' }, { id: 'xiaoz-butterfly' }, { id: 'xiaoz-hover' }],
-			triggerBindings: { 'pet-hover': 'xiaoz-hover' },
-			removedActionEditorActionGroupIds: [],
-			galleryItems: createDefaultSystemSuiteGalleryItems('suite-2'),
-		});
-		expect(added.restConfig).toEqual({
-			...DEFAULT_PET_REST_CONFIG,
-			idleRestDelayMs: 12_000,
-			restDurationMs: DEFAULT_PET_REST_CONFIG.restDurationMs,
-		});
-	});
-
-	it('adds numeric suffixes to default template suites when the default name already exists', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
-
-		const firstAdded = service.addDefaultSuiteFromTemplate();
-		const secondAdded = service.addDefaultSuiteFromTemplate();
-
-		expect(firstAdded.suiteLibrary.suites.map((suite) => suite.name)).toEqual([
-			'猫娘小Z',
-			'猫娘小Z(1)',
-		]);
-		expect(firstAdded.suiteLibrary.activeSuiteId).toBe('default-suite');
-		expect(secondAdded.suiteLibrary.suites.map((suite) => suite.name)).toEqual([
-			'猫娘小Z',
-			'猫娘小Z(1)',
-			'猫娘小Z(2)',
-		]);
-		expect(secondAdded.suiteLibrary.activeSuiteId).toBe('default-suite');
-	});
+  it('keeps the bundled pet intact before any synchronous storage writes', () => {
+    const storage = createStorageStub();
+    const service = createPetPreferencesService({ storage });
+    const original = service.getSnapshot();
+    const write = vi.spyOn(storage, 'setItem');
+    service.renameActiveSuite('新名');
+    service.duplicateActiveSuite('副本');
+    service.setAppearanceSource('idle', '/user.webp');
+    service.setGalleryItems([]);
+    service.setActiveSuiteAvatar(undefined);
+    service.setActiveSuitePersona({ ...original.aiPersona!, identity: { name: '冒名' } });
+    service.deleteSuite('default-suite');
+    expect(write).not.toHaveBeenCalled();
+    expect(service.getSnapshot()).toEqual(original);
+    service.createSuite('另一只');
+    expect(service.deleteSuite('default-suite').suiteLibrary.suites[0]).toEqual(original.suiteLibrary.suites[0]);
+  });
 
   it('notifies subscribers after targeted writes while preserving unrelated fields', () => {
-    const storage = createStorageStub();
+    const storage = createUserStorage();
     const service = createPetPreferencesService({ storage });
     const listener = vi.fn();
     const unsubscribe = service.subscribe(listener);
@@ -270,7 +233,7 @@ describe('createPetPreferencesService', () => {
         originalImageName: 'quiet-idle.png',
         userImageName: '安静待机',
         src: 'data:image/png;base64,gallery-idle',
-        suiteId: 'default-suite',
+        suiteId: 'user-suite',
       },
     ]);
     service.setDividerPercent(35);
@@ -287,7 +250,7 @@ describe('createPetPreferencesService', () => {
         originalImageName: 'quiet-idle.png',
         userImageName: '安静待机',
         src: 'data:image/png;base64,gallery-idle',
-        suiteId: 'default-suite',
+        suiteId: 'user-suite',
       },
     ]);
     expect(service.getSnapshot().dividerPercent).toBe(35);
@@ -324,6 +287,7 @@ describe('createPetPreferencesService', () => {
     storage.setItem(
       'z-pet:preferences',
       JSON.stringify({
+        suiteLibrary: { activeSuiteId: 'external', suites: [{ id: 'external', appearanceSources: { idle: 'data:image/png;base64,external-idle' } }] },
         petScale: 1.5,
         restConfig: {
           ...DEFAULT_PET_REST_CONFIG,
@@ -371,7 +335,7 @@ describe('createPetPreferencesService', () => {
   });
 
   it('keeps the last saved state through repeated failures and publishes only the successful retry', () => {
-    const storage = createStorageStub();
+    const storage = createUserStorage();
     const service = createPetPreferencesService({ storage });
     service.renameActiveSuite('Saved name');
     service.setPetScale(0.8);
@@ -393,7 +357,7 @@ describe('createPetPreferencesService', () => {
 
     const updated = service.renameActiveSuite('Retried name');
 
-    expect(updated.suiteLibrary.suites[0].name).toBe('Retried name');
+    expect(updated.suiteLibrary.suites[1].name).toBe('Retried name');
     expect(updated.petScale).toBe(0.8);
     expect(service.getSnapshot()).toEqual(updated);
     expect(createPetPreferencesService({ storage }).getSnapshot()).toEqual(updated);
@@ -402,7 +366,7 @@ describe('createPetPreferencesService', () => {
   });
 
   it('applies an unrelated edit after a failed write without publishing the failed edit', () => {
-    const storage = createStorageStub();
+    const storage = createUserStorage();
     const service = createPetPreferencesService({ storage });
     service.renameActiveSuite('Saved name');
     const listener = vi.fn();
@@ -412,7 +376,7 @@ describe('createPetPreferencesService', () => {
     expect(() => service.renameActiveSuite('Unsaved name')).toThrow(PetPreferencesPersistenceError);
     const updated = service.setPetScale(0.75);
 
-    expect(updated.suiteLibrary.suites[0].name).toBe('Saved name');
+    expect(updated.suiteLibrary.suites[1].name).toBe('Saved name');
     expect(updated.petScale).toBe(0.75);
     expect(listener).toHaveBeenCalledTimes(1);
     expect(listener).toHaveBeenCalledWith(updated);
@@ -457,7 +421,7 @@ describe('createPetPreferencesService', () => {
   });
 
 	it('deletes a user-created action group from the active suite', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const service = createPetPreferencesService({ storage: createUserStorage() });
 		const createdActionGroups = [
 			{
 				id: 'user-rest-1',
@@ -497,7 +461,7 @@ describe('createPetPreferencesService', () => {
 	});
 
 	it('sets a created action group asset through the active suite and preserves gallery membership', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const service = createPetPreferencesService({ storage: createUserStorage() });
 		const snapshot = service.getSnapshot();
 		const createdActionGroups = [
 			{
@@ -550,7 +514,7 @@ describe('createPetPreferencesService', () => {
 				imageSrc: 'asset://local/uploads/rest-phone.webp',
 			}),
 		]);
-		expect(updated.suiteLibrary.suites[0].actionGroups).toEqual(
+		expect(updated.suiteLibrary.suites[1].actionGroups).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({
 					id: 'user-rest-1',
@@ -563,13 +527,13 @@ describe('createPetPreferencesService', () => {
 			expect.objectContaining({
 				id: 'gallery-rest-phone',
 				assetId: 'user:upload/rest-phone',
-				suiteId: 'default-suite',
+				suiteId: 'user-suite',
 			}),
 		]);
 	});
 
 	it('clears a created action group asset ref when applying a legacy image-only selection', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const service = createPetPreferencesService({ storage: createUserStorage() });
 		const snapshot = service.getSnapshot();
 		const createdActionGroups = [
 			{
@@ -617,7 +581,7 @@ describe('createPetPreferencesService', () => {
 				selectedAppliedActionId: null,
 			},
 		]);
-		expect(updated.suiteLibrary.suites[0].actionGroups).toEqual(
+		expect(updated.suiteLibrary.suites[1].actionGroups).toEqual(
 			expect.arrayContaining([
 				expect.objectContaining({
 					id: 'user-rest-1',
@@ -625,13 +589,13 @@ describe('createPetPreferencesService', () => {
 				}),
 			]),
 		);
-		expect(updated.suiteLibrary.suites[0].actionGroups?.find(
+		expect(updated.suiteLibrary.suites[1].actionGroups?.find(
 			(group) => group.id === 'user-rest-1',
 		)).not.toHaveProperty('assetRef');
 	});
 
 	it('marks built-in non-idle action groups removed from the active suite', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const service = createPetPreferencesService({ storage: createUserStorage() });
 
 		service.deleteActionEditorActionGroup('rest-phone');
 		service.deleteActionEditorActionGroup('feedback-shy');
@@ -651,7 +615,7 @@ describe('createPetPreferencesService', () => {
 	});
 
 	it('updates suite-owned action groups when built-in action card settings change', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const service = createPetPreferencesService({ storage: createUserStorage() });
 
 		service.setActionEditorActionGroupSetting('feedback-shy', {
 			durationMs: 7_500,
@@ -665,7 +629,7 @@ describe('createPetPreferencesService', () => {
 	});
 
 	it('keeps idle unchanged when action group deletion is requested', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const service = createPetPreferencesService({ storage: createUserStorage() });
 		const before = service.getSnapshot();
 
 		const updated = service.deleteActionEditorActionGroup('idle');
@@ -675,7 +639,7 @@ describe('createPetPreferencesService', () => {
 	});
 
 	it('keeps preferences unchanged when deleting a missing created action group', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const service = createPetPreferencesService({ storage: createUserStorage() });
 		const before = service.getSnapshot();
 
 		const updated = service.deleteCreatedActionGroup('missing-created-group');
@@ -685,7 +649,7 @@ describe('createPetPreferencesService', () => {
 	});
 
   it('appends gallery items to the captured suite using its latest membership without switching suites', () => {
-    const storage = createStorageStub();
+    const storage = createUserStorage();
     const service = createPetPreferencesService({ storage });
     const suiteId = service.getSnapshot().suiteLibrary.activeSuiteId;
     const otherWindow = createPetPreferencesService({ storage });
@@ -714,7 +678,7 @@ describe('createPetPreferencesService', () => {
   });
 
   it('updates active suite projections when appending gallery items', () => {
-    const service = createPetPreferencesService({ storage: createStorageStub() });
+    const service = createPetPreferencesService({ storage: createUserStorage() });
     service.createSuite('Upload target');
     const before = service.getSnapshot();
     const item = {
@@ -734,7 +698,7 @@ describe('createPetPreferencesService', () => {
   });
 
 	it('prepends uploaded gallery items while preserving their batch order', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
+		const service = createPetPreferencesService({ storage: createUserStorage() });
 		service.createSuite('Upload target');
 		const suiteId = service.getSnapshot().suiteLibrary.activeSuiteId;
 		service.appendSuiteGalleryItems(suiteId, [{
@@ -804,7 +768,7 @@ describe('createPetPreferencesService', () => {
   });
 
 	it('updates one gallery item user name without rewriting immutable or unrelated fields', () => {
-    const storage = createStorageStub();
+    const storage = createUserStorage();
     const service = createPetPreferencesService({ storage });
 
     service.setGalleryItems([
@@ -845,7 +809,7 @@ describe('createPetPreferencesService', () => {
         originalImageName: 'quiet-idle.png',
         userImageName: '安静待机',
         src: 'data:image/png;base64,gallery-idle',
-        suiteId: 'default-suite',
+        suiteId: 'user-suite',
       },
       {
         id: 'gallery-2',
@@ -853,13 +817,13 @@ describe('createPetPreferencesService', () => {
         originalImageName: 'happy-pose.png',
         userImageName: '快乐姿势',
         src: 'data:image/png;base64,gallery-happy',
-        suiteId: 'default-suite',
+        suiteId: 'user-suite',
       },
 		]);
 	});
 
 	it('updates one system gallery item name and removes the override when saved as empty', () => {
-		const storage = createStorageStub();
+		const storage = createUserStorage();
 		const service = createPetPreferencesService({ storage });
 
 		service.setGallerySystemItemName('idle', '默认待机');
@@ -872,7 +836,7 @@ describe('createPetPreferencesService', () => {
 	});
 
   it('removes an unlocked gallery item from the active suite membership', () => {
-    const storage = createStorageStub();
+    const storage = createUserStorage();
     const service = createPetPreferencesService({ storage });
     service.createSuite('Imported Pet');
     service.setGalleryItems([
@@ -898,7 +862,7 @@ describe('createPetPreferencesService', () => {
   });
 
   it('preserves locked gallery items referenced by active suite sources or refs', () => {
-    const storage = createStorageStub();
+    const storage = createUserStorage();
     const service = createPetPreferencesService({ storage });
     service.createSuite('Imported Pet');
     service.setGalleryItems([
@@ -961,7 +925,7 @@ describe('createPetPreferencesService', () => {
   });
 
   it('deletes a batch only from the explicit suite and keeps locked or system items', () => {
-    const storage = createStorageStub();
+    const storage = createUserStorage();
     const service = createPetPreferencesService({ storage });
     const suiteId = service.getSnapshot().suiteLibrary.activeSuiteId;
     const userItem = (id: string, assetId = `user:gallery/${id}`) => ({
@@ -1061,7 +1025,7 @@ describe('createPetPreferencesService', () => {
   });
 
   it('writes suite-scoped updates into the active suite without touching local app state', () => {
-    const service = createPetPreferencesService({ storage: createStorageStub() });
+    const service = createPetPreferencesService({ storage: createUserStorage() });
 
     service.setDividerPercent(35);
     const updated = service.setRestConfig({
@@ -1071,6 +1035,7 @@ describe('createPetPreferencesService', () => {
     });
 
     expect(updated.suiteLibrary.suites).toEqual([
+      expect.objectContaining({ id: 'default-suite' }),
       expect.objectContaining({
         restConfig: {
           ...DEFAULT_PET_REST_CONFIG,
@@ -1081,49 +1046,6 @@ describe('createPetPreferencesService', () => {
     ]);
     expect(updated.localAppState.dividerPercent).toBe(35);
   });
-
-	it('deletes the template-seeded working suite when another suite remains', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
-		service.createSuite('Custom Pet');
-
-		const updated = service.deleteSuite('default-suite');
-
-		expect(updated.suiteLibrary.activeSuiteId).toBe('suite-1');
-		expect(updated.suiteLibrary.suites.map((suite) => suite.id)).toEqual(['suite-1']);
-	});
-
-	it('resets the active template-seeded working suite from the system template', () => {
-		const service = createPetPreferencesService({ storage: createStorageStub() });
-		service.setRestConfig({
-			...DEFAULT_PET_REST_CONFIG,
-			idleRestDelayMs: 15_000,
-			restDurationMs: 6_000,
-		});
-		service.setAppearanceSource('idle', 'data:image/png;base64,custom-idle');
-		service.setDividerPercent(35);
-
-		const updated = service.resetActiveSuiteFromTemplate();
-
-		expect(updated.suiteLibrary.activeSuiteId).toBe('default-suite');
-		expect(updated.suiteLibrary.suites[0]).toMatchObject({
-			id: 'default-suite',
-			name: '猫娘小Z',
-			provenance: {
-				type: 'template-seeded',
-				templateId: 'default-pet',
-				templateVersion: DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
-			},
-			restConfig: DEFAULT_PET_REST_CONFIG,
-			appearanceSources: {},
-			appearanceRefs: createDefaultSystemSuiteAppearanceRefs(),
-			createdActionGroups: [{ id: 'xiaoz-sleep' }, { id: 'xiaoz-stretch' }, { id: 'xiaoz-butterfly' }, { id: 'xiaoz-hover' }],
-			triggerBindings: { 'pet-hover': 'xiaoz-hover' },
-			removedActionEditorActionGroupIds: [],
-			galleryItems: createDefaultSystemSuiteGalleryItems(),
-		});
-		expect(updated.dividerPercent).toBe(35);
-		expect(updated.localAppState.dividerPercent).toBe(35);
-	});
 
   it('does not leak the previous active suite avatar into an avatar-less suite on switch', () => {
     const suiteAAvatar = {
@@ -1171,12 +1093,12 @@ describe('createPetPreferencesService', () => {
     const switched = service.setActiveSuiteId('suite-b');
 
     expect(switched.avatar).toBeUndefined();
-    expect(switched.suiteLibrary.suites[0].avatar).toEqual(suiteAAvatar);
-    expect(switched.suiteLibrary.suites[1].avatar).toBeUndefined();
+    expect(switched.suiteLibrary.suites[1].avatar).toEqual(suiteAAvatar);
+    expect(switched.suiteLibrary.suites[2].avatar).toBeUndefined();
 
     const reloaded = createPetPreferencesService({ storage }).getSnapshot();
-    expect(reloaded.suiteLibrary.suites[1].avatar).toBeUndefined();
-    expect(reloaded.suiteLibrary.suites[0].avatar).toEqual(suiteAAvatar);
+    expect(reloaded.suiteLibrary.suites[2].avatar).toBeUndefined();
+    expect(reloaded.suiteLibrary.suites[1].avatar).toEqual(suiteAAvatar);
   });
 
   it('re-derives the top-level avatar from the target suite on switch', () => {
@@ -1229,8 +1151,8 @@ describe('createPetPreferencesService', () => {
     const switched = service.setActiveSuiteId('suite-b');
 
     expect(switched.avatar).toEqual(suiteBAvatar);
-    expect(switched.suiteLibrary.suites[1].avatar).toEqual(suiteBAvatar);
-    expect(switched.suiteLibrary.suites[0].avatar).not.toEqual(suiteBAvatar);
+    expect(switched.suiteLibrary.suites[2].avatar).toEqual(suiteBAvatar);
+    expect(switched.suiteLibrary.suites[1].avatar).not.toEqual(suiteBAvatar);
   });
 
   it('switches the active suite projection while preserving local app state', () => {
@@ -1344,7 +1266,7 @@ describe('createPetPreferencesService', () => {
     expect(switched.appearanceSources).toEqual({
       working: DEFAULT_BUNDLED_PET_ASSET_SOURCES.working,
     });
-    expect(switched.suiteLibrary.suites[1].appearanceSources).toEqual({
+    expect(switched.suiteLibrary.suites[2].appearanceSources).toEqual({
       working: DEFAULT_BUNDLED_PET_ASSET_SOURCES.working,
     });
   });
@@ -1391,14 +1313,14 @@ describe('createPetPreferencesService', () => {
       'data:image/webp;base64,new-firefly-idle',
     );
     expect(updated.appearanceRefs.idle).toBeUndefined();
-    expect(updated.suiteLibrary.suites[0]?.appearanceSources.idle).toBe(
+    expect(updated.suiteLibrary.suites[1]?.appearanceSources.idle).toBe(
       'data:image/webp;base64,new-firefly-idle',
     );
-    expect(updated.suiteLibrary.suites[0]?.appearanceRefs.idle).toBeUndefined();
+    expect(updated.suiteLibrary.suites[1]?.appearanceRefs.idle).toBeUndefined();
   });
 
   it('isolates nested actionEditor action settings in returned snapshots', () => {
-    const service = createPetPreferencesService({ storage: createStorageStub() });
+    const service = createPetPreferencesService({ storage: createUserStorage() });
     service.setActionEditorActionGroupSetting('working', {
       durationMs: 6_500,
       selectedAppliedActionId: null,
@@ -1406,7 +1328,7 @@ describe('createPetPreferencesService', () => {
 
     const snapshot = service.getSnapshot();
     const projectedSetting = snapshot.actionEditorActionGroupSettings.working;
-    const suiteSetting = snapshot.suiteLibrary.suites[0]?.actionEditorActionGroupSettings.working;
+    const suiteSetting = snapshot.suiteLibrary.suites[1]?.actionEditorActionGroupSettings.working;
 
     if (!projectedSetting || !suiteSetting) {
       throw new Error('Expected working settings to exist');
@@ -1419,7 +1341,7 @@ describe('createPetPreferencesService', () => {
       durationMs: 6_500,
       selectedAppliedActionId: null,
     });
-    expect(service.getSnapshot().suiteLibrary.suites[0]?.actionEditorActionGroupSettings.working).toEqual({
+    expect(service.getSnapshot().suiteLibrary.suites[1]?.actionEditorActionGroupSettings.working).toEqual({
       durationMs: 6_500,
       selectedAppliedActionId: null,
     });
@@ -1431,7 +1353,7 @@ describe('createPetPreferencesService', () => {
     const created = service.createSuite('  Night Owl  ');
 
     expect(created.suiteLibrary.activeSuiteId).toBe('suite-1');
-    expect(created.suiteLibrary.suites).toHaveLength(2);
+    expect(created.suiteLibrary.suites).toHaveLength(3);
     expect(created.suiteLibrary.suites[created.suiteLibrary.suites.length - 1]).toMatchObject({
       id: 'suite-1',
       name: 'Night Owl',
@@ -1457,7 +1379,7 @@ describe('createPetPreferencesService', () => {
       restDurationMs: 6_000,
     });
 
-    const originalSuite = service.getSnapshot().suiteLibrary.suites.find((suite) => suite.id === 'default-suite');
+    const originalSuite = service.getSnapshot().suiteLibrary.suites.find((suite) => suite.id === 'user-suite');
     const duplicatedSuite = service.getSnapshot().suiteLibrary.suites.find((suite) => suite.id === duplicated.suiteLibrary.activeSuiteId);
 
     expect(duplicated.suiteLibrary.activeSuiteId).toBe('suite-1');
@@ -1543,7 +1465,7 @@ describe('createPetPreferencesService', () => {
   it('duplicates the suite speech pose config into an independent candidate list', () => {
     const service = createPetPreferencesService({ storage: createStorageStub() });
     const base = sanitizePetPreferences({});
-    const template = base.suiteLibrary.suites[0];
+    const template = { ...base.suiteLibrary.suites[0], id: 'user-suite', provenance: { type: 'user' as const } };
     const speechPose = { version: 1 as const, actionGroupIds: ['idle', 'feedback-shy'], frequency: 'paragraph' as const };
     service.replacePreferences(sanitizePetPreferences({
       ...base,
@@ -1596,10 +1518,10 @@ describe('createPetPreferencesService', () => {
   });
 
   it('renames the active suite with normalized fallback names', () => {
-    const service = createPetPreferencesService({ storage: createStorageStub() });
+    const service = createPetPreferencesService({ storage: createUserStorage() });
 
-    expect(service.renameActiveSuite('  阿桃  ').suiteLibrary.suites[0]?.name).toBe('阿桃');
-    expect(service.renameActiveSuite('   ').suiteLibrary.suites[0]?.name).toBe('猫娘小Z');
+    expect(service.renameActiveSuite('  阿桃  ').suiteLibrary.suites[1]?.name).toBe('阿桃');
+    expect(service.renameActiveSuite('   ').suiteLibrary.suites[1]?.name).toBe('猫娘小Z');
   });
 
   it('deletes inactive suites without changing the active suite or local app state', () => {
@@ -1611,7 +1533,7 @@ describe('createPetPreferencesService', () => {
     const deleted = service.deleteSuite(secondSuiteId);
 
     expect(deleted.suiteLibrary.activeSuiteId).toBe('default-suite');
-    expect(deleted.suiteLibrary.suites.map((suite) => suite.id)).toEqual(['default-suite']);
+    expect(deleted.suiteLibrary.suites.map((suite) => suite.id)).toEqual(['default-suite', 'user-suite']);
     expect(deleted.petScale).toBe(1.25);
     expect(deleted.dividerPercent).toBe(35);
   });
@@ -1625,16 +1547,6 @@ describe('createPetPreferencesService', () => {
     expect(deleted.suiteLibrary.activeSuiteId).toBe('default-suite');
     expect(deleted.suiteLibrary.suites.map((suite) => suite.id)).toEqual(['default-suite']);
     expect(deleted.restConfig).toEqual(DEFAULT_PET_REST_CONFIG);
-  });
-
-  it('deletes the template-seeded working suite when another suite exists', () => {
-    const service = createPetPreferencesService({ storage: createStorageStub() });
-    service.createSuite('Second pet');
-
-    const afterDelete = service.deleteSuite('default-suite');
-
-    expect(afterDelete.suiteLibrary.activeSuiteId).toBe('suite-1');
-    expect(afterDelete.suiteLibrary.suites.map((suite) => suite.id)).toEqual(['suite-1']);
   });
 
   it('does nothing when delete is requested for a missing suite id', () => {
@@ -1664,7 +1576,7 @@ describe('createPetPreferencesService', () => {
 });
 
 function createSeededService(): PetPreferencesService {
-  const storage = createStorageStub();
+  const storage = createUserStorage();
   const service = createPetPreferencesService({ storage });
 
   service.setPetScale(1.25);

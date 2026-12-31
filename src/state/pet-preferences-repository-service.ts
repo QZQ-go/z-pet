@@ -1,3 +1,5 @@
+import { changesBuiltinPet } from './pet-preferences-builtin';
+import { isBuiltinPetSuiteId } from './pet-suite-policy';
 import {
   computePreferencesMutationFingerprint,
   type PetPreferencesRepository,
@@ -381,6 +383,9 @@ export function createPetPreferencesRepositoryService(
           return { status: 'not-ready', snapshot: null };
         }
 
+        if (isBuiltinPetSuiteId(plan.targetSuiteId) || plan.kind === 'builtin-refresh') {
+          return { status: 'conflict', reason: 'suite-protected', snapshot: clonePetPreferences(current.preferences) };
+        }
         let next: PetPreferences;
         let result: PreferencesCommitResult;
         if (pendingUnknownCommit) {
@@ -404,9 +409,14 @@ export function createPetPreferencesRepositoryService(
           }
 
           try {
-            // 与旧 service 契约一致：传入内部 snapshot 对象，返回同一引用表示无变化；
-            // recompute 不得原地修改入参。
-            next = plan.recompute(current.preferences);
+            // Give plans an isolated draft. In-place edits must never mutate the
+            // baseline used to check protected content or publish a conflict.
+            const draft = clonePetPreferences(current.preferences);
+            next = plan.recompute(draft);
+            if (changesBuiltinPet(current.preferences, next)) {
+              throw new PetPreferencesMutationConflictError('suite-protected');
+            }
+            if (next === draft) next = current.preferences;
           } catch (error) {
             if (error instanceof PetPreferencesMutationConflictError) {
               return {
@@ -479,7 +489,7 @@ export function createPetPreferencesRepositoryService(
             return {
               status: 'conflict',
               snapshot: clonePetPreferences(current.preferences),
-              reason: `invalid-request:${result.reason}`,
+              reason: result.reason === 'suite-protected' ? result.reason : `invalid-request:${result.reason}`,
             };
           }
           case 'payload-too-large': {
