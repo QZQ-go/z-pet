@@ -195,7 +195,7 @@ const STATE_GROUP_FALLBACK_LABEL: Record<PetActionEditorStateGroupId, string> = 
 	working: '跟随工作信号',
 };
 
-function formatDurationLabel(durationMs: number): string {
+export function formatDurationLabel(durationMs: number): string {
 	const seconds = Math.round(durationMs / 100) / 10;
 	return `${seconds} 秒`;
 }

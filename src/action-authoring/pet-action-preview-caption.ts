@@ -1,11 +1,15 @@
 import type { PetRuntimePlaybackEvent } from '../runtime/pet-runtime-contract';
 import type { PetActionLine, PetActionLineTrigger, PetActionLineTouch } from '../suite/pet-action-lines';
 import {
-	currentPetActionCueIndex,
 	findPetActionClipLines,
-	PET_ACTION_LINE_DURATION_MS,
 	selectPetActionLine,
 } from '../suite/pet-action-line-selection';
+import {
+	petActionLineAt,
+	playPetActionLine,
+	planPetActionClipLines,
+	type PetActionLinePlan,
+} from '../suite/pet-action-line-timing';
 
 interface PreviewLineSource {
 	trigger: PetActionLineTrigger;
@@ -17,32 +21,62 @@ interface PreviewLineSource {
 /** A caption belongs to the isolated trial. Scrubbing backwards and holding a
  * frame are intentional here, so clips use only the painted frame's clock. */
 export function createPreviewCaption(host: HTMLElement) {
-	const caption = document.createElement('div');
+	const doc = host.ownerDocument;
+	const caption = doc.createElement('div');
 	caption.className = 'pet-action-preview-caption';
 	caption.dataset.actionPreviewLine = '';
 	caption.setAttribute('role', 'status');
+	caption.setAttribute('aria-atomic', 'true');
+	const visibleText = doc.createElement('span');
+	visibleText.setAttribute('aria-hidden', 'true');
+	caption.append(visibleText);
 	let playbackId: number | undefined;
-	let clipId: string | undefined;
-	let timer: ReturnType<typeof setTimeout> | undefined;
+	let clip: { id: string; durationMs: number; atMs: number; plan: PetActionLinePlan } | undefined;
+	let cancelStill: (() => void) | undefined;
+	let announcedCue: number | undefined;
 
-	function display(text?: string) {
-		if (!text) {
-			caption.remove();
-			return;
+	function display(prefix: string, text: string, cueIndex?: number) {
+		if (visibleText.textContent !== prefix) visibleText.textContent = prefix;
+		if (!caption.parentElement) {
+			// Keep the full drawing area visible, even on a narrow canvas.
+			const stage = host.closest('[data-action-workflow-preview-stage]') ?? host;
+			if (stage.parentElement) stage.after(caption);
+			else host.append(caption);
 		}
-		if (caption.textContent !== text) caption.textContent = text;
-		if (caption.parentElement) return;
-		// Keep the full drawing area and its status visible, even on a narrow canvas.
-		const stage = host.closest('[data-action-workflow-preview-stage]') ?? host;
-		if (stage.parentElement) stage.after(caption);
-		else host.append(caption);
+		// Two consecutive cues may have the same words. A timing-only edit
+		// to the current cue, however, should not announce it again.
+		if (announcedCue !== cueIndex || caption.getAttribute('aria-label') !== text) {
+			announcedCue = cueIndex;
+			caption.setAttribute('aria-label', text);
+		}
+	}
+
+	function hide() {
+		if (!caption.parentElement) return;
+		caption.remove();
+		caption.removeAttribute('aria-label');
+		announcedCue = undefined;
+	}
+
+	function render() {
+		const line = clip && petActionLineAt(clip.plan, clip.atMs);
+		if (line) display(line.prefix, line.text, line.cueIndex);
+		else hide();
 	}
 
 	function clear() {
-		clearTimeout(timer);
+		cancelStill?.();
+		cancelStill = undefined;
 		playbackId = undefined;
-		clipId = undefined;
-		display();
+		clip = undefined;
+		hide();
+	}
+
+	function refreshLines(source: PreviewLineSource) {
+		if (!clip || source.trigger !== 'scheduler.free-activity') return;
+		const sequence = findPetActionClipLines(source.lines, source.materialId, clip.id);
+		clip.plan = sequence ? planPetActionClipLines(sequence.cues, clip.durationMs) : [];
+		render();
 	}
 
 	function handle(event: PetRuntimePlaybackEvent, source?: PreviewLineSource) {
@@ -53,24 +87,27 @@ export function createPreviewCaption(host: HTMLElement) {
 		}
 		if (event.playbackId !== playbackId) return;
 		if (event.type === 'finished') return clear();
-		if (!source) return;
-		if (event.type === 'visible') {
-			if (event.presentation === 'static') {
-				const line = selectPetActionLine(source.lines, source);
-				if (line) {
-					display(line.text);
-					timer = setTimeout(clear, PET_ACTION_LINE_DURATION_MS);
-				}
-				return;
-			}
-			clipId = event.selection.clipRef?.id;
+		if (event.type === 'progress') {
+			if (!clip) return;
+			clip.atMs = event.atMs;
+			return render();
 		}
-		if (!clipId || source.trigger !== 'scheduler.free-activity') return;
-		const sequence = findPetActionClipLines(source.lines, source.materialId, clipId);
-		const atMs = event.type === 'progress' ? event.atMs : 0;
-		const cue = sequence && sequence.cues[currentPetActionCueIndex(sequence.cues, atMs)];
-		display(cue?.text);
+		if (!source || clip || cancelStill) return;
+		if (event.presentation === 'clip') {
+			const id = event.selection.clipRef?.id;
+			if (!id || source.trigger !== 'scheduler.free-activity') return;
+			clip = { id, durationMs: event.durationMs ?? Infinity, atMs: event.atMs ?? 0, plan: [] };
+			return refreshLines(source);
+		}
+		const line = selectPetActionLine(source.lines, source);
+		if (!line) return;
+		cancelStill = playPetActionLine(line.text, {
+			durationMs: event.durationMs,
+			reducedMotion: doc.defaultView?.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+			show: prefix => display(prefix, line.text),
+			onEnd: hide,
+		});
 	}
 
-	return { handle, clear };
+	return { handle, clear, refreshLines };
 }

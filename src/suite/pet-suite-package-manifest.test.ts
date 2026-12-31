@@ -18,6 +18,7 @@ import {
 } from './pet-suite-package-manifest-fixture';
 import { createSystemBackedPetSuiteManifest } from './pet-suite-package-factory';
 import { createPetSuiteClipPackageFixture } from './pet-suite-clip-package-fixture';
+import revealFixture from './pet-action-reveal-points.fixture.json';
 import { validatePetSuiteClipPackage } from './pet-suite-clip-package';
 import { DEFAULT_PET_SUITE_NAME } from './pet-suite-model';
 
@@ -636,6 +637,33 @@ describe('pet-suite-package-manifest', () => {
         ...issue, actionGroupId: 'break', materialId: 'open-gift',
       });
       cue.atMs = before;
+    }
+  });
+
+  it('identifies the exact invalid glyph, field and material in a clip package', async () => {
+    const entries = createPetSuiteClipPackageFixture();
+    const manifest = JSON.parse(strFromU8(entries['manifest.json']));
+    const group = manifest.suite.actionGroups.groups[1];
+    for (const { points, issue } of revealFixture.cases) {
+      const cue = { ...revealFixture.cue, revealPoints: points };
+      group.lines = [{ trigger: 'scheduler.free-activity', materialId: 'open-gift', clipId: 'gift', cues: [
+        { atMs: 0, text: '开场' }, cue,
+      ] }];
+      const json = JSON.stringify(manifest);
+      entries['manifest.json'] = strToU8(json);
+      const result = await validatePetSuiteClipPackage(entries);
+      if (!issue) {
+        expect(result.ok).toBe(true);
+        expect(sanitizePetSuitePackageManifest(manifest)?.suite.actionGroups.groups[1].lines).toMatchObject([
+          { cues: [{ atMs: 0 }, { ...cue, text: cue.text.trim() }] },
+        ]);
+        continue;
+      }
+      const path = `suite.actionGroups.groups[1].lines[0].cues[1].${issue}`;
+      expect(result).toEqual({ ok: false, issue: { code: 'invalid-action-text', path } });
+      expect(diagnosePetSuitePackageManifest(json)).toEqual({
+        code: 'invalid-action-text', actionGroupId: 'break', materialId: 'open-gift', path,
+      });
     }
   });
 

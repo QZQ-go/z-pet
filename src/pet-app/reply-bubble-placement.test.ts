@@ -17,6 +17,23 @@ afterEach(() => {
 });
 
 describe("pet speech bubble placement", () => {
+	it("places the first glyph in the drawing frame and reserves the fractional width of both ellipses", () => {
+		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+		readPetSpeechAnchor.mockReturnValue({ left: 300, right: 440, y: 260 });
+		const placement = createReplyBubblePlacement(document.createElement("div"), createWindowControllerSpy(), {
+			blocked: () => false, currentLayout: () => resolvePetLayoutContract(1, false), petScale: () => 1,
+			applyLayout: async () => {},
+		});
+		const rect = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 92.3, 48.5));
+		const close = createDesktopPetLineSurface(placement.setBubble)("喵呜……", view => view.show("喵"));
+		rect.mockRestore();
+		const bubble = document.querySelector<HTMLElement>("[data-pet-action-line]")!;
+		expect(bubble.textContent).toBe("喵");
+		expect(bubble.style.getPropertyValue("--pet-reply-max-width")).toBe("93px");
+		expect(document.querySelectorAll(".pet-reply-bubble-host")).toHaveLength(1);
+		close();
+	});
+
 	it("confirms the current plain-text action bubble once, after placement, with no interactive targets", async () => {
 		vi.useFakeTimers();
 		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
@@ -29,13 +46,14 @@ describe("pet speech bubble placement", () => {
 		});
 		const present = createDesktopPetLineSurface(placement.setBubble);
 		const old = vi.fn();
-		const current = vi.fn();
+		const current = vi.fn(({ show }: { show(prefix: string): boolean }) => show("<"));
 		const closeOld = present("上一句", old);
 		await vi.advanceTimersByTimeAsync(100);
 		const closeCurrent = present("<img src=x>原样显示", current);
 		closeOld();
 		const bubble = document.querySelector<HTMLElement>("[data-pet-action-line]")!;
-		expect(bubble.textContent).toBe("<img src=x>原样显示");
+		expect(bubble.textContent).toBe("");
+		expect(bubble.hasAttribute("aria-label")).toBe(false);
 		expect(bubble.querySelector("button, img, a, [tabindex], [data-pet-reply-bubble-open]")).toBeNull();
 		expect(bubble.style.visibility).toBe("hidden");
 		expect(current).not.toHaveBeenCalled();
@@ -44,9 +62,17 @@ describe("pet speech bubble placement", () => {
 		placement.schedule();
 		await vi.advanceTimersByTimeAsync(100);
 		expect(bubble.style.visibility).toBe("");
+		expect(bubble.textContent).toBe("<");
+		expect(bubble.querySelector("[aria-hidden=true]")!.textContent).toBe("<");
+		expect(bubble.getAttribute("aria-label")).toBe("<img src=x>原样显示");
 		expect(current).toHaveBeenCalledOnce();
 		expect(old).not.toHaveBeenCalled();
+		const { show } = current.mock.calls[0][0];
+		expect(show("<img src=x>原样显示")).toBe(true);
+		expect(bubble.querySelector("img")).toBeNull();
+		expect(bubble.textContent).toBe("<img src=x>原样显示");
 		closeCurrent();
+		expect(show("迟到了")).toBe(false);
 		expect(bubble.isConnected).toBe(false);
 	});
 

@@ -711,6 +711,61 @@ describe("console app", () => {
 		reopen();
 	});
 
+	it("returns focus to the action line summary after removing its clip in the blueprint", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		try {
+			root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')!.click();
+			selectBlueprintStateGroup(root, "free-activity");
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-popsicle"]')!.click();
+			root.querySelector<HTMLDetailsElement>('[data-action-line-editor]')!.open = true;
+			root.querySelector<HTMLButtonElement>('[data-clip-edit-material]')!.click();
+			await vi.waitFor(() => expect(root.querySelector('[data-clip-unbind]')).not.toBeNull());
+			root.querySelector<HTMLButtonElement>('[data-clip-unbind]')!.click();
+			root.querySelector<HTMLButtonElement>('[data-clip-confirm]')!.click();
+			root.querySelector<HTMLButtonElement>('[data-clip-save]')!.click();
+			await vi.waitFor(() => expect(root.querySelector('.pet-clip-panel')).toBeNull());
+			const editor = root.querySelector<HTMLDetailsElement>('[data-action-line-editor="rest-popsicle"]')!;
+			expect(editor.open).toBe(true);
+			expect(editor.querySelector('[data-clip-edit-material]')).toBeNull();
+			expect(document.activeElement).toBe(editor.querySelector('summary'));
+		} finally {
+			cleanup();
+			root.remove();
+		}
+	});
+
+	it("opens the official pet's timing as a read-only trial with the same markers and restores focus", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')!.click();
+		selectBlueprintStateGroup(root, "free-activity");
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-popsicle"]')!.click();
+		root.querySelector<HTMLDetailsElement>('[data-action-line-editor]')!.open = true;
+		const before = storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical);
+		const opener = root.querySelector<HTMLButtonElement>('[data-clip-edit-material]')!;
+		opener.click();
+		const dialog = root.querySelector<HTMLElement>(".pet-clip-panel")!;
+		expect(document.activeElement).toBe(dialog);
+		dialog.querySelector<HTMLButtonElement>("[data-clip-align]")!.click();
+		expect(dialog.querySelector("[data-clip-save], [data-clip-unbind], [data-clip-add-line-at], [data-clip-point-move], [data-clip-point-remove]")).toBeNull();
+		expect(dialog.querySelector("input:not([type=range]), textarea, select")).toBeNull();
+		dialog.querySelector<HTMLButtonElement>("[data-clip-point-marker]")!.click();
+		expect(dialog.querySelector<HTMLInputElement>("[data-clip-timeline-range]")!.value).toBe("3000");
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(document.activeElement).toBe(opener);
+		expect(storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical)).toBe(before);
+		cleanup();
+		root.remove();
+	});
+
 	it("opens the selected material pool in a blueprint secondary window", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();

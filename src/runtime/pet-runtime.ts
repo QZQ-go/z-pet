@@ -864,7 +864,7 @@ export function createPetRuntime({
 
   /** Enter the selected action once. Preparation occupies the action slot but
    * keeps the real idle face and breathing until the first frame is ready. */
-  function enterSelectedAction(plan: PetTransitionPlan): void {
+  function enterSelectedAction(plan: PetTransitionPlan, previewStartAtMs?: number): void {
     const selection = activeRuntimeActionGroup?.selection;
     const canPlay = plan.to === "free-activity" && allowClips()
       && (selection?.source === "preview" || selection?.source === "automatic");
@@ -885,7 +885,7 @@ export function createPetRuntime({
       if (!hasExternalReturnOwner()) scheduler.refresh();
       else if (activePresenceLeaseId !== undefined) scheduleActionGroupReturn(PET_PRESENCE_LEASE_TIMEOUT_MS);
       else if (isTemporaryMode(plan.to)) scheduleActionGroupReturn(activeRuntimeActionGroup?.editable.durationMs);
-    });
+    }, previewStartAtMs);
     if (playback.preparing) {
       cancelHover();
       state = { mode: plan.to };
@@ -899,6 +899,7 @@ export function createPetRuntime({
 
   const scheduler = createPetScheduler({
     getMode: () => orchestrator.getMode(),
+    onReturnScheduled: playback.setStillDuration,
     getFreeActivityDurationOverrideMs: (mode) =>
       activeRuntimeActionToken === "free-activity"
         ? activeRuntimeActionGroup?.editable.durationMs
@@ -1383,6 +1384,7 @@ export function createPetRuntime({
     );
 
     activeClickFeedbackTimer = timerState;
+    playback.setStillDuration(remainingMs);
     feedbackReturnTimeoutId = window.setTimeout(() => {
       feedbackReturnTimeoutId = null;
       activeClickFeedbackTimer = null;
@@ -1399,6 +1401,7 @@ export function createPetRuntime({
     delayMs: number = PET_FEEDBACK_DURATION_MS,
   ): void {
     clearFeedbackReturnTimeout();
+    if (!activePresenceLeaseId) playback.setStillDuration(delayMs);
     feedbackReturnTimeoutId = window.setTimeout(() => {
       feedbackReturnTimeoutId = null;
       activeClickFeedbackTimer = null;
@@ -1987,7 +1990,7 @@ export function createPetRuntime({
           target: targetActionToken,
           appliedActionId: resolveActiveAppliedActionId(),
           completion: command.completion?.target,
-        }));
+        }), command.previewStartAtMs);
         return createAcceptedCommandResult({
           actionToken: command.actionToken,
           actionGroupId: command.actionGroupId,

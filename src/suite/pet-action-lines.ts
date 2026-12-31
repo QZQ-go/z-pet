@@ -1,3 +1,5 @@
+import { speechGraphemes } from "./pet-speech-rhythm";
+
 /** Author-authored text attached to an action group.  These values are
  * deliberately plain data so they can be copied into a package without any
  * runtime state, model settings, or local paths. */
@@ -5,9 +7,15 @@
 export type PetActionLineTrigger = "pet-click.head" | "pet-click.body" | "scheduler.free-activity";
 export type PetActionLineTouch = "single" | "repeat";
 
+export interface PetActionRevealPoint {
+  graphemeIndex: number;
+  atMs: number;
+}
+
 export interface PetActionLineCue {
   atMs: number;
   text: string;
+  revealPoints?: PetActionRevealPoint[];
 }
 
 export interface PetActionSingleLine {
@@ -47,6 +55,11 @@ export type PetActionDescription = PetActionMaterialDescription | PetActionClipD
 export const PET_ACTION_LINE_MAX_CODE_POINTS = 48;
 export const PET_ACTION_DESCRIPTION_MAX_CODE_POINTS = 160;
 export const PET_ACTION_LINE_MAX_COUNT = 32;
+export const PET_ACTION_LINE_DURATION_MS = 3_000;
+
+export function petActionCueEndMs(cues: readonly { atMs: number }[], index: number, durationMs: number): number {
+  return Math.min(cues[index].atMs + PET_ACTION_LINE_DURATION_MS, cues[index + 1]?.atMs ?? Infinity, durationMs);
+}
 
 export function normalizePetActionText(value: unknown, maxCodePoints: number): string | undefined {
   if (typeof value !== "string") return undefined;
@@ -74,13 +87,53 @@ function cueAtMs(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
-function sanitizeLineCue(value: unknown): PetActionLineCue | undefined {
-  if (typeof value !== "object" || value === null) return undefined;
-  if (!hasOnlyKeys(value as Record<string, unknown>, ["atMs", "text"])) return undefined;
-  const candidate = value as Partial<PetActionLineCue>;
-  const atMs = cueAtMs(candidate.atMs);
-  const text = normalizePetActionText(candidate.text, PET_ACTION_LINE_MAX_CODE_POINTS);
-  return atMs === undefined || text === undefined ? undefined : { atMs, text };
+/** The first glyph belongs to the cue itself. Point times use the clip clock. */
+export function findPetActionRevealPointIssue(cue: PetActionLineCue, endMs: number): string | undefined {
+  if (!("revealPoints" in cue)) return undefined;
+  const points = cue.revealPoints;
+  if (!Array.isArray(points) || !points.length) return "revealPoints";
+  const count = speechGraphemes(cue.text.trim()).length;
+  let previousIndex = 0;
+  let previousMs = cue.atMs;
+  for (const [index, point] of points.entries()) {
+    const path = `revealPoints[${index}]`;
+    if (!point || typeof point !== "object" || !hasOnlyKeys(point, ["graphemeIndex", "atMs"])) return path;
+    if (!Number.isSafeInteger(point.graphemeIndex) || point.graphemeIndex <= previousIndex || point.graphemeIndex >= count) {
+      return path + ".graphemeIndex";
+    }
+    if (!Number.isSafeInteger(point.atMs) || point.atMs <= previousMs || point.atMs >= endMs) return path + ".atMs";
+    previousIndex = point.graphemeIndex;
+    previousMs = point.atMs;
+  }
+  return undefined;
+}
+
+function cloneRevealPoints(points: PetActionRevealPoint[]): PetActionRevealPoint[] {
+  return points.map(({ graphemeIndex, atMs }) => ({ graphemeIndex, atMs }));
+}
+
+function readLineCues(values: unknown[]): PetActionLineCue[] | string {
+  const cues: PetActionLineCue[] = [];
+  for (const [index, value] of values.entries()) {
+    const path = `cues[${index}]`;
+    if (!value || typeof value !== "object" || !hasOnlyKeys(value, ["atMs", "text", "revealPoints"])) return path;
+    const candidate = value as Partial<PetActionLineCue>;
+    const atMs = cueAtMs(candidate.atMs);
+    if (atMs === undefined || (index > 0 && atMs <= cues[index - 1].atMs)) return path + ".atMs";
+    const text = normalizePetActionText(candidate.text, PET_ACTION_LINE_MAX_CODE_POINTS);
+    if (!text) return path + ".text";
+    const cue: PetActionLineCue = { atMs, text };
+    if ("revealPoints" in candidate) cue.revealPoints = candidate.revealPoints;
+    cues.push(cue);
+  }
+  // Each point also depends on the next cue's start. The clip duration is
+  // checked when resolving the material binding below.
+  for (const [index, cue] of cues.entries()) {
+    const issue = findPetActionRevealPointIssue(cue, petActionCueEndMs(cues, index, Infinity));
+    if (issue) return `cues[${index}].${issue}`;
+    if (cue.revealPoints) cue.revealPoints = cloneRevealPoints(cue.revealPoints);
+  }
+  return cues;
 }
 
 function sanitizeDescriptionCue(value: unknown): PetActionDescriptionCue | undefined {
@@ -96,12 +149,11 @@ function strictlyIncreasing<T extends { atMs: number }>(cues: T[]): boolean {
   return cues.every((cue, index) => index === 0 || cue.atMs > cues[index - 1].atMs);
 }
 
-function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
-  const allowed = new Set(keys);
-  return Object.keys(value).every((key) => allowed.has(key));
+function hasOnlyKeys(value: object, keys: readonly string[]): boolean {
+  return Object.keys(value).every((key) => keys.includes(key));
 }
 
-export function sanitizePetActionLine(value: unknown): PetActionLine | undefined {
+function readPetActionLine(value: unknown): PetActionLine | string | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const candidate = value as Record<string, unknown>;
   const trigger = candidate.trigger;
@@ -121,9 +173,9 @@ export function sanitizePetActionLine(value: unknown): PetActionLine | undefined
       return undefined;
     }
     if (!Array.isArray(candidate.cues) || candidate.cues.length === 0 || candidate.cues.length > PET_ACTION_LINE_MAX_COUNT) return undefined;
-    const cues = Array.from(candidate.cues, sanitizeLineCue);
-    if (cues.some((cue) => !cue) || !strictlyIncreasing(cues as PetActionLineCue[])) return undefined;
-    return { trigger, materialId, clipId, cues: cues as PetActionLineCue[] };
+    const cues = readLineCues(candidate.cues);
+    if (typeof cues === "string") return cues;
+    return { trigger, materialId, clipId, cues };
   }
   if (!hasOnlyKeys(candidate, ["trigger", "touch", "materialId", "text"])) return undefined;
   const text = normalizePetActionText(candidate.text, PET_ACTION_LINE_MAX_CODE_POINTS);
@@ -139,8 +191,13 @@ export function sanitizePetActionLine(value: unknown): PetActionLine | undefined
   };
 }
 
+export function sanitizePetActionLine(value: unknown): PetActionLine | undefined {
+  const line = readPetActionLine(value);
+  return typeof line === "string" ? undefined : line;
+}
+
 export function sanitizePetActionLines(value: unknown, options?: ActionTextOptions<PetActionLine>): PetActionLine[] | undefined {
-  return sanitizeActionTextEntries(value, sanitizePetActionLine, (line) =>
+  return sanitizeActionTextEntries(value, readPetActionLine, (line) =>
     "cues" in line ? JSON.stringify([line.materialId, line.clipId]) : undefined, options);
 }
 
@@ -174,7 +231,7 @@ export function sanitizePetActionDescriptions(
 
 export type ActionTextOptions<T> = {
   accepts?: (entry: T, index: number) => boolean;
-  onInvalid?: (index: number) => void;
+  onInvalid?: (index: number, path?: string) => void;
 };
 
 export function petActionClipDurationMs(clip: { frameCount: number; fps: number }): number {
@@ -195,13 +252,19 @@ export function findPetActionTextReferenceIssue(
   const clip = clips[entry.clipId];
   if (!clip || !Number.isFinite(clip.frameCount) || clip.frameCount <= 0 || !Number.isFinite(clip.fps) || clip.fps <= 0) return "clipId";
   const durationMs = petActionClipDurationMs(clip);
-  const cueIndex = entry.cues.findIndex((cue) => cue.atMs >= durationMs);
-  return cueIndex >= 0 ? `cues[${cueIndex}].atMs` : undefined;
+  for (const [index, cue] of entry.cues.entries()) {
+    if (cue.atMs >= durationMs) return `cues[${index}].atMs`;
+    if ("revealPoints" in cue && cue.revealPoints) {
+      const point = cue.revealPoints.findIndex(({ atMs }) => atMs >= durationMs);
+      if (point >= 0) return `cues[${index}].revealPoints[${point}].atMs`;
+    }
+  }
+  return undefined;
 }
 
 function sanitizeActionTextEntries<T extends PetActionLine | PetActionDescription>(
   value: unknown,
-  sanitizeEntry: (value: unknown) => T | undefined,
+  sanitizeEntry: (value: unknown) => T | string | undefined,
   getKey: (entry: T) => string | undefined,
   options?: ActionTextOptions<T>,
 ): T[] | undefined {
@@ -212,8 +275,8 @@ function sanitizeActionTextEntries<T extends PetActionLine | PetActionDescriptio
   const keys = new Set<string>();
   for (const [index, candidate] of value.entries()) {
     const entry = sanitizeEntry(candidate);
-    if (!entry || options?.accepts?.(entry, index) === false) {
-      options?.onInvalid?.(index);
+    if (!entry || typeof entry === "string" || options?.accepts?.(entry, index) === false) {
+      options?.onInvalid?.(index, typeof entry === "string" ? entry : undefined);
       continue;
     }
     const key = getKey(entry);
@@ -231,7 +294,10 @@ function sanitizeActionTextEntries<T extends PetActionLine | PetActionDescriptio
 
 export function clonePetActionLines(lines: PetActionLine[] | undefined): PetActionLine[] | undefined {
   return lines?.map((line) => "cues" in line
-    ? { ...line, cues: line.cues.map((cue) => ({ ...cue })) }
+    ? { ...line, cues: line.cues.map((cue) => ({
+      ...cue,
+      ...(cue.revealPoints ? { revealPoints: cloneRevealPoints(cue.revealPoints) } : {}),
+    })) }
     : { ...line });
 }
 

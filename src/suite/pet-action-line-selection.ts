@@ -1,3 +1,4 @@
+import { petActionCueEndMs } from "./pet-action-lines";
 import type {
   PetActionClipLines,
   PetActionLine,
@@ -6,7 +7,7 @@ import type {
   PetActionSingleLine,
 } from "./pet-action-lines";
 
-export const PET_ACTION_LINE_DURATION_MS = 3_000;
+export { PET_ACTION_LINE_DURATION_MS } from "./pet-action-lines";
 
 interface LineSelection {
   trigger: PetActionLineTrigger;
@@ -52,10 +53,11 @@ export function findPetActionClipLines(
 }
 
 /** Recompute from the displayed frame, including after a seek or a dropped page. */
-export function currentPetActionCueIndex(cues: readonly { atMs: number }[], atMs: number): number {
+export function currentPetActionCueIndex(cues: readonly { atMs: number; endMs?: number }[], atMs: number): number {
   for (let index = cues.length - 1; index >= 0; index--) {
-    const age = atMs - cues[index].atMs;
-    if (age >= 0) return age < PET_ACTION_LINE_DURATION_MS ? index : -1;
+    if (atMs < cues[index].atMs) continue;
+    const endMs = cues[index].endMs ?? petActionCueEndMs(cues, index, Infinity);
+    return atMs < endMs ? index : -1;
   }
   return -1;
 }

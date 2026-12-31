@@ -306,7 +306,13 @@ pub(super) fn activity_line_text(
                 .as_array()
                 .and_then(|cues| cues.get(cue_index))
                 .ok_or("line-unavailable")?;
-            if cue["atMs"]
+            // A quote cannot have been spoken before its last authored glyph.
+            // The WebView confirms the automatic tail only after it is visible.
+            let last_point = cue["revealPoints"]
+                .as_array()
+                .and_then(|points| points.last())
+                .unwrap_or(cue);
+            if last_point["atMs"]
                 .as_u64()
                 .is_none_or(|at_ms| at_ms > activity.request.at_ms)
             {

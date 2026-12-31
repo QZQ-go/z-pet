@@ -7,6 +7,7 @@ import {
 	type SpokenParagraph,
 } from "../chat/quick-reply-speech";
 import { PET_REPLY_BUBBLE_TTL_MS } from "../chat/pet-desktop-reply-bubble";
+import { speechBeatMs, speechGraphemes } from "../suite/pet-speech-rhythm";
 
 /** Placement reserves the final bounds, but only the visible host receives pointer hits. */
 export interface SpeechLayout {
@@ -45,10 +46,6 @@ interface PlaybackOptions {
 
 const EXIT_MS = 130;
 const SAVED_NOTICE: SpokenParagraph = { text: "回复已保存。", codeSpans: [] };
-
-function beat(letter: string): number {
-	return /[，、,；;：:。！？!?…]/u.test(letter) ? 250 : 50;
-}
 
 export function createQuickReplyPlayback({
 	host, text, durationMs, truncated, onNext, onEnd,
@@ -166,7 +163,7 @@ export function createQuickReplyPlayback({
 		shown = count;
 		ink.textContent = letters.slice(0, shown).join("");
 		if (shown < letters.length) {
-			schedule(beat(letters[shown - 1]));
+			schedule(speechBeatMs(letters[shown - 1]));
 			return;
 		}
 		host.dataset.petSpeech = phase = "reading";
@@ -177,7 +174,7 @@ export function createQuickReplyPlayback({
 	}
 
 	function setLine(line: string) {
-		letters = Array.from(new Intl.Segmenter().segment(line), item => item.segment);
+		letters = speechGraphemes(line);
 		open.setAttribute("aria-label", bubbles!.truncated ? line + " 查看完整回复" : line);
 	}
 

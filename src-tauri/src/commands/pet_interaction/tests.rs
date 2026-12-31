@@ -408,6 +408,69 @@ fn clip_text_discards_the_whole_bad_sequence_then_keeps_the_first_valid_binding(
 }
 
 #[test]
+fn reveal_points_match_the_package_parser_and_keep_compacted_indices() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../src/suite/pet-action-reveal-points.fixture.json"
+    ))
+    .unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let mut cue = fixture["cue"].clone();
+        cue["revealPoints"] = case["points"].clone();
+        let raw = authored_suite(
+            json!([
+                {"trigger":"scheduler.free-activity","materialId":"material","clipId":"clip",
+                    "cues":[{"atMs":0,"text":"开场"},cue]},
+                {"trigger":"pet-click.body","text":"后一句"}
+            ]),
+            json!([]),
+        );
+        let suite = suite_for_observation(&raw);
+        let group = find_group(&suite, "group").unwrap();
+        let valid = case["issue"].is_null();
+        let index = usize::from(valid);
+        assert_eq!(
+            group["lines"].as_array().unwrap().len(),
+            index + 1,
+            "{case}"
+        );
+        assert_eq!(line_text(group, index, None).unwrap(), "后一句");
+        if valid {
+            assert_eq!(line_text(group, 0, Some(1)).unwrap(), "e\u{301}👩🏽‍💻喵。");
+            assert_eq!(group["lines"][0]["cues"][1]["revealPoints"], case["points"]);
+        }
+    }
+}
+
+#[test]
+fn reveal_points_end_before_the_next_cue_or_three_seconds() {
+    for (next, point, valid) in [
+        (40, 39, true),
+        (40, 40, false),
+        (4000, 3009, true),
+        (4000, 3010, false),
+    ] {
+        let mut raw = authored_suite(
+            json!([{"trigger":"scheduler.free-activity","materialId":"material","clipId":"clip",
+                "cues":[{"atMs":10,"text":"喵呜","revealPoints":[{"graphemeIndex":1.0,"atMs":point}]},
+                    {"atMs":next,"text":"下一句"}]}]),
+            json!([{"materialId":"material","clipId":"clip","cues":[
+                {"atMs":10,"description":"静坐","revealPoints":[{"graphemeIndex":1,"atMs":point}]}]}]),
+        );
+        raw["clips"]["clip"] = local_clip(120);
+        let suite = suite_for_observation(&raw);
+        let group = find_group(&suite, "group").unwrap();
+        assert_eq!(group.get("lines").is_some(), valid, "{point}");
+        assert!(group.get("descriptions").is_none());
+        if valid {
+            assert_eq!(
+                group["lines"][0]["cues"][0]["revealPoints"][0]["graphemeIndex"],
+                1
+            );
+        }
+    }
+}
+
+#[test]
 fn broken_clip_or_reference_discards_only_the_affected_sequence() {
     let raw = authored_suite(
         json!([
@@ -703,6 +766,48 @@ fn confirmed_lines_keep_same_words_at_distinct_times_and_close_on_completion() {
     assert_eq!(data[0]["桌宠已说过"], json!(["哇", "哇"]));
     assert_eq!(data[0]["刚才画面"], quote);
     assert_eq!(data[0]["画面进度"], "短片已播完");
+}
+
+#[test]
+fn interrupting_a_pinned_line_only_keeps_whole_quotes_for_the_next_chat() {
+    let suite = json!({"actionGroupsV2":{"groups":[{"id":"group","lines":[
+        {"trigger":"scheduler.free-activity","clipId":"clip","materialId":"material","cues":[
+            {"atMs":1000,"text":"喵！蝴蝶，等等我～"},
+            {"atMs":7334,"text":"喵呜……","revealPoints":[
+                {"graphemeIndex":1,"atMs":7834},{"graphemeIndex":3,"atMs":8625}
+            ]}
+        ]}
+    ]}]}});
+    for (at_ms, stage) in [(7750, "扑空坐下"), (8625, "委屈地抬眼")] {
+        let mut state = SuiteRuntime::default();
+        let now = Instant::now();
+        let mut clip = activity(&mut state, now, 1);
+        let mut seen = PetInteractionConfirmRequest {
+            line_index: Some(0),
+            cue_index: Some(0),
+            ..confirm(&clip)
+        };
+        clip.at_ms = 1834;
+        state.activity(clip.clone(), Some("看见蝴蝶".into()), now);
+        state.confirm(&seen, &suite, "binding", ENABLED);
+        clip.at_ms = at_ms;
+        state.activity(clip.clone(), Some(stage.into()), now);
+        seen.cue_index = Some(1);
+        // Neither premature nor duplicate acknowledgements can add a quote.
+        state.confirm(&seen, &suite, "binding", ENABLED);
+        state.confirm(&seen, &suite, "binding", ENABLED);
+        state.cancel(cancel(&clip), now);
+        state.confirm(&seen, &suite, "binding", ENABLED);
+        let facts = state.take("binding", ENABLED).unwrap();
+        let data: Value = serde_json::from_str(facts.lines().nth(1).unwrap()).unwrap();
+        assert_eq!(data[0]["刚才画面"], stage);
+        let mut expected = vec!["喵！蝴蝶，等等我～"];
+        if at_ms == 8625 {
+            expected.push("喵呜……");
+        }
+        assert_eq!(data[0]["桌宠已说过"], json!(expected));
+        assert!(state.take("binding", ENABLED).is_none());
+    }
 }
 
 #[test]

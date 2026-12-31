@@ -51,6 +51,8 @@ export interface ActionPreviewRequest {
 	 * authoring previews from landing on an action node that plays forever.
 	 */
 	loopHold?: 'until-stop' | 'group-duration';
+	/** Start a clip trial at this decoded millisecond. Replay keeps the same origin. */
+	startAtMs?: number;
 }
 
 export interface ActionPreviewSessionState<TRequest extends ActionPreviewRequest = ActionPreviewRequest> {
@@ -271,7 +273,7 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 				// Scrubbing may begin before the first page has decoded or during
 				// the incoming flip. Only the latest target belongs to this request.
 				const player = runtime.getPreviewClip();
-				if (player && pendingSeek !== undefined) {
+				if (player && pendingSeek !== undefined && pendingSeek !== event.atMs) {
 					player.seek(pendingSeek);
 					if (!paused) player.resume();
 				} else if (player && paused) player.pause();
@@ -281,6 +283,9 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 					state = { ...state, message: event.reason === 'idle-mismatch'
 						? '静息图已更换，改用代表图' : event.reason === 'restricted'
 						? '本机限制动态播放，改用代表图' : '短片资源不可用，改用代表图' };
+					// A cached fallback reports visibility once the still timer is armed,
+					// after the transition and projection callbacks have already run.
+					if (!transitionPending) settle();
 				}
 			} else if (event.type === 'finished') {
 				clipPhase = undefined;
@@ -411,12 +416,16 @@ export function createActionPreviewSession<TRequest extends ActionPreviewRequest
 		const presenceLeaseId = playbackMode === 'loop' && holdsLoopUntilStop && isTemporaryMode(slot)
 			? beginLoopPresence(slot, group.id, generation)
 			: undefined;
+		// Decode the requested page before revealing this face. A scrub during
+		// the outgoing flip takes precedence over the saved replay origin.
+		const startAtMs = pendingSeek ?? request.startAtMs;
 		void runtime.dispatch({
 			type: 'play-action-group',
 			actionToken: slot,
 			actionGroupId: group.id,
 			...(request.materialId != null ? { materialId: request.materialId } : {}),
 			...(request.presentation ? { previewPresentation: request.presentation } : {}),
+			...(pinnedClip && startAtMs !== undefined ? { previewStartAtMs: startAtMs } : {}),
 			...(request.clipId ? { clipId: request.clipId } : {}),
 			previewPlaybackMode: playbackMode,
 			...(presenceLeaseId !== undefined ? { presenceLeaseId } : {}),

@@ -1,0 +1,20 @@
+{
+  "cue": { "atMs": 10, "text": " e\u0301👩🏽‍💻喵。 " },
+  "cases": [
+    { "points": [{ "graphemeIndex": 1, "atMs": 11 }, { "graphemeIndex": 3, "atMs": 291 }], "issue": null },
+    { "points": [], "issue": "revealPoints" },
+    { "points": null, "issue": "revealPoints" },
+    { "points": [null], "issue": "revealPoints[0]" },
+    { "points": [{ "graphemeIndex": 1, "atMs": 11, "extra": true }], "issue": "revealPoints[0]" },
+    { "points": [{ "graphemeIndex": 0, "atMs": 11 }], "issue": "revealPoints[0].graphemeIndex" },
+    { "points": [{ "graphemeIndex": 4, "atMs": 11 }], "issue": "revealPoints[0].graphemeIndex" },
+    { "points": [{ "graphemeIndex": 1.5, "atMs": 11 }], "issue": "revealPoints[0].graphemeIndex" },
+    { "points": [{ "graphemeIndex": 1, "atMs": 10 }], "issue": "revealPoints[0].atMs" },
+    { "points": [{ "graphemeIndex": 1, "atMs": 11.5 }], "issue": "revealPoints[0].atMs" },
+    { "points": [{ "graphemeIndex": 1, "atMs": 11 }, { "graphemeIndex": 2, "atMs": 292 }], "issue": "revealPoints[1].atMs" },
+    { "points": [{ "graphemeIndex": 2, "atMs": 11 }, { "graphemeIndex": 1, "atMs": 12 }], "issue": "revealPoints[1].graphemeIndex" },
+    { "points": [{ "graphemeIndex": 2, "atMs": 11 }, { "graphemeIndex": 2, "atMs": 12 }], "issue": "revealPoints[1].graphemeIndex" },
+    { "points": [{ "graphemeIndex": 1, "atMs": 12 }, { "graphemeIndex": 2, "atMs": 11 }], "issue": "revealPoints[1].atMs" },
+    { "points": [{ "graphemeIndex": 1, "atMs": 11 }, { "graphemeIndex": 2, "atMs": 11 }], "issue": "revealPoints[1].atMs" }
+  ]
+}

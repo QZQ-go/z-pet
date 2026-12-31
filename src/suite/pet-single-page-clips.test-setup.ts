@@ -21,13 +21,15 @@ vi.mock('./pet-system-suite-template', async importOriginal => {
   return { ...module, createBuiltinPetSuite() {
     const suite = module.createBuiltinPetSuite();
     for (const group of suite.actionGroupsV2?.groups ?? []) {
-      // These fixtures use only the first six frames of each clip. Assign
-      // separate, in-bounds cue times for testing their metadata round trips.
+      // Fit each sequence, including its intra-sentence points, in six frames.
       for (const entry of [...(group.lines ?? []), ...(group.descriptions ?? [])]) {
-        if ('cues' in entry) {
-          const cues = entry.cues;
-          cues.forEach((cue, index) => { cue.atMs = Math.floor(200 * (index + 1) / (cues.length + 1)); });
+        if (!('cues' in entry)) continue;
+        const times: { atMs: number }[] = [];
+        for (const cue of entry.cues) {
+          times.push(cue);
+          if ('revealPoints' in cue && cue.revealPoints) times.push(...cue.revealPoints);
         }
+        times.forEach((item, index) => { item.atMs = Math.floor(200 * (index + 1) / (times.length + 1)); });
       }
     }
     return suite;

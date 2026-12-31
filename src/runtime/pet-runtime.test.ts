@@ -586,7 +586,7 @@ describe("pet-runtime", () => {
     const prepare = vi.spyOn(clipPlayer, "prepareClip").mockImplementation(async (_clip, _canvas, signal, frame) => {
       signal.addEventListener("abort", cancel, {once: true});
       frame(new Uint8Array([255]), 0);
-      return { start: play, seek: vi.fn(), pause: vi.fn(), resume: vi.fn() };
+      return { startAtMs: 0, start: play, seek: vi.fn(), pause: vi.fn(), resume: vi.fn() };
     });
     const resolution = {
       ok: true as const, entryIdleMatch: false, description: {
@@ -666,7 +666,9 @@ describe("pet-runtime", () => {
       await vi.advanceTimersByTimeAsync(source === "automatic" ? 1000 : 0);
       expect(animate).toHaveBeenCalledOnce();
       expect(h.stage.dataset.petIdleMotion).toBeUndefined();
-      expect(h.events[1]).toMatchObject({type: "visible", presentation: "clip", selection: {source}});
+      expect(h.events[1]).toMatchObject({
+        type: "visible", presentation: "clip", selection: {source}, durationMs: 7 * 1000 / 24,
+      });
       expect(h.frontFace.querySelector(".pet-clip")?.getAttribute("data-frame")).toBe("0");
       expect(h.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
       h.prepare.mock.calls[0][3](new Uint8Array([1]), 6);
@@ -887,7 +889,9 @@ describe("pet-runtime", () => {
         actionGroupId: "break", materialId: "A", previewPlaybackMode: "once", previewPresentation: "static" });
       await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
       expect(h.resolveClip).not.toHaveBeenCalled();
-      expect(h.events[1]).toMatchObject({ type: "visible", presentation: "static", selection: {kind: "static"} });
+      expect(h.events[1]).toMatchObject({
+        type: "visible", presentation: "static", selection: {kind: "static"}, durationMs: 1_000 - PET_FLIP_TRANSITION_MS,
+      });
       expect(h.events[1]).not.toHaveProperty("reason");
     } finally { h.dispose(); }
   });

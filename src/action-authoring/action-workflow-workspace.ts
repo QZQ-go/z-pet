@@ -15,6 +15,7 @@ import { escapeHtml } from '../console/rendering';
 import { renderConsoleFloatingAction } from '../console/workspace-header-actions';
 import { mountActionWorkflowDropdown } from './pet-action-workflow-dropdown';
 import {
+	formatDurationLabel,
 	getFreeActivityPoolChains,
 	isSpeechPoolChain,
 	type PetActionWorkflowActionGroup,
@@ -78,6 +79,8 @@ export interface ActionWorkflowWorkspaceOptions {
 	 * standalone 审阅帧保持默认只读，不挂载写入监听。
 	 */
 	behaviorEditable?: boolean;
+	/** The console also hosts a clip timeline when the selected suite is read-only. */
+	showClipTimeline?: boolean;
 	/** Activity timing is a profile setting, available even when the suite is read-only. */
 	showActivitySettings?: boolean;
 }
@@ -616,7 +619,7 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 					<button type="button" class="pet-ui-button pet-ui-button--ghost pet-action-workflow__pool-collapse" aria-expanded="true" data-action-workflow-pool-collapse hidden>收起随机自由活动</button>
 					${editable ? renderCreateActionAffordance(group) : ''}
 					${renderRuntimePreview()}
-					<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host${action ? '' : ' hidden'}>${action ? renderInspector(data, group, action, editable) : ''}</div>
+					<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host${action ? '' : ' hidden'}>${action ? renderInspector(data, group, action, editable, options.showClipTimeline) : ''}</div>
 					${editable ? renderEdgeContextMenu() : ''}
 				</div>
 			</main>
@@ -877,7 +880,7 @@ function setupActionWorkflowInteraction(
 		travelerFrame = requestAnimationFrame(step);
 	};
 
-	const inspector = createBlueprintInspectorControls(host, inspectorHost, data, editable, currentGroup);
+	const inspector = createBlueprintInspectorControls(host, inspectorHost, data, editable, currentGroup, options.showClipTimeline);
 	const { dispatchTriggerUpdate, dispatchSpeechPoseUpdate } = inspector;
 	let restoringCanvasFocus = false;
 	const renderCanvas = (): void => {
@@ -1015,8 +1018,10 @@ function setupActionWorkflowInteraction(
 		panel.dataset.actionWorkflowRuntimePhase = state.phase;
 		panel.querySelector<HTMLElement>('[data-action-workflow-live-phase]')!.textContent = WORKFLOW_PREVIEW_PHASE_LABELS[state.phase];
 		panel.querySelector<HTMLElement>('[data-action-workflow-runtime-action]')!.textContent = state.chain?.action.name ?? '静息状态';
+		const duration = state.clipDurationMs !== undefined ? formatDurationLabel(state.clipDurationMs)
+			: state.chain?.fallback === '跟随工作信号' ? '持续至停止' : state.chain?.action.duration;
 		panel.querySelector<HTMLElement>('[data-action-workflow-live-detail]')!.textContent = state.message
-			?? (state.chain ? `${state.chain.trigger.name} · ${state.chain.fallback === '跟随工作信号' ? '持续至停止' : state.chain.action.duration}` : '待命');
+			?? (state.chain ? `${state.chain.trigger.name} · ${duration}` : '待命');
 		syncPlaybackControl();
 		panel.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.disabled = !state.chain;
 		renderCanvas();

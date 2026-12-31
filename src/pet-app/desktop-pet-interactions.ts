@@ -4,10 +4,11 @@ import { desktopPetSettings } from "../state/pet-interaction-settings";
 import type { PetPreferences } from "../state/pet-preferences-types";
 import type { PetActionClipLines, PetActionLineTrigger, PetActionSingleLine } from "../suite/pet-action-lines";
 import {
-  currentPetActionCueIndex,
+  petActionLineAt, planPetActionClipLines, playPetActionLine, type PetActionLinePlan,
+} from "../suite/pet-action-line-timing";
+import {
   drawPetActionLineRandom,
   findPetActionClipLines,
-  PET_ACTION_LINE_DURATION_MS,
   selectPetActionLine,
 } from "../suite/pet-action-line-selection";
 import { createPetInteractionObserver, type PetInteractionObservation } from "./pet-interaction-observation";
@@ -48,21 +49,28 @@ interface Playback {
   touch?: TouchRun;
   observation?: PetInteractionObservation;
   decideTimer?: Timer;
-  bubble?: { local: boolean; hide(): void };
+  answerDeadline?: number;
+  bubble?: { local: boolean; reveal(prefix: string): void; hide(): void };
+  stillEndsAt?: number;
   visible: boolean;
   clipId?: string;
-  sequence?: PetActionClipLines;
+  sequence?: { line: PetActionClipLines; plan: PetActionLinePlan };
   atMs: number;
   cueIndex: number;
-  activityPoints: number[];
+  stageTimes: number[];
 }
 
-export type PresentPetLine = (text: string, onDisplayed: () => void) => () => void;
+interface PlacedPetLine {
+  reducedMotion: boolean;
+  show(prefix: string): boolean;
+}
+
+export type PresentPetLine = (text: string, onPlaced: (view: PlacedPetLine) => void) => () => void;
 
 /** One owner for a desktop action's speaking opportunity. The runtime always
  * owns the pose and end time. Trials, chat stages and debug commands stay out. */
 export function createDesktopPetInteractions({
-  initialPreferences, host, present, now = Date.now, random = drawPetActionLineRandom,
+  initialPreferences, host, present, now = () => performance.now(), random = drawPetActionLineRandom,
 }: {
   initialPreferences: PetPreferences;
   host: PetInteractionHost;
@@ -119,45 +127,80 @@ export function createDesktopPetInteractions({
     });
   }
 
-  function show(playing: Playback, text: string, line?: PetActionSingleLine | PetActionClipLines, cueIndex?: number) {
+  function show(playing: Playback, text: string, line?: PetActionSingleLine | PetActionClipLines,
+    clip?: { cueIndex: number; prefix: string }) {
     if (current !== playing || (line && !playing.settings.actionLinesEnabled)) return;
     playing.bubble?.hide();
-    let timer: Timer | undefined;
-    let displayed = false;
+    const lineIndex = line && playing.action.lines.indexOf(line);
+    let surface: PlacedPetLine | undefined;
+    let pending = clip?.prefix;
+    let visiblePrefix = "";
+    let stopClock: (() => void) | undefined;
     let release: (() => void) | undefined;
     const bubble = {
       local: !!line,
+      reveal(prefix: string) {
+        if (current !== playing || playing.bubble !== bubble || prefix === visiblePrefix) return;
+        // While a native move is pending only the latest painted frame matters.
+        if (!surface) {
+          pending = prefix;
+          return;
+        }
+        // Native placement can finish before an overdue timeout task. Only
+        // that task may retire an unspoken answer and start a local fallback.
+        if (playing.answerDeadline !== undefined && now() >= playing.answerDeadline) return bubble.hide();
+        const shown = surface.show(prefix);
+        if (playing.bubble !== bubble) return;
+        if (!shown) return interrupt();
+        if (!visiblePrefix) {
+          if (playing.touch) {
+            playing.touch.spoken = true;
+            playing.answerDeadline = undefined;
+            clearTimeout(playing.decideTimer);
+            if (line) playing.history.nextTouch = now() + TOUCH_LINE_COOLDOWN_MS;
+          }
+          if (line) playing.history.previous.set(lineKey(playing), text);
+        }
+        visiblePrefix = prefix;
+        if (visiblePrefix === text) {
+          // The actual paint may be later than the last scheduled glyph.
+          if (clip) playing.observation?.activity(playing.clipId, playing.atMs);
+          playing.observation?.confirm(lineIndex, clip?.cueIndex);
+        }
+      },
       hide() {
         if (playing.bubble !== bubble) return;
         playing.bubble = undefined;
-        clearTimeout(timer);
+        stopClock?.();
         release?.();
       },
     };
     playing.bubble = bubble;
-    release = present(text, () => {
-      if (current !== playing || playing.bubble !== bubble || displayed) return;
-      displayed = true;
-      if (playing.touch) {
-        playing.touch.spoken = true;
-        clearTimeout(playing.decideTimer);
-      }
-      if (line) {
-        playing.history.previous.set(lineKey(playing), text);
-        if (playing.touch) playing.history.nextTouch = now() + TOUCH_LINE_COOLDOWN_MS;
-      }
-      playing.observation?.confirm(line && playing.action.lines.indexOf(line), cueIndex);
-      timer = setTimeout(bubble.hide, PET_ACTION_LINE_DURATION_MS);
+    release = present(text, view => {
+      if (current !== playing || playing.bubble !== bubble || surface) return;
+      surface = view;
+      if (pending !== undefined) return bubble.reveal(pending);
+      stopClock = playPetActionLine(text, {
+        durationMs: playing.stillEndsAt === undefined ? undefined : playing.stillEndsAt - now(),
+        reducedMotion: view.reducedMotion,
+        show: bubble.reveal,
+        onEnd: bubble.hide,
+      });
+      // The first reveal runs synchronously and can already lose the surface.
+      if (playing.bubble !== bubble) stopClock();
     });
+    if (playing.bubble !== bubble) release();
   }
 
   function takeTouch(source: TouchSource, group: string): TouchRun {
     const time = now();
     const part = source === "pet-click.head" ? "head" : "body";
-    if (!run || time - run.last > TOUCH_INTERVAL_MS) {
+    // A touch source has a single binding. A different group for the same
+    // source means the binding changed, even if the previous pose has ended.
+    if (!run || time - run.last > TOUCH_INTERVAL_MS || (run.source === source && run.group !== group)) {
       run = { started: time, last: time, source, group, touches: [part], total: 1, repeated: false, spoken: false };
     } else {
-      run.repeated = run.source === source && run.group === group;
+      run.repeated = run.source === source;
       run.last = time;
       run.source = source;
       run.group = group;
@@ -169,9 +212,10 @@ export function createDesktopPetInteractions({
   }
 
   function decideTouch(playing: Playback, touch: TouchRun) {
-    if (current !== playing || touch.spoken || touch.last - touch.started > MAX_TOUCH_RUN_MS) return;
+    const endsAt = playing.stillEndsAt ?? Infinity;
+    if (current !== playing || touch.spoken || touch.last - touch.started > MAX_TOUCH_RUN_MS || now() >= endsAt) return;
     function useLocal() {
-      if (!playing.settings.actionLinesEnabled || now() < playing.history.nextTouch) return;
+      if (!playing.settings.actionLinesEnabled || now() < playing.history.nextTouch || now() >= endsAt) return;
       const candidate = single(playing, touch.source);
       if (candidate) show(playing, candidate.text, candidate);
     }
@@ -179,23 +223,32 @@ export function createDesktopPetInteractions({
     const observation = playing.observation = observe(playing);
     // The host also enforces its per-suite single flight and billing cooldown.
     // A blocked model can still acknowledge a locally displayed fallback.
-    let expired = false;
-    function settle(result: PetInteractionResult) {
-      if (current !== playing || expired) return;
-      // Placement can wait for a stable cheek anchor or a native window move.
-      // An offered answer retains its deadline until it is actually visible.
-      if (result.status === "reply") return show(playing, result.text);
+    const started = now();
+    const deadline = Math.min(started + TOUCH_REPLY_TIMEOUT_MS, endsAt);
+    playing.answerDeadline = deadline;
+    function expireAnswer() {
+      if (current !== playing || playing.answerDeadline === undefined) return;
+      if (now() >= endsAt) return finish();
+      playing.answerDeadline = undefined;
       clearTimeout(playing.decideTimer);
-      if (result.status === "fallback") useLocal();
-    }
-    playing.decideTimer = setTimeout(() => {
-      if (current !== playing || touch.spoken) return;
-      expired = true;
       playing.bubble?.hide();
       observation.expireAnswer();
       useLocal();
-    }, TOUCH_REPLY_TIMEOUT_MS);
-    void observation.touch([...touch.touches], touch.total).then(settle);
+    }
+    function settle(result: PetInteractionResult) {
+      if (current !== playing || playing.answerDeadline === undefined) return;
+      // Placement can wait for a stable cheek anchor or a native window move.
+      // An offered answer retains its deadline until it is actually visible.
+      if (result.status === "reply") {
+        if (now() >= deadline) return expireAnswer();
+        return show(playing, result.text);
+      }
+      playing.answerDeadline = undefined;
+      clearTimeout(playing.decideTimer);
+      if (result.status === "fallback") useLocal();
+    }
+    playing.decideTimer = setTimeout(expireAnswer, Math.ceil(deadline - started));
+    void observation.touch([...touch.touches], touch.total, () => now() < deadline).then(settle);
   }
 
   function visibleTouch(playing: Playback, touch: TouchRun) {
@@ -203,57 +256,56 @@ export function createDesktopPetInteractions({
       && line.touch && (!line.materialId || line.materialId === playing.action.materialId));
     // Exactly 450 ms still belongs to the same run.
     const wait = playing.settings.touchAi || countMatters ? touch.last + TOUCH_INTERVAL_MS + 1 - now() : 0;
-    if (wait > 0) playing.decideTimer = setTimeout(() => decideTouch(playing, touch), wait);
+    if (wait > 0) playing.decideTimer = setTimeout(() => decideTouch(playing, touch), Math.ceil(wait));
     else decideTouch(playing, touch);
   }
 
   function progress(playing: Playback, atMs: number) {
     if (!playing.visible || !playing.clipId || atMs < playing.atMs) return;
     playing.atMs = atMs;
-    const points = playing.activityPoints;
+    const points = playing.stageTimes;
     if (points.length && points[0] <= atMs) {
       while (points.length && points[0] <= atMs) points.shift();
       playing.observation?.activity(playing.clipId, atMs);
     }
     const sequence = playing.sequence;
     if (!sequence) return;
-    const index = currentPetActionCueIndex(sequence.cues, atMs);
-    if (index === -1) {
+    const cue = petActionLineAt(sequence.plan, atMs);
+    if (!cue) {
       playing.bubble?.hide();
-    } else if (index > playing.cueIndex) {
-      playing.cueIndex = index;
-      show(playing, sequence.cues[index].text, sequence, index);
+    } else if (cue.cueIndex !== playing.cueIndex) {
+      playing.cueIndex = cue.cueIndex;
+      show(playing, cue.text, sequence.line, cue);
+    } else {
+      playing.bubble?.reveal(cue.prefix);
     }
   }
 
-  function collectActivityPoints(playing: Playback) {
-    const { clipId, action } = playing;
-    if (!clipId || !playing.observation) return;
-    const stages = action.descriptions.find(item => "cues" in item
-      && item.materialId === action.materialId && item.clipId === clipId);
-    const descriptions = stages && "cues" in stages ? stages.cues : [];
-    playing.activityPoints = [...descriptions, ...playing.sequence?.cues ?? []]
-      .map(cue => cue.atMs).filter(at => at > playing.atMs).sort((a, b) => a - b);
-  }
-
-  function visibleActivity(playing: Playback, presentation: "clip" | "static") {
+  function visibleActivity(playing: Playback, event: Extract<PetRuntimePlaybackEvent, { type: "visible" }>) {
     const { action, selection, settings } = playing;
-    const clipId = presentation === "clip" ? selection.clipRef?.id : undefined;
+    const clipId = event.presentation === "clip" ? selection.clipRef?.id : undefined;
     playing.clipId = clipId;
+    playing.atMs = clipId ? event.atMs ?? 0 : 0;
     if (settings.activityContext) {
       playing.observation = observe(playing);
-      playing.observation.activity(clipId, 0);
+      playing.observation.activity(clipId, playing.atMs);
+      const stages = action.descriptions.find(item => "cues" in item
+        && item.materialId === action.materialId && item.clipId === clipId);
+      if (stages && "cues" in stages) {
+        playing.stageTimes = stages.cues.map(cue => cue.atMs).filter(at => at > playing.atMs);
+      }
     }
     if (settings.actionLinesEnabled) {
       const candidate = clipId ? findPetActionClipLines(action.lines, action.materialId, clipId)
         : single(playing, "scheduler.free-activity");
       if (candidate && random() < settings.freeActivityLineChancePercent / 100) {
-        if ("cues" in candidate) playing.sequence = candidate;
+        if ("cues" in candidate) {
+          playing.sequence = { line: candidate, plan: planPetActionClipLines(candidate.cues, event.durationMs ?? Infinity) };
+        }
         else show(playing, candidate.text, candidate);
       }
     }
-    collectActivityPoints(playing);
-    if (clipId) progress(playing, 0);
+    if (clipId) progress(playing, playing.atMs);
   }
 
   function start(playbackId: number, selection: PetRuntimeMaterialSelection) {
@@ -277,7 +329,7 @@ export function createDesktopPetInteractions({
     current = {
       playbackId, selection, action, settings, history, visible: false,
       touch: touch ? takeTouch(source, selection.actionGroupId) : undefined,
-      atMs: 0, cueIndex: -1, activityPoints: [],
+      atMs: 0, cueIndex: -1, stageTimes: [],
     };
   }
 
@@ -290,8 +342,12 @@ export function createDesktopPetInteractions({
       if (event.type === "progress") return progress(current, event.atMs);
       if (current.visible) return;
       current.visible = true;
+      if (event.presentation === "static" && event.durationMs !== undefined) {
+        if (event.durationMs <= 0) return;
+        current.stillEndsAt = now() + event.durationMs;
+      }
       if (current.touch) visibleTouch(current, current.touch);
-      else visibleActivity(current, event.presentation);
+      else visibleActivity(current, event);
     },
     update(next: PetPreferences) {
       const switched = next.suiteLibrary.activeSuiteId !== preferences.suiteLibrary.activeSuiteId;
@@ -308,10 +364,14 @@ export function createDesktopPetInteractions({
       if (!settings.actionLinesEnabled) {
         current.settings.actionLinesEnabled = false;
         current.sequence = undefined;
-        collectActivityPoints(current);
         if (current.bubble?.local) current.bubble.hide();
       }
-      if (current.touch && current.settings.touchAi && !settings.touchAi) return interrupt();
+      if (current.touch && current.settings.touchAi && !settings.touchAi) {
+        if (!current.bubble?.local) return interrupt();
+        current.settings.touchAi = false;
+        current.observation?.cancel();
+        current.observation = undefined;
+      }
       if (!current.touch && !settings.activityContext) {
         current.settings.activityContext = false;
         current.observation?.cancel();

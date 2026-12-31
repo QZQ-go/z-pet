@@ -476,6 +476,31 @@ describe("pet-app control surface", () => {
 		expect(root.querySelector(".pet-settings-panel")).toBeNull();
 	});
 
+	it("interrupts the current line as soon as the menu opens, before native positioning", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const onInteractionInterrupt = vi.fn();
+		let finishPositioning!: () => void;
+		windowController.getWorkAreaAt = () => new Promise(resolve => {
+			finishPositioning = () => resolve({ position: { x: 0, y: 0 }, size: { width: 1920, height: 1080 } });
+		});
+		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(), appearance: createTestAppearance(),
+			storage: createStorageStub(), windowController, onInteractionInterrupt,
+		});
+		const menu = openContextMenu(root);
+		expect(onInteractionInterrupt).toHaveBeenCalledOnce();
+		await flushMicrotasks(8);
+		expect(menu.style.visibility).toBe("hidden");
+		finishPositioning();
+		await vi.advanceTimersByTimeAsync(0);
+		vi.stubGlobal("innerWidth", windowController.windowOuterSize.width);
+		vi.stubGlobal("innerHeight", windowController.windowOuterSize.height);
+		await vi.advanceTimersByTimeAsync(32);
+		expect(menu.style.visibility).toBe("");
+		expect(onInteractionInterrupt).toHaveBeenCalledOnce();
+	});
+
 	it("does not render a dedicated AI settings custom menu action", async () => {
 		const root = document.createElement("div");
 

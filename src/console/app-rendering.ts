@@ -936,7 +936,7 @@ export function renderConsoleMarkup({
 							? renderActionWorkflowWorkspace(
 									createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
 									blueprintWorkspaceState,
-									{ behaviorEditable: canEditSuite, showActivitySettings: true },
+									{ behaviorEditable: canEditSuite, showActivitySettings: true, showClipTimeline: true },
 								)
 								: renderActionEditorPanelMarkup({
 									section: activeSection,

@@ -236,14 +236,17 @@ export function createBuiltinPetSuite(): PetSuite {
             { atMs: 400, description: '小 Z 把手绕到身后，抽出一支巧克力冰棍。' },
             { atMs: 900, description: '小 Z 咬了一口，保持着咬冰棍的姿势定住。' },
             { atMs: 2000, description: '小 Z 还愣在原地，眼睛睁得大大的。' },
-            { atMs: 2800, description: '小 Z 才眯起眼睛，轻轻缩了缩肩膀。' },
-            { atMs: 3800, description: '小 Z 小声打了个寒颤，身体轻轻晃了晃。' },
+            { atMs: 3000, description: '小 Z 才眯起眼睛，轻轻缩了缩肩膀。' },
+            { atMs: 3834, description: '小 Z 小声打了个寒颤，身体轻轻晃了晃。' },
             { atMs: 4600, description: '小 Z 闭着眼睛，忍不住笑了。' },
           ] },
         ],
         lines: [
           { trigger: 'scheduler.free-activity' as const, materialId: iceMaterialId, clipId: 'ice', cues: [
-            { atMs: 2800, text: '好冷……喵。' },
+            { atMs: 2800, text: '好冷……喵。', revealPoints: [
+              { graphemeIndex: 1, atMs: 3000 },
+              { graphemeIndex: 4, atMs: 3834 },
+            ] },
           ] },
         ],
       };
@@ -254,11 +257,16 @@ export function createBuiltinPetSuite(): PetSuite {
         descriptions: [{ materialId: butterflyMaterialId, clipId: 'butterfly', cues: [
           { atMs: 1000, description: '小 Z 抬头看见一只蝴蝶。' },
           { atMs: 3000, description: '小 Z 正在追蝴蝶。' },
-          { atMs: 8000, description: '小 Z 没扑到蝴蝶，委屈地坐在地上。' },
+          { atMs: 7334, description: '小 Z 扑了个空，低着头坐在地上。' },
+          { atMs: 7834, description: '小 Z 没扑到蝴蝶，坐在地上委屈地抬起眼睛。' },
         ] }],
         lines: [{ trigger: 'scheduler.free-activity' as const, materialId: butterflyMaterialId, clipId: 'butterfly', cues: [
           { atMs: 1000, text: '喵！蝴蝶，等等我～' },
-          { atMs: 8000, text: '喵呜……' },
+          { atMs: 7334, text: '喵呜……', revealPoints: [
+            { graphemeIndex: 1, atMs: 7834 },
+            { graphemeIndex: 2, atMs: 8250 },
+            { graphemeIndex: 3, atMs: 8625 },
+          ] },
         ] }],
       };
     }

@@ -9,7 +9,8 @@ import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import { createBackupService, type BackupServiceOptions, type BackupCredentials, type BackupMemoryStore } from "./backup-service";
 import { BACKUP_MAX_BYTES, backupContext, hashBackupBytes, readBackupArchive } from "./backup-format";
 import { createPetSuiteClipPackageFixture } from "../suite/pet-suite-clip-package-fixture";
-import { importPetSuitePackageArchiveWithResult } from "../state/pet-preferences-package-io";
+import { exportActivePetSuitePackageArchive, importPetSuitePackageArchiveWithResult } from "../state/pet-preferences-package-io";
+import { updatePetActionGroupText } from "../suite/pet-action-group-updates";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createStoredAiSettingsState } from "../ai/ai-settings-persistence";
 import { DEFAULT_PET_SUITE_ID, exportActivePetSuitePackage, importPetSuitePackage, loadPetPreferences, PREFERENCES_KEY, savePetPreferences } from "../state/pet-preferences";
@@ -19,7 +20,7 @@ import { resolveInstalledUserAssetPath } from "../asset-store/pet-installed-asse
 import { createFakePreferencesRepository } from "../state/pet-preferences-repository-fake";
 import { createPetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { createPetPreferencesOperations } from "../state/pet-preferences-service-operations";
-import { setActiveSuiteInPreferences, updateSuiteById } from "../state/pet-preferences-service-state";
+import { cloneSuite, getActiveSuite, setActiveSuiteInPreferences, updateSuiteById } from "../state/pet-preferences-service-state";
 import { encodePreferencesEnvelope } from "../state/pet-preferences-envelope";
 
 describe("portable backup capacity", () => {
@@ -491,7 +492,7 @@ describe("application backup", () => {
       const group = actionGroupsV2.groups.find(({ id }) => id === 'rest-popsicle')!;
       const sequence = group.lines!.find((line) => 'cues' in line)!;
       const description = group.descriptions!.find((entry) => 'cues' in entry)!;
-      if (field === 'sentence') sequence.cues[0].text = '冰冰凉。';
+      if (field === 'sentence') sequence.cues[0].text = '好冷……喵！';
       if (field === 'cue time') sequence.cues[0].atMs += 1;
       if (field === 'description') description.cues[0].description = '小 Z 尝了一口冰棍，缩了缩肩。';
       savePetPreferences(source.storage, updateSuiteById(preferences, suite.id, { actionGroupsV2 }));
@@ -517,6 +518,52 @@ describe("application backup", () => {
       });
     },
   );
+
+  it("keeps a single moved glyph through save, copy, archive import and backup restore in separate stores", async () => {
+    const source = fixture();
+    addUserSuite(source);
+    const preferences = loadPetPreferences(source.storage);
+    const suite = getActiveSuite(preferences);
+    const iceGroup = (pet: typeof suite) => pet.actionGroupsV2!.groups.find(group => group.id === "rest-popsicle")!;
+    const group = iceGroup(suite);
+    const lines = structuredClone(group.lines!);
+    const cue = lines.find(line => "cues" in line)!.cues[0];
+    const [cold, meow] = cue.revealPoints!;
+    expect(cold.graphemeIndex).toBe(1);
+    expect(meow.graphemeIndex).toBe(4);
+    cold.atMs += 1;
+    const patch = updatePetActionGroupText(suite, group.id, { lines });
+    savePetPreferences(source.storage, updateSuiteById(preferences, suite.id, patch));
+
+    const reopened = loadPetPreferences(source.storage);
+    const saved = getActiveSuite(reopened);
+    expect(iceGroup(saved).lines).toEqual(lines);
+    const copy = cloneSuite(saved, { id: "second", name: "副本" });
+    const copiedLines = iceGroup(copy).lines!;
+    expect(copiedLines).toEqual(lines);
+    const copiedPoints = copiedLines.find(line => "cues" in line)!.cues[0].revealPoints!;
+    copiedPoints[0].atMs += 1;
+    copiedPoints.pop();
+    expect(iceGroup(saved).lines).toEqual(lines);
+
+    const bytes = await exportActivePetSuitePackageArchive(reopened, source.driver);
+    const recipient = fixture();
+    const imported = await importPetSuitePackageArchiveWithResult(
+      loadPetPreferences(recipient.storage), bytes!, recipient.driver, {},
+    );
+    if (imported.status !== "imported") throw new Error(imported.reason);
+    savePetPreferences(recipient.storage, setActiveSuiteInPreferences(imported.preferences, imported.importedSuiteId));
+    expect(iceGroup(getActiveSuite(loadPetPreferences(recipient.storage))).lines).toEqual(lines);
+    await recipient.service().exportBackup({ includeCredentials: false });
+
+    const destination = fixture();
+    destination.archive = recipient.archive;
+    const service = destination.service();
+    await service.importBackup((await service.openBackup())!);
+    const restored = getActiveSuite(loadPetPreferences(destination.storage));
+    expect(restored.provenance).toEqual({ type: "imported" });
+    expect(iceGroup(restored).lines).toEqual(lines);
+  });
 
   it("round trips an imported copy customized only by its idle motion", async () => {
     const source = fixture();

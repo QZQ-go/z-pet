@@ -2,9 +2,10 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-30（ZP-2026-0235 / 0236 画面进度与主桌宠互动）
+> 最后更新：2026-12-31（ZP-2026-0240 动作台词与画面同步）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
-> Verified: 2026-12-30
+> Verified: 2026-12-31
+> Code-Anchor: `src/suite/pet-action-line-timing.ts#petActionLineAt`
 > Code-Anchor: `src/pet-app/desktop-pet-interactions.ts#createDesktopPetInteractions`
 > Code-Anchor: `src/pet-app/pet-interaction-observation.ts#createPetInteractionObserver`
 > Code-Anchor: `src/runtime/pet-clip-player.ts#prepareClip`
@@ -175,17 +176,24 @@ WebView 先按自由活动路由抽取动作组，再在组内轮换素材，最
 
 点击、拖动、菜单、缩放、回复接管、换宠或隐藏会中止短片。停用自动播放或活动、解绑、换资源或切到低功耗 / 减少动态效果也会撤销当前片段。运行时取消读取、释放解码位图并丢弃过期回调。宿主隐藏 WebView 时 `document.hidden` 可能仍为 `false`，`syncClipVisibility()` 同时核对两侧。任一方隐藏就停止本次自由活动等待和播放，双方恢复且符合静息条件后重新等待完整间隔。
 
-`pet-clip-player.ts` 在首帧准备阶段只请求首页，开播后预读下一页。按首帧可见后的实际时间以 24 fps 选帧，保留末帧绘制机会，跳页或取消时释放旧页及迟到的位图。`pet-clip-assets.ts` 的 `decodePage` 同时返回位图和该页轮廓。缓存未命中时从同一位图的 alpha ≥ 128 像素派生轮廓，按摘要缓存、按最近使用顺序淘汰。每次绘制同步提交该帧轮廓，沿用现有指针采样和几何映射。翻面中按保守规则穿透。[分页预算](../assets/pet-clip-package.done.md#页时钟和预算)
+`pet-clip-player.ts` 准备时只请求首个目标帧所在页。桌面和整段试演从首页开始，指定句首试演直接解码该毫秒所在页。开播后预读下一页，按首帧可见后的实际时间以 24 fps 选帧，保留末帧绘制机会，跳页或取消时释放旧页及迟到的位图。`pet-clip-assets.ts` 的 `decodePage` 同时返回位图和该页轮廓。缓存未命中时从同一位图的 alpha ≥ 128 像素派生轮廓，按摘要缓存、按最近使用顺序淘汰。每次绘制同步提交该帧轮廓，沿用现有指针采样和几何映射。翻面中按保守规则穿透。[分页预算](../assets/pet-clip-package.done.md#页时钟和预算)
 
 ### 画面进度与桌面台词
 
-[素材播放](../../../src/runtime/pet-material-playback.ts)用 `playbackId` 关联 `started → visible → progress* → finished`。`started` 先登记来源、组与素材，`visible` 指明实际显示静图还是短片。翻面结束前的解码、隐藏面和预加载均不推进台词。播放器绘制成功后按 `ceil(frame × 1000 / fps)` 提交毫秒进度，片尾保留最后一个有效毫秒。试演允许暂停、按毫秒定位与恢复，拖动后按目标画面重新计算字幕。桌面保持单调，跨时点只显示当前有效句，重复帧和迟到的旧序号不能重播。[短片播放器](../../../src/runtime/pet-clip-player.ts) · [隔离试演](../../../src/runtime/action-preview-session.ts)
+[素材播放](../../../src/runtime/pet-material-playback.ts)用 `playbackId` 关联 `started → visible → progress* → finished`。`started` 先登记来源、组与素材，`visible` 指明实际显示静图还是短片。短片的 `visible.atMs` 给出首个可见画面的起始毫秒。指定句首试演和该请求的重播从句首开始，编辑器的「重播短片」从 0 开始。翻面结束前的解码、隐藏面和预加载均不推进台词。正常播放绘制成功后按 `ceil(frame × 1000 / fps)` 提交毫秒进度，片尾保留最后一个有效毫秒。试演允许暂停、按毫秒定位与恢复，拖动后按目标画面重新计算字幕。桌面保持单调，跨时点只显示当前有效句，重复帧和迟到的旧序号不能重播。[短片播放器](../../../src/runtime/pet-clip-player.ts) · [隔离试演](../../../src/runtime/action-preview-session.ts)
+
+`visible.durationMs` 由播放方给出。短片使用解析后的片长。定时静图使用调度或点击回落计时的剩余时间，包含本次随机偏移并扣除翻牌、加载耗时。缓存命中的静图在微任务里取值，让本轮有时间安装回落计时。静图和触摸短答等气泡定位就绪才开始单调计时，最多 3000 毫秒，已知剩余时间更短时随动作结束。减少动态效果时静图整句直显。
+
+[排字计划](../../../src/suite/pet-action-line-timing.ts)在开演或修改草稿时按扩展字素簇编排，桌面和蓝图按时间取可见前缀。首字随句首出现。相邻指定字之间按普通字 50 毫秒、停顿标点 250 毫秒的相对权重分配，连续省略号各占一拍。末个指定字之后恢复默认节奏，尽量预留 600 毫秒阅读，时间不足则等比压缩余字间隔，最短时随该字一起显示。无指定字时从句首按同样方式自动排字。与快捷回复共用[分字和节拍](../../../src/suite/pet-speech-rhythm.ts)，动作继续由原播放持有。
+
+短片每句的可见区间从 `atMs` 起，至句首加 3000 毫秒、下一句起点与片尾的最早者之前。仅用绘制进度取样，解码等待时停字，定位迟到时直接呈现最新有效前缀，跳过已过期的句子。以 24 fps 的 2800 毫秒为例，手动定位显示该毫秒的字幕，正常播放首个到达点为第 68 帧的 2834 毫秒。试演的倒拖、重播和暂停改字均按当前画面重新取样。[实机验收](../../tasks/done/ZP-2026-0240-pet-action-line-timing.md)
 
 [主窗](../../../src/bootstrap/main-pet-view.ts)只处理可见像素命中、拖动抑制和入口检查通过的可信触摸（`userTouch`）及调度器的自动活动。程序派发、聊天舞台、即时动作、工作姿态和蓝图试演均不进入互动。按本次选中的素材 ID 回查动作组，兼容旧单图槽位。桌面使用独立的[台词抽取](../../../src/suite/pet-action-line-selection.ts)，保留动作和素材抽取顺序。
 
 - 触摸按本宠合并，间隔 ≤ 450 ms，保留最近 8 个部位与总次数。连续超过 3 秒只做动作。连续条件按相邻的同入口、同组判断。先匹配素材专属句，再匹配次数，等条件尽量避开上句。本地触摸台词冷却 3 秒。启用 AI 时由同一个播放对象在短答、明确沉默、本地回退中择一，展示定位也受 2.5 秒期限约束。
 - 自由活动仅在本次静图有匹配单句、短片有匹配序列时决定是否开口。每次活动独立按[本机台词频率](../state/preferences-state.done.md)抽取一次，默认 25%，最高档在每次匹配时显示。命中的序列按实际画面推进。每句显示至多 3 秒，遇到下一句、动作结束或抢占立即收起。片中失败时放弃余句。关闭自动台词保留可见画面进度。
-- [互动观察](../../../src/pet-app/pet-interaction-observation.ts)串行取得宿主签发的版本，按序发送可见进度和展示确认，渲染不等待往返。只有气泡定位成功并实际显示后才提交句序。受打断的活动保留已发生部分，迟到结果按原身份失效。触摸与活动两个开关各自控制上报。宿主授权、模型期限和一次性取用见[会话生命周期](../ai/conversation-execution-lifecycle.done.md)。
+- [桌面互动](../../../src/pet-app/desktop-pet-interactions.ts)在首字真正可见时记本地避重、标记本轮触摸已开口、解除短答期限，并从此刻开始本地触摸冷却。整句含尾标点实际可见才按原索引确认。整句直显时在同一帧依次处理两件事。抢占、换宠、隐藏、销毁会清理气泡、定时器和余句，迟到回调只能操作原气泡。
+- [互动观察](../../../src/pet-app/pet-interaction-observation.ts)串行取得宿主签发的版本。按可见画面阶段与整句实际显示帧发送进度，同帧按进度、整句确认、正常完成入队。定位迟到时以真正亮出末字的画面为准。该帧进度上报失败时跳过相应引语，后续画面继续上报。逐字更新留在前端。触摸与活动两个开关各自控制上报。宿主授权、模型期限和一次性取用见[会话生命周期](../ai/conversation-execution-lifecycle.done.md)。
 
 ### 静息悬停回应
 

@@ -831,21 +831,26 @@ describe("pet-suite-package-import", () => {
 		expect(trustedSuite?.aiPersona).not.toHaveProperty("memorySummary");
 	});
 
-	it("locates a refused action text cue before installing archive or bundle assets", async () => {
+	it.each([
+		{ field: "atMs", cue: { atMs: 292, text: "太迟了。" } },
+		{ field: "revealPoints[1].atMs", cue: { atMs: 10, text: "太迟了。", revealPoints: [
+			{ graphemeIndex: 1, atMs: 11 }, { graphemeIndex: 2, atMs: 292 },
+		] } },
+	])("locates a refused action cue $field before installing archive or bundle assets", async ({ field, cue }) => {
 		const entries = createPetSuiteClipPackageFixture();
 		const validBundle = await parsePetSuitePackageArchive(zipSync(entries));
 		expect(validBundle).not.toBeNull();
 		const manifest = JSON.parse(strFromU8(entries['manifest.json'])) as PetSuitePackageManifest;
 		manifest.suite.actionGroups.groups[1].lines = [{
 			trigger: "scheduler.free-activity", materialId: "open-gift", clipId: "gift",
-			cues: [{ atMs: 292, text: "太迟了。" }],
+			cues: [cue],
 		}];
 		entries['manifest.json'] = strToU8(JSON.stringify(manifest));
 		const driver = createDriver();
 		const preferences = sanitizePetPreferences({});
 		const expected = {
 			status: "failed", reason: "invalid-manifest",
-			issue: { code: "invalid-action-text", actionGroupId: "break", materialId: "open-gift", path: "suite.actionGroups.groups[1].lines[0].cues[0].atMs" },
+			issue: { code: "invalid-action-text", actionGroupId: "break", materialId: "open-gift", path: `suite.actionGroups.groups[1].lines[0].cues[0].${field}` },
 		};
 		expect(await importPetSuitePackageArchiveWithResult(preferences, zipSync(entries), driver, {})).toEqual(expected);
 		expect(await importPetSuitePackageBundleWithResult(preferences, { ...validBundle!, manifest }, driver, {})).toEqual(expected);

@@ -968,7 +968,7 @@ export function mountActiveConsoleSectionInteractions({
 			root,
 			createActionWorkflowPreviewData(activeSuite, installedAssetRegistry, getPerformanceProfile()),
 			actionEditorPanelState.blueprintWorkspaceState,
-			{ behaviorEditable: canEdit, showActivitySettings: true },
+			{ behaviorEditable: canEdit, showActivitySettings: true, showClipTimeline: true },
 		);
 		const blueprintRoot = root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]");
 		if (blueprintRoot) {
@@ -1282,15 +1282,14 @@ export function mountActiveConsoleSectionInteractions({
 					});
 			};
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
-			let cleanupText: (() => void) | undefined;
+			const cleanupText = mountBlueprintActionText({
+				root, blueprintRoot, activeSuite, canEdit, installedAssetRegistry, installedAssetStoreIndex, appDataAssetStoreDriver,
+				getPerformanceProfile, createGalleryCatalog, preferencesService, preferencesRepositoryService,
+				applyLocalPreferenceUpdate, getPreferences, syncMarkup, toastController,
+			});
 			if (canEdit) {
 				blueprintRoot.addEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 				blueprintRoot.addEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
-				cleanupText = mountBlueprintActionText({
-					root, blueprintRoot, activeSuite, installedAssetRegistry, installedAssetStoreIndex, appDataAssetStoreDriver,
-					getPerformanceProfile, createGalleryCatalog, preferencesService, preferencesRepositoryService,
-					applyLocalPreferenceUpdate, getPreferences, syncMarkup, toastController,
-				});
 				blueprintRoot.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
 				blueprintRoot.addEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, handleSpeechPoseUpdate);
 			}
@@ -1299,7 +1298,7 @@ export function mountActiveConsoleSectionInteractions({
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
-				cleanupText?.();
+				cleanupText();
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, handleSpeechPoseUpdate);
 				previousCleanup?.();

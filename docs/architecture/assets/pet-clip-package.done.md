@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> Verified: 2026-12-30
+> Verified: 2026-12-31
 > Code-Anchor: src/suite/pet-suite-clip-manifest.ts#readManifest
 > Code-Anchor: src/suite/pet-suite-clip-package.ts#validatePetSuiteClipBundlePixels
 > Code-Anchor: src/asset-store/pet-clip-assets.ts#createRuntimePetClipReaders
@@ -85,7 +85,7 @@ v3 和 v4 使用[同一包预算](../../../src/suite/pet-suite-package-format.ts
 1. [解析器](../../../src/suite/pet-suite-clip-manifest.ts)检查组内素材 ID、绑定与引用归属、页数和预算。v4 复用基础字段清洗规则，发现清单值会被改写或丢弃时拒绝。目录和归档均要求相对路径、声明与载荷一致，分页使用小写 `assets/`。高于 v4 的未知版本提示升级应用。
 2. [安装与备份恢复](../../../src/suite/pet-suite-clip-package.ts)在第一项资产写入前核对每一页的容器、实际尺寸、有效帧和填充。WebView 从成品解码，Node [统一校验器](../../../ops/zpet-canonical-validate-core.mjs)用 [Photon](../../../ops/decode-pet-clip-page.mjs) 解码，随包构建内联 WebAssembly。单独的目录诊断可选用 `dwebp` 复核。禁止从包中接受点击掩码。
 3. [安装事务](./pet-suite-package-and-asset-store.done.md)将页映射为本机资产，补全图库时排除分页。按装好后的引用再算一次导出预算。若仅生成头像会超限，则不加可选头像。原内容仍超限时撤销本次资产，不提交一个无法继续分享的套组。
-4. [资产读取](../../../src/asset-store/pet-clip-assets.ts)先核对分页快照的地址和内容摘要。准备首帧只解码首页，开播后预读下一页。缓存未命中时从同一位图提取本页轮廓。轮廓按内容摘要缓存，最多 256 项且不超过 64 MiB。失效、重启或换窗后可由原始页重建。
+4. [资产读取](../../../src/asset-store/pet-clip-assets.ts)先核对分页快照的地址和内容摘要。准备时只解码起播页，默认是首页，指定句首试演时是该句起点所在页。开播后预读下一页。缓存未命中时从同一位图提取本页轮廓。轮廓按内容摘要缓存，最多 256 项且不超过 64 MiB。失效、重启或换窗后可由原始页重建。
 5. [导出](../../../src/suite/pet-suite-package-export.ts)将本机引用转回包内 ID，重建本机自动生成的图库键，保留作者自定义键。系统短片也带齐分页。停用、待适配的短片仍随包带走。个人开关、运行进度、缓存和私有记忆不随包导出。当前库和升级恢复槽均参与引用统计，解除绑定后由后续回收清理无引用页。
 
 [绑定与选材](../runtime/pet-action-group-contract.done.md)、[备份](../state/app-backup.done.md)和[制作流程](./zpet-hatch-authoring-pipeline.done.md)分别维护各自的边界。

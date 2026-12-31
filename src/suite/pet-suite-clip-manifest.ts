@@ -191,7 +191,7 @@ export function readPackageActionGroupText(
     }
     if (!Array.isArray(input)) invalid('');
     const entries = sanitize(input, {
-      onInvalid: (index) => invalid(`[${index}]`, input[index]),
+      onInvalid: (index, issue) => invalid(`[${index}]` + (issue ? '.' + issue : ''), input[index]),
       accepts: (entry, index) => {
         const issue = findPetActionTextReferenceIssue(entry, materials, clips);
         if (issue) invalid(`[${index}].${issue}`, entry);

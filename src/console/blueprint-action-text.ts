@@ -18,6 +18,7 @@ interface BlueprintTextOptions extends Pick<MountActiveConsoleSectionInteraction
 	'getPreferences' | 'syncMarkup' | 'toastController'> {
 	blueprintRoot: HTMLElement;
 	activeSuite: PetSuite;
+	canEdit: boolean;
 }
 
 export function mountBlueprintActionText(options: BlueprintTextOptions) {
@@ -57,7 +58,7 @@ export function mountBlueprintActionText(options: BlueprintTextOptions) {
 		return 'saved';
 	}
 
-	blueprintRoot.addEventListener(ACTION_WORKFLOW_LINES_EVENT, event => {
+	if (options.canEdit) blueprintRoot.addEventListener(ACTION_WORKFLOW_LINES_EVENT, event => {
 		const detail = (event as CustomEvent<ActionWorkflowLinesUpdateDetail>).detail;
 		if (!detail || !isSelected(detail.actionGroupId)) return;
 		// Accept only the mounted inspector. Once accepted, each edit belongs
@@ -79,10 +80,15 @@ export function mountBlueprintActionText(options: BlueprintTextOptions) {
 			syncMarkup() {
 				syncMarkup();
 				const editor = root.querySelector<HTMLDetailsElement>('[data-action-line-editor]');
-				if (editor?.dataset.actionLineEditor === detail.actionGroupId) editor.open = true;
+				if (editor?.dataset.actionLineEditor !== detail.actionGroupId) return;
+				editor.open = true;
+				const button = [...editor.querySelectorAll<HTMLButtonElement>('[data-clip-edit-material]')]
+					.find(item => item.dataset.clipEditMaterial === detail.materialId);
+				// Unbinding removes this material's clip entry from the inspector.
+				(button ?? editor.querySelector<HTMLElement>('summary'))?.focus();
 			},
 		});
-		if (!opened) toastController.show({ title: '无法编辑短片', message: '素材已变化，请重新打开动作组。' });
+		if (!opened) toastController.show({ title: '无法打开短片', message: '素材已变化，请重新打开动作组。' });
 	}, { signal });
 	return () => controller.abort();
 }

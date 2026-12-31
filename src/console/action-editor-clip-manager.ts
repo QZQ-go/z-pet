@@ -6,6 +6,7 @@ import {
 } from "../action-authoring/pet-action-workflow-preview";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { PetSuite, PetSuiteClip } from "../suite/pet-suite-model";
+import { isBuiltinPetSuite } from "../suite/pet-suite-policy";
 import { updatePetActionGroupText } from "../suite/pet-action-group-updates";
 import { PetPreferencesMutationConflictError } from "../state/pet-preferences-repository-service";
 import type { PetRuntimePlaybackEvent } from "../runtime/pet-runtime-contract";
@@ -137,7 +138,8 @@ function openEditor(
     .filter(item => item.assetRef && item.src);
   const modal = document.createElement("div");
   modal.className = `${ui.secondaryWindowModal} pet-clip-modal`;
-  modal.innerHTML = renderClipDialog(review);
+  const readOnly = isBuiltinPetSuite(base);
+  modal.innerHTML = renderClipDialog(review, readOnly);
   const background = [...root.children].filter(element => !element.hasAttribute("inert"));
   for (const element of background) element.setAttribute("inert", "");
   root.append(modal);
@@ -151,7 +153,7 @@ function openEditor(
   const playClip = button('[data-clip-play="clip"]');
   const stop = button("[data-clip-stop]");
   const pause = button("[data-clip-pause]");
-  const save = button("[data-clip-save]");
+  const save = modal.querySelector<HTMLButtonElement>("[data-clip-save]");
   const lifetime = new AbortController();
   const revision = clipDraftRevision(base);
   let draft = base;
@@ -184,20 +186,31 @@ function openEditor(
     stopTrial();
     modal.remove();
     for (const element of background) element.removeAttribute("inert");
-    if (!signal.aborted) opener.focus({ preventScroll: true });
+    // A window resize can put the original row outside its inspector's scroll area.
+    if (!signal.aborted) opener.focus();
   }
   signal.addEventListener("abort", close, { once: true });
 
   function setStatus(message: string, playing = false) {
     status.textContent = message;
+    const focused = document.activeElement;
     stop.disabled = !playing;
     pause.disabled = !playing || lastPresentation !== "clip" || !!fallback;
     pause.textContent = trial?.isPaused() ? "继续" : "暂停";
+    if ((focused === stop && stop.disabled) || (focused === pause && pause.disabled)) {
+      (lastPresentation === "clip" ? playClip : playStill).focus();
+    }
   }
 
   function syncDraftStatus() {
+    if (!save) {
+      notice.textContent = "官方内置 · 只读";
+      return;
+    }
     const changed = changedBinding || timeline?.changed();
-    notice.textContent = changed ? "保存后在桌面生效" : "试演不会影响桌面";
+    const issue = timeline?.pointIssues.keys().next().value;
+    notice.textContent = issue !== undefined ? `请修正第 ${issue + 1} 句的时点`
+      : changed ? "保存后在桌面生效" : "试演不会影响桌面";
     save.disabled = !changed;
   }
 
@@ -232,7 +245,7 @@ function openEditor(
     settings.innerHTML = review
       ? renderClipReview(entries.filter(item => item.clip?.kind === "flip"), target, registry)
       : renderClipSettings({
-          target, choices, portraits, registry, kind,
+          target, choices, portraits, registry, kind, readOnly,
           changedPortrait: !areSuiteAssetRefsEqual(first.material.assetRef, target.material.assetRef),
         });
     const host = settings.querySelector<HTMLElement>("[data-clip-timeline]");
@@ -240,7 +253,7 @@ function openEditor(
       notice, seek,
       onEdit() {
         syncDraftStatus();
-        if (trial?.isPaused() && editor) trial.seek(editor.currentTime());
+        if (lastPresentation === "clip" && !fallback) trial?.refreshLines();
       },
     }) : undefined;
     changedBinding = clipDraftRevision(draft) !== revision;
@@ -256,7 +269,7 @@ function openEditor(
     const playable = action?.lineMaterials?.some(material => material.id === target.materialId && material.enabled);
     playStill.disabled = !playable;
     const limit = motionLimit(performanceProfile);
-    const lines = timeline?.lines ?? action?.lines ?? [];
+    const lines = timeline?.previewLines ?? action?.lines ?? [];
     trial = mountActionMaterialPreview(stage, data, {
       actionGroupId: target.actionGroupId, materialId: target.materialId, clipId: binding?.id,
     }, onPlayback, message => setStatus(message), () => lines);
@@ -279,7 +292,7 @@ function openEditor(
   }
 
   async function submit() {
-    if (busy || save.disabled || confirmation || (editor && !editor.validate())) return;
+    if (!save || busy || save.disabled || confirmation || (editor && !editor.validate())) return;
     busy = true;
     stopTrial();
     dialog.setAttribute("aria-busy", "true");
@@ -317,10 +330,8 @@ function openEditor(
         options.syncMarkup();
         const row = [...root.querySelectorAll<HTMLElement>("[data-clip-entry]")]
           .find(item => item.dataset.clipEntry === first.materialId);
-        const inspector = [...root.querySelectorAll<HTMLButtonElement>("[data-clip-edit-material]")]
-          .find(item => item.dataset.clipEditMaterial === first.materialId);
         const action = review ? root.querySelector<HTMLElement>("[data-clip-review]")
-          : row?.querySelector<HTMLElement>("[data-clip-open]") ?? inspector;
+          : row?.querySelector<HTMLElement>("[data-clip-open]");
         if (action && !action.closest("[hidden], [inert], details:not([open])")) action.focus();
         options.toastController.show({ title: "动作短片已保存", tone: "success" });
         return;
@@ -339,20 +350,19 @@ function openEditor(
     save.focus();
   }
 
-  function play(presentation: "static" | "clip") {
+  function play(presentation: "static" | "clip", startAtMs = 0) {
     if (busy || !trial) return;
-    const replay = lastPresentation === presentation;
     lastPresentation = presentation;
     playClip.textContent = presentation === "clip" ? "重播短片" : "试演短片";
     playStill.textContent = presentation === "static" ? "重播静图" : "试演静图";
-    if (presentation === "clip") editor?.progress(0);
-    if (replay) trial.replay();
-    else trial.play(presentation);
+    if (presentation === "clip") editor?.progress(startAtMs);
+    // During a return flip the session's last started request can still be the portrait.
+    trial.play(presentation, startAtMs);
   }
 
   function seek(atMs: number, continuePlaying: boolean) {
     if (busy || playClip.disabled || !trial) return;
-    if (playingId === undefined || lastPresentation !== "clip" || fallback) play("clip");
+    if (playingId === undefined || lastPresentation !== "clip" || fallback) play("clip", atMs);
     // The session queues seeks until the first visible frame, including on a flip.
     trial.seek(atMs);
     editor?.progress(atMs);
@@ -411,7 +421,7 @@ function openEditor(
     }
   });
   stop.addEventListener("click", () => trial?.stop());
-  save.addEventListener("click", () => void submit());
+  save?.addEventListener("click", () => void submit());
   modal.querySelectorAll("[data-clip-cancel]").forEach(action =>
     action.addEventListener("click", () => { if (!busy || checking) close(); }));
   settings.addEventListener("change", event => {
@@ -446,8 +456,10 @@ function openEditor(
   }, { signal: lifetime.signal });
   window.addEventListener("keydown", event => {
     if (event.key === "Escape") {
-      event.preventDefault();
+      // Reserve Escape for the IME without also closing the parent material manager.
       event.stopImmediatePropagation();
+      if (event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
       if (confirmation) confirmation.cancel();
       else if (!busy || checking) close();
     } else if (event.key === "Tab") {
