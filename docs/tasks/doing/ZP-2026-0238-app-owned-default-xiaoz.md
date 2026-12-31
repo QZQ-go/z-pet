@@ -4,7 +4,7 @@ Priority: P1
 Title: 将小 Z 收敛为应用内置默认桌宠
 Owner: qzq
 Created: 2026-12-30
-Updated: 2026-12-30
+Updated: 2026-12-31
 Scope: bundled-default-pet-and-suite-ownership
 Source: 维护者于 2026-12-30 确认的产品方向
 Related: docs/KB/decisions/0020-app-owned-default-xiaoz.md，docs/architecture/INDEX.md
