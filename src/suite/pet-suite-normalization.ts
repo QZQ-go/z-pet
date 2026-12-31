@@ -386,7 +386,9 @@ export function sanitizeSuite(
     }, installedAssetRegistry);
     if (idle?.assetRef) appearanceRefs.idle = idle.assetRef;
   }
-  const shouldDropLegacyDefaultAvatar = cleanLegacyIdentity && isDefaultPetSuiteAvatar(nextAvatar);
+  const shouldDropLegacyDefaultAvatar = cleanLegacyIdentity
+    && provenance.type !== 'user'
+    && isDefaultPetSuiteAvatar(nextAvatar);
   const speechPose = sanitizePetSpeechPoseConfig(candidate.speechPose);
 
   const canonicalSuite = migratePetSuiteActionTemplatePlayback(projectPetActionGroupState({

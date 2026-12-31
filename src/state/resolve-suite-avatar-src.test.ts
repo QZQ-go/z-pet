@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { BUILT_IN_ASSET_REGISTRY } from '../asset-store/pet-asset-registry';
 import { createDefaultPetPreferences } from './pet-preferences-defaults';
+import { sanitizePetPreferences } from './pet-preferences-migration';
 import { resolveActiveSuiteCompanionIdentity } from './pet-suite-companion-identity';
 import { createBuiltinPetSuite } from './pet-system-suite-template';
 import { resolveSuiteAvatarIdleSource, resolveSuiteAvatarSrc } from './resolve-suite-avatar-src';
@@ -10,6 +11,20 @@ describe('resolveSuiteAvatarSrc', () => {
     expect(resolveSuiteAvatarSrc({
       avatar: { schemaVersion: 1, assetRef: { type: 'system', assetId: 'default-pet/avatar' } },
     })).toBe(BUILT_IN_ASSET_REGISTRY['default-pet/avatar']?.src);
+  });
+
+  it('keeps an explicit default avatar on a local user suite after normalization', () => {
+    const userSuite = {
+      ...createBuiltinPetSuite(),
+      id: 'legacy-user-copy',
+      provenance: { type: 'user' as const },
+    };
+    const preferences = sanitizePetPreferences({
+      suiteLibrary: { activeSuiteId: userSuite.id, suites: [userSuite] },
+    });
+    const activeSuite = preferences.suiteLibrary.suites.find((suite) => suite.id === userSuite.id)!;
+
+    expect(resolveSuiteAvatarSrc(activeSuite)).toBe(BUILT_IN_ASSET_REGISTRY['default-pet/avatar']?.src);
   });
 
   it('resolves installed user refs and leaves missing refs empty', () => {
