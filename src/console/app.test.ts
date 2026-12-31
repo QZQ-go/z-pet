@@ -666,7 +666,7 @@ describe("console app", () => {
 		expect(root.querySelector<HTMLTextAreaElement>('[data-action-description-text="1"]')!.value).toBe(descriptionInput.value);
 		root.querySelector<HTMLButtonElement>('[data-clip-edit-material]')!.click();
 		await vi.waitFor(() => expect(root.querySelector('[data-clip-timeline]')).not.toBeNull());
-		expect(root.querySelector<HTMLInputElement>('[data-clip-cue-text="0"]')!.value).toBe("嘶，冰到牙了。");
+		expect(root.querySelector<HTMLInputElement>('[data-clip-cue-text="0"]')!.value).toBe("好冷……");
 		root.querySelector<HTMLButtonElement>('[data-clip-cancel]')!.click();
 		expect(readIce().lines).toEqual(before.lines);
 		reopen();

@@ -164,7 +164,7 @@ describe('pet-suite-package-export', () => {
 			working: { type: 'system', assetId: 'default-pet/working' },
 		});
 		expect(bundle?.manifest.version).toBe(4);
-		expect(Object.keys(bundle!.assets)).toHaveLength(155);
+		expect(Object.keys(bundle!.assets)).toHaveLength(160);
 		expect(bundle!.manifest.suite.clips!.ice.entryIdleSha256).toBe(bundle!.manifest.suite.clips!.sleep.idleSha256);
 		expect(bundle!.manifest.suite.clips!.phone.entryIdleSha256).toBe(bundle!.manifest.suite.clips!.sleep.idleSha256);
 		expect(bundle!.manifest.suite.clips!.butterfly.entryIdleSha256).toBe(bundle!.manifest.suite.clips!.sleep.idleSha256);
@@ -291,7 +291,7 @@ describe('pet-suite-package-export', () => {
 		});
 	});
 
-	// This full-template round trip includes pixel validation of all 155 bundled sheets.
+	// This full-template round trip includes pixel validation of all 160 bundled sheets.
 	it('exports the suite speech pose config and keeps it through an import roundtrip', async () => {
 		const base = sanitizePetPreferences({});
 		const template = base.suiteLibrary.suites[0];
@@ -321,7 +321,7 @@ describe('pet-suite-package-export', () => {
 		expect(received.speechPose).toEqual(speechPose);
 		expect(received.avatar).toEqual(template.avatar);
 		expect(received.aiPersona).toEqual(template.aiPersona);
-		expect(Object.values(received.clips!).flatMap(clip => clip.pages)).toHaveLength(155);
+		expect(Object.values(received.clips!).flatMap(clip => clip.pages)).toHaveLength(160);
 		expect(received.clips!.ice.entryIdleSha256).toBe(template.clips!.sleep.idleSha256);
 		expect(received.clips!.phone.entryIdleSha256).toBe(template.clips!.sleep.idleSha256);
 		expect(received.clips!.butterfly.entryIdleSha256).toBe(template.clips!.sleep.idleSha256);

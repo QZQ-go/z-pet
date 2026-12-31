@@ -102,7 +102,7 @@ describe("free activity material clips", () => {
   });
 
   it.each([
-    ["rest-popsicle", 90, 1900, 45, "嘶，冰到牙了。"],
+    ["rest-popsicle", 120, 2800, 67, "好冷……"],
     ["xiaoz-butterfly", 240, 8000, 192, "呜呜..."],
   ] as const)("seeks before playing %s, edits the paused caption and replays from frame zero", async (id, frameCount, ms, frame, text) => {
     const { root, button, input, field } = await openMaterials(undefined, undefined, id);
@@ -171,11 +171,11 @@ describe("free activity material clips", () => {
     input("timeline-range", "1200");
     button("add-line-at").click();
     expect(document.activeElement).toBe(field('cue-text="0"'));
-    expect(field('cue-time="1"').value).toBe("1900");
+    expect(field('cue-time="1"').value).toBe("2800");
     button("save").click();
     expect(field('cue-text="0"').getAttribute("aria-invalid")).toBe("true");
     input('cue-text="0"', " 🧊 ");
-    const invalid = input('cue-time="1"', "3750");
+    const invalid = input('cue-time="1"', "5000");
     button("save").click();
     expect(document.activeElement).toBe(invalid);
     input('cue-time="1"', "1200");
@@ -187,12 +187,12 @@ describe("free activity material clips", () => {
     expect(document.activeElement).toBe(field('cue-text="1"'));
     input('cue-text="1"', "🍦".repeat(48));
     button("add-description-at").click();
-    input('description-cue-text="1"', "冰".repeat(161));
+    input('description-cue-text="2"', "冰".repeat(161));
     button("save").click();
-    expect(document.activeElement).toBe(field('description-cue-text="1"'));
-    input('description-cue-text="1"', "望着冰棍。");
+    expect(document.activeElement).toBe(field('description-cue-text="2"'));
+    input('description-cue-text="2"', "望着冰棍。");
     button("toggle").click();
-    expect(field('description-cue-text="1"').value).toBe("望着冰棍。");
+    expect(field('description-cue-text="2"').value).toBe("望着冰棍。");
     const failure = vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("disk full"); });
     button("save").click();
     await flushMicrotasks(60);
@@ -205,7 +205,7 @@ describe("free activity material clips", () => {
     await flushMicrotasks(60);
     expect(button("save")).toBeUndefined();
     expect(findPetActionClipLines(savedGroup().lines!, materialId, "ice")?.cues).toEqual([
-      { atMs: 1200, text: "🧊" }, { atMs: 2200, text: "🍦".repeat(48) }, { atMs: 3000, text: "好冰……" },
+      { atMs: 1200, text: "🧊" }, { atMs: 2200, text: "🍦".repeat(48) },
     ]);
     expect(savedGroup().descriptions).toContainEqual(expect.objectContaining({
       clipId: "ice", cues: expect.arrayContaining([{ atMs: 1200, description: "望着冰棍。" }]),
@@ -221,7 +221,7 @@ describe("free activity material clips", () => {
     const warning = root.querySelector('[role="alertdialog"]')!;
     expect(warning.textContent).toContain("新的台词 <br>");
     expect(warning.querySelector("br")).toBeNull();
-    expect(warning.textContent).toContain("缩起肩膀");
+    expect(warning.textContent).toContain("轻轻缩了缩肩膀");
     expect(warning.textContent).not.toContain("要来一口吗");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(field("cue-text").value).toBe("新的台词 <br>");

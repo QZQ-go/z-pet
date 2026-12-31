@@ -95,7 +95,7 @@ describe("desktop interaction ownership", () => {
       start(body, source).visible();
       const clip = start(ice, source);
       clip.visible();
-      clip.frame(2_200);
+      clip.frame(2_808);
     }
     interactions.setOccupied(true);
     touch();
@@ -277,8 +277,8 @@ describe("free activity follows the presented material", () => {
     const iceClip = start(ice);
     iceClip.visible();
     expect(random).toHaveBeenCalledTimes(2);
-    iceClip.frame(1_908);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["哇，有一只蝴蝶～", "呜呜...", "嘶，冰到牙了。"]);
+    iceClip.frame(2_808);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["哇，有一只蝴蝶～", "呜呜...", "好冷……"]);
     expect(host.status).not.toHaveBeenCalled();
   });
 
@@ -295,13 +295,13 @@ describe("free activity follows the presented material", () => {
 
     const iceClip = start(ice);
     iceClip.visible();
-    iceClip.frame(2_200);
+    iceClip.frame(2_808);
     iceClip.finish();
     const nextChase = start(butterfly);
     nextChase.visible();
     nextChase.frame(1_000);
     nextChase.frame(8_000);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["嘶，冰到牙了。", "哇，有一只蝴蝶～", "呜呜..."]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["好冷……", "哇，有一只蝴蝶～", "呜呜..."]);
   });
 
   it("uses only the clip cues and drops expired or interrupted clip cues", () => {
@@ -314,10 +314,10 @@ describe("free activity follows the presented material", () => {
     expect(hide).toHaveBeenCalledOnce();
     const serving = start(ice);
     serving.visible();
-    serving.frame(1_890);
+    serving.frame(2_790);
     expect(present).toHaveBeenCalledOnce();
-    serving.frame(1_908);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["呜呜...", "嘶，冰到牙了。"]);
+    serving.frame(2_808);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["呜呜...", "好冷……"]);
   });
 
   it.each(["lines off", "missed draw", "no lines"])("shares only reached stages when silent (%s)", async reason => {

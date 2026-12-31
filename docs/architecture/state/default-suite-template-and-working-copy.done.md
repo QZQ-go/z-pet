@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-30（模板 v10 将六组自由活动收敛为 clip-only）
+> 最后更新：2026-12-31（模板 v11 将吃冰棍改为长停顿小反应）
 > 更新触发：默认桌宠可编辑体验、系统内置套组保护、恢复默认、suite provenance / policy 或 System Registry seed 规则变化
 > Product-Decision: [ADR 0020](../../KB/decisions/0020-app-owned-default-xiaoz.md) 已将目标改为应用拥有的稳定内置小 Z；本文保留当前代码实现事实，实现跟踪见 [ZP-2026-0238](../../tasks/ready/ZP-2026-0238-app-owned-default-xiaoz.md)
 
@@ -246,9 +246,9 @@ System Suite Template
 
 这保证用户创作不被升级破坏，同时又允许官方默认体验继续演进。
 
-新建、添加默认套组或显式恢复默认时，[模板 v10](../../../src/suite/pet-system-suite-template.ts)提供六组 clip-only 自由活动。每组素材池只保留一份绑定短片的待机素材，不再生成备用静图、静图单句或静图描述。打瞌睡、伸懒腰与左右张望使用静息衔接，吃冰棍、玩手机和扑蝴蝶使用翻牌演出；吃冰棍和玩手机的首帧与静息图一致，运行时原面起播，片尾仍从最后一帧翻回待机。吃冰棍从待机开始，把手绕到身后抽出冰棍，咬一口后眯眼缩肩、抱臂打寒颤；玩手机从待机掏出手机，向右走到沙发前坐下，刷手机时晃腿。短片不可用时取消本次活动并回到静息，只有未绑定或已停用短片的素材才使用代表图、模板和普通计时。默认模板还为摸头写入单次和连续台词，为吃冰棍、玩手机和扑蝴蝶写入阶段描述及对应台词。模板专属文本只在 template-seeded 小 Z 工作副本中生成，构造其他角色套组时会被清除。
+新建、添加默认套组或显式恢复默认时，[模板 v11](../../../src/suite/pet-system-suite-template.ts)提供六组 clip-only 自由活动。每组素材池只保留一份绑定短片的待机素材，不再生成备用静图、静图单句或静图描述。打瞌睡、伸懒腰与左右张望使用静息衔接，吃冰棍、玩手机和扑蝴蝶使用翻牌演出；吃冰棍和玩手机的首帧与静息图一致，运行时原面起播，片尾仍从最后一帧翻回待机。吃冰棍从待机开始，把手绕到身后抽出冰棍，咬一口后先定住约两秒，再轻轻缩肩打个小寒颤；玩手机从待机掏出手机，向右走到沙发前坐下，刷手机时晃腿。短片不可用时取消本次活动并回到静息，只有未绑定或已停用短片的素材才使用代表图、模板和普通计时。默认模板还为摸头写入单次和连续台词，为吃冰棍、玩手机和扑蝴蝶写入阶段描述及对应台词。模板专属文本只在 template-seeded 小 Z 工作副本中生成，构造其他角色套组时会被清除。
 
-六段共引用 155 页，其中吃冰棍 90 帧、玩手机 240 帧、扑蝴蝶 240 帧。系统另保留 v6 版吃冰棍最后 5 页，以便旧副本继续读取和导出完整 120 帧。分页以系统资产 ID 引用，和用户导入片段一样进入套组短片声明、动作素材绑定与运行时投影。已有工作副本保留自己的活动池。添加一只默认桌宠即可体验全部六段并保留旧副本。
+六段共引用 160 页，其中吃冰棍 120 帧、玩手机 240 帧、扑蝴蝶 240 帧。系统另保留旧版吃冰棍页面，以便旧副本继续读取和导出完整 120 帧。分页以系统资产 ID 引用，和用户导入片段一样进入套组短片声明、动作素材绑定与运行时投影。已有工作副本保留自己的活动池。添加一只默认桌宠即可体验全部六段并保留旧副本。
 
 v5 增加可编辑的「悬停回应」动作组 `xiaoz-hover`，由 `pet-hover` 触发。该组复用 `feedback-shy` 槽位和本角色三张素材，身体点击仍走原有绑定。既有工作副本未设置新绑定时沿用原图歪身。
 
@@ -342,7 +342,7 @@ Action Editor 编辑当前 active suite。
 本方案已经在当前代码中落地，主要位置如下：
 
 - `src/suite/pet-system-suite-template.ts`：System Suite Template Registry 与默认模板 seed/reset 来源；
-- `src/suite/pet-system-suite-clips.ts`：模板 v10 的短片声明与系统分页引用；
+- `src/suite/pet-system-suite-clips.ts`：模板 v11 的短片声明与系统分页引用；
 - `src/suite/pet-suite-policy.ts`：suite provenance sanitize、template-seeded 判断与 suite policy projection；
 - `src/suite/pet-suite-normalization.ts` 承接默认套组 seed 与单套组兼容规范化，`src/state/pet-preferences-suite-library.ts` 将规则应用到整库；
 - `src/state/pet-preferences-service-state.ts`：suite CRUD helper、policy-driven delete guard、duplicate provenance 转换、template seed helper 与 template reset helper；

@@ -114,13 +114,13 @@ describe("material clip drafts", () => {
     group.lines!.push(general, sibling);
     group.descriptions!.push(siblingStage);
     expect(clipTextReferences(draft, first, "ice")).toEqual([
-      "1.9 秒 · 台词「嘶，冰到牙了。」",
-      "3 秒 · 台词「好冰……」",
-      "0.6 秒 · 阶段描述「小 Z 把手绕到身后，抽出一支巧克力冰棍。」",
-      "1.4 秒 · 阶段描述「小 Z 咬了一口，冰得眯起眼睛。」",
-      "1.9 秒 · 阶段描述「小 Z 缩起肩膀，抱着冰棍打寒颤。」",
-      "3 秒 · 阶段描述「小 Z 闭着眼睛，缩成一团还在发抖。」",
-      "3.5 秒 · 阶段描述「小 Z 还没缓过来，紧紧抱着冰棍。」",
+      "2.8 秒 · 台词「好冷……」",
+      "0.4 秒 · 阶段描述「小 Z 把手绕到身后，抽出一支巧克力冰棍。」",
+      "0.9 秒 · 阶段描述「小 Z 咬了一口，保持着咬冰棍的姿势定住。」",
+      "2 秒 · 阶段描述「小 Z 还愣在原地，眼睛睁得大大的。」",
+      "2.8 秒 · 阶段描述「小 Z 才眯起眼睛，轻轻缩了缩肩膀。」",
+      "3.8 秒 · 阶段描述「小 Z 小声打了个寒颤，身体轻轻晃了晃。」",
+      "4.6 秒 · 阶段描述「小 Z 闭着眼睛，忍不住笑了。」",
     ]);
     expect(clipTextReferences(draft, first)).toHaveLength(7);
     const replacement = choices.find(choice => choice.id === "butterfly")!;

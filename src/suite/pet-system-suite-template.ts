@@ -253,17 +253,17 @@ export const DEFAULT_SYSTEM_SUITE_TEMPLATE: SystemSuiteTemplate = {
           ...group,
           descriptions: [
             { materialId: iceMaterialId, clipId: 'ice', cues: [
-              { atMs: 600, description: '小 Z 把手绕到身后，抽出一支巧克力冰棍。' },
-              { atMs: 1400, description: '小 Z 咬了一口，冰得眯起眼睛。' },
-              { atMs: 1900, description: '小 Z 缩起肩膀，抱着冰棍打寒颤。' },
-              { atMs: 3000, description: '小 Z 闭着眼睛，缩成一团还在发抖。' },
-              { atMs: 3500, description: '小 Z 还没缓过来，紧紧抱着冰棍。' },
+              { atMs: 400, description: '小 Z 把手绕到身后，抽出一支巧克力冰棍。' },
+              { atMs: 900, description: '小 Z 咬了一口，保持着咬冰棍的姿势定住。' },
+              { atMs: 2000, description: '小 Z 还愣在原地，眼睛睁得大大的。' },
+              { atMs: 2800, description: '小 Z 才眯起眼睛，轻轻缩了缩肩膀。' },
+              { atMs: 3800, description: '小 Z 小声打了个寒颤，身体轻轻晃了晃。' },
+              { atMs: 4600, description: '小 Z 闭着眼睛，忍不住笑了。' },
             ] },
           ],
           lines: [
             { trigger: 'scheduler.free-activity' as const, materialId: iceMaterialId, clipId: 'ice', cues: [
-              { atMs: 1900, text: '嘶，冰到牙了。' },
-              { atMs: 3000, text: '好冰……' },
+              { atMs: 2800, text: '好冷……' },
             ] },
           ],
         };

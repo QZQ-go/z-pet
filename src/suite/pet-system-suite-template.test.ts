@@ -22,9 +22,6 @@ function previousWorkingCopy(version: 5 | 6) {
   } else {
     const { sleep, stretch, ice } = suite.clips!;
     ice.frameCount = 120;
-    for (let page = 15; page < 20; page++) {
-      ice.pages.push({ type: 'system', assetId: 'motion/ice/pet-' + page + '.webp' });
-    }
     suite.clips = { sleep, stretch, ice };
   }
   suite.actionGroupsV2!.groups = suite.actionGroupsV2!.groups.filter(group => !newer.has(group.id));
@@ -43,7 +40,7 @@ function previousWorkingCopy(version: 5 | 6) {
 }
 
 describe('working copies of 小 Z', () => {
-  it('keeps a v7 working copy free of the v10 sample text until reset', () => {
+  it('keeps a v7 working copy free of the v11 sample text until reset', () => {
     const old = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
     old.provenance = { type: 'template-seeded', templateId: DEFAULT_SYSTEM_SUITE_TEMPLATE.id, templateVersion: 7 };
     for (const group of old.actionGroupsV2!.groups) {
@@ -54,7 +51,7 @@ describe('working copies of 小 Z', () => {
     expect(getActiveSuite(loaded).provenance).toMatchObject({ templateVersion: 7 });
     expect(getActiveSuite(loaded).actionGroupsV2!.groups.every((group) => !group.lines && !group.descriptions)).toBe(true);
     const reset = getActiveSuite(resetSuiteFromTemplateInPreferences(loaded, old.id));
-    expect(reset.provenance).toMatchObject({ templateVersion: 10 });
+    expect(reset.provenance).toMatchObject({ templateVersion: 11 });
     expect(reset.actionGroupsV2!.groups.find(({ id }) => id === 'xiaoz-butterfly')).toMatchObject({
       lines: [{ cues: [{ atMs: 1000, text: '哇，有一只蝴蝶～' }, { atMs: 8000, text: '呜呜...' }] }],
       descriptions: [{ cues: [{ atMs: 1000 }, { atMs: 3000 }, { atMs: 8000 }] }],
@@ -67,8 +64,8 @@ describe('working copies of 小 Z', () => {
     const [sequence] = group.lines!;
     const [stageDescriptions] = group.descriptions!;
     if (!('cues' in sequence) || !('cues' in stageDescriptions)) throw new Error('Expected timed samples');
-    const overrun = { ...sequence, cues: [{ atMs: 3750, text: '片尾越界。' }] };
-    const overrunDescription = { ...stageDescriptions, cues: [{ atMs: 3750, description: '片尾越界。' }] };
+    const overrun = { ...sequence, cues: [{ atMs: 5000, text: '片尾越界。' }] };
+    const overrunDescription = { ...stageDescriptions, cues: [{ atMs: 5000, description: '片尾越界。' }] };
     expect(() => updatePetActionGroupText(suite, group.id, { lines: [overrun] })).toThrow();
     expect(() => updatePetActionGroupText(suite, group.id, { descriptions: [overrunDescription] })).toThrow();
     expect(group.lines).toEqual([sequence]);
@@ -96,7 +93,7 @@ describe('working copies of 小 Z', () => {
     const next = setActiveSuiteInPreferences({
       ...original, suiteLibrary: {...original.suiteLibrary, suites: [suite, copy]},
     }, copy.id);
-    expect(suite.provenance).toMatchObject({templateVersion: 10});
+    expect(suite.provenance).toMatchObject({templateVersion: 11});
     const signal = new AbortController().signal;
     for (const prefs of [original, next]) {
       const projection = createPetRuntimeProjectionFromPreferences(prefs);
@@ -108,7 +105,7 @@ describe('working copies of 小 Z', () => {
       for (const [groupId, clipId, assetId, kind, frameCount, pageCount] of [
         ['rest-phone', 'phone', 'default-pet/idle', 'flip', 240, 40],
         ['rest-tiptoe', 'look', 'default-pet/idle', 'idle', 120, 20],
-        ['rest-popsicle', 'ice', 'default-pet/idle', 'flip', 90, 15],
+        ['rest-popsicle', 'ice', 'default-pet/idle', 'flip', 120, 20],
         ['xiaoz-sleep', 'sleep', 'default-pet/idle', 'idle', 120, 20],
         ['xiaoz-stretch', 'stretch', 'default-pet/idle', 'idle', 120, 20],
         ['xiaoz-butterfly', 'butterfly', 'default-pet/idle', 'flip', 240, 40],
@@ -179,8 +176,8 @@ describe('working copies of 小 Z', () => {
       expect(still.clipRef).toBeUndefined();
     }
     const reset = resetSuiteFromTemplateInPreferences(loaded, old.id);
-    expect(getActiveSuite(reset).provenance).toMatchObject({templateVersion: 10});
-    expect(getActiveSuite(reset).clips?.ice.frameCount).toBe(90);
+    expect(getActiveSuite(reset).provenance).toMatchObject({templateVersion: 11});
+    expect(getActiveSuite(reset).clips?.ice.frameCount).toBe(120);
     expect(getActiveSuite(reset).clips?.butterfly.frameCount).toBe(240);
     expect(getActiveSuite(loaded).clips).toBeUndefined();
   });
