@@ -69,11 +69,14 @@ impl HostedPiRoute {
             && endpoint(self) == endpoint(saved)
     }
 
-    pub(crate) fn interaction_ready(&self) -> bool {
-        self.credential_policy.as_deref() != Some("required")
-            || self.credential_ref.as_deref().is_some_and(|reference| {
-                credentials::ai_credential_ref_present(reference).unwrap_or(false)
-            })
+    pub(crate) fn interaction_ready(&self) -> Result<bool, &'static str> {
+        if self.credential_policy.as_deref() != Some("required") {
+            return Ok(true);
+        }
+        let Some(reference) = self.credential_ref.as_deref() else {
+            return Ok(false);
+        };
+        credentials::ai_credential_ref_present(reference).map_err(|_| "credential-unavailable")
     }
 
     /// The touch has no hosted session, task, tool dispatcher, or retry path.

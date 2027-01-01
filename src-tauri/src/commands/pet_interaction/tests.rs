@@ -148,7 +148,56 @@ fn route_binding_rejects_unbound_touch_and_accepts_only_pool_activity() {
 }
 
 #[test]
-fn binding_version_tracks_candidate_identity_without_chat_existence() {
+fn preview_selects_the_first_usable_pool_model_and_preserves_saved_choices() {
+    let configuration = |id: &str, base: &str, enabled: bool, added: bool| {
+        json!({
+            "id": id, "providerId": "openai-compatible", "baseURL": base,
+            "authPolicy": "none", "apiFormat": "openai-chat-completions",
+            "models": [{"id": "shared", "enabled": enabled, "added": added}]
+        })
+    };
+    let address = "http://127.0.0.1:3100/v1";
+    let selection = |id: &str| chat_database::ChatModelSelection {
+        configuration_id: id.to_owned(),
+        model_id: "shared".into(),
+    };
+    let mut settings = json!({"state": {
+        "configurations": [configuration("other", address, true, true),
+            configuration("ordered-first", address, true, true),
+            configuration("disabled", address, false, true),
+            configuration("discovered", address, true, false),
+            configuration("no-address", "", true, true)],
+        "modelPoolOrder": [selection("removed"), selection("disabled"), selection("discovered"),
+            selection("no-address"), selection("ordered-first"), selection("other")]
+    }});
+
+    let preview = resolve_model(&settings, None, false).unwrap();
+    assert_eq!(preview.config["id"], "ordered-first");
+    let saved = resolve_model(&settings, Some(&selection("other")), false).unwrap();
+    assert_eq!(saved.config["id"], "other");
+    assert_eq!(
+        resolve_model(&settings, Some(&selection("disabled")), false).err(),
+        Some("model-unavailable")
+    );
+    assert_eq!(
+        resolve_model(&settings, None, true).err(),
+        Some("model-not-selected")
+    );
+
+    settings["state"]["modelPoolOrder"] = json!([selection("no-address")]);
+    assert_eq!(
+        resolve_model(&settings, None, false).err(),
+        Some("route-unsupported")
+    );
+    settings["state"]["modelPoolOrder"] = json!([]);
+    assert_eq!(
+        resolve_model(&settings, None, false).err(),
+        Some("empty-model-pool")
+    );
+}
+
+#[test]
+fn binding_version_tracks_candidate_identity_through_the_first_model_save() {
     let suite = json!({"id":"suite","aiPersona":{"identity":{"name":"小Z"}}});
     let config = json!({
         "providerId":"openai-compatible",
@@ -164,18 +213,28 @@ fn binding_version_tracks_candidate_identity_without_chat_existence() {
     };
     let route = ai::HostedPiRoute::interaction_route(&selection, &config, &model).unwrap();
     let candidate_version =
-        binding_version(&suite, "companion-candidate", 3, &model, &route).unwrap();
+        binding_version(&suite, "companion-candidate", 0, &model, &route).unwrap();
     let promoted_version =
-        binding_version(&suite, "companion-candidate", 3, &model, &route).unwrap();
+        binding_version(&suite, "companion-candidate", 1, &model, &route).unwrap();
     assert_eq!(candidate_version, promoted_version);
     assert!(!candidate_version.is_empty());
     assert_ne!(
         candidate_version,
-        binding_version(&suite, "different-candidate", 3, &model, &route).unwrap()
+        binding_version(&suite, "different-candidate", 1, &model, &route).unwrap()
     );
     assert_ne!(
         candidate_version,
-        binding_version(&suite, "companion-candidate", 4, &model, &route).unwrap()
+        binding_version(&suite, "companion-candidate", 2, &model, &route).unwrap()
+    );
+    let other_account = chat_database::ChatModelSelection {
+        configuration_id: "another-connection".into(),
+        ..selection
+    };
+    let other_route =
+        ai::HostedPiRoute::interaction_route(&other_account, &config, &model).unwrap();
+    assert_ne!(
+        candidate_version,
+        binding_version(&suite, "companion-candidate", 1, &model, &other_route).unwrap()
     );
 }
 

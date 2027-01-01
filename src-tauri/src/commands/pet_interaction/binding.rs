@@ -102,6 +102,66 @@ pub(super) fn saved_model<'a>(
     Ok((config, model))
 }
 
+pub(super) struct InteractionModel<'a> {
+    pub config: &'a Value,
+    pub model: &'a Value,
+    pub route: ai::HostedPiRoute,
+}
+
+pub(super) fn resolve_model<'a>(
+    settings: &'a Value,
+    saved: Option<&chat_database::ChatModelSelection>,
+    has_main_chat: bool,
+) -> Result<InteractionModel<'a>, &'static str> {
+    if let Some(selection) = saved {
+        let (config, model) = saved_model(settings, selection)?;
+        let route = ai::HostedPiRoute::interaction_route(selection, config, model)?;
+        return Ok(InteractionModel {
+            config,
+            model,
+            route,
+        });
+    }
+    if has_main_chat {
+        return Err("model-not-selected");
+    }
+
+    // Honor the saved model pool order until the first main-chat admission
+    // persists a choice. A status read does not assign a companion model.
+    let order = settings_state(settings)
+        .get("modelPoolOrder")
+        .and_then(Value::as_array)
+        .filter(|order| !order.is_empty())
+        .ok_or("empty-model-pool")?;
+    let mut first_blocked = None;
+    for selection in order.iter().filter_map(|reference| {
+        serde_json::from_value::<chat_database::ChatModelSelection>(reference.clone()).ok()
+    }) {
+        let Ok((config, model)) = saved_model(settings, &selection) else {
+            continue;
+        };
+        if model["added"].as_bool() == Some(false) {
+            continue;
+        }
+        let route = match ai::HostedPiRoute::interaction_route(&selection, config, model) {
+            Ok(route) => route,
+            Err(reason) => {
+                first_blocked.get_or_insert(reason);
+                continue;
+            }
+        };
+        if route.interaction_ready()? {
+            return Ok(InteractionModel {
+                config,
+                model,
+                route,
+            });
+        }
+        first_blocked.get_or_insert("missing-credential");
+    }
+    Err(first_blocked.unwrap_or("model-unavailable"))
+}
+
 pub(super) fn binding_version(
     suite: &Value,
     conversation_id: &str,
@@ -109,10 +169,9 @@ pub(super) fn binding_version(
     model: &Value,
     route: &ai::HostedPiRoute,
 ) -> Result<String, &'static str> {
-    // The candidate conversation ID is stable when the first main message is
-    // admitted. Keep this identity independent of whether its display row has
-    // been persisted yet so observations can cross that promotion boundary.
-    let identity = (suite, conversation_id, model_version, model, route);
+    // First admission preserves the candidate ID and saves its initial model
+    // at version 1. Carry observations across that step only for the same route.
+    let identity = (suite, conversation_id, model_version.max(1), model, route);
     let bytes = serde_json::to_vec(&identity).map_err(|_| "settings-unavailable")?;
     Ok(format!("{:x}", Sha256::digest(bytes)))
 }
@@ -122,13 +181,12 @@ pub(super) fn resolve(suite_id: &str) -> Result<Binding, &'static str> {
     let suite = active_suite(&preferences, suite_id)?;
     let target =
         chat_turns::interaction_companion_target(suite_id).map_err(|_| "host-unavailable")?;
-    let selection = target
-        .model_selection
-        .as_ref()
-        .ok_or("model-not-selected")?;
     let settings = user_profile::read_settings_for_host().map_err(|_| "settings-unavailable")?;
-    let (config, model) = saved_model(&settings, selection)?;
-    let route = ai::HostedPiRoute::interaction_route(selection, config, model)?;
+    let InteractionModel {
+        config,
+        model,
+        route,
+    } = resolve_model(&settings, target.model_selection.as_ref(), target.exists)?;
     let context_window = model["contextWindowTokens"]
         .as_u64()
         .and_then(|n| u32::try_from(n).ok());
@@ -146,7 +204,8 @@ pub(super) fn resolve(suite_id: &str) -> Result<Binding, &'static str> {
         provider_name: string_field(config, "serviceName")
             .unwrap_or_else(|| route.identity().0.to_owned()),
         model_name: string_field(model, "displayName")
-            .unwrap_or_else(|| selection.model_id.clone()),
+            .or_else(|| string_field(model, "id"))
+            .unwrap_or_else(|| route.identity().1.to_owned()),
         route,
         target,
         context_window,

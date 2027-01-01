@@ -85,8 +85,10 @@ const unavailableReasons: Record<string, string> = {
   "unsupported-platform": "请在桌面应用中使用互动聊天。",
   "suite-not-active": "桌宠已切换，请重新打开通用设置。",
   "model-not-selected": "请先为当前桌宠的主聊天选择模型。",
-  "model-unavailable": "主聊天的服务或模型已停用，请在 AI 设置中检查。",
-  "missing-credential": "请在 AI 设置中填写主聊天服务的 API Key。",
+  "empty-model-pool": "请在 AI 设置中添加并启用模型。",
+  "model-unavailable": "服务或模型已停用或移除，请在 AI 设置中检查。",
+  "missing-credential": "请在 AI 设置中填写模型服务的 API Key。",
+  "credential-unavailable": "暂时无法读取模型服务的 API Key，请稍后重试。",
   "route-unsupported": "当前主聊天模型暂不支持互动聊天。",
   "app-quiescing": "应用正在退出。",
   "settings-unavailable": "暂时无法读取模型设置，请稍后再试。",
@@ -97,9 +99,12 @@ const unavailableReasons: Record<string, string> = {
 function describeModel(status: PetInteractionStatus): string {
   const model = [status.providerName, status.modelName].filter(Boolean).join(" · ");
   const reason = status.available ? "" : unavailableReasons[status.reason ?? ""] ?? "暂时无法读取主聊天设置，请稍后再试。";
-  const scope = model && `互动使用当前桌宠已选的 ${model}。主聊天会在首条正式消息受理时建立。`;
+  const scope = model && (status.modelSource === "model-pool"
+    ? `互动暂用 ${model}（模型池中第一个可用模型）。`
+    : `互动使用当前桌宠已选的 ${model}。`);
+  const firstMessage = model && "主聊天会在首条正式消息受理时建立。";
   const cost = model && "带互动的追问若涉及工具，会用原问题再请求一次模型，可能额外计费。";
-  return [scope, cost, reason].filter(Boolean).join("");
+  return [scope, firstMessage, cost, reason].filter(Boolean).join("");
 }
 
 export function mountPetInteractionSettings({ root, signal, getPreferences, save, saveActivityLineChance, onError, readStatus = petInteractionHost.status }: {

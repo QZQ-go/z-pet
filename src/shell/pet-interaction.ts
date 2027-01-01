@@ -10,6 +10,7 @@ export interface PetInteractionStatus {
   reason?: string;
   providerName?: string;
   modelName?: string;
+  modelSource?: "companion" | "model-pool";
   version?: string;
 }
 

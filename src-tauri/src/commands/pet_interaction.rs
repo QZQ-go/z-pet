@@ -56,6 +56,8 @@ pub(crate) struct PetInteractionStatus {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) model_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) model_source: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) version: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub(crate) occupied: Option<bool>,
@@ -163,6 +165,7 @@ pub(crate) async fn pet_interaction_status(
         reason: unavailable(),
         provider_name: None,
         model_name: None,
+        model_source: None,
         version: None,
         occupied: Some(false),
     };
@@ -182,11 +185,18 @@ pub(crate) async fn pet_interaction_status(
     result.occupied = Some(busy);
     result.provider_name = Some(binding.provider_name);
     result.model_name = Some(binding.model_name);
-    if !binding.route.interaction_ready() {
-        result.reason = Some("missing-credential");
-    } else if busy {
-        result.reason = Some("occupied");
+    result.model_source = Some(if binding.target.model_selection.is_some() {
+        "companion"
     } else {
+        "model-pool"
+    });
+    result.reason = match binding.route.interaction_ready() {
+        Err(reason) => Some(reason),
+        Ok(false) => Some("missing-credential"),
+        Ok(true) if busy => Some("occupied"),
+        Ok(true) => None,
+    };
+    if result.reason.is_none() {
         result.available = true;
         if window.label() == "main" && (binding.flags.touch || binding.flags.activity) {
             result.version = Some(lock_host()?.entry(request.suite_id).or_default().issue(
@@ -257,7 +267,7 @@ pub(crate) async fn pet_interaction_report(
         {
             return Ok(outcome("ignored"));
         }
-        let ready = binding.route.interaction_ready();
+        let ready = binding.route.interaction_ready() == Ok(true);
         let cancel = {
             let mut host = lock_host()?;
             let Some(state) = host.get_mut(&request.suite_id) else {
@@ -392,18 +402,17 @@ pub(crate) fn settings_committed<R: Runtime>(
         .collect::<Vec<_>>();
     drop(host);
     for suite in suites {
-        let Some(selection) = chat_turns::interaction_companion_target(&suite)
-            .ok()
-            .and_then(|target| target.model_selection)
-        else {
+        let Some(target) = chat_turns::interaction_companion_target(&suite).ok() else {
             continue;
         };
-        let identity = |settings: &Value| {
-            let (config, model) = saved_model(settings, &selection).ok()?;
-            let route = ai::HostedPiRoute::interaction_route(&selection, config, model).ok()?;
-            Some((route, model.clone()))
-        };
-        if identity(previous) != identity(next) {
+        let saved = target.model_selection.as_ref();
+        let before = resolve_model(previous, saved, target.exists)
+            .ok()
+            .map(|m| (m.route, m.model));
+        let after = resolve_model(next, saved, target.exists)
+            .ok()
+            .map(|m| (m.route, m.model));
+        if before != after {
             if let Ok(mut host) = lock_host() {
                 if let Some(state) = host.get_mut(&suite) {
                     state.clear_disabled(Flags::default());
