@@ -4,7 +4,7 @@
 > 维护人：qzq
 > 最后更新：2027-01-02（内置小 Z 首次见面资格）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化；内置套组启动刷新、提交保护与本机展示偏好归属变化
-> Verified: 2027-01-02
+> Verified: 2027-01-01
 > Code-Anchor: src/shell/pet-first-meeting.ts#consumeFirstMeeting
 > Code-Anchor: src/state/pet-interaction-settings.ts#desktopPetSettings
 > Code-Anchor: src/state/pet-desktop-setting.ts#persistDesktopPetSetting

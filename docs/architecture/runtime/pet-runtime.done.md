@@ -4,7 +4,7 @@
 > 维护人：qzq
 > 最后更新：2027-01-02（初次见面中的点击、演出和悬停）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
-> Verified: 2027-01-02
+> Verified: 2027-01-01
 > Code-Anchor: `src/pet-app/first-meeting.ts#createPetFirstMeeting`
 > Code-Anchor: `src/suite/pet-action-line-timing.ts#petActionLineAt`
 > Code-Anchor: `src/pet-action-line-bubble.ts#layoutPetActionBubble`
