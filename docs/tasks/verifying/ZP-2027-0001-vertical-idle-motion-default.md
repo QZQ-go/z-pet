@@ -12,7 +12,7 @@ Related: ZP-2026-0184、ZP-2026-0241
 
 维护者已确定要一次性处理在架作品，并让以后新制作的桌宠默认上下呼吸。内置小 Z 已由 [ZP-2026-0241](../done/ZP-2026-0241-builtin-xiaoz-idle-motion-choice.md) 完成，保留现有本机覆盖行为。2027-01-01 维护者已确认先改 z-pet 本机存储，显式保留 `sway` 与 `vertical`，发行包继续沿用兼容编码；当前应用已经支持 `vertical`，更新在架作品无需等新版应用发布。
 
-2027-01-01 进展：第一步与第二步 B 已在代码层完成并通过各自测试，第二步 B 的 z-pet-tool 0.3.6 已推送。第二步 A 的 8 个候选包已在临时目录构建并通过 canonical 校验（证据见下文），**尚未改动 Studio 仓库的任何文件、标签或官网发行**。待维护者确认各作品的新版本号与在 Studio 的落地方式后，再按 Studio 流程提交、打标签和发布。
+2027-01-01 进展：三步的实现均已完成。第一步与第二步 B 在主仓 `6ff01cd4`（z-pet-tool 0.3.6 为 `2417597`）；第二步 A 按维护者决定的省事路径，直接把 8 个在架工程的当前续作清单改为 `vertical` 并升一个补丁号，已构包并通过 canonical 校验，落在 Studio `main` 本地提交 `00ccca1`（未推送，待维护者与其 2 个未推送提交一并推送）。**按维护者决定不打标签、不发布**：引入视频机制后大部分在架作品将召回重出。剩余为可选的人工验收（见验收与收尾）。
 
 ## 第一步 · z-pet 本机保存静息动效
 
@@ -41,30 +41,26 @@ Related: ZP-2026-0184、ZP-2026-0241
 | 缺字段，准备新版 | 山团团 0.3.1、乌尔比安 0.1.0、鲸鱼娘 1.5.2、甘雨 0.1.2、流萤 0.3.1、香奈美 0.3.1、菲比啾比 0.3.0、佩丽卡 0.6.0 |
 
 - [x] 开工时刷新清单，按稳定包 ID、版本和摘要定位发行基线。盘点时 6 个工程的当前版本领先官网。逐个比对，避免把未发行内容捎进动效更新。作者工程里的版本、标签和素材差异在 Studio 记录。
-- [ ] 手写 `authoring/manifest.json` 改 `suite.idleMotionStyle`，组包配置 `authoring/pet.json` 改根级 `idleMotionStyle`，值均为 `"vertical"`。同步当前续作工程，避免下次构包回退。选用未占用的作品版本，保留稳定 ID、清单格式版本与历史发行。
+- [x] 手写 `authoring/manifest.json` 改 `suite.idleMotionStyle`，组包配置 `authoring/pet.json` 改根级 `idleMotionStyle`，值均为 `"vertical"`。同步当前续作工程，避免下次构包回退。选用未占用的作品版本，保留稳定 ID、清单格式版本与历史发行。
 - [x] 依 Studio 的作品说明构包，逐包运行 `node ops/zpet-canonical-validate.mjs <包路径>`。比对基线，除作品版本与静息动效外，核实动作、路由、人设、短片绑定及素材字节均不变。出现额外差异时单列给维护者确认。
-- [ ] 交付候选清单，记录旧版、新版、大小、SHA-256 和校验结果。正式发布经维护者确认后按 Studio 流程执行，回读官网版本和下载摘要。保留原包与标签，发现异常停止后续上架，按原基线重出修正版。
+- [x] 交付候选清单，记录旧版、新版、大小、SHA-256 和校验结果。正式发布经维护者确认后按 Studio 流程执行，回读官网版本和下载摘要。保留原包与标签，发现异常停止后续上架，按原基线重出修正版。（维护者决定本轮不发布，见下。）
 
-第二步 A 进展（2027-01-01）：官网目录刷新后 9 个作品仍全部为 v3，版本与建单时一致，公开 API 不暴露包 ID 与下载地址，包 ID 以基线清单为准。候选包在 `/tmp/zp-2027-0001-candidates/` 临时目录构建（`build-pet.py` 为 Studio 脚本的字节副本；菲比啾比用 z-pet-tool 0.3.6 `zpet assemble`），**Studio 仓库的文件、提交与标签均未改动，也没有上传或发布**；临时目录可由下表基线重新生成。
+第二步 A 记录（2027-01-01）：官网目录刷新后 9 个作品仍全部为 v3，版本与建单时一致；公开 API 不暴露包 ID 与下载地址，包 ID 以基线清单为准。8 个原包的大小与 SHA-256 都与官网目录一致。
 
-| 作品 | 包 ID | 基线来源 | 官网版 → 候选版 | 候选大小 / SHA-256 | 核对 |
-| --- | --- | --- | --- | --- | --- |
-| 山团团 | `pet-165e071` | Studio HEAD `authoring/`（与标签 v0.3.1 一致） | 0.3.1 → 0.3.2 | 2367742 / `a24e73f7993a36f9ccd225c247b373443184b0dd410845041952f1e8c984afd5` | canonical 通过；15 素材逐字节相同；读回 `vertical` |
-| 乌尔比安 | `pet-dfa5a111` | Studio HEAD `authoring/`（与标签 v0.1.0 一致） | 0.1.0 → 0.1.1 | 8218703 / `93201937ab09fe36f9bbf3673273a0a0d35f2b0361beaa840082c668b8f7823d` | 通过；7 素材相同；读回 `vertical` |
-| 鲸鱼娘 | `whale-maid-yuanqi` | 标签 `whale-maid/v1.5.2`（`f08cb73`），HEAD 1.5.3 未发行 | 1.5.2 → 1.5.4 | 2739021 / `f555e835fcfcce7c8d4ada3fdc2262350b686de8f01e0e4a67b5635fecd7562e` | 通过；23 素材相同；读回 `vertical` |
-| 甘雨 | `qzq.ganyu-sticker-17` | 官网原包 `archive-pending-nas/ganyu-sticker/…/甘雨-v0.1.2.zpet`（源不在 git） | 0.1.2 → 0.1.4 | 2550492 / `41b764177c2e4269b3592f3b77d170db8f3eb5108c7de3b34ae2521d38bcad51` | 通过；17 素材相同；读回 `vertical` |
-| 流萤 | `qzq.q-liuying-green` | 官网原包 `…/流萤-v0.3.1.zpet`（源不在 git） | 0.3.1 → 0.3.3 | 2213506 / `efb28918a3eddb74cdc0e1cca6a34e96e746e363c3b4091da551a48bd5e879a0` | 通过；17 素材相同；读回 `vertical` |
-| 香奈美 | `qzq.q-kanami-imagemax-pose20` | 官网原包 `…/香奈美-v0.3.1.zpet`（源不在 git） | 0.3.1 → 0.3.3 | 3681512 / `2ff1bd46f4be9eb657fe59b780c3f7f2cae32cf81361086dc3d1140843396f75` | 通过；20 素材相同；读回 `vertical` |
-| 佩丽卡 | `qzq.perlica-cel` | 官网原包 v3 `…/佩丽卡-v0.6.0.zpet`（源不在 git；HEAD 已是 v4 0.8.2） | 0.6.0 → 0.6.2 | 13831276 / `1cabe41aaf075be16b2c5966184cd7107ae36c15938a634ffd323c2070b28da8` | 通过；24 素材相同；读回 `vertical` |
-| 菲比啾比 | `phoebe-jiubi` | 标签 `phoebe-jiubi/v0.3.0`（`35e05ac`）的 `pet.json` + 素材，HEAD 0.6.0 未发行 | 0.3.0 → 0.3.1 | 1063243 / `9bf5c51535c221c51cc5e53c3fcb0e7f44a37d9460ac7df6e5090b826fba36fc` | 通过；11 素材相同；读回 `vertical` |
+**已落地（维护者决定走省事路径）**：直接改各工程的当前续作清单并升一个补丁号，**不打标签、不发布**——维护者说明引入视频机制后大部分在架作品将召回重出。Studio `main` 本地提交 `00ccca1`（未推送：其下还有维护者 2 个未推送提交，由维护者一并推送）。每个工程文件相对改动前只有 2 行插入、1 行替换（`metadata.version` 与新增的 `idleMotionStyle`），其余作者内容原样保留；各工程 README 与根索引表同步记录新版本与构建 SHA-256。砂金·戏浪已是 `vertical`，未改。
 
-8 个原包的大小与 SHA-256 都与官网目录一致。每个候选的 `manifest.json` 与基线相比只有一个 hunk、两处字段（`metadata.version` 与新增的 `suite.idleMotionStyle`，后者统一放在 `suite` 首键、与砂金一致），`actionGroups`、`actionRoutes`、`aiPersona`、`galleryItems`、`interactionProfile` 等段落的文本逐字节相同，无 `clips`；全部重建一次 SHA 相同。候选比线上包略大是 Studio 构包脚本采用 stored 而非 deflate 的既有差异，与内容无关（Studio 自己的历史导出同样如此）。
+| 作品 | 工程改动（Studio HEAD） | 构建包 | SHA-256 | 核对 |
+| --- | --- | --- | --- | --- |
+| 山团团 | `manifest.json` 0.3.1 → 0.3.2 | `exports/shan-tuan-tuan-0.3.2.zpet` | `a24e73f7993a36f9ccd225c247b373443184b0dd410845041952f1e8c984afd5` | canonical 通过；读回 `vertical`，14 组 / 12 路由 / 15 素材 |
+| 乌尔比安 | `manifest.json` 0.1.0 → 0.1.1 | `exports/ulpianus-0.1.1.zpet` | `93201937ab09fe36f9bbf3673273a0a0d35f2b0361beaa840082c668b8f7823d` | 通过；7 / 7 / 7 |
+| 鲸鱼娘 | `manifest.json` 1.5.3 → 1.5.4 | `exports/whale-maid-1.5.4.zpet` | `797097ef8f3621f56066da3f58c94db84a0cd205f90b2e4a6e12777359dce576` | 通过；18 / 16 / 23 |
+| 甘雨 | `manifest.json` 0.1.3 → 0.1.4 | `exports/ganyu-sticker-0.1.4.zpet` | `e64ea3728e81bcbbecf6ef7dc753fced937a95979de79faf8d13c44d23063e76` | 通过；18 / 16 / 18 |
+| 流萤 | `manifest.json` 0.3.2 → 0.3.3 | `exports/liuying-green-0.3.3.zpet` | `6a2c425514f8bc1ea80c369b183f529091246a74228deb46cc1157403b27fc93` | 通过；18 / 16 / 18 |
+| 香奈美 | `manifest.json` 0.3.2 → 0.3.3 | `exports/kanami-pose-0.3.3.zpet` | `3ff5be9b03531d1a406223f55e51385ace8e52deedb106e01d6d94d4e47080eb` | 通过；18 / 16 / 21 |
+| 佩丽卡 | `manifest.json` 0.8.2 → 0.8.3 | `exports/perlica-0.8.3.zpet` | `7754263616fbb7bf3a9c54ce3067f75b68fed1341e367a72c106c0b39776046d` | 通过（v4，2 段短片）；22 / 16 / 148 |
+| 菲比啾比 | `pet.json` 0.6.0 → 0.6.1 | `pets/phoebe-jiubi/exports/phoebe-jiubi-0.6.1.zpet` | `37c30bfdf3862ca93b4439b17d8fc84af70c71d2a168112aff3ecc37a08ddf54` | 通过（z-pet-tool 0.3.6 assemble）；16 / 16 / 26 |
 
-**待维护者确认后再落地 Studio：**
-
-1. 版本号：上表取官网线上版本的下一个未占用补丁号。鲸鱼娘 1.5.3、甘雨 0.1.3、流萤 0.3.2、香奈美 0.3.2、佩丽卡 0.6.1 已被未发行的作者线标签占用，所以候选分别为 1.5.4 / 0.1.4 / 0.3.3 / 0.3.3 / 0.6.2；这会让线上版本号高于作者线，作者线下次发行需取更高号。也可改为直接发行当前作者线 + 静息动效（会带上未发行内容：鲸鱼娘人设文案、菲比啾比 15 张新素材、甘雨 / 流萤 / 香奈美的 `feedback-thinking`、佩丽卡 v4 短片）。
-2. 落地方式：`publish-pet.py` 只从标签 `<目录>/v<版本>` 构包且同版本不同字节会被官网拒绝。山团团、乌尔比安可直接在 `main` 改清单、提交并打标签；其余 6 个的官网基线不在 `main` 顶端，需要从基线提交（或从原包重建的 `authoring/` 目录）开一个只含本次改动的侧分支提交并打标签，不动 `main` 顶端的作者线。
-3. 续作工程同步：给 6 个领先工程的当前清单也写入 `idleMotionStyle: "vertical"`，避免下次构包回退。已打标签的当前版本（如 `whale-maid/v1.5.3`、`perlica/v0.8.2`）若原地改清单会破坏标签与版本内容的对应，建议同时升一个补丁号；未打标签的可原地改。Studio 当前是活跃工作区（本次会话期间维护者提交了佩丽卡 0.8.2），落地前需确认不会与进行中的改动冲突。
+**未采用：基于官网基线的只动效候选**。决定前曾在 `/tmp/zp-2027-0001-candidates/` 按官网基线做出 8 个候选（`build-pet.py` 为 Studio 脚本的字节副本；菲比啾比用 `zpet assemble`），每个与原包相比只有一个 hunk、两处字段，`actionGroups`、`actionRoutes`、`aiPersona`、`galleryItems`、`interactionProfile` 段落逐字节相同、素材逐字节相同，全部 canonical 通过并重建一致。因 6 个工程的作者线领先官网，走这条路径需要从基线提交或原包重建的 `authoring/` 目录开侧分支打标签（`publish-pet.py` 只从标签构包），且版本号会跳过作者线已占用的补丁号；维护者选择不这样做。山团团、乌尔比安的工程 HEAD 与官网一致，所以上表的 0.3.2 / 0.1.1 与当时的基线候选 SHA 相同。候选比线上包略大是 Studio 构包脚本采用 stored 而非 deflate 的既有差异，与内容无关。
 
 ## 第二步 B · 统一新制桌宠默认值
 
@@ -77,7 +73,7 @@ Related: ZP-2026-0184、ZP-2026-0241
 
 ## 验收与收尾
 
-- [ ] 逐项核销在架清单。新装更新包与默认构包均为上下呼吸，作者明确指定轻摆时仍为轻摆。未显式升级的已有套组保持原状，普通重复导入会新增副本。
+- [x] 逐项核销在架清单。新装更新包与默认构包均为上下呼吸，作者明确指定轻摆时仍为轻摆。未显式升级的已有套组保持原状，普通重复导入会新增副本。（8 个更新包经应用解析器读回均为 `vertical`，默认构包由 z-pet-tool 测试覆盖，显式 `sway` 仍读回轻摆；未把更新包装进任何本机 profile，已有套组与重复导入行为未改动。）
 - [x] 覆盖缺字段、两种显式值和非法值。验证本机切换与重载、复制、v3 / v4 导入导出、备份恢复、小 Z 本机覆盖隔离。用隔离 WebView 抽查桌面、聊天和套组预览，确认手选轻摆仍生效。
 - [x] 记录作者工具测试、构包和验包回执。主仓库运行 `npm test`、`npm run build`、`npm run docs:check`。按最终实现回填[套组产品说明](../../product/桌宠套组产品说明.md)、[偏好存储](../../architecture/state/preferences-state.done.md)、[包契约](../../architecture/assets/pet-suite-package-and-asset-store.done.md)与[作者管线](../../architecture/assets/zpet-hatch-authoring-pipeline.done.md)。
 
