@@ -3,7 +3,8 @@ Kind: ops
 Title: GitHub 源码公开与托管迁移
 Owner: qzq
 Created: 2026-12-06
-Updated: 2026-12-09
+Updated: 2026-12-31
+Review-After: 2027-01-31
 Scope: source-hosting
 Source: 维护者提出在 0.3.0 正式安装包发布后准备迁移
 
@@ -11,7 +12,9 @@ Source: 维护者提出在 0.3.0 正式安装包发布后准备迁移
 
 ## 当前交接摘要
 
-GitHub 源码已公开，原私有 Gitea 源码仓已归档。日常维护推送 `dev`，合入 `main` 通过 PR。2026-12-08 已通过双平台公开克隆构建和 Rust 随包通知复验。Windows 插件通知注明了上游预编译 DLL 的依赖溯源范围。2026-12-09 Windows 安装和更新的 VC++ 条款同意流程通过隔离验收。剩余验收为真实 fork PR 的实际运行：同日已复核其静态隔离证据，须由其他 GitHub 账号提交 PR 才能完成。双源发行由 [ZP-2026-0166](../deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟踪，当前搁置。
+GitHub 源码已公开，原私有 Gitea 源码仓已归档。日常维护推送 `dev`，合入 `main` 通过 PR。2026-12-08 已通过双平台公开克隆构建和 Rust 随包通知复验。Windows 插件通知注明了上游预编译 DLL 的依赖溯源范围。2026-12-09 Windows 安装和更新的 VC++ 条款同意流程通过隔离验收。
+
+2026-12-31 转入 `blocked`。剩余验收依赖其他 GitHub 账号从 fork 向 `main` 或 `dev` 提交 PR，以取得审批与 `Linux checks` 的实际运行记录。工作流配置已于 2026-12-09 复核。到复查日检查是否已有外部 fork PR，具体解除条件见 [fork PR 隔离复核](#2026-12-09-fork-pr-隔离复核)。双源发行由 [ZP-2026-0166](../deferred/ZP-2026-0166-github-release-mirror-and-dual-source-updates.md) 跟踪，当前搁置。
 
 ## 2026-12-06 基线与证据
 
