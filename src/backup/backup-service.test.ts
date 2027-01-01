@@ -482,7 +482,7 @@ describe("application backup", () => {
     expect((await source.service().openBackup())!.suiteCount).toBe(1);
   });
 
-  it.each(['sentence', 'cue time', 'description'] as const)(
+  it.each(['sentence', 'cue time', 'description', 'bubble placement'] as const)(
     'backs up and restores an imported copy after editing only one %s', async (field) => {
       const source = fixture();
       expect((await source.service().getSummary()).suiteCount).toBe(0);
@@ -496,6 +496,9 @@ describe("application backup", () => {
       if (field === 'sentence') sequence.cues[0].text = '好冷……喵！';
       if (field === 'cue time') sequence.cues[0].atMs += 1;
       if (field === 'description') description.cues[0].description = '小 Z 尝了一口冰棍，缩了缩肩。';
+      if (field === 'bubble placement') {
+        sequence.cues[0].bubblePlacement = { center: { x: -0.25, y: 0.4 }, tip: { x: 0.64, y: 0.48 } };
+      }
       savePetPreferences(source.storage, updateSuiteById(preferences, suite.id, { actionGroupsV2 }));
 
       expect((await source.service().getSummary()).suiteCount).toBe(1);

@@ -878,6 +878,48 @@ describe('pet-control-surface', () => {
     expect(commands).not.toContainEqual({ type: 'open-context-menu-pose' });
   });
 
+  it('uses the calibrated subject offset on the first bubble expansion and release', async () => {
+    let calibration: { visibleWidth: number; visibleHeight: number } | undefined;
+    const getVisualCalibration = () => calibration;
+    const shift = vi.fn(async (size: { width: number; height: number }) => {
+      vi.stubGlobal('innerWidth', size.width);
+      vi.stubGlobal('innerHeight', size.height);
+    });
+    const controller = {
+      ...createWindowControllerSpy(),
+      getWindowOuterPosition: async () => ({ x: 0, y: 0 }),
+      getScaleFactor: async () => 1,
+      getWorkAreaAt: async () => null,
+      syncWindowSizeKeepingPoint: shift,
+      syncWindowSizeKeepingCenter: async () => {},
+    };
+    const sync = createPetWindowLayoutSyncController({
+      windowController: controller as unknown as PetWindowController,
+      getVisualCalibration, suppressInitialWindowReveal: true,
+    });
+    let host!: ReplyBubbleLayoutHost;
+    createPetControlSurface({
+      ...createElements(), configuredPetScale: 1, ...createPreferencesServiceStub(),
+      windowController: controller, getVisualCalibration, syncWindowLayout: sync.syncWindowLayout,
+      configureReplyBubbleLayout(value) { host = value; },
+      applyPetScale() {}, dispatchRuntimeCommand() {},
+    });
+    await sync.waitForPendingLayout();
+    calibration = { visibleWidth: 640, visibleHeight: 400 };
+    const idle = resolvePetLayoutContract(1, false, 'idle', calibration);
+    sync.setLastAppliedWindowLayout(idle.windowSize);
+    expect(host.currentLayout()).toEqual(idle);
+    const expanded = fitPetOverlayInWindow({ x: -120, y: 0 }, { width: 300, height: 200 }, idle, 1).layout;
+    await host.applyLayout(expanded);
+    expect(shift).toHaveBeenLastCalledWith(expanded.windowSize, {
+      current: idle.subjectFrameOffset, next: expanded.subjectFrameOffset,
+    });
+    await host.applyLayout();
+    expect(shift).toHaveBeenLastCalledWith(idle.windowSize, {
+      current: expanded.subjectFrameOffset, next: idle.subjectFrameOffset,
+    });
+  });
+
   it('lets the menu take over an expanded reply and restores the idle subject before reopening the reply', async () => {
     const elements = createElements();
     const idle = resolvePetLayoutContract(1, false);

@@ -177,7 +177,12 @@ export function createPetWindowLayoutSyncController({
 				return null;
 			});
 
-		const previousContract = lastAppliedContract;
+		// Calibration and the independent scale editor update the native size
+		// outside this queue. Recover the idle offset before the first expansion.
+		const previousContract = layoutContract && !hasCustomLayout && lastAppliedContract
+			&& !areLogicalSizesEqual(lastAppliedWindowLayout, lastAppliedContract.windowSize)
+			? resolvePetLayoutContract(previousScale, wasEditing, previousLayoutMode, calibration)
+			: lastAppliedContract;
 		const keepSubjectPoint = Boolean(layoutContract || hasCustomLayout);
 		const subjectOffsetChanged = previousContract && (
 			previousContract.subjectFrameOffset.x !== nextContract.subjectFrameOffset.x ||

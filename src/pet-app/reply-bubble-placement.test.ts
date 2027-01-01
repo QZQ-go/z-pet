@@ -27,11 +27,15 @@ describe("pet speech bubble placement", () => {
 		let scale = 1;
 		let layout = resolvePetLayoutContract(1, false);
 		const origin = () => ({ x: 620 - layout.subjectFrameOffset.x, y: 270 - layout.subjectFrameOffset.y });
-		const frame = () => new DOMRect(layout.subjectFrameOffset.x, layout.subjectFrameOffset.y, 320 * scale, 440 * scale);
+		const frame = () => new DOMRect(layout.subjectFrameOffset.x, layout.subjectFrameOffset.y,
+			layout.subjectFrameSize.width, layout.subjectFrameSize.height);
 		vi.spyOn(root.firstElementChild!, "getBoundingClientRect").mockImplementation(frame);
 		const canvas = root.querySelectorAll("canvas")[1];
-		const canvasRead = vi.spyOn(canvas, "getBoundingClientRect").mockImplementation(() =>
-			new DOMRect(frame().left - 40 * scale, frame().top - 32 * scale, 400 * scale, 500 * scale));
+		const canvasRead = vi.spyOn(canvas, "getBoundingClientRect").mockImplementation(() => {
+			const rect = frame();
+			const ratio = rect.height / 440;
+			return new DOMRect(rect.left - 40 * ratio, rect.top - 32 * ratio, 400 * ratio, 520 * ratio);
+		});
 		const applyLayout = vi.fn(async (next?: typeof layout) => { layout = next ?? resolvePetLayoutContract(scale, false); });
 		const placement = createReplyBubblePlacement(root, {
 			...createWindowControllerSpy(), getWindowOuterPosition: async () => ({ x: origin().x * 2, y: origin().y * 2 }),
@@ -43,16 +47,17 @@ describe("pet speech bubble placement", () => {
 		const close = present("画面外的长句", view => {
 			reveal = view.show;
 			reveal("画");
-		}, { center: { x: -0.3, y: 0.1 }, tip: { x: 1, y: 0.6 } });
+		}, { center: { x: -0.3, y: 0.1 }, tip: { x: 0.8, y: 0.6 } });
 		await vi.advanceTimersByTimeAsync(1);
 		const element = document.querySelector<HTMLElement>("[data-pet-directed-bubble]")!;
 		function tip() {
 			const [dx, dy] = element.style.transformOrigin.split(" ").map(Number.parseFloat);
 			return [origin().x + parseFloat(element.style.left) + dx, origin().y + parseFloat(element.style.top) + dy];
 		}
-		expect(tip()).toEqual([980, 538]);
+		expect(tip()).toEqual([900, 550]);
 		expect(origin().x).toBeLessThanOrEqual(390);
 		expect(origin().x + layout.windowSize.width).toBeGreaterThan(980);
+		expect(origin().y + layout.windowSize.height).toBeGreaterThan(758);
 		const path = element.querySelector("path");
 		expect(path).not.toBeNull();
 		canvas.dataset.frame = "197";
@@ -67,12 +72,133 @@ describe("pet speech bubble placement", () => {
 		placement.reflowScale();
 		scale = 0.5;
 		await vi.advanceTimersByTimeAsync(32);
-		expect(tip()).toEqual([800, 404]);
+		expect(tip()).toEqual([760, 410]);
 		expect(applyLayout).toHaveBeenCalledTimes(2);
 		measure.mockRestore();
 		close();
 		await vi.advanceTimersByTimeAsync(32);
 		expect(layout).toEqual(resolvePetLayoutContract(scale, false));
+	});
+
+	it("restores authored placement after moving away from an overlay edge without another entrance or native query", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+		vi.stubGlobal("__zpetPetWindowMode", "single-display-overlay");
+		vi.stubGlobal("innerWidth", 1100);
+		vi.stubGlobal("innerHeight", 760);
+		const root = document.createElement("div");
+		root.innerHTML = '<div data-pet-face-visibility="visible"><canvas class="pet-clip"></canvas></div>';
+		const center = new DOMRect(300, 250, 400, 300);
+		const canvas = vi.spyOn(root.querySelector("canvas")!, "getBoundingClientRect").mockReturnValue(center);
+		const getWorkAreaAt = vi.fn(async () => null);
+		const applyLayout = vi.fn(async () => {});
+		const placement = createReplyBubblePlacement(root, { ...createWindowControllerSpy(), getWorkAreaAt }, {
+			blocked: () => false, currentLayout: () => resolvePetLayoutContract(1, false), petScale: () => 1, applyLayout,
+		});
+		const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 180, 80));
+		const enter = vi.fn(({ show }: { show(prefix: string): boolean }) => show("在"));
+		const release = createDesktopPetLineSurface(placement.setBubble)("在这里", enter, {
+			center: { x: -0.25, y: 0.2 }, tip: { x: 0.85, y: 0.6 },
+		});
+		const bubble = document.querySelector<HTMLElement>("[data-pet-directed-bubble]")!;
+		const attachment = () => [parseFloat(bubble.style.left), parseFloat(bubble.style.top)];
+		const initial = attachment();
+		expect(initial[0]).toBeGreaterThan(180);
+		canvas.mockReturnValue(new DOMRect(-90, -60, 400, 300));
+		placement.schedule();
+		await vi.advanceTimersByTimeAsync(32);
+		expect(attachment()[0]).toBeLessThanOrEqual(180);
+		expect(attachment()[1]).toBeLessThanOrEqual(80);
+		canvas.mockReturnValue(center);
+		placement.schedule();
+		await vi.advanceTimersByTimeAsync(32);
+		expect(attachment()).toEqual(initial);
+		expect(bubble.querySelector("button, [tabindex], [data-pet-overlay-hit-extend]")).toBeNull();
+		expect(enter).toHaveBeenCalledOnce();
+		expect(measure).toHaveBeenCalledOnce();
+		expect(getWorkAreaAt).not.toHaveBeenCalled();
+		expect(applyLayout).not.toHaveBeenCalled();
+		measure.mockRestore();
+		release();
+	});
+
+	it("drops stale display queries and fits the aligned canvas in a negative-origin workspace", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+		const root = document.createElement("div");
+		root.innerHTML = '<div data-pet-subject-frame data-pet-face-visibility="visible"><canvas class="pet-clip"></canvas></div>';
+		const idle = resolvePetLayoutContract(1, false);
+		vi.spyOn(root.firstElementChild!, "getBoundingClientRect").mockReturnValue(new DOMRect(36, 36, 320, 440));
+		vi.spyOn(root.querySelector("canvas")!, "getBoundingClientRect").mockReturnValue(new DOMRect(-420, -100, 720, 600));
+		const monitor = { position: { x: -3200, y: -500 }, size: { width: 3200, height: 1800 } };
+		let finishOld!: (value: typeof monitor) => void;
+		const getWorkAreaAt = vi.fn(async () => monitor)
+			.mockImplementationOnce(() => new Promise(resolve => { finishOld = resolve; }));
+		const applyLayout = vi.fn(async (_next?: typeof idle) => {});
+		const placement = createReplyBubblePlacement(root, {
+			...createWindowControllerSpy(), getWindowOuterPosition: async () => ({ x: -3000, y: -400 }),
+			getScaleFactor: async () => 2, getWorkAreaAt,
+		}, { blocked: () => false, currentLayout: () => idle, petScale: () => 1, applyLayout });
+		const measure = vi.fn(() => ({ width: 180, height: 72 }));
+		const place = vi.fn();
+		const play = vi.fn();
+		placement.setBubble(document.createElement("div"), {
+			measure, play, preferredWidth: () => undefined,
+			manual: { placement: { center: { x: 0.22, y: 0.05 }, tip: { x: 0.9, y: 0.45 } }, place },
+		});
+		await vi.advanceTimersByTimeAsync(0);
+		expect(getWorkAreaAt).toHaveBeenCalledWith({ x: -2608, y: 112 });
+		placement.schedule();
+		await vi.advanceTimersByTimeAsync(16);
+		expect(measure).toHaveBeenCalledExactlyOnceWith(1600);
+		expect(applyLayout.mock.calls[0][0]?.subjectFrameOffset).toEqual({ x: 136, y: 86 });
+		expect(place).toHaveBeenCalledWith(expect.objectContaining({
+			body: { left: 0, top: 0, width: 180, height: 72 }, tip: { x: 328, y: 220 },
+		}));
+		finishOld({ ...monitor, position: { x: 0, y: 0 } });
+		await vi.advanceTimersByTimeAsync(16);
+		expect(play).toHaveBeenCalledOnce();
+		expect(applyLayout).toHaveBeenCalledOnce();
+		placement.setBubble(null);
+	});
+
+	it("switches from directed to automatic speech during a scale change without inheriting the width or tail", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+		const root = document.createElement("div");
+		root.innerHTML = '<div data-pet-subject-frame data-pet-face-visibility="visible"><canvas class="pet-clip"></canvas></div>';
+		let scale = 1;
+		let layout = resolvePetLayoutContract(scale, false);
+		const frame = () => new DOMRect(layout.subjectFrameOffset.x, layout.subjectFrameOffset.y,
+			layout.subjectFrameSize.width, layout.subjectFrameSize.height);
+		vi.spyOn(root.firstElementChild!, "getBoundingClientRect").mockImplementation(frame);
+		vi.spyOn(root.querySelector("canvas")!, "getBoundingClientRect").mockImplementation(frame);
+		const placement = createReplyBubblePlacement(root, {
+			...createWindowControllerSpy(), getWindowOuterPosition: async () => ({ x: 600 - frame().left, y: 200 - frame().top }),
+			getScaleFactor: async () => 1, getWorkAreaAt: async () => ({ position: { x: 0, y: 0 }, size: { width: 1600, height: 900 } }),
+		}, { blocked: () => false, currentLayout: () => layout, petScale: () => scale,
+			applyLayout: async next => { layout = next ?? resolvePetLayoutContract(scale, false); },
+		});
+		const measure = vi.spyOn(HTMLElement.prototype, "getBoundingClientRect")
+			.mockReturnValueOnce(new DOMRect(0, 0, 310, 74)).mockReturnValue(new DOMRect(0, 0, 80, 48));
+		const present = createDesktopPetLineSurface(placement.setBubble);
+		const close = present("手动句", view => view.show("手"), { center: { x: -0.6, y: 0.5 }, tip: { x: 0.2, y: 0.4 } });
+		await vi.advanceTimersByTimeAsync(0);
+		expect(document.querySelector("[data-pet-directed-bubble] path")).not.toBeNull();
+		placement.reflowScale();
+		scale = 0.5;
+		close();
+		readPetSpeechAnchor.mockReturnValue({ left: frame().left + 80, right: frame().left + 200, y: frame().top + 120 });
+		const release = present("自动句", view => view.show("自"));
+		await vi.advanceTimersByTimeAsync(0);
+		measure.mockRestore();
+		const bubble = document.querySelector<HTMLElement>("[data-pet-action-line]")!;
+		expect(bubble.textContent).toBe("自");
+		expect(bubble.style.getPropertyValue("--pet-reply-max-width")).toBe("80px");
+		expect(bubble.style.left).toBe(frame().left + 100 + 18 + "px");
+		expect(bubble.style.top).toBe(frame().top + 60 - 30 + "px");
+		expect(document.querySelector("[data-pet-directed-bubble]")).toBeNull();
+		release();
 	});
 
 	it("places the first glyph in the drawing frame and reserves the fractional width of both ellipses", () => {
