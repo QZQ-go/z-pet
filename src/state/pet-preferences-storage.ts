@@ -52,6 +52,7 @@ interface StoredPetPreferencesValue {
   actionLinesEnabled?: unknown;
   freeActivityLineChancePercent?: unknown;
   petInteractions?: unknown;
+  builtinIdleMotionOverride?: unknown;
   petRecommendationsDismissed?: unknown;
   globalShortcuts?: unknown;
   suiteLibrary?: unknown;
@@ -99,6 +100,7 @@ export function parseStoredPetPreferencesCandidate(
       actionLinesEnabled: parsed.actionLinesEnabled,
       freeActivityLineChancePercent: parsed.freeActivityLineChancePercent,
       petInteractions: parsed.petInteractions,
+      builtinIdleMotionOverride: parsed.builtinIdleMotionOverride,
       petRecommendationsDismissed: parsed.petRecommendationsDismissed,
       globalShortcuts: parsed.globalShortcuts,
       suiteLibrary: parsed.suiteLibrary,
@@ -231,6 +233,7 @@ export function createPetPreferencesSaveCandidate(
     actionLinesEnabled: preferences.actionLinesEnabled ?? currentPreferences.actionLinesEnabled,
     freeActivityLineChancePercent: preferences.freeActivityLineChancePercent ?? currentPreferences.freeActivityLineChancePercent,
     petInteractions: preferences.petInteractions ?? currentPreferences.petInteractions,
+    builtinIdleMotionOverride: preferences.builtinIdleMotionOverride ?? currentPreferences.builtinIdleMotionOverride,
     globalShortcuts: preferences.globalShortcuts ?? currentPreferences.globalShortcuts,
     petRecommendationsDismissed: alreadyDismissed || preferences.petRecommendationsDismissed,
     ...actionState,

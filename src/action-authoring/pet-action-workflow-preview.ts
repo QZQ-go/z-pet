@@ -4,6 +4,7 @@ import { createPetRuntimeProjection } from '../pet-app/runtime-projection';
 import { createActionPreviewSession, type ActionPreviewRequest } from '../runtime/action-preview-session';
 import { DEFAULT_PET_SCHEDULER_CONFIG, type PetRuntimePlaybackEvent } from '../runtime/pet-runtime-contract';
 import type { PetPerformanceProfile } from '../runtime/pet-performance-profile';
+import type { PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import { applySavedAppearanceSources } from '../state/pet-appearance-preferences';
 import { projectPetActionEditorInputsFromActionGroupsV2 } from '../suite/pet-action-group-v2';
 import { createPetRuntimeMaterialSelector } from '../runtime/pet-runtime-material-selector';
@@ -31,6 +32,7 @@ export function createActionWorkflowPreviewData(
 	suite: PetSuite = createBuiltinPetSuite(),
 	installedAssetRegistry: InstalledAssetRegistry = {},
 	performanceProfile?: PetPerformanceProfile,
+	options: { idleMotionStyle?: PetIdleMotionStyle } = {},
 ) {
 	const appearanceSources = resolveSuiteAppearanceSources({
 		appearanceRefs: suite.appearanceRefs,
@@ -100,7 +102,8 @@ export function createActionWorkflowPreviewData(
 	}
 	return {
 		performanceProfile,
-		idleMotionStyle: suite.idleMotionStyle,
+		// The bundled pet keeps its idle motion choice in the profile, not in the suite record.
+		idleMotionStyle: options.idleMotionStyle ?? suite.idleMotionStyle,
 		schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
 		appearance: applySavedAppearanceSources(createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES), appearanceSources),
 		projection: createPetRuntimeProjection(inputs),

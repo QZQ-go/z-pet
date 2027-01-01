@@ -2,13 +2,14 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-31
-> 更新触发：官方内容来源、套组身份、启动刷新、包写入保护或私人记忆恢复策略变化
+> 最后更新：2027-01-01（ZP-2026-0241：静息动效本机选择与官方缺省）
+> 更新触发：官方内容来源、套组身份、启动刷新、包写入保护、静息动效本机选择或私人记忆恢复策略变化
 > Verified: 2026-12-31
 > Code-Anchor: src/suite/pet-system-suite-template.ts#createBuiltinPetSuite
 > Code-Anchor: src/suite/pet-suite-policy.ts#projectPetSuitePolicy
 > Code-Anchor: src/state/pet-preferences-builtin.ts#refreshBuiltinPet
 > Code-Anchor: src/state/pet-preferences-builtin.ts#changesBuiltinPet
+> Code-Anchor: src/state/pet-builtin-idle-motion.ts#resolveSuiteIdleMotionStyle
 > Decision: [ADR 0020](../../KB/decisions/0020-app-owned-default-xiaoz.md)
 > Task: [ZP-2026-0238](../../tasks/done/ZP-2026-0238-app-owned-default-xiaoz.md)
 
@@ -28,9 +29,11 @@
 
 `projectActiveSuiteFields` 从活动套组派生顶层字段。切换时剥离前一只桌宠的可选字段，重建当前图库。`createPetRuntimeProjectionFromPreferences` 沿用统一的动作组、路由、素材与短片解析。官方资源使用系统资产 ID，短片声明与用户套组共用 `PetSuite.clips`。聊天舞台和桌面消费同一只桌宠的表现数据。[运行时](../runtime/pet-runtime.done.md) · [官方资源](./default-suite-template-and-working-copy.done.md)
 
+静息动效是展示偏好，不是官方内容。官方记录缺省 `idleMotionStyle: "vertical"`（上下呼吸）；用户在官方卡片上的选择写入本机顶层 `PetPreferences.builtinIdleMotionOverride`（只接受显式 `sway` / `vertical`），不进入 `.zpet` 导出、应用备份或套组记录。`resolveSuiteIdleMotionStyle` 按「本机覆盖 → 官方记录 → 呼吸轻摆」解析，并只对内置身份读取覆盖；用户套组继续只读自己的 `PetSuite.idleMotionStyle`。桌面运行时快照、聊天舞台、套组卡片预览与蓝图试演都经这一入口取值。
+
 ## 写入边界
 
-- `projectPetSuitePolicy` 控制显示和交互。内置卡片支持切换、详情、查看空间和导出。属性展示公开资料，图库支持预览，蓝图支持试演。桌面缩放、全局自由活动间隔、按本机 ID 保存的互动偏好以及私人记忆继续使用各自的写入路径。
+- `projectPetSuitePolicy` 控制显示和交互。内置卡片支持切换、详情、查看空间和导出。属性展示公开资料，图库支持预览，蓝图支持试演。`canChooseIdleMotion` 对内置与用户套组都为真：`setSuiteIdleMotionStyle` 遇到内置目标提交不带 `targetSuiteId` 的 `app-field` mutation，只改顶层 `builtinIdleMotionOverride`，因此不触发 `suite-protected`，也不改变内置记录；选择与当前生效值相同时返回 `unchanged`。桌面缩放、全局自由活动间隔、按本机 ID 保存的互动偏好以及私人记忆继续使用各自的写入路径。
 - `createPetPreferencesOperations` 在提交和切换交接前检查目标。命名编辑、复制、删除、图库批处理、聊天舞台、升级与恢复遇到内置目标返回 `suite-protected`。原始 plan 和整库恢复在清洗前核对候选。仓库服务在独立草稿上重算，写入前再次检查保留记录和活动投影，拒绝后维持原 revision。旧同步入口遇到受保护写入返回原快照。
 - 原生 `PreferencesStore::commit_from_webview` 在写锁内核对目标和当前保留记录，早于套组移除保全与落盘。应用启动的缓存刷新使用单独的 mutation。宿主完成记忆转存后，可在宿主内部提交中移除旧摘要及其镜像。
 - 控制台、官网、Agent 和 CLI 的安装与管理路径在写入素材前核对显式目标。普通导入重新分配本机 ID。导出生成开放包，剥离本机身份、保护权限和私人记忆。同一个官方包导入两次得到两个独立可编辑副本。只有用户套组能原位升级和交换上一版本。[套组包和资产](../assets/pet-suite-package-and-asset-store.done.md)

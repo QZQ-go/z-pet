@@ -284,6 +284,9 @@ export function createBuiltinPetSuite(): PetSuite {
     id: DEFAULT_PET_SUITE_ID,
     name: DEFAULT_PET_SUITE_NAME,
     provenance: { type: 'builtin' },
+    // Official default: 小Z stands upright and breathes vertically. Users may
+    // deviate through the profile-local override (see resolveSuiteIdleMotionStyle).
+    idleMotionStyle: 'vertical',
     schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG },
     restConfig: { ...DEFAULT_PET_REST_CONFIG },
     appearanceSources: {},

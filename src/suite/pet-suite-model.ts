@@ -76,6 +76,8 @@ export interface PetSuitePolicy {
   canDelete: boolean;
   canDuplicate: boolean;
   canExport: boolean;
+  /** Idle motion is a presentation choice; the bundled pet stores it in the profile. */
+  canChooseIdleMotion: boolean;
 }
 
 export type SuiteAssetRef =

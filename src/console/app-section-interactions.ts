@@ -21,6 +21,7 @@ import {
 	type PetTriggerToken,
 } from "../state/pet-preferences";
 import { updateSuiteById } from "../state/pet-preferences-service-state";
+import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
 import { mountBlueprintActionText } from "./blueprint-action-text";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
@@ -966,7 +967,9 @@ export function mountActiveConsoleSectionInteractions({
 		const activeSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
 		mounted.actionBlueprintCleanup = mountActionWorkflowWorkspace(
 			root,
-			createActionWorkflowPreviewData(activeSuite, installedAssetRegistry, getPerformanceProfile()),
+			createActionWorkflowPreviewData(activeSuite, installedAssetRegistry, getPerformanceProfile(), {
+				idleMotionStyle: resolveSuiteIdleMotionStyle(activeSuite, getPreferences()),
+			}),
 			actionEditorPanelState.blueprintWorkspaceState,
 			{ behaviorEditable: canEdit, showActivitySettings: true, showClipTimeline: true },
 		);
@@ -1332,6 +1335,7 @@ export function mountActiveConsoleSectionInteractions({
 						activeSuite,
 						installedAssetRegistry,
 						getPerformanceProfile(),
+						{ idleMotionStyle: resolveSuiteIdleMotionStyle(activeSuite, getPreferences()) },
 					),
 					initialTemplateId: actionTemplateState.initialTemplateId,
 					initialActionGroupId: actionTemplateState.initialActionGroupId,

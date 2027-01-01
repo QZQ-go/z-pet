@@ -6,6 +6,7 @@ import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { PetRuntimeRestConfig, PetSchedulerConfig } from '../runtime/pet-runtime-contract';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
+import type { PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import type { PetTriggerBindings } from '../suite/pet-trigger-bindings';
 import type { PetActionTemplateDefinitionV1 } from '../runtime/pet-action-template-registry';
 import type {
@@ -105,6 +106,11 @@ export interface PetPreferences {
   freeActivityLineChancePercent?: FreeActivityLineChancePercent;
   /** Explicit opt-ins keyed by local suite ID, never part of a shared suite. */
   petInteractions?: Record<string, PetInteractionSettings>;
+  /**
+   * Profile-local idle motion choice for the bundled pet, whose suite record is
+   * read-only. Absent means "follow the official default". Never exported or backed up.
+   */
+  builtinIdleMotionOverride?: PetIdleMotionStyle;
   /** Profile-local, one-way dismissal of the online suggestions beside owned pets. */
   petRecommendationsDismissed?: boolean;
   /** Native global keyboard shortcuts, independent of suite packages. */

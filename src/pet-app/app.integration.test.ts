@@ -231,6 +231,15 @@ describe('pet-app', () => {
       const root = document.createElement('div');
       const storage = createStorageStub();
       stubGlobalLocalStorage(storage);
+      // The bundled pet defaults to vertical breathing (zero rotation); pin the
+      // profile-level sway choice so the rotation values below stay meaningful.
+      await seedSandboxPreferences(storage, {
+        petScale: 1,
+        restConfig: DEFAULT_PET_REST_CONFIG,
+        appearanceSources: {},
+        dividerPercent: 50,
+        builtinIdleMotionOverride: 'sway',
+      });
       await mountPetApp(root, {
         hitTester: createHitTesterSpy(),
         appearance: createTestAppearance(),

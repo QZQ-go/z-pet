@@ -25,6 +25,7 @@ import { derivePetActionRoutesFromLegacy } from '../suite/pet-action-routes';
 import { arePetRecommendationsDismissed } from './pet-preferences-suite-library';
 import { exportPetSuitePackageById, importPetSuitePackage } from './pet-preferences-suite-package';
 import { setActiveSuiteInPreferences } from './pet-preferences-service-state';
+import { resolveSuiteIdleMotionStyle } from './pet-builtin-idle-motion';
 
 let operationCounter = 0;
 
@@ -134,7 +135,6 @@ describe('createPetPreferencesOperations', () => {
       operations.setActiveSuiteAvatar(avatar, galleryItems),
       operations.setActiveSuitePersona({ ...suite.aiPersona!, identity: { ...suite.aiPersona!.identity, name: '改名' } }),
       operations.setActiveSuiteChatStage({ schemaVersion: 1, scaleMultiplier: 1.2, offsetX: 0, offsetY: 0 }),
-      operations.setSuiteIdleMotionStyle(id, 'vertical'),
       operations.setAppearanceSource('idle', '/other.webp'),
       operations.resetAppearanceSource('idle'),
       operations.setSchedulerConfig(DEFAULT_PET_SCHEDULER_CONFIG),
@@ -217,6 +217,39 @@ describe('createPetPreferencesOperations', () => {
     const { operations, service } = await createMountedOperations();
     const outcome = await operations.setActiveSuiteChatStage({ schemaVersion: 1, scaleMultiplier: 1.2, offsetX: 0, offsetY: 0 }, 'deleted-suite');
     expect(outcome).toMatchObject({ status: 'conflict', reason: 'target-suite-missing' });
+    service.unmount();
+  });
+
+  it('keeps the bundled pet idle motion choice in the profile instead of its read-only record', async () => {
+    const { repository, operations, service } = await createMountedOperations('builtin');
+    const before = service.getSnapshot()!;
+    const builtin = before.suiteLibrary.suites[0];
+    expect(builtin.idleMotionStyle).toBe('vertical');
+    expect(before).not.toHaveProperty('builtinIdleMotionOverride');
+    expect(resolveSuiteIdleMotionStyle(builtin, before)).toBe('vertical');
+
+    // Choosing the official default is a no-op: the profile keeps following the record.
+    expect((await operations.setSuiteIdleMotionStyle(builtin.id, 'vertical')).status).toBe('unchanged');
+    expect((await operations.setSuiteIdleMotionStyle(builtin.id, 'sway')).status).toBe('committed');
+
+    const after = service.getSnapshot()!;
+    expect(after.builtinIdleMotionOverride).toBe('sway');
+    // Only the profile-level choice changed; the record is untouched apart from the
+    // legacy restConfig that every first save strips from stored suites.
+    const { restConfig: _beforeLegacy, ...recordBefore } = builtin;
+    const { restConfig: _afterLegacy, ...recordAfter } = after.suiteLibrary.suites[0];
+    expect(recordAfter).toEqual(recordBefore);
+    expect(resolveSuiteIdleMotionStyle(after.suiteLibrary.suites[0], after)).toBe('sway');
+
+    const reloaded = createPetPreferencesRepositoryService({ repository });
+    await reloaded.mount();
+    expect(reloaded.getSnapshot()!.builtinIdleMotionOverride).toBe('sway');
+    expect(reloaded.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === builtin.id)?.idleMotionStyle).toBe('vertical');
+    reloaded.unmount();
+
+    expect((await operations.setSuiteIdleMotionStyle(builtin.id, 'vertical')).status).toBe('committed');
+    expect(service.getSnapshot()!.builtinIdleMotionOverride).toBe('vertical');
+    expect(service.getSnapshot()!.suiteLibrary.suites[0]).toEqual(recordAfter);
     service.unmount();
   });
 

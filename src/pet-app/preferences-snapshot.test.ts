@@ -148,6 +148,29 @@ describe("pet app preferences snapshot controller", () => {
 		}));
 	});
 
+	it("feeds the bundled pet's profile-level idle motion choice to the runtime snapshot", () => {
+		const preferences = createDefaultPetPreferences();
+		expect(preferences.suiteLibrary.suites[0].idleMotionStyle).toBe("vertical");
+		const { controller, runtime } = createPreferencesSnapshotController(preferences);
+		const dispatch = vi.mocked(runtime.dispatch);
+		const lastIdleMotionStyle = () => {
+			const styles = dispatch.mock.calls
+				.filter(([command]) => command.type === "commit-snapshot")
+				.map(([command]) => (command.type === "commit-snapshot" ? command.snapshot.idleMotionStyle : undefined));
+			return styles[styles.length - 1];
+		};
+
+		controller.applySnapshot({ ...preferences, builtinIdleMotionOverride: "sway" });
+		expect(lastIdleMotionStyle()).toBe("sway");
+		// A user suite keeps reading its own field even while a profile override exists.
+		const user = { ...preferences.suiteLibrary.suites[0], id: "user-suite", provenance: { type: "user" as const }, idleMotionStyle: "vertical" as const };
+		controller.applySnapshot({
+			...preferences,
+			suiteLibrary: { activeSuiteId: user.id, suites: [preferences.suiteLibrary.suites[0], user] },
+		});
+		expect(lastIdleMotionStyle()).toBe("vertical");
+	});
+
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();

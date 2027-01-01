@@ -46,5 +46,8 @@ export function projectPetSuitePolicy(
     canDelete: editable && suiteLibrary.suites.length > 1,
     canDuplicate: editable,
     canExport: Boolean(suite),
+    // Idle motion carries no character meaning, so even the read-only bundled pet
+    // lets users pick it; the choice is kept in the profile (ADR 0020 boundary).
+    canChooseIdleMotion: Boolean(suite),
   };
 }

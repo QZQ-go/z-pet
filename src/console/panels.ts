@@ -38,7 +38,8 @@ import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-edi
 import { collectSuiteAssetRefs } from "../state/pet-suite-asset-catalog";
 import { filterPetActionEffectPresets, PET_ACTION_EFFECT_PRESET_SEMANTICS, type PetActionEffectPreset } from "../runtime/pet-motion-contract";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
-import { normalizePetIdleMotionStyle, type PetIdleMotionStyle } from "../runtime/pet-idle-motion-style";
+import type { PetIdleMotionStyle } from "../runtime/pet-idle-motion-style";
+import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
 import { escapeHtml } from "./rendering";
 import { renderPetUiSearchFieldIcon } from "./search-field";
 import {
@@ -409,6 +410,7 @@ export function renderPetSuitePanel({
 	installedAssetStoreIndex = DEFAULT_INSTALLED_ASSET_STORE_INDEX,
 	installedAssetRegistry,
 	openMenuId,
+	builtinIdleMotionOverride,
 }: {
 	suiteLibrary: PetSuiteLibrary;
 	suiteRecoverySlots?: PetPreferences["suiteRecoverySlots"];
@@ -416,6 +418,8 @@ export function renderPetSuitePanel({
 	installedAssetStoreIndex?: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	openMenuId: string | null;
+	/** Profile-local choice for the bundled pet, whose suite record is read-only. */
+	builtinIdleMotionOverride?: PetIdleMotionStyle;
 }): string {
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
 	const orderedSuites = [
@@ -444,7 +448,7 @@ export function renderPetSuitePanel({
 							const recoverySuite = suiteRecoverySlots[suite.id]?.suite;
 							const recoveryCorrupt = suiteRecoveryCorruptSuiteIds.includes(suite.id);
 							const isMenuOpen = openMenuId === suite.id;
-							const idleMotionStyle = normalizePetIdleMotionStyle(suite.idleMotionStyle);
+							const idleMotionStyle = resolveSuiteIdleMotionStyle(suite, { builtinIdleMotionOverride });
 							const previewControlsMarkup = `
 								<div class="pet-console-suite-card__toolbar">
 									${isActiveSuite ? `<span class="${PET_CONSOLE_UI_CLASSES.tag} pet-ui-tag--selected pet-console-suite-card__status">当前使用</span>` : ""}
@@ -514,7 +518,7 @@ export function renderPetSuitePanel({
 									>
 										导出套组
 									</button>
-									${suitePolicy.canEdit ? renderSuiteIdleMotionMenu(suiteId, idleMotionStyle) : ""}
+									${suitePolicy.canChooseIdleMotion ? renderSuiteIdleMotionMenu(suiteId, idleMotionStyle) : ""}
 									${
 										suitePolicy.canDelete
 											? `
