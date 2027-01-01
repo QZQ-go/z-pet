@@ -209,8 +209,9 @@ export function attachPetWindowListeners({
 	// 本层不再监听 PREFERENCES_KEY storage 事件。
 
 	if (!overlayWindow) {
-		window.setInterval(() => {
+		const cursorPoll = window.setInterval(() => {
 			void runtime.syncInteractivityFromCursor();
 		}, CURSOR_POLL_INTERVAL_MS);
+		window.addEventListener("beforeunload", () => window.clearInterval(cursorPoll), { once: true });
 	}
 }

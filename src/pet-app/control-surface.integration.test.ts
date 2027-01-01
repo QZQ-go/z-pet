@@ -629,6 +629,61 @@ describe("pet-app control surface", () => {
 		expect(Number.parseFloat(menu.style.top)).toBeGreaterThanOrEqual(18);
 	});
 
+	it.each([
+		{ dwellMs: 100, phase: "pending", hidden: true },
+		{ dwellMs: 600, phase: "visible", hidden: false },
+	])("requires a fresh hover when the menu took over $phase actions", async ({ dwellMs, hidden }) => {
+		stubOverlayHost();
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const onPet = { x: 80, y: 120 };
+		windowController.cursorPosition = onPet;
+		await mountPetApp(root, {
+			hitTester: { async isInteractiveAt({ point }) { return point.x === onPet.x && point.y === onPet.y; } },
+			appearance: createTestAppearance(), storage: createStorageStub(), windowController,
+		});
+		const actions = root.querySelector<HTMLElement>(".pet-hover-actions")!;
+		await vi.advanceTimersByTimeAsync(dwellMs);
+		expect(actions.hidden).toBe(hidden);
+
+		const menu = openContextMenu(root);
+		await vi.advanceTimersByTimeAsync(500);
+		expect(menu.hidden).toBe(false);
+		expect(actions.hidden).toBe(true);
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		await vi.advanceTimersByTimeAsync(2_500);
+		expect(menu.hidden).toBe(true);
+		expect(actions.hidden).toBe(true);
+
+		windowController.cursorPosition = { x: -1, y: -1 };
+		await vi.advanceTimersByTimeAsync(150);
+		windowController.cursorPosition = onPet;
+		await vi.advanceTimersByTimeAsync(600);
+		expect(actions.hidden).toBe(false);
+		window.dispatchEvent(new Event("beforeunload"));
+		expect(actions.hidden).toBe(true);
+		expect(actions.querySelector("[data-action='open-chat']")).toBeNull();
+	});
+
+	it("stops small-window cursor polling and pending quick actions on unload", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		windowController.cursorPosition = { x: 80, y: 120 };
+		const poll = vi.spyOn(windowController, "getCursorPosition");
+		const hitTester = createHitTesterSpy();
+		hitTester.responses.idle = true;
+		await mountPetApp(root, {
+			hitTester, appearance: createTestAppearance(), storage: createStorageStub(), windowController,
+		});
+		await vi.advanceTimersByTimeAsync(200);
+		expect(poll).toHaveBeenCalled();
+		window.dispatchEvent(new Event("beforeunload"));
+		poll.mockClear();
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(poll).not.toHaveBeenCalled();
+		expect(root.querySelector<HTMLElement>(".pet-hover-actions")!.hidden).toBe(true);
+	});
+
 	it("dismisses the custom menu when clicking elsewhere in the document", async () => {
 		const root = document.createElement("div");
 
