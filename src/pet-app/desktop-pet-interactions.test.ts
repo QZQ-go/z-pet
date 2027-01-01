@@ -631,7 +631,7 @@ describe("free activity follows the presented material", () => {
     iceClip.visible();
     expect(random).toHaveBeenCalledTimes(2);
     iceClip.frame(2_808);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["喵！蝴蝶，等等我～", "喵呜……", "好冷……喵。"]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["喵！蝴蝶，等等我～", "喵呜……", "好冷……喵"]);
     expect(host.status).not.toHaveBeenCalled();
   });
 
@@ -654,7 +654,7 @@ describe("free activity follows the presented material", () => {
     nextChase.visible();
     nextChase.frame(1_000);
     nextChase.frame(8_000);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["好冷……喵。", "喵！蝴蝶，等等我～", "喵呜……"]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["好冷……喵", "喵！蝴蝶，等等我～", "喵呜……"]);
   });
 
   it("uses only the clip cues and drops expired or interrupted clip cues", () => {
@@ -670,7 +670,7 @@ describe("free activity follows the presented material", () => {
     serving.frame(2_790);
     expect(present).toHaveBeenCalledOnce();
     serving.frame(2_808);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["喵呜……", "好冷……喵。"]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(["喵呜……", "好冷……喵"]);
   });
 
   it.each(["lines off", "missed draw", "no lines"])("shares only reached stages when silent (%s)", async reason => {
