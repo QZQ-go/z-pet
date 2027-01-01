@@ -4,10 +4,42 @@ import {
   sanitizePetActionDescriptions,
   sanitizePetActionLine,
   sanitizePetActionLines,
+  isPetActionLineBubblePlacement,
 } from './pet-action-lines';
 import revealFixture from './pet-action-reveal-points.fixture.json';
+import bubblePlacementFixture from './pet-action-line-bubble-placement.fixture.json';
 
 describe('pet action lines and descriptions', () => {
+  it('accepts bounded bubble placements only on clip cues and deep clones both points', () => {
+    for (const { placement, issue } of bubblePlacementFixture.cases) {
+      const input = { trigger: 'scheduler.free-activity', materialId: 'm', clipId: 'c', cues: [
+        { ...bubblePlacementFixture.cue, bubblePlacement: placement },
+      ] };
+      expect(isPetActionLineBubblePlacement(placement)).toBe(!issue);
+      const result = sanitizePetActionLine(input);
+      if (issue) {
+        expect(result).toBeUndefined();
+        continue;
+      }
+      if (!isPetActionLineBubblePlacement(placement)) throw new Error('expected a valid placement');
+      expect(result).toEqual(input);
+      if (!result || !('cues' in result) || !result.cues[0].bubblePlacement) throw new Error('expected placement');
+      expect(result.cues[0].bubblePlacement).not.toBe(placement);
+      expect(result.cues[0].bubblePlacement.center).not.toBe(placement.center);
+      expect(result.cues[0].bubblePlacement.tip).not.toBe(placement.tip);
+    }
+    for (const x of [NaN, Infinity, -Infinity, undefined]) {
+      expect(isPetActionLineBubblePlacement({ center: { x, y: 0 }, tip: { x: 0, y: 1 } })).toBe(false);
+    }
+  });
+
+  it('rejects placement on still lines and descriptions', () => {
+    const placement = bubblePlacementFixture.cases[0].placement;
+    expect(sanitizePetActionLine({ trigger: 'pet-click.head', text: '静图', bubblePlacement: placement })).toBeUndefined();
+    expect(sanitizePetActionDescriptions([{ materialId: 'm', description: '阶段', bubblePlacement: placement }])).toEqual([]);
+    expect(sanitizePetActionDescriptions([{ materialId: 'm', clipId: 'c', cues: [{ atMs: 0, description: '阶段', bubblePlacement: placement }] }])).toEqual([]);
+  });
+
   it('sanitizes touch lines and clip cues while isolating malformed entries', () => {
     expect(sanitizePetActionLines([
       { trigger: 'pet-click.head', touch: 'single', text: '轻一点' },

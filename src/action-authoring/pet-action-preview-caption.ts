@@ -1,5 +1,6 @@
 import type { PetRuntimePlaybackEvent } from '../runtime/pet-runtime-contract';
-import type { PetActionLine, PetActionLineTrigger, PetActionLineTouch } from '../suite/pet-action-lines';
+import type { PetActionLine, PetActionLineCue, PetActionLineTrigger, PetActionLineTouch } from '../suite/pet-action-lines';
+import { mountPreviewBubble, type PreviewBubbleEdit } from './pet-action-preview-bubble';
 import {
 	findPetActionClipLines,
 	selectPetActionLine,
@@ -20,7 +21,7 @@ interface PreviewLineSource {
 
 /** A caption belongs to the isolated trial. Scrubbing backwards and holding a
  * frame are intentional here, so clips use only the painted frame's clock. */
-export function createPreviewCaption(host: HTMLElement) {
+export function createPreviewCaption(host: HTMLElement, petScale = 1, bubbleEdit?: (index: number) => PreviewBubbleEdit | undefined) {
 	const doc = host.ownerDocument;
 	const caption = doc.createElement('div');
 	caption.className = 'pet-action-preview-caption';
@@ -31,7 +32,8 @@ export function createPreviewCaption(host: HTMLElement) {
 	visibleText.setAttribute('aria-hidden', 'true');
 	caption.append(visibleText);
 	let playbackId: number | undefined;
-	let clip: { id: string; durationMs: number; atMs: number; plan: PetActionLinePlan } | undefined;
+	let clip: { id: string; durationMs: number; atMs: number; plan: PetActionLinePlan; cues: PetActionLineCue[] } | undefined;
+	let bubble: { index: number; text: string; opener?: HTMLButtonElement; view: NonNullable<ReturnType<typeof mountPreviewBubble>> } | undefined;
 	let cancelStill: (() => void) | undefined;
 	let announcedCue: number | undefined;
 
@@ -52,6 +54,8 @@ export function createPreviewCaption(host: HTMLElement) {
 	}
 
 	function hide() {
+		bubble?.view.destroy();
+		bubble = undefined;
 		if (!caption.parentElement) return;
 		caption.remove();
 		caption.removeAttribute('aria-label');
@@ -60,8 +64,24 @@ export function createPreviewCaption(host: HTMLElement) {
 
 	function render() {
 		const line = clip && petActionLineAt(clip.plan, clip.atMs);
-		if (line) display(line.prefix, line.text, line.cueIndex);
-		else hide();
+		if (!line || !clip) return hide();
+		const { cueIndex, text, prefix } = line;
+		const cue = clip.cues[cueIndex];
+		const edit = bubbleEdit?.(cueIndex);
+		if (edit || cue.bubblePlacement) {
+			if (!bubble || bubble.index !== cueIndex || bubble.text !== text || bubble.opener !== edit?.opener) {
+				hide();
+				const view = mountPreviewBubble(host, cue, petScale, edit);
+				if (view) bubble = { index: cueIndex, text, opener: edit?.opener, view };
+			}
+			if (bubble) {
+				bubble.view.update(cue.bubblePlacement);
+				bubble.view.show(edit ? text : prefix);
+				return;
+			}
+		}
+		if (bubble) hide();
+		display(prefix, text, cueIndex);
 	}
 
 	function clear() {
@@ -75,7 +95,8 @@ export function createPreviewCaption(host: HTMLElement) {
 	function refreshLines(source: PreviewLineSource) {
 		if (!clip || source.trigger !== 'scheduler.free-activity') return;
 		const sequence = findPetActionClipLines(source.lines, source.materialId, clip.id);
-		clip.plan = sequence ? planPetActionClipLines(sequence.cues, clip.durationMs) : [];
+		clip.cues = sequence?.cues ?? [];
+		clip.plan = planPetActionClipLines(clip.cues, clip.durationMs);
 		render();
 	}
 
@@ -96,7 +117,7 @@ export function createPreviewCaption(host: HTMLElement) {
 		if (event.presentation === 'clip') {
 			const id = event.selection.clipRef?.id;
 			if (!id || source.trigger !== 'scheduler.free-activity') return;
-			clip = { id, durationMs: event.durationMs ?? Infinity, atMs: event.atMs ?? 0, plan: [] };
+			clip = { id, durationMs: event.durationMs ?? Infinity, atMs: event.atMs ?? 0, plan: [], cues: [] };
 			return refreshLines(source);
 		}
 		const line = selectPetActionLine(source.lines, source);
@@ -109,5 +130,5 @@ export function createPreviewCaption(host: HTMLElement) {
 		});
 	}
 
-	return { handle, clear, refreshLines };
+	return { handle, clear, refreshLines, cancelBubbleDrag: () => bubble?.view.cancelDrag() ?? false };
 }

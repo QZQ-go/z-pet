@@ -161,6 +161,7 @@ export function fitPetOverlayInWindow(
 	currentLayout: Pick<PetLayoutContract, "subjectFrameOffset" | "visualCalibration">,
   petScale: number,
 	visualCalibration?: PetLayoutContract["visualCalibration"],
+  work?: ContextMenuWorkArea,
 ): { layout: PetLayoutContract; position: LogicalPointValue } {
 	const calibration = visualCalibration ?? currentLayout.visualCalibration;
 	const idle = resolvePetLayoutContract(petScale, false, 'idle', calibration);
@@ -168,13 +169,16 @@ export function fitPetOverlayInWindow(
     x: currentLayout.subjectFrameOffset.x - idle.subjectFrameOffset.x,
     y: currentLayout.subjectFrameOffset.y - idle.subjectFrameOffset.y,
   };
-  // Rebuild from the idle canvas so repeated placements never accumulate padding.
-  const left = Math.floor(Math.min(idleOrigin.x, origin.x - CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
-  const top = Math.floor(Math.min(idleOrigin.y, origin.y - CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
+  // Rebuild from idle. At the work-area edge, clip only the extra shadow
+  // padding. AppKit otherwise moves the window down below the menu bar on
+  // each resize, including the resize caused by that very correction.
+  const pad = CONTEXT_MENU_SHADOW_SAFE_INSET_PX;
+  const left = Math.floor(Math.min(idleOrigin.x, Math.max(work?.x ?? -Infinity, origin.x - pad)));
+  const top = Math.floor(Math.min(idleOrigin.y, Math.max(work?.y ?? -Infinity, origin.y - pad)));
   const right = Math.ceil(Math.max(idleOrigin.x + idle.windowSize.width,
-    origin.x + size.width + CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
+    Math.min(work ? work.x + work.width : Infinity, origin.x + size.width + pad)));
   const bottom = Math.ceil(Math.max(idleOrigin.y + idle.windowSize.height,
-    origin.y + size.height + CONTEXT_MENU_SHADOW_SAFE_INSET_PX));
+    Math.min(work ? work.y + work.height : Infinity, origin.y + size.height + pad)));
   const subjectFrameOffset = {
     x: currentLayout.subjectFrameOffset.x - left,
     y: currentLayout.subjectFrameOffset.y - top,

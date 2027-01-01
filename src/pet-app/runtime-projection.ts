@@ -54,6 +54,7 @@ import type {
 } from "../runtime/pet-runtime-contract";
 import type { PetMode } from "../runtime/pet-state";
 import { createSuiteScopedAppearanceSources } from "../state/pet-appearance-preferences";
+import { stableStringifyForPreferencesFingerprint } from "../state/pet-preferences-repository";
 import { isBuiltinPetSuite } from "../state/pet-suite-policy";
 import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 import {
@@ -80,8 +81,9 @@ export function projectPetInteractionAction(preferences: PetPreferences, selecti
     materialId,
     lines: group.lines ?? [],
     descriptions: group.descriptions ?? [],
-    // Losing this binding or editing the acting group invalidates late receipts.
-    revision: JSON.stringify([group, preferences.actionRoutes]),
+    // A scale-only save can reorder JSON keys across the native round trip.
+    // Compare authored values so the active cue survives that reflow.
+    revision: stableStringifyForPreferencesFingerprint([group, preferences.actionRoutes]),
   } as const;
 }
 

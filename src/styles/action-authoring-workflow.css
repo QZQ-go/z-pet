@@ -1657,6 +1657,17 @@ button.pet-action-workflow__node:focus-visible {
 	inset: 0;
 }
 
+.pet-action-preview-bubble {
+	position: absolute;
+	top: 0;
+	left: 0;
+	width: 0;
+	height: 0;
+	transform-origin: top left;
+	pointer-events: none;
+	z-index: 1;
+}
+
 .pet-action-preview-caption {
 	box-sizing: border-box;
 	justify-self: center;

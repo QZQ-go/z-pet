@@ -386,6 +386,10 @@ button.pet-action-editor-material-pool__thumb:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.pet-clip-panel__viewport:has(.pet-action-preview-bubble) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
 .pet-clip-panel__stage {
   position: relative;
   overflow: hidden;
@@ -398,6 +402,63 @@ button.pet-action-editor-material-pool__thumb:focus-visible {
 
 .pet-clip-panel__stage .pet-card {
   cursor: default;
+}
+
+.pet-clip-panel__bubble-hint {
+  align-self: center;
+  padding-bottom: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--pet-ui-text-muted);
+}
+
+.pet-clip-panel__stage [data-clip-bubble-handle] {
+  position: absolute;
+  z-index: 2;
+  translate: -50% -50%;
+  min-width: 20px;
+  min-height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  padding: 0;
+  cursor: grab;
+  touch-action: none;
+}
+
+.pet-clip-panel__stage [data-clip-bubble-handle="center"] {
+  border: 1px dashed var(--pet-ui-accent);
+  border-radius: 14px;
+}
+
+.pet-clip-panel__stage [data-clip-bubble-handle="tip"]::after {
+  content: "";
+  display: block;
+  margin: auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--pet-ui-accent);
+  border: 2px solid var(--pet-ui-surface);
+  box-shadow: 0 0 0 1px var(--pet-ui-accent);
+}
+
+.pet-clip-panel__stage [data-clip-bubble-handle]:active {
+  cursor: grabbing;
+}
+
+.pet-clip-panel__stage [data-clip-bubble-handle]:is(:hover, :focus-visible) {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: 2px;
+}
+
+.pet-clip-panel__cue-controls [data-clip-bubble-position][aria-pressed="true"] {
+  color: var(--pet-ui-accent);
+  border-color: var(--pet-ui-accent);
+}
+
+.pet-clip-panel__cue-controls [data-clip-bubble-reset][hidden] {
+  display: none;
 }
 
 .pet-clip-panel__actions {

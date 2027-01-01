@@ -162,6 +162,20 @@ fn normalize_reveal_points(cue: &mut Value, start: u64, end: u64) -> Option<()> 
     Some(())
 }
 
+fn bubble_point(point: &Value, min: f64, max: f64) -> Option<(f64, f64)> {
+    let fields = point.as_object()?;
+    let x = fields.get("x")?.as_f64()?;
+    let y = fields.get("y")?.as_f64()?;
+    (fields.len() == 2 && (min..=max).contains(&x) && (min..=max).contains(&y)).then_some((x, y))
+}
+
+fn validate_bubble_placement(placement: &Value) -> Option<()> {
+    let fields = placement.as_object()?;
+    let center = bubble_point(fields.get("center")?, -1.0, 2.0)?;
+    let tip = bubble_point(fields.get("tip")?, 0.0, 1.0)?;
+    (fields.len() == 2 && center != tip).then_some(())
+}
+
 type Materials<'a> = HashMap<&'a str, Option<&'a str>>;
 
 fn normalize_entry(
@@ -226,8 +240,17 @@ fn normalize_entry(
     for cue in cues.iter_mut().rev() {
         let time = integer(&cue["atMs"], duration - 1)?;
         let has_points = kind == Kind::Line && cue.get("revealPoints").is_some();
-        if time >= end || cue.as_object()?.len() != 2 + usize::from(has_points) {
+        let placement = (kind == Kind::Line)
+            .then(|| cue.get("bubblePlacement"))
+            .flatten();
+        if time >= end
+            || cue.as_object()?.len()
+                != 2 + usize::from(has_points) + usize::from(placement.is_some())
+        {
             return None;
+        }
+        if let Some(placement) = placement {
+            validate_bubble_placement(placement)?;
         }
         normalize_text(cue.get_mut(field)?, max)?;
         cue["atMs"] = Value::from(time);

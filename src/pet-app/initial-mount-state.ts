@@ -5,17 +5,14 @@ import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import { createAppearancePreviewSources } from "../state/pet-appearance-preferences";
-import {
-	clampPetScale,
-	type PetPreferences,
-} from "../state/pet-preferences";
+import type { PetPreferences } from "../state/pet-preferences";
 import {
 	createPetState,
 	type PetState,
 } from "../runtime/pet-state";
 import { createPetAppAppearanceSnapshotFromPreferences } from "./appearance-snapshot";
 import {
-	resolveMaxPetScaleForScreenHeight,
+	resolvePetScaleForScreen,
 	resolvePetWindowLayout,
 } from "./layout";
 import { resolvePetAppPreferencesStorage } from "./preferences-storage";
@@ -138,16 +135,9 @@ export async function createPetAppInitialMountState({
 	}
 	initialPreferencesRevision ??= preferencesService.readSnapshot()?.revision ?? 0;
 	const state = createPetState();
-	const maxPetScale = resolveMaxPetScaleForScreenHeight(
-		window.screen?.availHeight ?? 0,
-		undefined,
-		window.screen?.availWidth,
-	);
 	const shouldDeferNativeResizeCorrection = isWindowsTauriRuntime();
 	const configuredPetScale = initialPreferences.petScale;
-	const initialEffectivePetScale = clampPetScale(configuredPetScale, {
-		max: maxPetScale,
-	});
+	const { maxPetScale, effectivePetScale: initialEffectivePetScale } = resolvePetScaleForScreen(configuredPetScale, window.screen);
 	const { appearance: initialAppearance } = createPetAppAppearanceSnapshotFromPreferences({
 		baseAppearance: appearance,
 		preferences: initialPreferences,

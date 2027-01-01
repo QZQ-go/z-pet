@@ -12,6 +12,7 @@ import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import { findPetActionClipLines } from "../suite/pet-action-line-selection";
 import { projectPetActionEditorInputsFromActionGroupsV2, type PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
 import { clipMaterials, installedClipChoices } from "./action-editor-clip-draft";
+import { createClipTimelineDraft, mountClipTimeline } from "./action-editor-clip-timeline";
 import { mountPetConsoleApp } from "./app";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
 
@@ -31,6 +32,18 @@ function withPopsicleAlternate(preferences: ReturnType<typeof createEditablePetP
 }
 
 let dispose: (() => void) | undefined;
+
+function mockBubbleLayout() {
+  const bounds = HTMLElement.prototype.getBoundingClientRect;
+  vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function(this: HTMLElement) {
+    if (this.matches("[data-clip-stage]")) return new DOMRect(0, 0, 360, 440);
+    if (this.matches(".pet-stage")) return new DOMRect(80, 50, 160, 220);
+    if (this.matches("canvas.pet-clip")) return new DOMRect(60, 60, 200, 200);
+    if (this.matches(".pet-reply-bubble-host")) return new DOMRect(0, 0, 120, 48);
+    return bounds.call(this);
+  });
+}
+
 afterEach(() => {
   dispose?.();
   document.body.replaceChildren();
@@ -82,6 +95,195 @@ async function openMaterials(
 }
 
 describe("free activity material clips", () => {
+  it.each([
+    [0.5, 900, 220], [1, 900, 440], [1.5, 900, 440], [1.5, 440, 252],
+  ])("uses the desktop scale for a saved %s on a %s px screen", async (configured, height, desktopHeight) => {
+    const preferences = createEditablePetPreferences();
+    preferences.petScale = preferences.localAppState.petScale = configured;
+    const group = getActiveSuite(preferences).actionGroupsV2!.groups.find(group => group.id === "rest-popsicle")!;
+    const cue = findPetActionClipLines(group.lines!, group.visual.materialPool.materials[0].id, "ice")!.cues[0];
+    cue.bubblePlacement = { center: { x: 0.5, y: 0.5 }, tip: { x: 0.3, y: 0.2 } };
+    vi.spyOn(window.screen, "availHeight", "get").mockReturnValue(height);
+    vi.spyOn(window.screen, "availWidth", "get").mockReturnValue(1200);
+    const { button } = await openMaterials(preferences);
+    vi.useFakeTimers();
+    mockFlipClip(120);
+    mockBubbleLayout();
+    button("open").click();
+    await flushMicrotasks(20);
+    button("bubble-position").click();
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS + 100);
+    // 320 preview pixels fit the full 200 px canvas in a 220 px subject.
+    const desktopCanvas = 200 * desktopHeight / 220;
+    expect(parseFloat(button("bubble-handle=center").style.width)).toBeCloseTo(120 * 320 / desktopCanvas);
+    expect(button("save").disabled).toBe(true);
+  });
+
+  it("focuses an invalid position, permits repair and restores automatic placement for only that row", () => {
+    const suite = getActiveSuite(createEditablePetPreferences());
+    const target = clipMaterials(suite).find(item => item.material.clipRef?.id === "butterfly")!;
+    const draft = createClipTimelineDraft(suite, target)!;
+    const host = document.createElement("section");
+    const notice = document.createElement("span");
+    document.body.append(host, notice);
+    const editor = mountClipTimeline(host, draft, { notice, seek() {}, onEdit() {} });
+    editor.setPlayable(true);
+    const [first, second] = host.querySelectorAll<HTMLButtonElement>("[data-clip-bubble-position]");
+    const valid = { center: { x: -0.2, y: 0.1 }, tip: { x: 0.2, y: 0.3 } };
+    first.click();
+    editor.bubbleEdit(0)!.commit(valid);
+    second.click();
+    editor.bubbleEdit(1)!.commit({ center: { ...valid.tip }, tip: { ...valid.tip } });
+    expect(editor.validate()).toBe(false);
+    expect(document.activeElement).toBe(second);
+    expect(notice.textContent).toContain("第 2 句");
+    editor.bubbleEdit(1)!.commit({ center: { x: 1.2, y: 0.2 }, tip: { ...valid.tip } });
+    expect(editor.validate()).toBe(true);
+    host.querySelector<HTMLButtonElement>('[data-clip-bubble-reset="1"]')!.click();
+    expect(draft.cues[0].bubblePlacement).toEqual(valid);
+    expect(draft.cues[1]).not.toHaveProperty("bubblePlacement");
+  });
+
+  it("keeps a manual draft on a decode failure, blocks editing against the portrait and permits replay after recovery", async () => {
+    const { root, button, input } = await openMaterials();
+    vi.useFakeTimers();
+    const decode = mockFlipClip(120);
+    mockBubbleLayout();
+    button("open").click();
+    await flushMicrotasks(20);
+    button("bubble-position").click();
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS + 100);
+    button("bubble-handle=tip").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    decode.mockRejectedValueOnce(new Error("decode failed"));
+    input("timeline-range", "4400");
+    await vi.advanceTimersByTimeAsync(2 * PET_FLIP_TRANSITION_MS + 100);
+    expect(button("bubble-handle=tip")).toBeUndefined();
+    expect(button("bubble-position").disabled).toBe(true);
+    expect(button("bubble-reset").hidden).toBe(false);
+    expect(button("save").disabled).toBe(false);
+    expect(root.querySelector("[data-clip-status]")?.textContent).toContain("无法摆放气泡");
+    button("play=clip").click();
+    await vi.advanceTimersByTimeAsync(2 * PET_FLIP_TRANSITION_MS + 100);
+    expect(button("bubble-position").disabled).toBe(false);
+  });
+
+  it("positions a paused line without writing until drop, cancels dragging, retries a save and resets just this cue", async () => {
+    const { root, button, input, field, storage, savedGroup } = await openMaterials();
+    const materialId = savedGroup().visual.materialPool.materials[0].id;
+    const saved = () => findPetActionClipLines(savedGroup().lines!, materialId, "ice")!.cues[0];
+    const center = () => button("bubble-handle=center");
+    const tip = () => button("bubble-handle=tip");
+    const content = () => root.querySelector("[data-clip-stage] [data-pet-action-line]")?.textContent;
+    const pointer = (handle: HTMLElement, type: string, x: number, y: number) => {
+      handle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
+    };
+    vi.useFakeTimers();
+    mockFlipClip(120);
+    mockBubbleLayout();
+    button("open").click();
+    await flushMicrotasks(20);
+    button("bubble-position").click();
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS + 100);
+    expect(field("timeline-range").value).toBe("2800");
+    expect(button("pause").textContent).toBe("继续");
+    expect(content()).toBe("好冷……喵");
+    expect(document.activeElement).toBe(center());
+    expect(root.querySelector("[data-action-preview-line]")).toBeNull();
+    expect(button("save").disabled).toBe(true);
+    const left = center().style.left;
+    const tipLeft = tip().style.left;
+    pointer(center(), "pointerdown", 300, 150);
+    pointer(center(), "pointermove", 180, 100);
+    expect(center().style.left).not.toBe(left);
+    expect(tip().style.left).toBe(tipLeft);
+    expect(button("save").disabled).toBe(true);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    expect(document.activeElement).toBe(center());
+    expect(center().style.left).toBe(left);
+    expect(button("save").disabled).toBe(true);
+    pointer(center(), "pointerdown", 300, 150);
+    pointer(center(), "pointerup", 180, 100);
+    expect(button("save").disabled).toBe(false);
+    expect(saved().bubblePlacement).toBeUndefined();
+    tip().focus();
+    const previousTip = Number.parseFloat(tip().style.left);
+    tip().dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(Number.parseFloat(tip().style.left)).toBeCloseTo(previousTip - 1);
+    expect(document.activeElement).toBe(tip());
+    input("timeline-range", "3300");
+    await vi.advanceTimersByTimeAsync(100);
+    expect(content()).toBe("好冷……喵");
+    expect(center()).toBeDefined();
+    button("cue-trial").click();
+    await vi.advanceTimersByTimeAsync(80);
+    expect(center()).toBeUndefined();
+    expect(content()).toBe("好");
+    expect(root.querySelector("[data-action-preview-line]")).toBeNull();
+    button("pause").click();
+    input("cue-text", "好冷……喵！");
+    expect(content()).toBe("好");
+    expect(root.querySelector("[data-pet-action-line]")?.getAttribute("aria-label")).toBe("好冷……喵！");
+    input("cue-text", "好冷……喵");
+    const failure = vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("disk full"); });
+    button("save").click();
+    await flushMicrotasks(60);
+    failure.mockRestore();
+    expect(button("bubble-reset").hidden).toBe(false);
+    expect(saved().bubblePlacement).toBeUndefined();
+    button("save").click();
+    await flushMicrotasks(60);
+    const position = saved().bubblePlacement!;
+    expect(position.tip.x).toBeLessThan(0.75);
+    expect(position.center.x).toBeLessThan(position.tip.x);
+    button("open").click();
+    await flushMicrotasks(20);
+    button("bubble-position").click();
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS + 100);
+    expect(button("save").disabled).toBe(true);
+    expect(Number.parseFloat(center().style.left)).toBeLessThan(Number.parseFloat(tip().style.left));
+    button("bubble-reset").click();
+    expect(document.activeElement).toBe(button("bubble-position"));
+    expect(content()).toBeUndefined();
+    expect(root.querySelector("[data-action-preview-line]")?.textContent).toBe("好");
+    button("cancel").click();
+    expect(saved().bubblePlacement).toEqual(position);
+  });
+
+  it("maps the filtered preview back to its row and keeps placement during timing repairs and reordering", async () => {
+    const { root, button, input, field, savedGroup } = await openMaterials();
+    const materialId = savedGroup().visual.materialPool.materials[0].id;
+    vi.useFakeTimers();
+    mockFlipClip(120);
+    mockBubbleLayout();
+    button("open").click();
+    await flushMicrotasks(20);
+    input("timeline-range", "1200");
+    button("add-line-at").click();
+    expect(button("bubble-position").disabled).toBe(true);
+    button("bubble-position", 1).click();
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS + 100);
+    button("bubble-handle=center").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    expect(button("bubble-reset", 0).hidden).toBe(true);
+    expect(button("bubble-reset", 1).hidden).toBe(false);
+    input('cue-text="1"', "变字后的位置");
+    expect(root.querySelector("[data-clip-point-error]:not(:empty)")).not.toBeNull();
+    button("cue-trial", 1).click();
+    await vi.advanceTimersByTimeAsync(80);
+    expect(root.querySelector("[data-pet-action-line]")?.textContent).toMatch(/^变/);
+    button("align", 1).click();
+    button("point-remove").click();
+    button("point-remove").click();
+    input('cue-text="0"', "变字后的位置");
+    input("timeline-range", "400");
+    button("move-here", 1).click();
+    expect(field('cue-time="0"').value).toBe("400");
+    button("save").click();
+    await flushMicrotasks(60);
+    const cues = findPetActionClipLines(savedGroup().lines!, materialId, "ice")!.cues;
+    expect(cues[0].bubblePlacement).toBeDefined();
+    expect(cues[1]).toEqual({ atMs: 1200, text: "变字后的位置" });
+  });
+
   it("runs a local trial, discards the draft on Escape and restores focus", async () => {
     const { root, button, bindings } = await openMaterials();
     const before = bindings();
@@ -321,6 +523,8 @@ describe("free activity material clips", () => {
     await flushMicrotasks(32);
     expect(button("play=clip").disabled).toBe(true);
     expect(button("cue-trial").disabled).toBe(true);
+    expect(button("bubble-position").disabled).toBe(true);
+    expect(root.querySelector("[data-clip-status]")?.textContent).toContain("无法摆放气泡");
     button("align").click();
     button("point-remove").click();
     button("point-remove").click();
