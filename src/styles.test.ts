@@ -629,6 +629,7 @@ const EXPECTED_STYLE_IMPORTS = [
 	'./styles/playground-ui-governance.css',
 	'./styles/action-authoring-workflow.css',
 	'./styles/playground-motion-reel.css',
+	'./styles/playground-touch-bounce.css',
 	'./styles/gallery-preview.css',
 	'./styles/console-controls.css',
 	'./styles/lab.css',
@@ -1002,6 +1003,7 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/playground-ui-governance.css',
 		// README 动效片段页：只给 playground 的录制场景排布，消费 --pet-ui-* token。
 		'src/styles/playground-motion-reel.css',
+		'src/styles/playground-touch-bounce.css',
 		'src/styles/story-window.css',
 		// Review convergence: production chat extensions, Lab, reply bubble and
 		// custom titlebar are now covered by the raw-color gate.

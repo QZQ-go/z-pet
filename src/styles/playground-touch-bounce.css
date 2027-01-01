@@ -1,0 +1,179 @@
+/* ZP-2027-0004 · isolated comparison with a fixed baseline for all three motions. */
+.pet-touch-lab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(274px, 33%, 320px);
+  align-self: safe center;
+  width: min(calc(100% - 32px), 910px);
+  margin: 12px 0;
+  overflow: hidden;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: var(--pet-ui-radius-panel);
+  background: var(--pet-ui-surface);
+  box-shadow: var(--pet-ui-shadow-card);
+  font: 14px/1.4 var(--pet-ui-font-system);
+  font-variant-numeric: tabular-nums;
+}
+.pet-touch-lab * { box-sizing: border-box; }
+.pet-touch-lab header, .pet-touch-lab footer, .pet-touch-lab label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.pet-touch-lab__preview {
+  min-width: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: radial-gradient(circle, var(--pet-ui-border) 0.8px, transparent 1px) center / 18px 18px,
+    var(--pet-ui-surface-scene);
+  border-right: 1px solid var(--pet-ui-border);
+}
+.pet-touch-lab__preview header, .pet-touch-lab__preview footer {
+  padding: 14px 18px;
+  background: var(--pet-ui-surface);
+}
+.pet-touch-lab__preview header { border-bottom: 1px solid var(--pet-ui-border); }
+.pet-touch-lab__preview footer { border-top: 1px solid var(--pet-ui-border); }
+.pet-touch-lab__preview footer button { flex: none; white-space: nowrap; }
+.pet-touch-lab select {
+  color: inherit;
+  background: var(--pet-ui-surface-inset);
+  font: inherit;
+  font-size: 13px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: var(--pet-ui-radius-control);
+  padding: 5px 8px;
+  cursor: pointer;
+}
+.pet-touch-lab [data-count], .pet-touch-lab [data-time], .pet-touch-lab output {
+  margin-left: auto;
+  font-size: 12px;
+  color: var(--pet-ui-content-secondary);
+}
+.pet-touch-lab [data-time] { min-width: 66px; text-align: right; }
+.pet-touch-lab__stage {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: min(464px, 55vh);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.pet-touch-lab canvas {
+  position: absolute;
+  width: min(96%, 320px, 41vh);
+  height: auto;
+  transform-origin: 50% 96.73%;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pet-touch-lab [data-message] { position: absolute; pointer-events: none; }
+.pet-touch-lab [data-flash] {
+  position: absolute;
+  margin: -24px;
+  pointer-events: none;
+  opacity: 0;
+  stroke: var(--pet-ui-on-action);
+  stroke-width: 2.8px;
+  stroke-linecap: round;
+  filter: drop-shadow(0 0 1.5px var(--pet-ui-accent));
+}
+.pet-touch-lab__controls {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 19px;
+  padding: 28px;
+}
+.pet-touch-lab h1 { margin: 0; font-size: 19px; }
+.pet-touch-lab p { margin: -12px 0 0; font-size: 13px; color: var(--pet-ui-content-secondary); }
+.pet-touch-lab [role="group"] { display: grid; gap: 6px; }
+.pet-touch-lab [data-mode] {
+  justify-content: start;
+  text-align: left;
+  gap: 12px;
+  padding: 10px 12px;
+  font-size: 14px;
+  border-color: var(--pet-ui-border);
+}
+.pet-touch-lab [data-mode][aria-pressed="true"] {
+  background: var(--pet-ui-action-selected-bg);
+  border-color: var(--pet-ui-accent);
+  color: var(--pet-ui-action-selected-text);
+}
+.pet-touch-lab kbd {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  background: var(--pet-ui-surface-inset);
+  font: 600 13px var(--pet-ui-font-mono);
+}
+.pet-touch-lab [aria-pressed="true"] kbd { background: var(--pet-ui-action-primary); color: var(--pet-ui-on-action); }
+.pet-touch-lab small { display: block; font-size: 12px; font-weight: 400; color: var(--pet-ui-content-secondary); margin-top: 4px; }
+.pet-touch-lab label { flex-wrap: wrap; font-size: 13px; }
+.pet-touch-lab input { cursor: pointer; accent-color: var(--pet-ui-accent); }
+.pet-touch-lab input:disabled { cursor: default; }
+.pet-touch-lab input[type="range"] { width: 100%; min-width: 0; margin: 0; }
+.pet-touch-lab [role="switch"] { width: 17px; height: 17px; margin: 0 0 0 auto; }
+.pet-touch-lab__controls footer { justify-content: space-between; padding-top: 16px; border-top: 1px solid var(--pet-ui-border); }
+.pet-touch-lab [data-copy] { min-width: 94px; }
+.pet-touch-lab [data-copy-result] { position: absolute; bottom: 6px; right: 28px; font-size: 12px; color: var(--pet-ui-accent); }
+.pet-touch-lab :is(select, input):focus-visible { outline: var(--pet-ui-focus-outline); outline-offset: 2px; }
+.pet-touch-lab canvas:focus-visible { outline: none; }
+.pet-touch-lab__stage:has(canvas:focus-visible) { outline: var(--pet-ui-focus-outline); outline-offset: -2px; }
+@media (max-width: 720px), (max-height: 630px) {
+  .pet-touch-lab { width: calc(100% - 20px); grid-template-columns: minmax(0, 1fr) 250px; }
+  .pet-touch-lab__controls { padding: 22px 14px; gap: 16px; }
+  .pet-touch-lab__preview :is(header, footer) { padding: 10px; gap: 4px; }
+  .pet-touch-lab__preview .pet-ui-button { padding-inline: 6px; }
+  .pet-touch-lab [data-mode] { padding: 8px; gap: 8px; }
+  .pet-touch-lab [data-copy-result] { right: 14px; bottom: 3px; }
+}
+@media (max-height: 570px) {
+  .pet-touch-lab { margin-block: 6px; }
+  .pet-touch-lab h1 { font-size: 16px; }
+  .pet-touch-lab__controls { padding: 12px 14px 20px; gap: 9px; }
+  .pet-touch-lab__controls p { margin: -5px 0 0; font-size: 12px; }
+  .pet-touch-lab__controls footer { padding-top: 8px; }
+  .pet-touch-lab [data-mode] { padding: 4px 8px; font-size: 13px; }
+  .pet-touch-lab small { display: inline; margin-left: 8px; font-size: 11px; }
+  .pet-touch-lab kbd { width: 22px; height: 22px; }
+  .pet-touch-lab .pet-touch-lab__stage { min-height: 53vh; }
+  .pet-touch-lab canvas { width: min(96%, 38vh); }
+}
+@media (max-width: 510px) {
+  .pet-touch-lab {
+    --touch-stage-height: clamp(205px, 100vh - 328px, 460px);
+    grid-template-columns: minmax(0, 1fr);
+    margin-block: 6px;
+  }
+  .pet-touch-lab__preview { border-right: none; }
+  .pet-touch-lab__preview :is(header, footer) { padding: 6px 12px; gap: 8px; }
+  .pet-touch-lab .pet-touch-lab__stage { min-height: var(--touch-stage-height); }
+  .pet-touch-lab canvas { width: min(96%, 320px, var(--touch-stage-height) * 0.71); }
+  .pet-touch-lab__controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 14px;
+    padding: 12px 14px 20px;
+  }
+  .pet-touch-lab h1, .pet-touch-lab__controls p:not([data-reduced]) { grid-area: 1 / 1 / 2 / -1; }
+  .pet-touch-lab h1 { font-size: 15px; }
+  .pet-touch-lab p { justify-self: end; margin: 0; font-size: 12px; align-self: center; }
+  .pet-touch-lab [role="group"] { grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); }
+  .pet-touch-lab [data-mode] { justify-content: center; padding: 5px 0; }
+  .pet-touch-lab small { display: none; }
+  .pet-touch-lab kbd { width: 22px; height: 22px; }
+  .pet-touch-lab label { min-width: 0; }
+  .pet-touch-lab [role="switch"] { margin-left: 4px; }
+  .pet-touch-lab__controls footer { padding: 0; border: 0; }
+  .pet-touch-lab [data-reduced] { grid-column: 1 / -1; grid-row: 4; }
+}
+@media (max-width: 340px) {
+  .pet-touch-lab__controls p:not([data-reduced]) { display: none; }
+  .pet-touch-lab__controls { gap: 10px 6px; padding-inline: 8px; }
+  .pet-touch-lab__controls footer button { padding-inline: 4px; min-width: 0; }
+}
