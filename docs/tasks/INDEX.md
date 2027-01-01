@@ -9,7 +9,6 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2026-0234](./verifying/ZP-2026-0234-pet-hover-quick-actions.md) | 桌宠悬停时显示快捷输入和聊天入口 | 2027-01-01 |
 | [ZP-2027-0001](./verifying/ZP-2027-0001-vertical-idle-motion-default.md) | 统一在架桌宠和新制桌宠的上下呼吸默认值，保留轻摆选择 | 2027-01-01 |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 

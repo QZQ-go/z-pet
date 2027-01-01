@@ -8,6 +8,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2026-0234](./done/ZP-2026-0234-pet-hover-quick-actions.md) | 桌宠悬停时显示快捷输入和聊天入口 | 2027-01-01 |
 | [ZP-2026-0240](./done/ZP-2026-0240-pet-action-line-timing.md) | 动作台词逐字显示与短片节奏编排 | 2027-01-01 |
 | [ZP-2026-0241](./done/ZP-2026-0241-builtin-xiaoz-idle-motion-choice.md) | 内置小 Z 可选静息动效并默认上下呼吸 | 2027-01-01 |
 | [ZP-2026-0238](./done/ZP-2026-0238-app-owned-default-xiaoz.md) | 将小 Z 收敛为应用内置默认桌宠 | 2026-12-31 |

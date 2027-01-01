@@ -109,6 +109,8 @@ WebView 生命周期由 `src-tauri/src/platform/trial_host.rs` 的账本统计�
 
 开发版白屏若伴随模块加载异常，可以按时间将窗口异常与 Vite 的模块失败响应对照。日志位置和字段见[开发环境模块加载日志](./local-diagnostics.done.md#开发环境模块加载日志)。
 
+从仓库根启动、只通过 `ssrLoadModule` 执行代码的测试实例可设置 `optimizeDeps: { noDiscovery: true }`，避免并行运行时使开发实例的 `node_modules/.vite/deps` 缓存失效。ZIP64 回归用例采用此配置。[Windows 实机验收](../tasks/done/ZP-2026-0234-pet-hover-quick-actions.md#2027-01-01-windows-实机验收)
+
 应用在 `src-tauri/src/lib.rs` 把 `tauri-plugin-single-instance` 注册为第一个插件，重复启动通过既有 `ShowPet` 恢复当前 Presence：桌面态显示主窗口，聊天停靠态展开并聚焦聊天窗口，第二进程退出。插件按应用 identifier 区分实例；开发版与安装版使用相同 identifier 时也互斥。Windows 的 `platform/single_instance.rs` 额外用启动 mutex 串行化 `Builder::build()`，关闭插件 2.4.5 在 mutex 已存在、IPC 窗口尚未创建时放行第二实例的竞争窗口；持锁进程退出后允许恢复，超时或 API 失败时拒绝继续启动。Ready 前收到的激活请求先合并排队，状态初始化完成后再分派，后续请求回到主线程执行。
 
 `--check-pi-runtime` 在 `main.rs` 中先于 Tauri 启动处理，可在主应用运行时独立执行。`--export-profile` / `--restore-profile`（ZP-2026-0181）同样先于 Tauri 启动处理、不走单实例握手：导出可在运行时读取，恢复必须在应用退出后进行。Windows CI 用 `ops/pi/tauri.windows-ci.conf.json` 只覆盖产品名、主程序名与 identifier，继承生产资源、sidecar 和 NSIS 设置；安装检查使用独立的 `com.qzq.zpet.ci` Known Folders、注册表与进程范围，不能用 APPDATA 环境变量冒充 Windows 数据隔离。自动 Windows CI 已于 2026-09-22 随自托管 runner 下线停用，Gitea 工作流于 2026-12-07 移除；受控环境的手工构建与验收按[发行清单](../ops/release-checklist.md)执行。
