@@ -49,6 +49,7 @@
 ## Tauri 与配置注意事项
 - `src-tauri/tauri.conf.json` 是 shell 行为的最终事实来源。当前它会从 `../dist` 读取前端构建产物，在 Tauri 钩子中运行 `npm run dev` / `npm run build`，并把开发地址指向 `http://127.0.0.1:1420`（显式 IPv4 回环；Node 把 `localhost` 解析为 `::1` 会导致 Tauri CLI 探测挂起）。
 - `vite.config.ts` 将开发服务器固定在 `1420` 端口，默认监听 `127.0.0.1`，启用了严格端口模式，并忽略 `src-tauri/**` 的文件监听。
+- Tauri CLI 的 dev watcher 不读 `.gitignore`，只按 `src-tauri/.taurignore`（加内置的 `node_modules/`、`target/`、`gen/`、`Cargo.lock`）过滤。`src-tauri/` 下的构建期生成物（`resources/pi`、`pi.build`、`binaries/zpet-node-*`、`authoring/components`、`dependency-notices/THIRD-PARTY-NOTICES.txt` 等）必须同时登记在根 `.gitignore` 和 `src-tauri/.taurignore`，否则同一 checkout 里并发的 `npm run build` 或第二个 dev 启动器重写资源时会把运行中的桌宠反复重建重启；`src/tauri-config.test.ts` 固定两份清单一致。watcher 只在启动时读取一次忽略清单，运行中的实例需重启才会应用新增规则。
 - `README.md` 只讲用户视角的产品与安装，不再重复 shell 行为约束；窗口事实来源是 `src-tauri/tauri.conf.json` 与 `src/tauri-config.test.ts`，当前要求无边框、透明、置顶。若为调试临时切换成可见窗口，必须同步更新配置与测试。
 - 应用窗口能打开但桌宠显示不对时，先用 `npm run dev` 在浏览器确认前端正常，再继续排查 Tauri 壳层。
 

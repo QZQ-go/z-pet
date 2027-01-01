@@ -69,6 +69,8 @@ macOS Apple Silicon 与 Windows x64 应用随包提供私有 **Node 24.22.3**，
 
 开发入口 `npm run tauri dev` 与 `npm run dev:pet*` 在启动 Tauri / Cargo 前串行构建 Pi 和 authoring 资源；Tauri `beforeDevCommand` 只负责启动 Vite。Tauri 会并发启动 `beforeDevCommand` 与 Cargo，若把资源构建留在 hook 中，Rust debug 进程可能在生成清单更新前解析旧 worker 协议并拒绝连接测试。
 
+Tauri CLI 的 dev watcher 监视整个 `src-tauri/`，只按 `src-tauri/.taurignore`（加内置的 `node_modules/`、`target/`、`gen/`、`Cargo.lock`）过滤，不读 `.gitignore`。Pi 运行时、随包 Node、authoring 组件与 JS 许可清单这些生成物都在它的范围内，所以仓库把根 `.gitignore` 中全部 `/src-tauri/` 生成物同步登记到 `src-tauri/.taurignore`：同一 checkout 里并发的 `npm run build` 或第二个 dev 启动器重写资源时，不再把每个路径当成源码变更去逐轮重建并重启桌宠（2027-01-01 一次并发构建触发了 6 轮）。目录模式不带尾斜杠，使已删除目录的事件同样被过滤；`src/tauri-config.test.ts` 固定两份清单一致。忽略清单在 watcher 启动时读取一次，运行中的实例需重启才会应用新增规则。
+
 ## 资源与许可
 
 `ops/pi/build-runtime.mjs` 从锁文件和实际 bundle 模块图构建独立 `worker.mjs`，产物位于忽略的 `src-tauri/resources/pi/`。Tauri 安装包内落在 macOS 的 `Contents/Resources/pi/` 或 Windows 应用目录的 `pi/`，包括版本 / 哈希 manifest、第三方清单和完整许可文本。manifest 的 platform 分别为 `darwin` / `win32`，Node 目标与可执行文件名随目标平台记录。Pi 代码不进入 WebView bundle；运行时不依赖 npm、node_modules 或源码 checkout。
