@@ -102,6 +102,7 @@ export function createConsoleRenderModel({
 		suiteLibrary: preferences.suiteLibrary,
 		suiteRecoverySlots: preferences.suiteRecoverySlots,
 		suiteRecoveryCorruptSuiteIds: preferences.suiteRecoveryCorruptSuiteIds,
+		builtinIdleMotionOverride: preferences.builtinIdleMotionOverride,
 		installedAssetStoreIndex,
 		installedAssetRegistry,
 		actionEditorActionGroupSettings:

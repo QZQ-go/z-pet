@@ -45,6 +45,8 @@ import {
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
+import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
+import type { PetIdleMotionStyle } from "../runtime/pet-idle-motion-style";
 import { createPetPerformanceProfile, type PetPerformanceProfile, type PetPerformancePowerMode } from "../runtime/pet-performance-profile";
 import { resolvePlatformOs } from "../pet-app/runtime-environment";
 import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
@@ -167,6 +169,7 @@ export interface RenderConsoleMarkupOptions {
 	suiteLibrary: PetSuiteLibrary;
 	suiteRecoverySlots: PetPreferences["suiteRecoverySlots"];
 	suiteRecoveryCorruptSuiteIds: PetPreferences["suiteRecoveryCorruptSuiteIds"];
+	builtinIdleMotionOverride?: PetIdleMotionStyle;
 	installedAssetStoreIndex: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	traitsDraft: PetTraitsDraft;
@@ -400,11 +403,13 @@ function renderActionTemplatesPanelMarkup({
 	activeSuite,
 	installedAssetRegistry,
 	actionTemplateState,
+	idleMotionStyle,
 }: {
 	actionEditorModel: ReturnType<typeof createDesktopPetActionEditorModel>;
 	activeSuite: PetSuite;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	actionTemplateState: ActionTemplatePanelState;
+	idleMotionStyle?: PetIdleMotionStyle;
 }): string {
 	return `
 		<section class="pet-console-panel" data-console-panel="action-templates">
@@ -414,6 +419,8 @@ function renderActionTemplatesPanelMarkup({
 					previewData: createActionWorkflowPreviewData(
 						activeSuite,
 						installedAssetRegistry,
+						undefined,
+						{ idleMotionStyle },
 					),
 					initialTemplateId: actionTemplateState.initialTemplateId,
 					initialActionGroupId: actionTemplateState.initialActionGroupId,
@@ -790,6 +797,7 @@ export function renderConsoleMarkup({
 	suiteLibrary,
 	suiteRecoverySlots,
 	suiteRecoveryCorruptSuiteIds,
+	builtinIdleMotionOverride,
 	installedAssetStoreIndex,
 	installedAssetRegistry,
 	traitsDraft,
@@ -856,6 +864,7 @@ export function renderConsoleMarkup({
 }: RenderConsoleMarkupOptions): string {
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
 	const { canEdit: canEditSuite } = projectPetSuitePolicy(activeSuite, suiteLibrary);
+	const activeSuiteIdleMotionStyle = resolveSuiteIdleMotionStyle(activeSuite, { builtinIdleMotionOverride });
 	const galleryUsage = collectGalleryAssetUsage(suiteLibrary);
 	const actionEditorCatalog = createActionEditorPickerCatalog({
 		appearance,
@@ -888,6 +897,7 @@ export function renderConsoleMarkup({
 					installedAssetStoreIndex,
 					installedAssetRegistry,
 					openMenuId: openSuiteMenuId,
+					builtinIdleMotionOverride,
 				})
 			: activeSection === "general"
 				? renderGeneralWorkspace(themePreference, replyBubbleDurationSeconds, freeActivityIntervalSeconds,
@@ -934,7 +944,9 @@ export function renderConsoleMarkup({
 							  activeSection === "action-create"
 						? activeSection === "blueprint"
 							? renderActionWorkflowWorkspace(
-									createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
+									createActionWorkflowPreviewData(activeSuite, installedAssetRegistry, undefined, {
+										idleMotionStyle: activeSuiteIdleMotionStyle,
+									}),
 									blueprintWorkspaceState,
 									{ behaviorEditable: canEditSuite, showActivitySettings: true, showClipTimeline: true },
 								)
@@ -971,6 +983,7 @@ export function renderConsoleMarkup({
 										activeSuite,
 										installedAssetRegistry,
 										actionTemplateState,
+										idleMotionStyle: activeSuiteIdleMotionStyle,
 									})
 								: activeSection === "assistant-skills"
 									? renderAssistantSkillsPanel()

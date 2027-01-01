@@ -2,9 +2,9 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-29（ZP-2026-0231：v4 短片构包与工具 0.3.5）
+> 最后更新：2027-01-01（ZP-2027-0001：构包缺省上下呼吸与工具 0.3.6）
 > 更新触发：冻结 App 内 Lab 产品入口，生成路线转向外部 Agent skill / toolchain；ZP-2026-0065 落地 alpha 归一化与 QA 阈值；Hatch 输入与包契约变化
-> Verified: 2026-12-29
+> Verified: 2027-01-01
 > Code-Anchor: `src/hatch/hatch-generation-task.ts#parseHatchGenerationTaskSnapshot`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks.rs#hatch_task_get_status`
 > Code-Anchor: `src-tauri/src/commands/hatch_tasks/reference.rs#read_hatch_create_request`
@@ -39,7 +39,7 @@ prepare run
 
 ## 当前代码位置
 
-创作工具链在独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`）维护。0.3.5 支持短片制页与 v4 构包。主应用只打包构包核心的白名单文件，实际捆绑的版本、提交、文件及摘要以[作者组件锁](../../../ops/authoring/zpet-tool-v2.lock.json)为准。由 Hatch 和通用组包共用的构包核心支持 interaction profile 合同 v2 和 `idleMotionStyle`，显式组装支持 `feedback-thinking` 作为 `user-feedback` 组的专用视觉槽。
+创作工具链在独立仓库 `z-pet-tool`（Gitea `QZQ/z-pet-tool`）维护。0.3.6 让作者未指定动效的新包缺省为上下呼吸，并保留 0.3.5 的短片制页与 v4 构包。主应用只打包构包核心的白名单文件，实际捆绑的版本、提交、文件及摘要以[作者组件锁](../../../ops/authoring/zpet-tool-v2.lock.json)为准。由 Hatch 和通用组包共用的构包核心支持 interaction profile 合同 v2 和 `idleMotionStyle`，显式组装支持 `feedback-thinking` 作为 `user-feedback` 组的专用视觉槽。
 
 - `bgremove/zpet_v2.py`：v2 构包共享核心——有界 interaction profile、trigger 绑定 / 路由推导、portable action group、确定性 archive writer（hatch 与通用装配器共用同一实现），以及 `zpet assemble` 的 authoring-config 装配器（ZP-2026-0152）。
 - `bgremove/hatch.py`：`zpet-hatch` run folder、QA、package builder、task snapshot 的核心数据和文件编排；v2 构建块从 `zpet_v2.py` 导入，并支持 `prepare --package-version` 写入包内 `metadata.version`。
@@ -225,7 +225,7 @@ Hatch 纯图生成路径的 `manifest.json` 使用主应用的 `.zpet` v3 schema
 
 `zpet assemble` 从已有透明立绘与可选短片分页构建可安装的 v3 或 v4 包。
 
-- 输入是 `zpet-authoring-config` v1 JSON：必填 `metadata.name/version`；传统 `images` 模式按图片键推导组并要求 `idle`；显式模式使用 `assets`（asset ID → PNG/WebP 路径）、`actionGroups`（稳定组 ID、display、behavior、visual.materials）和可选 `actionRoutes`，以支持显式组身份、多素材池与行为配置。显式组必须恰有一个 idle，所有 assets 必须被素材池引用；`interaction.freeActivity` 按稳定组 ID 选择 scheduler pool，空数组表示空池。根字段 `idleMotionStyle` 省略或设为 `sway` 时使用呼吸轻摆，设为 `vertical` 时写入包内 `suite.idleMotionStyle`；未知值产生字段级配置错误。该逻辑由显式组与传统图片组共用的 v2 suite builder 处理。可选有界 interaction profile、persona / lore（`knowledgeSkill`）/ avatar 透传字段。
+- 输入是 `zpet-authoring-config` v1 JSON：必填 `metadata.name/version`；传统 `images` 模式按图片键推导组并要求 `idle`；显式模式使用 `assets`（asset ID → PNG/WebP 路径）、`actionGroups`（稳定组 ID、display、behavior、visual.materials）和可选 `actionRoutes`，以支持显式组身份、多素材池与行为配置。显式组必须恰有一个 idle，所有 assets 必须被素材池引用；`interaction.freeActivity` 按稳定组 ID 选择 scheduler pool，空数组表示空池。根字段 `idleMotionStyle` 省略或设为 `vertical` 时写入包内 `suite.idleMotionStyle` 为上下呼吸（自 z-pet-tool 0.3.6 起），显式 `sway` 省略该字段以保持呼吸轻摆；未知值产生字段级配置错误。该逻辑由显式组、传统图片组与 Hatch 包构造器共用的 v2 suite builder 处理。可选有界 interaction profile、persona / lore（`knowledgeSkill`）/ avatar 透传字段。
 - 显式组内至少有一个素材，所有动作组合计最多 128 个素材引用。一个自由活动组可以容纳 19 张共用行为的表情。
 - v2 suite / 路由 / 组由 `zpet_v2.build_v2_suite` 构造——与 hatch package builder 同一实现，不允许出现第二种 v2 方言。带显式 profile 的包沿用 hatch 来源词表写 `interactionProfile.origin: "hatch-profile"`；无 profile 的作者包不写该摘要块（词表属于 hatch 合同，路由本体以 `actionRoutes` 为准）。
 - Python 检查作者输入，临时包由 canonical 校验适配判定。通过后原子提交输出，默认拒绝覆盖。失败移除候选，`zpet-assemble-report` v1 保留验证结果。适配缺失时报告 `canonical-validator-missing`。显式使用 `--no-canonical-validation` 输出标记为 `skipped` 的候选包。

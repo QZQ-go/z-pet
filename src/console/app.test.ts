@@ -705,7 +705,7 @@ describe("console app", () => {
 		expect(root.querySelector<HTMLTextAreaElement>('[data-action-description-text="1"]')!.value).toBe(descriptionInput.value);
 		root.querySelector<HTMLButtonElement>('[data-clip-edit-material]')!.click();
 		await vi.waitFor(() => expect(root.querySelector('[data-clip-timeline]')).not.toBeNull());
-		expect(root.querySelector<HTMLInputElement>('[data-clip-cue-text="0"]')!.value).toBe("好冷……喵。");
+		expect(root.querySelector<HTMLInputElement>('[data-clip-cue-text="0"]')!.value).toBe("好冷……喵");
 		root.querySelector<HTMLButtonElement>('[data-clip-cancel]')!.click();
 		expect(readIce().lines).toEqual(before.lines);
 		reopen();
@@ -1368,7 +1368,7 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("enables interactions with the saved model before the first main-chat message", async () => {
+	it("enables interactions with a model from the pool before the first main-chat message", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
@@ -1377,6 +1377,7 @@ describe("console app", () => {
 			available: true,
 			providerName: "本机服务",
 			modelName: "模型 <A>",
+			modelSource: "model-pool",
 		});
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const lines = root.querySelector<HTMLButtonElement>('[data-pet-interaction="actionLinesEnabled"]')!;
@@ -1384,7 +1385,7 @@ describe("console app", () => {
 		const activity = root.querySelector<HTMLButtonElement>('[data-pet-interaction="activityContext"]')!;
 		const details = root.querySelector<HTMLElement>("#interaction-model")!;
 		await vi.waitFor(() => expect(details.textContent).toContain("本机服务 · 模型 <A>"));
-		expect(details.textContent).toContain("互动使用当前桌宠已选的");
+		expect(details.textContent).toContain("模型池中第一个可用模型");
 		expect(details.textContent).toContain("首条正式消息受理时建立");
 		expect(details.textContent).not.toContain("先与当前桌宠建立主聊天");
 		expect(touch.disabled).toBe(false);
@@ -1420,6 +1421,9 @@ describe("console app", () => {
 		status.mockResolvedValue({ available: false, reason: "model-not-selected" });
 		window.dispatchEvent(new Event("focus"));
 		await vi.waitFor(() => expect(details.textContent).toContain("选择模型"));
+		status.mockResolvedValue({ available: false, reason: "empty-model-pool" });
+		window.dispatchEvent(new Event("focus"));
+		await vi.waitFor(() => expect(details.textContent).toContain("添加并启用模型"));
 		status.mockResolvedValue({ available: false, reason: "missing-credential" });
 		window.dispatchEvent(new Event("focus"));
 		await vi.waitFor(() => expect(details.textContent).toContain("API Key"));

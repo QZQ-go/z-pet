@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-31（ZP-2026-0240 动作台词与画面同步）
+> 最后更新：2027-01-01（ZP-2026-0241 内置小 Z 静息动效本机选择）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
 > Verified: 2026-12-31
 > Code-Anchor: `src/suite/pet-action-line-timing.ts#petActionLineAt`
@@ -162,7 +162,7 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 
 2026-12-18，维护者决定启动 [ZP-2026-0214 NSH 桌宠原生运行时迁移与宿主集成验证](../../tasks/deferred/ZP-2026-0214-nsh-pet-runtime-roadmap.md)。[动作衔接](../../tasks/done/ZP-2026-0214.1-nsh-action-handoff.md)通过实机评审。[宿主集成实验](../../tasks/done/ZP-2026-0214.2-nsh-tauri-host-integration.md)复用了小 Z 的动作逻辑，跳过主 WebView，控制台、快捷输入和聊天仍按需创建。M6 上持续呼吸时，原生覆盖层的进程 CPU 和内存均低于 WebView rAF 覆盖层，相对 WAAPI 小窗则内存较低、CPU 和唤醒较高。原型未接入真实套组和完整行为调度。2026-12-24，维护者暂停 NSH 迁移。
 
-套组的 `idleMotionStyle` 只影响无 applied action 时的基础动效。`vertical` 将平台性能 profile 的旋转幅度设为零，保留同 profile 的位移、缩放、周期与帧率。字段缺省时使用呼吸轻摆。主桌宠通过套组快照更新该选项，聊天舞台与套组预览各自消费所展示套组的选项。
+套组的 `idleMotionStyle` 只影响无 applied action 时的基础动效。`vertical` 将平台性能 profile 的旋转幅度设为零，保留同 profile 的位移、缩放、周期与帧率。字段缺省时使用呼吸轻摆。主桌宠通过套组快照更新该选项，聊天舞台与套组预览各自消费所展示套组的选项。应用内置小 Z 的官方记录缺省 `vertical`，用户在本机的选择存于 `PetPreferences.builtinIdleMotionOverride`；桌面运行时快照、聊天舞台、套组卡片预览与蓝图试演都经 `resolveSuiteIdleMotionStyle` 按「本机覆盖 → 套组字段 → 呼吸轻摆」取值，用户套组不受该覆盖影响。[应用内置默认桌宠边界](../state/builtin-default-pet.done.md#运行时投影)
 
 套组卡片静息预览复用同一个 driver，基于同平台 `idleAnimation` profile 与卡片对应套组的静息选项计算动效和几何余量，并按 suite identity 提供可选的归一化 phase offset。预览 controller 只在图片就绪、卡片可见且未触发省电 / reduced-motion / document-hidden 降级时 attach driver；离开条件或卸载时清除 animation frame 与 transform。它将 `appliedAction: null` 作为纯展示输入，不创建或修改 runtime、scheduler、套组动作选择或当前主桌宠状态。
 

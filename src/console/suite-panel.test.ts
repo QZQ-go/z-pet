@@ -149,12 +149,46 @@ describe("suite-panel", () => {
 			expect(root.querySelector('[data-suite-card="suite-bunny"] [data-suite-idle-motion-style="vertical"]')?.getAttribute("aria-checked")).toBe("true");
 		});
 
-		expect(root.querySelector('[data-suite-card="default-suite"] [data-suite-idle-motion-style]')).toBeNull();
+		// The bundled card offers the same two options and shows the official default.
+		const builtinOptions = root.querySelectorAll<HTMLElement>('[data-suite-card="default-suite"] [data-suite-idle-motion-style]');
+		expect(Array.from(builtinOptions, (option) => option.dataset.suiteIdleMotionStyle)).toEqual(["sway", "vertical"]);
+		expect(root.querySelector('[data-suite-card="default-suite"] [data-suite-idle-motion-style="vertical"]')?.getAttribute("aria-checked")).toBe("true");
+		expect(root.querySelector('[data-suite-card="default-suite"] [data-suite-idle-motion-style="sway"]')?.getAttribute("aria-checked")).toBe("false");
 		expect(root.querySelector('[data-suite-card="suite-bunny"] [data-suite-idle-motion-style="vertical"]')?.getAttribute("aria-checked")).toBe("true");
 		expect(root.querySelector('[data-suite-card="suite-bunny"] [data-suite-idle-motion-style="sway"]')?.getAttribute("aria-checked")).toBe("false");
 
 		root.querySelector<HTMLButtonElement>('[data-suite-menu-trigger="suite-bunny"]')!.click();
 		expect(root.querySelector('[data-suite-card="suite-bunny"] [data-suite-idle-motion-style="vertical"]')?.getAttribute("aria-checked")).toBe("true");
+	});
+
+	it("keeps the bundled pet idle motion choice in the profile without editing its record", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedTwoSuitePreferences(storage);
+		await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		openSuitePanel(root);
+
+		const builtinCard = () => root.querySelector<HTMLElement>('[data-suite-card="default-suite"]')!;
+		expect(builtinCard().querySelector('[data-suite-preview-stage="default-suite"]')?.getAttribute("data-suite-preview-motion-style")).toBe("vertical");
+
+		builtinCard().querySelector<HTMLButtonElement>('[data-suite-menu-trigger="default-suite"]')!.click();
+		builtinCard().querySelector<HTMLButtonElement>('[data-suite-action="idle-motion-style"][data-suite-idle-motion-style="sway"]')!.click();
+		await vi.waitFor(() => {
+			expect(builtinCard().querySelector('[data-suite-idle-motion-style="sway"]')?.getAttribute("aria-checked")).toBe("true");
+			expect(builtinCard().querySelector('[data-suite-preview-stage="default-suite"]')?.getAttribute("data-suite-preview-motion-style")).toBe("sway");
+		});
+		// The official record stays read-only; only the profile-level choice changed.
+		expect(readSandboxPreferences(storage).builtinIdleMotionOverride).toBe("sway");
+		expect(readSandboxPreferences(storage).suiteLibrary.suites.find((suite) => suite.id === "default-suite")?.idleMotionStyle).toBe("vertical");
+
+		builtinCard().querySelector<HTMLButtonElement>('[data-suite-menu-trigger="default-suite"]')!.click();
+		builtinCard().querySelector<HTMLButtonElement>('[data-suite-action="idle-motion-style"][data-suite-idle-motion-style="vertical"]')!.click();
+		await vi.waitFor(() => {
+			expect(readSandboxPreferences(storage).builtinIdleMotionOverride).toBe("vertical");
+			expect(builtinCard().querySelector('[data-suite-preview-stage="default-suite"]')?.getAttribute("data-suite-preview-motion-style")).toBe("vertical");
+		});
 	});
 
 	it("shows suite management actions from suite policy", async () => {
@@ -206,10 +240,11 @@ describe("suite-panel", () => {
 
 		defaultTrigger.click();
 
+		// Idle motion is the one editable action the read-only bundled card keeps.
 		expect(Array.from(defaultCard.querySelectorAll<HTMLElement>("[data-suite-action]"),
-			(action) => action.dataset.suiteAction)).toEqual(["view-space", "export"]);
+			(action) => action.dataset.suiteAction)).toEqual(["view-space", "export", "idle-motion-style", "idle-motion-style"]);
 		// ZP-2026-0097.5 第二批：菜单项接共享 pet-ui-menu__item，危险项带 --danger。
-		defaultCard.querySelectorAll("[data-suite-menu] [role='menuitem']").forEach((item) => {
+		defaultCard.querySelectorAll("[data-suite-menu] :is([role='menuitem'], [role='menuitemradio'])").forEach((item) => {
 			expect(item.classList.contains("pet-ui-menu__item")).toBe(true);
 			expect(item.classList.contains("pet-context-menu__action")).toBe(false);
 		});
@@ -350,9 +385,10 @@ describe("suite-panel", () => {
 
 		const builtinMenu = root.querySelector<HTMLElement>('[data-suite-menu="default-suite"]')!;
 		const builtinItems = Array.from(
-			builtinMenu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+			builtinMenu.querySelectorAll<HTMLButtonElement>(':is([role="menuitem"], [role="menuitemradio"])'),
 		);
-		expect(builtinItems).toHaveLength(2);
+		// 查看空间 / 导出套组 / 呼吸轻摆 / 上下呼吸
+		expect(builtinItems).toHaveLength(4);
 		expect(builtinMenu.hidden).toBe(false);
 		expect(document.activeElement).toBe(builtinItems[0]);
 

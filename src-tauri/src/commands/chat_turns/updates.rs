@@ -253,6 +253,7 @@ impl Views {
         }
     }
 
+    #[cfg(test)]
     pub(super) fn version(&self) -> u64 {
         self.version
     }

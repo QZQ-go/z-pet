@@ -23,6 +23,7 @@ import { normalizePetIdleMotionStyle, type PetIdleMotionStyle } from '../runtime
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import { sanitizePetPreferences, sanitizeSuitePackageReplacementPreferences } from './pet-preferences-migration';
 import { sanitizeFreeActivityLineChancePercent } from './pet-interaction-settings';
+import { resolveSuiteIdleMotionStyle } from './pet-builtin-idle-motion';
 import { createPetPreferencesSaveCandidate, createStoredPetPreferencesValue } from './pet-preferences-storage';
 import { clampFreeActivityIntervalSeconds } from './pet-preferences-sanitizers';
 import { patchDesktopPetSetting, type DesktopPetSetting } from './pet-desktop-setting';
@@ -1222,19 +1223,36 @@ export function createPetPreferencesOperations(
 
     setSuiteIdleMotionStyle(suiteId, style) {
       const idleMotionStyle = normalizePetIdleMotionStyle(style);
+      if (isBuiltinPetSuiteId(suiteId)) {
+        // The bundled record is app-owned (ADR 0020); its choice lives in the
+        // profile instead, so this plan must not carry the protected target id.
+        return submit({
+          kind: 'app-field',
+          fingerprintSource: { operation: 'set-suite-idle-motion-style', suiteId, idleMotionStyle },
+          recompute(current) {
+            const suite = requireSuiteById(current, suiteId);
+            if (resolveSuiteIdleMotionStyle(suite, current) === idleMotionStyle) {
+              return current;
+            }
+
+            return { ...current, builtinIdleMotionOverride: idleMotionStyle };
+          },
+        });
+      }
       return submit({
         kind: 'suite-field',
         targetSuiteId: suiteId,
         fingerprintSource: { operation: 'set-suite-idle-motion-style', suiteId, idleMotionStyle },
         recompute(current) {
           const suite = requireSuiteById(current, suiteId);
-          if (normalizePetIdleMotionStyle(suite.idleMotionStyle) === idleMotionStyle) {
+          // Compare the stored field, not the effective style: a suite without
+          // the field already plays sway, yet picking sway there is still the
+          // user's explicit choice and must be written.
+          if (suite.idleMotionStyle === idleMotionStyle) {
             return current;
           }
 
-          return updateSuiteById(current, suiteId, {
-            idleMotionStyle: idleMotionStyle === 'vertical' ? idleMotionStyle : undefined,
-          });
+          return updateSuiteById(current, suiteId, { idleMotionStyle: idleMotionStyle });
         },
       });
     },

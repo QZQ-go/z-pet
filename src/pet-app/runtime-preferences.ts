@@ -12,6 +12,7 @@ import type { PetMode } from "../runtime/pet-state";
 import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 import type { PetPreferences } from "../state/pet-preferences";
 import { getActiveSuite } from "../state/pet-preferences-service-state";
+import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
 import type { PetActionCapabilityRouteDiagnostic } from "../suite/pet-action-capability-registry";
 import {
 	resolveClickFeedbackDurationOverrides,
@@ -49,7 +50,7 @@ export function syncPetRuntimePreferences({
 	const snapshot: PetRuntimeSnapshot = {
 		clipSource: runtimeProjection.clipSource,
 		generation,
-		idleMotionStyle: getActiveSuite(nextPreferences).idleMotionStyle,
+		idleMotionStyle: resolveSuiteIdleMotionStyle(getActiveSuite(nextPreferences), nextPreferences),
 		schedulerConfig: nextSchedulerConfig,
 		restDurationOverrides: resolveRestDurationOverrides(
 			nextPreferences.actionEditorActionGroupSettings,

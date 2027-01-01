@@ -1130,8 +1130,12 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			if (actionType !== "export" && actionType !== "view-space" &&
-				!projectPetSuitePolicy(suite, getPreferences().suiteLibrary).canEdit) {
+			const policy = projectPetSuitePolicy(suite, getPreferences().suiteLibrary);
+			// Idle motion is a presentation choice that the bundled pet keeps in the
+			// profile, so it is the one editable menu action allowed on the read-only card.
+			const allowedOnBuiltin = actionType === "export" || actionType === "view-space" ||
+				(actionType === "idle-motion-style" && policy.canChooseIdleMotion);
+			if (!policy.canEdit && !allowedOnBuiltin) {
 				toastController.show({ title: "官方内置桌宠只读", message: "可从官网导入小 Z 桌宠包，再编辑导入的副本。" });
 				return;
 			}

@@ -6,6 +6,7 @@ import { renderPetSubjectStage } from "../runtime/pet-stage";
 import type { PetPreferences } from "../state/pet-preferences";
 import { resolvePetRuntimeSchedulerConfig } from "../state/pet-preferences-projection";
 import { getActiveSuite } from "../state/pet-preferences-service-state";
+import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
 import {
 	DEFAULT_PET_CHAT_STAGE_PROFILE,
 	type PetChatStageProfile,
@@ -700,7 +701,7 @@ export async function mountPetChatCompanionStage(
 			windowController: createNoopWindowController(),
 			state,
 			imageManager,
-			idleMotionStyle: activeSuite?.idleMotionStyle,
+			idleMotionStyle: resolveSuiteIdleMotionStyle(activeSuite, snapshot.preferences),
 			schedulerConfig: resolvePetRuntimeSchedulerConfig(snapshot.preferences),
 			restDurationOverrides: resolveRestDurationOverrides(
 				snapshot.preferences.actionEditorActionGroupSettings,

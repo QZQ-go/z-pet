@@ -221,9 +221,8 @@ export function createBuiltinPetSuite(): PetSuite {
         ],
         lines: [
           { trigger: 'scheduler.free-activity' as const, materialId: phoneMaterialId, clipId: 'phone', cues: [
-            { atMs: 800, text: '就看一眼喵。' },
-            { atMs: 4800, text: '喵～这沙发好软。' },
-            { atMs: 7000, text: '嘿嘿……再看一眼喵～' },
+            { atMs: 800, text: '就看一眼喵～' },
+            { atMs: 7000, text: '喵喵～喵喵～' },
           ] },
         ],
       };
@@ -243,7 +242,7 @@ export function createBuiltinPetSuite(): PetSuite {
         ],
         lines: [
           { trigger: 'scheduler.free-activity' as const, materialId: iceMaterialId, clipId: 'ice', cues: [
-            { atMs: 2800, text: '好冷……喵。', revealPoints: [
+            { atMs: 2800, text: '好冷……喵', revealPoints: [
               { graphemeIndex: 1, atMs: 3000 },
               { graphemeIndex: 4, atMs: 3834 },
             ] },
@@ -285,6 +284,9 @@ export function createBuiltinPetSuite(): PetSuite {
     id: DEFAULT_PET_SUITE_ID,
     name: DEFAULT_PET_SUITE_NAME,
     provenance: { type: 'builtin' },
+    // Official default: 小Z stands upright and breathes vertically. Users may
+    // deviate through the profile-local override (see resolveSuiteIdleMotionStyle).
+    idleMotionStyle: 'vertical',
     schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG },
     restConfig: { ...DEFAULT_PET_REST_CONFIG },
     appearanceSources: {},

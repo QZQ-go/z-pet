@@ -1,0 +1,13 @@
+# Tauri CLI dev watcher 的忽略清单：`tauri dev` 不读 .gitignore，只按本文件
+# （加内置的 node_modules/ target/ gen/ Cargo.lock）过滤 src-tauri/ 下的变更。
+# 与根 .gitignore 中全部 /src-tauri/ 构建期生成物一一对应，目录模式不带尾斜杠，
+# 使已删除目录的事件同样被过滤；src/tauri-config.test.ts 固定两份清单一致。
+/resources/pi
+/resources/pi.build
+/resources/pi.building-*
+/binaries/zpet-node-*
+/binaries/.node-extract-*
+/resources/authoring/python
+/resources/authoring/python.building-*
+/resources/authoring/components
+/resources/dependency-notices/THIRD-PARTY-NOTICES.txt

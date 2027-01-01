@@ -122,7 +122,7 @@ describe("material clip drafts", () => {
     group.lines!.push(general, sibling);
     group.descriptions!.push(siblingStage);
     expect(clipTextReferences(draft, first, "ice")).toEqual([
-      "2.8 秒 · 台词「好冷……喵。」",
+      "2.8 秒 · 台词「好冷……喵」",
       "0.4 秒 · 阶段描述「小 Z 把手绕到身后，抽出一支巧克力冰棍。」",
       "0.9 秒 · 阶段描述「小 Z 咬了一口，保持着咬冰棍的姿势定住。」",
       "2 秒 · 阶段描述「小 Z 还愣在原地，眼睛睁得大大的。」",

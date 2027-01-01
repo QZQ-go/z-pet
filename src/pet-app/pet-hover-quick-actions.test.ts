@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPetHoverQuickActions } from './pet-hover-quick-actions';
 
-const overPet = { insidePet: true, insideActions: false, eligible: true };
-const outside = { insidePet: false, insideActions: false, eligible: true };
+const overPet = { x: 40, y: 80, insidePet: true, insideActions: false, eligible: true };
+const outside = { x: 10, y: 10, insidePet: false, insideActions: false, eligible: true };
 
 function setup() {
 	const onShow = vi.fn();
@@ -85,6 +85,23 @@ describe('pet hover quick actions', () => {
 		actions.sample(overPet);
 		vi.advanceTimersByTime(400);
 		expect(actions.onShow).toHaveBeenCalledTimes(2);
+	});
+
+	it('ignores a temporary miss under a stationary pointer when the menu pose ends', () => {
+		const actions = setup();
+		actions.sample(overPet);
+		actions.cancel({ blockUntilPointerExit: true });
+		actions.sample({ ...overPet, eligible: false });
+		actions.sample({ ...overPet, insidePet: false });
+		actions.sample(overPet);
+		actions.sample({ ...overPet, x: 45 });
+		vi.advanceTimersByTime(500);
+		expect(actions.onShow).not.toHaveBeenCalled();
+
+		actions.sample(outside);
+		actions.sample(overPet);
+		vi.advanceTimersByTime(400);
+		expect(actions.onShow).toHaveBeenCalledOnce();
 	});
 
 	it('clears pending entry as soon as the surface becomes ineligible', () => {

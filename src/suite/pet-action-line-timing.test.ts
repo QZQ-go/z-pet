@@ -21,12 +21,12 @@ describe("speech rhythm", () => {
     expect(petActionLineAt(planPetActionLine("喵"), 0)).toMatchObject({ prefix: "喵", complete: true, nextAtMs: 3000 });
   });
 
-  it("lets both ellipses breathe and clears the phone line on the walk to the sofa", () => {
+  it("paces the sofa line by beat and clears the phone line on the walk to the sofa", () => {
     const at = performanceFor("phone");
-    expect([799, 800, 3799, 3800, 4799, 4800, 6999, 7000].map(at))
-      .toEqual([undefined, "就", "就看一眼喵。", undefined, undefined, "喵", "喵～这沙发好软。", "嘿"]);
-    expect([7100, 7349, 7350, 7599, 7600, 7850, 9999, 10000].map(at))
-      .toEqual(["嘿嘿…", "嘿嘿…", "嘿嘿……", "嘿嘿……", "嘿嘿……再", "嘿嘿……再看一眼喵～", "嘿嘿……再看一眼喵～", undefined]);
+    expect([799, 800, 3799, 3800, 4799, 6999, 7000].map(at))
+      .toEqual([undefined, "就", "就看一眼喵～", undefined, undefined, undefined, "喵"]);
+    expect([7050, 7100, 7150, 7200, 7250, 9999, 10000].map(at))
+      .toEqual(["喵喵", "喵喵～", "喵喵～喵", "喵喵～喵喵", "喵喵～喵喵～", "喵喵～喵喵～", undefined]);
   });
 
   it("fits long, very short and adjacent cues without borrowing time from the next sentence", () => {
@@ -54,7 +54,7 @@ describe("speech rhythm", () => {
   it("waits through the bite and pins the squint and shiver to painted frames 72 and 92", () => {
     const at = performanceFor("ice");
     expect([900, 2792, 2800, 2834, 2999, 3000, 3833, 3834, 3884, 4999, 5000].map(at))
-      .toEqual([undefined, undefined, "好", "好", "好", "好冷", "好冷……", "好冷……喵", "好冷……喵。", "好冷……喵。", undefined]);
+      .toEqual([undefined, undefined, "好", "好", "好", "好冷", "好冷……", "好冷……喵", "好冷……喵", "好冷……喵", undefined]);
   });
 
   it("holds the bow through frame 186 and can replay the lift without a previous sample", () => {

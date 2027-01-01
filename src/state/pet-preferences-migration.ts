@@ -28,6 +28,7 @@ import {
 } from './pet-preferences-types';
 import { normalizeSuiteGalleryCatalog } from './pet-suite-asset-catalog';
 import { sanitizeFreeActivityLineChancePercent, sanitizePetInteractions } from './pet-interaction-settings';
+import { sanitizeBuiltinIdleMotionOverride } from './pet-builtin-idle-motion';
 
 /** Whole-package replacement starts from the suite library, with no legacy input to migrate. */
 export function sanitizeSuitePackageReplacementPreferences(
@@ -48,6 +49,7 @@ export function sanitizeSuitePackageReplacementPreferences(
     actionLinesEnabled: preferences.actionLinesEnabled,
     freeActivityLineChancePercent: preferences.freeActivityLineChancePercent,
     petInteractions: preferences.petInteractions,
+    builtinIdleMotionOverride: preferences.builtinIdleMotionOverride,
     petRecommendationsDismissed: preferences.petRecommendationsDismissed,
     globalShortcuts: preferences.globalShortcuts,
     installedAssetRegistry,
@@ -104,6 +106,7 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
   const migratedIntervalSeconds = projected.schedulerConfig
     ? Math.round(projected.schedulerConfig.freeActivityDelayMs / 1_000)
     : DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS;
+  const builtinIdleMotionOverride = sanitizeBuiltinIdleMotionOverride(preferences.builtinIdleMotionOverride);
 
   return {
     ...projected,
@@ -120,6 +123,7 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     actionLinesEnabled: preferences.actionLinesEnabled !== false,
     freeActivityLineChancePercent: sanitizeFreeActivityLineChancePercent(preferences.freeActivityLineChancePercent),
     petInteractions: sanitizePetInteractions(preferences.petInteractions, suiteLibrary.suites),
+    ...(builtinIdleMotionOverride ? { builtinIdleMotionOverride } : {}),
     ...(arePetRecommendationsDismissed({ petRecommendationsDismissed: preferences.petRecommendationsDismissed, suiteLibrary })
       ? { petRecommendationsDismissed: true } : {}),
     globalShortcuts: sanitizeGlobalShortcuts(preferences.globalShortcuts),

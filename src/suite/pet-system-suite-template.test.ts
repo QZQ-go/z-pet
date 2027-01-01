@@ -10,6 +10,7 @@ import { parsePetSuitePackageArchive } from './pet-suite-package-archive';
 import { createPetRuntimeProjectionFromPreferences } from '../pet-app/runtime-projection';
 import { createPetRuntimeMaterialSelector } from '../runtime/pet-runtime-material-selector';
 import { createEditablePetPreferences } from '../state/editable-pet-test-fixture';
+import { resolveSuiteIdleMotionStyle } from '../state/pet-builtin-idle-motion';
 import { updatePetActionGroupText } from './pet-action-group-updates';
 
 function previousUserSuite(version: 5 | 6) {
@@ -41,6 +42,21 @@ function previousUserSuite(version: 5 | 6) {
 }
 
 describe('bundled Xiao Z and user-owned pets', () => {
+  it('ships the bundled pet with vertical breathing and keeps user choices in the profile', () => {
+    const preferences = createDefaultPetPreferences();
+    const builtin = getActiveSuite(preferences);
+    expect(builtin.idleMotionStyle).toBe('vertical');
+    expect(resolveSuiteIdleMotionStyle(builtin, preferences)).toBe('vertical');
+    // The official default travels with the exported package; the profile choice never does.
+    const exported = exportActivePetSuitePackage(preferences);
+    expect(exported.suite.idleMotionStyle).toBe('vertical');
+    expect(exported).not.toHaveProperty('builtinIdleMotionOverride');
+
+    const deviated = sanitizePetPreferences({ ...preferences, builtinIdleMotionOverride: 'sway' });
+    expect(deviated.suiteLibrary.suites[0]).toEqual(builtin);
+    expect(resolveSuiteIdleMotionStyle(getActiveSuite(deviated), deviated)).toBe('sway');
+  });
+
   it('excludes pending private memory from the public package before encoding the archive', () => {
     const preferences = createDefaultPetPreferences();
     getActiveSuite(preferences).aiPersona!.memorySummary = '本机私人记忆';

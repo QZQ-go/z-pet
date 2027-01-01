@@ -19,7 +19,7 @@ Related: ZP-2026-0225, ZP-2026-0235
 
 已移除主聊天存在状态对桌面互动的限制，并补齐候选会话晋升、空历史触摸和首发观察接续覆盖。主聊天仍在第一条正式消息受理时惰性建立；开关、模型路由、费用提示及短期观察的失效规则继续沿用。
 
-本任务的首发范围是**已保存陪伴模型、但主聊天尚未落库**。这里的“已保存”特指宿主 `companion_models` 已有明确的连接和模型选择，不等同于 AI 模型池里存在可用模型。未选陪伴模型时是否允许自由活动记录或如何从模型池明确选择，另行讨论，不在本任务中用隐式 fallback 解决。
+2026-12-31 首发要求宿主 `companion_models` 已保存当前桌宠的连接和模型选择。2027-01-01 补齐了模型池预选，详见[后续修复](#后续修复2027-01-01)。
 
 ## 目标
 
@@ -46,7 +46,7 @@ Related: ZP-2026-0225, ZP-2026-0235
 ## 当前事实与代码入口
 
 - [主聊天目标解析](../../../src-tauri/src/commands/chat_turns/store/companion.rs) 在未绑定时返回宿主内存中的 `companion-*` 临时候选 ID，并从独立的 `companion_models` 读取已保存模型。
-- [互动绑定](../../../src-tauri/src/commands/pet_interaction/binding.rs) 已移除 `target.exists` 为假时的 `chat-not-established` 门槛，模型选择、凭据、路由和占用检查仍然保留。
+- [互动绑定](../../../src-tauri/src/commands/pet_interaction/binding.rs) 首发实现移除了 `target.exists` 为假时的 `chat-not-established` 门槛。2027-01-01 后续修复让未建立主聊天且尚未保存陪伴模型的桌宠暂用模型池顺序中首个就绪路线，首条消息仍固定实际选择；已有主聊天的选模、凭据、路由和占用检查保留。
 - [触摸短答历史](../../../src-tauri/src/commands/pet_interaction/answer.rs) 按会话 ID读取最近三轮成功可见文字。候选 ID没有展示索引行时自然得到空历史，仍可使用角色与当前动作资料。
 - [互动内存状态](../../../src-tauri/src/commands/pet_interaction/state.rs) 已按套组保存触摸和自由活动观察，默认两分钟过期，并在切宠、换模型、关闭开关或应用退出时清理。
 - [主聊天首发接续](../../../src-tauri/src/commands/pet_interaction.rs) 的 `admitted` 已在首条主聊天受理后重新核对会话与路由，再一次性取走观察资料。`Binding.version` 的身份摘要包含套组、会话 ID、模型版本和路由，不包含 `target.exists`，候选会话晋升为正式会话时应保持一致。
@@ -114,3 +114,11 @@ Related: ZP-2026-0225, ZP-2026-0235
 - UI 参考页 `?view=console-smoke&scenario=blueprint-pool-small&section=general` 在 1100×760、820×620、560×420 检查横向溢出均为 0。纯浏览器入口没有 Tauri 互动宿主，因此状态行显示“请在桌面应用中使用互动聊天”，已保存模型状态由控制台单元测试覆盖。
 - `rustfmt --edition 2021 --check src-tauri/src/commands/pet_interaction/binding.rs src-tauri/src/commands/pet_interaction/tests.rs` 与 `git diff --check` 通过。
 - 12 月 30 日现场报告中的无主聊天提示仍作为历史基线保留，未冒充本次未重新执行的实机验收。
+
+## 后续修复（2027-01-01）
+
+AI 设置中的可用模型此前只能作为主聊天空白页的临时预览，未写入宿主陪伴模型表，因而在没有主聊天时仍会被互动状态识别为未选模型。现按[聊天产品说明](../../product/AI桌宠聊天产品说明.md#桌面互动与主聊天)，在主聊天候选尚未绑定时将同一模型池就绪路线用于桌面互动，不写入陪伴模型或创建聊天记录。首条正式消息沿用候选会话 ID，保存这一轮的模型选择；绑定版本对同一路线保持稳定，先前的两分钟观察可以只在首条消息中消费一次。已有主聊天仍使用自己的保存选择。
+
+2027-01-01 隔离 macOS Apple Silicon WebView 验收使用的模型池首项缺少 API Key，第二项可用。两个互动开关保存后聊天尚无会话、陪伴模型和轮次。触摸短答发给第二项，使用空工具集。摸头事实和冰棍动作观察随第一条主聊天消息发送一次。最终有一条主聊天和一条陪伴模型记录。控制台在动态回环入口的 `?view=console&section=general` 使用 1100×760、820×620、560×420（DPR 2），根节点与主滚动区的横向溢出均为 0 px，开关可见且可聚焦。Rust 互动测试 29 项与相关 Vitest 148 项通过。
+
+全量门禁通过。`npm test` 共 493 个文件、7,200 项通过、1 项跳过。Rust 库测试 973 项通过、21 项忽略。`npm run build`、`npm run docs:check` 和 `git diff --check` 通过。
