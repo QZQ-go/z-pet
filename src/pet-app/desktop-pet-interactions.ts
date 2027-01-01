@@ -2,7 +2,7 @@ import type { PetRuntimeMaterialSelection, PetRuntimePlaybackEvent } from "../ru
 import type { PetInteractionHost, PetInteractionResult, PetTouchPart } from "../shell/pet-interaction";
 import { desktopPetSettings } from "../state/pet-interaction-settings";
 import type { PetPreferences } from "../state/pet-preferences-types";
-import type { PetActionClipLines, PetActionLineTrigger, PetActionSingleLine } from "../suite/pet-action-lines";
+import type { PetActionClipLines, PetActionLineBubblePlacement, PetActionLineTrigger, PetActionSingleLine } from "../suite/pet-action-lines";
 import {
   petActionLineAt, planPetActionClipLines, playPetActionLine, type PetActionLinePlan,
 } from "../suite/pet-action-line-timing";
@@ -65,7 +65,9 @@ interface PlacedPetLine {
   show(prefix: string): boolean;
 }
 
-export type PresentPetLine = (text: string, onPlaced: (view: PlacedPetLine) => void) => () => void;
+export type PresentPetLine = (
+  text: string, onPlaced: (view: PlacedPetLine) => void, placement?: PetActionLineBubblePlacement,
+) => () => void;
 
 /** One owner for a desktop action's speaking opportunity. The runtime always
  * owns the pose and end time. Trials, chat stages and debug commands stay out. */
@@ -176,7 +178,7 @@ export function createDesktopPetInteractions({
       },
     };
     playing.bubble = bubble;
-    release = present(text, view => {
+    const onPlaced = (view: PlacedPetLine) => {
       if (current !== playing || playing.bubble !== bubble || surface) return;
       surface = view;
       if (pending !== undefined) return bubble.reveal(pending);
@@ -188,7 +190,9 @@ export function createDesktopPetInteractions({
       });
       // The first reveal runs synchronously and can already lose the surface.
       if (playing.bubble !== bubble) stopClock();
-    });
+    };
+    const placement = clip && line && "cues" in line ? line.cues[clip.cueIndex].bubblePlacement : undefined;
+    release = placement ? present(text, onPlaced, placement) : present(text, onPlaced);
     if (playing.bubble !== bubble) release();
   }
 

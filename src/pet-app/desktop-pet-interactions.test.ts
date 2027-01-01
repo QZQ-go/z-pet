@@ -433,6 +433,43 @@ describe("desktop interaction ownership", () => {
 });
 
 describe("free activity follows the presented material", () => {
+  it("pins repeated words by cue index through scale-only saves and discards late placements", async () => {
+    const { start, group, interactions, preferences, present, ink, hide, host, place } = mount({
+      activityContext: true, delayPlacement: true,
+    });
+    const action = group(ice);
+    const first = { center: { x: -0.2, y: 0.4 }, tip: { x: 0.2, y: 0.5 } };
+    const second = { center: { x: 0.6, y: 0.2 }, tip: { x: 0.7, y: 0.5 } };
+    const materialId = action.visual.materialPool.materials[0].id;
+    action.lines = [{ trigger: "scheduler.free-activity", materialId, clipId: "ice", cues: [
+      { atMs: 0, text: "再来", bubblePlacement: first },
+      { atMs: 800, text: "再来", bubblePlacement: second, revealPoints: [{ graphemeIndex: 1, atMs: 1100 }] },
+      { atMs: 2000, text: "再来" },
+    ] }];
+    const clip = start(ice);
+    clip.visible("clip", 4000);
+    clip.frame(834);
+    place(0);
+    expect(ink).not.toHaveBeenCalled();
+    place(1);
+    expect(ink).toHaveBeenLastCalledWith("再");
+    const reloaded = structuredClone(preferences);
+    const line = reloaded.actionGroupsV2!.groups.find(item => item.id === ice)!.lines![0];
+    if (!("cues" in line)) throw new Error("expected a clip sequence");
+    line.cues[1].bubblePlacement = { tip: second.tip, center: second.center };
+    interactions.update({ ...reloaded, petScale: 0.65 });
+    clip.frame(1125);
+    clip.frame(1125);
+    clip.frame(2020);
+    expect(present.mock.calls.map(call => call[2])).toEqual([first, second, undefined]);
+    expect(ink.mock.calls).toEqual([["再"], ["再来"]]);
+    clip.finish();
+    place(2);
+    await advance();
+    expect(hide).toHaveBeenCalledTimes(3);
+    expect(host.confirm).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ cueIndex: 1 }));
+  });
+
   it("skips an exhausted still before drawing a line or starting an observation", async () => {
     const { start, group, host, present, random } = mount({ activityContext: true });
     group(ice).lines!.push({ trigger: "scheduler.free-activity", text: "尝尝？" });

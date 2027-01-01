@@ -10,20 +10,19 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2027-0001](./verifying/ZP-2027-0001-vertical-idle-motion-default.md) | 统一在架桌宠和新制桌宠的上下呼吸默认值，保留轻摆选择 | 2027-01-01 |
-| [ZP-2026-0234](./verifying/ZP-2026-0234-pet-hover-quick-actions.md) | 桌宠悬停时显示快捷输入和聊天入口 | 2026-12-29 |
 | [ZP-2026-0200](./verifying/ZP-2026-0200-github-public-source-migration.md) | GitHub 源码公开与托管迁移 | 2026-12-09 |
 
 ## doing
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2027-0003](./doing/ZP-2027-0003-pet-touch-bounce.md) | 桌宠触摸反馈与小 Z 摸头演出 | 2027-01-01 |
+| [ZP-2027-0004](./doing/ZP-2027-0004-pet-touch-bounce.md) | 桌宠触摸反馈与小 Z 摸头演出 | 2027-01-01 |
 
 ## ready
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
-| [ZP-2027-0002](./ready/ZP-2027-0002-clip-line-bubble-placement.md) | 自由活动短片可逐句摆放气泡并指定尾尖位置 | 2027-01-01 |
+| [ZP-2027-0003](./ready/ZP-2027-0003-pet-first-meeting.md) | 小 Z 初次引导与免配置的快捷对话体验 | 2027-01-01 |
 
 ## proposed
 

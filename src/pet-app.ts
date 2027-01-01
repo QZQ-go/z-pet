@@ -695,7 +695,11 @@ export async function mountPetApp(
 		}
 	}
 	recordIdleAnimationVisibility(true);
-	window.addEventListener("beforeunload", () => idleDiagnosticObserver?.disconnect(), { once: true });
+	window.addEventListener("beforeunload", () => {
+		idleDiagnosticObserver?.disconnect();
+		hasAttachedRuntime = false;
+		runtime.detach();
+	}, { once: true });
 	void idleVisualScalePromise.then(async (result) => {
 		if (visualCalibrationRequest !== 0 || activeImageManager.resolveSnapshot("idle").src !== idleAssetForVisualScale.src) {
 			void refreshVisualCalibration();

@@ -12,10 +12,16 @@ export interface PetActionRevealPoint {
   atMs: number;
 }
 
+export interface PetActionLineBubblePlacement {
+  center: { x: number; y: number };
+  tip: { x: number; y: number };
+}
+
 export interface PetActionLineCue {
   atMs: number;
   text: string;
   revealPoints?: PetActionRevealPoint[];
+  bubblePlacement?: PetActionLineBubblePlacement;
 }
 
 export interface PetActionSingleLine {
@@ -87,6 +93,49 @@ function cueAtMs(value: unknown): number | undefined {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : undefined;
 }
 
+function finiteNumberInRange(value: unknown, min: number, max: number): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= min && value <= max;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function readBubblePoint(input: unknown, path: string, min: number, max: number) {
+  if (!isRecord(input)) return path;
+  const extraKey = Object.keys(input).find((key) => key !== "x" && key !== "y");
+  if (extraKey !== undefined) return path + "." + extraKey;
+  const { x, y } = input;
+  if (!Object.prototype.hasOwnProperty.call(input, "x") || !finiteNumberInRange(x, min, max)) return path + ".x";
+  if (!Object.prototype.hasOwnProperty.call(input, "y") || !finiteNumberInRange(y, min, max)) return path + ".y";
+  return { x, y };
+}
+
+function readBubblePlacement(input: unknown): PetActionLineBubblePlacement | string {
+  const path = "bubblePlacement";
+  if (!isRecord(input)) return path;
+  const extraKey = Object.keys(input).find((key) => key !== "center" && key !== "tip");
+  if (extraKey !== undefined) return path + "." + extraKey;
+  const centerPath = path + ".center";
+  const tipPath = path + ".tip";
+  if (!Object.prototype.hasOwnProperty.call(input, "center")) return centerPath;
+  const center = readBubblePoint(input.center, centerPath, -1, 2);
+  if (typeof center === "string") return center;
+  if (!Object.prototype.hasOwnProperty.call(input, "tip")) return tipPath;
+  const tip = readBubblePoint(input.tip, tipPath, 0, 1);
+  if (typeof tip === "string") return tip;
+  if (center.x === tip.x && center.y === tip.y) return tipPath;
+  return { center, tip };
+}
+
+export function isPetActionLineBubblePlacement(input: unknown): input is PetActionLineBubblePlacement {
+  return typeof readBubblePlacement(input) !== "string";
+}
+
+function clonePetActionLineBubblePlacement(value: PetActionLineBubblePlacement): PetActionLineBubblePlacement {
+  return { ...value, center: { ...value.center }, tip: { ...value.tip } };
+}
+
 /** The first glyph belongs to the cue itself. Point times use the clip clock. */
 export function findPetActionRevealPointIssue(cue: PetActionLineCue, endMs: number): string | undefined {
   if (!("revealPoints" in cue)) return undefined;
@@ -116,7 +165,7 @@ function readLineCues(values: unknown[]): PetActionLineCue[] | string {
   const cues: PetActionLineCue[] = [];
   for (const [index, value] of values.entries()) {
     const path = `cues[${index}]`;
-    if (!value || typeof value !== "object" || !hasOnlyKeys(value, ["atMs", "text", "revealPoints"])) return path;
+    if (!isRecord(value) || !hasOnlyKeys(value, ["atMs", "text", "revealPoints", "bubblePlacement"])) return path;
     const candidate = value as Partial<PetActionLineCue>;
     const atMs = cueAtMs(candidate.atMs);
     if (atMs === undefined || (index > 0 && atMs <= cues[index - 1].atMs)) return path + ".atMs";
@@ -124,6 +173,11 @@ function readLineCues(values: unknown[]): PetActionLineCue[] | string {
     if (!text) return path + ".text";
     const cue: PetActionLineCue = { atMs, text };
     if ("revealPoints" in candidate) cue.revealPoints = candidate.revealPoints;
+    if ("bubblePlacement" in candidate) {
+      const placement = readBubblePlacement(candidate.bubblePlacement);
+      if (typeof placement === "string") return path + "." + placement;
+      cue.bubblePlacement = placement;
+    }
     cues.push(cue);
   }
   // Each point also depends on the next cue's start. The clip duration is
@@ -156,6 +210,7 @@ function hasOnlyKeys(value: object, keys: readonly string[]): boolean {
 function readPetActionLine(value: unknown): PetActionLine | string | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const candidate = value as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(candidate, "bubblePlacement")) return "bubblePlacement";
   const trigger = candidate.trigger;
   if (trigger !== "pet-click.head" && trigger !== "pet-click.body" && trigger !== "scheduler.free-activity") {
     return undefined;
@@ -201,9 +256,10 @@ export function sanitizePetActionLines(value: unknown, options?: ActionTextOptio
     "cues" in line ? JSON.stringify([line.materialId, line.clipId]) : undefined, options);
 }
 
-export function sanitizePetActionDescription(value: unknown): PetActionDescription | undefined {
+function readPetActionDescription(value: unknown): PetActionDescription | string | undefined {
   if (typeof value !== "object" || value === null) return undefined;
   const candidate = value as Record<string, unknown>;
+  if (Object.prototype.hasOwnProperty.call(candidate, "bubblePlacement")) return "bubblePlacement";
   const materialId = idValue(candidate.materialId);
   if (!materialId) return undefined;
   const hasDescription = Object.prototype.hasOwnProperty.call(candidate, "description");
@@ -213,6 +269,8 @@ export function sanitizePetActionDescription(value: unknown): PetActionDescripti
     if (!hasOnlyKeys(candidate, ["materialId", "clipId", "cues"])) return undefined;
     const clipId = idValue(candidate.clipId);
     if (!clipId || !Array.isArray(candidate.cues) || candidate.cues.length === 0 || candidate.cues.length > PET_ACTION_LINE_MAX_COUNT) return undefined;
+    const misplaced = candidate.cues.findIndex((cue: unknown) => isRecord(cue) && Object.prototype.hasOwnProperty.call(cue, "bubblePlacement"));
+    if (misplaced >= 0) return "cues[" + misplaced + "].bubblePlacement";
     const cues = Array.from(candidate.cues, sanitizeDescriptionCue);
     if (cues.some((cue) => !cue) || !strictlyIncreasing(cues as PetActionDescriptionCue[])) return undefined;
     return { materialId, clipId, cues: cues as PetActionDescriptionCue[] };
@@ -222,10 +280,15 @@ export function sanitizePetActionDescription(value: unknown): PetActionDescripti
   return description === undefined ? undefined : { materialId, description };
 }
 
+export function sanitizePetActionDescription(value: unknown): PetActionDescription | undefined {
+  const description = readPetActionDescription(value);
+  return typeof description === "string" ? undefined : description;
+}
+
 export function sanitizePetActionDescriptions(
   value: unknown, options?: ActionTextOptions<PetActionDescription>,
 ): PetActionDescription[] | undefined {
-  return sanitizeActionTextEntries(value, sanitizePetActionDescription, (description) =>
+  return sanitizeActionTextEntries(value, readPetActionDescription, (description) =>
     JSON.stringify([description.materialId, "cues" in description ? description.clipId : null]), options);
 }
 
@@ -297,6 +360,7 @@ export function clonePetActionLines(lines: PetActionLine[] | undefined): PetActi
     ? { ...line, cues: line.cues.map((cue) => ({
       ...cue,
       ...(cue.revealPoints ? { revealPoints: cloneRevealPoints(cue.revealPoints) } : {}),
+      ...(cue.bubblePlacement ? { bubblePlacement: clonePetActionLineBubblePlacement(cue.bubblePlacement) } : {}),
     })) }
     : { ...line });
 }

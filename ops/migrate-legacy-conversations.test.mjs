@@ -16,6 +16,16 @@ import { PROTOCOL_VERSION } from "./pi/agent.mjs";
 const roots = [];
 const children = new Set();
 
+// A process that kills itself with SIGKILL reports the POSIX signal on Unix.
+// Windows reports the forced termination as exit code 1 instead.
+function expectSelfKilled(result) {
+	if (process.platform === "win32") {
+		expect(result).toEqual({ code: 1, signal: null });
+		return;
+	}
+	expect(result).toEqual({ code: null, signal: "SIGKILL" });
+}
+
 async function killMigrationAt(paths, stage) {
 	const migrationModule = new URL("./migrate-legacy-conversations.mjs", import.meta.url).href;
 	const options = JSON.stringify({ sourceDirectory: paths.source, targetDirectory: paths.target });
@@ -272,21 +282,21 @@ describe("legacy conversation migration", () => {
 		sourceHashBefore = sourceDb.prepare("SELECT count(*) AS count FROM chat_messages").get().count;
 		sourceDb.close();
 
-		expect(await killMigrationAt(paths, "afterLockStageWrite")).toEqual({ code: null, signal: "SIGKILL" });
-		expect(await killMigrationAt(paths, "afterLockAcquired")).toEqual({ code: null, signal: "SIGKILL" });
-		expect(await killMigrationAt(paths, "afterPiFile")).toEqual({ code: null, signal: "SIGKILL" });
+		expectSelfKilled(await killMigrationAt(paths, "afterLockStageWrite"));
+		expectSelfKilled(await killMigrationAt(paths, "afterLockAcquired"));
+		expectSelfKilled(await killMigrationAt(paths, "afterPiFile"));
 		const unboundTurns = new DatabaseSync(join(paths.target, "hosted-turns.sqlite"), { readOnly: true });
 		expect(unboundTurns.prepare("SELECT count(*) AS count FROM turn_sessions").get().count).toBe(0);
 		unboundTurns.close();
 
-		expect(await killMigrationAt(paths, "afterTurnRecords")).toEqual({ code: null, signal: "SIGKILL" });
+		expectSelfKilled(await killMigrationAt(paths, "afterTurnRecords"));
 		const boundTurns = new DatabaseSync(join(paths.target, "hosted-turns.sqlite"), { readOnly: true });
 		expect(boundTurns.prepare("SELECT count(*) AS count FROM turn_sessions").get().count).toBe(1);
 		boundTurns.close();
 		const progress = JSON.parse(await readFile(join(paths.target, "conversation-migration-state.json"), "utf8"));
 		expect(progress.completed["00-good"]).toBeUndefined();
 
-		expect(await killMigrationAt(paths, "afterConversation")).toEqual({ code: null, signal: "SIGKILL" });
+		expectSelfKilled(await killMigrationAt(paths, "afterConversation"));
 
 		const receipt = await migrateLegacyConversations({ sourceDirectory: paths.source, targetDirectory: paths.target });
 		expect(receipt.sourceSessionCount).toBe(7);
@@ -368,7 +378,7 @@ describe("legacy conversation migration", () => {
 
 	it("refuses to resume into a target associated with a different source snapshot", async () => {
 		const paths = await fixture();
-		expect(await killMigrationAt(paths, "afterPiFile")).toEqual({ code: null, signal: "SIGKILL" });
+		expectSelfKilled(await killMigrationAt(paths, "afterPiFile"));
 		const interruptedTurns = new DatabaseSync(join(paths.target, "hosted-turns.sqlite"), { readOnly: true });
 		expect(interruptedTurns.prepare("SELECT count(*) AS count FROM turn_sessions").get().count).toBe(0);
 		interruptedTurns.close();

@@ -31,7 +31,12 @@ fn seed(profile: &Profile) {
     write(
         &profile::suite_library_directory(&profile.data_root()),
         "preferences.json",
-        "{}",
+        r#"{"preferences":{"suiteLibrary":{"suites":[{"actionGroupsV2":{"groups":[{"lines":[
+          {"trigger":"scheduler.free-activity","materialId":"material","clipId":"clip","cues":[
+            {"atMs":800,"text":"出发"},
+            {"atMs":8200,"text":"累了","bubblePlacement":{"center":{"x":-0.2,"y":0.4},"tip":{"x":0.64,"y":0.48}}}
+          ]}
+        ]}]}}]}}}"#,
     );
     write(&profile.conversations_root(), "attachments/a.png", "png");
     write(&profile.assets_root(), "installed-assets.json", "{}");

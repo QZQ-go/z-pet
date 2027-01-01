@@ -836,6 +836,9 @@ describe("pet-suite-package-import", () => {
 		{ field: "revealPoints[1].atMs", cue: { atMs: 10, text: "太迟了。", revealPoints: [
 			{ graphemeIndex: 1, atMs: 11 }, { graphemeIndex: 2, atMs: 292 },
 		] } },
+		{ field: "bubblePlacement.tip.x", cue: { atMs: 10, text: "向右看。",
+			bubblePlacement: { center: { x: 0.42, y: 0.40 }, tip: { x: 1.1, y: 0.48 } },
+		} },
 	])("locates a refused action cue $field before installing archive or bundle assets", async ({ field, cue }) => {
 		const entries = createPetSuiteClipPackageFixture();
 		const validBundle = await parsePetSuitePackageArchive(zipSync(entries));
@@ -855,6 +858,69 @@ describe("pet-suite-package-import", () => {
 		expect(await importPetSuitePackageArchiveWithResult(preferences, zipSync(entries), driver, {})).toEqual(expected);
 		expect(await importPetSuitePackageBundleWithResult(preferences, { ...validBundle!, manifest }, driver, {})).toEqual(expected);
 		expect(driver.assetWrites).toEqual([]);
+	});
+
+	it("keeps v3 still lines readable and locates a misplaced bubble placement", async () => {
+		const entries = createPetSuiteClipPackageFixture(3);
+		const manifest = JSON.parse(strFromU8(entries["manifest.json"])) as PetSuitePackageManifest;
+		const line = { trigger: "scheduler.free-activity" as const, materialId: "hold-gift", text: "开场" };
+		const group = manifest.suite.actionGroups.groups[1];
+		group.lines = [line];
+		entries["manifest.json"] = strToU8(JSON.stringify(manifest));
+		const parsed = await parsePetSuitePackageArchive(zipSync(entries));
+		expect(parsed?.manifest.suite.actionGroups.groups[1].lines).toEqual([line]);
+
+		Object.assign(line, { bubblePlacement: { center: { x: 0.42, y: 0.4 }, tip: { x: 0.64, y: 0.48 } } });
+		entries["manifest.json"] = strToU8(JSON.stringify(manifest));
+		const driver = createDriver();
+		const result = await importPetSuitePackageArchiveWithResult(sanitizePetPreferences({}), zipSync(entries), driver, {});
+		expect(result).toEqual({
+			status: "failed", reason: "invalid-manifest",
+			issue: { code: "invalid-action-text", actionGroupId: "break", materialId: "hold-gift", path: "suite.actionGroups.groups[1].lines[0].bubblePlacement" },
+		});
+		expect(driver.assetWrites).toEqual([]);
+	});
+
+	it("round-trips automatic, positioned and pinned cues through v4 export and import", async () => {
+		const entries = createPetSuiteClipPackageFixture();
+		const manifest = JSON.parse(strFromU8(entries["manifest.json"])) as PetSuitePackageManifest;
+		const placement = { center: { x: 0.42, y: 0.4 }, tip: { x: 0.64, y: 0.48 } };
+		manifest.suite.actionGroups.groups[1].lines = [{
+			trigger: "scheduler.free-activity", materialId: "open-gift", clipId: "gift",
+			cues: [
+				{ atMs: 0, text: "开场" },
+				{ atMs: 10, text: "抬起头", bubblePlacement: placement },
+				{ atMs: 100, text: "抬起头", revealPoints: [{ graphemeIndex: 1, atMs: 125 }] },
+				{ atMs: 200, text: "抬起头", revealPoints: [{ graphemeIndex: 2, atMs: 225 }],
+					bubblePlacement: { center: { x: -1, y: 2 }, tip: { x: 1, y: 0 } } },
+			],
+		}];
+		const expected = manifest.suite.actionGroups.groups[1].lines;
+		entries["manifest.json"] = strToU8(JSON.stringify(manifest));
+		const archive = zipSync(entries);
+		const driver = createDriver();
+		const imported = await importPetSuitePackageArchiveWithResult(
+			sanitizePetPreferences({}), archive, driver, withPackageInstanceId("bubble-roundtrip"),
+		);
+		if (imported.status !== "imported") throw new Error("Expected bubble placement import");
+		const suite = imported.preferences.suiteLibrary.suites.find((candidate) => candidate.id === imported.importedSuiteId)!;
+		expect(suite.actionGroupsV2?.groups.find((group) => group.id === "break")?.lines).toEqual(expected);
+		const exported = await exportActivePetSuitePackageArchive(imported.preferences, {
+			readIndexJson: driver.readIndexJson,
+			async readAssetBytes(asset) {
+				return driver.assetWrites.find(({ path }) => driver.assetPathToSrc(path) === asset.src)?.bytes ?? null;
+			},
+		}, imported.importedSuiteId);
+		if (!exported) throw new Error("Expected bubble placement export");
+		const bundle = await parsePetSuitePackageArchive(exported);
+		expect(bundle?.manifest.version).toBe(4);
+		expect(bundle?.manifest.suite.actionGroups.groups.find((group) => group.id === "break")?.lines).toEqual(expected);
+		const reimported = await importPetSuitePackageArchiveWithResult(
+			imported.preferences, exported, driver, withPackageInstanceId("bubble-reimport"),
+		);
+		if (reimported.status !== "imported") throw new Error("Expected bubble placement reimport");
+		const reimportedSuite = reimported.preferences.suiteLibrary.suites.find((candidate) => candidate.id === reimported.importedSuiteId);
+		expect(reimportedSuite?.actionGroupsV2?.groups.find((group) => group.id === "break")?.lines).toEqual(expected);
 	});
 
 	it("preserves multiline personality through archive export and trusted import", async () => {

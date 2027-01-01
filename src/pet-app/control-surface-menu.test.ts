@@ -136,6 +136,15 @@ describe('desktop pet context controls layout', () => {
     }
   });
 
+  it('keeps an edge-pinned bubble from expanding its window into the macOS menu bar', () => {
+    const idle = resolvePetLayoutContract(1, false);
+    const work = { x: 0, y: 0, width: 1920, height: 967 };
+    const bounds = { x: 0, y: 0, width: 348, height: 124 };
+    const first = fitPetOverlayInWindow(bounds, bounds, idle, 1, undefined, work);
+    expect(first.layout).toEqual(idle);
+    expect(fitPetOverlayInWindow(bounds, bounds, first.layout, 1, undefined, work)).toEqual(first);
+  });
+
   it('keeps the pet screen point fixed while the button union expands the native window', () => {
     const current = resolvePetLayoutContract(1, false, 'idle', {
       visibleWidth: 242,

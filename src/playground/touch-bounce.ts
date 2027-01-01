@@ -1,4 +1,4 @@
-/** ZP-2027-0003. Translation is a percentage of the displayed frame height. */
+/** ZP-2027-0004. Translation is a percentage of the displayed frame height. */
 export type BounceMode = 'A' | 'B' | 'C';
 export interface BouncePose { y: number; squeeze: number; tilt: number }
 export const rest: BouncePose = { y: 0, squeeze: 0, tilt: 0 };

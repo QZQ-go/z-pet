@@ -73,8 +73,9 @@ pub(crate) fn cursor_position(
     result
 }
 
+// WebView2 can deadlock if the first quick input window is built in a synchronous IPC handler.
 #[tauri::command]
-pub(crate) fn open_pet_quick_input_surface(window: WebviewWindow) -> Result<(), String> {
+pub(crate) async fn open_pet_quick_input_surface(window: WebviewWindow) -> Result<(), String> {
     policy::require_window_label(&window, &["main"], "open_pet_quick_input_surface")?;
     crate::platform::windowing::open_quick_input_surface(window.app_handle())
 }

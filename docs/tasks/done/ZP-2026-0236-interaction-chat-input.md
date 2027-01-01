@@ -10,7 +10,7 @@ Related: ZP-2026-0225, ZP-2026-0235, ZP-2026-0231.5, ZP-2026-0231.6
 
 **用户可以用摸头回答桌宠刚说的话，也可以在小 Z 安静吃完冰棍后问「什么味的？」** 首版在桌面 WebView 验证，使用本宠已有主聊天和所选模型。后续 [ZP-2026-0239](../done/ZP-2026-0239-desktop-interaction-before-first-chat.md) 已把准入边界扩展为已保存陪伴模型即可先互动，主聊天仍由首条正式消息惰性建立。
 
-**2026-12-30 交付。** 无预写台词时，触摸可独立接话，安静的活动也可用作者描述回答追问。接入 [ZP-2026-0235](./ZP-2026-0235-pet-action-lines.md) 后另附实际显示的原话。macOS 已实测两种 WebView 窗口、快捷输入、完整主聊天和真实模型。Windows 实机按维护者安排另在 Yoga 验收。[验收记录](../../material/reports/pet-action-lines-and-interaction-2026-12-30.md)
+**2026-12-30 交付。** 无预写台词时，触摸可独立接话，安静的活动也可用作者描述回答追问。接入 [ZP-2026-0235](./ZP-2026-0235-pet-action-lines.md) 后另附实际显示的原话。macOS 已实测两种 WebView 窗口、快捷输入、完整主聊天和真实模型，Windows Yoga 实机也已完成验收。[联合验收记录](../../material/reports/pet-action-lines-and-interaction-2026-12-30.md)及其中的 [Windows Yoga 实机验收](../../material/reports/pet-action-lines-and-interaction-2026-12-30.md#windows-yoga-实机验收)章节记录了回环模型边界和结果。
 
 ## 用摸头回答她
 

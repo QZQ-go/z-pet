@@ -140,7 +140,7 @@ function setup(root: HTMLElement) {
 	};
 }
 
-/** Temporary hand-feel trial for ZP-2027-0003. No desktop profile or action dispatch. */
+/** Temporary hand-feel trial for ZP-2027-0004. No desktop profile or action dispatch. */
 export const petPlaygroundTouchBounceDemo: PetPlaygroundDemoDefinition = {
 	id: 'touch-bounce', label: '轻弹手感', description: '在小 Z 的静图和短片上比较三种触摸反馈', render, setup,
 };

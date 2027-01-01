@@ -15,6 +15,7 @@ import {
 import { ZPET_PACKAGE_LIMITS } from '../src/suite/pet-suite-package-format';
 import { createPetSuiteClipPackageFixture } from '../src/suite/pet-suite-clip-package-fixture';
 import revealFixture from '../src/suite/pet-action-reveal-points.fixture.json' with { type: 'json' };
+import bubblePlacementFixture from '../src/suite/pet-action-line-bubble-placement.fixture.json' with { type: 'json' };
 import {
   serializePetSuitePackageArchive,
   parsePetSuitePackageArchive,
@@ -275,6 +276,25 @@ describe('canonical validation adapter core (ZP-2026-0152)', () => {
 });
 
 describe('canonical validation adapter CLI (dev entry)', () => {
+  it.each(bubblePlacementFixture.cases)('reports the shared bubble placement result for case %#', async ({ placement, issue }) => {
+    const entries = createPetSuiteClipPackageFixture();
+    const manifest = JSON.parse(strFromU8(entries['manifest.json']));
+    manifest.suite.actionGroups.groups[1].lines = [{
+      trigger: 'scheduler.free-activity', materialId: 'open-gift', clipId: 'gift',
+      cues: [{ atMs: 0, text: '开场' }, { ...bubblePlacementFixture.cue, bubblePlacement: placement }],
+    }];
+    entries['manifest.json'] = strToU8(JSON.stringify(manifest));
+    const source = await makeTempFile(zipSync(entries));
+    const { code, stdout } = await runNode([path.join(here, 'zpet-canonical-validate.mjs'), source]);
+    const report = JSON.parse(stdout);
+    expect(code).toBe(issue ? 1 : 0);
+    expect(report.ok).toBe(!issue);
+    expect(report.result.issue).toEqual(issue ? {
+      code: 'invalid-action-text', actionGroupId: 'break', materialId: 'open-gift',
+      path: 'suite.actionGroups.groups[1].lines[0].cues[1].' + issue,
+    } : null);
+  });
+
   it.each(revealFixture.cases)('reports the shared reveal point result for case %#', async ({ points, issue }) => {
     const entries = createPetSuiteClipPackageFixture();
     const manifest = JSON.parse(strFromU8(entries['manifest.json']));

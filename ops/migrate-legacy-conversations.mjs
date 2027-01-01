@@ -431,7 +431,8 @@ async function withMigrationLock(targetRoot, operation, hooks = {}) {
 				return;
 			} catch (error) {
 				await rm(stagingLock, { recursive: true, force: true });
-				if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY") throw error;
+				const windowsLockCollision = error.code === "EPERM" && process.platform === "win32" && await exists(lockDirectory);
+				if (error.code !== "EEXIST" && error.code !== "ENOTEMPTY" && !windowsLockCollision) throw error;
 			}
 			let owner;
 			try {

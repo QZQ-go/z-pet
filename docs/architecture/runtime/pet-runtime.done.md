@@ -2,10 +2,11 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2027-01-01（ZP-2026-0241 内置小 Z 静息动效本机选择）
+> 最后更新：2027-01-01（ZP-2027-0002 自由活动短片的台词气泡位置）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
-> Verified: 2026-12-31
+> Verified: 2027-01-01
 > Code-Anchor: `src/suite/pet-action-line-timing.ts#petActionLineAt`
+> Code-Anchor: `src/pet-action-line-bubble.ts#layoutPetActionBubble`
 > Code-Anchor: `src/pet-app/desktop-pet-interactions.ts#createDesktopPetInteractions`
 > Code-Anchor: `src/pet-app/pet-interaction-observation.ts#createPetInteractionObserver`
 > Code-Anchor: `src/runtime/pet-clip-player.ts#prepareClip`
@@ -186,7 +187,15 @@ WebView 先按自由活动路由抽取动作组，再在组内轮换素材，最
 
 [排字计划](../../../src/suite/pet-action-line-timing.ts)在开演或修改草稿时按扩展字素簇编排，桌面和蓝图按时间取可见前缀。首字随句首出现。相邻指定字之间按普通字 50 毫秒、停顿标点 250 毫秒的相对权重分配，连续省略号各占一拍。末个指定字之后恢复默认节奏，尽量预留 600 毫秒阅读，时间不足则等比压缩余字间隔，最短时随该字一起显示。无指定字时从句首按同样方式自动排字。与快捷回复共用[分字和节拍](../../../src/suite/pet-speech-rhythm.ts)，动作继续由原播放持有。
 
-短片每句的可见区间从 `atMs` 起，至句首加 3000 毫秒、下一句起点与片尾的最早者之前。仅用绘制进度取样，解码等待时停字，定位迟到时直接呈现最新有效前缀，跳过已过期的句子。以 24 fps 的 2800 毫秒为例，手动定位显示该毫秒的字幕，正常播放首个到达点为第 68 帧的 2834 毫秒。试演的倒拖、重播和暂停改字均按当前画面重新取样。[实机验收](../../tasks/done/ZP-2026-0240-pet-action-line-timing.md)
+短片每句的可见区间从 `atMs` 起，至句首加 3000 毫秒、下一句起点与片尾的最早者之前。仅用绘制进度取样，解码等待时停字，定位迟到时直接呈现最新有效前缀，跳过已过期的句子。以 24 fps 的 2800 毫秒为例，手动定位显示该毫秒的台词，正常播放首个到达点为第 68 帧的 2834 毫秒。试演的倒拖、重播和暂停改字均按当前画面重新取样。[实机验收](../../tasks/done/ZP-2026-0240-pet-action-line-timing.md)
+
+按本次素材和短片取得序列，用排字计划的 `cueIndex` 取同一句的 `bubblePlacement`。省略位置时桌面自动找脸，试演显示底部字幕。编辑器用过滤后的有效序列播放并保留到草稿原行的映射。逐字时点有误时仅回退排字。坐标只供显示，宿主按相同字段规则校验整段台词，确认和聊天上下文只使用原句与画面进度。[字段约定](../../product/开放桌宠包格式.md#v4-动作短片) · [宿主校验](../../../src-tauri/src/commands/pet_interaction/materials/action_text.rs)
+
+手动句读取可见面 `canvas.pet-clip` 对齐和缩放后的完整矩形 R，按 `(R.left + x × R.width, R.top + y × R.height)` 投影中心与尾尖，单位为逻辑像素。桌面和试演共用[全文测量与布局](../../../src/pet-action-line-bubble.ts)。从全文中心向尾尖求圆角轮廓交点，以此固定尾根。逐字时只移动正文相对尾根的位置，尾尖在正文内时隐藏尾巴。试演先还原桌面有效比例，再把整个构图等比缩放到预览区。[试演气泡](../../../src/action-authoring/pet-action-preview-bubble.ts)
+
+[桌面定位](../../../src/pet-app/reply-bubble-placement.ts)在开口和外部几何变化时重算手动句，跳过脸部取样及左右选侧。同一句在工作区宽度相同时复用全文尺寸。正文超出工作区时做最小平移，只把屏外尾尖限制到可见边缘，再求交点。桌宠缩放和边缘修正只影响当次显示。[位置验收](../../tasks/done/ZP-2027-0002-clip-line-bubble-placement.md)
+
+小窗以桌宠主体中心选择显示器。按校准后的静息布局、对齐后的完整短片画布、全文和尾尖的并集预留空间，贴边时裁掉超出工作区的额外留白。扩缩窗口保持主体的屏幕位置。换句、抢占、结束或工作区变化会使在途的显示器查询失效，新句可立即开始定位。原生窗口写入仍按序完成，待应用的缩放随换句保留。[窗口布局同步](../../../src/pet-app/window-layout-sync.ts)
 
 [主窗](../../../src/bootstrap/main-pet-view.ts)只处理可见像素命中、拖动抑制和入口检查通过的可信触摸（`userTouch`）及调度器的自动活动。程序派发、聊天舞台、即时动作、工作姿态和蓝图试演均不进入互动。按本次选中的素材 ID 回查动作组，兼容旧单图槽位。桌面使用独立的[台词抽取](../../../src/suite/pet-action-line-selection.ts)，保留动作和素材抽取顺序。
 

@@ -48,7 +48,7 @@ Windows x64 补验：[Pi 收敛 Windows x64 本机验收](./reports/pi-windows-x
 
 ## 调查报告
 
-- [动作台词与互动追问验收](./reports/pet-action-lines-and-interaction-2026-12-30.md)记录蓝图创作、离线分享、macOS 两种 WebView 窗口、真实触摸与主聊天追问，以及工具提案和临时资料的隔离。
+- [动作台词与互动追问验收](./reports/pet-action-lines-and-interaction-2026-12-30.md)记录蓝图创作、离线分享、macOS 与 Windows 两种 WebView 窗口、真实触摸与主聊天追问，以及工具提案和临时资料的隔离。
 - [自定义桌宠短片在 Windows 上的实测与跨机回传](./reports/portable-clip-windows-2026-12-30.md)记录两种 WebView 窗口的点击与播放、蓝图换片、Mac 与 Windows 双向收发、长片读回、资源回收和混合备份回滚。
 - [自由活动短片与分享验收](./reports/portable-clip-acceptance-2026-12-29.md)记录汤圆离线复建、Mac 点击和播放、蓝图三档窗口、二创接收、升级回收、混合备份、小 Z 切换及官网本地联验。
 - [成品桌宠的演出能带走吗？收到后能只改一处吗？](./reports/pet-performance-sharing-and-remix-2026-12-29.md)复核复制与导出再导入时的短片、立绘和角色知识差异，登记换装、局部二创和升级保留修改的待验证问题。

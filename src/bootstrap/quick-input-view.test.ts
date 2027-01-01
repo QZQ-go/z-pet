@@ -605,6 +605,23 @@ describe("mountQuickInputView", () => {
 		expect(input.value).toBe("先存着");
 	});
 
+	it("hides an unconfigured draft on Escape when clicking Send left focus on the page", async () => {
+		const harness = await mountView({ aiSettingsStore: createMemoryAiSettingsStore() });
+		const input = harness.controller.getInput()!;
+		input.value = "先试一句话";
+		input.blur();
+		harness.root.querySelector<HTMLButtonElement>("[data-quick-input-submit]")!.click();
+		await vi.waitFor(() => expect(harness.controller.getStatusText()).toContain("还没有配置 AI"));
+
+		pressKey(document.body, "Escape");
+		expect(harness.hidden).toHaveLength(1);
+		expect(harness.submit).not.toHaveBeenCalled();
+		expect(input.value).toBe("先试一句话");
+		harness.controller.dispose();
+		pressKey(document.body, "Escape");
+		expect(harness.hidden).toHaveLength(1);
+	});
+
 	it("keeps drafts editable across repeated openings", async () => {
 		const harness = await mountView();
 		const input = harness.controller.getInput()!;

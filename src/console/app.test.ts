@@ -706,6 +706,7 @@ describe("console app", () => {
 		root.querySelector<HTMLButtonElement>('[data-clip-edit-material]')!.click();
 		await vi.waitFor(() => expect(root.querySelector('[data-clip-timeline]')).not.toBeNull());
 		expect(root.querySelector<HTMLInputElement>('[data-clip-cue-text="0"]')!.value).toBe("好冷……喵");
+		expect(root.querySelector('[data-clip-bubble-position="0"]')).not.toBeNull();
 		root.querySelector<HTMLButtonElement>('[data-clip-cancel]')!.click();
 		expect(readIce().lines).toEqual(before.lines);
 		reopen();
@@ -757,6 +758,7 @@ describe("console app", () => {
 		dialog.querySelector<HTMLButtonElement>("[data-clip-align]")!.click();
 		expect(dialog.querySelector("[data-clip-save], [data-clip-unbind], [data-clip-add-line-at], [data-clip-point-move], [data-clip-point-remove]")).toBeNull();
 		expect(dialog.querySelector("input:not([type=range]), textarea, select")).toBeNull();
+		expect(dialog.querySelector("[data-clip-bubble-position], [data-clip-bubble-reset], [data-clip-bubble-handle]")).toBeNull();
 		dialog.querySelector<HTMLButtonElement>("[data-clip-point-marker]")!.click();
 		expect(dialog.querySelector<HTMLInputElement>("[data-clip-timeline-range]")!.value).toBe("3000");
 		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));

@@ -1143,12 +1143,13 @@ export function createPetControlSurface({
     const previousState = captureUiState();
     const currentLayout = replyLayout ?? contextMenuLayout ?? quickActionLayout
       ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode, getVisualCalibration?.());
-    if (hoverQuickActions.isVisible()) {
-      if (chatAction?.parentNode === hoverActions) pendingQuickChatRect = chatAction.getBoundingClientRect();
-      preserveQuickActionLayoutOnHide = true;
-      hoverQuickActions.cancel({ blockUntilPointerExit: true });
-      preserveQuickActionLayoutOnHide = false;
+    if (hoverQuickActions.isVisible() && chatAction?.parentNode === hoverActions) {
+      pendingQuickChatRect = chatAction.getBoundingClientRect();
     }
+    // A right-click also takes over an unfinished hover delay.
+    preserveQuickActionLayoutOnHide = true;
+    hoverQuickActions.cancel({ blockUntilPointerExit: true });
+    preserveQuickActionLayoutOnHide = false;
     isContextMenuLeaving = false;
     menuWindowTransition = null;
     contextMenu.inert = false;
@@ -1811,8 +1812,14 @@ export function createPetControlSurface({
     });
   }
 
+  // Idle calibration and the independent scale editor can resize the native
+  // window without going through syncUi. Start with the live idle envelope.
+  function currentBubbleLayout(): PetLayoutContract {
+    return quickActionLayout ?? replyLayout ?? resolvePetLayoutContract(getActiveScale(), false, 'idle', getVisualCalibration?.());
+  }
+
   configureReplyBubbleLayout?.({
-    currentLayout: () => appliedLayout ?? resolvePetLayoutContract(getActiveScale(), false, undefined, getVisualCalibration?.()),
+    currentLayout: currentBubbleLayout,
     petScale: getActiveScale,
     blocked: () => isContextMenuOpen || Boolean(menuWindowTransition) || isResizeLayoutActive(),
     async applyLayout(next) {
@@ -1822,6 +1829,7 @@ export function createPetControlSurface({
         next.subjectFrameOffset.x === replyLayout.subjectFrameOffset.x && next.subjectFrameOffset.y === replyLayout.subjectFrameOffset.y &&
         next.subjectFrameSize.width === replyLayout.subjectFrameSize.width && next.subjectFrameSize.height === replyLayout.subjectFrameSize.height) return;
       ++replyLayoutVersion;
+      if (next && !replyLayout) appliedLayout = currentBubbleLayout();
       replyLayout = next;
       if (isContextMenuOpen || isResizeLayoutActive()) return;
       replyTransitioning = true;
@@ -1947,9 +1955,10 @@ export function createPetControlSurface({
           insideActions ||= hit;
         }
       }
-      hoverQuickActions.sample({ insidePet, insideActions, eligible: eligible && canShowHoverQuickActions() });
+      hoverQuickActions.sample({ x, y, insidePet, insideActions, eligible: eligible && canShowHoverQuickActions() });
     },
-    cancelHoverQuickActions(blockUntilPointerExit = false): void {
+    cancelHoverQuickActions(blockUntilPointerExit?: boolean): void {
+      // Pose changes cancel timers without clearing the menu's pointer-exit requirement.
       hoverQuickActions.cancel({ blockUntilPointerExit });
     },
     disposeHoverQuickActions(): void {

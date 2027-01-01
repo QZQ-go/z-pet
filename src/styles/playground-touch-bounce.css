@@ -1,4 +1,4 @@
-/* ZP-2027-0003 · isolated comparison with a fixed baseline for all three motions. */
+/* ZP-2027-0004 · isolated comparison with a fixed baseline for all three motions. */
 .pet-touch-lab {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(274px, 33%, 320px);
@@ -145,8 +145,35 @@
   .pet-touch-lab canvas { width: min(96%, 38vh); }
 }
 @media (max-width: 510px) {
-  .pet-touch-lab { grid-template-columns: minmax(0, 1fr); }
+  .pet-touch-lab {
+    --touch-stage-height: clamp(205px, 100vh - 328px, 460px);
+    grid-template-columns: minmax(0, 1fr);
+    margin-block: 6px;
+  }
   .pet-touch-lab__preview { border-right: none; }
-  .pet-touch-lab__stage { min-height: 260px; }
-  .pet-touch-lab canvas { width: 184px; }
+  .pet-touch-lab__preview :is(header, footer) { padding: 6px 12px; gap: 8px; }
+  .pet-touch-lab .pet-touch-lab__stage { min-height: var(--touch-stage-height); }
+  .pet-touch-lab canvas { width: min(96%, 320px, var(--touch-stage-height) * 0.71); }
+  .pet-touch-lab__controls {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 12px 14px;
+    padding: 12px 14px 20px;
+  }
+  .pet-touch-lab h1, .pet-touch-lab__controls p:not([data-reduced]) { grid-area: 1 / 1 / 2 / -1; }
+  .pet-touch-lab h1 { font-size: 15px; }
+  .pet-touch-lab p { justify-self: end; margin: 0; font-size: 12px; align-self: center; }
+  .pet-touch-lab [role="group"] { grid-column: 1 / -1; grid-template-columns: repeat(3, 1fr); }
+  .pet-touch-lab [data-mode] { justify-content: center; padding: 5px 0; }
+  .pet-touch-lab small { display: none; }
+  .pet-touch-lab kbd { width: 22px; height: 22px; }
+  .pet-touch-lab label { min-width: 0; }
+  .pet-touch-lab [role="switch"] { margin-left: 4px; }
+  .pet-touch-lab__controls footer { padding: 0; border: 0; }
+  .pet-touch-lab [data-reduced] { grid-column: 1 / -1; grid-row: 4; }
+}
+@media (max-width: 340px) {
+  .pet-touch-lab__controls p:not([data-reduced]) { display: none; }
+  .pet-touch-lab__controls { gap: 10px 6px; padding-inline: 8px; }
+  .pet-touch-lab__controls footer button { padding-inline: 4px; min-width: 0; }
 }

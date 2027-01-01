@@ -3,6 +3,8 @@ export const PET_HOVER_QUICK_ACTIONS_LEAVE_DELAY_MS = 800;
 export const PET_HOVER_QUICK_ACTIONS_EXIT_MS = 160;
 
 export interface PetHoverQuickActionsSample {
+	x: number;
+	y: number;
 	insidePet: boolean;
 	insideActions: boolean;
 	eligible: boolean;
@@ -30,9 +32,11 @@ export function createPetHoverQuickActions({
 }: PetHoverQuickActionsOptions) {
 	let state: QuickActionsState = 'hidden';
 	let pointer: PetHoverQuickActionsSample = {
+		x: 0,
+		y: 0,
 		insidePet: false,
 		insideActions: false,
-		eligible: true,
+		eligible: false,
 	};
 	let focused = false;
 	let blockedUntilPointerExit = false;
@@ -90,6 +94,7 @@ export function createPetHoverQuickActions({
 
 	function sample(next: PetHoverQuickActionsSample): void {
 		if (state === 'disposed') return;
+		const previous = pointer;
 		pointer = next;
 		if (!next.eligible) {
 			cancel();
@@ -97,8 +102,10 @@ export function createPetHoverQuickActions({
 		}
 
 		if (blockedUntilPointerExit) {
-			if (!next.insidePet && !next.insideActions && !focused) blockedUntilPointerExit = false;
-			return;
+			// A flip can briefly miss at the same pixel. Require movement from an outside sample.
+			const wasOutside = previous.eligible && !previous.insidePet && !previous.insideActions;
+			if (!wasOutside || focused || (previous.x === next.x && previous.y === next.y)) return;
+			blockedUntilPointerExit = false;
 		}
 
 		const insideSurface = next.insidePet || next.insideActions || focused;
