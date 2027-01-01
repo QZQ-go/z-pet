@@ -2,7 +2,7 @@
 
 import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mountPetConsoleApp } from "./app";
+import { mountPetConsoleApp as mountConsoleApp } from "./app";
 import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
 import { renderActionEditorPickerItemsMarkup, resolveActionEditorPickerItemAssetRef } from "./action-editor-picker";
 import { createSystemGalleryItems } from "./panels";
@@ -83,8 +83,20 @@ function openBlueprintMaterialPool(root: HTMLElement, actionGroupId: string): vo
   );
 }
 
+const mountedConsoleDisposers = new Set<() => void>();
+
+async function mountPetConsoleApp(...options: Parameters<typeof mountConsoleApp>): Promise<() => void> {
+  const unmount = await mountConsoleApp(...options);
+  const dispose = () => {
+    if (mountedConsoleDisposers.delete(dispose)) unmount();
+  };
+  mountedConsoleDisposers.add(dispose);
+  return dispose;
+}
+
 describe("action-editor-panel", () => {
   afterEach(() => {
+    for (const dispose of mountedConsoleDisposers) dispose();
     document.body.innerHTML = "";
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
