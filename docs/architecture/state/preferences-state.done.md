@@ -2,9 +2,9 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-30（本机台词开关与按套组启用互动）
-> 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化
-> Verified: 2026-12-30
+> 最后更新：2027-01-01（用户套组显式保存 `sway` / `vertical`，内置小 Z 静息动效的本机选择）
+> 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化；内置套组启动刷新、提交保护与本机展示偏好归属变化
+> Verified: 2026-12-31
 > Code-Anchor: src/state/pet-interaction-settings.ts#desktopPetSettings
 > Code-Anchor: src/state/pet-desktop-setting.ts#persistDesktopPetSetting
 > Code-Anchor: src/state/pet-preferences-types.ts#PetSuiteLibrary
@@ -30,6 +30,7 @@
 
 - canonical 文件位于用户 profile 的 `~/.zpet/data/suite-library/preferences.json`（版本化 envelope：schemaVersion、revision、revisionWatermark、receipts、migration markers）；同一 profile 的 Tauri debug 与 packaged release 读写同一文件，WebView origin 变化不再产生第二份桌面事实。路径由 `src-tauri/src/profile.rs` 解析，Tauri 的 AppData / AppLocalData 只剩 application support；分区合同与隔离规则见[用户 profile 存储](./user-profile-storage.done.md)。
 - 写入走 revision / CAS + operationId 幂等回执 + 原子写 + 最近有效备份（`preferences.last-good.json`）；`preferences-revision-changed` 事件只携带新 revision，其他窗口记录最高已观察 revision，并以有界 reload 追平。reload 失败保留最后成功快照，卸载后完成的读取不再发布。
+- 内置套组 `default-suite` 是当前应用资源的缓存。启动时经 `refreshBuiltinPet` 校准活动投影与原生宿主读取的记录，存在差异才经 `builtin-refresh` 提交。用户操作不能提交该类型。普通写入在操作层和仓库服务检查目标与候选内容，宿主按写锁内的版本复核内置记录。整库恢复使用本机内置身份，个人记忆独立持久化。[应用内置默认桌宠](./builtin-default-pet.done.md)
 - 套组追加（`suite-import`）在 `committed` / `already-committed` 后额外落一份安装证据 `install-jobs/evidence/<operationId>.json`（application support，Tauri AppLocalData）（operationId → 实际 suiteId + committed revision）。滚动回执只有 256 条，安装结果的持久对账以这份证据为准；写证据失败只记诊断，不否定已成立的提交。
 - 显式整包升级与恢复使用独立 `suite-package-upgrade` / `suite-package-restore` mutation，绑定 `targetSuiteId` 和 expected revision；成功提交后同一 preferences CAS 交换 current 与唯一 `suiteRecoverySlots` 快照。目标是当前激活套组时，同一次保存以替换后的套组为事实源重新派生顶层投影。损坏快照仅由 `suiteRecoveryCorruptSuiteIds` 标记，不伪装为可恢复版本；快照不导出到开放桌宠包。
 - **套组移除身份保全（ZP-2026-0155 交付的 0154-A 切片）**：native commit 在同一串行写锁内、CAS 通过后、canonical 替换之前对比旧 / 新套组集合，为被移除、绑定专属工作区且该目录已存在的套组，在其私有目录 `<profile>/data/assistant-private/<sha256(suiteId)>/space.json` 写入版本化身份 sidecar（原 suiteId、最后已知名称、登记时间、来源 `delete-preservation`）；使用共享工作区的套组不产生保留项（ZP-2026-0181）。已有同身份 sidecar 幂等跳过；符号链接、非目录、损坏或身份不符的 sidecar 拒绝覆盖；保全失败时提交按可重试 storage-failure 中止、canonical 不变。无套组移除的提交不做任何额外 I/O。`restore_backup()`（旧 canonical 已损坏、旧集合不可读）不在该切片覆盖范围，空间目录发现与归属待确认由 ZP-2026-0154 承接。实现：`src-tauri/src/commands/preferences/space_preservation.rs`。
@@ -65,8 +66,8 @@
 - `themePreference`（应用级 `light | dark`，默认 light；缺失 / 非法旧值经 sanitize 回落 light）
 - `replyBubbleDurationSeconds`（应用级桌面快捷回复气泡时长，默认 5 秒，sanitize 限制为 3–15 秒；不随套组导出）
 - `freeActivityIntervalSeconds`（当前用户 profile 共用的自由活动基础间隔，5–60 秒，默认 10 秒）
-- `freeActivityClipsEnabled`（当前用户 profile 共用的桌面自动短片开关，默认开启）
 - `actionLinesEnabled`（同一 profile 的桌面自动台词，默认开启）
+- `freeActivityLineChancePercent`（同一 profile 的自由活动台词概率，可选 10、25、75、100，缺失或不支持的值按 25 读取）
 - `petInteractions[suiteId]`（本机当前套组的 `touchAi`、`activityContext`，均只接受显式的布尔值 `true` 启用）
 - `globalShortcuts`（本机保存的快捷输入和桌宠显隐组合，缺失时使用平台默认值）
 - `localAppState.petWindowPosition`（旧版主桌宠窗口位置兼容字段；新事实源在 Host Shell 的 app local data `pet-window-state.json`，该字段仅作为迁移来源，不随套组导出）
@@ -85,7 +86,7 @@
 
 自由活动的基础间隔归当前用户 profile 的 `freeActivityIntervalSeconds`。调度仍使用套组 `PetSuite.schedulerConfig` 的随机浮动，动作停留时长归动作组 `durationMs`。`PetPreferences.restConfig` 作为旧控制面、旧存储和旧包的兼容投影。
 
-静息动效选择保存在 `PetSuite.idleMotionStyle`。只有「上下呼吸」写入 `vertical`，缺失和未知值回到「呼吸轻摆」。本地复制、`.zpet` v3 导入导出和备份恢复使用这一可选字段。
+静息动效选择保存在 `PetSuite.idleMotionStyle`，显式的 `sway` 与 `vertical` 都原样保留，缺失和未知值在运行时回到「呼吸轻摆」。写入按原始字段判断是否变化：从未选择过的套组虽然已经播放轻摆，主动点选轻摆仍会写入 `sway`，再次选择同值不再提交。本地复制保留显式选择；`.zpet` v3 / v4 导出导入和使用包的备份沿用兼容编码——`sway` 省略字段、`vertical` 写入字段——所以跨包往返只保证动效一致，不区分手选轻摆与从未选择。应用内置小 Z 的记录只读，她的选择改存本机顶层 `PetPreferences.builtinIdleMotionOverride`（只接受显式 `sway` / `vertical`，缺失即跟随官方缺省 `vertical`），不随包导出或进入备份；`resolveSuiteIdleMotionStyle` 统一解析两者且只对内置身份读取覆盖。[应用内置默认桌宠边界](./builtin-default-pet.done.md#运行时投影)
 
 动作组的 suite-scoped 事实源是 `actionGroupsV2`，触发关系的事实源是同一 suite 的 `actionRoutes`。存在有效 V2 / routes 时，读取直接从它们派生动作组、用户组、移除列表、素材池和旧触发绑定兼容投影；旧字段不能覆盖 canonical 数据。当前 UI 的旧字段编辑命令统一经过 `updatePetActionGroupState` 更新 V2 + routes，再刷新消费投影；直接保存 preferences 时只把发生变化的旧字段作为兼容命令，显式 V2 / routes 更新优先。无关设置保存和新增动作不会重建已有素材身份、描述、权重、标签或 route completion。切换套组使用目标套组自身的数据作为更新基准。
 
@@ -113,7 +114,7 @@
 
 「通用 → 自由活动」通过 `setFreeActivityClipsEnabled` 保存短片偏好。只有布尔值 `false` 关闭，旧数据缺少此字段时按开启读取，无须专门回写。开关与间隔共用[单字段保存](../../../src/state/pet-desktop-setting.ts)，遇到并发写入时基于最新修订重试。开关不随套组切换、替换或恢复而改变，也不进入 `.zpet`。此偏好限制[桌面自动短片](../runtime/pet-runtime.done.md#自由活动短片)。蓝图可明确试演选中素材，试演不改开关或桌面抽取进度。
 
-「通用 → 桌宠互动」的三项选择共用 `persistDesktopPetSetting`。并发冲突后按最新修订重算单个字段。指定套组已切换或移除时放弃写入，失败时控件恢复已确认值。读取时过滤未安装的 ID，复制、导入或删后重装不继承旧授权。两个聊天选项分别影响触摸请求和自动活动上报。关闭台词只抑制桌面自动展示，蓝图仍可试演。作者的 `lines` 与 `descriptions` 跟随动作组，以上三个开关、冷却与互动事实均不进入桌宠包或应用备份。[互动偏好](../../../src/state/pet-interaction-settings.ts) · [动作组契约](../runtime/pet-action-group-contract.done.md)
+「通用 → 桌宠互动」的选择共用 `persistDesktopPetSetting`。并发冲突后按最新修订重算单个字段，失败时控件恢复已确认值。自由活动在下一次播放使用新频率。两个按套组保存的聊天选项分别影响触摸请求和自动活动上报。指定套组已切换或移除时放弃写入，读取时过滤未安装的 ID。复制、导入或删后重装需重新开启这两项。关闭台词只抑制桌面自动展示，蓝图仍可试演。作者的 `lines` 与 `descriptions` 跟随动作组，开关、频率与互动事实留在本机配置，不进入桌宠包或应用备份。[互动偏好](../../../src/state/pet-interaction-settings.ts) · [动作组契约](../runtime/pet-action-group-contract.done.md)
 
 本机应用偏好 `petRecommendationsDismissed` 仅保存显式的 `true`。用户点 × 时通过 `dismissPetRecommendations` 提交。读取、保存时按[套组数量和既有偏好](../../../src/state/pet-preferences-suite-library.ts)判断是否已收起，保存同时检查变更前的库，覆盖旧用户首次操作即删除的情况。此字段不随单只桌宠导出。
 

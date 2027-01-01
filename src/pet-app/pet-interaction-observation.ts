@@ -36,6 +36,8 @@ function createObservation(
   let closed = false;
   let sent = false;
   let cancelled = false;
+  let queuedAtMs: number | undefined;
+  let recordedAtMs: number | undefined;
   let queue = Promise.resolve();
 
   // Activity progress and acknowledgements may be generated in the same paint.
@@ -45,10 +47,11 @@ function createObservation(
   }
 
   return {
-    async touch(touches: PetTouchPart[], total: number): Promise<PetInteractionResult> {
+    async touch(touches: PetTouchPart[], total: number, canRequest: () => boolean): Promise<PetInteractionResult> {
       const route = await status;
       if (closed || cancelled || !current() || route?.occupied) return { status: "ignored" };
-      if (!route?.available || !route.version) return { status: "fallback" };
+      // The status promise may resume before a timeout task queued during a stall.
+      if (!route?.available || !route.version || !canRequest()) return { status: "fallback" };
       sent = true;
       try {
         return await host.report({ ...binding, version: route.version, kind: "touch", touches, total });
@@ -57,20 +60,27 @@ function createObservation(
       }
     },
     activity(clipId: string | undefined, atMs: number, completed = false) {
-      if (closed) return;
+      // A stage and a fully visible quote can share a paint. Completion
+      // always needs its own message behind any confirmation on that paint.
+      if (closed || (!completed && queuedAtMs === atMs)) return;
+      queuedAtMs = atMs;
       enqueue(async () => {
         const route = await status;
         if (cancelled || (!sent && !current()) || !route?.available || !route.version || route.occupied) return;
         sent = true;
         const response = await host.report({ ...binding, version: route.version, kind: "activity", clipId, atMs, completed });
+        if (response.status === "recorded") recordedAtMs = atMs;
         if (response.status === "ignored") cancelled = true;
       });
       if (completed) closed = true;
     },
     confirm(lineIndex?: number, cueIndex?: number) {
       if (closed) return;
+      // Capture this paint before later frames queue up. A failed progress
+      // report skips only its quote. Touch answers have no frame time.
+      const atMs = queuedAtMs;
       enqueue(async () => {
-        if (sent && !cancelled) await host.confirm({ ...identity, lineIndex, cueIndex });
+        if (sent && !cancelled && recordedAtMs === atMs) await host.confirm({ ...identity, lineIndex, cueIndex });
       });
     },
     expireAnswer() {

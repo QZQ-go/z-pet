@@ -648,11 +648,14 @@ export async function mountPetApp(
 		getInteractiveOverlays: () => Array.from(interactiveOverlays),
 		openResizeEditor: resizeEditor.open,
 		dispatchRuntimeCommand(command) {
-			if (command.type === "open-context-menu-pose" || command.type === "interrupt-rest-cycle") {
-				onInteractionInterrupt?.();
-			}
+			if (command.type === "interrupt-rest-cycle") onInteractionInterrupt?.();
 			void dispatchRuntimeCommand(command);
 		},
+	});
+	// The small window can spend several frames positioning the menu before
+	// it issues the pose command. Stop speech at the original right-click.
+	controlSurface.onContextMenuVisibilityChange(open => {
+		if (open) onInteractionInterrupt?.();
 	});
 
 	runtime.attach();
@@ -692,7 +695,11 @@ export async function mountPetApp(
 		}
 	}
 	recordIdleAnimationVisibility(true);
-	window.addEventListener("beforeunload", () => idleDiagnosticObserver?.disconnect(), { once: true });
+	window.addEventListener("beforeunload", () => {
+		idleDiagnosticObserver?.disconnect();
+		hasAttachedRuntime = false;
+		runtime.detach();
+	}, { once: true });
 	void idleVisualScalePromise.then(async (result) => {
 		if (visualCalibrationRequest !== 0 || activeImageManager.resolveSnapshot("idle").src !== idleAssetForVisualScale.src) {
 			void refreshVisualCalibration();

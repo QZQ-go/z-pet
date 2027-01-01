@@ -1,5 +1,6 @@
+import { createEditablePetPreferences } from '../state/editable-pet-test-fixture';
 import { describe, expect, it } from 'vitest';
-import { createDefaultTemplateSeededSuite } from '../state/pet-system-suite-template';
+import { createBuiltinPetSuite } from '../state/pet-system-suite-template';
 import { bindPetActionMaterialClip, projectPetActionGroupState, updatePetActionGroupState } from './pet-action-group-updates';
 import { loadPetPreferences, savePetPreferences, sanitizePetPreferences, PREFERENCES_KEY } from '../state/pet-preferences';
 import { updateActiveSuite } from '../state/pet-preferences-service-state';
@@ -17,7 +18,7 @@ function storage() {
 
 describe('canonical action group updates', () => {
   it('keeps all legacy entries targeting the same action on a V2-only clip edit', () => {
-    const suite = createDefaultTemplateSeededSuite();
+    const suite = createBuiltinPetSuite();
     suite.actionRoutes = undefined;
     const id = 'rest-popsicle';
     const material = suite.actionGroupsV2!.groups.find(group => group.id === id)!.visual.materialPool.materials[0];
@@ -31,7 +32,7 @@ describe('canonical action group updates', () => {
   });
 
   it('keeps the canonical material pool when only a reference URL cache changes', () => {
-    const suite = projectPetActionGroupState(createDefaultTemplateSeededSuite());
+    const suite = projectPetActionGroupState(createBuiltinPetSuite());
     const updated = updatePetActionGroupState(suite, {
       actionGroups: suite.actionGroups?.map((group) => ({ ...group, imageSrc: '/assets/resolved-cache.webp' })),
     });
@@ -99,30 +100,33 @@ describe('canonical action group updates', () => {
 
   it('loads valid V2 even when redundant legacy group fields are malformed', () => {
     const store = storage();
-    const initial = loadPetPreferences(store);
+    const initial = createEditablePetPreferences();
     const raw = JSON.parse(JSON.stringify(initial));
-    raw.suiteLibrary.suites[0].actionGroupsV2.groups[0].display.name = 'Recovered V2';
-    raw.suiteLibrary.suites[0].createdActionGroups = {};
-    raw.suiteLibrary.suites[0].actionGroups = 'invalid';
+    raw.suiteLibrary.suites[1].actionGroupsV2.groups[0].display.name = 'Recovered V2';
+    raw.suiteLibrary.suites[1].createdActionGroups = {};
+    raw.suiteLibrary.suites[1].actionGroups = 'invalid';
     store.setItem(PREFERENCES_KEY, JSON.stringify(raw));
 
-    expect(loadPetPreferences(store).actionGroupsV2).toEqual(raw.suiteLibrary.suites[0].actionGroupsV2);
+    expect(loadPetPreferences(store).actionGroupsV2).toEqual(raw.suiteLibrary.suites[1].actionGroupsV2);
   });
 
   it.each([{}, [null]])('loads valid V2 even when redundant legacy material pools are malformed: %j', (pools) => {
     const store = storage();
-    const raw = loadPetPreferences(store);
+    const raw = createEditablePetPreferences();
     const candidate = JSON.parse(JSON.stringify(raw));
-    candidate.suiteLibrary.suites[0].actionGroupMaterialPools = pools;
+    candidate.suiteLibrary.suites[1].actionGroupMaterialPools = pools;
     store.setItem(PREFERENCES_KEY, JSON.stringify(candidate));
     expect(loadPetPreferences(store).actionGroupsV2).toEqual(raw.actionGroupsV2);
   });
 
   it('saves V2 over conflicting legacy fields and keeps it across unrelated writes', () => {
     const store = storage();
-    const initial = loadPetPreferences(store);
+    const initial = createEditablePetPreferences();
+    store.setItem(PREFERENCES_KEY, JSON.stringify(initial));
     const canonical = structuredClone(initial.actionGroupsV2!);
     const phone = canonical.groups.find((group) => group.id === 'rest-phone')!;
+    delete phone.lines;
+    delete phone.descriptions;
     phone.display = { name: 'Phone variants', description: 'Author description' };
     phone.behavior.duration.durationMs = 7300;
     phone.visual.materialPool.materials = [
@@ -148,7 +152,7 @@ describe('canonical action group updates', () => {
   });
 
   it('persists action-group descriptions from legacy editor updates and clears them back to neutral defaults', () => {
-    const suite = projectPetActionGroupState(createDefaultTemplateSeededSuite());
+    const suite = projectPetActionGroupState(createBuiltinPetSuite());
     const original = suite.actionGroupsV2!.groups.find((group) => group.id === 'rest-phone')!;
     const editedActionGroups = suite.actionGroups!.map((group) => group.id === original.id
       ? { ...group, name: '猫咪理毛', description: '用爪子整理脸侧的毛。' }
@@ -172,7 +176,7 @@ describe('canonical action group updates', () => {
   });
 
   it('adds a user group without rebuilding existing behavior and material metadata', () => {
-    const suite = createDefaultTemplateSeededSuite();
+    const suite = createBuiltinPetSuite();
     const phone = suite.actionGroupsV2!.groups.find((group) => group.id === 'rest-phone')!;
     phone.display.description = 'Custom description';
     phone.behavior.duration.durationMs = 7800;
@@ -191,7 +195,8 @@ describe('canonical action group updates', () => {
 
   it('keeps material identity and metadata through edits and reload, including an empty pool', () => {
     const store = storage();
-    const initial = loadPetPreferences(store);
+    const initial = createEditablePetPreferences();
+    store.setItem(PREFERENCES_KEY, JSON.stringify(initial));
     const canonical = structuredClone(initial.actionGroupsV2!);
     const phone = canonical.groups.find((group) => group.id === 'rest-phone')!;
     phone.visual.materialPool.materials[0].weight = 4;
@@ -219,7 +224,8 @@ describe('canonical action group updates', () => {
 
   it('keeps canonical multi-target routes and completion through legacy projections and reload', () => {
     const store = storage();
-    const initial = loadPetPreferences(store);
+    const initial = createEditablePetPreferences();
+    store.setItem(PREFERENCES_KEY, JSON.stringify(initial));
     const route = {
       id: 'route:custom-feedback',
       trigger: { token: 'pet-click.body' as const, eligibilityRef: 'eligibility/cooldown' },

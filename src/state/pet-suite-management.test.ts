@@ -103,6 +103,7 @@ describe('createPetSuiteManagementFacade queries', () => {
     expect(outcome.coverage).toBe('full');
     expect(outcome.revision).toBe(harness.revision());
     expect(outcome.suites.map((suite) => suite.suiteId)).toEqual([...harness.suiteIds]);
+    expect(outcome.suites.map((suite) => suite.source)).toEqual(['builtin', 'user', 'user']);
     expect(outcome.suites[0].active).toBe(true);
     expect(outcome.suites[1].active).toBe(false);
     expect(outcome.suites.every((suite) => typeof suite.name === 'string')).toBe(true);
@@ -143,13 +144,15 @@ describe('createPetSuiteManagementFacade previewDeleteSuite', () => {
     const harness = await mountManagement({
       probeAssistantSpace: async () => ({ status: 'exists' }),
     });
-    const preview = await harness.facade.previewDeleteSuite(harness.suiteIds[0]);
+    const suiteId = harness.suiteIds[1];
+    await harness.facade.activateSuite({ suiteId, operationId: 'activate-before-preview' });
+    const preview = await harness.facade.previewDeleteSuite(suiteId);
 
     expect(preview).toEqual({
       status: 'ready',
       revision: harness.revision(),
-      target: { suiteId: harness.suiteIds[0], name: expect.any(String), isActive: true },
-      fallbackSuiteId: harness.suiteIds[1],
+      target: { suiteId, name: expect.any(String), isActive: true },
+      fallbackSuiteId: harness.suiteIds[0],
       suiteCount: 3,
       retention: { assets: 'preserved', chats: 'preserved', assistantSpace: 'exists' },
       blockers: [],
@@ -176,12 +179,14 @@ describe('createPetSuiteManagementFacade previewDeleteSuite', () => {
     expect(unknownPreview.status).toBe('ready');
     if (unknownPreview.status !== 'ready') return;
     expect(unknownPreview.retention.assistantSpace).toBe('unknown');
+    expect(unknownPreview.blockers).toEqual(['suite-protected']);
+    expect(unknownPreview.fallbackSuiteId).toBeNull();
 
     await trimToSingleSuite(harness);
     const blocked = await harness.facade.previewDeleteSuite(harness.suiteIds[0]);
     expect(blocked.status).toBe('ready');
     if (blocked.status !== 'ready') return;
-    expect(blocked.blockers).toEqual(['last-suite']);
+    expect(blocked.blockers).toEqual(['suite-protected']);
     expect(blocked.fallbackSuiteId).toBeNull();
   });
 
@@ -331,9 +336,11 @@ describe('createPetSuiteManagementFacade deleteSuite', () => {
 
   it('commits deleting the active suite with the first-remaining fallback', async () => {
     const harness = await mountManagement();
+    const suiteId = harness.suiteIds[1];
+    await harness.facade.activateSuite({ suiteId, operationId: 'activate-before-delete' });
 
     const outcome = await harness.facade.deleteSuite({
-      suiteId: harness.suiteIds[0],
+      suiteId,
       operationId: 'mgmt-delete-active',
       expectedRevision: harness.revision(),
     });
@@ -342,9 +349,21 @@ describe('createPetSuiteManagementFacade deleteSuite', () => {
       status: 'committed',
       command: 'suite-delete',
       committedRevision: harness.revision(),
-      activeSuiteId: harness.suiteIds[1],
-      fallbackSuiteId: harness.suiteIds[1],
+      activeSuiteId: harness.suiteIds[0],
+      fallbackSuiteId: harness.suiteIds[0],
     });
+  });
+
+  it('protects the built-in pet from delete and restore while other pets are installed', async () => {
+    const harness = await mountManagement();
+    const before = harness.repository.readDecodedEnvelope();
+    const target = { suiteId: harness.suiteIds[0], expectedRevision: harness.revision() };
+    const deleted = await harness.facade.deleteSuite({ ...target, operationId: 'mgmt-delete-protected' });
+    const restored = await harness.facade.restoreSuite({ ...target, operationId: 'mgmt-restore-protected' });
+    for (const outcome of [deleted, restored]) {
+      expect(outcome).toMatchObject({ status: 'failed', code: 'suite-protected', retryable: false });
+    }
+    expect(harness.repository.readDecodedEnvelope()).toEqual(before);
   });
 
   it('refuses the last remaining suite and missing targets without committing', async () => {
@@ -360,7 +379,7 @@ describe('createPetSuiteManagementFacade deleteSuite', () => {
     expect(last).toEqual({
       status: 'failed',
       command: 'suite-delete',
-      code: 'last-suite',
+      code: 'suite-protected',
       retryable: false,
     });
 
@@ -531,10 +550,12 @@ describe('projectPetManagementSuiteSummary', () => {
       suiteId: 'suite-x',
       name: 'X',
       active: true,
-      source: 'builtin',
+      source: 'user',
       appearanceSlotCount: 2,
       assetCount: 2,
       recoveryState: 'none',
     });
+    expect(projectPetManagementSuiteSummary({ ...imported, id: 'default-suite' }, 'other', recovery))
+      .toMatchObject({ source: 'builtin', recoveryState: 'none' });
   });
 });

@@ -3,6 +3,8 @@ import type { DecodedPetClipPage, PetClipDescription } from './pet-runtime-contr
 const LOAD_TIMEOUT_MS = 2_000;
 
 export interface PreparedPetClip {
+	/** Exact time painted while the face is still hidden, including a cue trial. */
+	readonly startAtMs: number;
 	/** Single-use clock. The painted first frame can wait for a flip indefinitely. */
 	start(onProgress?: (atMs: number) => void): Promise<'ended' | 'failed' | 'cancelled'>;
 	/** Used by the isolated authoring session only. Seek holds the requested frame. */
@@ -18,6 +20,7 @@ export async function prepareClip(
 	canvas: HTMLCanvasElement,
 	signal: AbortSignal,
 	onFrame: (mask: Uint8Array, frame: number) => void,
+	startAtMs = 0,
 ): Promise<PreparedPetClip> {
 	signal.throwIfAborted();
 	const { width, height, columns, rows, fps, frameCount, pageCount } = clip;
@@ -30,6 +33,10 @@ export async function prepareClip(
 	if (!ctx) throw new Error('Missing clip canvas context');
 	const duration = frameCount * 1_000 / fps;
 	const lastMs = Math.ceil(duration) - 1;
+	const clampTime = (ms: number) => Math.min(lastMs, Math.max(0, Math.floor(ms)));
+	const firstMs = Number.isFinite(startAtMs) ? clampTime(startAtMs) : 0;
+	const firstFrame = Math.floor(firstMs * fps / 1_000);
+	const firstPage = Math.floor(firstFrame / cells);
 	const controller = new AbortController();
 	const pages = new Map<number, { controller: AbortController; decoded?: DecodedPetClipPage }>();
 	let animation = 0;
@@ -113,7 +120,9 @@ export async function prepareClip(
 		animation = 0;
 		if (controller.signal.aborted || started === undefined) return;
 		const target = seekMs;
-		const elapsed = target ?? Math.max(0, now - started);
+		// The animation timestamp can precede the clock sample taken on entry.
+		// Only a deliberate scrub may go back before the last painted position.
+		const elapsed = target ?? Math.max(shownAtMs, now - started);
 		// A one-frame clip was painted before start. A seek can also have
 		// stopped inside the last cell. Report its remaining cues once, only
 		// after the face is visible, and allow a paint before returning idle.
@@ -142,12 +151,12 @@ export async function prepareClip(
 
 	try {
 		// Race the clock against uninterruptible bitmap decode as well as I/O.
-		await Promise.race([load(0), done]);
+		await Promise.race([load(firstPage), done]);
 		controller.signal.throwIfAborted();
 		canvas.width = width;
 		canvas.height = height;
 		ctx.globalCompositeOperation = 'copy';
-		paint(0, 0);
+		paint(firstFrame, firstMs);
 		controller.signal.throwIfAborted();
 		clearTimeout(timeout);
 	} catch (error) {
@@ -156,17 +165,18 @@ export async function prepareClip(
 	}
 
 	return {
+		startAtMs: firstMs,
 		start(progress) {
 			if (started !== undefined || controller.signal.aborted) return done;
 			onProgress = progress;
-			restartClock(0);
-			void load(1);
+			restartClock(firstMs);
+			void load(firstPage + 1);
 			return done;
 		},
 		seek(atMs) {
 			if (started === undefined || controller.signal.aborted || !Number.isFinite(atMs)) return;
 			paused = true;
-			seekMs = Math.min(lastMs, Math.max(0, Math.floor(atMs)));
+			seekMs = clampTime(atMs);
 			clearTimeout(timeout);
 			timeout = setTimeout(fail, LOAD_TIMEOUT_MS);
 			requestTick();

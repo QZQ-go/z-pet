@@ -486,6 +486,9 @@ pub(super) fn submit_checked(
     if !valid_suite_id(request.planned_suite_id) {
         return Err("invalid-suite-id".to_owned());
     }
+    if request.planned_suite_id == crate::BUILTIN_PET_SUITE_ID {
+        return Err("suite-protected".to_owned());
+    }
     if !valid_package_instance_id(request.package_instance_id) {
         return Err("invalid-package-instance-id".to_owned());
     }
@@ -618,6 +621,9 @@ fn submit_restore(
     origin: &str,
     expected_revision: Option<u64>,
 ) -> Result<SubmittedJob, String> {
+    if suite_id == crate::BUILTIN_PET_SUITE_ID {
+        return Err("suite-protected".to_owned());
+    }
     if !is_valid_id(operation_id)
         || !valid_suite_id(suite_id)
         || !valid_package_instance_id(package_instance_id)
@@ -1439,6 +1445,40 @@ mod tests {
         )
         .expect("submit")
         .job
+    }
+
+    #[test]
+    fn builtin_identity_is_refused_before_jobs_or_payloads_are_created() {
+        let root = test_root("protected");
+        let source = write_package(&root, "pet.zpet", b"package-v2");
+        let hash = inbox::hash_file(&source).expect("payload hash");
+        for operation_kind in ["install", "upgrade"] {
+            let request = SubmitRequest {
+                operation_id: "op-protected",
+                planned_suite_id: crate::BUILTIN_PET_SUITE_ID,
+                package_instance_id: "pkg-protected",
+                operation_kind,
+                expected_revision: (operation_kind == "upgrade").then_some(1),
+                expected_payload_sha256: (operation_kind == "upgrade").then_some(hash.as_str()),
+                origin: "external",
+                source: &source,
+            };
+            assert_eq!(
+                submit(&root, request).err().as_deref(),
+                Some("suite-protected")
+            );
+        }
+        let result = submit_restore(
+            &root,
+            "op-protected",
+            crate::BUILTIN_PET_SUITE_ID,
+            "restore-abc",
+            "assistant",
+            Some(1),
+        );
+        assert_eq!(result.err().as_deref(), Some("suite-protected"));
+        assert!(!payload_directory(&root, "op-protected").exists());
+        assert!(read_job(&root, "op-protected").is_none());
     }
 
     #[test]

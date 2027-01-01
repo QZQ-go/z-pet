@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
 import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
@@ -9,7 +10,7 @@ import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
 import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../action-authoring/pet-action-workflow-events";
-import { updateActiveSuite } from "../state/pet-preferences-service-state";
+import { getActiveSuite, setActiveSuiteInPreferences, updateActiveSuite } from "../state/pet-preferences-service-state";
 import { PREFERENCES_SANDBOX_STORAGE_KEY } from "../state/pet-preferences-sandbox-keys";
 import {
   loadPetPreferences,
@@ -17,6 +18,7 @@ import {
 } from "../state/pet-preferences";
 import {
   createStorageStub,
+  seedEditableSuitePreferences,
   createTestAppearance,
   expectDefaultSuiteRestPhoneSource,
   getActionEditorActionCard,
@@ -44,6 +46,15 @@ const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 vi.mock("./pet-console-toast", () => ({
   createPetConsoleToastController: createPetConsoleToastControllerMock,
 }));
+
+const bundledPhoneItem = {
+  id: "bundled-xiaoz-rest-phone-2",
+  assetId: "system:bundled/xiaoz-rest-phone-2",
+  name: "小Z（休息态-玩手机-2）",
+  originalImageName: "pet-xiaoz-rest-phone-2.webp",
+  userImageName: "",
+  src: BUILT_IN_ASSET_REGISTRY["bundled/xiaoz-rest-phone-2"].src,
+};
 
 function getActionGroupMaterialPool(
   preferences: PetPreferences,
@@ -86,7 +97,7 @@ describe("action-editor-panel", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
-    const initial = loadPetPreferences(storage);
+    const initial = createEditablePetPreferences();
     const groups = structuredClone(initial.actionGroupsV2!);
     const group = groups.groups.find(value => value.id === "rest-phone")!;
     const { assetRef } = group.visual.materialPool.materials[0];
@@ -123,7 +134,7 @@ describe("action-editor-panel", () => {
     document.body.append(root);
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
-    const initial = loadPetPreferences(storage);
+    const initial = createEditablePetPreferences();
     const groups = structuredClone(initial.actionGroupsV2!);
     const group = groups.groups.find(({ id }) => id === "rest-popsicle")!;
     const [first] = group.visual.materialPool.materials;
@@ -137,15 +148,13 @@ describe("action-editor-panel", () => {
       const button = (operation: "remove" | "replace") => [...root.querySelectorAll<HTMLButtonElement>("[data-action-editor-material-" + operation + "]")]
         .find(candidate => candidate.dataset.actionEditorMaterialId === first.id)!;
       const dialog = () => root.querySelector<HTMLElement>("[data-action-editor-material-dialog]");
-      const saved = () => readSandboxPreferences(storage).suiteLibrary.suites[0];
+      const saved = () => getActiveSuite(readSandboxPreferences(storage));
       const savedGroup = () => saved().actionGroupsV2!.groups.find(({ id }) => id === group.id)!;
       const accept = () => dialog()!.querySelector<HTMLButtonElement>("[data-material-dialog-confirm]")!.click();
 
       button("remove").click();
-      expect(dialog()?.textContent).toContain("台词「要来一口吗？」");
-      expect(dialog()?.textContent).toContain("2.2 秒 · 台词「嘶，冰到牙了。」");
-      expect(dialog()?.textContent).toContain("素材描述");
-      expect(dialog()?.textContent).toContain("2.2 秒 · 阶段描述");
+      expect(dialog()?.textContent).toContain("2.8 秒 · 台词「好冷……喵」");
+      expect(dialog()?.textContent).toContain("0.4 秒 · 阶段描述");
       expect(dialog()?.textContent).not.toContain("同图另一份的台词。");
       window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
       expect(dialog()).toBeNull();
@@ -155,9 +164,8 @@ describe("action-editor-panel", () => {
       expect(savedGroup().visual.materialPool.materials).toContainEqual(first);
 
       button("replace").click();
-      expect(dialog()?.textContent).toContain("请核对以下台词和素材描述");
-      expect(dialog()?.textContent).toContain("要来一口吗？");
-      expect(dialog()?.textContent).not.toContain("嘶，冰到牙了。");
+      expect(dialog()?.textContent).toContain("更换代表图");
+      expect(dialog()?.textContent).not.toContain("好冷……喵");
       expect(dialog()?.textContent).not.toContain("同图另一份的台词。");
       const choice = dialog()!.querySelector<HTMLSelectElement>("select")!;
       choice.value = "idle";
@@ -215,12 +223,12 @@ describe("action-editor-panel", () => {
     });
     const before = readSandboxPreferences(storage);
     if (membership) {
-      before.suiteLibrary.suites[0].galleryItems[0].src = gallerySrc;
+      getActiveSuite(before).galleryItems[0].src = gallerySrc;
       // Patch only this in-memory Storage fixture so mount/refresh also read
       // the differently encoded URL, not just the catalog snapshot above.
       const key = PREFERENCES_SANDBOX_STORAGE_KEY.canonical;
       const raw = JSON.parse(storage.getItem(key)!);
-      raw.preferences.suiteLibrary.suites[0].galleryItems[0].src = gallerySrc;
+      getActiveSuite(raw.preferences).galleryItems[0].src = gallerySrc;
       raw.preferences.localAppState.galleryItems[0].src = gallerySrc;
       storage.setItem(key, JSON.stringify(raw));
     }
@@ -246,7 +254,7 @@ describe("action-editor-panel", () => {
     expect(pool?.coverMaterialId).toEqual(expect.any(String));
     expect(pool?.materialRefs).toEqual([{ materialId: pool?.coverMaterialId, assetRef: { type: "user", assetId }, enabled: true, label: membership ? "鲸鱼娘开心" : "expression-happy" }]);
     expect(pool?.coverAssetRef).toEqual({ type: "user", assetId });
-    expect(saved.suiteLibrary.suites[0]?.actionGroupsV2?.groups.find((group) => group.id === "rest-phone")?.visual.materialPool.materials)
+    expect(getActiveSuite(saved)?.actionGroupsV2?.groups.find((group) => group.id === "rest-phone")?.visual.materialPool.materials)
       .toEqual([expect.objectContaining({ assetRef: { type: "user", assetId } })]);
     expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
     dispose();
@@ -263,10 +271,9 @@ describe("action-editor-panel", () => {
     expect(resolveActionEditorPickerItemAssetRef(idle!)).toEqual({ type: "system", assetId: "default-pet/idle" });
     expect(idle?.src).toBe(BUILT_IN_ASSET_REGISTRY["default-pet/idle"].src);
     expect(catalog.systemItems.some((item) => item.id === "bundled-xiaoz-rest-phone-2")).toBe(true);
-    const preferences = loadPetPreferences(createStorageStub());
-    preferences.suiteLibrary.suites[0].appearanceRefs = {};
-    preferences.suiteLibrary.suites[0].galleryItems = [];
-    preferences.suiteLibrary.suites[0].provenance = { type: "user" };
+    const preferences = createEditablePetPreferences();
+    getActiveSuite(preferences).appearanceRefs = {};
+    getActiveSuite(preferences).galleryItems = [];
     preferences.appearanceSources = { idle: "/custom-unknown.webp" };
     const legacyCatalog = createActionEditorPickerCatalog({
       appearance: createTestAppearance(), bundledGalleryItems: [], preferencesSnapshot: preferences,
@@ -282,11 +289,35 @@ describe("action-editor-panel", () => {
     expect(root.querySelector<HTMLButtonElement>("button")?.disabled).toBe(true);
   });
 
+  it("dismisses a user material editor when another window activates the built-in pet", async () => {
+    const root = document.createElement("div");
+    const storage = createStorageStub();
+    vi.stubGlobal("localStorage", storage);
+    await seedEditableSuitePreferences(storage);
+    const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+    openBlueprintMaterialPool(root, "rest-phone");
+    expect(root.querySelector("[data-action-editor-material-manager-modal]")).not.toBeNull();
+
+    commitSandboxPreferencesFromAnotherWindow(storage, preferences =>
+      setActiveSuiteInPreferences(preferences, "default-suite"));
+    await flushMicrotasks(12);
+    expect(root.querySelector("[data-action-workflow-blueprint-root]")).not.toBeNull();
+    expect(root.querySelector("[data-action-editor-material-manager-modal]")).toBeNull();
+    expect(root.querySelector("[data-action-workflow-create-action]")).toBeNull();
+
+    commitSandboxPreferencesFromAnotherWindow(storage, preferences =>
+      setActiveSuiteInPreferences(preferences, "user-suite"));
+    await flushMicrotasks(12);
+    expect(root.querySelector("[data-action-editor-material-manager-modal]")).toBeNull();
+    expect(root.querySelector("[data-action-workflow-create-action]")).not.toBeNull();
+    cleanup();
+  });
+
   it("restores default materials from the material pool menu through canonical suite state", async () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
-    const originalPreferences = loadPetPreferences(storage);
+    const originalPreferences = createEditablePetPreferences();
     const modifiedPool = getActionGroupMaterialPool(originalPreferences, "rest-phone");
     if (!modifiedPool) throw new Error("Expected default material pool");
     const customizedPreferences = updateActiveSuite(originalPreferences, {
@@ -327,10 +358,8 @@ describe("action-editor-panel", () => {
 
     await flushMicrotasks(12);
     const restored = readSandboxPreferences(storage);
-    expect(getActionGroupMaterialAssetIds(restored, "rest-phone")).toEqual(
-      getActionGroupMaterialAssetIds(originalPreferences, "rest-phone"),
-    );
-    expect(restored.actionGroupsV2?.groups.find((group) => group.id === "rest-phone")?.visual.materialPool.materials).toHaveLength(3);
+    expect(getActionGroupMaterialAssetIds(restored, "rest-phone")).toEqual(["default-pet/free-activity"]);
+    expect(restored.actionGroupsV2?.groups.find((group) => group.id === "rest-phone")?.visual.materialPool.materials).toHaveLength(1);
     expect(restored.triggerBindings).toEqual(originalPreferences.triggerBindings);
     expect(root.querySelector('[data-action-editor-material-manager="rest-phone"]')).not.toBeNull();
     expect(root.querySelector("[data-action-editor-material-pool-menu]")?.hasAttribute("hidden")).toBe(true);
@@ -348,6 +377,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
     document.body.append(root);
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
@@ -408,6 +438,7 @@ describe("action-editor-panel", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
     openBlueprintMaterialPool(root, "rest-phone");
     await flushMicrotasks(12);
@@ -430,7 +461,7 @@ describe("action-editor-panel", () => {
     const root = document.createElement("div");
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
-    const initial = updateActiveSuite(loadPetPreferences(storage), {
+    const initial = updateActiveSuite(createEditablePetPreferences(), {
       createdActionGroups: [{
         id: "user-material-reset",
         name: "备用表情",
@@ -469,7 +500,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -509,9 +540,7 @@ describe("action-editor-panel", () => {
     await flushMicrotasks(12);
     expectDefaultSuiteRestPhoneSource(readSandboxPreferences(storage));
     expect(getActionGroupMaterialAssetIds(readSandboxPreferences(storage), "rest-phone")).toEqual([
-      "default-pet/rest-phone",
-      "bundled/xiaoz-rest-phone-2",
-      "bundled/xiaoz-rest-phone-3",
+      "default-pet/idle",
     ]);
     expect(
       root.querySelector("[data-action-editor-state-group-entry]"),
@@ -523,7 +552,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -563,7 +592,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -596,6 +625,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
@@ -620,12 +650,13 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
       actionEditorActionGroupSettings: {},
       galleryItems: [
+        bundledPhoneItem,
         {
           id: "gallery-1",
           assetId: "user:gallery-1",
@@ -693,34 +724,31 @@ describe("action-editor-panel", () => {
     const restPhonePool = getActionGroupMaterialPool(preferences, "rest-phone");
     expect(restPhonePool).toMatchObject({
       actionGroupId: "rest-phone",
-      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      coverAssetRef: { type: "system", assetId: "default-pet/idle" },
       materialRefs: [
         {
-          assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+          assetRef: { type: "system", assetId: "default-pet/idle" },
+          clipRef: { id: "phone", enabled: true },
           enabled: true,
-        },
-        {
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-          enabled: false,
-        },
-        {
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-          enabled: false,
         },
         {
           assetRef: { type: "user", assetId: "user:gallery-2" },
           enabled: true,
           label: "Happy pose",
         },
+        {
+          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+          enabled: true,
+        },
       ],
     });
     expect(
-      preferences.suiteLibrary.suites[0]?.actionGroupMaterialPools?.find(
+      getActiveSuite(preferences)?.actionGroupMaterialPools?.find(
         (pool) => pool.actionGroupId === "rest-phone",
       ),
     ).toMatchObject({
       actionGroupId: "rest-phone",
-      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      coverAssetRef: { type: "system", assetId: "default-pet/idle" },
       materialRefs: restPhonePool?.materialRefs,
     });
 
@@ -742,14 +770,10 @@ describe("action-editor-panel", () => {
     ).not.toBeNull();
 
     clickMaterialAction(
-      '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="system:bundled/xiaoz-rest-phone-2"]',
-    );
-    await flushMicrotasks(12);
-    clickMaterialAction(
       '[data-action-editor-material-cover="rest-phone"][data-action-editor-material-ref="user:user:gallery-2"]',
     );
     clickMaterialAction(
-      '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="system:default-pet/rest-phone"]',
+      '[data-action-editor-material-toggle="rest-phone"][data-action-editor-material-ref="system:default-pet/idle"]',
     );
 
     await flushMicrotasks(12);
@@ -767,7 +791,7 @@ describe("action-editor-panel", () => {
     expect(
       getActionGroupMaterialPool(preferences, "rest-phone")?.materialRefs.find(
         (materialRef) =>
-          materialRef.assetRef.assetId === "default-pet/rest-phone",
+          materialRef.assetRef.assetId === "default-pet/idle",
       )?.enabled,
     ).toBe(false);
 
@@ -815,16 +839,12 @@ describe("action-editor-panel", () => {
       coverAssetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
       materialRefs: [
           {
-            assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+            assetRef: { type: "system", assetId: "default-pet/idle" },
             enabled: false,
           },
           {
             assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
             enabled: true,
-          },
-          {
-            assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-            enabled: false,
           },
       ],
     });
@@ -834,10 +854,10 @@ describe("action-editor-panel", () => {
       tone: "success",
     });
 
-    expect(root.querySelectorAll("[data-action-editor-material-item]")).toHaveLength(3);
+    expect(root.querySelectorAll("[data-action-editor-material-item]")).toHaveLength(2);
     expect(
       root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
-    ).toBe("3 张素材");
+    ).toBe("2 张素材");
   });
 
   it("updates the material manager immediately when adding and removing a catalog item", async () => {
@@ -845,7 +865,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -882,7 +902,7 @@ describe("action-editor-panel", () => {
     ).not.toBeNull();
     expect(
       root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
-    ).toBe("4 张素材");
+    ).toBe("2 张素材");
 
     const removeAction = root.querySelector<HTMLButtonElement>(
       '[data-action-editor-material-remove="rest-phone"][data-action-editor-material-ref="user:user:gallery-1"]',
@@ -896,7 +916,7 @@ describe("action-editor-panel", () => {
     ).toBeNull();
     expect(
       root.querySelector('[data-action-editor-material-count="rest-phone"]')?.textContent,
-    ).toBe("3 张素材");
+    ).toBe("1 张素材");
   });
 
   it("keeps the advanced editor free of material switching controls", async () => {
@@ -904,7 +924,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -1015,6 +1035,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
@@ -1123,7 +1144,7 @@ describe("action-editor-panel", () => {
       "expression-happy",
     );
     expect(
-      readSandboxPreferences(storage).suiteLibrary.suites[0]?.triggerBindings?.[
+      getActiveSuite(readSandboxPreferences(storage))?.triggerBindings?.[
         "pet-click.head"
       ],
     ).toBe("expression-happy");
@@ -1159,7 +1180,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -1206,7 +1227,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -1292,7 +1313,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -1367,7 +1388,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -1441,7 +1462,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -1527,7 +1548,7 @@ describe("action-editor-panel", () => {
     vi.stubGlobal("localStorage", storage);
     document.body.append(root);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -1596,7 +1617,7 @@ describe("action-editor-panel", () => {
     vi.stubGlobal("localStorage", storage);
     document.body.append(root);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -1665,7 +1686,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -1715,19 +1736,12 @@ describe("action-editor-panel", () => {
     expect(preferences.appearanceSources["free-activity"]).toBe("/rest-phone.webp");
     expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
-      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      coverAssetRef: { type: "system", assetId: "default-pet/idle" },
       materialRefs: [
         {
-          assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+          assetRef: { type: "system", assetId: "default-pet/idle" },
+          clipRef: { id: "phone", enabled: true },
           enabled: true,
-        },
-        {
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-          enabled: false,
-        },
-        {
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-          enabled: false,
         },
         {
           assetRef: { type: "user", assetId: "user:gallery-2" },
@@ -1737,21 +1751,14 @@ describe("action-editor-panel", () => {
       ],
     });
     expect(
-      preferences.suiteLibrary.suites[0]?.actionGroupsV2?.groups.find(
+      getActiveSuite(preferences)?.actionGroupsV2?.groups.find(
         (group) => group.id === "rest-phone",
       )?.visual.materialPool.materials,
     ).toEqual([
       expect.objectContaining({
-        assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+        assetRef: { type: "system", assetId: "default-pet/idle" },
+        clipRef: { id: "phone", enabled: true },
         enabled: true,
-      }),
-      expect.objectContaining({
-        assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-        enabled: false,
-      }),
-      expect.objectContaining({
-        assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-        enabled: false,
       }),
       expect.objectContaining({
         assetRef: { type: "user", assetId: "user:gallery-2" },
@@ -1775,13 +1782,14 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
         "free-activity": "/rest-phone.webp",
       },
       actionEditorActionGroupSettings: {},
+      galleryItems: [bundledPhoneItem],
       dividerPercent: 50,
     });
 
@@ -1808,13 +1816,14 @@ describe("action-editor-panel", () => {
 
     expect(getActionGroupMaterialPool(preferences, "rest-phone")).toMatchObject({
       actionGroupId: "rest-phone",
-      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
+      coverAssetRef: { type: "system", assetId: "default-pet/idle" },
       materialRefs: [
         {
           assetRef: {
             type: "system",
-            assetId: "default-pet/rest-phone",
+            assetId: "default-pet/idle",
           },
+          clipRef: { id: "phone", enabled: true },
           enabled: true,
         },
         {
@@ -1822,30 +1831,23 @@ describe("action-editor-panel", () => {
             type: "system",
             assetId: "bundled/xiaoz-rest-phone-2",
           },
-          enabled: false,
-        },
-        {
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-          enabled: false,
+          enabled: true,
         },
       ],
     });
     expect(
-      preferences.suiteLibrary.suites[0]?.actionGroupsV2?.groups.find(
+      getActiveSuite(preferences)?.actionGroupsV2?.groups.find(
         (group) => group.id === "rest-phone",
       )?.visual.materialPool.materials,
     ).toEqual([
       expect.objectContaining({
-        assetRef: { type: "system", assetId: "default-pet/rest-phone" },
+        assetRef: { type: "system", assetId: "default-pet/idle" },
+        clipRef: { id: "phone", enabled: true },
         enabled: true,
       }),
       expect.objectContaining({
         assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-        enabled: false,
-      }),
-      expect.objectContaining({
-        assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-        enabled: false,
+        enabled: true,
       }),
     ]);
     expect(root.querySelector("[data-action-editor-picker]")).toBeNull();
@@ -1861,7 +1863,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -1941,7 +1943,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -1984,7 +1986,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -2026,7 +2028,7 @@ describe("action-editor-panel", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {

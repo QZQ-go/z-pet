@@ -1,11 +1,14 @@
 // @vitest-environment jsdom
 
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import packageMetadata from "../../package.json";
 import { createMemoryAiCredentialStore, type AiCredentialStore } from "../ai/ai-credential-store";
 import { bootstrapAiPersistence } from "../ai/ai-persistence-bootstrap";
 import { createMemoryAiSettingsStore, type AiSettingsStore } from "../ai/ai-settings-store";
 import { mountPetConsoleApp } from "./app";
+import { ACTION_WORKFLOW_BEHAVIOR_EVENT, ACTION_WORKFLOW_NAVIGATE_EVENT } from "../action-authoring/pet-action-workflow-events";
+import { PREFERENCES_SANDBOX_STORAGE_KEY } from "../state/pet-preferences-sandbox-keys";
 import { createAppUpdateService, type AppUpdateInfo } from "../update/app-update-service";
 import { createDefaultGlobalShortcuts, loadPetPreferences } from "../state/pet-preferences";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
@@ -14,6 +17,7 @@ import { derivePetActionRoutesFromLegacy } from "../suite/pet-action-routes";
 import { petInteractionHost } from "../shell/pet-interaction";
 import {
 	createStorageStub,
+	seedEditableSuitePreferences,
 	createTestAppearance,
 	openDividerPanel,
 	seedTwoSuitePreferences,
@@ -145,6 +149,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=ai",
 		);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -191,10 +196,7 @@ describe("console app", () => {
 		expect(suiteImportTrigger).not.toBeNull();
 		expect(suiteImportTrigger?.textContent?.trim()).toBe("导入桌宠包");
 		expect(suiteImportTrigger?.classList.contains("pet-ui-button--header-pill")).toBe(true);
-		expect(root.querySelector("[data-suite-toolbar-menu] [data-suite-import]")).toBeNull();
-		expect(
-			root.querySelector("[data-console-workspace-header] [data-console-workspace-actions] [data-suite-toolbar-menu-trigger]"),
-		).not.toBeNull();
+		expect(root.querySelector("[data-suite-toolbar-menu-trigger]")).toBeNull();
 
 		root
 			.querySelector<HTMLElement>("[data-console-nav='traits']")
@@ -240,6 +242,40 @@ describe("console app", () => {
 		);
 	});
 
+	it.each(["assets", "action-editor", "action-create"])("redirects %s to the official pet’s read-only blueprint", async (section) => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		window.history.replaceState({}, "", `http://localhost:3000/?view=console&section=${section}`);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		const before = storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical);
+		expect(before).not.toBeNull();
+		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
+		selectBlueprintStateGroup(root);
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-head-pat"]')!.click();
+		expect(root.querySelector("[data-action-workflow-create-action], [data-action-workflow-create-action-float]")).toBeNull();
+		expect(root.querySelector("[data-action-workflow-display-save], [data-action-workflow-edit-assets]")).toBeNull();
+		expect(root.querySelector("[data-action-workflow-duration], [data-action-workflow-trigger], [data-action-workflow-delete]")).toBeNull();
+		const blueprint = root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]")!;
+		blueprint.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
+			bubbles: true, detail: { section: "assets", actionGroupId: "feedback-head-pat" },
+		}));
+		blueprint.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_BEHAVIOR_EVENT, {
+			bubbles: true,
+			detail: { actionGroupId: "feedback-head-pat", kind: "display", phase: "commit", patch: { name: "改名" } },
+		}));
+		await flushMicrotasks(12);
+		expect(root.querySelector("[data-action-editor-material-manager-modal]")).toBeNull();
+		const trial = root.querySelector<HTMLButtonElement>('[data-action-workflow-preview-action="feedback-head-pat"]')!;
+		expect(trial.disabled).toBe(false);
+		trial.click();
+		expect(root.querySelector("[data-action-workflow-runtime] .pet-stage")).not.toBeNull();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-view-template="feedback-head-pat"]')!.click();
+		expect(root.querySelector('[data-console-workspace="action-templates"]')).not.toBeNull();
+		expect(storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical)).toBe(before);
+		cleanup();
+	});
+
 	it("renders action assets with a single workspace title", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
@@ -251,6 +287,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=assets",
 		);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -453,8 +490,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		seedSandboxPreferences(storage, {
-			...loadPetPreferences(storage),
+		await seedEditableSuitePreferences(storage, {
 			actionTemplates: [{
 				schemaVersion: 1,
 				id: "user/viewer-bob",
@@ -521,7 +557,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1, appearanceSources: {}, dividerPercent: 50, performancePowerMode,
 			actionTemplates: [{
 				schemaVersion: 1, id: "user/initial-card-loop", display: { label: "Initial card loop" }, baseSlot: "free-activity",
@@ -549,6 +585,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -588,6 +625,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		selectBlueprintStateGroup(root);
@@ -622,55 +660,117 @@ describe("console app", () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 		const read = () => resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
+		await seedEditableSuitePreferences(storage);
 		const readIce = () => read().actionGroupsV2!.groups.find(group => group.id === "rest-popsicle")!;
-		const open = async () => {
+		const open = async (stateGroupId: string, groupId: string) => {
 			const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 			root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')!.click();
-			selectBlueprintStateGroup(root, "free-activity");
-			root.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-popsicle"]')!.click();
+			selectBlueprintStateGroup(root, stateGroupId);
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-node="' + groupId + '"]')!.click();
 			root.querySelector<HTMLDetailsElement>('[data-action-line-editor]')!.open = true;
 			return cleanup;
 		};
-		const cleanup = await open();
+		const cleanup = await open("user-feedback", "feedback-head-pat");
 		const { actionGroupsV2, actionRoutes, triggerBindings } = read();
 		const routes = actionRoutes ?? derivePetActionRoutesFromLegacy({ actionGroupsV2: actionGroupsV2!, triggerBindings });
 		const before = readIce();
+		const headPatBefore = read().actionGroupsV2!.groups.find(group => group.id === "feedback-head-pat")!;
 		const text = root.querySelector<HTMLTextAreaElement>('[data-action-line-text="0"]')!;
 		const save = vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("quota"); });
-		text.value = "还想再吃一口。";
+		text.value = "再摸就要睡着啦。";
 		text.dispatchEvent(new Event("change", { bubbles: true }));
 		const retry = root.querySelector<HTMLButtonElement>('[data-action-line-save]')!;
 		await vi.waitFor(() => expect(retry.hidden).toBe(false));
 		expect(readIce()).toEqual(before);
-		expect(text.value).toBe("还想再吃一口。");
+		expect(text.value).toBe("再摸就要睡着啦。");
 		save.mockRestore();
 		retry.click();
-		await vi.waitFor(() => expect(readIce().lines?.[0]).toEqual({ ...before.lines![0], text: text.value }));
-		const description = root.querySelector<HTMLTextAreaElement>('[data-action-description-text="0"]')!;
-		description.value = "小 Z 手里拿着最后一支冰棍。";
-		description.dispatchEvent(new Event("change", { bubbles: true }));
-		await vi.waitFor(() => expect(readIce().descriptions?.[0]).toEqual({ ...before.descriptions![0], description: description.value }));
-		expect(readIce().lines?.[1]).toEqual(before.lines![1]);
-		expect(readIce().descriptions?.[1]).toEqual(before.descriptions![1]);
+		await vi.waitFor(() => expect(read().actionGroupsV2!.groups.find(group => group.id === "feedback-head-pat")?.lines?.[0])
+			.toEqual({ ...headPatBefore.lines![0], text: text.value }));
+		cleanup();
+		const close = await open("free-activity", "rest-popsicle");
+		root.querySelector<HTMLButtonElement>('[data-action-description-add]')!.click();
+		const descriptionInput = root.querySelector<HTMLTextAreaElement>('[data-action-description-text="1"]')!;
+		descriptionInput.value = "小 Z 手里拿着最后一支冰棍。";
+		descriptionInput.dispatchEvent(new Event("change", { bubbles: true }));
+		const addedDescription = { materialId: before.descriptions![0].materialId, description: descriptionInput.value };
+		await vi.waitFor(() => expect(readIce().descriptions?.[1]).toEqual(addedDescription));
+		expect(readIce().descriptions?.[0]).toEqual(before.descriptions![0]);
+		expect(readIce().lines).toEqual(before.lines);
 		expect(readIce().visual).toEqual(before.visual);
 		expect(read().actionRoutes).toEqual(routes);
 		expect(read().triggerBindings).toEqual(triggerBindings);
-		cleanup();
-		const close = await open();
-		expect(root.querySelector<HTMLTextAreaElement>('[data-action-line-text="0"]')!.value).toBe(text.value);
-		expect(root.querySelector<HTMLTextAreaElement>('[data-action-description-text="0"]')!.value).toBe(description.value);
+		close();
+		const reopen = await open("free-activity", "rest-popsicle");
+		expect(root.querySelector<HTMLTextAreaElement>('[data-action-description-text="1"]')!.value).toBe(descriptionInput.value);
 		root.querySelector<HTMLButtonElement>('[data-clip-edit-material]')!.click();
 		await vi.waitFor(() => expect(root.querySelector('[data-clip-timeline]')).not.toBeNull());
-		expect(root.querySelector<HTMLInputElement>('[data-clip-cue-text="0"]')!.value).toBe("嘶，冰到牙了。");
+		expect(root.querySelector<HTMLInputElement>('[data-clip-cue-text="0"]')!.value).toBe("好冷……喵");
 		root.querySelector<HTMLButtonElement>('[data-clip-cancel]')!.click();
-		expect(readIce().lines?.[1]).toEqual(before.lines![1]);
-		close();
+		expect(readIce().lines).toEqual(before.lines);
+		reopen();
+	});
+
+	it("returns focus to the action line summary after removing its clip in the blueprint", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		try {
+			root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')!.click();
+			selectBlueprintStateGroup(root, "free-activity");
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-popsicle"]')!.click();
+			root.querySelector<HTMLDetailsElement>('[data-action-line-editor]')!.open = true;
+			root.querySelector<HTMLButtonElement>('[data-clip-edit-material]')!.click();
+			await vi.waitFor(() => expect(root.querySelector('[data-clip-unbind]')).not.toBeNull());
+			root.querySelector<HTMLButtonElement>('[data-clip-unbind]')!.click();
+			root.querySelector<HTMLButtonElement>('[data-clip-confirm]')!.click();
+			root.querySelector<HTMLButtonElement>('[data-clip-save]')!.click();
+			await vi.waitFor(() => expect(root.querySelector('.pet-clip-panel')).toBeNull());
+			const editor = root.querySelector<HTMLDetailsElement>('[data-action-line-editor="rest-popsicle"]')!;
+			expect(editor.open).toBe(true);
+			expect(editor.querySelector('[data-clip-edit-material]')).toBeNull();
+			expect(document.activeElement).toBe(editor.querySelector('summary'));
+		} finally {
+			cleanup();
+			root.remove();
+		}
+	});
+
+	it("opens the official pet's timing as a read-only trial with the same markers and restores focus", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		root.querySelector<HTMLButtonElement>('[data-console-nav="blueprint"]')!.click();
+		selectBlueprintStateGroup(root, "free-activity");
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="rest-popsicle"]')!.click();
+		root.querySelector<HTMLDetailsElement>('[data-action-line-editor]')!.open = true;
+		const before = storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical);
+		const opener = root.querySelector<HTMLButtonElement>('[data-clip-edit-material]')!;
+		opener.click();
+		const dialog = root.querySelector<HTMLElement>(".pet-clip-panel")!;
+		expect(document.activeElement).toBe(dialog);
+		dialog.querySelector<HTMLButtonElement>("[data-clip-align]")!.click();
+		expect(dialog.querySelector("[data-clip-save], [data-clip-unbind], [data-clip-add-line-at], [data-clip-point-move], [data-clip-point-remove]")).toBeNull();
+		expect(dialog.querySelector("input:not([type=range]), textarea, select")).toBeNull();
+		dialog.querySelector<HTMLButtonElement>("[data-clip-point-marker]")!.click();
+		expect(dialog.querySelector<HTMLInputElement>("[data-clip-timeline-range]")!.value).toBe("3000");
+		window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(document.activeElement).toBe(opener);
+		expect(storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical)).toBe(before);
+		cleanup();
+		root.remove();
 	});
 
 	it("opens the selected material pool in a blueprint secondary window", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -713,6 +813,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		selectBlueprintStateGroup(root);
@@ -743,6 +844,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const readActiveSuite = () => resolveActivePetSuite(readSandboxPreferences(storage).suiteLibrary);
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
@@ -812,6 +914,7 @@ describe("console app", () => {
 		document.body.append(root);
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		try {
 			root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
@@ -845,6 +948,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const revisionBefore = readSandboxPreferences(storage);
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
@@ -864,6 +968,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		selectBlueprintStateGroup(root);
@@ -899,6 +1004,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')!.click();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
@@ -922,6 +1028,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -1035,6 +1142,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -1109,7 +1217,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		const preferences = loadPetPreferences(storage);
+		const preferences = createEditablePetPreferences();
 		await seedSandboxPreferences(
 			storage,
 			updateActiveSuite(preferences, {
@@ -1168,6 +1276,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -1259,19 +1368,28 @@ describe("console app", () => {
 		cleanup();
 	});
 
-	it("allows a confirmed opt-in only on this pet and can turn it off even if the model stops working", async () => {
+	it("enables interactions with a model from the pool before the first main-chat message", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
-		const status = vi.spyOn(petInteractionHost, "status").mockResolvedValue({ available: false, reason: "chat-not-established" });
+		const status = vi.spyOn(petInteractionHost, "status").mockResolvedValue({
+			available: true,
+			providerName: "本机服务",
+			modelName: "模型 <A>",
+			modelSource: "model-pool",
+		});
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
 		const lines = root.querySelector<HTMLButtonElement>('[data-pet-interaction="actionLinesEnabled"]')!;
 		const touch = root.querySelector<HTMLButtonElement>('[data-pet-interaction="touchAi"]')!;
 		const activity = root.querySelector<HTMLButtonElement>('[data-pet-interaction="activityContext"]')!;
 		const details = root.querySelector<HTMLElement>("#interaction-model")!;
-		await vi.waitFor(() => expect(details.textContent).toContain("建立主聊天"));
-		expect(touch.disabled && activity.disabled).toBe(true);
+		await vi.waitFor(() => expect(details.textContent).toContain("本机服务 · 模型 <A>"));
+		expect(details.textContent).toContain("模型池中第一个可用模型");
+		expect(details.textContent).toContain("首条正式消息受理时建立");
+		expect(details.textContent).not.toContain("先与当前桌宠建立主聊天");
+		expect(touch.disabled).toBe(false);
+		expect(activity.disabled).toBe(false);
 		expect(touch.getAttribute("aria-describedby")).toContain(details.id);
 		expect(root.textContent).toContain("可能产生费用");
 		expect(lines.disabled).toBe(false);
@@ -1279,25 +1397,36 @@ describe("console app", () => {
 		lines.click();
 		await vi.waitFor(() => expect(lines.getAttribute("aria-checked")).toBe("false"));
 		expect(readSandboxPreferences(storage).actionLinesEnabled).toBe(false);
-		status.mockResolvedValue({ available: true, providerName: "本机服务", modelName: "模型 <A>" });
-		window.dispatchEvent(new Event("focus"));
-		await vi.waitFor(() => expect(details.textContent).toContain("本机服务 · 模型 <A>"));
-		expect(details.children).toHaveLength(0);
 		touch.focus();
 		touch.click();
 		expect(touch.disabled).toBe(true);
 		expect(touch.getAttribute("aria-checked")).toBe("false");
 		await vi.waitFor(() => expect(touch.getAttribute("aria-checked")).toBe("true"));
 		expect(document.activeElement).toBe(touch);
-		expect(readSandboxPreferences(storage).petInteractions?.["default-suite"]).toEqual({ touchAi: true, activityContext: false });
+		activity.focus();
+		activity.click();
+		await vi.waitFor(() => expect(activity.getAttribute("aria-checked")).toBe("true"));
+		expect(readSandboxPreferences(storage).petInteractions?.["default-suite"]).toEqual({ touchAi: true, activityContext: true });
 		status.mockResolvedValue({ available: false, reason: "model-unavailable" });
 		window.dispatchEvent(new Event("focus"));
 		await vi.waitFor(() => expect(details.textContent).toContain("停用"));
-		expect(activity.disabled).toBe(true);
+		expect(activity.disabled).toBe(false);
 		expect(touch.disabled).toBe(false);
 		touch.click();
 		await vi.waitFor(() => expect(touch.getAttribute("aria-checked")).toBe("false"));
+		activity.click();
+		await vi.waitFor(() => expect(activity.getAttribute("aria-checked")).toBe("false"));
 		expect(touch.disabled).toBe(true);
+		expect(activity.disabled).toBe(true);
+		status.mockResolvedValue({ available: false, reason: "model-not-selected" });
+		window.dispatchEvent(new Event("focus"));
+		await vi.waitFor(() => expect(details.textContent).toContain("选择模型"));
+		status.mockResolvedValue({ available: false, reason: "empty-model-pool" });
+		window.dispatchEvent(new Event("focus"));
+		await vi.waitFor(() => expect(details.textContent).toContain("添加并启用模型"));
+		status.mockResolvedValue({ available: false, reason: "missing-credential" });
+		window.dispatchEvent(new Event("focus"));
+		await vi.waitFor(() => expect(details.textContent).toContain("API Key"));
 		storage.setItem = () => { throw new Error("quota exceeded"); };
 		lines.click();
 		await vi.waitFor(() => expect(lines.disabled).toBe(false));
@@ -1308,31 +1437,39 @@ describe("console app", () => {
 		root.remove();
 	});
 
-	it("toggles clips after confirmation and keeps the last saved state if a write fails", async () => {
+	it("saves the activity line frequency independently of AI and restores the confirmed option on failure", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 		document.body.append(root);
 		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
-		const clips = root.querySelector<HTMLButtonElement>('[data-free-activity-workspace] [role="switch"][data-free-activity-clips]')!;
-		const slider = root.querySelector<HTMLInputElement>("[data-free-activity-interval]")!;
-		expect(clips.getAttribute("aria-checked")).toBe("true");
-		clips.focus();
-		clips.click();
-		expect(clips.disabled).toBe(true);
-		expect(clips.getAttribute("aria-checked")).toBe("true");
-		await vi.waitFor(() => expect(clips.disabled).toBe(false));
-		expect(clips.getAttribute("aria-checked")).toBe("false");
-		expect(document.activeElement).toBe(clips);
-		expect(slider.disabled).toBe(false);
-		expect(readSandboxPreferences(storage).freeActivityClipsEnabled).toBe(false);
+		const menu = root.querySelector<HTMLElement>("[data-free-activity-line-menu]")!;
+		const trigger = menu.querySelector<HTMLButtonElement>("[data-select-menu-trigger]")!;
+		const lines = root.querySelector<HTMLButtonElement>('[data-pet-interaction="actionLinesEnabled"]')!;
+		expect(trigger.textContent).toContain("25%");
+		trigger.click();
+		menu.querySelector<HTMLButtonElement>('[data-select-menu-value="100"]')!.click();
+		expect(trigger.disabled).toBe(true);
+		expect(trigger.textContent).toContain("25%");
+		await vi.waitFor(() => expect(trigger.textContent).toContain("100%"));
+		expect(document.activeElement).toBe(trigger);
+		expect(readSandboxPreferences(storage).freeActivityLineChancePercent).toBe(100);
 
-		storage.setItem = () => { throw new Error("quota exceeded"); };
-		clips.click();
-		await vi.waitFor(() => expect(clips.disabled).toBe(false));
-		expect(clips.getAttribute("aria-checked")).toBe("false");
-		expect(readSandboxPreferences(storage).freeActivityClipsEnabled).toBe(false);
+		const failedWrite = vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("quota exceeded"); });
+		trigger.click();
+		menu.querySelector<HTMLButtonElement>('[data-select-menu-value="10"]')!.click();
+		await vi.waitFor(() => expect(trigger.disabled).toBe(false));
+		expect(trigger.textContent).toContain("100%");
+		expect(readSandboxPreferences(storage).freeActivityLineChancePercent).toBe(100);
 		expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "保存失败" }));
+		failedWrite.mockRestore();
+
+		lines.click();
+		await vi.waitFor(() => expect(lines.getAttribute("aria-checked")).toBe("false"));
+		expect(trigger.disabled).toBe(true);
+		lines.click();
+		await vi.waitFor(() => expect(trigger.disabled).toBe(false));
+		expect(trigger.textContent).toContain("100%");
 		cleanup();
 		root.remove();
 	});
@@ -1381,6 +1518,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -1416,6 +1554,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -1484,7 +1623,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			restConfig: DEFAULT_PET_REST_CONFIG,
 			appearanceSources: {},
@@ -1557,6 +1696,7 @@ describe("console app", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
 		const cleanup = await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -2260,8 +2400,8 @@ describe("console app", () => {
 			expect(groups[2]?.hasAttribute("data-pet-interactions")).toBe(true);
 			expect(groups[3]?.hasAttribute("data-theme-preference-workspace")).toBe(true);
 			expect(groups[3]?.textContent).toContain("外观与提示");
-			// 两个选项的唯一入口：通用页只有这一个原生 select（隐藏状态代理），且不带“跟随系统”。
-			expect(generalWorkspace?.querySelectorAll("select")).toHaveLength(1);
+			// 外观分组只有一个原生 select，承接浅色和深色的状态代理。
+			expect(groups[3]?.querySelectorAll("select")).toHaveLength(1);
 			expect(root.querySelectorAll("[data-theme-preference-select]")).toHaveLength(1);
 
 			const select = getThemePreferenceSelect(root);
@@ -2766,6 +2906,7 @@ describe("console app", () => {
 			"http://localhost:3000/?view=console&section=action-editor",
 		);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,

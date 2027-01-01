@@ -12,6 +12,7 @@ import {
 import {
 	commitSandboxPreferencesFromAnotherWindow,
 	createHitTesterSpy,
+	createStaticFreeActivityPreferences,
 	createStorageStub,
 	createTestAppearance,
 	createWindowControllerSpy,
@@ -30,7 +31,9 @@ import {
 	type PetResizeEditorReadyPayload,
 } from "../resize-editor/events";
 import type { OpenPetResizeEditorWindowOptions } from "../shell/pet-resize-editor-window";
-import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
+import { setActiveSuiteInPreferences } from "../state/pet-preferences-service-state";
+import { DEFAULT_PET_SUITE_ID } from "../state/pet-preferences-types";
 
 const {
 	listenMock,
@@ -468,22 +471,8 @@ describe("pet-app window layout", () => {
 		}));
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		const defaults = createDefaultPetPreferences();
-		const originalSuite = defaults.suiteLibrary.suites[0];
-		const otherSuite = {
-			...originalSuite,
-			id: "suite-other-pet",
-			name: "Other pet",
-			appearanceRefs: {},
-			appearanceSources: {},
-		};
 		await seedSandboxPreferences(storage, {
-			...defaults,
-			appearanceRefs: { idle: { type: "user", assetId } },
-			suiteLibrary: {
-				activeSuiteId: originalSuite.id,
-				suites: [{ ...originalSuite, appearanceRefs: { idle: { type: "user", assetId } } }, otherSuite],
-			},
+			...createEditablePetPreferences({ appearanceRefs: { idle: { type: "user", assetId } } }),
 			installedAssetRegistry: registry,
 		});
 		const root = document.createElement("div");
@@ -516,12 +505,9 @@ describe("pet-app window layout", () => {
 			visualSnapshot: { frontAssetSrc: idleSrc },
 			visualGeometry: { status: "ready", geometry: { bounds: { left: 0.3 } } },
 		});
-		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
-			...preferences,
-			appearanceRefs: otherSuite.appearanceRefs,
-			appearanceSources: otherSuite.appearanceSources,
-			suiteLibrary: { ...preferences.suiteLibrary, activeSuiteId: otherSuite.id },
-		}));
+		commitSandboxPreferencesFromAnotherWindow(storage, (preferences) =>
+			setActiveSuiteInPreferences(preferences, DEFAULT_PET_SUITE_ID),
+		);
 		cancelListener?.({ payload: { handoffId: replaced.handoffId } });
 		await flushMicrotasks(8);
 		const switched = await openEditor(3);
@@ -1313,12 +1299,14 @@ describe("pet-app window layout", () => {
 	it("refreshes the idle free-activity cycle after resize mode closes without flipping the pet", async () => {
 		const root = document.createElement("div");
 		const windowController = createWindowControllerSpy();
+		const storage = createStorageStub();
+		await seedSandboxPreferences(storage, createStaticFreeActivityPreferences());
 		vi.spyOn(Math, "random").mockReturnValue(0);
 
 		await mountPetApp(root, {
 			hitTester: createHitTesterSpy(),
 			appearance: createTestAppearance(),
-			storage: createStorageStub(),
+			storage,
 			windowController,
 		});
 

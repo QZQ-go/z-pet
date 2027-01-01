@@ -222,7 +222,15 @@ export type PetRuntimePlaybackEvent = {
   revision: string;
 } & (
   | { type: "started" }
-  | { type: "visible"; presentation: "clip" | "static"; reason?: PetClipUnavailableReason | "restricted" }
+  | {
+      type: "visible";
+      presentation: "clip" | "static";
+      /** A cue preview can open on a frame other than the beginning. */
+      atMs?: number;
+      /** Painted clip duration or remaining time on a timed still, excluding entry. */
+      durationMs?: number;
+      reason?: PetClipUnavailableReason | "restricted";
+    }
   | { type: "progress"; atMs: number }
   | { type: "finished"; outcome: "completed" | "failed" | "cancelled" }
 );
@@ -255,7 +263,6 @@ export type PetRuntimeTriggerBindings = Record<
 export interface PetRuntimeSnapshot {
   generation: number;
   clipSource?: PetRuntimeClipSource;
-  freeActivityClipsEnabled?: boolean;
   idleMotionStyle?: PetIdleMotionStyle;
   schedulerConfig: PetSchedulerConfig;
   restDurationOverrides: PetRuntimeFreeActivityDurationOverrides;
@@ -345,6 +352,7 @@ export type PetRuntimeCommand =
       materialId?: string;
       previewPlaybackMode?: "once" | "loop";
       previewPresentation?: "clip" | "static";
+      previewStartAtMs?: number;
       clipId?: string;
       presenceLeaseId?: string;
       completion?: PetRuntimeTriggerBindingTarget["completion"];

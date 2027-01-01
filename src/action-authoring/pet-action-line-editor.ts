@@ -35,6 +35,7 @@ interface Draft {
 export interface ActionLineEditorOptions {
 	action: PetActionWorkflowActionGroup;
 	editable: boolean;
+	showClipTimeline?: boolean;
 	select: (name: string, index: number, label: string, value: string, options: { value: string; label: string }[]) => string;
 }
 
@@ -106,7 +107,7 @@ function renderClipSection(material: PetActionWorkflowLineMaterial, draft: Draft
 			${stages ? `<span class="pet-ui-field__hint">${stages} 个阶段描述</span>` : ''}
 			<div class="pet-action-line-editor__actions">
 				${cues.length ? `<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-line-trial="${index}">试演整段</button>` : ''}
-				${editable ? `<button type="button" class="pet-ui-button pet-ui-button--ghost" data-clip-edit-material="${escapeHtml(material.id)}">编辑短片</button>` : ''}
+				${editable || options.showClipTimeline ? `<button type="button" class="pet-ui-button pet-ui-button--ghost" data-clip-edit-material="${escapeHtml(material.id)}">${editable ? '编辑短片' : '查看短片'}</button>` : ''}
 			</div>
 		</section>`;
 }
@@ -319,8 +320,11 @@ export function mountActionLineEditor(host: HTMLElement, options: ActionLineEdit
 			else if (editable) void commit(true);
 			return;
 		}
-		if (!editable) return;
 		const materialId = data.clipEditMaterial;
+		if (!editable) {
+			if (materialId && options.showClipTimeline) events.onEditClip(button, materialId);
+			return;
+		}
 		if (materialId) {
 			void commit(true).then(saved => {
 				if (saved && !signal.aborted) events.onEditClip(button, materialId);

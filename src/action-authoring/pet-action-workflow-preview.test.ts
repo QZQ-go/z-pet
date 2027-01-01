@@ -2,8 +2,9 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
+import { mockFlipClip } from '../runtime/pet-clip-test-helpers';
 import { createPetPerformanceProfile, type PetPerformanceProfile } from '../runtime/pet-performance-profile';
-import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
+import { createBuiltinPetSuite } from '../state/pet-system-suite-template';
 import { createActionWorkflowPreviewData, mountActionWorkflowPreview, type WorkflowPreviewState } from './pet-action-workflow-preview';
 
 let dispose: (() => void) | undefined;
@@ -27,7 +28,7 @@ function mountPreview(data = createActionWorkflowPreviewData()) {
 }
 
 function createTemplatePreviewData(templateId: string, performanceProfile?: PetPerformanceProfile, actionGroupId = 'rest-phone') {
-	const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+	const suite = createBuiltinPetSuite();
 	suite.actionGroups = suite.actionGroups!.map((group) => group.id === actionGroupId
 		? { ...group, selectedAppliedActionId: templateId }
 		: group);
@@ -35,6 +36,45 @@ function createTemplatePreviewData(templateId: string, performanceProfile?: PetP
 }
 
 describe('action workflow preview session', () => {
+	it('shows the clip length during preparation and switches to the actual portrait on restricted playback', async () => {
+		const profile = createPetPerformanceProfile('mac', { powerMode: 'low-power' });
+		const { preview, state, data, host } = mountPreview(createActionWorkflowPreviewData(createBuiltinPetSuite(), {}, profile));
+		const action = data.viewModel.stateGroups.flatMap(group => group.actions).find(group => group.id === 'xiaoz-butterfly')!;
+		const line = action.lines!.find(entry => 'cues' in entry)!;
+		preview.playLine(action, line, 1);
+		expect(state().clipDurationMs).toBe(10_000);
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+		expect(state().message).toBe('本机限制动态播放，改用代表图');
+		expect(state().clipDurationMs).toBeUndefined();
+		expect(host.querySelector('[data-action-preview-line], canvas.pet-clip')).toBeNull();
+	});
+
+	it('opens and replays the selected cue on the landing frame without flashing the clip start', async () => {
+		const decode = mockFlipClip(240);
+		const { preview, state, data, host } = mountPreview();
+		const action = data.viewModel.stateGroups.flatMap(group => group.actions).find(group => group.id === 'xiaoz-butterfly')!;
+		const line = action.lines!.find(entry => 'cues' in entry)!;
+		const frame = () => host.querySelector<HTMLCanvasElement>('canvas.pet-clip')?.dataset.frame;
+		const caption = () => host.querySelector('[data-action-preview-line]')?.textContent;
+		for (const play of [() => preview.playLine(action, line, 1), preview.replay]) {
+			decode.mockClear();
+			play();
+			await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+			expect(decode.mock.calls[0][0]).toBe(29);
+			expect(frame()).toBe('176');
+			expect(caption()).toBe('喵');
+			await vi.advanceTimersByTimeAsync(520);
+			expect(caption()).toBe('喵呜');
+			await vi.advanceTimersByTimeAsync(3_000);
+			expect(state().phase).toBe('idle');
+			expect(caption()).toBeUndefined();
+		}
+		preview.playLine(action, line);
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+		expect(frame()).toBe('0');
+		expect(caption()).toBeUndefined();
+	});
+
 	it('keeps a once action pose until its group duration ends', () => {
 		const { host, preview, chain, state } = mountPreview();
 		preview.play(chain('chain-context-menu.feedback-feedback-phone-call'));

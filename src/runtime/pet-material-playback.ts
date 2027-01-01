@@ -20,6 +20,8 @@ interface MaterialPlayback {
   reason?: FallbackReason;
   controller?: AbortController;
   presentation?: PreparedPetPresentation;
+  clipDurationMs?: number;
+  stillEndsAtMs?: number;
 }
 
 /** The same accepted selection owns preparation, fallback and completion.
@@ -52,14 +54,26 @@ export function createPetMaterialPlayback({
     if (presentation && visual.clipFrame !== presentation.frame) return;
     if (!presentation && visual.image?.decode && (!visual.image.complete || !visual.image.naturalWidth)) return;
     current.visible = true;
-    const clock = presentation?.player.start(atMs => {
+    if (!presentation) {
+      // A cached still can render synchronously, just before its owner arms
+      // the return timer (including scheduler jitter). Read it before paint.
+      queueMicrotask(() => {
+        if (active !== current) return;
+        const durationMs = current.stillEndsAtMs === undefined ? undefined
+          : Math.max(0, current.stillEndsAtMs - performance.now());
+        emit?.({ type: "visible", playbackId, selection, revision, presentation: "static", durationMs,
+          ...(reason ? { reason } : {}) });
+      });
+      return;
+    }
+    const clock = presentation.player.start(atMs => {
       if (active === current) emit?.({ type: "progress", playbackId, selection, revision, atMs });
     });
-    emit?.({ type: "visible", playbackId, selection, revision, presentation: presentation ? "clip" : "static",
-      ...(reason ? {reason} : {}) });
-    if (clock) void clock.then(result => {
+    emit?.({ type: "visible", playbackId, selection, revision, presentation: "clip",
+      durationMs: current.clipDurationMs, atMs: presentation.player.startAtMs });
+    void clock.then(result => {
       if (active !== current || result === "cancelled") return;
-      onEnd(result === "ended" ? "completed" : "failed", result === "failed" || presentation?.kind === "flip");
+      onEnd(result === "ended" ? "completed" : "failed", result === "failed" || presentation.kind === "flip");
     });
   }
 
@@ -68,6 +82,7 @@ export function createPetMaterialPlayback({
     candidate: PetClipCandidate,
     source: PetRuntimeClipSource,
     present: (clip?: PreparedPetPresentation) => void,
+    startAtMs?: number,
   ) {
     const controller = new AbortController();
     current.controller = controller;
@@ -87,6 +102,7 @@ export function createPetMaterialPlayback({
       const result = await resolveClip(source, candidate, current.revision, signal);
       if (signal.aborted) return;
       if (!result.ok) return fallback(result.reason);
+      current.clipDurationMs = result.description.frameCount * 1_000 / result.description.fps;
       const requiresIdle = result.description.kind === "idle";
       const matchesIdle = () => {
         const visual = renderer.getHitTestVisual();
@@ -95,10 +111,10 @@ export function createPetMaterialPlayback({
           && (requiresIdle || (!visual.clipFrame && !visual.hoverLayer && visual.image.complete && visual.image.naturalWidth > 0));
       };
       if (requiresIdle && !matchesIdle()) return fallback("idle-mismatch");
-      clip = await renderer.preparePresentation(candidate.clipRef.id, result.description, signal);
+      clip = await renderer.preparePresentation(candidate.clipRef.id, result.description, signal, startAtMs);
       if (signal.aborted) return;
       if (requiresIdle && !matchesIdle()) return fallback("idle-mismatch");
-      if (requiresIdle || (result.entryIdleMatch && matchesIdle())) {
+      if (requiresIdle || (clip.player.startAtMs === 0 && result.entryIdleMatch && matchesIdle())) {
         await renderer.settleBreathing(signal, pauseBreathing);
         // The first pose may match even when the last one requires a flip back.
         if (!requiresIdle && matchesIdle()) clip.flipOnEntry = false;
@@ -115,7 +131,7 @@ export function createPetMaterialPlayback({
 
   return {
     begin(selection: PetRuntimeMaterialSelection | undefined, source: PetRuntimeClipSource | undefined,
-      allowed: boolean, present: (clip?: PreparedPetPresentation) => void) {
+      allowed: boolean, present: (clip?: PreparedPetPresentation) => void, previewStartAtMs?: number) {
       finish();
       if (!selection) return present();
       const revision = source?.revision ?? "";
@@ -126,7 +142,7 @@ export function createPetMaterialPlayback({
       if (active !== current) return;
       if (selection.kind === "clip-candidate") {
         if (source && allowed) {
-          void prepare(current, selection, source, present);
+          void prepare(current, selection, source, present, selection.source === "preview" ? previewStartAtMs : undefined);
           return;
         }
         current.reason = !source ? "missing" : "restricted";
@@ -136,6 +152,9 @@ export function createPetMaterialPlayback({
     get active() { return active; },
     get hasClip() { return !!active?.controller; },
     get preparing() { return !!active?.controller && !active.presentation; },
+    setStillDuration(remainingMs: number) {
+      if (active && !active.presentation) active.stillEndsAtMs = performance.now() + remainingMs;
+    },
     visible,
     finish,
   };

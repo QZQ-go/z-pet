@@ -177,6 +177,7 @@ export async function startMainPetManagementExecutor(
 		}
 		switch (code) {
 			case 'suite-not-found':
+			case 'suite-protected':
 			case 'last-suite':
 			case 'revision-conflict':
 			case 'recovery-slot-unavailable':

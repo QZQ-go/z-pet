@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createEditablePetPreferences } from '../state/editable-pet-test-fixture';
 import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance';
 import { DEFAULT_BUNDLED_PET_ASSET_SOURCES } from '../asset-store/pet-bundled-assets';
 import { createFakePreferencesRepository } from '../state/pet-preferences-repository-fake';
@@ -35,11 +36,18 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-async function setup(withGeometry = false) {
+async function setup(withGeometry = false, builtin = false) {
   const repository = createFakePreferencesRepository();
   const service = createPetPreferencesRepositoryService({ repository });
   await service.mount();
   const operations = createPetPreferencesOperations(service);
+  if (!builtin) {
+    await repository.initializeDefault();
+    const envelope = repository.readDecodedEnvelope()!;
+    envelope.preferences = createEditablePetPreferences();
+    repository.writeCanonicalRaw(JSON.stringify(envelope));
+    await service.reload();
+  }
   const save = vi.spyOn(operations, 'setActiveSuiteChatStage');
   const root = document.createElement('div');
   document.body.append(root);
@@ -77,6 +85,14 @@ async function setup(withGeometry = false) {
 }
 
 describe('chat stage adjustment', () => {
+  it('keeps the bundled stage visible without a stage editing command', async () => {
+    const t = await setup(false, true);
+    t.stage().dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }));
+    expect(t.root.querySelector('[data-chat-companion-menu]')).not.toBeNull();
+    expect(t.root.querySelector('[data-chat-companion-action="adjust-chat-stage"]')).toBeNull();
+    expect(t.save).not.toHaveBeenCalled();
+  });
+
   it('automatically positions an unconfigured suite on mount and resize without saving an override', async () => {
     const t = await setup(true);
     const tall = expectedStageOffsets(500);

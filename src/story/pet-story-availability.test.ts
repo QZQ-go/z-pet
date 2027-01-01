@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyPetAiPersona, createDefaultPetAiPersona } from '../ai/pet-ai-persona';
+import { createDefaultPetAiPersona } from '../ai/pet-ai-persona';
 import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
 import type { PetPreferences, PetSuite } from '../state/pet-preferences-types';
 import { loadPetStoryCompanion, rememberPetStoryCompanion, resolvePetStoryCompanion } from './pet-story-availability';
@@ -20,43 +20,17 @@ function replaceActiveSuite(
 }
 
 describe('resolvePetStoryCompanion', () => {
-  it('accepts a legacy built-in Xiao Z suite with an old display name and empty persona', () => {
+  it('uses the reserved identity even when the stored source is forged', () => {
     const preferences = replaceActiveSuite(createDefaultPetPreferences(), (suite) => ({
-      ...suite,
-      name: 'Default Pet',
-      provenance: {
-        type: 'template-seeded',
-        templateId: 'default-pet',
-        templateVersion: 1,
-      },
-      aiPersona: createEmptyPetAiPersona(),
+      ...suite, provenance: { type: 'imported' },
     }));
-
     expect(resolvePetStoryCompanion(preferences).suiteId).toBe('default-suite');
-  });
-
-  it('keeps the built-in Xiao Z story available after the suite or persona is renamed', () => {
-    const preferences = replaceActiveSuite(createDefaultPetPreferences(), (suite) => ({
-      ...suite,
-      name: '我的桌宠',
-      aiPersona: {
-        ...createDefaultPetAiPersona(),
-        identity: {
-          ...createDefaultPetAiPersona().identity,
-          name: '阿银',
-        },
-      },
-    }));
-
-    expect(resolvePetStoryCompanion(preferences)).toMatchObject({
-      suiteId: 'default-suite', aiPersona: { identity: { name: '阿银' } },
-    });
   });
 
   it('supplies the story companion instead of adopting an unrelated pet with the same name', () => {
     const preferences = replaceActiveSuite(createDefaultPetPreferences(), (suite) => ({
       ...suite,
-      name: '猫娘小Z',
+      id: 'other', name: '猫娘小Z',
       provenance: { type: 'user' },
       aiPersona: createDefaultPetAiPersona(),
     }));
@@ -76,13 +50,13 @@ describe('resolvePetStoryCompanion', () => {
     expect(preferences.suiteLibrary.activeSuiteId).toBe('other');
   });
 
-  it('prefers the active customized Xiao Z and keeps her when the desktop switches', () => {
+  it('ignores a copied source marker and respects a saved participant when the desktop switches', () => {
     const preferences = createDefaultPetPreferences();
     const customized = { ...preferences.suiteLibrary.suites[0], id: 'restored-xiao-z', name: '定制小Z' };
     preferences.suiteLibrary.suites.push(customized);
     preferences.suiteLibrary.activeSuiteId = customized.id;
-    const companion = resolvePetStoryCompanion(preferences);
-    expect(companion.suiteId).toBe(customized.id);
+    expect(resolvePetStoryCompanion(preferences).suiteId).toBe('default-suite');
+    const companion = { suiteId: customized.id, saveSuiteId: customized.id };
     preferences.suiteLibrary.activeSuiteId = 'default-suite';
     expect(resolvePetStoryCompanion(preferences, companion).suiteId).toBe(customized.id);
   });
@@ -91,7 +65,7 @@ describe('resolvePetStoryCompanion', () => {
     const preferences = createDefaultPetPreferences();
     preferences.suiteLibrary.suites[0].id = 'custom-xiao-z';
     preferences.suiteLibrary.activeSuiteId = 'custom-xiao-z';
-    const companion = resolvePetStoryCompanion(preferences);
+    const companion = { suiteId: 'custom-xiao-z', saveSuiteId: 'custom-xiao-z' };
     preferences.suiteLibrary.suites = [];
     const fallback = resolvePetStoryCompanion(preferences, companion);
     expect(fallback.suiteId).toBeUndefined();

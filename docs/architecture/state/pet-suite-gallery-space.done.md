@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-10-24（图库成员归属标签、旧数据通道收窄与残留修复）
+> 最后更新：2026-12-31（内置小 Z 的只读图库、上传和独立详情窗口归属）
 > 更新触发：套组图库、图库素材归属、套组导入导出、社区分享或素材替换入口变化
 
 ## 职责
@@ -52,12 +52,12 @@
 
 ### Suite Gallery Membership Ownership
 
-图库成员的归属由它所在的套组决定：`PetGalleryItem.suiteId` 是归属标签，规范形态下必须等于所在套组的 `id`（`normalizeSuiteGalleryItems()` 在清洗与输入同步时统一补标）。无标签成员只可能来自 pre-suite-library 旧数据。
+图库成员的归属由它所在的套组决定。`PetGalleryItem.suiteId` 是归属标签，规范形态下必须等于所在套组的 `id`（`normalizeSuiteGalleryItems()` 在清洗与输入同步时统一补标）。应用内置小 Z 的图库由当前版本提供，可浏览、检索、查看详情，上传、重命名、移除和批量编辑仅面向用户套组。与内置小 Z 同名的导入副本按自己的本机 ID 独立管理图库。[内置身份边界](./builtin-default-pet.done.md)
 
 因此：
 
 - 写路径必须以目标套组身份写入成员（`updateSuiteGalleryItemsById()` / `updateActiveSuiteGalleryItems()`），不接受裸 `updateActiveSuite()` 追加成员。
-- 已有 `suiteLibrary` 的候选数据中，顶层 `galleryItems` / `localAppState.galleryItems` 只是 active suite 投影，无主条目不得再被迁移进默认套组。
+- 顶层 `galleryItems` / `localAppState.galleryItems` 只是 active suite 投影。旧数据仅允许按明确的归属标签补到已有用户套组。
 - 历史污染按逐条证据修复：`src/state/pet-suite-gallery-contamination-repair.ts` 以显式 `SuiteGalleryContaminationEvidence`（目的套组、真实归属套组、成员 id、完整 asset ref、取证 revision）规划删除；形状匹配只产出 `contaminated-membership-suspected` 诊断，不构成删除授权。
 - 应用计划时重新校验：真实归属套组仍拥有同一资产、目的套组没有外观 / 动作组（含 V2）/ 材质池及封面 / 头像 / 裁切源引用。复制 / 导入产生的合法共享成员因此始终保留。
 
@@ -100,7 +100,7 @@
 
 - built-in assets
 - system gallery item 默认名称和默认排序
-- system suite templates 中由应用升级刷新管理的素材来源
+- 内置小 Z 随应用升级刷新的素材来源
 
 系统素材可以被套组引用，但不因为出现在某个 suite gallery space 中而变成该套组私有文件。
 
@@ -158,7 +158,7 @@ type SuiteGalleryAssetRef =
 
 ## 与动作编辑的关系
 
-动作编辑仍然只编辑当前 active suite 的动作组投影。
+动作编辑只编辑当前活动的用户套组。内置小 Z 的图库可供隔离预览使用。
 
 素材替换入口应优先从当前 suite gallery space 提供候选素材。用户选择某张图后，动作编辑把结果写回当前 suite 的 action group / appearance refs；图库空间本身继续作为这只桌宠的可替换素材池存在。
 
@@ -176,7 +176,7 @@ type SuiteGalleryAssetRef =
 
 顶层 `PetPreferences.galleryItems` 或 `PetLocalAppState.galleryItems` 只能作为 active suite 的投影、兼容旧数据的迁移来源或 UI 同步辅助，不应重新成为全局图库事实源。
 
-`attachLegacyGalleryItemsToSuites()` 只在候选**没有 `suiteLibrary`**（真正的 pre-suite-library 旧数据）时把无主条目归给默认套组；已有套组库时，无主条目不迁移，投影也不反向注入套组。迁移进套组的条目同时补 `suiteId`，规范快照不保留无主成员。
+`attachLegacyGalleryItemsToSuites()` 跳过内置套组。即使旧条目带有 `suiteId: "default-suite"`，清洗时也只使用随包提供的内置图库。无主条目不迁移，规范快照不保留无主成员。
 
 ## 与 Runtime 的关系
 
@@ -193,15 +193,15 @@ Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite 
 - `src/state/pet-preferences-service-operations.ts`：`setActiveSuiteAvatar()` 经 `updateActiveSuiteGalleryItems()` 写入头像成品 / 裁切源成员，成员在写入时打上目标 `suiteId`。
 - `src/suite/pet-suite-normalization.ts` 的 `sanitizeSuite()` 用 `normalizeSuiteGalleryItems()` 按「归属即所在套组」补标。旧偏好投影的成员迁移经 `src/state/pet-preferences-suite-library.ts#attachLegacyGalleryItemsToSuites`。
 - `src/state/pet-suite-gallery-contamination-repair.ts`：已确认证据的残留修复规划、疑似诊断与提交身份；`src/state/pet-preferences-bootstrap.ts` 在 `convergeSuiteGalleryCatalog()` 之前用 raw repository 快照规划并经 CAS 提交，提交回读确认后才发布成功诊断。
-- `src/gallery/pet-gallery-upload.ts`：桌面上传先串行安装到 app data asset store，保存 `user:upload/` 引用与本机图片 URL；非 PNG / WebP 图片先解码为 PNG。浏览器预览保留 Data URL fallback。同批失败会回滚已安装素材，重叠上传通过队列避免覆盖素材索引。
+- `src/gallery/pet-gallery-upload.ts` 在安装首个素材前校验整批成员的目标 ID，拒绝无归属或指向内置小 Z 的上传。桌面上传串行安装到 app data asset store，保存 `user:upload/` 引用与本机图片 URL，非 PNG / WebP 图片先解码为 PNG。浏览器预览保留 Data URL fallback。同批失败会回滚已安装素材，重叠上传通过队列避免覆盖素材索引。
 - `src/console/gallery-panel.ts`：上传开始时固定目标 suite id，完成后通过 `prependSuiteGalleryItems()` 把新图片按本批顺序置于该套组最新图库的首位；用户期间切换套组不会把图片写入另一只桌宠。其他需要保留历史顺序的合并路径继续使用 `appendSuiteGalleryItems()`。
 - `src/console/panels.ts`：`createSuiteScopedGalleryItems()` 生成套组范围图库列表，并过滤本套组当前头像的成品与专用裁切源；图库与动作编辑器素材选择器共用该入口。
 - `src/console/surface-state.ts`：`gallerySourceFilter` 初始值为 `all`；选择只存在于当前控制台会话，不写入偏好。
 - `src/suite/pet-suite-package-manifest.ts`：当前 portable manifest 已包含 suite gallery membership，并会把 gallery item 中的 user refs 重写为 package refs。
 - `src/suite/pet-suite-package-export.ts`：当前 export 服务会收集 active suite gallery space 中的 user/imported assets，并把 appearance refs、动作组 refs 与图库 refs 统一打包为 portable package assets。
 - `src/suite/pet-suite-package-import.ts`：当前 import 服务会把 manifest 中的 gallery items 恢复到新导入 suite 的 gallery membership，并把 package refs 重写成本机 user refs。
-- `src/console/app.ts`：控制台中的图库展示与动作编辑素材选择入口；图库主列表使用 active suite 的 gallery items，默认系统素材只在默认套组或 picker fallback 中出现，且 user gallery item 已有删除菜单与 locked 状态。
-- `src/gallery/pet-gallery-preview-app.ts`：图库详情和命名写回入口。
+- `src/console/app.ts`：控制台中的图库展示与动作编辑素材选择入口；图库主列表使用 active suite 的 gallery items，内置图库只读。用户套组展示自己显式声明的系统成员和用户图片，成员别名只作用于本套组。系统原图锁定，用户图片按引用情况提供删除操作。
+- `src/gallery/pet-gallery-preview-app.ts` 接收带 `suiteId` 的独立窗口载荷，实际可写性仍按当前活动身份校验。浏览序列沿用发起套组，切到其他套组后关闭命名编辑。内置系统项采用官方原名。
 
 ## Non-goals
 
@@ -219,7 +219,7 @@ Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite 
 
 - 每个 suite 拥有自己的 gallery space。
 - 每个 gallery 成员都带有等于所在套组的 `suiteId`；没有无主成员。
-- 只有 pre-suite-library 旧数据允许把无主图库条目迁移进默认套组。
+- 内置小 Z 的图库始终取自当前应用资源，排除无主条目和旧工作副本投影。
 - 历史污染的删除必须依据逐条证据；形状匹配只产生诊断。
 - Suite gallery space 可以包含未被动作组使用、但作者明确放入作为可替换候选的素材。
 - 当前头像的成品与裁切源仍属于套组图库 membership，展示层隐藏头像成品与专用裁切源。

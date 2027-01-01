@@ -6,6 +6,7 @@ import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import type { PetRuntimeRestConfig, PetSchedulerConfig } from '../runtime/pet-runtime-contract';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
+import type { PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import type { PetTriggerBindings } from '../suite/pet-trigger-bindings';
 import type { PetActionTemplateDefinitionV1 } from '../runtime/pet-action-template-registry';
 import type {
@@ -19,8 +20,6 @@ import type {
 export {
   DEFAULT_PET_SUITE_ID,
   DEFAULT_PET_SUITE_NAME,
-  DEFAULT_SYSTEM_SUITE_TEMPLATE_ID,
-  DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION,
   MAX_IDLE_REST_DELAY_MS,
   MAX_REST_DURATION_MS,
   MIN_IDLE_REST_DELAY_MS,
@@ -52,6 +51,10 @@ export type PetThemePreference = 'light' | 'dark';
 
 /** App-scoped lifetime for the desktop quick-reply bubble, in whole seconds. */
 export type PetReplyBubbleDurationSeconds = number;
+
+export const FREE_ACTIVITY_LINE_CHANCE_PERCENTS = [10, 25, 75, 100] as const;
+export type FreeActivityLineChancePercent = typeof FREE_ACTIVITY_LINE_CHANCE_PERCENTS[number];
+export const DEFAULT_FREE_ACTIVITY_LINE_CHANCE_PERCENT: FreeActivityLineChancePercent = 25;
 
 export interface PetGlobalShortcuts {
   quickInput: string;
@@ -97,12 +100,17 @@ export interface PetPreferences {
   replyBubbleDurationSeconds: PetReplyBubbleDurationSeconds;
   /** App-scoped free-activity rest interval shared by every installed suite. */
   freeActivityIntervalSeconds: number;
-  /** App-scoped opt-out for automatic desktop clips. Ordinary activities keep their own schedule. */
-  freeActivityClipsEnabled: boolean;
   /** Profile-wide, independent of explicit authoring previews. */
   actionLinesEnabled?: boolean;
+  /** Profile-wide chance of speaking when an automatic activity has matching lines. */
+  freeActivityLineChancePercent?: FreeActivityLineChancePercent;
   /** Explicit opt-ins keyed by local suite ID, never part of a shared suite. */
   petInteractions?: Record<string, PetInteractionSettings>;
+  /**
+   * Profile-local idle motion choice for the bundled pet, whose suite record is
+   * read-only. Absent means "follow the official default". Never exported or backed up.
+   */
+  builtinIdleMotionOverride?: PetIdleMotionStyle;
   /** Profile-local, one-way dismissal of the online suggestions beside owned pets. */
   petRecommendationsDismissed?: boolean;
   /** Native global keyboard shortcuts, independent of suite packages. */
@@ -138,7 +146,7 @@ export interface PetWindowPosition {
   y: number;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionTemplates' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'replyBubbleDurationSeconds' | 'freeActivityIntervalSeconds' | 'freeActivityClipsEnabled' | 'globalShortcuts' | 'suiteLibrary' | 'suiteRecoverySlots' | 'suiteRecoveryCorruptSuiteIds' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionTemplates' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'replyBubbleDurationSeconds' | 'freeActivityIntervalSeconds' | 'globalShortcuts' | 'suiteLibrary' | 'suiteRecoverySlots' | 'suiteRecoveryCorruptSuiteIds' | 'localAppState'> & {
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
   appearanceRefs?: SuiteAppearanceRefs;
@@ -164,7 +172,6 @@ export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'rest
   themePreference?: PetThemePreference;
   replyBubbleDurationSeconds?: PetReplyBubbleDurationSeconds;
   freeActivityIntervalSeconds?: number;
-  freeActivityClipsEnabled?: boolean;
   globalShortcuts?: PetGlobalShortcuts;
   suiteLibrary?: PetSuiteLibrary;
   suiteRecoverySlots?: Record<string, PetSuiteRecoverySlot>;

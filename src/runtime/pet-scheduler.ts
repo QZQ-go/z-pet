@@ -33,6 +33,7 @@ interface CreatePetSchedulerOptions {
 	 */
 	isFreeActivitySuppressed?: () => boolean;
 	onIntent: (intent: PetSchedulerIntent) => void;
+	onReturnScheduled?: (remainingMs: number) => void;
 	random?: () => number;
 	schedulerConfig?: PetSchedulerConfig;
 	freeActivityCandidates?: PetSchedulerFreeActivityCandidate[];
@@ -56,6 +57,7 @@ export function createPetScheduler({
 	isEligibleForFreeActivity: providedEligibility,
 	isFreeActivitySuppressed = () => false,
 	onIntent,
+	onReturnScheduled,
 	random = Math.random,
 	schedulerConfig: initialSchedulerConfig = DEFAULT_PET_SCHEDULER_CONFIG,
 	freeActivityCandidates: initialFreeActivityCandidates,
@@ -179,6 +181,7 @@ export function createPetScheduler({
 		const elapsedMs = Math.max(0, Date.now() - activeTimer.startedAtMs);
 		const remainingMs = Math.max(0, targetDurationMs - elapsedMs);
 		activeFreeActivityReturnTimer = activeTimer;
+		onReturnScheduled?.(remainingMs);
 
 		freeActivityReturnTimeoutId = setTimeout(() => {
 			freeActivityReturnTimeoutId = null;

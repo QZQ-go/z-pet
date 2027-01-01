@@ -1,15 +1,20 @@
 import {
-  clonePetActionDescriptions, clonePetActionLines, PET_ACTION_LINE_MAX_COUNT, petActionClipDurationMs,
+  clonePetActionDescriptions, clonePetActionLines, normalizePetActionText, PET_ACTION_LINE_MAX_CODE_POINTS,
+  PET_ACTION_LINE_MAX_COUNT, petActionClipDurationMs, petActionCueEndMs,
   type PetActionClipDescriptions, type PetActionClipLines, type PetActionLine, type PetActionDescription,
 } from "../suite/pet-action-lines";
 import { findPetActionClipLines } from "../suite/pet-action-line-selection";
+import { isBuiltinPetSuite } from "../suite/pet-suite-policy";
 import type { PetSuite } from "../suite/pet-suite-model";
-import { validatePetActionDescriptions, validatePetActionLines } from "../action-authoring/pet-action-text-validation";
+import {
+  validateCueAlignment, validatePetActionDescriptions, validatePetActionLines, type ActionLineValidationError,
+} from "../action-authoring/pet-action-text-validation";
+import { createClipAlignment } from "./action-editor-clip-alignment";
 import { clipMaterials } from "./action-editor-clip-draft";
-import { renderClipMarkers, renderClipRows, renderClipTimeline } from "./action-editor-clip-view";
+import { renderClipAlignment, renderClipMarkers, renderClipRows, renderClipTimeline } from "./action-editor-clip-view";
 
-/** Keep in-progress inputs outside the validated suite. The preview reads the
- * same cloned lines on every painted frame, including while paused. */
+/** Keep in-progress inputs outside the validated suite and rebuild the preview
+ * when the draft changes, including while paused. */
 export function createClipTimelineDraft(suite: PetSuite, target: ReturnType<typeof clipMaterials>[number]) {
   const { actionGroupId, materialId, clip } = target;
   const clipId = target.material.clipRef?.id;
@@ -26,15 +31,42 @@ export function createClipTimelineDraft(suite: PetSuite, target: ReturnType<type
   if (!descriptions.includes(description)) descriptions.push(description);
   const snapshot = () => JSON.stringify([line.cues, description.cues]);
   const initial = snapshot();
+  const durationMs = petActionClipDurationMs(clip);
+  const alignment = createClipAlignment();
+  const preview = { ...line };
+  const previewLines = lines.map(item => item === line ? preview : item);
+  const pointIssues = new Map<number, ActionLineValidationError>();
+
+  // Keep unfinished edits in the dialog. The player always sees a valid,
+  // normalized sequence, with automatic timing while a point needs repair.
+  function refreshPreview() {
+    pointIssues.clear();
+    let previous = -1;
+    const valid = line.cues.flatMap((cue, row) => {
+      const { atMs } = cue;
+      const text = normalizePetActionText(cue.text, PET_ACTION_LINE_MAX_CODE_POINTS);
+      if (!text || !Number.isSafeInteger(atMs) || atMs <= previous || atMs >= durationMs) return [];
+      previous = atMs;
+      return [{ ...cue, text, row }];
+    });
+    preview.cues = valid.map(({ row, ...cue }, index) => {
+      const end = petActionCueEndMs(valid, index, durationMs);
+      const issue = validateCueAlignment(cue, end);
+      if (issue) pointIssues.set(row, issue);
+      return issue ? { atMs: cue.atMs, text: cue.text } : cue;
+    });
+  }
+  refreshPreview();
   return {
     lines, descriptions, cues: line.cues, descriptionCues: description.cues,
+    readOnly: isBuiltinPetSuite(suite), alignment, pointIssues, previewLines, refreshPreview,
     materials: clipMaterials(suite).filter(entry => entry.actionGroupId === actionGroupId).map(entry => ({
       id: entry.materialId,
       label: entry.name,
       clipId: entry.material.clipRef?.id,
       durationMs: entry.clip && petActionClipDurationMs(entry.clip),
     })),
-    maxMs: Math.ceil(petActionClipDurationMs(clip)) - 1,
+    maxMs: Math.ceil(durationMs) - 1,
     changed: () => initial !== snapshot(),
     text: () => ({
       lines: lines.filter(item => item !== line || line.cues.length > 0),
@@ -69,6 +101,7 @@ export function mountClipTimeline(
   const track = host.querySelector<HTMLElement>("[data-clip-timeline-track]")!;
   const rows = host.querySelector<HTMLElement>("[data-clip-timeline-rows]")!;
   const { notice } = options;
+  const { alignment, readOnly } = draft;
 
   function progress(value: number) {
     atMs = Math.max(0, Math.min(draft.maxMs, Math.floor(value)));
@@ -108,14 +141,22 @@ export function mountClipTimeline(
     const error = validatePetActionLines(lines, draft.materials)[0] ?? validatePetActionDescriptions(descriptions, draft.materials)[0];
     if (!error) return true;
     notice.textContent = error.message;
-    const [list, entryIndex, kind, cueIndex, property] = error.path.split(".");
+    const [list, entryIndex, kind, cueIndex, property, pointIndex] = error.path.split(".");
     const isLine = list === "lines";
     const entry = (isLine ? lines : descriptions)[Number(entryIndex)];
     if (kind !== "cues" || !entry || !("cues" in entry)) return false;
     if (entry.cues !== draft.cues && entry.cues !== draft.descriptionCues) return false;
     const prefix = isLine ? "clip-cue" : "clip-description-cue";
     const selector = `[data-${prefix}-${property === "atMs" ? "time" : "text"}="${cueIndex}"]`;
-    const field = host.querySelector<HTMLElement>(selector);
+    let field = host.querySelector<HTMLElement>(selector);
+    if (property === "revealPoints") {
+      const cue = draft.cues[Number(cueIndex)];
+      if (!alignment.selected.has(cue)) alignment.selected.set(cue, 0);
+      renderAlignment();
+      const row = rows.querySelector<HTMLElement>(`[data-clip-timeline-cue="${cueIndex}"]`)!;
+      field = row.querySelector<HTMLElement>(`[data-clip-point="${pointIndex}"] button:enabled`)
+        ?? row.querySelector("[data-clip-align]");
+    }
     if (field) {
       notice.textContent = `第 ${Number(cueIndex) + 1} ${isLine ? "句" : "条阶段描述"} · ${error.message}`;
       field.setAttribute("aria-invalid", "true");
@@ -125,13 +166,38 @@ export function mountClipTimeline(
     return false;
   }
 
+  function renderAlignment() {
+    for (const row of rows.querySelectorAll<HTMLElement>("[data-clip-timeline-cue]")) {
+      const index = Number(row.dataset.clipTimelineCue);
+      const cue = draft.cues[index];
+      const issue = draft.pointIssues.get(index);
+      const open = alignment.selected.has(cue);
+      row.querySelector("[data-clip-align]")!.setAttribute("aria-expanded", String(open));
+      const error = row.querySelector<HTMLElement>("[data-clip-point-error]")!;
+      const message = issue?.message ?? "";
+      if (error.textContent !== message) error.textContent = message;
+      const section = row.querySelector<HTMLElement>("[data-clip-alignment]")!;
+      section.hidden = !open;
+      section.innerHTML = open ? renderClipAlignment(draft, cue, issue?.path) : "";
+    }
+    track.innerHTML = renderClipMarkers(draft);
+  }
+
+  function edited() {
+    clearError();
+    draft.refreshPreview();
+    renderAlignment();
+    options.onEdit();
+  }
+
   function renderRows(focus?: string) {
     rows.innerHTML = renderClipRows(draft);
-    track.innerHTML = renderClipMarkers(draft);
     setPlayable(playable);
     if (focus) {
-      options.onEdit();
+      edited();
       host.querySelector<HTMLElement>(focus)?.focus();
+    } else {
+      renderAlignment();
     }
   }
 
@@ -143,66 +209,120 @@ export function mountClipTimeline(
     const input = event.target;
     if (!(input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement) || input.disabled) return;
     if (input === range) return seek(range.valueAsNumber);
+    if (readOnly) return;
     const row = input.closest<HTMLElement>("[data-clip-timeline-cue], [data-clip-description-cue]");
     if (!row) return;
     const cue = row.dataset.clipTimelineCue !== undefined
       ? draft.cues[Number(row.dataset.clipTimelineCue)] : draft.descriptionCues[Number(row.dataset.clipDescriptionCue)];
     if (input instanceof HTMLInputElement && input.type === "number") {
-      cue.atMs = input.valueAsNumber;
-    } else if ("text" in cue) cue.text = input.value;
+      if ("text" in cue) alignment.moveCue(cue, input.valueAsNumber);
+      else cue.atMs = input.valueAsNumber;
+    } else if ("text" in cue) alignment.editText(cue, input.value);
     else cue.description = input.value;
-    track.innerHTML = renderClipMarkers(draft);
-    clearError();
-    options.onEdit();
+    edited();
   });
+
+  rows.addEventListener("keydown", event => {
+    const target = event.target;
+    if (!(target instanceof HTMLButtonElement) || !target.hasAttribute("data-clip-grapheme")) return;
+    const glyphs = [...target.parentElement!.querySelectorAll<HTMLButtonElement>("[data-clip-grapheme]:enabled")];
+    const current = glyphs.indexOf(target);
+    const direction: Record<string, number> = {
+      ArrowRight: current + 1, ArrowLeft: current - 1, Home: 0, End: glyphs.length - 1,
+    };
+    if (!(event.key in direction)) return;
+    event.preventDefault();
+    glyphs[direction[event.key]]?.click();
+  });
+
+  function align(row: HTMLElement, button: HTMLButtonElement) {
+    const data = button.dataset;
+    const cue = draft.cues[Number(row.dataset.clipTimelineCue)];
+    const selected = alignment.selected.get(cue);
+    if (data.clipAlign !== undefined) {
+      if (selected === undefined) alignment.selected.set(cue, 0);
+      else alignment.selected.delete(cue);
+      renderAlignment();
+      if (selected === undefined) {
+        row.querySelector<HTMLElement>("[data-clip-alignment] button:enabled")?.scrollIntoView?.({ block: "nearest" });
+      }
+      return;
+    }
+    const index = Number(button.closest<HTMLElement>("[data-clip-point]")?.dataset.clipPoint);
+    const point = cue.revealPoints?.[index];
+    if (data.clipPointSeek !== undefined && point) return seek(point.atMs);
+    if (readOnly) return;
+    if (data.clipGrapheme !== undefined) {
+      alignment.selected.set(cue, Number(data.clipGrapheme));
+      renderAlignment();
+      row.querySelector<HTMLButtonElement>(`[data-clip-grapheme="${data.clipGrapheme}"]`)?.focus();
+      return;
+    }
+    let focus = "[data-clip-point-pin]";
+    if (data.clipPointPin !== undefined && selected) {
+      alignment.pin(cue, selected, atMs);
+    } else if (point && data.clipPointRemove !== undefined) {
+      alignment.remove(cue, index);
+      focus = `[data-clip-point="${Math.min(index, (cue.revealPoints?.length ?? 0) - 1)}"] [data-clip-point-remove]`;
+    } else if (point && data.clipPointReassign !== undefined && selected) {
+      alignment.pin(cue, selected, point.atMs, point);
+    } else if (point && data.clipPointMove !== undefined) {
+      point.atMs = atMs;
+      focus = `[data-clip-point="${index}"] [data-clip-point-move]`;
+    } else return;
+    edited();
+    (row.querySelector<HTMLElement>(focus) ?? row.querySelector<HTMLElement>("[data-clip-align]"))?.focus();
+  }
 
   host.addEventListener("click", event => {
     const button = event.target instanceof Element ? event.target.closest("button") : null;
     if (!button || button.disabled) return;
     const data = button.dataset;
+    if (data.clipPointMarker !== undefined) return seek(Number(data.clipPointMarker));
     const row = button.closest<HTMLElement>("[data-clip-timeline-cue], [data-clip-description-cue]");
+    if (row && (data.clipAlign !== undefined || button.closest("[data-clip-alignment]"))) return align(row, button);
     const isLine = data.clipAddLineAt !== undefined || data.clipCueMarker !== undefined || row?.dataset.clipTimelineCue !== undefined;
     const cues = isLine ? draft.cues : draft.descriptionCues;
     const inputSelector = (index: number) => isLine
       ? `[data-clip-cue-text="${index}"]` : `[data-clip-description-cue-text="${index}"]`;
     const index = Number(data.clipCueMarker ?? data.clipDescriptionMarker ?? row?.dataset.clipTimelineCue ?? row?.dataset.clipDescriptionCue);
-    if (data.clipCueRemove !== undefined || data.clipDescriptionRemove !== undefined) {
+    const adding = data.clipAddLineAt !== undefined || data.clipAddDescriptionAt !== undefined;
+    const removing = data.clipCueRemove !== undefined || data.clipDescriptionRemove !== undefined;
+    if (readOnly || (!adding && !removing && data.clipMoveHere === undefined)) {
+      if (data.clipCueTrial !== undefined && !validate()) return;
+      if (cues[index]) seek(cues[index].atMs, data.clipCueTrial !== undefined);
+      return;
+    }
+    if (removing) {
       cues.splice(index, 1);
       const add = isLine ? "[data-clip-add-line-at]" : "[data-clip-add-description-at]";
       renderRows(cues.length ? inputSelector(Math.min(index, cues.length - 1)) : add);
       return;
     }
-    const adding = data.clipAddLineAt !== undefined || data.clipAddDescriptionAt !== undefined;
-    if (adding || data.clipMoveHere !== undefined) {
-      const existing = cues.findIndex(item => item.atMs === atMs);
-      if (existing !== -1) {
-        host.querySelector<HTMLElement>(inputSelector(existing))?.focus();
-        notice.textContent = isLine ? "这个时点已有台词。" : "这个时点已有阶段描述。";
-        return;
-      }
-      if (adding && count(isLine ? draft.lines : draft.descriptions) >= PET_ACTION_LINE_MAX_COUNT) {
-        notice.textContent = `每组最多 ${PET_ACTION_LINE_MAX_COUNT} ${isLine ? "句台词" : "条描述"}。`;
-        return;
-      }
-      seek(atMs);
-      let next: number;
-      if (isLine) {
-        const text = adding ? "" : draft.cues.splice(index, 1)[0].text;
-        next = insertByTime(draft.cues, { atMs, text });
-      } else {
-        const description = adding ? "" : draft.descriptionCues.splice(index, 1)[0].description;
-        next = insertByTime(draft.descriptionCues, { atMs, description });
-      }
-      renderRows(inputSelector(next));
+    const existing = cues.findIndex(item => item.atMs === atMs);
+    if (existing !== -1) {
+      host.querySelector<HTMLElement>(inputSelector(existing))?.focus();
+      notice.textContent = isLine ? "这个时点已有台词。" : "这个时点已有阶段描述。";
       return;
     }
-    if (cues[index]) {
-      if (data.clipCueTrial !== undefined && !validate()) return;
-      seek(cues[index].atMs, data.clipCueTrial !== undefined);
+    if (adding && count(isLine ? draft.lines : draft.descriptions) >= PET_ACTION_LINE_MAX_COUNT) {
+      notice.textContent = `每组最多 ${PET_ACTION_LINE_MAX_COUNT} ${isLine ? "句台词" : "条描述"}。`;
+      return;
     }
+    seek(atMs);
+    let next: number;
+    if (isLine) {
+      const cue = adding ? { atMs, text: "" } : draft.cues.splice(index, 1)[0];
+      alignment.moveCue(cue, atMs);
+      next = insertByTime(draft.cues, cue);
+    } else {
+      const description = adding ? "" : draft.descriptionCues.splice(index, 1)[0].description;
+      next = insertByTime(draft.descriptionCues, { atMs, description });
+    }
+    renderRows(inputSelector(next));
   });
 
   renderRows();
   progress(0);
-  return { progress, setPlayable, validate, currentTime: () => atMs };
+  return { progress, setPlayable, validate };
 }

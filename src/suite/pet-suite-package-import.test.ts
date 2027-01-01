@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { strFromU8, strToU8, zipSync } from "fflate";
+import { strFromU8, strToU8, unzipSync, zipSync } from "fflate";
 import "./pet-single-page-clips.test-setup";
 
 // Stable fixture identities keep these tests focused on suite content and UI.
@@ -22,7 +22,9 @@ import {
 	resolvePetVisualBoundsFromImageData,
 } from "../asset-store/pet-geometry";
 import { buildInstalledUserAssetRegistry } from "../asset-store/pet-installed-asset-store";
-import { sanitizePetPreferences, loadPetPreferences, savePetPreferences, exportActivePetSuitePackage } from "../state/pet-preferences";
+import { sanitizePetPreferences, loadPetPreferences, savePetPreferences, exportActivePetSuitePackage, importPetSuitePackage } from "../state/pet-preferences";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
+import { projectPetSuitePolicy } from "./pet-suite-policy";
 import { createPetRuntimeProjectionFromPreferences } from "../pet-app/runtime-projection";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { DEFAULT_SYSTEM_ASSET_IDS } from "../asset-store/pet-asset-registry";
@@ -350,26 +352,38 @@ describe("pet-suite-package-import", () => {
 		expect(generate).toHaveBeenCalledTimes(1);
 	});
 
-	it("rolls back staged assets when the preferences library rejects the replacement target", async () => {
-		const preferences = sanitizePetPreferences({});
+	it.each([
+		[{ replaceSuiteId: "missing-suite" }, "suite-not-found"],
+		[{ suiteId: "default-suite" }, "suite-protected"],
+		[{ replaceSuiteId: " default-suite " }, "suite-protected"],
+		[{ suiteId: "new-pet", replaceSuiteId: "default-suite" }, "suite-protected"],
+		[{ suiteId: "default-suite", replaceSuiteId: "user-suite" }, "suite-protected"],
+		[{ suiteId: "user-suite" }, "invalid-arguments"],
+	])("rejects an invalid install target %j before staging assets", async (target, reason) => {
+		const preferences = createEditablePetPreferences();
+		const before = structuredClone(preferences);
 		const driver = createDriver();
 		const generate = vi.fn(async () => ({ dataUrl: examplePng, crop: exampleCrop }));
-		const result = await importPetSuitePackageBundleWithResult(preferences, createBundle(), driver, {
-			...withPackageInstanceId("rejected-replacement"),
-			replaceSuiteId: "missing-suite",
-			generateMissingAvatar: generate,
-		});
+		const bundle = createBundle();
+		const archive = await serializePetSuitePackageArchive(bundle);
+		const options = { ...target, generateMissingAvatar: generate };
+		const failure = { status: "failed", reason };
+		expect(await importPetSuitePackageBundleWithResult(preferences, bundle, driver, options)).toEqual(failure);
+		expect(await importPetSuitePackageArchiveWithResult(preferences, archive, driver, options)).toEqual(failure);
+		expect(importPetSuitePackage(preferences, exportActivePetSuitePackage(preferences), target)).toBeNull();
 
-		expect(result).toEqual({ status: "failed" });
-		expect(driver.assetWrites).toHaveLength(1);
-		expect(driver.assetDeletes).toEqual(driver.assetWrites.map((write) => write.path));
-		expect(JSON.parse((await driver.readIndexJson())!).assets).toEqual([]);
+		expect(driver.assetWrites).toEqual([]);
+		expect(driver.assetDeletes).toEqual([]);
+		expect(await driver.readIndexJson()).toBeNull();
 		expect(generate).not.toHaveBeenCalled();
-		expect(preferences.suiteLibrary.suites).toHaveLength(1);
+		expect(preferences).toEqual(before);
 	});
 
 	it("stages replacement of the active suite without restoring the old avatar or gallery projections", async () => {
-		const preferences = sanitizePetPreferences({});
+		const preferences = createEditablePetPreferences({
+			galleryItems: [{ id: 'previous', name: 'Previous', originalImageName: 'old.png', userImageName: '',
+				assetId: 'user:upload/previous', src: 'asset://local/uploads/old.png' }],
+		});
 		const suiteId = preferences.suiteLibrary.activeSuiteId;
 		expect(preferences.avatar).toBeDefined();
 		expect(preferences.galleryItems.length).toBeGreaterThan(0);
@@ -456,7 +470,7 @@ describe("pet-suite-package-import", () => {
 		]);
 	});
 
-	it("renames a duplicate import with a Windows-style duplicate index", async () => {
+	it("keeps independent user identities for repeated same-name imports", async () => {
 		const preferences = sanitizePetPreferences({});
 		const driver = createDriver();
 		const archiveBytes = await serializePetSuitePackageArchive(createBundle());
@@ -478,10 +492,49 @@ describe("pet-suite-package-import", () => {
 			throw new Error("both duplicate imports should succeed");
 		}
 		expect(firstImport.summary.suiteName).toBe("Imported Archive Pet");
-		expect(secondImport.summary.suiteName).toBe("Imported Archive Pet（1）");
+		expect(secondImport.summary.suiteName).toBe("Imported Archive Pet");
+		expect(secondImport.importedSuiteId).not.toBe(firstImport.importedSuiteId);
 		expect(
 			secondImport.preferences.suiteLibrary.suites.map((suite) => suite.name),
-		).toEqual(["猫娘小Z", "Imported Archive Pet", "Imported Archive Pet（1）"]);
+		).toEqual(["猫娘小Z", "Imported Archive Pet", "Imported Archive Pet"]);
+	});
+
+	it("imports the official v4 artwork twice as independently editable pets despite ownership claims", async () => {
+		const storage = createStorageStub();
+		const service = createPetPreferencesService({ storage });
+		const original = service.getSnapshot();
+		const builtin = original.suiteLibrary.suites[0];
+		const archive = await exportActivePetSuitePackageArchive(original, createExportDriver());
+		const entries = unzipSync(archive!);
+		const manifest = JSON.parse(strFromU8(entries["manifest.json"]));
+		expect(manifest.suite).not.toHaveProperty("provenance");
+		manifest.metadata.id = builtin.id;
+		const driver = createDriver();
+		for (const provenance of [{ type: "builtin" }, { type: "template-seeded", templateId: "default-pet", templateVersion: 11 }]) {
+			manifest.suite.provenance = provenance;
+			entries["manifest.json"] = strToU8(JSON.stringify(manifest));
+			const result = await importPetSuitePackageArchiveWithResult(service.getSnapshot(), zipSync(entries), driver, {
+				...withPackageInstanceId(provenance.type), trustImportedPersona: true,
+			});
+			if (result.status !== "imported") throw new Error(JSON.stringify(result));
+			const { suiteLibrary } = result.preferences;
+			const imported = suiteLibrary.suites.find(item => item.id === result.importedSuiteId)!;
+			expect(imported).toMatchObject({ name: builtin.name, provenance: { type: "imported" }, aiPersona: builtin.aiPersona });
+			expect(projectPetSuitePolicy(imported, suiteLibrary)).toMatchObject({ canEdit: true, canDelete: true, canDuplicate: true });
+			service.appendImportedSuite(imported);
+		}
+		const library = service.getSnapshot().suiteLibrary;
+		expect(library.activeSuiteId).toBe(builtin.id);
+		expect(library.suites.map(item => item.provenance?.type)).toEqual(["builtin", "imported", "imported"]);
+		const [, first, second] = library.suites;
+		expect(first.id).not.toBe(second.id);
+		expect(first.clips!.ice.pages).not.toEqual(second.clips!.ice.pages);
+		service.setActiveSuiteId(first.id);
+		service.renameActiveSuite("定制副本");
+		expect(service.getSnapshot().suiteLibrary.suites.map(suite => suite.name)).toEqual([builtin.name, "定制副本", builtin.name]);
+		service.deleteSuite(first.id);
+		service.deleteSuite(second.id);
+		expect(loadPetPreferences(storage).suiteLibrary).toEqual(original.suiteLibrary);
 	});
 
 	it("restores the package chat stage profile on the imported suite", async () => {
@@ -778,21 +831,26 @@ describe("pet-suite-package-import", () => {
 		expect(trustedSuite?.aiPersona).not.toHaveProperty("memorySummary");
 	});
 
-	it("locates a refused action text cue before installing archive or bundle assets", async () => {
+	it.each([
+		{ field: "atMs", cue: { atMs: 292, text: "太迟了。" } },
+		{ field: "revealPoints[1].atMs", cue: { atMs: 10, text: "太迟了。", revealPoints: [
+			{ graphemeIndex: 1, atMs: 11 }, { graphemeIndex: 2, atMs: 292 },
+		] } },
+	])("locates a refused action cue $field before installing archive or bundle assets", async ({ field, cue }) => {
 		const entries = createPetSuiteClipPackageFixture();
 		const validBundle = await parsePetSuitePackageArchive(zipSync(entries));
 		expect(validBundle).not.toBeNull();
 		const manifest = JSON.parse(strFromU8(entries['manifest.json'])) as PetSuitePackageManifest;
 		manifest.suite.actionGroups.groups[1].lines = [{
 			trigger: "scheduler.free-activity", materialId: "open-gift", clipId: "gift",
-			cues: [{ atMs: 292, text: "太迟了。" }],
+			cues: [cue],
 		}];
 		entries['manifest.json'] = strToU8(JSON.stringify(manifest));
 		const driver = createDriver();
 		const preferences = sanitizePetPreferences({});
 		const expected = {
 			status: "failed", reason: "invalid-manifest",
-			issue: { code: "invalid-action-text", actionGroupId: "break", materialId: "open-gift", path: "suite.actionGroups.groups[1].lines[0].cues[0].atMs" },
+			issue: { code: "invalid-action-text", actionGroupId: "break", materialId: "open-gift", path: `suite.actionGroups.groups[1].lines[0].cues[0].${field}` },
 		};
 		expect(await importPetSuitePackageArchiveWithResult(preferences, zipSync(entries), driver, {})).toEqual(expected);
 		expect(await importPetSuitePackageBundleWithResult(preferences, { ...validBundle!, manifest }, driver, {})).toEqual(expected);
@@ -800,7 +858,7 @@ describe("pet-suite-package-import", () => {
 	});
 
 	it("preserves multiline personality through archive export and trusted import", async () => {
-		const basePreferences = sanitizePetPreferences({});
+		const basePreferences = createEditablePetPreferences();
 		const personality = "有点嘴硬；被夸会开心。\n\n忙时安静陪着，喜欢雨天。 🐈";
 		const activeSuiteId = basePreferences.suiteLibrary.activeSuiteId;
 		const preferences = {
@@ -1229,8 +1287,7 @@ describe("pet-suite-package-import", () => {
 		expect(secondImportResult).toMatchObject({
 			status: "imported",
 			summary: {
-				// 重复导入同名套组会得到 Windows 式重复编号名
-				suiteName: "Imported Archive Pet（1）",
+				suiteName: "Imported Archive Pet",
 				assetCount: 1,
 				galleryItemCount: 1,
 				hasPreview: false,

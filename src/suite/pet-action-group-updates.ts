@@ -22,7 +22,6 @@ import {
   sanitizeActionEditorActionGroupSettings,
   sanitizeActionEditorSuiteActionGroups,
 } from './pet-suite-sanitizers';
-import { createDefaultSystemSuiteActionGroupMaterialPools } from './pet-system-suite-template';
 import {
   findPetActionTextReferenceIssue,
   sanitizePetActionDescriptions,
@@ -159,14 +158,7 @@ export function updatePetActionGroupState(
     patch.actionGroupMaterialPools !== undefined ||
     patch.removedActionEditorActionGroupIds !== undefined ||
     patch.triggerBindings !== undefined;
-  // Removing a legacy pool entry is the existing "restore default" command.
-  const materialPools = patch.actionGroupMaterialPools && current.provenance?.type === 'template-seeded'
-    ? [
-        ...patch.actionGroupMaterialPools,
-        ...createDefaultSystemSuiteActionGroupMaterialPools().filter((pool) =>
-          !patch.actionGroupMaterialPools!.some((candidate) => candidate.actionGroupId === pool.actionGroupId)),
-      ]
-    : patch.actionGroupMaterialPools ?? projection.actionGroupMaterialPools;
+  const materialPools = patch.actionGroupMaterialPools ?? projection.actionGroupMaterialPools;
   // Restoring a removed pool must not carry bindings from the old candidates
   // onto template images (which may have multiple owners in the old pool).
   const suppliedPools = patch.actionGroupMaterialPools &&

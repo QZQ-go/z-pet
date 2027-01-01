@@ -7,6 +7,7 @@ import { PET_CHAT_COMPANION_STAGE_READY_EVENT } from "../shell/pet-chat-handoff"
 import { createAiChatTraceStore } from "./pet-chat-observability";
 import { createPetChatCompanionStageLifecycleController } from "./pet-chat-companion-stage-lifecycle";
 import type { PetChatCompanionStageSnapshot } from "./pet-chat-companion-stage";
+import { createStaticFreeActivityPreferences } from "../pet-app/test-helpers";
 
 function createTestAppearance() {
 	return createDefaultPetAppearanceConfig({
@@ -180,6 +181,43 @@ describe("pet-chat-companion-stage-lifecycle", () => {
 		}
 	});
 
+	it("applies the bundled pet's profile-level idle motion choice and updates it in place", async () => {
+		vi.useFakeTimers();
+		const root = createRoot();
+		const controller = createPetChatCompanionStageLifecycleController({
+			root, traceStore: createAiChatTraceStore(), emit: vi.fn(async () => undefined),
+			getIsPresenceFolded: () => false, onPresenceFoldedChange: vi.fn(),
+		});
+
+		try {
+			const snapshot = createSnapshot();
+			const builtin = snapshot.preferences.suiteLibrary.suites[0];
+			expect(builtin.id).toBe("default-suite");
+			expect(builtin.idleMotionStyle).toBe("vertical");
+			snapshot.preferences.builtinIdleMotionOverride = "sway";
+			const mountKey = controller.getMountKey(snapshot);
+			await controller.sync(snapshot, mountKey);
+			const stage = root.querySelector<HTMLElement>(".pet-stage")!;
+			await vi.advanceTimersByTimeAsync(400);
+			const swayTransform = stage.style.getPropertyValue("--pet-idle-transform");
+			expect(swayTransform).toContain("rotate(");
+			expect(swayTransform).not.toContain("rotate(0deg)");
+
+			snapshot.preferences.builtinIdleMotionOverride = "vertical";
+			expect(controller.getMountKey(snapshot)).toBe(mountKey);
+			await controller.sync(snapshot, mountKey);
+			await vi.advanceTimersByTimeAsync(400);
+			expect(root.querySelector(".pet-stage")).toBe(stage);
+			const verticalTransform = stage.style.getPropertyValue("--pet-idle-transform");
+			expect(verticalTransform).toContain("translateY(-");
+			expect(verticalTransform).toContain("rotate(0deg)");
+			expect(builtin.idleMotionStyle).toBe("vertical");
+		} finally {
+			controller.dispose();
+			vi.useRealTimers();
+		}
+	});
+
 	it("applies the profile-wide free-activity interval to a mounted companion", async () => {
 		vi.useFakeTimers();
 		const root = createRoot();
@@ -190,6 +228,7 @@ describe("pet-chat-companion-stage-lifecycle", () => {
 
 		try {
 			const snapshot = createSnapshot();
+			snapshot.preferences = createStaticFreeActivityPreferences();
 			snapshot.preferences.freeActivityIntervalSeconds = 60;
 			snapshot.preferences.schedulerConfig = { freeActivityDelayMs: 14_000, freeActivityDelayJitterMs: 0 };
 			const mountKey = controller.getMountKey(snapshot);

@@ -147,6 +147,149 @@ fn route_binding_rejects_unbound_touch_and_accepts_only_pool_activity() {
     ));
 }
 
+#[test]
+fn preview_selects_the_first_usable_pool_model_and_preserves_saved_choices() {
+    let configuration = |id: &str, base: &str, enabled: bool, added: bool| {
+        json!({
+            "id": id, "providerId": "openai-compatible", "baseURL": base,
+            "authPolicy": "none", "apiFormat": "openai-chat-completions",
+            "models": [{"id": "shared", "enabled": enabled, "added": added}]
+        })
+    };
+    let address = "http://127.0.0.1:3100/v1";
+    let selection = |id: &str| chat_database::ChatModelSelection {
+        configuration_id: id.to_owned(),
+        model_id: "shared".into(),
+    };
+    let mut settings = json!({"state": {
+        "configurations": [configuration("other", address, true, true),
+            configuration("ordered-first", address, true, true),
+            configuration("disabled", address, false, true),
+            configuration("discovered", address, true, false),
+            configuration("no-address", "", true, true)],
+        "modelPoolOrder": [selection("removed"), selection("disabled"), selection("discovered"),
+            selection("no-address"), selection("ordered-first"), selection("other")]
+    }});
+
+    let preview = resolve_model(&settings, None, false).unwrap();
+    assert_eq!(preview.config["id"], "ordered-first");
+    let saved = resolve_model(&settings, Some(&selection("other")), false).unwrap();
+    assert_eq!(saved.config["id"], "other");
+    assert_eq!(
+        resolve_model(&settings, Some(&selection("disabled")), false).err(),
+        Some("model-unavailable")
+    );
+    assert_eq!(
+        resolve_model(&settings, None, true).err(),
+        Some("model-not-selected")
+    );
+
+    settings["state"]["modelPoolOrder"] = json!([selection("no-address")]);
+    assert_eq!(
+        resolve_model(&settings, None, false).err(),
+        Some("route-unsupported")
+    );
+    settings["state"]["modelPoolOrder"] = json!([]);
+    assert_eq!(
+        resolve_model(&settings, None, false).err(),
+        Some("empty-model-pool")
+    );
+}
+
+#[test]
+fn binding_version_tracks_candidate_identity_through_the_first_model_save() {
+    let suite = json!({"id":"suite","aiPersona":{"identity":{"name":"小Z"}}});
+    let config = json!({
+        "providerId":"openai-compatible",
+        "servicePresetId":"custom-openai-compatible",
+        "baseURL":"http://127.0.0.1:3100/v1",
+        "authPolicy":"none",
+        "apiFormat":"openai-chat-completions"
+    });
+    let model = json!({"id":"selected","enabled":true,"apiFormat":"openai-chat-completions"});
+    let selection = chat_database::ChatModelSelection {
+        configuration_id: "connection".into(),
+        model_id: "selected".into(),
+    };
+    let route = ai::HostedPiRoute::interaction_route(&selection, &config, &model).unwrap();
+    let candidate_version =
+        binding_version(&suite, "companion-candidate", 0, &model, &route).unwrap();
+    let promoted_version =
+        binding_version(&suite, "companion-candidate", 1, &model, &route).unwrap();
+    assert_eq!(candidate_version, promoted_version);
+    assert!(!candidate_version.is_empty());
+    assert_ne!(
+        candidate_version,
+        binding_version(&suite, "different-candidate", 1, &model, &route).unwrap()
+    );
+    assert_ne!(
+        candidate_version,
+        binding_version(&suite, "companion-candidate", 2, &model, &route).unwrap()
+    );
+    let other_account = chat_database::ChatModelSelection {
+        configuration_id: "another-connection".into(),
+        ..selection
+    };
+    let other_route =
+        ai::HostedPiRoute::interaction_route(&other_account, &config, &model).unwrap();
+    assert_ne!(
+        candidate_version,
+        binding_version(&suite, "companion-candidate", 1, &model, &other_route).unwrap()
+    );
+}
+
+#[test]
+fn touch_prompt_with_empty_history_uses_only_public_persona_and_touch_facts() {
+    let suite = json!({
+        "aiPersona": {
+            "identity": {"name":"小Z", "shortDescription":"公开角色"},
+            "soul": {"personality":"活泼", "relationshipToUser":"朋友"},
+            "speechStyle": {"tone":"轻快", "exampleLines":["喵"]}
+        }
+    });
+    let group = json!({"display":{"description":"摸头动作"}});
+    let messages = touch_messages(&suite, &group, &touch_request(), Vec::new());
+    assert_eq!(messages.len(), 2);
+    assert!(messages[0].content.contains("小Z"));
+    assert!(messages[0].content.contains("公开角色"));
+    assert!(messages[1].content.contains("头部"));
+}
+
+#[test]
+fn first_chat_observation_is_consumed_once_and_fails_closed_on_identity_mismatch() {
+    let now = Instant::now();
+    let mut state = SuiteRuntime::default();
+    activity(&mut state, now, 1);
+    let touch = report(&mut state, now, 2);
+    let cancel = state
+        .start_touch(&touch, "pet-click.head", true, now)
+        .unwrap();
+
+    // The first admitted main-chat message interrupts an in-flight short
+    // answer before it can be shown, then detaches the available observation.
+    state.interrupt();
+    assert!(*cancel.borrow());
+    assert_eq!(
+        state
+            .finish_touch(&touch, Ok(Some("迟到短答".into())))
+            .status,
+        "ignored"
+    );
+    let mut snapshot = state.detach();
+    assert!(!state.has_observations());
+    let facts = snapshot.take("binding", ENABLED).unwrap();
+    assert!(facts.contains("追蝴蝶"));
+    assert!(!facts.contains("迟到短答"));
+    assert!(snapshot.take("binding", ENABLED).is_none());
+
+    let mut stale_state = SuiteRuntime::default();
+    activity(&mut stale_state, now, 2);
+    stale_state.interrupt();
+    let mut stale = stale_state.detach();
+    assert!(stale.take("changed-binding", ENABLED).is_none());
+    assert!(stale.take("binding", ENABLED).is_none());
+}
+
 fn local_clip(frames: usize) -> Value {
     let pages: Vec<_> = (0..frames.div_ceil(6))
         .map(|i| json!({"type":"user", "assetId":format!("user:imported/pet/page-{i}")}))
@@ -321,6 +464,69 @@ fn clip_text_discards_the_whole_bad_sequence_then_keeps_the_first_valid_binding(
     let data: Value = serde_json::from_str(facts.lines().nth(1).unwrap()).unwrap();
     assert_eq!(data[0]["桌宠已说过"], json!(["片尾"]));
     assert_eq!(data[0]["刚才画面"], "坐下");
+}
+
+#[test]
+fn reveal_points_match_the_package_parser_and_keep_compacted_indices() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../src/suite/pet-action-reveal-points.fixture.json"
+    ))
+    .unwrap();
+    for case in fixture["cases"].as_array().unwrap() {
+        let mut cue = fixture["cue"].clone();
+        cue["revealPoints"] = case["points"].clone();
+        let raw = authored_suite(
+            json!([
+                {"trigger":"scheduler.free-activity","materialId":"material","clipId":"clip",
+                    "cues":[{"atMs":0,"text":"开场"},cue]},
+                {"trigger":"pet-click.body","text":"后一句"}
+            ]),
+            json!([]),
+        );
+        let suite = suite_for_observation(&raw);
+        let group = find_group(&suite, "group").unwrap();
+        let valid = case["issue"].is_null();
+        let index = usize::from(valid);
+        assert_eq!(
+            group["lines"].as_array().unwrap().len(),
+            index + 1,
+            "{case}"
+        );
+        assert_eq!(line_text(group, index, None).unwrap(), "后一句");
+        if valid {
+            assert_eq!(line_text(group, 0, Some(1)).unwrap(), "e\u{301}👩🏽‍💻喵。");
+            assert_eq!(group["lines"][0]["cues"][1]["revealPoints"], case["points"]);
+        }
+    }
+}
+
+#[test]
+fn reveal_points_end_before_the_next_cue_or_three_seconds() {
+    for (next, point, valid) in [
+        (40, 39, true),
+        (40, 40, false),
+        (4000, 3009, true),
+        (4000, 3010, false),
+    ] {
+        let mut raw = authored_suite(
+            json!([{"trigger":"scheduler.free-activity","materialId":"material","clipId":"clip",
+                "cues":[{"atMs":10,"text":"喵呜","revealPoints":[{"graphemeIndex":1.0,"atMs":point}]},
+                    {"atMs":next,"text":"下一句"}]}]),
+            json!([{"materialId":"material","clipId":"clip","cues":[
+                {"atMs":10,"description":"静坐","revealPoints":[{"graphemeIndex":1,"atMs":point}]}]}]),
+        );
+        raw["clips"]["clip"] = local_clip(120);
+        let suite = suite_for_observation(&raw);
+        let group = find_group(&suite, "group").unwrap();
+        assert_eq!(group.get("lines").is_some(), valid, "{point}");
+        assert!(group.get("descriptions").is_none());
+        if valid {
+            assert_eq!(
+                group["lines"][0]["cues"][0]["revealPoints"][0]["graphemeIndex"],
+                1
+            );
+        }
+    }
 }
 
 #[test]
@@ -619,6 +825,48 @@ fn confirmed_lines_keep_same_words_at_distinct_times_and_close_on_completion() {
     assert_eq!(data[0]["桌宠已说过"], json!(["哇", "哇"]));
     assert_eq!(data[0]["刚才画面"], quote);
     assert_eq!(data[0]["画面进度"], "短片已播完");
+}
+
+#[test]
+fn interrupting_a_pinned_line_only_keeps_whole_quotes_for_the_next_chat() {
+    let suite = json!({"actionGroupsV2":{"groups":[{"id":"group","lines":[
+        {"trigger":"scheduler.free-activity","clipId":"clip","materialId":"material","cues":[
+            {"atMs":1000,"text":"喵！蝴蝶，等等我～"},
+            {"atMs":7334,"text":"喵呜……","revealPoints":[
+                {"graphemeIndex":1,"atMs":7834},{"graphemeIndex":3,"atMs":8625}
+            ]}
+        ]}
+    ]}]}});
+    for (at_ms, stage) in [(7750, "扑空坐下"), (8625, "委屈地抬眼")] {
+        let mut state = SuiteRuntime::default();
+        let now = Instant::now();
+        let mut clip = activity(&mut state, now, 1);
+        let mut seen = PetInteractionConfirmRequest {
+            line_index: Some(0),
+            cue_index: Some(0),
+            ..confirm(&clip)
+        };
+        clip.at_ms = 1834;
+        state.activity(clip.clone(), Some("看见蝴蝶".into()), now);
+        state.confirm(&seen, &suite, "binding", ENABLED);
+        clip.at_ms = at_ms;
+        state.activity(clip.clone(), Some(stage.into()), now);
+        seen.cue_index = Some(1);
+        // Neither premature nor duplicate acknowledgements can add a quote.
+        state.confirm(&seen, &suite, "binding", ENABLED);
+        state.confirm(&seen, &suite, "binding", ENABLED);
+        state.cancel(cancel(&clip), now);
+        state.confirm(&seen, &suite, "binding", ENABLED);
+        let facts = state.take("binding", ENABLED).unwrap();
+        let data: Value = serde_json::from_str(facts.lines().nth(1).unwrap()).unwrap();
+        assert_eq!(data[0]["刚才画面"], stage);
+        let mut expected = vec!["喵！蝴蝶，等等我～"];
+        if at_ms == 8625 {
+            expected.push("喵呜……");
+        }
+        assert_eq!(data[0]["桌宠已说过"], json!(expected));
+        assert!(state.take("binding", ENABLED).is_none());
+    }
 }
 
 #[test]

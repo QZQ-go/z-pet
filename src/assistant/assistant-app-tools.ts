@@ -25,6 +25,7 @@ import {
 	type PackageInstallService,
 } from '../suite/pet-suite-package-install-service';
 import { createTauriInstallJobClient } from '../suite/pet-install-job-client';
+import { isBuiltinPetSuiteId } from '../suite/pet-suite-policy';
 
 /** Host-side executor for assistant application tools (ZP-2026-0073). */
 export interface AssistantAppToolExecutorOptions {
@@ -393,6 +394,10 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 			return;
 		}
 		running.add(request.id);
+		if (operationKind === 'upgrade' && isBuiltinPetSuiteId(request.suiteId)) {
+			await failTool(request, 'suite-protected');
+			return;
+		}
 		const service = resolveInstallService();
 		if (!service) {
 			await failTool(request, 'host-unavailable');
@@ -484,6 +489,10 @@ export function createAssistantAppToolExecutor(options: AssistantAppToolExecutor
 	async function runRestore(request: AssistantHostRequest): Promise<void> {
 		if (handled.has(request.id)) return;
 		running.add(request.id);
+		if (isBuiltinPetSuiteId(request.suiteId)) {
+			await failTool(request, 'suite-protected');
+			return;
+		}
 		const service = resolveInstallService();
 		const suiteId = request.suiteId;
 		const snapshot = options.preferencesService?.readSnapshot();

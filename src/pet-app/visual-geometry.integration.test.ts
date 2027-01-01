@@ -5,7 +5,7 @@ import { createDefaultPetAppearanceConfig } from '../asset-store/pet-appearance'
 import type { PetAssetGeometryResolver } from '../asset-store/pet-asset-geometry';
 import type { PetVisualGeometry } from '../asset-store/pet-geometry';
 import { createHitTesterSpy, seedSandboxPreferences } from './test-helpers';
-import { DEFAULT_PET_REST_CONFIG } from '../runtime/pet-runtime-contract';
+import { createEditablePetPreferences } from '../state/editable-pet-test-fixture';
 
 const loadPetVisualGeometryMock = vi.hoisted(() => vi.fn<(imageUrl: string, alphaThreshold: number) => Promise<PetVisualGeometry | null>>(async () => null));
 
@@ -355,14 +355,12 @@ describe('pet-app visual geometry', () => {
     const root = document.createElement('div');
     const storage = createStorageStub();
     vi.stubGlobal('localStorage', storage);
-    await seedSandboxPreferences(storage, {
-      petScale: 1,
-      restConfig: DEFAULT_PET_REST_CONFIG,
+    await seedSandboxPreferences(storage, createEditablePetPreferences({
+      appearanceRefs: {},
       appearanceSources: {
         idle: 'data:image/png;base64,custom-idle',
       },
-      dividerPercent: 50,
-    });
+    }));
     loadPetVisualGeometryMock.mockResolvedValue(null);
 
     await mountPetApp(root, {
@@ -413,13 +411,9 @@ describe('pet-app visual geometry', () => {
 
     vi.stubGlobal('localStorage', storage);
     await seedSandboxPreferences(storage, {
-      petScale: 1,
-      restConfig: DEFAULT_PET_REST_CONFIG,
-      appearanceSources: {},
-      appearanceRefs: {
-        idle: { type: 'user', assetId: 'user:upload/wide-idle' },
-      },
-      dividerPercent: 50,
+      ...createEditablePetPreferences({
+        appearanceRefs: { idle: { type: 'user', assetId: 'user:upload/wide-idle' } },
+      }),
       installedAssetRegistry,
     });
     loadPetVisualGeometryMock.mockResolvedValue(null);
@@ -480,13 +474,9 @@ describe('pet-app visual geometry', () => {
 
     vi.stubGlobal('localStorage', storage);
     await seedSandboxPreferences(storage, {
-      petScale: 1,
-      restConfig: DEFAULT_PET_REST_CONFIG,
-      appearanceSources: {},
-      appearanceRefs: {
-        idle: { type: 'user', assetId: 'user:upload/idle' },
-      },
-      dividerPercent: 50,
+      ...createEditablePetPreferences({
+        appearanceRefs: { idle: { type: 'user', assetId: 'user:upload/idle' } },
+      }),
       installedAssetRegistry,
     });
     const resolve = vi.fn<PetAssetGeometryResolver['resolve']>(async (options) => ({

@@ -1,3 +1,4 @@
+import { getConsoleGalleryPreferences } from "./preferences-projection";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { PetDiscovery } from "./pet-discovery";
 import type { CompanionMemoryClient } from "../assistant/companion-memory";
@@ -14,11 +15,13 @@ import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-
 import type { PetConsoleToastController } from "./pet-console-toast";
 import {
 	DEFAULT_PET_TRIGGER_BINDINGS,
+	projectPetSuitePolicy,
 	clampRestDurationMs,
 	type PetPreferences,
 	type PetTriggerToken,
 } from "../state/pet-preferences";
 import { updateSuiteById } from "../state/pet-preferences-service-state";
+import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
 import { mountBlueprintActionText } from "./blueprint-action-text";
 import { PetPreferencesMutationConflictError, type PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
@@ -425,6 +428,8 @@ export function mountActiveConsoleSectionInteractions({
 	preferencesStorage,
 }: MountActiveConsoleSectionInteractionsOptions): MountedConsoleSectionInteractions {
 	const mounted = createEmptyMountedConsoleSectionInteractions();
+	const { suiteLibrary } = getPreferences();
+	const { canEdit } = projectPetSuitePolicy(resolveActivePetSuite(suiteLibrary), suiteLibrary);
 
 	if (activeSection === "assistant-skills") {
 		mounted.assistantSkillsCleanup = mountAssistantSkillsPanelInteractions({
@@ -597,33 +602,12 @@ export function mountActiveConsoleSectionInteractions({
 				}
 			}
 		}, { signal });
-		const clips = root.querySelector<HTMLButtonElement>("[data-free-activity-clips]")!;
-		clips.addEventListener("click", async () => {
-			if (clips.disabled) return;
-			const hadFocus = document.activeElement === clips;
-			clips.disabled = true;
-			let saved = false;
-			try {
-				const result = await applyLocalPreferenceUpdate(() =>
-					preferencesService.setFreeActivityClipsEnabled(!getPreferences().freeActivityClipsEnabled),
-				);
-				saved = result.status === "committed" || result.status === "unchanged";
-			} catch {
-				// Keep the last confirmed value on a failed write.
-			}
-			if (signal.aborted) return;
-			const enabled = getPreferences().freeActivityClipsEnabled;
-			clips.setAttribute("aria-checked", String(enabled));
-			clips.textContent = enabled ? "已开启" : "已关闭";
-			clips.disabled = false;
-			if (hadFocus && document.activeElement === document.body) clips.focus();
-			if (!saved) toastController.show({ title: "保存失败", message: "短片设置未更改，请重试。" });
-		}, { signal });
 		mountPetInteractionSettings({
 			root, signal, getPreferences,
 			save: (suiteId, key, enabled) => applyLocalPreferenceUpdate(() => key === "actionLinesEnabled"
 				? preferencesService.setActionLinesEnabled(enabled)
 				: preferencesService.setPetInteraction(suiteId, key, enabled)),
+			saveActivityLineChance: (chance) => applyLocalPreferenceUpdate(() => preferencesService.setFreeActivityLineChancePercent(chance)),
 			onError: () => toastController.show({ title: "保存失败", message: "桌宠互动设置未更改，请重试。" }),
 		});
 		mountConsoleShortcutSettings({
@@ -792,17 +776,8 @@ export function mountActiveConsoleSectionInteractions({
 		const suitePanel = root.querySelector<HTMLElement>(
 			'[data-console-panel="suite"]',
 		);
-		const addDefaultAction = root.querySelector<HTMLButtonElement>(
-			"[data-suite-add-default]",
-		);
 		const importAction = root.querySelector<HTMLButtonElement>(
 			"[data-suite-import]",
-		);
-		const toolbarMenuTrigger = root.querySelector<HTMLButtonElement>(
-			"[data-suite-toolbar-menu-trigger]",
-		);
-		const toolbarMenu = root.querySelector<HTMLElement>(
-			"[data-suite-toolbar-menu]",
 		);
 		const switchActions = Array.from(
 			root.querySelectorAll<HTMLButtonElement>("[data-suite-switch]"),
@@ -826,13 +801,7 @@ export function mountActiveConsoleSectionInteractions({
 			"[data-suite-delete-dialog]",
 		);
 
-		if (
-			!suitePanel ||
-			!addDefaultAction ||
-			!importAction ||
-			!toolbarMenuTrigger ||
-			!toolbarMenu
-		) {
+		if (!suitePanel || !importAction) {
 			throw new Error("Console pet suite controls failed to mount");
 		}
 
@@ -840,10 +809,7 @@ export function mountActiveConsoleSectionInteractions({
 		mountSuitePanelInteractions({
 			root,
 			signal: mounted.suiteRootEventsController.signal,
-			addDefaultAction,
 			importAction,
-			toolbarMenuTrigger,
-			toolbarMenu,
 			switchActions,
 			suiteMenuTriggers,
 			suiteMenus,
@@ -1001,9 +967,11 @@ export function mountActiveConsoleSectionInteractions({
 		const activeSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
 		mounted.actionBlueprintCleanup = mountActionWorkflowWorkspace(
 			root,
-			createActionWorkflowPreviewData(activeSuite, installedAssetRegistry, getPerformanceProfile()),
+			createActionWorkflowPreviewData(activeSuite, installedAssetRegistry, getPerformanceProfile(), {
+				idleMotionStyle: resolveSuiteIdleMotionStyle(activeSuite, getPreferences()),
+			}),
 			actionEditorPanelState.blueprintWorkspaceState,
-			{ behaviorEditable: true },
+			{ behaviorEditable: canEdit, showActivitySettings: true, showClipTimeline: true },
 		);
 		const blueprintRoot = root.querySelector<HTMLElement>("[data-action-workflow-blueprint-root]");
 		if (blueprintRoot) {
@@ -1021,6 +989,7 @@ export function mountActiveConsoleSectionInteractions({
 					root.querySelector<HTMLInputElement>("[data-free-activity-interval]")?.focus();
 					return;
 				}
+				if (!canEdit && detail.section !== "action-templates") return;
 				let actionGroupId = detail.actionGroupId;
 				if (detail.section === "action-editor" && detail.triggerToken && !actionGroupId) {
 					const activeSuite = resolveActivePetSuite(getPreferences().suiteLibrary);
@@ -1316,15 +1285,17 @@ export function mountActiveConsoleSectionInteractions({
 					});
 			};
 			blueprintRoot.addEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
-			blueprintRoot.addEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
-			blueprintRoot.addEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
 			const cleanupText = mountBlueprintActionText({
-				root, blueprintRoot, activeSuite, installedAssetRegistry, installedAssetStoreIndex, appDataAssetStoreDriver,
+				root, blueprintRoot, activeSuite, canEdit, installedAssetRegistry, installedAssetStoreIndex, appDataAssetStoreDriver,
 				getPerformanceProfile, createGalleryCatalog, preferencesService, preferencesRepositoryService,
 				applyLocalPreferenceUpdate, getPreferences, syncMarkup, toastController,
 			});
-			blueprintRoot.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
-			blueprintRoot.addEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, handleSpeechPoseUpdate);
+			if (canEdit) {
+				blueprintRoot.addEventListener(ACTION_WORKFLOW_DELETE_EVENT, handleDelete);
+				blueprintRoot.addEventListener(ACTION_WORKFLOW_BEHAVIOR_EVENT, handleBehaviorUpdate);
+				blueprintRoot.addEventListener(ACTION_WORKFLOW_TRIGGER_EVENT, handleTriggerUpdate);
+				blueprintRoot.addEventListener(ACTION_WORKFLOW_SPEECH_POSE_EVENT, handleSpeechPoseUpdate);
+			}
 			const previousCleanup = mounted.actionBlueprintCleanup;
 			mounted.actionBlueprintCleanup = () => {
 				blueprintRoot.removeEventListener(ACTION_WORKFLOW_NAVIGATE_EVENT, handleNavigate);
@@ -1364,13 +1335,14 @@ export function mountActiveConsoleSectionInteractions({
 						activeSuite,
 						installedAssetRegistry,
 						getPerformanceProfile(),
+						{ idleMotionStyle: resolveSuiteIdleMotionStyle(activeSuite, getPreferences()) },
 					),
 					initialTemplateId: actionTemplateState.initialTemplateId,
 					initialActionGroupId: actionTemplateState.initialActionGroupId,
 					initialViewMode: actionTemplateState.viewMode,
 					initialStateFilter: actionTemplateState.stateFilter,
 					getGalleryCatalog: () => createGalleryCatalog(getPreferences()),
-					getGalleryPreferences: getPreferences,
+					getGalleryPreferences: () => getConsoleGalleryPreferences(getPreferences()),
 					// 从蓝图跳入时保留返回蓝图的接入点；直接 sidebar 进入不建立该关系。
 					...(actionTemplateState.fromBlueprint
 						? {
@@ -1390,14 +1362,14 @@ export function mountActiveConsoleSectionInteractions({
 		}
 	}
 
-	if (
+	if (canEdit && (
 		activeSection === "assets" ||
 		activeSection === "action-editor" ||
 		activeSection === "action-create" ||
 		(activeSection === "blueprint" &&
 			actionEditorPanelState.activeAssetsPage === "material-manager" &&
 			Boolean(actionEditorPanelState.activeMaterialManagerActionGroupId))
-	) {
+	)) {
 		mounted.actionEditorPanelRootEventsController = new AbortController();
 		mountActionEditorPanelInteractions({
 			root,

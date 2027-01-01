@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { loadAppDataAssetStoreIndex, type AppDataAssetStoreDriver } from '../asset-store/pet-app-data-asset-store';
 import { resolveInstalledUserAssetPath, type InstalledUserAssetEntry } from '../asset-store/pet-installed-asset-store';
 import { sanitizePetPreferences, type PetGalleryItem } from '../state/pet-preferences';
+import { createBlankSuite } from '../state/pet-preferences-service-state';
 import { exportActivePetSuitePackageArchive, importPetSuitePackageArchive } from '../state/pet-preferences-package-io';
 import { installPetGalleryUploads } from './pet-gallery-upload';
 
@@ -9,7 +10,7 @@ const PNG_BYTES = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1
 const PNG_SRC = `data:image/png;base64,${btoa(String.fromCharCode(...PNG_BYTES))}`;
 
 function createItem(id: string): PetGalleryItem {
-  return { id, name: id, originalImageName: `${id}.png`, userImageName: '', src: PNG_SRC };
+  return { id, suiteId: 'user-suite', name: id, originalImageName: `${id}.png`, userImageName: '', src: PNG_SRC };
 }
 
 function createDriver(): AppDataAssetStoreDriver & {
@@ -30,6 +31,15 @@ function createDriver(): AppDataAssetStoreDriver & {
 }
 
 describe('pet-gallery-upload', () => {
+  it('rejects a batch targeting the built-in pet before the first asset or index write', async () => {
+    const driver = createDriver();
+    const items = [createItem('first'), { ...createItem('second'), suiteId: 'default-suite' }];
+    await expect(installPetGalleryUploads(items, driver)).rejects.toThrow('suite-protected');
+    await expect(installPetGalleryUploads(items, null)).rejects.toThrow('suite-protected');
+    expect(driver.files.size).toBe(0);
+    expect(await driver.readIndexJson()).toBeNull();
+  });
+
   it('installs every file in a batch with persistent asset IDs and no inline payloads', async () => {
     const driver = createDriver();
     const items = await installPetGalleryUploads([createItem('first'), createItem('second')], driver);
@@ -74,7 +84,8 @@ describe('pet-gallery-upload', () => {
   it.each(['installed', 'browser fallback'] as const)('keeps uploaded image bytes after export and reimport with %s storage', async (mode) => {
     const uploadDriver = createDriver();
     const items = await installPetGalleryUploads([createItem('uploaded')], mode === 'installed' ? uploadDriver : null);
-    const preferences = sanitizePetPreferences({ galleryItems: items });
+    const user = { ...createBlankSuite(sanitizePetPreferences({}), '上传测试'), id: 'user-suite', galleryItems: items };
+    const preferences = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: user.id, suites: [user] } });
     const archive = await exportActivePetSuitePackageArchive(preferences, uploadDriver);
     expect(archive).not.toBeNull();
 

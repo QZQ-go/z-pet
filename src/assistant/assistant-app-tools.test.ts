@@ -205,6 +205,19 @@ describe('assistant app tool executor', () => {
 		expect(setActiveSuiteId).not.toHaveBeenCalled();
 	});
 
+	it.each(['suite_package_upgrade', 'suite_package_restore'] as const)(
+		'refuses %s for the built-in pet before touching the inbox or install queue', async (tool) => {
+			const submit = vi.fn();
+			const harness = createHarness({ installService: { submit } as never });
+			const request = hostRequest({ tool, suiteId: 'default-suite', requestId: undefined, payloadPath: 'exports/pet.zpet' });
+			await harness.executor.observe(request);
+			expect(harness.resolved[0].result).toEqual({ ok: false, code: 'suite-protected' });
+			expect(harness.client.deliverInboxPayload).not.toHaveBeenCalled();
+			expect(harness.client.writeInboxStatus).not.toHaveBeenCalled();
+			expect(submit).not.toHaveBeenCalled();
+		},
+	);
+
 	it('inspects a delivered archive and returns a low-sensitive summary', async () => {
 		const bundle = createBundle();
 		bundle.manifest.metadata.author = '';

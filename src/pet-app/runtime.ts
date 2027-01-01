@@ -7,6 +7,7 @@ import type { PetMode, PetState } from "../runtime/pet-state";
 import type { PetPreferences } from "../state/pet-preferences";
 import { getActiveSuite } from "../state/pet-preferences-service-state";
 import { resolvePetRuntimeSchedulerConfig } from "../state/pet-preferences-projection";
+import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
 import type { PetWindowController } from "../shell/pet-window";
 import type { MountedPetAppElements } from "./mounted-elements";
 import type { PetRuntimeProjection } from "./runtime-projection";
@@ -124,7 +125,6 @@ export function createMountedPetRuntime({
 }: CreateMountedPetRuntimeOptions): PetRuntime {
 	return createPetRuntime({
 		clipSource: initialRuntimeProjection.clipSource,
-		freeActivityClipsEnabled: initialPreferences.freeActivityClipsEnabled,
 		enableHover,
 		enableClips,
 		stage: elements.stage,
@@ -191,7 +191,7 @@ export function createMountedPetRuntime({
 		dividerPercent: initialPreferences.dividerPercent,
 		performanceProfile,
 		resolveIdleAnimationRenderer,
-		idleMotionStyle: getActiveSuite(initialPreferences).idleMotionStyle,
+		idleMotionStyle: resolveSuiteIdleMotionStyle(getActiveSuite(initialPreferences), initialPreferences),
 		onModeChanged,
 		onPlaybackEvent,
 		onAnimationProjectionChanged,

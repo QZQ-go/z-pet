@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { getActiveSuite } from "../state/pet-preferences-service-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type {
   PetActionEditorModel,
@@ -9,8 +10,9 @@ import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import { mountPetConsoleApp } from "./app";
 import {
   createStorageStub,
+  seedEditableSuitePreferences,
   createTestAppearance,
-  expectDefaultSuiteRestPhoneSource,
+  expectRestPhoneSlotOverrideCleared,
   getActionEditorActionCard,
   getVisibleActionEditorActionCards,
   openActionEditorAdvancedEditor,
@@ -18,7 +20,7 @@ import {
   openRestPhoneActionEditorCard,
   seedTwoSuitePreferences,
 } from "./test-helpers";
-import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
+import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
 
 type CreateDesktopPetActionEditorModel = (
   input: PetActionEditorModelInput,
@@ -88,6 +90,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
@@ -133,7 +136,7 @@ describe("action-editor-card", () => {
     expect(
       restPhoneCard.querySelector('[data-settings-status="rest-phone"]')
         ?.textContent,
-    ).toBe("Default");
+    ).toBe("Custom");
     expect(
       headPatCard.querySelector(
         '[data-action-editor-trigger-tag="pet-click.head"]',
@@ -226,6 +229,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
@@ -257,6 +261,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
@@ -362,6 +367,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
@@ -486,6 +492,7 @@ describe("action-editor-card", () => {
       freeActivityActionGroups: [],
     }));
 
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
@@ -604,6 +611,7 @@ describe("action-editor-card", () => {
       ],
     }));
 
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
@@ -650,6 +658,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,
@@ -679,7 +688,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -706,7 +715,7 @@ describe("action-editor-card", () => {
     resetButton.click();
 
     await flushMicrotasks(12);
-    expectDefaultSuiteRestPhoneSource(readSandboxPreferences(storage));
+    expectRestPhoneSlotOverrideCleared(readSandboxPreferences(storage));
     expect(toastControllerShowMock).toHaveBeenCalledWith({
       title: "已恢复默认素材",
       message: "玩手机",
@@ -719,7 +728,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {
@@ -778,35 +787,12 @@ describe("action-editor-card", () => {
         coverAssetRef: { type: "system", assetId: "default-pet/feedback-shy" },
       }),
     );
-    const phone = preferences.actionGroupsV2!.groups.find(group => group.id === "rest-phone")!.visual.materialPool;
-    expect(preferences.actionGroupMaterialPools).toContainEqual({
-      actionGroupId: "rest-phone",
-      coverMaterialId: phone.materials[0].id,
-      coverAssetRef: { type: "system", assetId: "default-pet/rest-phone" },
-      materialRefs: [
-        {
-          materialId: phone.materials[0].id,
-          assetRef: { type: "system", assetId: "default-pet/rest-phone" },
-          enabled: true,
-        },
-        {
-          materialId: phone.materials[1].id,
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
-          enabled: true,
-        },
-        {
-          materialId: phone.materials[2].id,
-          assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-3" },
-          enabled: true,
-        },
-      ],
-    });
-    expect(
-      preferences.suiteLibrary.suites[0]?.actionGroupMaterialPools?.map(
-        (pool) => pool.actionGroupId,
-      ),
-    ).toEqual(expect.arrayContaining(["feedback-shy", "rest-phone"]));
-    expectDefaultSuiteRestPhoneSource(preferences);
+    const phone = preferences.actionGroupsV2!.groups.find(group => group.id === "rest-phone")!;
+    expect(phone.visual.materialPool.materials).toEqual([]);
+    const activePools = getActiveSuite(preferences).actionGroupMaterialPools ?? [];
+    expect(activePools.find(pool => pool.actionGroupId === "feedback-shy")).toBeDefined();
+    expect(activePools.find(pool => pool.actionGroupId === "rest-phone")?.materialRefs ?? []).toEqual([]);
+    expectRestPhoneSlotOverrideCleared(preferences);
   });
 
   it("shows runtime-applied action labels in flat actionEditor cards and removes legacy action-type copy", async () => {
@@ -814,7 +800,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
-    await seedSandboxPreferences(storage, {
+    await seedEditableSuitePreferences(storage, {
       petScale: 1,
       restConfig: DEFAULT_PET_REST_CONFIG,
       appearanceSources: {},
@@ -880,6 +866,7 @@ describe("action-editor-card", () => {
     const storage = createStorageStub();
     vi.stubGlobal("localStorage", storage);
 
+    await seedEditableSuitePreferences(storage);
     await mountPetConsoleApp(root, {
       appearance: createTestAppearance(),
       storage,

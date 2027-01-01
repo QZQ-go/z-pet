@@ -60,7 +60,7 @@ describe('suite-owned optional projection helpers', () => {
       },
     });
 
-    expect(sanitized.suiteLibrary.suites).toHaveLength(1);
+    expect(sanitized.suiteLibrary.suites).toHaveLength(2);
     for (const suite of sanitized.suiteLibrary.suites) {
       for (const key of ALWAYS_MATERIALIZED_PROJECTION_KEYS) {
         expect(suite[key], `suite key "${key}" must be materialized by sanitize`).toBeDefined();

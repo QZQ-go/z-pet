@@ -1143,12 +1143,13 @@ export function createPetControlSurface({
     const previousState = captureUiState();
     const currentLayout = replyLayout ?? contextMenuLayout ?? quickActionLayout
       ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode, getVisualCalibration?.());
-    if (hoverQuickActions.isVisible()) {
-      if (chatAction?.parentNode === hoverActions) pendingQuickChatRect = chatAction.getBoundingClientRect();
-      preserveQuickActionLayoutOnHide = true;
-      hoverQuickActions.cancel({ blockUntilPointerExit: true });
-      preserveQuickActionLayoutOnHide = false;
+    if (hoverQuickActions.isVisible() && chatAction?.parentNode === hoverActions) {
+      pendingQuickChatRect = chatAction.getBoundingClientRect();
     }
+    // A right-click also takes over an unfinished hover delay.
+    preserveQuickActionLayoutOnHide = true;
+    hoverQuickActions.cancel({ blockUntilPointerExit: true });
+    preserveQuickActionLayoutOnHide = false;
     isContextMenuLeaving = false;
     menuWindowTransition = null;
     contextMenu.inert = false;
@@ -1947,9 +1948,10 @@ export function createPetControlSurface({
           insideActions ||= hit;
         }
       }
-      hoverQuickActions.sample({ insidePet, insideActions, eligible: eligible && canShowHoverQuickActions() });
+      hoverQuickActions.sample({ x, y, insidePet, insideActions, eligible: eligible && canShowHoverQuickActions() });
     },
-    cancelHoverQuickActions(blockUntilPointerExit = false): void {
+    cancelHoverQuickActions(blockUntilPointerExit?: boolean): void {
+      // Pose changes cancel timers without clearing the menu's pointer-exit requirement.
       hoverQuickActions.cancel({ blockUntilPointerExit });
     },
     disposeHoverQuickActions(): void {

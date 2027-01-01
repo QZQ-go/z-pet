@@ -121,20 +121,12 @@ export interface ReplyBubbleLayoutHost {
 	applyLayout(layout?: PetLayoutContract): Promise<void>;
 }
 
-export type SetReplyBubble = (bubble: HTMLElement | null, speech?: SpeechLayout, onPlaced?: () => void) => void;
+export type SetReplyBubble = (bubble: HTMLElement | null, speech?: SpeechLayout) => void;
 
 export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowController, host: ReplyBubbleLayoutHost) {
 	const overlayWindow = isSingleDisplayPetOverlayMode();
 	let element: HTMLElement | null = null;
 	let speech: SpeechLayout | undefined;
-	let placed: (() => void) | undefined;
-
-	function reveal(bubble: HTMLElement) {
-		bubble.style.visibility = "";
-		const acknowledge = placed;
-		placed = undefined;
-		acknowledge?.();
-	}
 	// Reuse the cheek relative to the subject, independent of breathing, drag
 	// and native origin changes. A new portrait or reply gets a fresh sample.
 	let pinned: (Anchor & { src: string }) | undefined;
@@ -188,7 +180,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		let expand = false;
 		const petScale = host.petScale();
 		const frame = root.querySelector("[data-pet-subject-frame]")?.getBoundingClientRect();
-		const image = (speech || bubble.hasAttribute("data-pet-action-line"))
+		const image = speech
 			? root.querySelector<HTMLImageElement>('[data-pet-face-visibility="visible"] .pet-image') : undefined;
 		const src = image?.currentSrc || image?.src;
 		const reuse = src && pinned?.src === src && frame?.width && frame.height
@@ -268,7 +260,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		const position = resolveBubblePosition(anchor, work, side, width, height, bottomReserve);
 		if (layout) {
 			// Pin the first line to the cheek. The panel can then grow downwards.
-			position.y = clamp(anchor.y - 30, work.y + EDGE, work.y + work.height - EDGE - height - ACTION_ROW_RESERVE_PX);
+			position.y = clamp(anchor.y - 30, work.y + EDGE, work.y + work.height - EDGE - height - bottomReserve);
 			// Even at the bottom edge the tail must fit the first, single-line
 			// bubble before its extra lines grow in.
 			position.tailY = clamp(anchor.y - position.y, 16, Math.min(30, height - 16));
@@ -298,7 +290,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		bubble.style.left = (layout && side === "left" ? point.x + width : point.x) + "px";
 		bubble.style.top = point.y + "px";
 		bubble.style.setProperty("--pet-reply-tail-y", position.tailY + "px");
-		reveal(bubble);
+		bubble.style.visibility = "";
 		speech?.play();
 	}
 
@@ -319,7 +311,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			if (version === revision && element && !host.blocked()) {
 				element.style.left = EDGE + "px";
 				element.style.top = EDGE + "px";
-				reveal(element);
+				element.style.visibility = "";
 				if (speech) {
 					element.dataset.petReplyBubbleSide = "right";
 					element.dataset.petSpeechBubbleSide = "left";
@@ -337,6 +329,13 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 	function queue() {
 		dirty = true;
 		if (!frame && !running) frame = window.requestAnimationFrame(() => { void drain(); });
+	}
+
+	function placeBeforePaint() {
+		dirty = true;
+		if (running) return;
+		if (frame) window.cancelAnimationFrame(frame);
+		void drain();
 	}
 
 	function requestPlace(external: boolean) {
@@ -365,10 +364,8 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			scheduleExternal();
 			return;
 		}
-		if (frame) window.cancelAnimationFrame(frame);
 		externalPending = true;
-		dirty = true;
-		void drain();
+		placeBeforePaint();
 	}
 
 	function retryLater() {
@@ -376,8 +373,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		retry = window.setTimeout(schedule, 120);
 	}
 
-	function setBubble(next: HTMLElement | null, nextSpeech?: SpeechLayout, onPlaced?: () => void) {
-		placed = onPlaced;
+	function setBubble(next: HTMLElement | null, nextSpeech?: SpeechLayout) {
 		if (nextSpeech !== speech || next !== element) {
 			pinned = undefined;
 			if (next && nextSpeech) delete next.dataset.petReplyBubbleSide;
@@ -412,6 +408,8 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			const card = root.querySelector(".pet-card");
 			if (card) mutations.observe(card, { attributes: true, attributeFilter: ["class"] });
 			if (!speech) sizes.observe(next);
+			// A clip cue arrives after its canvas draw, still inside this frame.
+			if (next.hasAttribute("data-pet-action-line")) return placeBeforePaint();
 		}
 		queue();
 	}

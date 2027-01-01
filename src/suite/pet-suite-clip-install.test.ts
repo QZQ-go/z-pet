@@ -7,6 +7,7 @@ import {
 import { createPetClipReaders, matchesPetClipIdle } from '../asset-store/pet-clip-assets';
 import { buildInstalledUserAssetRegistry, resolveInstalledUserAssetPath } from '../asset-store/pet-installed-asset-store';
 import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
+import { createEditablePetPreferences } from '../state/editable-pet-test-fixture';
 import { loadPetPreferences, sanitizePetPreferences, savePetPreferences } from '../state/pet-preferences';
 import { cloneSuite, updateSuiteById } from '../state/pet-preferences-service-state';
 import { createFakePreferencesRepository } from '../state/pet-preferences-repository-fake';
@@ -93,9 +94,10 @@ describe('portable v4 performances', () => {
 
   it('keeps an explicit copy’s identity after the last unbind, reload and still-only package roundtrip', async () => {
     const { base, driver } = fixture();
-    const seed = base.suiteLibrary.suites[0];
+    const editable = createEditablePetPreferences();
+    const seed = editable.suiteLibrary.suites[1];
     const copy = cloneSuite(seed, { id: 'copy', name: '副本' });
-    let prefs = { ...base, suiteLibrary: { ...base.suiteLibrary, suites: [seed, copy] } };
+    let prefs = { ...base, suiteLibrary: { ...base.suiteLibrary, suites: [...base.suiteLibrary.suites, copy] } };
     for (const group of copy.actionGroupsV2!.groups) {
       for (const material of group.visual.materialPool.materials) {
         if (!material.clipRef) continue;
@@ -122,7 +124,7 @@ describe('portable v4 performances', () => {
     expect(received.aiPersona).toEqual(seed.aiPersona);
     const empty = { ...received, avatar: undefined, aiPersona: undefined };
     const swapped = sanitizePetPreferences({
-      ...base,
+      ...editable,
       suiteRecoverySlots: { [seed.id]: { suite: { ...empty, id: seed.id }, savedAt: new Date().toISOString() } },
     });
     expect(swapped.suiteRecoverySlots[seed.id].suite.avatar).toBeUndefined();
@@ -183,7 +185,7 @@ describe('portable v4 performances', () => {
       id: 'yawn', clip: other.clips!.gift, enabled: false,
     });
     const changed = updateSuiteById({
-      ...preferences, freeActivityClipsEnabled: false,
+      ...preferences,
       suiteLibrary: { ...preferences.suiteLibrary, suites: [...preferences.suiteLibrary.suites, copy] },
     }, copy.id, patch);
     expect(materials(suite)[1].clipRef).toEqual({ id: 'gift', enabled: true });
@@ -234,6 +236,7 @@ describe('portable v4 performances', () => {
     const service = createPetPreferencesRepositoryService({ repository: createFakePreferencesRepository() });
     await service.mount();
     const operations = createPetPreferencesOperations(service);
+    await operations.createSuite('Editable');
     const target = service.getSnapshot()!.suiteLibrary.activeSuiteId;
     async function replace(next: PetSuite, id: string, restore = false) {
       const outcome = await operations.replaceSuitePackage(target, next, {
@@ -245,7 +248,7 @@ describe('portable v4 performances', () => {
     }
     await replace(suite, 'dynamic-upgrade');
     const before = await replace(still, 'still-upgrade');
-    expect(before.suiteLibrary.suites[0].clips).toBeUndefined();
+    expect(before.suiteLibrary.suites.find(item => item.id === target)!.clips).toBeUndefined();
     const recovery = before.suiteRecoverySlots[target].suite;
     expect(recovery.clips).toEqual(suite.clips);
     const copy = cloneSuite(suite, { id: 'copy', name: 'copy' });
@@ -254,7 +257,7 @@ describe('portable v4 performances', () => {
     expect(collectAppDataAssetReferenceCounts({ suites: [copy] }, index, [recovery]).byAssetId[id]).toBe(2);
     expect((await garbageCollectAppDataAssetStore(driver, before.suiteLibrary, [recovery])).deletedAssets).toEqual([]);
     const after = await replace(recovery, 'restore-dynamic', true);
-    expect(after.suiteLibrary.suites[0].clips).toEqual(suite.clips);
+    expect(after.suiteLibrary.suites.find(item => item.id === target)!.clips).toEqual(suite.clips);
     expect(after.suiteRecoverySlots[target].suite.clips).toBeUndefined();
     const again = await replace(after.suiteRecoverySlots[target].suite, 'restore-static', true);
     expect(again.suiteRecoverySlots[target].suite.clips).toEqual(suite.clips);

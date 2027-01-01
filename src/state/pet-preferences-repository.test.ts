@@ -178,6 +178,20 @@ function runPetPreferencesRepositoryContractSuite(
       expect(again.snapshot.revision).toBe(snapshot.revision);
     });
 
+    it('rejects direct writes to the reserved pet even under an app or startup mutation', async () => {
+      const { repository, snapshot } = await initializeReadyRepository(create);
+      const nextPreferences = structuredClone(snapshot.preferences);
+      nextPreferences.suiteLibrary.suites[0].name = '改名';
+      for (const kind of ['app-field', 'builtin-refresh', 'library-restore'] as const) {
+        const request = createCommitRequest(snapshot, {
+          mutation: createPreferencesMutationIdentity(kind, { fingerprintSource: kind }),
+          nextPreferences,
+        });
+        expect(await repository.commit(request)).toEqual({ status: 'invalid-request', reason: 'suite-protected' });
+      }
+      expect(await repository.load()).toEqual({ status: 'ready', snapshot });
+    });
+
     it('commits with revision+1 and records an inspectable receipt', async () => {
       const { repository, snapshot } = await initializeReadyRepository(create);
       const result = await repository.commit(createCommitRequest(snapshot));

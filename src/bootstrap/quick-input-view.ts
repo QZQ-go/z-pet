@@ -633,6 +633,8 @@ export async function mountQuickInputView(
 
 	function onKeyDown(event: KeyboardEvent): void {
 		if (event.key === "Escape") {
+			if (event.defaultPrevented || !root.isConnected) return;
+			if (event.target !== document.body && !root.contains(event.target as Node)) return;
 			event.preventDefault();
 			hide();
 			return;
@@ -644,7 +646,8 @@ export async function mountQuickInputView(
 		void submitCurrentDraft();
 	}
 
-	root.addEventListener("keydown", onKeyDown);
+	// In WKWebView a mouse click on Send can leave the document body focused.
+	document.addEventListener("keydown", onKeyDown);
 	submitButton.addEventListener("click", () => { void submitCurrentDraft(); });
 	closeButton.addEventListener("click", hide);
 	// ZP-2026-0097.4：preferences reload 由 mountPetTheme 统一承接（含 suiteOverride）。
@@ -672,7 +675,7 @@ export async function mountQuickInputView(
 		hide,
 		dispose() {
 			disposed = true;
-			root.removeEventListener("keydown", onKeyDown);
+			document.removeEventListener("keydown", onKeyDown);
 			window.removeEventListener("focus", focusListener);
 			document.removeEventListener("visibilitychange", visibilityListener);
 			unsubscribePreferences?.();

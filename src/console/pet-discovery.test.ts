@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, expect, it, vi } from "vitest";
-import { flushMicrotasks, readSandboxPreferences } from "../pet-app/test-helpers";
+import { commitSandboxPreferencesFromAnotherWindow, flushMicrotasks, readSandboxPreferences } from "../pet-app/test-helpers";
 import { mountPetConsoleApp } from "./app";
 import type { PetHubClient, PetHubPet } from "./pet-hub-client";
 import { createStorageStub, createTestAppearance, openSuitePanel, seedTwoSuitePreferences } from "./test-helpers";
@@ -62,7 +62,13 @@ it("shows one suggestion with two local pets and permanently retires it at three
 	await seedTwoSuitePreferences(storage);
 	const ui = await open(storage);
 	expect(ui.root.querySelectorAll("[data-hub-pet]")).toHaveLength(1);
-	ui.button("[data-suite-add-default]").click();
+	commitSandboxPreferencesFromAnotherWindow(storage, (preferences) => ({
+		...preferences,
+		suiteLibrary: {
+			...preferences.suiteLibrary,
+			suites: [...preferences.suiteLibrary.suites, { ...preferences.suiteLibrary.suites[1], id: "third-pet", name: "新桌宠" }],
+		},
+	}));
 	await vi.waitFor(() => expect(ui.root.querySelectorAll("[data-suite-card]")).toHaveLength(3));
 	expect(ui.button("[data-hub-online]").hidden).toBe(true);
 	dispose!();

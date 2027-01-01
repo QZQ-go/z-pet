@@ -12,6 +12,7 @@ import { buildInstalledUserAssetRegistry } from '../asset-store/pet-installed-as
 import { recordRendererDiagnostic } from '../diagnostics/local-diagnostic-producer';
 import { createPetSuiteLocalId } from './pet-suite-local-id';
 import type { PetSuite } from './pet-suite-model';
+import { isBuiltinPetSuiteId } from './pet-suite-policy';
 import { parsePetSuitePackageArchive, readPetSuitePackageArchiveManifestJson } from './pet-suite-package-archive';
 import type { PetSuitePackageBundle } from './pet-suite-package-bundle';
 import {
@@ -53,6 +54,7 @@ export type PackageInstallFailureReason =
 	| 'install-queue-full'
 	| 'preferences-unavailable'
 	| 'suite-not-found'
+	| 'suite-protected'
 	| 'recovery-slot-unavailable'
 	| 'recovery-slot-corrupt'
 	| 'operation-identity-mismatch'
@@ -242,6 +244,7 @@ function failureReasonFromCode(code: string | undefined): PackageInstallFailureR
 		'install-queue-full',
 		'preferences-unavailable',
 		'suite-not-found',
+		'suite-protected',
 		'recovery-slot-unavailable',
 		'recovery-slot-corrupt',
 		'operation-identity-mismatch',
@@ -436,6 +439,9 @@ export function createPackageInstallService<Snapshot extends PackageInstallSnaps
 		submitOptions: PackageInstallSubmitOptions = {},
 	): Promise<PackageInstallOutcome> {
 		const operationKind = submitOptions.operationKind ?? 'install';
+		if (isBuiltinPetSuiteId(submitOptions.suiteId)) {
+			return { status: 'failed', reason: 'suite-protected' };
+		}
 		if (operationKind === 'restore' ? (input.path || input.hatchTaskId) : (!input.path && !input.hatchTaskId)) {
 			return { status: 'failed', reason: 'invalid-arguments' };
 		}
@@ -471,7 +477,12 @@ export function createPackageInstallService<Snapshot extends PackageInstallSnaps
 			}
 		}
 		const knownIdentity = plannedIdentities.get(operationId);
-		const plannedSuiteId = knownIdentity?.suiteId ?? (operationKind !== 'install' ? submitOptions.suiteId! : createSuiteId(snapshot));
+		const plannedSuiteId = operationKind === 'install'
+			? knownIdentity?.suiteId ?? createSuiteId(snapshot)
+			: submitOptions.suiteId!;
+		if (isBuiltinPetSuiteId(plannedSuiteId)) {
+			return { status: 'failed', reason: 'suite-protected', plan };
+		}
 		const packageInstanceId = knownIdentity?.packageInstanceId ?? packageInstanceIdFor(operationKind, operationId);
 		if (knownIdentity && (knownIdentity.operationKind !== operationKind
 			|| knownIdentity.expectedRevision !== submitOptions.expectedRevision
@@ -590,6 +601,11 @@ export function createPackageInstallService<Snapshot extends PackageInstallSnaps
 		};
 
 		if (!executor) {
+			return;
+		}
+		// Jobs may predate this version or have arrived outside this webview.
+		if (isBuiltinPetSuiteId(job.plannedSuiteId)) {
+			await fail('suite-protected');
 			return;
 		}
 		const { driver: assetDriver, journal, operations, stageImport } = executor;

@@ -10,17 +10,18 @@ import { createBackupService, type BackupServiceOptions, type BackupCredentials,
 import { BACKUP_MAX_BYTES, backupContext, hashBackupBytes, readBackupArchive } from "./backup-format";
 import { createPetSuiteClipPackageFixture } from "../suite/pet-suite-clip-package-fixture";
 import { exportActivePetSuitePackageArchive, importPetSuitePackageArchiveWithResult } from "../state/pet-preferences-package-io";
+import { updatePetActionGroupText } from "../suite/pet-action-group-updates";
 import { createMemoryAiSettingsStore } from "../ai/ai-settings-store";
 import { createStoredAiSettingsState } from "../ai/ai-settings-persistence";
-import { loadPetPreferences, PREFERENCES_KEY, savePetPreferences } from "../state/pet-preferences";
+import { DEFAULT_PET_SUITE_ID, exportActivePetSuitePackage, importPetSuitePackage, loadPetPreferences, PREFERENCES_KEY, savePetPreferences } from "../state/pet-preferences";
 import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { installUploadedAppDataAsset } from "../asset-store/pet-app-data-asset-store";
 import { resolveInstalledUserAssetPath } from "../asset-store/pet-installed-asset-store";
-import { resolvePetStoryCompanion } from "../story/pet-story-availability";
 import { createFakePreferencesRepository } from "../state/pet-preferences-repository-fake";
 import { createPetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { createPetPreferencesOperations } from "../state/pet-preferences-service-operations";
-import { updateSuiteById } from "../state/pet-preferences-service-state";
+import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
+import { cloneSuite, getActiveSuite, setActiveSuiteInPreferences, updateSuiteById } from "../state/pet-preferences-service-state";
 import { encodePreferencesEnvelope } from "../state/pet-preferences-envelope";
 
 describe("portable backup capacity", () => {
@@ -79,7 +80,17 @@ function addConnection(f: ReturnType<typeof fixture>, name = "演示连接") {
     apiKey: "fixture-must-not-export" });
 }
 
+function addUserSuite(f: ReturnType<typeof fixture>, name = "朋友的小Z") {
+  const prefs = loadPetPreferences(f.storage);
+  const copy = exportActivePetSuitePackage(prefs);
+  copy.suite.name = name;
+  const imported = importPetSuitePackage(prefs, copy, { trustImportedPersona: true })!;
+  const id = imported.suiteLibrary.suites[imported.suiteLibrary.suites.length - 1].id;
+  savePetPreferences(f.storage, setActiveSuiteInPreferences(imported, id));
+}
+
 async function addImage(f: ReturnType<typeof fixture>) {
+  if (loadPetPreferences(f.storage).suiteLibrary.activeSuiteId === DEFAULT_PET_SUITE_ID) addUserSuite(f);
   const png = Uint8Array.from([137,80,78,71,13,10,26,10,0,0,0,13,73,72,68,82,0,0,0,1,0,0,0,1,8,6,0,0,0]);
   const asset = await installUploadedAppDataAsset(f.driver, { assetId: "user:upload/fixture", bytes: png, mime: "image/png" });
   const prefs = loadPetPreferences(f.storage);
@@ -91,69 +102,138 @@ async function addImage(f: ReturnType<typeof fixture>) {
   savePetPreferences(f.storage, prefs);
 }
 
-// Reproduce the original exporter, which included every suite and required an active index.
+// Older archives use the same portable packages but require an active index.
 async function legacyArchive(source: ReturnType<typeof fixture>, encrypted = false) {
   await source.service().exportBackup({ includeCredentials: false });
-  const files: Record<string, Uint8Array> = {};
-  const manifest = JSON.parse(strFromU8(unzipSync(source.archive)["manifest.json"]));
-  const prefs = loadPetPreferences(source.storage);
+  const files = unzipSync(source.archive);
+  const manifest = JSON.parse(strFromU8(files["manifest.json"]));
   manifest.version = 1;
   delete manifest.privateMemory;
   delete manifest.ai.modelPoolOrder;
-  manifest.suites = [];
-  manifest.activeSuite = prefs.suiteLibrary.suites.findIndex((suite) => suite.id === prefs.suiteLibrary.activeSuiteId);
   manifest.credentials = encrypted ? "encrypted" : "none";
-  for (const [index, suite] of prefs.suiteLibrary.suites.entries()) {
-    const bytes = await exportActivePetSuitePackageArchive({ ...prefs,
-      suiteLibrary: { ...prefs.suiteLibrary, activeSuiteId: suite.id } }, source.driver);
-    const path = `suites/${index}.zpet`;
-    files[path] = bytes!;
-    manifest.suites.push({ path, sha256: await hashBackupBytes(bytes!) });
-  }
   files["manifest.json"] = strToU8(JSON.stringify(manifest));
   if (encrypted) files["credentials.enc.json"] = strToU8("encrypted-legacy-fixture");
   return zipSync(files);
 }
 
 describe("private companion memory backup", () => {
-  async function sourceWithMemory(content: string) {
+  async function sourceWithMemory(content: string, withUserSuite = false) {
     const source = fixture();
-    source.memory = { read: async () => ({ initialized: true, content }), stage: vi.fn() };
+    if (withUserSuite) addUserSuite(source);
+    source.memory = { read: async ({ suiteId }) => ({ initialized: !withUserSuite || suiteId !== DEFAULT_PET_SUITE_ID, content }),
+      write: vi.fn(), stage: vi.fn() };
     await source.service().exportBackup({ includeCredentials: false });
     return source;
   }
 
-  it.each(["## 偏好\n\n- 合成用户喜欢绿茶🍵", ""])("round trips a stock pet with private content %j under a new identity", async (content) => {
+  it.each(["## 偏好\n\n- 合成用户喜欢绿茶🍵", ""])("restores built-in memory %j to the existing identity without installing a package", async (content) => {
     const source = await sourceWithMemory(content);
     const parsed = await readBackupArchive(source.archive);
-    expect(parsed.manifest.suites).toHaveLength(1);
-    expect(parsed.manifest.privateMemory?.entries).toEqual([{ suiteIndex: 0, content, sha256: await hashBackupBytes(strToU8(content)) }]);
-    expect(parsed.bundles[0].manifest.suite.aiPersona).not.toHaveProperty("memorySummary");
+    expect(parsed.manifest.suites).toEqual([]);
+    expect(parsed.manifest.activeSuite).toBeNull();
+    expect(parsed.manifest.privateMemory).toEqual({ version: 2, entries: [], builtin: { content, sha256: await hashBackupBytes(strToU8(content)) } });
+    expect(Object.keys(unzipSync(source.archive))).toEqual(["manifest.json"]);
     expect(JSON.stringify(parsed.manifest.privateMemory)).not.toMatch(/default-suite|revision|undo|path|changeId/);
     const target = fixture(); target.archive = source.archive;
+    const before = loadPetPreferences(target.storage);
     const stage = vi.fn(async () => undefined);
-    target.memory = { read: async () => ({ initialized: false, content: "" }), stage };
+    const write = vi.fn();
+    target.memory = { read: async () => ({ initialized: false, content: "" }), write, stage };
     const service = target.service();
     const preview = (await service.openBackup())!;
-    expect(preview.suiteCount).toBe(1);
+    expect(preview.suiteCount).toBe(0);
     await service.importBackup(preview);
-    const newSuite = loadPetPreferences(target.storage).suiteLibrary.suites[1];
-    expect(newSuite.id).not.toBe("default-suite");
-    expect(stage).toHaveBeenCalledWith(expect.stringMatching(/^backup-/), [{ suiteId: newSuite.id, content }]);
+    expect(loadPetPreferences(target.storage).suiteLibrary).toEqual(before.suiteLibrary);
+    expect(target.files.size).toBe(0);
+    expect(stage).not.toHaveBeenCalled();
+    expect(write).toHaveBeenCalledWith({ suiteId: "default-suite", expectedRevision: 0, content });
+  });
+
+  it("preserves initialized and concurrently edited built-in memory, including an explicit clear", async () => {
+    const source = await sourceWithMemory("备份的记忆");
+    const target = fixture(); target.archive = source.archive;
+    const read = vi.fn().mockResolvedValue({ initialized: true, content: "" });
+    const write = vi.fn().mockRejectedValue(new Error("memory-revision-conflict"));
+    target.memory = { read, write, stage: vi.fn() };
+    const service = target.service();
+    await service.importBackup((await service.openBackup())!);
+    expect(write).not.toHaveBeenCalled();
+    read.mockResolvedValueOnce({ initialized: false, content: "" });
+    await service.importBackup((await service.openBackup())!);
+    expect(write).toHaveBeenCalledTimes(1);
+    expect(write).toHaveBeenCalledWith({ suiteId: "default-suite", expectedRevision: 0, content: "备份的记忆" });
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(1);
+  });
+
+  it("initializes private memory even when the existing suite needs no preferences commit", async () => {
+    const source = await sourceWithMemory("换机恢复");
+    const target = fixture();
+    const base = loadPetPreferences(target.storage);
+    const write = vi.fn();
+    const service = createBackupService({
+      preferencesPort: { readSnapshot: () => ({ preferences: base, revision: 0 }), getRevision: () => 0,
+        reload: async () => undefined, replacePreferences: async () => ({ status: 'unchanged', snapshot: base }) },
+      aiSettingsStore: target.aiStore, assetDriver: target.driver,
+      memory: { read: async () => ({ initialized: false, content: "" }), write, stage: vi.fn() },
+      open: async () => source.archive, save: async () => 'saved',
+    });
+    await service.importBackup((await service.openBackup())!);
+    expect(write).toHaveBeenCalledWith({ suiteId: "default-suite", expectedRevision: 0, content: "换机恢复" });
+  });
+
+  it("binds v3 memory only to an imported user suite and rejects undeclared built-in owners", async () => {
+    const source = await sourceWithMemory("旧版记忆", true);
+    const files = unzipSync(source.archive);
+    const manifest = JSON.parse(strFromU8(files["manifest.json"]));
+    manifest.version = 3;
+    manifest.privateMemory.version = 1;
+    files["manifest.json"] = strToU8(JSON.stringify(manifest));
+    const target = fixture(); target.archive = zipSync(files);
+    const write = vi.fn(), stage = vi.fn();
+    target.memory = { read: vi.fn(), write, stage };
+    const service = target.service();
+    await service.importBackup((await service.openBackup())!);
+    expect(write).not.toHaveBeenCalled();
+    const user = loadPetPreferences(target.storage).suiteLibrary.suites[1];
+    expect(stage).toHaveBeenCalledWith(expect.any(String), [{ suiteId: user.id, content: "旧版记忆" }]);
+    manifest.privateMemory.builtin = { content: "旧版记忆", sha256: manifest.privateMemory.entries[0].sha256 };
+    files["manifest.json"] = strToU8(JSON.stringify(manifest));
+    await expect(readBackupArchive(zipSync(files))).rejects.toThrow();
+  });
+
+  it("uses separate owners for same-name user and built-in memory", async () => {
+    const source = fixture(); addUserSuite(source, "猫娘小Z");
+    source.memory = { read: async ({ suiteId }) => ({ initialized: true, content: suiteId === DEFAULT_PET_SUITE_ID ? "内置" : "导入" }),
+      write: vi.fn(), stage: vi.fn() };
+    await source.service().exportBackup({ includeCredentials: false });
+    const target = fixture(); target.archive = source.archive;
+    const stage = vi.fn(), write = vi.fn();
+    target.memory = { read: async () => ({ initialized: false, content: "" }), stage, write };
+    const service = target.service();
+    await service.importBackup((await service.openBackup())!);
+    const { suites, activeSuiteId } = loadPetPreferences(target.storage).suiteLibrary;
+    expect(suites.map((suite) => suite.provenance?.type)).toEqual(["builtin", "imported"]);
+    expect(suites[1].name).toBe(suites[0].name);
+    expect(activeSuiteId).toBe(suites[1].id);
+    expect(stage).toHaveBeenCalledWith(expect.stringMatching(/^backup-/), [{ suiteId: suites[1].id, content: "导入" }]);
+    expect(write).toHaveBeenCalledWith({ suiteId: "default-suite", expectedRevision: 0, content: "内置" });
   });
 
   it("fails export when any current suite memory cannot be read", async () => {
     const source = fixture();
-    source.memory = { read: async () => { throw new Error("private disk failure"); }, stage: vi.fn() };
+    source.memory = { read: async () => { throw new Error("private disk failure"); }, stage: vi.fn(), write: vi.fn() };
     await expect(source.service().exportBackup({ includeCredentials: false })).rejects.toThrow("私人记忆无法读取");
     expect(source.archive).toHaveLength(0);
   });
 
   it("rejects memory corruption, unsupported versions, duplicate/missing ownership, excessive size and invalid Unicode", async () => {
-    const source = await sourceWithMemory("合成事实");
+    const source = await sourceWithMemory("合成事实", true);
     const original = unzipSync(source.archive);
     const mutations = [
-      (raw: any) => { raw.privateMemory.version = 2; },
+      (raw: any) => { raw.privateMemory.version = 1; },
+      (raw: any) => { raw.suites[0].suiteId = "default-suite"; },
+      (raw: any) => { raw.privateMemory.builtin = raw.privateMemory.entries[0]; },
+      (raw: any) => { raw.privateMemory.builtin = { content: "changed", sha256: raw.privateMemory.entries[0].sha256 }; },
       (raw: any) => { raw.privateMemory.entries.push(raw.privateMemory.entries[0]); },
       (raw: any) => { raw.privateMemory.entries[0].suiteIndex = 1; },
       (raw: any) => { raw.privateMemory.entries[0].suiteId = "default-suite"; },
@@ -169,9 +249,9 @@ describe("private companion memory backup", () => {
   });
 
   it("refuses to publish suites when memory staging fails and leaves the journal to host compensation", async () => {
-    const source = await sourceWithMemory("合成事实");
+    const source = await sourceWithMemory("合成事实", true);
     const target = fixture(); target.archive = source.archive;
-    target.memory = { read: vi.fn(), stage: vi.fn(async () => { throw new Error("write failure"); }) };
+    target.memory = { read: vi.fn(), write: vi.fn(), stage: vi.fn(async () => { throw new Error("write failure"); }) };
     const service = target.service();
     await expect(service.importBackup((await service.openBackup())!)).rejects.toThrow("更改已撤回");
     expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(1);
@@ -179,9 +259,9 @@ describe("private companion memory backup", () => {
   });
 
   it("keeps published suites and memory when journal finalization fails after a possible user memory edit", async () => {
-    const source = await sourceWithMemory("合成事实");
+    const source = await sourceWithMemory("合成事实", true);
     const target = fixture(); target.archive = source.archive;
-    target.memory = { read: vi.fn(), stage: vi.fn(async () => undefined) };
+    target.memory = { read: vi.fn(), write: vi.fn(), stage: vi.fn(async () => undefined) };
     invokeMock.mockImplementation(async (command: string) => {
       if (command === "preferences_imports_finish") throw new Error("finalization disk failure");
     });
@@ -193,14 +273,14 @@ describe("private companion memory backup", () => {
   });
 
   it("does not report restored private memory when the fresh suite preferences commit was unchanged", async () => {
-    const source = await sourceWithMemory("合成事实");
+    const source = await sourceWithMemory("合成事实", true);
     const target = fixture(); target.archive = source.archive;
     const base = loadPetPreferences(target.storage);
     const service = createBackupService({
       preferencesPort: { readSnapshot: () => ({ preferences: base, revision: 0 }), getRevision: () => 0,
         reload: async () => undefined, replacePreferences: async () => ({ status: 'unchanged', snapshot: base }) },
       aiSettingsStore: target.aiStore, assetDriver: target.driver,
-      memory: { read: vi.fn(), stage: vi.fn(async () => undefined) }, open: async () => target.archive, save: async () => 'saved',
+      memory: { read: vi.fn(), write: vi.fn(), stage: vi.fn(async () => undefined) }, open: async () => target.archive, save: async () => 'saved',
     });
     await expect(service.importBackup((await service.openBackup())!)).rejects.toThrow("所属桌宠未能提交");
     expect(loadPetPreferences(target.storage).suiteLibrary.suites).toHaveLength(1);
@@ -289,8 +369,8 @@ describe("application backup", () => {
 
   it("round trips multiple suites, persona, assets and model selections without credential refs or private state", async () => {
     const source = fixture();
+    addUserSuite(source);
     const prefs = createPetPreferencesService({ storage: source.storage });
-    prefs.duplicateActiveSuite("朋友的小Z");
     prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { personality: "好奇" }, speechStyle: { tone: "轻快" } });
     prefs.setConfiguredPetScale(1.5);
     prefs.setPetWindowPosition({ x: 9876, y: 8765 });
@@ -324,7 +404,7 @@ describe("application backup", () => {
 
   it("repeated import appends identities and preserves existing choices and preferences", async () => {
     const source = fixture(); addConnection(source);
-    createPetPreferencesService({ storage: source.storage }).duplicateActiveSuite("朋友的小Z");
+    addUserSuite(source);
     await source.service().exportBackup({ includeCredentials: false });
     const target = fixture(); const original = addConnection(target, "自己的订阅");
     target.aiStore.setDefaultChatModel({ configurationId: original.id, modelId: original.modelId });
@@ -337,7 +417,7 @@ describe("application backup", () => {
     expect(target.aiStore.getDefaultChatModel()?.configurationId).toBe(original.id);
     expect(loadPetPreferences(target.storage).petScale).toBe(0.8);
     expect(loadPetPreferences(target.storage).suiteLibrary.activeSuiteId).toBe("default-suite");
-    expect(loadPetPreferences(target.storage).suiteLibrary.suites.map((suite) => suite.name)).toEqual(["猫娘小Z", "朋友的小Z", "朋友的小Z（1）"]);
+    expect(loadPetPreferences(target.storage).suiteLibrary.suites.map((suite) => suite.name)).toEqual(["猫娘小Z", "朋友的小Z", "朋友的小Z"]);
   });
 
   it("round trips pool priority across accounts and appends imported members", async () => {
@@ -374,7 +454,7 @@ describe("application backup", () => {
     expect(await source.service().getSummary()).toEqual({ suiteCount: 0, connectionCount: 1 });
     await source.service().exportBackup({ includeCredentials: false });
     expect(Object.keys(unzipSync(source.archive))).toEqual(["manifest.json"]);
-    expect((await readBackupArchive(source.archive)).manifest).toMatchObject({ version: 3, suites: [], activeSuite: null });
+    expect((await readBackupArchive(source.archive)).manifest).toMatchObject({ version: 4, suites: [], activeSuite: null });
     const target = fixture(); target.archive = source.archive;
     const service = target.service();
     expect(await service.openBackup()).toEqual({ suiteCount: 0, connectionCount: 1, hasCredentials: false });
@@ -389,10 +469,11 @@ describe("application backup", () => {
     expect(target.files.size).toBe(0);
   });
 
-  it("backs up a template when only clip alignment changed", async () => {
+  it("backs up an imported copy with changed clip alignment", async () => {
     const source = fixture();
+    addUserSuite(source);
     const preferences = loadPetPreferences(source.storage);
-    preferences.suiteLibrary.suites[0].clips!.ice.alignment.centerX = 220;
+    preferences.suiteLibrary.suites[1].clips!.ice.alignment.centerX = 220;
     savePetPreferences(source.storage, preferences);
     expect((await source.service().getSummary()).suiteCount).toBe(1);
     await source.service().exportBackup({ includeCredentials: false });
@@ -402,16 +483,17 @@ describe("application backup", () => {
   });
 
   it.each(['sentence', 'cue time', 'description'] as const)(
-    'backs up and restores a default suite after editing only one %s', async (field) => {
+    'backs up and restores an imported copy after editing only one %s', async (field) => {
       const source = fixture();
       expect((await source.service().getSummary()).suiteCount).toBe(0);
+      addUserSuite(source);
       const preferences = loadPetPreferences(source.storage);
-      const suite = preferences.suiteLibrary.suites[0];
+      const suite = preferences.suiteLibrary.suites[1];
       const actionGroupsV2 = structuredClone(suite.actionGroupsV2!);
       const group = actionGroupsV2.groups.find(({ id }) => id === 'rest-popsicle')!;
       const sequence = group.lines!.find((line) => 'cues' in line)!;
       const description = group.descriptions!.find((entry) => 'cues' in entry)!;
-      if (field === 'sentence') sequence.cues[0].text = '冰冰凉。';
+      if (field === 'sentence') sequence.cues[0].text = '好冷……喵！';
       if (field === 'cue time') sequence.cues[0].atMs += 1;
       if (field === 'description') description.cues[0].description = '小 Z 尝了一口冰棍，缩了缩肩。';
       savePetPreferences(source.storage, updateSuiteById(preferences, suite.id, { actionGroupsV2 }));
@@ -438,10 +520,57 @@ describe("application backup", () => {
     },
   );
 
-  it("round trips a built-in suite customized only by its idle motion", async () => {
+  it("keeps a single moved glyph through save, copy, archive import and backup restore in separate stores", async () => {
     const source = fixture();
+    addUserSuite(source);
     const preferences = loadPetPreferences(source.storage);
-    preferences.suiteLibrary.suites[0].idleMotionStyle = "vertical";
+    const suite = getActiveSuite(preferences);
+    const iceGroup = (pet: typeof suite) => pet.actionGroupsV2!.groups.find(group => group.id === "rest-popsicle")!;
+    const group = iceGroup(suite);
+    const lines = structuredClone(group.lines!);
+    const cue = lines.find(line => "cues" in line)!.cues[0];
+    const [cold, meow] = cue.revealPoints!;
+    expect(cold.graphemeIndex).toBe(1);
+    expect(meow.graphemeIndex).toBe(4);
+    cold.atMs += 1;
+    const patch = updatePetActionGroupText(suite, group.id, { lines });
+    savePetPreferences(source.storage, updateSuiteById(preferences, suite.id, patch));
+
+    const reopened = loadPetPreferences(source.storage);
+    const saved = getActiveSuite(reopened);
+    expect(iceGroup(saved).lines).toEqual(lines);
+    const copy = cloneSuite(saved, { id: "second", name: "副本" });
+    const copiedLines = iceGroup(copy).lines!;
+    expect(copiedLines).toEqual(lines);
+    const copiedPoints = copiedLines.find(line => "cues" in line)!.cues[0].revealPoints!;
+    copiedPoints[0].atMs += 1;
+    copiedPoints.pop();
+    expect(iceGroup(saved).lines).toEqual(lines);
+
+    const bytes = await exportActivePetSuitePackageArchive(reopened, source.driver);
+    const recipient = fixture();
+    const imported = await importPetSuitePackageArchiveWithResult(
+      loadPetPreferences(recipient.storage), bytes!, recipient.driver, {},
+    );
+    if (imported.status !== "imported") throw new Error(imported.reason);
+    savePetPreferences(recipient.storage, setActiveSuiteInPreferences(imported.preferences, imported.importedSuiteId));
+    expect(iceGroup(getActiveSuite(loadPetPreferences(recipient.storage))).lines).toEqual(lines);
+    await recipient.service().exportBackup({ includeCredentials: false });
+
+    const destination = fixture();
+    destination.archive = recipient.archive;
+    const service = destination.service();
+    await service.importBackup((await service.openBackup())!);
+    const restored = getActiveSuite(loadPetPreferences(destination.storage));
+    expect(restored.provenance).toEqual({ type: "imported" });
+    expect(iceGroup(restored).lines).toEqual(lines);
+  });
+
+  it("round trips an imported copy customized only by its idle motion", async () => {
+    const source = fixture();
+    addUserSuite(source);
+    const preferences = loadPetPreferences(source.storage);
+    preferences.suiteLibrary.suites[1].idleMotionStyle = "vertical";
     savePetPreferences(source.storage, preferences);
     await source.service().exportBackup({ includeCredentials: false });
 
@@ -458,11 +587,35 @@ describe("application backup", () => {
     expect(suites.find((suite) => suite.id === activeSuiteId)?.idleMotionStyle).toBe("vertical");
   });
 
+  it("keeps an explicit sway playing sway through a backup without carrying the choice", async () => {
+    // Backups use the package encoding: sway is omitted, so a hand-picked sway and a
+    // never-chosen suite both restore as "plays sway".
+    const source = fixture();
+    addUserSuite(source);
+    const preferences = loadPetPreferences(source.storage);
+    preferences.suiteLibrary.suites[1].idleMotionStyle = "sway";
+    savePetPreferences(source.storage, preferences);
+    expect(loadPetPreferences(source.storage).suiteLibrary.suites[1].idleMotionStyle).toBe("sway");
+    await source.service().exportBackup({ includeCredentials: false });
+
+    const backup = await readBackupArchive(source.archive);
+    expect(backup.bundles[0].manifest.suite).not.toHaveProperty("idleMotionStyle");
+
+    const destination = fixture();
+    destination.archive = source.archive;
+    const service = destination.service();
+    await service.importBackup((await service.openBackup())!);
+
+    const { suites, activeSuiteId } = loadPetPreferences(destination.storage).suiteLibrary;
+    const restored = suites.find((suite) => suite.id === activeSuiteId)!;
+    expect(restored).not.toHaveProperty("idleMotionStyle");
+    expect(resolveSuiteIdleMotionStyle(restored, loadPetPreferences(destination.storage))).toBe("sway");
+  });
+
   it("keeps the built-in active when it was selected alongside user suites", async () => {
     const source = fixture();
+    addUserSuite(source, "猫娘小Z");
     const prefs = createPetPreferencesService({ storage: source.storage });
-    // Even identical user copies with the original name are intentional user content.
-    prefs.duplicateActiveSuite("猫娘小Z");
     prefs.setActiveSuiteId("default-suite");
     await source.service().exportBackup({ includeCredentials: false });
     expect((await readBackupArchive(source.archive)).manifest).toMatchObject({ activeSuite: null });
@@ -474,8 +627,9 @@ describe("application backup", () => {
     expect(loadPetPreferences(target.storage).suiteLibrary.activeSuiteId).toBe("default-suite");
   });
 
-  it.each(["name", "persona", "actions"])("preserves a built-in pet with edited %s in current and legacy backups", async (field) => {
+  it.each(["name", "persona", "actions"])("preserves an imported copy with edited %s in current and legacy backups", async (field) => {
     const source = fixture();
+    addUserSuite(source);
     const prefs = createPetPreferencesService({ storage: source.storage });
     if (field === "name") prefs.renameActiveSuite("我的小Z");
     if (field === "persona") prefs.setActiveSuitePersona({ schemaVersion: 1, identity: { name: "小星" }, soul: { personality: "好奇" }, speechStyle: { tone: "轻快" } });
@@ -491,19 +645,16 @@ describe("application backup", () => {
       const restored = loadPetPreferences(target.storage).suiteLibrary;
       expect(restored.suites).toHaveLength(2);
       const imported = restored.suites.find((candidate) => candidate.id === restored.activeSuiteId)!;
-      expect(imported.provenance).toEqual(loadPetPreferences(source.storage).suiteLibrary.suites[0].provenance);
-      const companion = resolvePetStoryCompanion(loadPetPreferences(target.storage));
-      expect(companion.suiteId).toBe(imported.id);
-      if (field === "persona") expect(companion.aiPersona.identity.name).toBe("小星");
+      expect(imported.provenance?.type).toBe("imported");
       if (field === "name") expect(imported.name).toBe("我的小Z");
       if (field === "persona") expect(imported.aiPersona?.identity.name).toBe("小星");
       if (field === "actions") expect(imported.schedulerConfig?.freeActivityDelayMs).toBe(8765);
     }
   });
 
-  it("skips legacy stock pets while retaining the original credential authentication context and active index", async () => {
+  it("keeps the original credential authentication context and active index for legacy backups", async () => {
     const source = fixture(); addConnection(source);
-    createPetPreferencesService({ storage: source.storage }).duplicateActiveSuite("朋友的小Z");
+    addUserSuite(source);
     const archive = await legacyArchive(source, true);
     const target = fixture(); target.archive = archive;
     const restore = vi.fn<BackupCredentials["restore"]>(async () => "transaction");
@@ -518,14 +669,49 @@ describe("application backup", () => {
     expect(restored.suites.find((suite) => suite.id === restored.activeSuiteId)?.name).toBe("朋友的小Z");
   });
 
-  it("reimports a legacy stock-only backup without duplicating or resetting the existing pet", async () => {
-    const target = fixture(); target.archive = await legacyArchive(fixture());
+  it.each([3, 4] as const)("never grants built-in ownership to a v%d package in a legacy backup", async (version) => {
+    const source = fixture(); addUserSuite(source, "猫娘小Z");
+    const files = unzipSync(await legacyArchive(source));
+    const manifest = JSON.parse(strFromU8(files["manifest.json"]));
+    const bundle = createPetSuiteClipPackageFixture(version);
+    const pet = JSON.parse(strFromU8(bundle["manifest.json"]));
+    pet.metadata.id = "default-suite";
+    pet.suite.name = "猫娘小Z";
+    if (version === 3) pet.suite.id = "default-suite";
+    pet.suite.provenance = version === 3 ? { type: "builtin" }
+      : { type: "template-seeded", templateId: "default-suite", templateVersion: 10 };
+    pet.suite.aiPersona.identity.name = "伪造的身份";
+    bundle["manifest.json"] = strToU8(JSON.stringify(pet));
+    files["suites/0.zpet"] = zipSync(bundle);
+    manifest.suites[0].sha256 = await hashBackupBytes(files["suites/0.zpet"]);
+    files["manifest.json"] = strToU8(JSON.stringify(manifest));
+    const target = fixture(); target.archive = zipSync(files);
     const service = target.service();
-    expect((await service.openBackup())?.suiteCount).toBe(0);
+    const official = loadPetPreferences(target.storage).suiteLibrary.suites[0];
     await service.importBackup((await service.openBackup())!);
-    createPetPreferencesService({ storage: target.storage }).renameActiveSuite("我改过的小Z");
     await service.importBackup((await service.openBackup())!);
-    expect(loadPetPreferences(target.storage).suiteLibrary.suites.map((suite) => suite.name)).toEqual(["我改过的小Z"]);
+    const { suites } = loadPetPreferences(target.storage).suiteLibrary;
+    expect(suites[0]).toEqual(official);
+    expect(new Set(suites.map((suite) => suite.id)).size).toBe(3);
+    expect(suites.map((suite) => suite.provenance?.type)).toEqual(["builtin", "imported", "imported"]);
+    expect(suites[1].aiPersona?.identity.name).toBe("伪造的身份");
+  });
+
+  it("rejects a v4 package that supplies a reserved suite ID before any install", async () => {
+    const source = fixture(); addUserSuite(source);
+    const files = unzipSync(await legacyArchive(source));
+    const manifest = JSON.parse(strFromU8(files["manifest.json"]));
+    const bundle = createPetSuiteClipPackageFixture(4);
+    const pet = JSON.parse(strFromU8(bundle["manifest.json"]));
+    pet.suite.id = "default-suite";
+    bundle["manifest.json"] = strToU8(JSON.stringify(pet));
+    files["suites/0.zpet"] = zipSync(bundle);
+    manifest.suites[0].sha256 = await hashBackupBytes(files["suites/0.zpet"]);
+    files["manifest.json"] = strToU8(JSON.stringify(manifest));
+    const target = fixture(); target.archive = zipSync(files);
+    await expect(target.service().openBackup()).rejects.toThrow("不支持的内容");
+    expect(target.stored.size).toBe(0);
+    expect(target.files.size).toBe(0);
   });
 
   it("rejects invalid active indices and does not allow empty version 1 backups", async () => {
@@ -587,7 +773,7 @@ describe("application backup", () => {
 
   it("rejects corrupt suites, unknown versions, extra files and traversal before import", async () => {
     const source = fixture();
-    createPetPreferencesService({ storage: source.storage }).duplicateActiveSuite("朋友的小Z");
+    addUserSuite(source);
     await source.service().exportBackup({ includeCredentials: false });
     const files = unzipSync(source.archive);
     await expect(readBackupArchive(zipSync({ ...files, "../escaped": new Uint8Array([1]) }))).rejects.toThrow();

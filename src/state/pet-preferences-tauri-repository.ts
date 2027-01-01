@@ -175,6 +175,7 @@ export function createTauriAppDataPreferencesRepository(): PetPreferencesReposit
             'invalid-mutation-identity',
             'invalid-expected-revision',
             'invalid-preferences',
+            'suite-protected',
             'mutation-identity-mismatch',
           ] as const;
 

@@ -53,10 +53,13 @@ pub(super) fn read_hatch_create_request(value: &Value) -> Result<HatchCreateRequ
 
     let description = optional_hatch_create_text(value.get("description"), 500)?;
     let style = optional_hatch_create_text(value.get("style"), 240)?;
+    // Both explicit choices are persisted: the assembler defaults an absent
+    // field to vertical, so an author's "sway" must survive the hand-off.
     let idle_motion_style = match value.get("idleMotionStyle") {
         None => None,
-        Some(Value::String(value)) if value == "sway" => None,
-        Some(Value::String(value)) if value == "vertical" => Some(value.clone()),
+        Some(Value::String(value)) if matches!(value.as_str(), "sway" | "vertical") => {
+            Some(value.clone())
+        }
         _ => return Err("Invalid hatch task idle motion style".to_string()),
     };
     let interaction = match value.get("interactionProfile") {

@@ -47,6 +47,9 @@ SUPPORTED_PACKAGE_VERSIONS = (PACKAGE_VERSION, CLIP_PACKAGE_VERSION)
 MAX_MATERIALS_PER_PACKAGE = 128
 MAX_MATERIALS_PER_ACTION_GROUP = MAX_MATERIALS_PER_PACKAGE
 IDLE_MOTION_STYLES = {"sway", "vertical"}
+# An author who says nothing gets upright vertical breathing. Only an explicit
+# "sway" keeps the legacy omission from the package suite block.
+DEFAULT_IDLE_MOTION_STYLE = "vertical"
 _MISSING = object()
 PACKAGE_SUPPORTED_ACTION_GROUP_SLOTS = {
     "idle": "idle",
@@ -409,9 +412,12 @@ def build_v2_suite(
     Routes are derived from the effective bindings; the optional
     interactionProfile provenance summary is added by the caller because its
     origin vocabulary ("hatch-profile" / "hatch-default") belongs to the hatch
-    pipeline contract.
+    pipeline contract. ``idle_motion_style=None`` means the author did not
+    choose and yields ``DEFAULT_IDLE_MOTION_STYLE``; ``"sway"`` omits the field.
     """
-    if idle_motion_style is not None:
+    if idle_motion_style is None:
+        idle_motion_style = DEFAULT_IDLE_MOTION_STYLE
+    else:
         idle_motion_style = validate_idle_motion_style(idle_motion_style)
     appearance_refs: dict[str, Any] = {}
     groups: list[dict[str, Any]] = []

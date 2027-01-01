@@ -23,6 +23,7 @@ import {
 import type { AiChatTraceStore } from './pet-chat-observability';
 import type { PetChatStageProfile } from '../state/pet-chat-stage-profile';
 import { getActiveSuite } from '../state/pet-preferences-service-state';
+import { resolveSuiteIdleMotionStyle } from '../state/pet-builtin-idle-motion';
 import type { PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import { resolveInstalledAssetGeometryMetadata } from "../pet-app/visual-geometry";
 import { resolveAssetForSlot } from "../asset-store/pet-appearance";
@@ -119,7 +120,7 @@ export function createPetChatCompanionStageLifecycleController({
 			return;
 		}
 
-		requestedIdleMotionStyle = getActiveSuite(snapshot.preferences)?.idleMotionStyle;
+		requestedIdleMotionStyle = resolveSuiteIdleMotionStyle(getActiveSuite(snapshot.preferences), snapshot.preferences);
 		requestedSchedulerConfig = resolvePetRuntimeSchedulerConfig(snapshot.preferences);
 		if (stageController && mountKey === nextMountKey && stageHost === host) {
 			syncRuntimePreferences();

@@ -54,26 +54,29 @@ export async function observeCompanionMemoryBackup(): Promise<void> {
         reload: () => preferences.service.reload(), replacePreferences: (next, options) => preferences.operations.replacePreferences(next, options) },
       aiSettingsStore: ai.aiSettingsStore, assetDriver: context.appDataAssetStoreDriver,
       installedAssetRegistry: context.installedAssetRegistry,
-      memory: { read: (input) => memory.read(input), stage: (transactionId, entries) => invoke('assistant_memory_restore_stage', { transactionId, entries }) },
+      memory: { ...memory, stage: (transactionId, entries) => invoke('assistant_memory_restore_stage', { transactionId, entries }) },
       open: async () => archive, save: async (bytes) => { archive = bytes; return 'saved'; },
     });
     for (const [label, content] of [['present', '## 合成偏好\n\n- 喜欢绿茶🍵'], ['empty', '']] as const) {
       const before = await memory.read({ suiteId: source.id });
-      await memory.write({ suiteId: source.id, expectedRevision: before.revision, content });
+      const saved = await memory.write({ suiteId: source.id, expectedRevision: before.revision, content });
       check(`backup:${label}:export`, await backup.exportBackup({ includeCredentials: false }) === 'saved');
       const parsed = await readBackupArchive(archive);
-      check(`backup:${label}:private-payload`, parsed.manifest.privateMemory?.entries.some((entry) => entry.content === content) ?? false);
+      check(`backup:${label}:private-payload`, parsed.manifest.privateMemory?.builtin?.content === content);
       check(`backup:${label}:public-package-excludes-memory`, parsed.bundles.every((bundle) => !('memorySummary' in (bundle.manifest.suite.aiPersona ?? {}))));
       const oldIds = new Set(preferences.service.getSnapshot()!.suiteLibrary.suites.map((suite) => suite.id));
       const preview = await backup.openBackup();
       if (!preview) throw new Error('backup preview unavailable');
+      check(`backup:${label}:only-user-packages`, preview.suiteCount === oldIds.size - 1);
       await backup.importBackup(preview);
       await preferences.service.reload();
-      const restored = preferences.service.getSnapshot()!.suiteLibrary.suites.filter((suite) => !oldIds.has(suite.id));
-      check(`backup:${label}:new-suite-id`, restored.length === 1 && restored[0].id !== source.id);
-      const readback = await memory.read({ suiteId: restored[0].id });
-      check(`backup:${label}:readback`, readback.initialized && readback.content === content && readback.revision === 1 && !readback.canUndo);
-      await preferences.operations.deleteSuite(restored[0].id);
+      const { suites } = preferences.service.getSnapshot()!.suiteLibrary;
+      const restored = suites.filter((suite) => !oldIds.has(suite.id));
+      check(`backup:${label}:stable-suite-id`, suites.filter((suite) => suite.id === source.id).length === 1
+        && restored.length === preview.suiteCount && restored.every((suite) => suite.provenance?.type === 'imported'));
+      const readback = await memory.read({ suiteId: source.id });
+      check(`backup:${label}:readback`, readback.initialized && readback.content === content && readback.revision === saved.revision);
+      for (const suite of restored) await preferences.operations.deleteSuite(suite.id);
     }
     receipt = { ok: true, checks };
   } catch (error) {

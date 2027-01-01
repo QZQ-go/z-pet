@@ -6,18 +6,20 @@ import {
 } from "./runtime-projection";
 import { DEFAULT_PET_REST_CONFIG, type PetRuntimeActionGroup, type PetRuntimeAvailableActionGroupMode } from "../runtime/pet-runtime-contract";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
-import { BUILT_IN_ASSET_REGISTRY, DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS } from "../asset-store/pet-asset-registry";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
+import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import type { PetActionGroupMaterialPool } from "../state/pet-preferences";
 import { DEFAULT_PET_TRIGGER_BINDINGS } from "../state/pet-trigger-bindings";
 import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { getAppliedPetActionForMode } from "../runtime/pet-applied-actions";
+import type { PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
 
 function getLastItem<T>(items: T[]): T | undefined {
   return items[items.length - 1];
 }
 
 describe("createPetRuntimeProjection", () => {
-  it("gives a new 小 Z its own editable hover pool and leaves body-click feedback separate", () => {
+  it("gives the bundled 小 Z its own hover pool and leaves body-click feedback separate", () => {
     const preferences = createDefaultPetPreferences();
     const projection = createPetRuntimeProjectionFromPreferences(preferences);
     expect(projection.triggerBindings["pet-hover"]).toMatchObject({
@@ -31,7 +33,10 @@ describe("createPetRuntimeProjection", () => {
       BUILT_IN_ASSET_REGISTRY["default-pet/expression-confused"].src,
       BUILT_IN_ASSET_REGISTRY["default-pet/feedback-shy"].src,
     ]);
+  });
 
+  it("keeps hover edits on a user suite separate from body-click feedback", () => {
+    const preferences = createEditablePetPreferences();
     const hoverGroup = preferences.actionGroupsV2!.groups.find(({ id }) => id === "xiaoz-hover")!;
     hoverGroup.behavior.motion.selectedAppliedActionId = "happy-sway";
     const changed = createPetRuntimeProjectionFromPreferences(preferences);
@@ -64,39 +69,44 @@ describe("createPetRuntimeProjection", () => {
     });
     expect(withCustomIdle.quickReplySpeechPose.candidates).toEqual([]);
     expect(withCustomIdle.runtimeActionGroups.some(({ id }) => id === target?.actionGroupId)).toBe(false);
-    preferences.suiteLibrary.suites[0]!.provenance = { type: "imported" };
-    expect(createPetRuntimeProjectionFromPreferences(preferences).quickReplySpeechPose.candidates).toEqual([]);
+    const imported = createEditablePetPreferences({ provenance: { type: "imported" } });
+    expect(createPetRuntimeProjectionFromPreferences(imported).quickReplySpeechPose.candidates).toEqual([]);
   });
 
-  it("lets the suite's speaking pool replace the narrator default, including an explicit empty pool", () => {
-    const preferences = createDefaultPetPreferences();
-    const suite = preferences.suiteLibrary.suites[0]!;
-    const defaultProjection = createPetRuntimeProjectionFromPreferences(preferences);
-    expect(defaultProjection.quickReplySpeechPose.candidates.map((candidate) => candidate.actionGroupId)).toEqual(["system:quick-reply-narration"]);
-
-    suite.speechPose = { version: 1, actionGroupIds: [], frequency: "reply" };
+  it("uses the editable suite's speaking pool without the bundled narrator, including an explicit empty pool", () => {
+    const preferences = createEditablePetPreferences({
+      speechPose: { version: 1, actionGroupIds: [], frequency: "reply" },
+    });
     const unbound = createPetRuntimeProjectionFromPreferences(preferences);
     expect(unbound.quickReplySpeechPose).toEqual({ candidates: [], frequency: "reply" });
     expect(unbound.runtimeActionGroups.some(({ id }) => id === "system:quick-reply-narration")).toBe(false);
 
-    suite.speechPose = { version: 1, actionGroupIds: ["system:quick-reply-narration", "expression-happy", "rest-phone"], frequency: "paragraph" };
+    const bound = updateActiveSuite(preferences, {
+      speechPose: { version: 1, actionGroupIds: ["system:quick-reply-narration", "expression-happy", "rest-phone"], frequency: "paragraph" },
+    });
     const actionGroupsV2 = structuredClone(preferences.actionGroupsV2!);
-    const [phone, alternate, remaining] = actionGroupsV2.groups.find(({ id }) => id === "rest-phone")!.visual.materialPool.materials;
+    const phoneGroup = actionGroupsV2.groups.find(({ id }) => id === "rest-phone")!;
+    const [phone] = phoneGroup.visual.materialPool.materials;
+    const alternate: PetActionGroupMaterialV2 = {
+      id: "speech-alternate",
+      assetRef: { type: "system", assetId: "bundled/xiaoz-rest-phone-2" },
+      enabled: false,
+    };
+    phoneGroup.visual.materialPool = { coverMaterialId: phone.id, materials: [phone, alternate] };
     const [happy] = actionGroupsV2.groups.find(({ id }) => id === "expression-happy")!.visual.materialPool.materials;
+    happy.assetRef = { type: "system", assetId: "default-pet/expression-smug" };
     expect(phone).toMatchObject({ enabled: true, clipRef: { id: "phone", enabled: true } });
     expect(alternate.enabled).toBe(false);
-    expect(remaining.enabled).toBe(false);
-    const configured = createPetRuntimeProjectionFromPreferences(preferences);
+    const configured = createPetRuntimeProjectionFromPreferences(updateActiveSuite(bound, { actionGroupsV2 }));
     expect(configured.quickReplySpeechPose.frequency).toBe("paragraph");
     expect(configured.quickReplySpeechPose.candidates).toEqual([
-      { actionToken: "expression", actionGroupId: "system:quick-reply-narration", materialIds: [] },
       { actionToken: "expression-happy", actionGroupId: "expression-happy", materialIds: [happy.id] },
       { actionToken: "free-activity", actionGroupId: "rest-phone", materialIds: [phone.id] },
     ]);
 
     alternate.enabled = true;
-    const edited = createPetRuntimeProjectionFromPreferences(updateActiveSuite(preferences, { actionGroupsV2 }));
-    expect(edited.quickReplySpeechPose.candidates[2]?.materialIds).toEqual([phone.id, alternate.id]);
+    const edited = createPetRuntimeProjectionFromPreferences(updateActiveSuite(bound, { actionGroupsV2 }));
+    expect(edited.quickReplySpeechPose.candidates[1]?.materialIds).toEqual([phone.id, alternate.id]);
   });
 
   it.each(['', 'missing-template'])("preserves an unavailable idle template %s without enabling default motion", (selectedAppliedActionId) => {
@@ -484,10 +494,10 @@ describe("createPetRuntimeProjection", () => {
       },
       removedActionEditorActionGroupIds: [],
       suiteLibrary: {
-        activeSuiteId: "default-suite",
+        activeSuiteId: "user-suite",
         suites: [
           {
-            id: "default-suite",
+            id: "user-suite",
             name: "Default",
             appearanceSources: {
               "feedback-head-pat": "/feedback-head-pat.webp",
@@ -508,7 +518,7 @@ describe("createPetRuntimeProjection", () => {
     expect(headPat?.materialPool.materials[0]?.label).toBe("张望");
   });
 
-  it("keeps bundled variants in the default multi-material pool when a base appearance exists", () => {
+  it("keeps the clip-only material in the default pool when a base appearance exists", () => {
     const projection = createPetRuntimeProjectionFromPreferences(
       createDefaultPetPreferences(),
       { appearanceSources: { "free-activity": "/rest-phone.webp" } },
@@ -522,7 +532,7 @@ describe("createPetRuntimeProjection", () => {
       restPhone?.materialPool.materials.map(
         (material) => material.assetRef?.assetId,
       ),
-    ).toEqual(DEFAULT_SYSTEM_ACTION_GROUP_MATERIAL_ASSET_IDS["rest-phone"]);
+    ).toEqual(["default-pet/idle"]);
   });
 
   it("keeps custom action group ids while projecting their runtime action token", () => {
@@ -637,7 +647,7 @@ describe("createPetRuntimeProjection", () => {
 
 describe("createPetRuntimeProjectionFromPreferences", () => {
   it.each(["disabled", "empty"])("does not revive a %s V2 pool from legacy appearance data", (state) => {
-    const preferences = createDefaultPetPreferences();
+    const preferences = createEditablePetPreferences();
     const group = preferences.actionGroupsV2!.groups.find((candidate) => candidate.id === "rest-phone")!;
     group.visual.materialPool.materials = state === "empty"
       ? []
@@ -690,10 +700,10 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
       ],
       removedActionEditorActionGroupIds: undefined,
       suiteLibrary: {
-        activeSuiteId: "default-suite",
+        activeSuiteId: "user-suite",
         suites: [
           {
-            id: "default-suite",
+            id: "user-suite",
             name: "Default",
             restConfig: DEFAULT_PET_REST_CONFIG,
             appearanceSources: {
@@ -768,10 +778,10 @@ describe("createPetRuntimeProjectionFromPreferences", () => {
       createdActionGroups: [],
       removedActionEditorActionGroupIds: [],
       suiteLibrary: {
-        activeSuiteId: "default-suite",
+        activeSuiteId: "user-suite",
         suites: [
           {
-            id: "default-suite",
+            id: "user-suite",
             name: "Default",
             restConfig: DEFAULT_PET_REST_CONFIG,
             appearanceSources: {

@@ -82,7 +82,7 @@ export function mountBackupPanelInteractions({
 				<div><dt>应用偏好</dt><dd>包含</dd></div>
 				${mode === "import" ? `<div><dt>AI 凭据</dt><dd>${hasCredentials ? "已加密" : "不包含"}</dd></div>` : ""}
 			</dl>
-			<p class="pet-backup-note">未修改且没有私人记忆的内置桌宠无需备份。私人记忆随备份保存，正文不加密。</p>
+			<p class="pet-backup-note">内置小 Z 仅备份私人记忆，导入时保留本机已有记忆。私人记忆正文不加密。</p>
 			${mode === "export" ? `
 				<label class="pet-backup-credentials"><input type="checkbox" data-backup-credentials ${service.credentialsSupported ? "" : "disabled"}><span>包含 AI 凭据</span></label>
 				${service.credentialsSupported ? "" : '<p class="pet-backup-note">含凭据的备份请在桌面应用中操作。</p>'}

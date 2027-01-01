@@ -1,11 +1,14 @@
 import {
+	findPetActionRevealPointIssue,
 	normalizePetActionText,
+	petActionCueEndMs,
 	PET_ACTION_DESCRIPTION_MAX_CODE_POINTS,
 	PET_ACTION_LINE_MAX_CODE_POINTS,
 	PET_ACTION_LINE_MAX_COUNT,
 	sanitizePetActionLine,
 	type PetActionDescription,
 	type PetActionLine,
+	type PetActionLineCue,
 } from '../suite/pet-action-lines';
 
 interface TextMaterial {
@@ -18,6 +21,16 @@ interface TextMaterial {
 export interface ActionLineValidationError {
 	path: string;
 	message: string;
+}
+
+export function validateCueAlignment(cue: PetActionLineCue, endMs: number): ActionLineValidationError | undefined {
+	const issue = findPetActionRevealPointIssue(cue, endMs);
+	if (!issue) return;
+	const path = issue.replace(/\[(\d+)\]/g, '.$1');
+	const message = issue.endsWith('.atMs')
+		? '字的时点须在本句内按先后排列，请移动或移除时点。'
+		: '无法确定原来的字，请重新指定或移除时点。';
+	return { path, message };
 }
 
 /** Report the input to fix without discarding a partially written draft. */
@@ -75,6 +88,7 @@ function validateEntries(
 			errors.push({ path: path + '.clipId', message: '绑定的短片已变化，请重新打开素材。' });
 		}
 		if (!entry.cues.length) errors.push({ path: path + '.cues', message: '请添加一个时间点或移除空的序列。' });
+		const beforeCues = errors.length;
 		entry.cues.forEach((cue, cueIndex) => {
 			const cuePath = `${path}.cues.${cueIndex}`;
 			if (!Number.isSafeInteger(cue.atMs) || cue.atMs < 0 || (cueIndex && cue.atMs <= entry.cues[cueIndex - 1].atMs)) {
@@ -84,6 +98,13 @@ function validateEntries(
 			}
 			if ('text' in cue) validateText(cue.text, cuePath + '.text');
 			else validateText(cue.description, cuePath + '.description');
+		});
+		// An invalid next start would falsely invalidate the preceding cue's points.
+		if (!('trigger' in entry) || errors.length > beforeCues) return;
+		entry.cues.forEach((cue, cueIndex) => {
+			const end = petActionCueEndMs(entry.cues, cueIndex, material?.durationMs ?? Infinity);
+			const issue = validateCueAlignment(cue, end);
+			if (issue) errors.push({ ...issue, path: `${path}.cues.${cueIndex}.${issue.path}` });
 		});
 	});
 	return errors;

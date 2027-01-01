@@ -476,6 +476,31 @@ describe("pet-app control surface", () => {
 		expect(root.querySelector(".pet-settings-panel")).toBeNull();
 	});
 
+	it("interrupts the current line as soon as the menu opens, before native positioning", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const onInteractionInterrupt = vi.fn();
+		let finishPositioning!: () => void;
+		windowController.getWorkAreaAt = () => new Promise(resolve => {
+			finishPositioning = () => resolve({ position: { x: 0, y: 0 }, size: { width: 1920, height: 1080 } });
+		});
+		await mountPetApp(root, {
+			hitTester: createHitTesterSpy(), appearance: createTestAppearance(),
+			storage: createStorageStub(), windowController, onInteractionInterrupt,
+		});
+		const menu = openContextMenu(root);
+		expect(onInteractionInterrupt).toHaveBeenCalledOnce();
+		await flushMicrotasks(8);
+		expect(menu.style.visibility).toBe("hidden");
+		finishPositioning();
+		await vi.advanceTimersByTimeAsync(0);
+		vi.stubGlobal("innerWidth", windowController.windowOuterSize.width);
+		vi.stubGlobal("innerHeight", windowController.windowOuterSize.height);
+		await vi.advanceTimersByTimeAsync(32);
+		expect(menu.style.visibility).toBe("");
+		expect(onInteractionInterrupt).toHaveBeenCalledOnce();
+	});
+
 	it("does not render a dedicated AI settings custom menu action", async () => {
 		const root = document.createElement("div");
 
@@ -602,6 +627,61 @@ describe("pet-app control surface", () => {
 
 		expect(Number.parseFloat(menu.style.left)).toBeGreaterThanOrEqual(18);
 		expect(Number.parseFloat(menu.style.top)).toBeGreaterThanOrEqual(18);
+	});
+
+	it.each([
+		{ dwellMs: 100, phase: "pending", hidden: true },
+		{ dwellMs: 600, phase: "visible", hidden: false },
+	])("requires a fresh hover when the menu took over $phase actions", async ({ dwellMs, hidden }) => {
+		stubOverlayHost();
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		const onPet = { x: 80, y: 120 };
+		windowController.cursorPosition = onPet;
+		await mountPetApp(root, {
+			hitTester: { async isInteractiveAt({ point }) { return point.x === onPet.x && point.y === onPet.y; } },
+			appearance: createTestAppearance(), storage: createStorageStub(), windowController,
+		});
+		const actions = root.querySelector<HTMLElement>(".pet-hover-actions")!;
+		await vi.advanceTimersByTimeAsync(dwellMs);
+		expect(actions.hidden).toBe(hidden);
+
+		const menu = openContextMenu(root);
+		await vi.advanceTimersByTimeAsync(500);
+		expect(menu.hidden).toBe(false);
+		expect(actions.hidden).toBe(true);
+		document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+		await vi.advanceTimersByTimeAsync(2_500);
+		expect(menu.hidden).toBe(true);
+		expect(actions.hidden).toBe(true);
+
+		windowController.cursorPosition = { x: -1, y: -1 };
+		await vi.advanceTimersByTimeAsync(150);
+		windowController.cursorPosition = onPet;
+		await vi.advanceTimersByTimeAsync(600);
+		expect(actions.hidden).toBe(false);
+		window.dispatchEvent(new Event("beforeunload"));
+		expect(actions.hidden).toBe(true);
+		expect(actions.querySelector("[data-action='open-chat']")).toBeNull();
+	});
+
+	it("stops small-window cursor polling and pending quick actions on unload", async () => {
+		const root = document.createElement("div");
+		const windowController = createWindowControllerSpy();
+		windowController.cursorPosition = { x: 80, y: 120 };
+		const poll = vi.spyOn(windowController, "getCursorPosition");
+		const hitTester = createHitTesterSpy();
+		hitTester.responses.idle = true;
+		await mountPetApp(root, {
+			hitTester, appearance: createTestAppearance(), storage: createStorageStub(), windowController,
+		});
+		await vi.advanceTimersByTimeAsync(200);
+		expect(poll).toHaveBeenCalled();
+		window.dispatchEvent(new Event("beforeunload"));
+		poll.mockClear();
+		await vi.advanceTimersByTimeAsync(1_000);
+		expect(poll).not.toHaveBeenCalled();
+		expect(root.querySelector<HTMLElement>(".pet-hover-actions")!.hidden).toBe(true);
 	});
 
 	it("dismisses the custom menu when clicking elsewhere in the document", async () => {

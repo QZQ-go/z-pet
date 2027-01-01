@@ -1,4 +1,5 @@
-import { createFallbackSuite, sanitizeSuite } from '../suite/pet-suite-normalization';
+import { isBuiltinPetSuiteId } from './pet-suite-policy';
+import { sanitizeSuite } from '../suite/pet-suite-normalization';
 import {
   clampDividerPercent,
   clampPetScale,
@@ -26,26 +27,8 @@ import {
   type PetPreferences,
 } from './pet-preferences-types';
 import { normalizeSuiteGalleryCatalog } from './pet-suite-asset-catalog';
-import { sanitizePetInteractions } from './pet-interaction-settings';
-
-/**
- * 候选是否已经拥有真正的套组库。空 `suiteLibrary`（`{}`、`{ suites: [] }` 或
- * 全部条目无效）仍属 pre-suite-library 形态：此时顶层 galleryItems 是唯一事实源，
- * 迁移进默认套组不会造成跨套组泄漏。
- */
-function hasSuiteLibraryCandidate(value: unknown): boolean {
-  if (typeof value !== 'object' || value === null) {
-    return false;
-  }
-
-  const suites = (value as { suites?: unknown }).suites;
-  return Array.isArray(suites) && suites.some((entry) => (
-    typeof entry === 'object'
-    && entry !== null
-    && typeof (entry as { id?: unknown }).id === 'string'
-    && (entry as { id: string }).id.trim().length > 0
-  ));
-}
+import { sanitizeFreeActivityLineChancePercent, sanitizePetInteractions } from './pet-interaction-settings';
+import { sanitizeBuiltinIdleMotionOverride } from './pet-builtin-idle-motion';
 
 /** Whole-package replacement starts from the suite library, with no legacy input to migrate. */
 export function sanitizeSuitePackageReplacementPreferences(
@@ -63,9 +46,10 @@ export function sanitizeSuitePackageReplacementPreferences(
     themePreference: preferences.themePreference,
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds,
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds,
-    freeActivityClipsEnabled: preferences.freeActivityClipsEnabled,
     actionLinesEnabled: preferences.actionLinesEnabled,
+    freeActivityLineChancePercent: preferences.freeActivityLineChancePercent,
     petInteractions: preferences.petInteractions,
+    builtinIdleMotionOverride: preferences.builtinIdleMotionOverride,
     petRecommendationsDismissed: preferences.petRecommendationsDismissed,
     globalShortcuts: preferences.globalShortcuts,
     installedAssetRegistry,
@@ -81,7 +65,6 @@ export function resolveFreeActivityIntervalSeconds(preferences: PetPreferences):
 }
 
 export function sanitizePetPreferences(preferences: PetPreferencesCandidate): PetPreferences {
-  const fallbackSuite = createFallbackSuite(preferences);
   const localAppState = sanitizeLocalAppState(preferences.localAppState, {
     petScale: clampPetScale(preferences.petScale),
     galleryItems: sanitizeGalleryItems(preferences.galleryItems),
@@ -93,13 +76,8 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     ...localAppState.galleryItems,
   ];
   const suiteLibraryWithLegacyGallery = attachLegacyGalleryItemsToSuites(
-    sanitizeSuiteLibrary(preferences.suiteLibrary, fallbackSuite, preferences.installedAssetRegistry),
+    sanitizeSuiteLibrary(preferences.suiteLibrary, preferences.installedAssetRegistry),
     legacyGalleryItems,
-    {
-      // 只有真正的 pre-suite-library 旧数据（候选没有 suiteLibrary）才允许把无主
-      // 条目归给默认套组；已有套组库时顶层 galleryItems 只是投影，不能反向注入。
-      allowUnlabeledItemsForDefaultSuite: !hasSuiteLibraryCandidate(preferences.suiteLibrary),
-    },
   );
   const suiteLibrary = {
     ...suiteLibraryWithLegacyGallery,
@@ -122,12 +100,13 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
         ? preferences.suiteRecoveryCorruptSuiteIds.filter((id): id is string => typeof id === 'string' && id.length <= 160)
         : []),
     ]),
-  ].filter((id) => suiteLibrary.suites.some((suite) => suite.id === id)).slice(0, 500);
+  ].filter((id) => !isBuiltinPetSuiteId(id) && suiteLibrary.suites.some((suite) => suite.id === id)).slice(0, 500);
 
   const projected = projectPreferencesFromSuiteLibrary(suiteLibrary, localAppState);
   const migratedIntervalSeconds = projected.schedulerConfig
     ? Math.round(projected.schedulerConfig.freeActivityDelayMs / 1_000)
     : DEFAULT_FREE_ACTIVITY_INTERVAL_SECONDS;
+  const builtinIdleMotionOverride = sanitizeBuiltinIdleMotionOverride(preferences.builtinIdleMotionOverride);
 
   return {
     ...projected,
@@ -141,9 +120,10 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
       preferences.freeActivityIntervalSeconds,
       migratedIntervalSeconds,
     ),
-    freeActivityClipsEnabled: preferences.freeActivityClipsEnabled !== false,
     actionLinesEnabled: preferences.actionLinesEnabled !== false,
+    freeActivityLineChancePercent: sanitizeFreeActivityLineChancePercent(preferences.freeActivityLineChancePercent),
     petInteractions: sanitizePetInteractions(preferences.petInteractions, suiteLibrary.suites),
+    ...(builtinIdleMotionOverride ? { builtinIdleMotionOverride } : {}),
     ...(arePetRecommendationsDismissed({ petRecommendationsDismissed: preferences.petRecommendationsDismissed, suiteLibrary })
       ? { petRecommendationsDismissed: true } : {}),
     globalShortcuts: sanitizeGlobalShortcuts(preferences.globalShortcuts),
@@ -160,7 +140,7 @@ function sanitizeSuiteRecoverySlots(
   const result: PetPreferences['suiteRecoverySlots'] = {};
   const corruptSuiteIds: string[] = [];
   for (const [suiteId, rawSlot] of Object.entries(source).slice(0, 500)) {
-    if (!suiteId || suiteId.length > 160) continue;
+    if (!suiteId || suiteId.length > 160 || isBuiltinPetSuiteId(suiteId)) continue;
     const currentSuite = currentSuites.find((suite) => suite.id === suiteId);
     if (!currentSuite) continue;
     if (!rawSlot || typeof rawSlot !== 'object' || Array.isArray(rawSlot)) {

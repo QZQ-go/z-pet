@@ -15,6 +15,12 @@ import {
   restoreArchivedLegacyPreferencesCandidate,
 } from './pet-preferences-legacy-recovery';
 import { PREFERENCES_KEY } from './pet-preferences-types';
+import { createDefaultPetPreferences } from './pet-preferences-defaults';
+import { encodePreferencesEnvelope } from './pet-preferences-envelope';
+import { sanitizePetPreferences } from './pet-preferences-migration';
+import { createFakePreferencesRepository } from './pet-preferences-repository-fake';
+import { createPetPreferencesRepositoryService } from './pet-preferences-repository-service';
+import { createPetPreferencesOperations } from './pet-preferences-service-operations';
 
 function createStorageStub(values: Record<string, string> = {}): Storage {
   const map = new Map(Object.entries(values));
@@ -124,6 +130,8 @@ describe('legacy recovery commands', () => {
 });
 
 describe('restoreArchivedLegacyPreferencesCandidate', () => {
+  const base = { revision: 7, preferences: createDefaultPetPreferences() };
+
   beforeEach(() => {
     invokeMock.mockReset();
   });
@@ -143,19 +151,70 @@ describe('restoreArchivedLegacyPreferencesCandidate', () => {
     invokeMock.mockResolvedValueOnce(validLegacyRaw());
     const commit = vi.fn().mockResolvedValue({ status: 'committed' });
 
-    await expect(restoreArchivedLegacyPreferencesCandidate('v1-x', { commit })).resolves.toEqual({
+    await expect(restoreArchivedLegacyPreferencesCandidate('v1-x', { base, commit })).resolves.toEqual({
       status: 'restored',
     });
     expect(commit).toHaveBeenCalledTimes(1);
+    expect(commit.mock.calls[0][1]).toEqual({ expectedRevision: base.revision });
     const committed = commit.mock.calls[0][0];
-    expect(committed.suiteLibrary.suites[0].id).toBe('s1');
+    expect(committed.suiteLibrary.suites).toMatchObject([{ id: 'default-suite' }, { id: 's1' }]);
+  });
+
+  it.each([
+    { activeSuiteId: 'default-suite', localMemory: '本机待迁移的记忆' },
+    { activeSuiteId: 'default-suite', localMemory: undefined },
+    { activeSuiteId: 's1', localMemory: '' },
+  ])('restores user suites while retaining local builtin memory ($activeSuiteId, $localMemory)', async ({ activeSuiteId, localMemory }) => {
+    const repository = createFakePreferencesRepository();
+    await repository.initializeDefault();
+    const envelope = repository.readDecodedEnvelope()!;
+    envelope.preferences.suiteLibrary.suites[0].aiPersona!.memorySummary = localMemory;
+    envelope.preferences = sanitizePetPreferences(envelope.preferences);
+    repository.writeCanonicalRaw(encodePreferencesEnvelope(envelope));
+    const service = createPetPreferencesRepositoryService({ repository });
+    await service.mount();
+    const operations = createPetPreferencesOperations(service);
+    const snapshot = service.readSnapshot()!;
+    invokeMock.mockResolvedValueOnce(JSON.stringify({
+      suiteLibrary: {
+        activeSuiteId,
+        suites: [
+          { id: 'default-suite', name: '旧工作副本', aiPersona: { memorySummary: '另一台设备的记忆' } },
+          { id: 's1', name: '用户套组' },
+        ],
+      },
+    }));
+
+    await expect(restoreArchivedLegacyPreferencesCandidate('v1-x', {
+      base: snapshot, commit: operations.replacePreferences,
+    })).resolves.toEqual({ status: 'restored' });
+    const restored = repository.readDecodedEnvelope()!.preferences;
+    expect(restored.suiteLibrary.activeSuiteId).toBe(activeSuiteId);
+    expect(restored.suiteLibrary.suites).toMatchObject([
+      { id: 'default-suite', name: snapshot.preferences.suiteLibrary.suites[0].name },
+      { id: 's1', name: '用户套组' },
+    ]);
+    expect(restored.suiteLibrary.suites[0].aiPersona?.memorySummary).toBe(localMemory);
+    expect(restored.aiPersona?.memorySummary).toBe(activeSuiteId === 'default-suite' ? localMemory : undefined);
+    expect(JSON.stringify(restored)).not.toContain('另一台设备的记忆');
+    service.unmount();
+  });
+
+  it('requires a local builtin identity before restoring a candidate', async () => {
+    const preferences = createDefaultPetPreferences();
+    preferences.suiteLibrary.suites = [];
+    const commit = vi.fn();
+    await expect(restoreArchivedLegacyPreferencesCandidate('v1-x', {
+      base: { revision: 7, preferences }, commit,
+    })).resolves.toEqual({ status: 'not-ready' });
+    expect(commit).not.toHaveBeenCalled();
   });
 
   it('treats unchanged commit as restored', async () => {
     invokeMock.mockResolvedValueOnce(validLegacyRaw());
     const commit = vi.fn().mockResolvedValue({ status: 'unchanged' });
 
-    await expect(restoreArchivedLegacyPreferencesCandidate('v1-x', { commit })).resolves.toEqual({
+    await expect(restoreArchivedLegacyPreferencesCandidate('v1-x', { base, commit })).resolves.toEqual({
       status: 'restored',
     });
   });
@@ -163,18 +222,18 @@ describe('restoreArchivedLegacyPreferencesCandidate', () => {
   it('reports unavailable and invalid candidates without committing', async () => {
     invokeMock.mockResolvedValueOnce(null);
     const commit = vi.fn();
-    await expect(restoreArchivedLegacyPreferencesCandidate('gone', { commit })).resolves.toEqual({
+    await expect(restoreArchivedLegacyPreferencesCandidate('gone', { base, commit })).resolves.toEqual({
       status: 'candidate-unavailable',
     });
 
     invokeMock.mockResolvedValueOnce('not-json{');
-    await expect(restoreArchivedLegacyPreferencesCandidate('v1-x', { commit })).resolves.toEqual({
+    await expect(restoreArchivedLegacyPreferencesCandidate('v1-x', { base, commit })).resolves.toEqual({
       status: 'invalid-candidate',
     });
 
     // sanitizeLegacyPreferencesCandidate 对 JSON 但非对象结构同样拒绝。
     invokeMock.mockResolvedValueOnce('"just a string"');
-    await expect(restoreArchivedLegacyPreferencesCandidate('v1-x', { commit })).resolves.toEqual({
+    await expect(restoreArchivedLegacyPreferencesCandidate('v1-x', { base, commit })).resolves.toEqual({
       status: 'invalid-candidate',
     });
 
@@ -186,6 +245,7 @@ describe('restoreArchivedLegacyPreferencesCandidate', () => {
 
     await expect(
       restoreArchivedLegacyPreferencesCandidate('v1-x', {
+        base,
         commit: vi.fn().mockResolvedValue({ status: 'conflict' }),
       }),
     ).resolves.toEqual({ status: 'conflict' });
@@ -193,6 +253,7 @@ describe('restoreArchivedLegacyPreferencesCandidate', () => {
     invokeMock.mockResolvedValueOnce(validLegacyRaw());
     await expect(
       restoreArchivedLegacyPreferencesCandidate('v1-x', {
+        base,
         commit: vi.fn().mockResolvedValue({ status: 'storage-failure' }),
       }),
     ).resolves.toEqual({ status: 'storage-failure' });
@@ -200,6 +261,7 @@ describe('restoreArchivedLegacyPreferencesCandidate', () => {
     invokeMock.mockResolvedValueOnce(validLegacyRaw());
     await expect(
       restoreArchivedLegacyPreferencesCandidate('v1-x', {
+        base,
         commit: vi.fn().mockResolvedValue({ status: 'commit-outcome-unknown' }),
       }),
     ).resolves.toEqual({ status: 'commit-outcome-unknown' });

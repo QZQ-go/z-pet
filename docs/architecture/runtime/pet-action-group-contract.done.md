@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-30（动作组台词、素材与阶段描述）
+> 最后更新：2026-12-31（内置小 Z 的动作归属、素材回退与编辑权限）
 > 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影；登记共享预览 session 的受控例外、presence lease 与动作模板库图库临时选图边界；动作模板播放语义、默认候选或退休 ID 兼容边界变化
 
 ## 职责
@@ -124,7 +124,9 @@
 
 自动与即时请求共用抽组顺序，运行时按套组和动作组维护素材轮换。已选素材在自动自由活动或指定试演中可以成为 `clip-candidate`，解析时按套组、组、素材、片段与资源版本核对归属。指定素材无法使用时，试演返回原因，随机进度留给原有调度。说话租约保留旧的失效回退。[运行时选材](../../../src/runtime/pet-runtime-material-selector.ts) · [自由活动短片](./pet-runtime.done.md#自由活动短片)
 
-动作组兼容回填不等于素材兼容回填。应用升级可以把新的内置动作组补进旧套组，使触发绑定和 runtime projection 能识别该动作组；但这不能静默把系统默认角色素材借给非默认 / 导入套组。对 `feedback-thinking` 和 `expression-*` 这类可选、套组表现强相关的 slot，如果当前非默认套组没有自己的 `appearanceRefs` / `appearanceSources`，投影层应保持空态，动作编辑显示“未配置素材”，运行时也不应把它解释成默认角色图片。只有 template-seeded 默认套组可以继续使用 system registry 的默认素材 fallback。
+内置小 Z 与用户套组共用动作组投影。只有本机 ID 为 `default-suite` 的内置小 Z 可以隐式使用官方默认素材池和匹配静息立绘的旁白姿势。同名导入、系统素材引用或包内来源标记都不能取得这项回退能力。[应用内置默认桌宠边界](../state/builtin-default-pet.done.md)
+
+对于 `feedback-thinking` 和 `expression-*` 等可选槽位，用户套组按自己的显式素材池、`appearanceRefs` 与 `appearanceSources` 解析。缺少可用素材时，动作编辑显示“未配置素材”，运行时跳过该组。兼容逻辑补齐动作组定义时也遵守此规则。[外观投影](../../../src/state/pet-appearance-preferences.ts) · [运行时投影](../../../src/pet-app/runtime-projection.ts)
 
 动作组存在也不等于动作组处于 runtime 激活态。长期边界是：
 
@@ -250,9 +252,9 @@
 - 让用户查看、选择或编辑动作组面向用户的字段
 - 把用户操作翻译成对上游 contract 的更新
 
-其中当前 `动作编辑` 这条长期 authoring 表面，稳定负责的是动作组的**可编辑投影**，而不是动作组 contract 的全部字段。
+控制台先读取 `projectPetSuitePolicy` 的 `canEdit`。内置小 Z 可以在蓝图中查看和试演动作，偏好操作层按本机 ID 拒绝写入，返回 `suite-protected`。从官网导入的小 Z 使用独立的可编辑套组。
 
-当前动作编辑的 Basic / Advanced 投影边界是：
+可编辑套组的动作编辑分为 Basic 和 Advanced 两层。
 
 - Basic projection：动作组素材池，包括添加素材、启用 / 禁用、移出素材、设置封面和恢复默认素材池。自由活动素材还可单独试演代表图、绑定成品短片及更新启用状态。
 - Advanced projection：动作时长、动作模板和触发方式，对应持续时间、动作表现语义和触发绑定上的可编辑部分。
@@ -381,7 +383,7 @@ resolver 替换之后的实际素材是否可用。
 - `editable`：当前 action editor 稳定开放的编辑投影，包含 `durationMs`、`selectedAppliedActionId`、可选 `imageSrc` 与是否自定义素材；素材池完整落地前，`imageSrc` 仍代表 legacy 单素材投影。
 - `resolvedVisual`：用户创建或替换素材后，供 runtime / preview 直接消费的解析后视觉结果。
 - `summary`：基于 runtime action template catalog、默认模板、兼容性与 live playback resolver 推导出的摘要层；它回答“当前模板/可选模板/preview 会怎样表现”，不是新的 contract 字段来源。
-- `authoringPolicy`：当前动作组是否允许编辑素材、时长、模板、删除、绑定 trigger，以及模板 catalog scope；`idle` fallback 受保护，非 idle 动作组可编辑素材 / 时长 / 模板并可绑定 trigger，用户创建组或可移除的内置组才允许删除。
+- `authoringPolicy` 仅表达动作组级能力，须与套组的 `canEdit` 一起使用。可编辑套组内的 `idle` 保留回退，允许调整素材和时长。非 `idle` 动作组还可更换模板、绑定触发器。删除范围限于用户创建的动作组与允许移除的预设组。
 
 当前状态组由 `PetActionEditorStateGroupId` 表达：
 

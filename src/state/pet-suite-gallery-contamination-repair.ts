@@ -1,3 +1,4 @@
+import { isBuiltinPetSuiteId } from './pet-suite-policy';
 import {
   collectSuiteAssetRefs,
   type SuiteAssetCatalogDiagnostic,
@@ -196,6 +197,7 @@ export function planSuiteGalleryContaminationRepair(
   const currentRevision = options.currentRevision;
 
   for (const entry of evidence) {
+    if (isBuiltinPetSuiteId(entry.contaminatedSuiteId)) continue;
     const ref = normalizeRef(entry.assetRef);
 
     if (

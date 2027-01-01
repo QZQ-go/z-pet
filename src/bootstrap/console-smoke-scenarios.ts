@@ -2,7 +2,7 @@
 export const CONSOLE_SMOKE_SCENARIOS = [
 	{ id: "suite-list", section: "suite", label: "套组长列表", description: "多卡片、长名称、无预览与底部菜单" },
 	{ id: "space-management", section: "suite", label: "空间管理", description: "关联 / 已保留 / 待确认行列表、行菜单与错误恢复" },
-	{ id: "gallery-assets", section: "gallery", label: "图库资产", description: "用户 / 系统 / 锁定卡片、搜索与来源筛选、批量选择" },
+	{ id: "gallery-assets", section: "gallery", label: "图库资产", description: "用户图片与锁定卡片、搜索和来源筛选、批量选择" },
 	{ id: "gallery-pages", section: "gallery", label: "图库分页", description: "三页用户资产，检查分页控件状态与页码跳转" },
 	{ id: "action-templates", section: "action-templates", label: "动作模板素材浏览", description: "跨插槽聚合、长名称、多素材与停用素材预览" },
 	{ id: "blueprint-notices", section: "blueprint", label: "蓝图待处理事项", description: "未绑定触发、动作提醒与右下角详情弹层" },

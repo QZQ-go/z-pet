@@ -7,7 +7,7 @@ import {
 	parseLegacyPreferencesCandidateFile,
 	restoreArchivedLegacyPreferencesCandidate,
 } from "../state/pet-preferences-legacy-recovery";
-import type { LegacyCandidateSummary } from "../state/pet-preferences-repository";
+import type { LegacyCandidateSummary, PreferencesSnapshot } from "../state/pet-preferences-repository";
 import type { PetConsoleToastController } from "./pet-console-toast";
 import { PET_CONSOLE_UI_CLASSES as ui } from "./ui-classes";
 
@@ -88,7 +88,7 @@ interface LegacyRecoveryPanelOptions {
 	toastController: Pick<PetConsoleToastController, "show">;
 	/** 整库替换提交（canonical 已建立时的恢复路径）。 */
 	operations: Pick<PetPreferencesOperations, "replacePreferences">;
-	readSnapshot: () => { revision: number } | null;
+	readSnapshot: () => PreferencesSnapshot | null;
 	onRestored: () => void;
 }
 
@@ -187,7 +187,8 @@ export function mountLegacyRecoveryPanelInteractions({
 				return;
 			}
 			const result = await restoreArchivedLegacyPreferencesCandidate(candidateId, {
-				commit: (next) => operations.replacePreferences(next, { expectedRevision: base.revision }),
+				base,
+				commit: operations.replacePreferences,
 			});
 
 			if (disposed) return;

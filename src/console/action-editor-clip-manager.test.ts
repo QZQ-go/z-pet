@@ -5,14 +5,30 @@ import { ACTION_WORKFLOW_NAVIGATE_EVENT } from "../action-authoring/pet-action-w
 import { BUNDLED_SYSTEM_GALLERY_ITEMS } from "../asset-store/pet-bundled-assets";
 import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-store";
 import { flushMicrotasks, readSandboxPreferences, seedSandboxPreferences } from "../pet-app/test-helpers";
-import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
-import { getActiveSuite } from "../state/pet-preferences-service-state";
-import * as clipResolver from "../runtime/pet-clip-resolver";
+import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
+import { getActiveSuite, updateActiveSuite } from "../state/pet-preferences-service-state";
+import { mockFlipClip } from "../runtime/pet-clip-test-helpers";
 import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import { findPetActionClipLines } from "../suite/pet-action-line-selection";
+import { projectPetActionEditorInputsFromActionGroupsV2, type PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
 import { clipMaterials, installedClipChoices } from "./action-editor-clip-draft";
 import { mountPetConsoleApp } from "./app";
 import { createStorageStub, createTestAppearance } from "./test-helpers";
+
+function withPopsicleAlternate(preferences: ReturnType<typeof createEditablePetPreferences>) {
+  const base = getActiveSuite(preferences);
+  const groups = structuredClone(base.actionGroupsV2!);
+  const group = groups.groups.find(group => group.id === "rest-popsicle")!;
+  const [first] = group.visual.materialPool.materials;
+  const second: PetActionGroupMaterialV2 = {
+    id: "popsicle-alternate",
+    assetRef: { type: "system", assetId: "bundled/xiaoz-rest-popsicle-2" },
+    enabled: true,
+  };
+  group.visual.materialPool = { coverMaterialId: first.id, materials: [first, second] };
+  const pools = projectPetActionEditorInputsFromActionGroupsV2(groups)!.actionGroupMaterialPools;
+  return updateActiveSuite(preferences, { actionGroupsV2: groups, actionGroupMaterialPools: pools });
+}
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -24,7 +40,7 @@ afterEach(() => {
 });
 
 async function openMaterials(
-  preferences = createDefaultPetPreferences(),
+  preferences = createEditablePetPreferences(),
   appDataAssetStoreDriver?: AppDataAssetStoreDriver,
   actionGroupId = "rest-popsicle",
 ) {
@@ -32,7 +48,7 @@ async function openMaterials(
   document.body.append(root);
   const storage = createStorageStub();
   vi.stubGlobal("localStorage", storage);
-  await seedSandboxPreferences(storage, { ...preferences, freeActivityClipsEnabled: false });
+  await seedSandboxPreferences(storage, preferences);
   dispose = await mountPetConsoleApp(root, {
     appearance: createTestAppearance(), storage, bundledGalleryItems: BUNDLED_SYSTEM_GALLERY_ITEMS,
     ...(appDataAssetStoreDriver ? { appDataAssetStoreDriver } : {}),
@@ -66,17 +82,18 @@ async function openMaterials(
 }
 
 describe("free activity material clips", () => {
-  it("runs a local trial despite the automatic setting, discards the draft on Escape and restores focus", async () => {
+  it("runs a local trial, discards the draft on Escape and restores focus", async () => {
     const { root, button, bindings } = await openMaterials();
     const before = bindings();
     const trigger = button("open");
     trigger.click();
-    await flushMicrotasks(12);
-    expect(button("availability").textContent).toContain("本机已关闭自动短片");
+    await vi.waitFor(() => expect(button("play=clip").disabled).toBe(false));
     expect(button("play=clip").disabled).toBe(false);
     button("play=static").click();
     expect(button("stop").disabled).toBe(false);
+    button("stop").focus();
     button("stop").click();
+    await vi.waitFor(() => expect(document.activeElement).toBe(button("play=static")));
     button("toggle").click();
     expect(button("save").disabled).toBe(false);
     expect(bindings()).toEqual(before);
@@ -86,48 +103,103 @@ describe("free activity material clips", () => {
     expect(document.activeElement).toBe(trigger);
   });
 
+  it("keeps the draft and the material manager open when Escape cancels IME composition", async () => {
+    const { button, input, field } = await openMaterials();
+    const opener = button("open");
+    opener.click();
+    const text = input("cue-text", "好冷呀……喵。");
+    text.focus();
+    for (const flags of [{ isComposing: true }, { keyCode: 229 }]) {
+      const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true, ...flags });
+      text.dispatchEvent(escape);
+      expect(escape.defaultPrevented).toBe(false);
+      expect(document.activeElement).toBe(text);
+      expect(field("cue-text").value).toBe("好冷呀……喵。");
+    }
+    text.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.activeElement).toBe(opener);
+  });
+
+  it("uses the last scrub during a portrait return flip and replays the clip from zero", async () => {
+    const { root, button, input, field } = await openMaterials();
+    vi.useFakeTimers();
+    mockFlipClip(120);
+    button("open").click();
+    button("play=static").click();
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS + 50);
+    input("timeline-range", "2800");
+    input("timeline-range", "3000");
+    await vi.advanceTimersByTimeAsync(2 * PET_FLIP_TRANSITION_MS + 100);
+    const frame = () => root.querySelector<HTMLCanvasElement>("[data-clip-stage] canvas.pet-clip")?.dataset.frame;
+    expect(frame()).toBe("72");
+    expect(button("pause").textContent).toBe("继续");
+    expect(root.querySelector("[data-clip-stage] + [data-action-preview-line]")?.textContent).toBe("好冷");
+    button("play=clip").click();
+    expect(field("timeline-range").value).toBe("0");
+    await vi.advanceTimersByTimeAsync(2 * PET_FLIP_TRANSITION_MS + 100);
+    expect(Number(frame())).toBeLessThan(24);
+    expect(button("pause").textContent).toBe("暂停");
+  });
+
   it.each([
-    ["rest-popsicle", 90, 2200, 52, "嘶，冰到牙了。"],
-    ["xiaoz-butterfly", 240, 8000, 192, "呜呜..."],
+    ["rest-popsicle", 120, 2800, 67, "好冷……喵"],
+    ["xiaoz-butterfly", 240, 7334, 176, "喵呜……"],
   ] as const)("seeks before playing %s, edits the paused caption and replays from frame zero", async (id, frameCount, ms, frame, text) => {
     const { root, button, input, field } = await openMaterials(undefined, undefined, id);
     vi.useFakeTimers();
-    // Leave the player, its progress events and the actual preview session connected.
-    vi.spyOn(clipResolver, "resolveClip").mockResolvedValue({ ok: true, description: {
-      kind: "flip", width: 16, height: 16, fps: 24, frameCount, pageCount: frameCount / 6, columns: 3, rows: 2,
-      alignment: { centerX: 8, baselineY: 15, scale: 1 },
-      readPage: async () => new Blob(),
-      decodePage: async () => ({
-        image: { width: 48, height: 32, close() {} } as ImageBitmap,
-        masks: new Uint8Array(6 * 32),
-      }),
-    } });
-    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({ drawImage: vi.fn() } as unknown as CanvasRenderingContext2D);
+    mockFlipClip(frameCount);
     const visibleFrame = () => root.querySelector<HTMLCanvasElement>("[data-clip-stage] canvas.pet-clip")?.dataset.frame;
     const caption = () => root.querySelector("[data-clip-stage] + [data-action-preview-line]")?.textContent;
     button("open").click();
     input("timeline-range", String(ms));
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS + 4000);
     expect(visibleFrame()).toBe(String(frame));
-    expect(caption()).toBe(text);
+    expect(caption()).toBe(text[0]);
     expect(button("pause").textContent).toBe("继续");
+    const index = id === "xiaoz-butterfly" ? 1 : 0;
+    button("align", index).click();
     if (id === "xiaoz-butterfly") {
+      // The two consecutive ellipses have separate keyboard targets.
+      expect(button("point-seek", 1).getAttribute("aria-label")).toContain("8250");
+      expect(button("point-seek", 2).getAttribute("aria-label")).toContain("8625");
+      input("timeline-range", "7750");
+      await vi.advanceTimersByTimeAsync(50);
+      expect(visibleFrame()).toBe("186");
+      expect(caption()).toBe("喵");
+      button("point-marker").click();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(visibleFrame()).toBe("188");
+      expect(caption()).toBe("喵呜");
       button("cue-marker").click();
       await vi.advanceTimersByTimeAsync(50);
       expect(visibleFrame()).toBe("24");
-      expect(caption()).toBe("哇，有一只蝴蝶～");
+      expect(caption()).toBe("喵");
       input("timeline-range", "5000");
       await vi.advanceTimersByTimeAsync(50);
       expect(visibleFrame()).toBe("120");
       expect(caption()).toBeUndefined();
       button("cue-seek", 1).click();
       await vi.advanceTimersByTimeAsync(50);
+    } else {
+      button("point-seek").click();
+      await vi.advanceTimersByTimeAsync(50);
+      expect(visibleFrame()).toBe("72");
+      expect(caption()).toBe("好冷");
+      input("timeline-range", "2999");
+      await vi.advanceTimersByTimeAsync(50);
+      expect(caption()).toBe("好");
+      button("point-move").click();
+      expect(caption()).toBe("好冷");
+      input("timeline-range", "2800");
+      await vi.advanceTimersByTimeAsync(50);
     }
-    const index = id === "xiaoz-butterfly" ? 1 : 0;
     input(`cue-text="${index}"`, "刚写的句子");
+    expect(caption()).toBe("刚");
+    expect(root.querySelector("[data-clip-point-error]:not(:empty)")?.textContent).toContain("重新指定");
+    root.querySelectorAll("[data-clip-point]").forEach(() => button("point-remove").click());
     await vi.advanceTimersByTimeAsync(50);
     expect(visibleFrame()).toBe(String(frame));
-    expect(caption()).toBe("刚写的句子");
+    expect(caption()).toBe("刚");
     button("cue-trial", index).click();
     await vi.advanceTimersByTimeAsync(140);
     expect(Number(visibleFrame())).toBeGreaterThan(frame);
@@ -148,6 +220,127 @@ describe("free activity material clips", () => {
     expect(field(`cue-text="${index}"`).value).toBe(text);
   });
 
+  it("moves a single beat, retries without losing it, then reopens and cancels a later edit", async () => {
+    const { root, button, input, field, storage, savedGroup } = await openMaterials();
+    const materialId = savedGroup().visual.materialPool.materials[0].id;
+    const saved = () => findPetActionClipLines(savedGroup().lines!, materialId, "ice")!.cues[0];
+    const original = saved();
+    button("open").click();
+    button("align").click();
+    expect(button("grapheme").disabled).toBe(true);
+    input("timeline-range", "3060");
+    button("grapheme", 1).click();
+    button("point-pin").click();
+    expect(button("point-marker").dataset.clipPointMarker).toBe("3060");
+    expect(saved()).toEqual(original);
+    const failure = vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("disk full"); });
+    button("save").click();
+    await flushMicrotasks(60);
+    failure.mockRestore();
+    expect(saved()).toEqual(original);
+    expect(button("point-marker").dataset.clipPointMarker).toBe("3060");
+    button("save").click();
+    await flushMicrotasks(60);
+    expect(saved().revealPoints).toEqual([{ graphemeIndex: 1, atMs: 3060 }, original.revealPoints![1]]);
+    button("open").click();
+    button("align").click();
+    button("point-marker").click();
+    expect(field("timeline-range").value).toBe("3060");
+    button("point-remove").click();
+    expect(root.querySelectorAll("[data-clip-point]")).toHaveLength(1);
+    button("cancel").click();
+    expect(saved().revealPoints).toHaveLength(2);
+  });
+
+  it("moves the entire line, preserves unique glyphs and requires repair for an ambiguous or late point", async () => {
+    const { root, button, input, savedGroup } = await openMaterials();
+    const materialId = savedGroup().visual.materialPool.materials[0].id;
+    button("open").click();
+    button("align").click();
+    const times = () => [...root.querySelectorAll<HTMLElement>("[data-clip-point-marker]")].map(item => item.dataset.clipPointMarker);
+    const message = () => root.querySelector("[data-clip-point-error]")!.textContent;
+    input("timeline-range", "2500");
+    button("move-here").click();
+    expect(times()).toEqual(["2700", "3534"]);
+    input("cue-time", "");
+    input("cue-time", "4100");
+    expect(message()).toContain("移除");
+    button("save").click();
+    expect(document.activeElement).toBe(button("point-move", 1));
+    input("cue-time", "2700");
+    expect(times()).toEqual(["2900", "3734"]);
+    input("cue-text", "  👩🏽‍🎤好冷冷……喵。 ");
+    expect(message()).toContain("重新指定");
+    expect(button("point-reassign").disabled).toBe(true);
+    button("grapheme", 2).click();
+    button("point-reassign").click();
+    expect(message()).toBe("");
+    input("timeline-range", "3734");
+    button("add-line-at").click();
+    input('cue-text="1"', "咦？");
+    expect(message()).toContain("移除");
+    input('cue-time="1"', "3900");
+    expect(message()).toBe("");
+    button("save").click();
+    await flushMicrotasks(60);
+    expect(findPetActionClipLines(savedGroup().lines!, materialId, "ice")?.cues).toEqual([
+      { atMs: 2700, text: "👩🏽‍🎤好冷冷……喵。", revealPoints: [
+        { graphemeIndex: 2, atMs: 2900 }, { graphemeIndex: 6, atMs: 3734 },
+      ] },
+      { atMs: 3900, text: "咦？" },
+    ]);
+  });
+
+  it("flags the out-of-order next cue and keeps the previous cue's timing in the paused preview", async () => {
+    const { root, button, input } = await openMaterials();
+    vi.useFakeTimers();
+    mockFlipClip(120);
+    button("open").click();
+    input("timeline-range", "4000");
+    button("add-line-at").click();
+    input('cue-text="1"', "好吃！");
+    input("timeline-range", "2999");
+    await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS + 100);
+    const caption = () => root.querySelector("[data-clip-stage] + [data-action-preview-line]")?.textContent;
+    expect(caption()).toBe("好");
+    const time = input('cue-time="1"', "1000");
+    expect(caption()).toBe("好");
+    expect(root.querySelector("[data-clip-point-error]")?.textContent).toBe("");
+    button("save").click();
+    expect(document.activeElement).toBe(time);
+    expect(root.querySelector("[data-clip-notice]")?.textContent).toContain("第 2 句");
+    input('cue-time="1"', "3800");
+    expect(root.querySelector("[data-clip-point-error]")?.textContent).toContain("移除");
+  });
+
+  it("keeps timing editable with reduced motion and rejects points out of order", async () => {
+    const { root, button, input, savedGroup } = await openMaterials();
+    const materialId = savedGroup().visual.materialPool.materials[0].id;
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("reduced-motion"), addEventListener() {} }));
+    button("open").click();
+    await flushMicrotasks(32);
+    expect(button("play=clip").disabled).toBe(true);
+    expect(button("cue-trial").disabled).toBe(true);
+    button("align").click();
+    button("point-remove").click();
+    button("point-remove").click();
+    input("cue-text", "好冷……喵。");
+    input("timeline-range", "3020");
+    button("grapheme", 1).click();
+    button("point-pin").click();
+    button("grapheme", 1).dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    expect(document.activeElement).toBe(button("grapheme", 2));
+    button("point-pin").click();
+    button("save").click();
+    expect(document.activeElement).toBe(button("point-seek", 1));
+    button("point-remove", 1).click();
+    expect(root.querySelector("[data-clip-point-error]")?.textContent).toBe("");
+    button("save").click();
+    await flushMicrotasks(60);
+    expect(findPetActionClipLines(savedGroup().lines!, materialId, "ice")?.cues[0].revealPoints)
+      .toEqual([{ graphemeIndex: 1, atMs: 3020 }]);
+  });
+
   it("focuses the offending cue, preserves unfinished edits across changes and retries the same draft after a write failure", async () => {
     const { button, input, field, savedGroup, storage } = await openMaterials();
     const original = savedGroup();
@@ -156,11 +349,11 @@ describe("free activity material clips", () => {
     input("timeline-range", "1200");
     button("add-line-at").click();
     expect(document.activeElement).toBe(field('cue-text="0"'));
-    expect(field('cue-time="1"').value).toBe("2200");
+    expect(field('cue-time="1"').value).toBe("2800");
     button("save").click();
     expect(field('cue-text="0"').getAttribute("aria-invalid")).toBe("true");
     input('cue-text="0"', " 🧊 ");
-    const invalid = input('cue-time="1"', "3750");
+    const invalid = input('cue-time="1"', "5000");
     button("save").click();
     expect(document.activeElement).toBe(invalid);
     input('cue-time="1"', "1200");
@@ -171,13 +364,17 @@ describe("free activity material clips", () => {
     button("save").click();
     expect(document.activeElement).toBe(field('cue-text="1"'));
     input('cue-text="1"', "🍦".repeat(48));
-    button("add-description-at").click();
-    input('description-cue-text="0"', "冰".repeat(161));
     button("save").click();
-    expect(document.activeElement).toBe(field('description-cue-text="0"'));
-    input('description-cue-text="0"', "望着冰棍。");
+    expect(document.activeElement).toBe(button("point-seek"));
+    button("point-remove").click();
+    button("point-remove").click();
+    button("add-description-at").click();
+    input('description-cue-text="2"', "冰".repeat(161));
+    button("save").click();
+    expect(document.activeElement).toBe(field('description-cue-text="2"'));
+    input('description-cue-text="2"', "望着冰棍。");
     button("toggle").click();
-    expect(field('description-cue-text="0"').value).toBe("望着冰棍。");
+    expect(field('description-cue-text="2"').value).toBe("望着冰棍。");
     const failure = vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("disk full"); });
     button("save").click();
     await flushMicrotasks(60);
@@ -206,7 +403,7 @@ describe("free activity material clips", () => {
     const warning = root.querySelector('[role="alertdialog"]')!;
     expect(warning.textContent).toContain("新的台词 <br>");
     expect(warning.querySelector("br")).toBeNull();
-    expect(warning.textContent).toContain("缩了缩肩");
+    expect(warning.textContent).toContain("轻轻缩了缩肩膀");
     expect(warning.textContent).not.toContain("要来一口吗");
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     expect(field("cue-text").value).toBe("新的台词 <br>");
@@ -221,14 +418,13 @@ describe("free activity material clips", () => {
     button("save").click();
     await flushMicrotasks(48);
     expect(savedGroup().lines).toEqual([
-      expect.objectContaining({ text: "要来一口吗？" }),
       expect.objectContaining({ clipId: "butterfly", cues: [{ atMs: 0, text: "蝴蝶！" }] }),
     ]);
-    expect(savedGroup().descriptions).toEqual(original.descriptions?.filter(item => "description" in item));
+    expect(savedGroup().descriptions).toBeUndefined();
   });
 
   it("keeps a rejected clip draft open for a different choice and commits only the valid replacement", async () => {
-    const preferences = createDefaultPetPreferences();
+    const preferences = withPopsicleAlternate(createEditablePetPreferences());
     const source = structuredClone(getActiveSuite(preferences));
     source.id = "broken-source";
     source.name = "已丢失分页的副本";
@@ -255,7 +451,7 @@ describe("free activity material clips", () => {
   });
 
   it("saves another flip, disables both in one draft and unbinds only the requested material", async () => {
-    const { button, bindings, storage, choice } = await openMaterials();
+    const { button, bindings, storage, choice } = await openMaterials(withPopsicleAlternate(createEditablePetPreferences()));
     const save = async () => {
       button("save").click();
       expect(button("save").disabled).toBe(true);
@@ -280,13 +476,12 @@ describe("free activity material clips", () => {
     await save();
     expect(bindings()).toEqual([{ ...ref, enabled: false }, undefined]);
     expect(getActiveSuite(readSandboxPreferences(storage)).clips?.ice).toBeDefined();
-    expect(readSandboxPreferences(storage).freeActivityClipsEnabled).toBe(false);
   });
 
   it("saves bundled system clips in a browser without loading the Tauri asset index", async () => {
     const readIndexJson = vi.fn(async () => { throw new Error("Tauri invoke is unavailable in a browser"); });
     const driver = { readIndexJson } as unknown as AppDataAssetStoreDriver;
-    const preferences = createDefaultPetPreferences();
+    const preferences = withPopsicleAlternate(createEditablePetPreferences());
     const { button, bindings, choice, root } = await openMaterials(preferences, driver);
 
     button("open", 1).click();

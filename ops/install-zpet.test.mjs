@@ -7,6 +7,7 @@ import path from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { ZPET_PACKAGE_LIMITS } from '../src/suite/pet-suite-package-format';
+import { DEFAULT_PET_SUITE_ID } from '../src/suite/pet-suite-model';
 import {
   INSTALL_SCHEMA_VERSION,
   LIMITS,
@@ -168,6 +169,22 @@ describe('instance discovery', () => {
 });
 
 describe('drop delivery', () => {
+  test('refuses the reserved local identity before copying an upgrade payload', async () => {
+    const { dir, base } = await workspace();
+    const instance = await instanceFixture(base);
+    const payloadPath = await packageFixture(dir);
+    await expect(publishDrop({
+      instance, payloadPath, operationId: 'protected-upgrade', operationKind: 'upgrade',
+      suiteId: DEFAULT_PET_SUITE_ID, expectedRevision: 3,
+    })).rejects.toThrow('suite-protected');
+    const result = await runCommand([
+      'install', payloadPath, '--instance', instance.instanceId, '--suite-id', DEFAULT_PET_SUITE_ID,
+      '--expected-revision', '3', '--base', base,
+    ]);
+    expect(result).toMatchObject({ ok: false, code: 'suite-protected', exitCode: 1 });
+    expect(await fs.readdir(instance.dropDirectory)).toEqual([]);
+  });
+
   test('writes the payload then the ready marker the native side validates', async () => {
     const { dir, base } = await workspace();
     const fixture = await instanceFixture(base);

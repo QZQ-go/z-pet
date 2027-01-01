@@ -4,6 +4,7 @@ import { createPetRuntimeProjection } from '../pet-app/runtime-projection';
 import { createActionPreviewSession, type ActionPreviewRequest } from '../runtime/action-preview-session';
 import { DEFAULT_PET_SCHEDULER_CONFIG, type PetRuntimePlaybackEvent } from '../runtime/pet-runtime-contract';
 import type { PetPerformanceProfile } from '../runtime/pet-performance-profile';
+import type { PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import { applySavedAppearanceSources } from '../state/pet-appearance-preferences';
 import { projectPetActionEditorInputsFromActionGroupsV2 } from '../suite/pet-action-group-v2';
 import { createPetRuntimeMaterialSelector } from '../runtime/pet-runtime-material-selector';
@@ -15,9 +16,9 @@ import {
 } from '../suite/pet-suite-asset-resolver';
 import type { PetSuite } from '../suite/pet-suite-model';
 import { resolveSuiteAvatarIdleSource } from '../suite/resolve-suite-avatar-src';
-import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../suite/pet-system-suite-template';
+import { createBuiltinPetSuite } from '../suite/pet-system-suite-template';
 import { DEFAULT_PET_TRIGGER_BINDINGS, sanitizePetTriggerBindings } from '../suite/pet-trigger-bindings';
-import { clonePetActionDescriptions, clonePetActionLines, type PetActionLine } from '../suite/pet-action-lines';
+import { clonePetActionDescriptions, clonePetActionLines, petActionClipDurationMs, type PetActionLine } from '../suite/pet-action-lines';
 import {
 	createPetActionOrchestrationWorkflowViewModel,
 	SCHEDULER_POOL_TRIGGER_ID,
@@ -28,9 +29,10 @@ import { createPreviewCaption } from './pet-action-preview-caption';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 
 export function createActionWorkflowPreviewData(
-	suite: PetSuite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite(),
+	suite: PetSuite = createBuiltinPetSuite(),
 	installedAssetRegistry: InstalledAssetRegistry = {},
 	performanceProfile?: PetPerformanceProfile,
+	options: { idleMotionStyle?: PetIdleMotionStyle } = {},
 ) {
 	const appearanceSources = resolveSuiteAppearanceSources({
 		appearanceRefs: suite.appearanceRefs,
@@ -100,7 +102,8 @@ export function createActionWorkflowPreviewData(
 	}
 	return {
 		performanceProfile,
-		idleMotionStyle: suite.idleMotionStyle,
+		// The bundled pet keeps its idle motion choice in the profile, not in the suite record.
+		idleMotionStyle: options.idleMotionStyle ?? suite.idleMotionStyle,
 		schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
 		appearance: applySavedAppearanceSources(createDefaultPetAppearanceConfig(DEFAULT_BUNDLED_PET_ASSET_SOURCES), appearanceSources),
 		projection: createPetRuntimeProjection(inputs),
@@ -122,6 +125,11 @@ export function mountActionMaterialPreview(
 	const action = data.viewModel.stateGroups.flatMap(group => group.actions)
 		.find(group => group.id === target.actionGroupId);
 	const material = action?.lineMaterials?.find(candidate => candidate.id === target.materialId);
+	const source = () => ({
+		trigger: 'scheduler.free-activity' as const,
+		materialId: target.materialId,
+		lines: getLines?.() ?? action?.lines ?? [],
+	});
 	const session = createActionPreviewSession({
 		host,
 		appearance: data.appearance,
@@ -130,11 +138,7 @@ export function mountActionMaterialPreview(
 		idleMotionStyle: data.idleMotionStyle,
 		label: `${data.viewModel.suiteName}素材试演`,
 		onPlaybackEvent(event) {
-			caption.handle(event, {
-				trigger: 'scheduler.free-activity',
-				materialId: target.materialId,
-				lines: getLines?.() ?? action?.lines ?? [],
-			});
+			caption.handle(event, event.type === 'visible' ? source() : undefined);
 			onPlaybackEvent(event);
 		},
 		onStateChange(next) {
@@ -142,22 +146,22 @@ export function mountActionMaterialPreview(
 		},
 	});
 	return {
-		play(presentation: 'clip' | 'static') {
+		play(presentation: 'clip' | 'static', startAtMs?: number) {
 			session.play({
 				id: JSON.stringify([target.actionGroupId, target.materialId, presentation, target.clipId]),
 				actionGroupId: target.actionGroupId,
 				materialId: material?.runtimeId ?? target.materialId,
 				presentation,
-				...(presentation === 'clip' ? { clipId: target.clipId, playbackMode: 'once' } : {}),
+				...(presentation === 'clip' ? { clipId: target.clipId, playbackMode: 'once', startAtMs } : {}),
 				loopHold: 'group-duration',
 			});
 		},
-		replay: session.replay,
 		stop() { caption.clear(); session.stop(); },
 		seek: session.seek,
 		pause: session.pause,
 		resume: session.resume,
 		isPaused: session.isPaused,
+		refreshLines() { caption.refreshLines(source()); },
 		destroy() { caption.clear(); session.destroy(); },
 	};
 }
@@ -167,6 +171,7 @@ export type WorkflowPreviewPhase = 'idle' | 'trigger' | 'action' | 'hold' | 'fal
 export interface WorkflowPreviewState {
 	phase: WorkflowPreviewPhase;
 	chain: PetActionWorkflowChain | null;
+	clipDurationMs?: number;
 	lastChain: PetActionWorkflowChain | null;
 	message: string | null;
 }
@@ -230,14 +235,17 @@ export function mountActionWorkflowPreview(
 			return { ...group, materialPool: { ...pool, enabledMaterials: [material] } };
 		},
 		onPlaybackEvent(event) {
-			if (captionsEnabled) caption.handle(event, previewLineSource(request, event.selection.materialId));
+			if (!captionsEnabled) return;
+			caption.handle(event, event.type === 'visible' ? previewLineSource(request, event.selection.materialId) : undefined);
 		},
 		onStateChange: (next) => {
 			request = next.request;
 			if (!request) caption.clear();
+			const clip = request?.clipId && data.projection.clipSource?.clips.find(item => item.id === request?.clipId);
 			onChange({
 				phase: next.phase,
 				chain: next.request?.chain ?? null,
+				clipDurationMs: clip && !next.message ? petActionClipDurationMs(clip) : undefined,
 				lastChain: next.lastRequest?.chain ?? null,
 				message: next.message,
 			});
@@ -303,11 +311,9 @@ export function mountActionWorkflowPreview(
 				presentation: clip ? 'clip' : 'static',
 				playbackMode: clip ? 'once' : undefined,
 				loopHold: 'group-duration',
+				...(clip && cueIndex !== undefined && line.cues[cueIndex]
+					? { startAtMs: line.cues[cueIndex].atMs } : {}),
 			});
-			if (clip && cueIndex !== undefined && line.cues[cueIndex]) {
-				session.seek(line.cues[cueIndex].atMs);
-				session.resume();
-			}
 		},
 		replay() { captionsEnabled = true; session.replay(); },
 		destroy() { caption.clear(); session.destroy(); },

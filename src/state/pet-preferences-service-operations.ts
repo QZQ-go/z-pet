@@ -1,3 +1,5 @@
+import { changesBuiltinPet } from './pet-preferences-builtin';
+import { isBuiltinPetSuiteId } from './pet-suite-policy';
 import { type PetAiPersona } from '../ai/pet-ai-persona';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
@@ -20,6 +22,8 @@ import {
 import { normalizePetIdleMotionStyle, type PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import type { PetPerformancePowerMode } from '../runtime/pet-performance-profile';
 import { sanitizePetPreferences, sanitizeSuitePackageReplacementPreferences } from './pet-preferences-migration';
+import { sanitizeFreeActivityLineChancePercent } from './pet-interaction-settings';
+import { resolveSuiteIdleMotionStyle } from './pet-builtin-idle-motion';
 import { createPetPreferencesSaveCandidate, createStoredPetPreferencesValue } from './pet-preferences-storage';
 import { clampFreeActivityIntervalSeconds } from './pet-preferences-sanitizers';
 import { patchDesktopPetSetting, type DesktopPetSetting } from './pet-desktop-setting';
@@ -35,7 +39,6 @@ import {
   type PreferencesMutationKind,
 } from './pet-preferences-repository';
 import {
-  addDefaultSuiteFromTemplateToPreferences,
   canDeleteSuite,
   cloneSuite,
   createBlankSuite,
@@ -43,7 +46,6 @@ import {
   deleteActionEditorActionGroupFromPreferences,
   deleteCreatedActionGroupFromPreferences,
   normalizeSuiteName,
-  resetSuiteFromTemplateInPreferences,
   retainCanonicalLegacyMemory,
   setActiveSuiteInPreferences,
   setCreatedActionGroupAssetInPreferences,
@@ -52,6 +54,7 @@ import {
   updateSuiteGalleryItemsById,
 } from './pet-preferences-service-state';
 import type {
+  FreeActivityLineChancePercent,
   PetGalleryItem,
   PetPreferences,
   PetRendererPreference,
@@ -118,7 +121,6 @@ export interface PetPreferencesOperations {
 		commit: () => Promise<PetPreferencesSubmitOutcome>,
 	): Promise<PetPreferencesSubmitOutcome>;
   createSuite(name: string): Promise<PetPreferencesSubmitOutcome>;
-  addDefaultSuiteFromTemplate(): Promise<PetPreferencesSubmitOutcome>;
   duplicateActiveSuite(name: string): Promise<PetPreferencesSubmitOutcome>;
   renameActiveSuite(name: string): Promise<PetPreferencesSubmitOutcome>;
   deleteSuite(suiteId: string): Promise<PetPreferencesSubmitOutcome>;
@@ -128,8 +130,8 @@ export interface PetPreferencesOperations {
   setThemePreference(themePreference: PetThemePreference): Promise<PetPreferencesSubmitOutcome>;
   setReplyBubbleDurationSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
   setFreeActivityIntervalSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
-  setFreeActivityClipsEnabled(enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
   setActionLinesEnabled(enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
+  setFreeActivityLineChancePercent(chance: FreeActivityLineChancePercent): Promise<PetPreferencesSubmitOutcome>;
   setPetInteraction(suiteId: string, key: keyof PetInteractionSettings, enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
   dismissPetRecommendations(): Promise<PetPreferencesSubmitOutcome>;
   setGlobalShortcuts(shortcuts: PetGlobalShortcuts): Promise<PetPreferencesSubmitOutcome>;
@@ -141,7 +143,6 @@ export interface PetPreferencesOperations {
   setDividerPercent(dividerPercent: number): Promise<PetPreferencesSubmitOutcome>;
   setActionEditorActionGroupSetting(slot: PetVisualSlot, setting: PetActionGroupSetting): Promise<PetPreferencesSubmitOutcome>;
   resetActionEditorActionGroupSetting(slot: PetVisualSlot): Promise<PetPreferencesSubmitOutcome>;
-  resetActiveSuiteFromTemplate(): Promise<PetPreferencesSubmitOutcome>;
   setCreatedActionGroupAsset(actionGroupId: string, selection: PetCreatedActionGroupAssetSelection): Promise<PetPreferencesSubmitOutcome>;
   deleteActionEditorActionGroup(actionGroupId: string): Promise<PetPreferencesSubmitOutcome>;
   deleteCreatedActionGroup(actionGroupId: string): Promise<PetPreferencesSubmitOutcome>;
@@ -368,7 +369,12 @@ export function createPetPreferencesOperations(
     });
   }
 
+  function protectedSuiteConflict(): Promise<PetPreferencesSubmitOutcome> {
+    return Promise.resolve({ status: 'conflict', reason: 'suite-protected', snapshot: requireSnapshot() });
+  }
+
   function submit(rawPlan: RawMutationPlan): Promise<PetPreferencesSubmitOutcome> {
+    if (isBuiltinPetSuiteId(rawPlan.targetSuiteId)) return protectedSuiteConflict();
     return service.submit({
       kind: rawPlan.kind,
       ...(rawPlan.operationId ? { operationId: rawPlan.operationId } : {}),
@@ -433,7 +439,15 @@ export function createPetPreferencesOperations(
      * candidate → sanitize → stored 规范化，保证 envelope 内顶层投影与
      * 套组字段一致（imageSrc 等 registry 派生缓存字段统一重算）。
      */
-    submitPlan: (plan) => submit(plan),
+    submitPlan: (plan) => submit({
+      ...plan,
+      recompute(current) {
+        const draft = structuredClone(current);
+        const next = plan.recompute(draft);
+        if (changesBuiltinPet(current, next)) throw new PetPreferencesMutationConflictError('suite-protected');
+        return next === draft ? current : next;
+      },
+    }),
 
     replacePreferences(preferences, options) {
       // 整库恢复：候选绑定发起时的 revision，冲突不自动 rebase。
@@ -455,7 +469,7 @@ export function createPetPreferencesOperations(
           }
 
           boundToFirstCompute = true;
-          void current;
+          if (changesBuiltinPet(current, preferences)) throw new PetPreferencesMutationConflictError('suite-protected');
 
           return preferences.suiteLibrary.activeSuiteId === current.suiteLibrary.activeSuiteId
             ? preferences
@@ -467,7 +481,9 @@ export function createPetPreferencesOperations(
     },
 
     appendImportedSuite(suite, options) {
+      if (isBuiltinPetSuiteId(suite.id)) return protectedSuiteConflict();
       const plannedSuiteId = options?.suiteId;
+      const provenance = suite.provenance?.type === 'imported' ? suite.provenance : { type: 'imported' as const };
       return submit({
         kind: 'suite-import',
         ...(options?.operationId ? { operationId: options.operationId } : {}),
@@ -496,6 +512,7 @@ export function createPetPreferencesOperations(
                   ...current.suiteLibrary.suites,
                   {
                     ...suite,
+                    provenance,
                     id: plannedSuiteId,
                     galleryItems: suite.galleryItems.map((item) => ({ ...item, suiteId: plannedSuiteId })),
                   },
@@ -516,6 +533,7 @@ export function createPetPreferencesOperations(
                 ...current.suiteLibrary.suites,
                 {
                   ...suite,
+                  provenance,
                   id,
                   galleryItems: suite.galleryItems.map((item) => ({ ...item, suiteId: id })),
                 },
@@ -527,6 +545,9 @@ export function createPetPreferencesOperations(
     },
 
     replaceSuitePackage(suiteId, replacement, options) {
+      if (isBuiltinPetSuiteId(replacement.id) || isBuiltinPetSuiteId(options.recoverySuiteId)) {
+        return protectedSuiteConflict();
+      }
       const kind = options.kind;
       let bound = false;
       return submit({
@@ -639,16 +660,9 @@ export function createPetPreferencesOperations(
 			.then(() => runSuiteHandoffInternal(oldSuiteId, createdSuite.id, undefined, commit));
     },
 
-    addDefaultSuiteFromTemplate() {
-      return submit({
-        kind: 'suite-create',
-        fingerprintSource: { operation: 'add-default-suite-from-template' },
-        recompute: (current) => addDefaultSuiteFromTemplateToPreferences(current),
-      });
-    },
-
     duplicateActiveSuite(name) {
       const sourceSuiteId = requireActiveSuiteId();
+      if (isBuiltinPetSuiteId(sourceSuiteId)) return protectedSuiteConflict();
       const source = requireSnapshot();
       const sourceSuite = requireSuiteById(source, sourceSuiteId);
       const duplicatedSuite = cloneSuite(sourceSuite, {
@@ -692,6 +706,7 @@ export function createPetPreferencesOperations(
     },
 
     deleteSuite(suiteId) {
+      if (isBuiltinPetSuiteId(suiteId)) return protectedSuiteConflict();
       const source = requireSnapshot();
       const wasActive = source.suiteLibrary.activeSuiteId === suiteId;
       const fallbackSuiteId = wasActive
@@ -798,12 +813,12 @@ export function createPetPreferencesOperations(
       return setDesktopPetSetting({ key: 'freeActivityIntervalSeconds', value: clampFreeActivityIntervalSeconds(seconds) });
     },
 
-    setFreeActivityClipsEnabled(enabled) {
-      return setDesktopPetSetting({ key: 'freeActivityClipsEnabled', value: enabled });
-    },
-
     setActionLinesEnabled(enabled) {
       return setDesktopPetSetting({ key: 'actionLinesEnabled', value: enabled });
+    },
+
+    setFreeActivityLineChancePercent(chance) {
+      return setDesktopPetSetting({ key: 'freeActivityLineChancePercent', value: sanitizeFreeActivityLineChancePercent(chance) });
     },
 
     setPetInteraction(suiteId, key, enabled) {
@@ -931,29 +946,6 @@ export function createPetPreferencesOperations(
               )
             : (suite.actionGroups ?? []),
         });
-      });
-    },
-
-    async resetActiveSuiteFromTemplate() {
-      const targetSuiteId = requireActiveSuiteId();
-      if (typeof window !== 'undefined' && ('__TAURI_INTERNALS__' in window || '__TAURI__' in window)) {
-        const { invoke } = await import('@tauri-apps/api/core');
-        // Fail before altering the template if migration or canonical cleanup fails.
-        await invoke('assistant_memory_read', { suiteId: targetSuiteId });
-        await service.reload();
-      }
-
-      return submit({
-        kind: 'suite-field',
-        targetSuiteId,
-        fingerprintSource: { operation: 'reset-active-suite-from-template', targetSuiteId },
-        recompute: (current) => {
-          if (!current.suiteLibrary.suites.some((suite) => suite.id === targetSuiteId)) {
-            throw new PetPreferencesMutationConflictError('target-suite-missing');
-          }
-
-          return resetSuiteFromTemplateInPreferences(current, targetSuiteId);
-        },
       });
     },
 
@@ -1159,6 +1151,7 @@ export function createPetPreferencesOperations(
     },
 
     setGallerySystemItemName(itemId, name) {
+      if (isBuiltinPetSuiteId(requireActiveSuiteId())) return protectedSuiteConflict();
       return submit({
         kind: 'app-field',
         fingerprintSource: { operation: 'set-gallery-system-item-name', itemId, name },
@@ -1230,19 +1223,36 @@ export function createPetPreferencesOperations(
 
     setSuiteIdleMotionStyle(suiteId, style) {
       const idleMotionStyle = normalizePetIdleMotionStyle(style);
+      if (isBuiltinPetSuiteId(suiteId)) {
+        // The bundled record is app-owned (ADR 0020); its choice lives in the
+        // profile instead, so this plan must not carry the protected target id.
+        return submit({
+          kind: 'app-field',
+          fingerprintSource: { operation: 'set-suite-idle-motion-style', suiteId, idleMotionStyle },
+          recompute(current) {
+            const suite = requireSuiteById(current, suiteId);
+            if (resolveSuiteIdleMotionStyle(suite, current) === idleMotionStyle) {
+              return current;
+            }
+
+            return { ...current, builtinIdleMotionOverride: idleMotionStyle };
+          },
+        });
+      }
       return submit({
         kind: 'suite-field',
         targetSuiteId: suiteId,
         fingerprintSource: { operation: 'set-suite-idle-motion-style', suiteId, idleMotionStyle },
         recompute(current) {
           const suite = requireSuiteById(current, suiteId);
-          if (normalizePetIdleMotionStyle(suite.idleMotionStyle) === idleMotionStyle) {
+          // Compare the stored field, not the effective style: a suite without
+          // the field already plays sway, yet picking sway there is still the
+          // user's explicit choice and must be written.
+          if (suite.idleMotionStyle === idleMotionStyle) {
             return current;
           }
 
-          return updateSuiteById(current, suiteId, {
-            idleMotionStyle: idleMotionStyle === 'vertical' ? idleMotionStyle : undefined,
-          });
+          return updateSuiteById(current, suiteId, { idleMotionStyle: idleMotionStyle });
         },
       });
     },

@@ -59,10 +59,7 @@ interface SuitePackageImportCopy {
 export interface MountSuitePanelInteractionsOptions {
 	root: HTMLElement;
 	signal: AbortSignal;
-	addDefaultAction: HTMLButtonElement;
 	importAction: HTMLButtonElement;
-	toolbarMenuTrigger: HTMLButtonElement;
-	toolbarMenu: HTMLElement;
 	switchActions: HTMLButtonElement[];
 	suiteMenuTriggers: HTMLButtonElement[];
 	suiteMenus: HTMLElement[];
@@ -107,10 +104,7 @@ export interface MountSuitePanelInteractionsOptions {
 export function mountSuitePanelInteractions({
 	root,
 	signal,
-	addDefaultAction,
 	importAction,
-	toolbarMenuTrigger,
-	toolbarMenu,
 	switchActions,
 	suiteMenuTriggers,
 	suiteMenus,
@@ -149,7 +143,6 @@ export function mountSuitePanelInteractions({
 	installedAssetRegistry,
 	appDataAssetStoreDriver,
 }: MountSuitePanelInteractionsOptions): void {
-	let isToolbarMenuOpen = false;
 	let openSuiteDetailsId: string | null = null;
 	const activeInstallJobs = new Map<string, InstallJobSummary>();
 	const handledInstallJobs = new Set<string>();
@@ -379,10 +372,6 @@ export function mountSuitePanelInteractions({
 	};
 
 	const getOpenSuiteMenu = (): HTMLElement | null => {
-		if (isToolbarMenuOpen) {
-			return toolbarMenu;
-		}
-
 		const openMenuId = getOpenSuiteMenuId();
 
 		return openMenuId
@@ -395,27 +384,12 @@ export function mountSuitePanelInteractions({
 	};
 
 	const focusSuiteMenuTrigger = (suiteId: string | null): void => {
-		if (suiteId === null) {
-			toolbarMenuTrigger.focus();
-			return;
-		}
-
 		Array.from(root.querySelectorAll<HTMLButtonElement>("[data-suite-menu-trigger]"))
 			.find((candidate) => candidate.dataset.suiteMenuTrigger === suiteId)
 			?.focus({ preventScroll: true });
 	};
 
 	const syncSuiteMenuState = (): void => {
-		toolbarMenu.closest<HTMLElement>("[data-console-workspace-header]")?.setAttribute(
-			"data-suite-toolbar-menu-open",
-			isToolbarMenuOpen ? "true" : "false",
-		);
-		toolbarMenuTrigger.setAttribute(
-			"aria-expanded",
-			isToolbarMenuOpen ? "true" : "false",
-		);
-		toolbarMenu.hidden = !isToolbarMenuOpen;
-
 		suiteMenuTriggers.forEach((trigger) => {
 			const targetId = trigger.dataset.suiteMenuTrigger;
 			trigger.setAttribute(
@@ -614,21 +588,18 @@ export function mountSuitePanelInteractions({
 
 			if (
 				!(target instanceof Element) ||
-				(getOpenSuiteMenuId() === null && !isToolbarMenuOpen)
+				getOpenSuiteMenuId() === null
 			) {
 				return;
 			}
 
 			if (
 				target.closest("[data-suite-menu]") ||
-				target.closest("[data-suite-menu-trigger]") ||
-				target.closest("[data-suite-toolbar-menu]") ||
-				target.closest("[data-suite-toolbar-menu-trigger]")
+				target.closest("[data-suite-menu-trigger]")
 			) {
 				return;
 			}
 
-			isToolbarMenuOpen = false;
 			setOpenSuiteMenuId(null);
 			syncSuiteMenuState();
 		},
@@ -652,12 +623,11 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
-			if (getOpenSuiteMenuId() === null && !isToolbarMenuOpen) {
+			if (getOpenSuiteMenuId() === null) {
 				return;
 			}
 
 			const openMenuId = getOpenSuiteMenuId();
-			isToolbarMenuOpen = false;
 			setOpenSuiteMenuId(null);
 			syncSuiteMenuState();
 			focusSuiteMenuTrigger(openMenuId);
@@ -688,29 +658,6 @@ export function mountSuitePanelInteractions({
 		},
 		{ signal },
 	);
-
-	toolbarMenuTrigger.addEventListener("click", () => {
-		isToolbarMenuOpen = !isToolbarMenuOpen;
-		setOpenSuiteMenuId(null);
-		syncSuiteMenuState();
-		if (isToolbarMenuOpen) {
-			focusSuiteMenuItem(toolbarMenu);
-		}
-	});
-
-	toolbarMenu.addEventListener("click", (event) => {
-		if (
-			!(event.target instanceof Element) ||
-			!event.target.closest("[role='menuitem']")
-		) {
-			return;
-		}
-
-		isToolbarMenuOpen = false;
-		syncSuiteMenuState();
-		// 菜单项执行后回到工具条入口，避免隐藏菜单项把焦点丢回 body。
-		toolbarMenuTrigger.focus();
-	});
 
 	window.addEventListener(
 		"keydown",
@@ -743,32 +690,6 @@ export function mountSuitePanelInteractions({
 		},
 		{ signal },
 	);
-
-	addDefaultAction.addEventListener("click", () => {
-		void applyLocalPreferenceUpdate(() =>
-			preferencesService.addDefaultSuiteFromTemplate(),
-		).then((outcome) => {
-			if (outcome.status !== "committed" && outcome.status !== "unchanged") {
-				toastController.show({ title: "添加失败", message: "默认套组未添加，请重试。" });
-				return;
-			}
-			const nextPreferences = outcome.snapshot;
-			const addedSuite = nextPreferences.suiteLibrary.suites[
-				nextPreferences.suiteLibrary.suites.length - 1
-			] ?? resolveActivePetSuite(nextPreferences.suiteLibrary);
-
-			setOpenSuiteMenuId(null);
-			setPendingDeleteSuiteId(null);
-			clearGalleryMenu();
-			resetActionEditorPickerState();
-			syncMarkup();
-			toastController.show({
-				title: "已添加默认套组",
-				message: addedSuite.name,
-				tone: "success",
-			});
-		});
-	});
 
 	const runSuitePackageImport = async (
 		copy: SuitePackageImportCopy,
@@ -1181,7 +1102,6 @@ export function mountSuitePanelInteractions({
 			}
 
 			const willOpen = getOpenSuiteMenuId() !== targetId;
-			isToolbarMenuOpen = false;
 			setOpenSuiteMenuId(willOpen ? targetId : null);
 			syncSuiteMenuState();
 			if (willOpen) {
@@ -1210,6 +1130,16 @@ export function mountSuitePanelInteractions({
 				return;
 			}
 
+			const policy = projectPetSuitePolicy(suite, getPreferences().suiteLibrary);
+			// Idle motion is a presentation choice that the bundled pet keeps in the
+			// profile, so it is the one editable menu action allowed on the read-only card.
+			const allowedOnBuiltin = actionType === "export" || actionType === "view-space" ||
+				(actionType === "idle-motion-style" && policy.canChooseIdleMotion);
+			if (!policy.canEdit && !allowedOnBuiltin) {
+				toastController.show({ title: "官方内置桌宠只读", message: "可从官网导入小 Z 桌宠包，再编辑导入的副本。" });
+				return;
+			}
+
 			if (actionType === "idle-motion-style") {
 				const style = action.dataset.suiteIdleMotionStyle;
 				if (action.disabled || (style !== "sway" && style !== "vertical")) return;
@@ -1233,31 +1163,6 @@ export function mountSuitePanelInteractions({
 				syncSuiteMenuState();
 				focusSuiteMenuTrigger(suiteId);
 				void runSuitePackageRestore(suiteId);
-				return;
-			}
-
-			if (actionType === "reset-from-template") {
-				void applyLocalPreferenceUpdate(() =>
-					preferencesService.resetActiveSuiteFromTemplate(),
-				).then((outcome) => {
-					if (outcome.status !== "committed" && outcome.status !== "unchanged") {
-						toastController.show({ title: "恢复失败", message: "套组未恢复，请重试。" });
-						return;
-					}
-					const nextSuite = resolveActivePetSuite(outcome.snapshot.suiteLibrary);
-
-					setOpenSuiteMenuId(null);
-					setPendingDeleteSuiteId(null);
-					resetActionEditorPickerState();
-					clearGalleryMenu();
-					syncMarkup();
-					focusSuiteMenuTrigger(suiteId);
-					toastController.show({
-						title: "已恢复默认",
-						message: nextSuite.name,
-						tone: "success",
-					});
-				});
 				return;
 			}
 
@@ -1427,7 +1332,7 @@ export function mountSuitePanelInteractions({
 				if (deleteFlowStillOwnsFocus) {
 					// syncMarkup 已重挂交互：从当前 DOM 取稳定入口，而不是已被替换的旧引用。
 					root
-						.querySelector<HTMLButtonElement>("[data-suite-toolbar-menu-trigger]")
+						.querySelector<HTMLButtonElement>("[data-suite-import]")
 						?.focus();
 				}
 				if (retained.status === "exists" && retained.spaceId) {
@@ -1707,6 +1612,7 @@ function resolveInstallJobFailureMessage(code: string | undefined, operationKind
 	if (code === "install-queue-full") {
 		return "安装队列已满，请稍后重试。";
 	}
+	if (code === "suite-protected") return "官方内置桌宠随应用更新，请选择用户套组。";
 	if (code === "suite-not-found") return "目标桌宠已不存在，当前数据未改变。";
 	return operationKind === "restore" ? "版本恢复失败，当前桌宠未改变。"
 		: operationKind === "upgrade" ? "桌宠升级失败，当前桌宠未改变。"

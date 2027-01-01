@@ -1,4 +1,4 @@
-import { clonePetAiPersona } from '../ai/pet-ai-persona';
+import { createPortablePetAiPersona } from '../ai/pet-ai-persona';
 import { clonePetKnowledgeSkill } from '../ai/pet-knowledge-skill';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import { DEFAULT_PET_REST_CONFIG, DEFAULT_PET_SCHEDULER_CONFIG } from '../runtime/pet-runtime-contract';
@@ -19,12 +19,11 @@ import {
 } from './pet-suite-clone';
 import { sanitizePetSuiteInteractionProfile } from './pet-suite-interaction-profile';
 import { sanitizePetSpeechPoseConfig } from './pet-speech-pose';
-import { DEFAULT_PET_SUITE_ID, DEFAULT_PET_SUITE_NAME, type PetActionGroupMaterialPool, type PetSuite } from './pet-suite-model';
+import { DEFAULT_PET_SUITE_NAME, type PetActionGroupMaterialPool, type PetSuite } from './pet-suite-model';
 import { sanitizeSuite } from './pet-suite-normalization';
 import type { PetPortableSuite, PetSuitePackage } from './pet-suite-package-dto';
 import { isSupportedZpetPackageVersion, ZPET_PACKAGE_FORMAT, ZPET_PACKAGE_VERSION, ZPET_CLIP_PACKAGE_VERSION } from './pet-suite-package-format';
 import { sanitizePackageMetadata } from './pet-suite-package-metadata';
-import { sanitizePetSuiteProvenance } from './pet-suite-policy';
 import { clonePetTriggerBindings, DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
 
 // resolvedMaterialSources is derived from the local installed asset registry
@@ -68,7 +67,6 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     ...(suite.clips ? { clips: structuredClone(suite.clips) } : {}),
     ...(suite.interactionProfile ? { interactionProfile: sanitizePetSuiteInteractionProfile(suite.interactionProfile) } : {}),
     ...(speechPose ? { speechPose } : {}),
-    provenance: suite.provenance ? { ...suite.provenance } : undefined,
     schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
     ...(suite.idleMotionStyle === 'vertical' ? { idleMotionStyle: suite.idleMotionStyle } : {}),
     appearanceSources: { ...suite.appearanceSources },
@@ -94,7 +92,7 @@ export function createPortableSuite(suite: PetSuite): PetPortableSuite {
     triggerBindings: clonePetTriggerBindings(triggerBindings ?? suite.triggerBindings ?? DEFAULT_PET_TRIGGER_BINDINGS),
     galleryItems: cloneGalleryItems(suite.galleryItems),
     ...(suite.avatar ? { avatar: clonePetSuiteAvatar(suite.avatar) } : {}),
-    ...(suite.aiPersona ? { aiPersona: clonePetAiPersona(suite.aiPersona) } : {}),
+    ...(suite.aiPersona ? { aiPersona: createPortablePetAiPersona(suite.aiPersona) } : {}),
     ...(suite.chatStage ? { chatStage: clonePetChatStageProfile(suite.chatStage) } : {}),
     ...(suite.knowledgeSkill ? { knowledgeSkill: clonePetKnowledgeSkill(suite.knowledgeSkill) } : {}),
   };
@@ -115,9 +113,9 @@ export function sanitizePetSuitePackage(
   }
 
   const fallbackSuite: PetSuite = {
-    id: DEFAULT_PET_SUITE_ID,
+    id: 'portable-suite',
     name: DEFAULT_PET_SUITE_NAME,
-    provenance: sanitizePetSuiteProvenance(undefined, DEFAULT_PET_SUITE_ID),
+    provenance: { type: 'imported' },
     schedulerConfig: { ...DEFAULT_PET_SCHEDULER_CONFIG },
     restConfig: { ...DEFAULT_PET_REST_CONFIG },
     appearanceSources: {},
@@ -131,7 +129,7 @@ export function sanitizePetSuitePackage(
     galleryItems: [],
   };
   const rawSuite = typeof candidate.suite === 'object' && candidate.suite !== null
-    ? { id: DEFAULT_PET_SUITE_ID, ...candidate.suite, ownsIdentity: true }
+    ? { ...candidate.suite, id: fallbackSuite.id, provenance: { type: 'imported' }, ownsIdentity: true }
     : candidate.suite;
   if (typeof rawSuite !== 'object' || rawSuite === null) {
     return null;
@@ -147,7 +145,6 @@ export function sanitizePetSuitePackage(
     rawSuite,
     fallbackSuite,
     installedAssetRegistry,
-    { backfillDefaultSystemAssets: false },
   );
 
   if (!sanitizedSuite) return null;

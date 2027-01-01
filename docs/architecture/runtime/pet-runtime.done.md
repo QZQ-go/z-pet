@@ -2,9 +2,10 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-30（ZP-2026-0235 / 0236 画面进度与主桌宠互动）
+> 最后更新：2027-01-01（ZP-2026-0241 内置小 Z 静息动效本机选择）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
-> Verified: 2026-12-30
+> Verified: 2026-12-31
+> Code-Anchor: `src/suite/pet-action-line-timing.ts#petActionLineAt`
 > Code-Anchor: `src/pet-app/desktop-pet-interactions.ts#createDesktopPetInteractions`
 > Code-Anchor: `src/pet-app/pet-interaction-observation.ts#createPetInteractionObserver`
 > Code-Anchor: `src/runtime/pet-clip-player.ts#prepareClip`
@@ -76,7 +77,7 @@
 - 来自宿主环境的上下文，例如窗口交互状态、鼠标位置、命中检测结果
 - 来自渲染边界的点击位置语义，例如头部反馈区或下半身反馈区
 
-运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、action capability diagnostics、runtime action groups、free-activity pool、模板定义、appearance、短片来源、自动短片开关和 generation。`commit-snapshot` 以 generation 拒绝过期提交，并按上一次已提交的 scheduler 配置应用 A→B→A 回滚。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
+运行时装配层先把偏好 / suite 事实编译为 `PetRuntimeSnapshot`。snapshot 内包含 scheduler、duration overrides、canonical route 编译后的 trigger targets、action capability diagnostics、runtime action groups、free-activity pool、模板定义、appearance、短片来源和 generation。`commit-snapshot` 以 generation 拒绝过期提交，并按上一次已提交的 scheduler 配置应用 A→B→A 回滚。runtime 不读取 preferences JSON 或 editor action-group model，editor model 只在 `runtime-action-adapter` 这一条单向边界出现。
 
 `PetRuntimeProjection` 位于 `src/runtime/pet-runtime-projection.ts`。runtime preview 以类型引用 suite 动作组、route diagnostics 与动作能力契约，保留试演的内存编辑覆盖。 `src/pet-app/runtime-projection.ts` 持有 suite / preferences 到该 shape 的编译实现，供桌宠、聊天舞台、控制台和动作试演复用。预览 DTO 收敛的重启条件见 [ZP-2026-0185.5](../../tasks/deferred/ZP-2026-0185.5-runtime-preview-projection-contract.md)。
 
@@ -161,7 +162,7 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 
 2026-12-18，维护者决定启动 [ZP-2026-0214 NSH 桌宠原生运行时迁移与宿主集成验证](../../tasks/deferred/ZP-2026-0214-nsh-pet-runtime-roadmap.md)。[动作衔接](../../tasks/done/ZP-2026-0214.1-nsh-action-handoff.md)通过实机评审。[宿主集成实验](../../tasks/done/ZP-2026-0214.2-nsh-tauri-host-integration.md)复用了小 Z 的动作逻辑，跳过主 WebView，控制台、快捷输入和聊天仍按需创建。M6 上持续呼吸时，原生覆盖层的进程 CPU 和内存均低于 WebView rAF 覆盖层，相对 WAAPI 小窗则内存较低、CPU 和唤醒较高。原型未接入真实套组和完整行为调度。2026-12-24，维护者暂停 NSH 迁移。
 
-套组的 `idleMotionStyle` 只影响无 applied action 时的基础动效。`vertical` 将平台性能 profile 的旋转幅度设为零，保留同 profile 的位移、缩放、周期与帧率。字段缺省时使用呼吸轻摆。主桌宠通过套组快照更新该选项，聊天舞台与套组预览各自消费所展示套组的选项。
+套组的 `idleMotionStyle` 只影响无 applied action 时的基础动效。`vertical` 将平台性能 profile 的旋转幅度设为零，保留同 profile 的位移、缩放、周期与帧率。字段缺省时使用呼吸轻摆。主桌宠通过套组快照更新该选项，聊天舞台与套组预览各自消费所展示套组的选项。应用内置小 Z 的官方记录缺省 `vertical`，用户在本机的选择存于 `PetPreferences.builtinIdleMotionOverride`；桌面运行时快照、聊天舞台、套组卡片预览与蓝图试演都经 `resolveSuiteIdleMotionStyle` 按「本机覆盖 → 套组字段 → 呼吸轻摆」取值，用户套组不受该覆盖影响。[应用内置默认桌宠边界](../state/builtin-default-pet.done.md#运行时投影)
 
 套组卡片静息预览复用同一个 driver，基于同平台 `idleAnimation` profile 与卡片对应套组的静息选项计算动效和几何余量，并按 suite identity 提供可选的归一化 phase offset。预览 controller 只在图片就绪、卡片可见且未触发省电 / reduced-motion / document-hidden 降级时 attach driver；离开条件或卸载时清除 animation frame 与 transform。它将 `appliedAction: null` 作为纯展示输入，不创建或修改 runtime、scheduler、套组动作选择或当前主桌宠状态。
 
@@ -169,23 +170,30 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 
 WebView 先按自由活动路由抽取动作组，再在组内轮换素材，最后决定该素材走短片还是代表图与模板。小 Z 默认模板和自定义套组共用这条路径。自动活动和蓝图指定素材试演可以解析短片，即时活动、点击、悬停、工作、说话和聊天舞台沿用各自静图表现。[素材绑定](./pet-action-group-contract.done.md#3-visual-contract)
 
-本机开关仅影响桌面自动播放。单片停用、静息图不匹配、首帧准备失败或本机无法播放短片时，本次选择沿用同一素材的代表图、模板和普通计时。本机限制包括低功耗、减少动态效果和桌面渲染模式的支持范围。显式试演在独立运行时指定素材与表现，仍会检查资源、低功耗及减少动态效果。准备、可见和终态以 `playbackId` 关联，首帧落到可见面才发出 `visible`，静图回退沿用同一次播放序号。[自动短片开关](../state/preferences-state.done.md)
+自动自由活动抽到带启用短片的素材时，素材是 clip-only：短片不可用（低功耗、减少动态效果、静息图不匹配、首帧准备失败或解码失败）就取消本次活动并回到静息，不再用同一素材的代表图替代。只有未绑定或已停用短片的素材才沿用代表图、模板和普通计时。本机限制包括低功耗、减少动态效果和桌面渲染模式的支持范围。显式试演在独立运行时指定素材与表现，仍会检查资源、低功耗及减少动态效果。准备、可见和终态以 `playbackId` 关联，首帧落到可见面才发出 `visible`，静图回退沿用同一次播放序号。
 
 静息衔接核对静息图原始字节摘要及当前可见面，等第 0 帧准备好后收回呼吸，在原面播放并恢复呼吸。翻牌演出通常翻入首帧，也可用 `entryIdleSha256` 标明首帧对应的静息图。500 ms 内核对成功且原面就绪时收回呼吸直接起播，超时、换图或未就绪则照常翻入。两种入场均在首帧可见后起算片内时钟，从最后一帧翻回目标，由编排器处理回落。播放中暂停基础呼吸和模板，片长由有效帧数决定。中途失败保留最后可见画面交接。进出场见[双面卡片约定](../../design/desktop-pet-ui-design.md#31-flip-transition-is-a-core-identity)。
 
 点击、拖动、菜单、缩放、回复接管、换宠或隐藏会中止短片。停用自动播放或活动、解绑、换资源或切到低功耗 / 减少动态效果也会撤销当前片段。运行时取消读取、释放解码位图并丢弃过期回调。宿主隐藏 WebView 时 `document.hidden` 可能仍为 `false`，`syncClipVisibility()` 同时核对两侧。任一方隐藏就停止本次自由活动等待和播放，双方恢复且符合静息条件后重新等待完整间隔。
 
-`pet-clip-player.ts` 在首帧准备阶段只请求首页，开播后预读下一页。按首帧可见后的实际时间以 24 fps 选帧，保留末帧绘制机会，跳页或取消时释放旧页及迟到的位图。`pet-clip-assets.ts` 的 `decodePage` 同时返回位图和该页轮廓。缓存未命中时从同一位图的 alpha ≥ 128 像素派生轮廓，按摘要缓存、按最近使用顺序淘汰。每次绘制同步提交该帧轮廓，沿用现有指针采样和几何映射。翻面中按保守规则穿透。[分页预算](../assets/pet-clip-package.done.md#页时钟和预算)
+`pet-clip-player.ts` 准备时只请求首个目标帧所在页。桌面和整段试演从首页开始，指定句首试演直接解码该毫秒所在页。开播后预读下一页，按首帧可见后的实际时间以 24 fps 选帧，保留末帧绘制机会，跳页或取消时释放旧页及迟到的位图。`pet-clip-assets.ts` 的 `decodePage` 同时返回位图和该页轮廓。缓存未命中时从同一位图的 alpha ≥ 128 像素派生轮廓，按摘要缓存、按最近使用顺序淘汰。每次绘制同步提交该帧轮廓，沿用现有指针采样和几何映射。翻面中按保守规则穿透。[分页预算](../assets/pet-clip-package.done.md#页时钟和预算)
 
 ### 画面进度与桌面台词
 
-[素材播放](../../../src/runtime/pet-material-playback.ts)用 `playbackId` 关联 `started → visible → progress* → finished`。`started` 先登记来源、组与素材，`visible` 指明实际显示静图还是短片。翻面结束前的解码、隐藏面和预加载均不推进台词。播放器绘制成功后按 `ceil(frame × 1000 / fps)` 提交毫秒进度，片尾保留最后一个有效毫秒。试演允许暂停、按毫秒定位与恢复，拖动后按目标画面重新计算字幕。桌面保持单调，跨时点只显示当前有效句，重复帧和迟到的旧序号不能重播。[短片播放器](../../../src/runtime/pet-clip-player.ts) · [隔离试演](../../../src/runtime/action-preview-session.ts)
+[素材播放](../../../src/runtime/pet-material-playback.ts)用 `playbackId` 关联 `started → visible → progress* → finished`。`started` 先登记来源、组与素材，`visible` 指明实际显示静图还是短片。短片的 `visible.atMs` 给出首个可见画面的起始毫秒。指定句首试演和该请求的重播从句首开始，编辑器的「重播短片」从 0 开始。翻面结束前的解码、隐藏面和预加载均不推进台词。正常播放绘制成功后按 `ceil(frame × 1000 / fps)` 提交毫秒进度，片尾保留最后一个有效毫秒。试演允许暂停、按毫秒定位与恢复，拖动后按目标画面重新计算字幕。桌面保持单调，跨时点只显示当前有效句，重复帧和迟到的旧序号不能重播。[短片播放器](../../../src/runtime/pet-clip-player.ts) · [隔离试演](../../../src/runtime/action-preview-session.ts)
+
+`visible.durationMs` 由播放方给出。短片使用解析后的片长。定时静图使用调度或点击回落计时的剩余时间，包含本次随机偏移并扣除翻牌、加载耗时。缓存命中的静图在微任务里取值，让本轮有时间安装回落计时。静图和触摸短答等气泡定位就绪才开始单调计时，最多 3000 毫秒，已知剩余时间更短时随动作结束。减少动态效果时静图整句直显。
+
+[排字计划](../../../src/suite/pet-action-line-timing.ts)在开演或修改草稿时按扩展字素簇编排，桌面和蓝图按时间取可见前缀。首字随句首出现。相邻指定字之间按普通字 50 毫秒、停顿标点 250 毫秒的相对权重分配，连续省略号各占一拍。末个指定字之后恢复默认节奏，尽量预留 600 毫秒阅读，时间不足则等比压缩余字间隔，最短时随该字一起显示。无指定字时从句首按同样方式自动排字。与快捷回复共用[分字和节拍](../../../src/suite/pet-speech-rhythm.ts)，动作继续由原播放持有。
+
+短片每句的可见区间从 `atMs` 起，至句首加 3000 毫秒、下一句起点与片尾的最早者之前。仅用绘制进度取样，解码等待时停字，定位迟到时直接呈现最新有效前缀，跳过已过期的句子。以 24 fps 的 2800 毫秒为例，手动定位显示该毫秒的字幕，正常播放首个到达点为第 68 帧的 2834 毫秒。试演的倒拖、重播和暂停改字均按当前画面重新取样。[实机验收](../../tasks/done/ZP-2026-0240-pet-action-line-timing.md)
 
 [主窗](../../../src/bootstrap/main-pet-view.ts)只处理可见像素命中、拖动抑制和入口检查通过的可信触摸（`userTouch`）及调度器的自动活动。程序派发、聊天舞台、即时动作、工作姿态和蓝图试演均不进入互动。按本次选中的素材 ID 回查动作组，兼容旧单图槽位。桌面使用独立的[台词抽取](../../../src/suite/pet-action-line-selection.ts)，保留动作和素材抽取顺序。
 
 - 触摸按本宠合并，间隔 ≤ 450 ms，保留最近 8 个部位与总次数。连续超过 3 秒只做动作。连续条件按相邻的同入口、同组判断。先匹配素材专属句，再匹配次数，等条件尽量避开上句。本地触摸台词冷却 3 秒。启用 AI 时由同一个播放对象在短答、明确沉默、本地回退中择一，展示定位也受 2.5 秒期限约束。
-- 自由活动仅在本次静图有匹配单句、短片有匹配序列时决定是否开口，整次概率 25%。首句实际显示后开始 90 秒活动冷却，当前序列按原时点继续。每句显示至多 3 秒，遇到下一句、动作结束或抢占立即收起。片中失败时放弃余句。关闭自动台词保留可见画面进度。
-- [互动观察](../../../src/pet-app/pet-interaction-observation.ts)串行取得宿主签发的版本，按序发送可见进度和展示确认，渲染不等待往返。只有气泡定位成功并实际显示后才提交句序。受打断的活动保留已发生部分，迟到结果按原身份失效。触摸与活动两个开关各自控制上报。宿主授权、模型期限和一次性取用见[会话生命周期](../ai/conversation-execution-lifecycle.done.md)。
+- 自由活动仅在本次静图有匹配单句、短片有匹配序列时决定是否开口。每次活动独立按[本机台词频率](../state/preferences-state.done.md)抽取一次，默认 25%，最高档在每次匹配时显示。命中的序列按实际画面推进。每句显示至多 3 秒，遇到下一句、动作结束或抢占立即收起。片中失败时放弃余句。关闭自动台词保留可见画面进度。
+- [桌面互动](../../../src/pet-app/desktop-pet-interactions.ts)在首字真正可见时记本地避重、标记本轮触摸已开口、解除短答期限，并从此刻开始本地触摸冷却。整句含尾标点实际可见才按原索引确认。整句直显时在同一帧依次处理两件事。抢占、换宠、隐藏、销毁会清理气泡、定时器和余句，迟到回调只能操作原气泡。
+- [互动观察](../../../src/pet-app/pet-interaction-observation.ts)串行取得宿主签发的版本。按可见画面阶段与整句实际显示帧发送进度，同帧按进度、整句确认、正常完成入队。定位迟到时以真正亮出末字的画面为准。该帧进度上报失败时跳过相应引语，后续画面继续上报。逐字更新留在前端。触摸与活动两个开关各自控制上报。宿主授权、模型期限和一次性取用见[会话生命周期](../ai/conversation-execution-lifecycle.done.md)。
 
 ### 静息悬停回应
 

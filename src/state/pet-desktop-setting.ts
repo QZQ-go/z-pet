@@ -1,12 +1,14 @@
+import { refreshBuiltinPet } from './pet-preferences-builtin';
 import { resolveFreeActivityIntervalSeconds } from './pet-preferences-migration';
 import { createPreferencesMutationIdentity, type PetPreferencesRepository } from './pet-preferences-repository';
 import type { PetPreferencesRepositoryService, PetPreferencesSubmitOutcome } from './pet-preferences-repository-service';
-import type { PetInteractionSettings, PetPreferences } from './pet-preferences-types';
+import type { FreeActivityLineChancePercent, PetInteractionSettings, PetPreferences } from './pet-preferences-types';
 import { desktopPetSettings, sanitizePetInteractions } from './pet-interaction-settings';
 
 export type DesktopPetSetting =
   | { key: 'freeActivityIntervalSeconds'; value: number }
-  | { key: 'freeActivityClipsEnabled' | 'actionLinesEnabled'; value: boolean }
+  | { key: 'freeActivityLineChancePercent'; value: FreeActivityLineChancePercent }
+  | { key: 'actionLinesEnabled'; value: boolean }
   | { key: keyof PetInteractionSettings; suiteId: string; value: boolean };
 
 export function patchDesktopPetSetting(preferences: PetPreferences, setting: DesktopPetSetting): PetPreferences | null {
@@ -22,7 +24,7 @@ export function patchDesktopPetSetting(preferences: PetPreferences, setting: Des
   return { ...preferences, petInteractions: { ...petInteractions, [suiteId]: { ...current, [key]: value } } };
 }
 
-/** Patch one canonical field without rewriting suite projections. At startup only migrate the interval. */
+/** Patch one canonical field without rewriting suite projections. At startup also refresh the native cache of the bundled pet. */
 export async function persistDesktopPetSetting(
   repository: PetPreferencesRepository,
   service: PetPreferencesRepositoryService,
@@ -41,7 +43,8 @@ export async function persistDesktopPetSetting(
       key: 'freeActivityIntervalSeconds',
       value: resolveFreeActivityIntervalSeconds(preferences),
     };
-    const nextPreferences = patchDesktopPetSetting(preferences, change);
+    const refreshed = setting ? preferences : refreshBuiltinPet(preferences);
+    const nextPreferences = patchDesktopPetSetting(refreshed, change);
     if (!nextPreferences) {
       await service.reload();
       return { status: 'conflict', snapshot: service.getSnapshot() ?? initial, reason: 'active-suite-changed' };
@@ -54,7 +57,7 @@ export async function persistDesktopPetSetting(
     const request = {
       expectedRevision: revision,
       operationId,
-      mutation: createPreferencesMutationIdentity('app-field', { fingerprintSource: change }),
+      mutation: createPreferencesMutationIdentity(refreshed === preferences ? 'app-field' : 'builtin-refresh', { fingerprintSource: change }),
       nextPreferences,
     };
     let result = await repository.commit(request);

@@ -90,14 +90,22 @@ fn suite_entry(
                 .count()
         })
         .unwrap_or(0);
-    let recovery = recovery_suite.filter(|suite| suite.is_object());
+    let builtin = id == crate::BUILTIN_PET_SUITE_ID;
+    let source = if builtin {
+        "builtin"
+    } else if suite["provenance"]["type"] == "imported" || suite["importedAt"].is_string() {
+        "imported"
+    } else {
+        "user"
+    };
+    let recovery = recovery_suite.filter(|suite| !builtin && suite.is_object());
     json!({
         "suiteId": id,
         "name": suite["name"].as_str().unwrap_or(id),
         "active": id == active_suite_id,
-        "source": if suite["importedAt"].is_string() { "imported" } else { "builtin" },
+        "source": source,
         "assetCount": asset_count,
-        "recoveryState": if recovery.is_some() { "available" } else if recovery_corrupt { "corrupt" } else { "none" },
+        "recoveryState": if recovery.is_some() { "available" } else if !builtin && recovery_corrupt { "corrupt" } else { "none" },
         "recoveryVersion": recovery.map(|suite| json!({
             "name": suite["name"].as_str().unwrap_or("Recovered suite"),
             "version": suite["packageMetadata"]["version"].as_str(),
@@ -436,7 +444,7 @@ pub(crate) async fn preferences_commit(
             next_preferences: &input.next_preferences,
         };
 
-        let result = store.commit_with_change(&request, |previous, next| {
+        let result = store.commit_from_webview(&request, |previous, next| {
             crate::commands::pet_interaction::preferences_committed(&app_handle, previous, next);
         });
         Ok(match result {

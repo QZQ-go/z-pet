@@ -224,6 +224,7 @@ const OPERATION_FAILURE_MESSAGES: Record<string, string> = {
   'reference-unavailable': '无法读取该参考资料。',
   'reference-invalid-content': '参考资料内容格式无效。',
   'suite-not-found': '未找到该桌宠套组。',
+  'suite-protected': '内置小 Z 随应用更新。需要编辑时，请从官网导入小 Z 桌宠包。',
   'preferences-unavailable': '应用设置暂时不可用。',
   'chat-unavailable': '聊天记录暂时不可用。',
   'host-unavailable': '应用操作暂时不可用。',

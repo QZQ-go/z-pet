@@ -1,12 +1,14 @@
 // @vitest-environment jsdom
 
+import { PREFERENCES_SANDBOX_STORAGE_KEY } from "../state/pet-preferences-sandbox-keys";
+import { getActiveSuite } from "../state/pet-preferences-service-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createDefaultPetAiPersona, PET_AI_PERSONA_LIMITS } from "../ai/pet-ai-persona";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
 import { mountPetConsoleApp } from "./app";
 import * as avatarCropDialog from "./avatar-crop-dialog";
-import { createStorageStub, createTestAppearance } from "./test-helpers";
-import { readSandboxPreferences, flushMicrotasks, seedSandboxPreferences } from "../pet-app/test-helpers";
+import { createStorageStub, createTestAppearance, seedEditableSuitePreferences } from "./test-helpers";
+import { readSandboxPreferences, flushMicrotasks } from "../pet-app/test-helpers";
 
 const { createPetConsoleToastControllerMock, toastControllerShowMock } =
 	vi.hoisted(() => {
@@ -155,11 +157,48 @@ describe("traits-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
+	it("keeps the official persona and avatar read-only while editing its separate private memory", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const snapshot = {
+			suiteId: "default-suite", content: "旧称呼", revision: 3, lastChangeId: "change-3",
+			used: 3, limit: 4000, canUndo: true, initialized: true,
+		};
+		const memoryClient = {
+			read: vi.fn(async () => snapshot),
+			write: vi.fn(async ({ content }: { content: string }) => ({ ...snapshot, content, revision: 4 })),
+			undo: vi.fn(),
+		};
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage, memoryClient });
+		const before = storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical);
+		const official = getActiveSuite(readSandboxPreferences(storage));
+		openTraitsPanel(root);
+		await flushMicrotasks(12);
+		expect(root.querySelector('[data-traits-read-value="name"]')?.textContent).toBe(official.aiPersona?.identity.name);
+		expect(root.querySelector("[data-traits-avatar-preview]")).not.toBeNull();
+		expect(root.querySelector("[data-traits-avatar-edit]")).toBeNull();
+		expect(root.querySelectorAll("[data-traits-edit-field]")).toHaveLength(1);
+		expect(root.querySelectorAll("[data-traits-setting]")).toHaveLength(1);
+		expect(memoryClient.read).toHaveBeenCalledWith({ suiteId: "default-suite" });
+		getTraitsEditButton(root, "memorySummary").click();
+		await flushMicrotasks(12);
+		const memory = getTraitsInput(root, "memorySummary");
+		expect(memory.disabled).toBe(false);
+		expect(memory.value).toBe("旧称呼");
+		setTraitsInputValue(memory, "新称呼");
+		await flushMicrotasks(12);
+		expect(memoryClient.write).toHaveBeenCalledWith({ suiteId: "default-suite", content: "新称呼", expectedRevision: 3 });
+		expect(storage.getItem(PREFERENCES_SANDBOX_STORAGE_KEY.canonical)).toBe(before);
+		cleanup();
+	});
+
 	it("switches to the pet-traits page and auto-saves each field to suite persona", async () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -277,7 +316,7 @@ describe("traits-panel", () => {
 		expect(savedPreferences.aiPersona?.speechStyle.exampleLines?.[0]).toBe(
 			"要不要一起发会儿呆？",
 		);
-		expect(savedPreferences.suiteLibrary.suites[0]?.aiPersona).toEqual(
+		expect(getActiveSuite(savedPreferences)?.aiPersona).toEqual(
 			savedPreferences.aiPersona,
 		);
 
@@ -298,6 +337,7 @@ describe("traits-panel", () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -334,6 +374,7 @@ describe("traits-panel", () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -375,7 +416,7 @@ describe("traits-panel", () => {
 	  vi.stubGlobal("localStorage", storage);
 		const openCrop = vi.spyOn(avatarCropDialog, "openAvatarCropDialog").mockResolvedValue();
 
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			appearanceSources: {
 				idle: "/ganyu-idle.webp",
@@ -401,7 +442,7 @@ describe("traits-panel", () => {
 		const openCrop = vi.spyOn(avatarCropDialog, "openAvatarCropDialog").mockResolvedValue();
 		const crop = { x: 0.1, y: 0.2, width: 0.4, height: 0.4 };
 		const original = { type: "system" as const, assetId: "default-pet/idle" };
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1, appearanceSources: { idle: "/changed-idle.webp" }, dividerPercent: 50,
 			avatar: { schemaVersion: 1, assetRef: { type: "user", assetId: "user:upload/avatar" }, source: { assetRef: original, crop } },
 		});
@@ -461,6 +502,7 @@ describe("traits-panel", () => {
 				});
 			});
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -493,7 +535,7 @@ describe("traits-panel", () => {
 	it("writes only the edited field and keeps untouched example lines intact", async () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			appearanceSources: {},
 			dividerPercent: 50,
@@ -581,7 +623,7 @@ describe("traits-panel", () => {
 		});
 		expect(Object.keys(savedPersona?.speechStyle ?? {}).sort()).toEqual(["exampleLines", "tone"]);
 		expect(savedPersona).not.toHaveProperty("behaviorHints");
-		expect(readSandboxPreferences(storage).suiteLibrary.suites[0]?.aiPersona).toEqual(
+		expect(getActiveSuite(readSandboxPreferences(storage))?.aiPersona).toEqual(
 			savedPersona,
 		);
 	});
@@ -589,7 +631,7 @@ describe("traits-panel", () => {
 	it("edits example lines row by row from the always-visible list, and drops cleared rows", async () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			appearanceSources: {},
 			dividerPercent: 50,
@@ -700,7 +742,7 @@ describe("traits-panel", () => {
 	it("splits pasted multi-line text into one example line per row", async () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			appearanceSources: {},
 			dividerPercent: 50,
@@ -748,7 +790,7 @@ describe("traits-panel", () => {
 	it("blocks adding past the list limit, rejects an overlong row, and restores the saved draft on Escape", async () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			appearanceSources: {},
 			dividerPercent: 50,
@@ -830,7 +872,7 @@ describe("traits-panel", () => {
 	it("keeps an invalid draft when switching fields or sections until Escape discards it", async () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			appearanceSources: {},
 			dividerPercent: 50,
@@ -899,7 +941,7 @@ describe("traits-panel", () => {
 	it("handles name and multiline keyboard completion and restores focus to the read button", async () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			appearanceSources: {},
 			dividerPercent: 50,
@@ -973,7 +1015,7 @@ describe("traits-panel", () => {
 	it("keeps a draft after a storage failure and retries saving on later input", async () => {
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1,
 			appearanceSources: {},
 			dividerPercent: 50,
@@ -1037,6 +1079,7 @@ describe("traits-panel", () => {
 			"http://localhost:3000/?view=console&section=traits",
 		);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,

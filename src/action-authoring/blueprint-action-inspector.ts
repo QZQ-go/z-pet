@@ -476,9 +476,9 @@ function renderInspectorBehaviorSection(data: ActionWorkflowWorkspaceData, actio
 	`;
 }
 
-function lineEditorOptions(action: PetActionWorkflowActionGroup, editable: boolean): ActionLineEditorOptions {
+function lineEditorOptions(action: PetActionWorkflowActionGroup, editable: boolean, showClipTimeline: boolean): ActionLineEditorOptions {
 	return {
-		action, editable,
+		action, editable, showClipTimeline,
 		select(name, index, label, value, options) {
 			return renderInspectorSelectField({
 				selectAttributes: `data-action-${name}="${index}"`,
@@ -587,6 +587,7 @@ export function renderInspector(
 	group: WorkflowStateGroup,
 	action: PetActionWorkflowActionGroup,
 	editable: boolean,
+	showClipTimeline = editable,
 ): string {
 	const chains = group.chains.filter((chain) => chain.action.id === action.id);
 	const isUnboundAction = !group.actions.some((candidate) => candidate.id === action.id);
@@ -608,13 +609,13 @@ export function renderInspector(
 			${isUnboundAction ? renderInspectorTriggerBinding(data, group, chains[0], editable) : `
 				${renderBlueprintActionRepairHint(action)}
 				<section class="pet-action-workflow__inspector-section" aria-label="动作素材">
-					<div class="pet-action-workflow__section-heading"><h4>动作素材 · ${action.enabledCount} / ${action.materialCount} 启用</h4><button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button></div>
+					<div class="pet-action-workflow__section-heading"><h4>动作素材 · ${action.enabledCount} / ${action.materialCount} 启用</h4>${editable ? `<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-edit-assets="${action.id}">管理素材</button>` : ''}</div>
 					<ul class="pet-action-workflow__material-list">
 						${action.materials.length > 0 ? action.materials.map((material, index) => renderInspectorMaterialCard(material, action.name, index)).join('') : renderInspectorEmptyMaterials()}
 					</ul>
 				</section>
-				${renderActionLineEditor(lineEditorOptions(action, editable))}
-				<details class="pet-action-workflow__inspector-section pet-action-workflow__action-display-editor" data-action-workflow-display-editor>
+				${renderActionLineEditor(lineEditorOptions(action, editable, showClipTimeline))}
+				${editable ? `<details class="pet-action-workflow__inspector-section pet-action-workflow__action-display-editor" data-action-workflow-display-editor>
 					<summary>基本资料</summary>
 					<label class="pet-action-workflow__display-field" for="action-workflow-display-name-${escapeHtml(action.id)}">动作组名称
 						<input id="action-workflow-display-name-${escapeHtml(action.id)}" class="pet-ui-input" data-action-workflow-display-name="${escapeHtml(action.id)}" value="${escapeHtml(action.name)}" maxlength="80" />
@@ -627,7 +628,7 @@ export function renderInspector(
 						<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-workflow-display-cancel>取消</button>
 						<button type="button" class="pet-ui-button pet-ui-button--primary" data-action-workflow-display-save="${escapeHtml(action.id)}">保存</button>
 					</div>
-				</details>
+				</details>` : ''}
 				${renderInspectorBehaviorSection(data, action, editable)}
 				${renderBlueprintActionInspectorInfo(action, editable)}
 				<div class="pet-action-workflow__inspector-actions" role="toolbar" aria-label="动作操作">
@@ -651,6 +652,7 @@ export function createBlueprintInspectorControls(
 	data: ActionWorkflowWorkspaceData,
 	editable: boolean,
 	currentGroup: () => WorkflowStateGroup,
+	showClipTimeline = editable,
 ) {
 	// Inspector 内的自绘选择菜单随选中对象重绘重建：每次重绘先 dispose 上一批
 	// controller（连带 document 级外点 / 滚动监听），再为新 DOM 重新挂载。
@@ -705,7 +707,7 @@ export function createBlueprintInspectorControls(
 		const action = currentGroup().actions.find(item => item.id === editor?.dataset.actionLineEditor);
 		if (!editor || !action) return;
 		const actionGroupId = action.id;
-		lineEditorCleanup = mountActionLineEditor(editor, lineEditorOptions(action, editable), {
+		lineEditorCleanup = mountActionLineEditor(editor, lineEditorOptions(action, editable, showClipTimeline), {
 			refreshMenus: mountInspectorSelectMenus,
 			onSave(change) {
 				const detail: ActionWorkflowLinesUpdateDetail = { actionGroupId, ...change };
@@ -737,7 +739,7 @@ export function createBlueprintInspectorControls(
 			inspectorHost.innerHTML = '';
 			return;
 		}
-		inspectorHost.innerHTML = renderInspector(data, group, action, editable);
+		inspectorHost.innerHTML = renderInspector(data, group, action, editable, showClipTimeline);
 		mountInspectorSelectMenus();
 		mountLineEditor();
 		if (focusedMenuKey) {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { seedSandboxPreferences, flushMicrotasks, readSandboxPreferences } from "../pet-app/test-helpers";
+import { flushMicrotasks, readSandboxPreferences } from "../pet-app/test-helpers";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import {
 	PREFERENCES_KEY,
@@ -11,6 +11,7 @@ import { createPetPreferencesService } from "../state/pet-preferences-service";
 import { mountPetConsoleApp } from "./app";
 import {
 	createStorageStub,
+	seedEditableSuitePreferences,
 	createTestAppearance,
 	expectActionEditorRuntimePreview,
 	getActionEditorActionCard,
@@ -64,7 +65,7 @@ describe("action-editor-preview", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1, appearanceSources: {}, dividerPercent: 50,
 			actionTemplates: [{ ...SLOW_PREVIEW_TEMPLATE, motion: { ...SLOW_PREVIEW_TEMPLATE.motion, motionCycleMs } }],
 			createdActionGroups: [{
@@ -171,6 +172,7 @@ describe("action-editor-preview", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -212,6 +214,7 @@ describe("action-editor-preview", () => {
 			dividerPercent: 50,
 		});
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -241,6 +244,7 @@ describe("action-editor-preview", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -259,6 +263,7 @@ describe("action-editor-preview", () => {
 		const storage = createStorageStub();
 	  vi.stubGlobal("localStorage", storage);
 
+		await seedEditableSuitePreferences(storage);
 		await mountPetConsoleApp(root, {
 			appearance: createTestAppearance(),
 			storage,
@@ -288,7 +293,7 @@ describe("action-editor-preview", () => {
 		const root = document.createElement("div");
 		const storage = createStorageStub();
 		vi.stubGlobal("localStorage", storage);
-		await seedSandboxPreferences(storage, {
+		await seedEditableSuitePreferences(storage, {
 			petScale: 1, appearanceSources: {}, dividerPercent: 50,
 			actionTemplates: [{
 				schemaVersion: 1, id: "user/saved-preview", display: { label: "自定义试演" }, baseSlot: "free-activity",

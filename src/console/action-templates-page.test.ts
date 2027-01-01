@@ -10,7 +10,7 @@ import {
 	createDesktopPetActionEditorModel,
 	type PetActionEditorModelInput,
 } from "../suite/pet-action-editor-model";
-import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from "../state/pet-system-suite-template";
+import { createBuiltinPetSuite } from "../state/pet-system-suite-template";
 import type { PetPreferences } from "../state/pet-preferences";
 import type { ActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
 import { createActionTemplatesViewModel } from "./action-templates-view-model";
@@ -949,7 +949,7 @@ describe("action-templates-page", () => {
 		// the sample template has to exist in both the page view model and the
 		// previewed suite.
 		const previewData = createActionWorkflowPreviewData({
-			...DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite(),
+			...createBuiltinPetSuite(),
 			actionTemplates: [SUITE_LESS_TEMPLATE],
 		});
 		const { host, viewModel } = mountPage({

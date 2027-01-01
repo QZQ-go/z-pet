@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { createPetRuntimeProjectionFromPreferences } from '../pet-app/runtime-projection';
 import { exportActivePetSuitePackageArchive, importPetSuitePackageBundleWithResult } from '../state/pet-preferences-package-io';
 import { createDefaultPetPreferences } from '../state/pet-preferences-defaults';
+import { createEditablePetPreferences } from '../state/editable-pet-test-fixture';
 import { loadPetPreferences, savePetPreferences } from '../state/pet-preferences';
 import { cloneSuite, getActiveSuite, setActiveSuiteInPreferences, updateActiveSuite } from '../state/pet-preferences-service-state';
-import { projectPetActionEditorInputsFromActionGroupsV2 } from './pet-action-group-v2';
+import { projectPetActionEditorInputsFromActionGroupsV2, projectPetSuiteActionGroupsV2 } from './pet-action-group-v2';
 import { setPetActionMaterialClip } from './pet-action-group-updates';
 import { createPetSuitePackageBundleFromEntries } from './pet-suite-package-source';
 import { createPetSuiteClipPackageFixture } from './pet-suite-clip-package-fixture';
@@ -17,10 +18,16 @@ function sample() {
     getItem: (key: string) => data.get(key) ?? null,
     setItem: (key: string, value: string) => { data.set(key, value); },
   };
-  const initial = loadPetPreferences(store);
-  const groups = structuredClone(initial.actionGroupsV2!);
+  const initial = createEditablePetPreferences({ clips: undefined });
+  // Only the candidates below own a clip reference, so the still-only writer
+  // cannot fail because of an unrelated bundled clip or its timed text.
+  const groups = projectPetSuiteActionGroupsV2({
+    appearanceRefs: initial.appearanceRefs,
+    actionEditorActionGroupSettings: {},
+  });
   const phone = groups.groups.find(group => group.id === 'rest-phone')!;
-  const [{ assetRef: sharedPortrait }, { assetRef: alternatePortrait }] = phone.visual.materialPool.materials;
+  const sharedPortrait = { type: 'system' as const, assetId: 'default-pet/idle' };
+  const alternatePortrait = { type: 'system' as const, assetId: 'bundled/xiaoz-rest-phone-2' };
   const materials: PetActionGroupMaterialV2[] = [
     { id: 'A', assetRef: sharedPortrait, enabled: true, clipRef: { id: 'yawn', enabled: true }, tags: ['light'] },
     { id: 'B', assetRef: alternatePortrait, enabled: true },
@@ -73,12 +80,19 @@ describe('suite material identity', () => {
     expect(() => setPetActionMaterialClip(initial, 'idle', 'idle', candidate.clipRef!)).toThrow(/idle\/idle/);
   });
 
-  it('keeps explicitly authored free-activity variants when copying the template', () => {
-    const initial = createDefaultPetPreferences();
+  it('keeps explicitly authored free-activity variants when copying a user suite', () => {
+    const initial = createEditablePetPreferences();
     const projection = (prefs: typeof initial) => createPetRuntimeProjectionFromPreferences(prefs)
       .runtimeFreeActivityActionGroups.find(group => group.id === 'rest-popsicle')!.materialPool;
     const groups = structuredClone(initial.actionGroupsV2!);
-    const [ice, alternate] = groups.groups.find(group => group.id === 'rest-popsicle')!.visual.materialPool.materials;
+    const group = groups.groups.find(group => group.id === 'rest-popsicle')!;
+    const [ice] = group.visual.materialPool.materials;
+    const alternate: PetActionGroupMaterialV2 = {
+      id: 'authored-alternate',
+      assetRef: { type: 'system', assetId: 'bundled/xiaoz-rest-popsicle-2' },
+      enabled: false,
+    };
+    group.visual.materialPool = { coverMaterialId: ice.id, materials: [ice, alternate] };
     expect(ice).toMatchObject({ enabled: true, clipRef: { id: 'ice', enabled: true } });
     expect(alternate).toMatchObject({ enabled: false });
     expect(alternate.clipRef).toBeUndefined();
@@ -135,7 +149,12 @@ describe('suite material identity', () => {
     pool.materialRefs = [pool.materialRefs[2]];
     const saved = save();
     const driver = { readIndexJson: async () => null, readAssetBytes: async () => null };
-    await expect(exportActivePetSuitePackageArchive(saved, driver)).resolves.toBeNull();
+    expect(getActiveSuite(saved).clips).toBeUndefined();
+    const still = updateActiveSuite(saved, setPetActionMaterialClip(saved, 'rest-phone', 'C', null));
+    expect(await exportActivePetSuitePackageArchive(still, driver)).not.toBeNull();
+    const archive = await exportActivePetSuitePackageArchive(saved, driver);
+    // Keep failure output bounded even if the exporter returns a full clip archive.
+    expect(archive && archive.byteLength).toBeNull();
   });
 
   it('resets shared-image candidates without transferring a binding to the default portrait', () => {
@@ -144,7 +163,7 @@ describe('suite material identity', () => {
       actionGroupMaterialPools: active.actionGroupMaterialPools!.filter(pool => pool.actionGroupId !== 'rest-phone'),
     });
     const restored = next.actionGroupsV2!.groups.find(group => group.id === 'rest-phone')!;
-    expect(restored.visual.materialPool.materials).toHaveLength(3);
+    expect(restored.visual.materialPool.materials).toHaveLength(1);
     expect(restored.visual.materialPool.materials.every(m => !m.clipRef)).toBe(true);
   });
 
@@ -160,6 +179,6 @@ describe('suite material identity', () => {
   it('rejects ambiguous edits instead of borrowing a sibling binding', () => {
     const { pool, save } = sample();
     pool.materialRefs = [{ assetRef: pool.materialRefs[0].assetRef, enabled: true }];
-    expect(save).toThrow(/rest-phone.*rest-phone/);
+    expect(save).toThrow(/Ambiguous material in rest-phone/);
   });
 });

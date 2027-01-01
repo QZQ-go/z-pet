@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStorageStub } from '../console/test-helpers';
 import { getPetPlaygroundDemoById } from '../playground/pet-playground-registry';
 import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
-import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
+import { createBuiltinPetSuite } from '../state/pet-system-suite-template';
 import { createPetActionRouteId } from '../suite/pet-action-routes';
 import { sanitizeSuite } from '../suite/pet-suite-normalization';
 import {
@@ -83,7 +83,7 @@ function mountReadonlyDemo(suite?: PetSuite): { root: HTMLElement; cleanup: () =
 
 function speechSuite(actionGroupIds: string[], frequency: 'reply' | 'paragraph' = 'reply'): PetSuite {
 	return {
-		...DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite(),
+		...createBuiltinPetSuite(),
 		speechPose: { version: 1, actionGroupIds, frequency },
 	};
 }
@@ -129,7 +129,7 @@ function stubViewportSize(viewport: HTMLElement, size: { width: number; height: 
 
 describe('pet-playground-action-orchestration-workflow-demo', () => {
 	it('folds only the referenced scheduler members, and keeps original action IDs through selection, trial and collapse', () => {
-		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const suite = createBuiltinPetSuite();
 		const seed = suite.actionGroupsV2!.groups.find((action) => action.id === 'rest-phone')!;
 		const idle = suite.actionGroupsV2!.groups.find((action) => action.id === 'idle')!;
 		const members = Array.from({ length: 19 }, (_, index) => ({
@@ -268,7 +268,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('selects and previews a disconnected action without inventing a trigger connection', () => {
 		vi.useFakeTimers();
-		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const suite = createBuiltinPetSuite();
 		const { root } = mountEditableDemo({
 			...suite,
 			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
@@ -317,8 +317,8 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('.pet-ui-status-strip')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime-pet]')).not.toBeNull();
-		expect(root.querySelector('[data-action-workflow-create-action-anchor]')).not.toBeNull();
-		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]')?.ariaLabel).toContain('添加动作组');
+		expect(root.querySelector('[data-action-workflow-create-action-anchor]')).toBeNull();
+		expect(root.querySelector('[data-action-workflow-create-action]')).toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime-pet]')?.classList.contains('pet-action-workflow__live-pet')).toBe(true);
 		expect(root.querySelector('.pet-action-workflow__live-stage > .pet-action-workflow__live-status')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime-pet] .pet-action-workflow__live-status')).toBeNull();
@@ -375,9 +375,10 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(stage.querySelector('[data-action-workflow-state="expression"]')).not.toBeNull();
 		expect(stateSelect?.value).toBe('expression');
 		stage.querySelector<HTMLButtonElement>('[data-action-workflow-menu-trigger]')!.click();
-		stage.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.click();
-		expect(navigate).toHaveBeenCalledTimes(1);
-		expect((navigate.mock.calls[0][0] as CustomEvent).detail).toEqual({ section: 'action-create', stateGroupId: 'expression' });
+		expect(stage.querySelector('[data-action-workflow-create-action]')).toBeNull();
+		stage.querySelector<HTMLButtonElement>('[data-action-workflow-preview-visibility]')!.click();
+		expect(stage.querySelector('[data-action-workflow-preview-toggle]')?.getAttribute('aria-expanded')).toBe('false');
+		expect(navigate).not.toHaveBeenCalled();
 		cleanup();
 	});
 
@@ -548,14 +549,15 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('keeps the add button off the next expanded pool card without moving the graph or covering zoom tools', () => {
-		const data = createActionWorkflowPreviewData(DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite());
+		const data = createActionWorkflowPreviewData(createBuiltinPetSuite());
 		const state = {
 			...createDefaultActionWorkflowWorkspaceState(), stateGroupId: 'free-activity' as const,
 			freeActivityPoolExpanded: true, autoCenterPan: false, autoFitZoom: false, canvasPanX: -156,
 		};
 		const root = document.createElement('div');
-		root.innerHTML = renderActionWorkflowWorkspace(data, state);
-		cleanups.push(mountActionWorkflowWorkspace(root, data, state));
+		const options = { behaviorEditable: true };
+		root.innerHTML = renderActionWorkflowWorkspace(data, state, options);
+		cleanups.push(mountActionWorkflowWorkspace(root, data, state, options));
 		const viewport = root.querySelector<HTMLElement>('[data-action-workflow-graph-viewport]')!;
 		const workspace = root.querySelector<HTMLElement>('[data-action-workflow-workspace]')!;
 		const anchor = root.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]')!;
@@ -1087,7 +1089,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('exposes contextual editor actions from the selected inspector', () => {
-		const { root, cleanup } = mountDemo();
+		const { root, cleanup } = mountEditableDemo();
 		selectAction(root);
 		const events: Array<{ section: string; actionGroupId?: string; stateGroupId: string }> = [];
 		root.addEventListener('pet-action-workflow:navigate-editor', (event) => {
@@ -1105,7 +1107,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('shows the material pool as image-first cards with an inline preview', () => {
-		const { root, cleanup } = mountDemo();
+		const { root, cleanup } = mountEditableDemo();
 		selectAction(root, 'feedback-shy');
 		const materialSection = root.querySelector<HTMLElement>('[aria-label="动作素材"]');
 		expect(materialSection).not.toBeNull();
@@ -1240,7 +1242,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('opens action creation with the active state group context', () => {
-		const { root, cleanup } = mountDemo();
+		const { root, cleanup } = mountEditableDemo();
 		const events: Array<{ section: string; stateGroupId: string }> = [];
 		root.addEventListener('pet-action-workflow:navigate-editor', (event) => {
 			events.push((event as CustomEvent<{ section: string; stateGroupId: string }>).detail);
@@ -1261,7 +1263,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('keeps a visible floating action-group creation affordance in the canvas context', () => {
-		const { root, cleanup } = mountDemo();
+		const { root, cleanup } = mountEditableDemo();
 		const events: Array<{ section: string; stateGroupId: string }> = [];
 		root.addEventListener('pet-action-workflow:navigate-editor', (event) => {
 			events.push((event as CustomEvent<{ section: string; stateGroupId: string }>).detail);
@@ -1280,7 +1282,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('hides the floating creation affordance for idle and refreshes its state context', () => {
-		const { root, cleanup } = mountDemo();
+		const { root, cleanup } = mountEditableDemo();
 		const events: Array<{ section: string; stateGroupId: string }> = [];
 		root.addEventListener('pet-action-workflow:navigate-editor', (event) => {
 			events.push((event as CustomEvent<{ section: string; stateGroupId: string }>).detail);
@@ -1782,7 +1784,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('keeps the no-trigger empty option when an action has no bindings', () => {
-		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const suite = createBuiltinPetSuite();
 		const { root, cleanup } = mountEditableDemo({
 			...suite,
 			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
@@ -1847,7 +1849,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('binds an unbound trigger to the group chosen from the custom menu', () => {
-		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const suite = createBuiltinPetSuite();
 		const { root, cleanup } = mountEditableDemo({
 			...suite,
 			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
@@ -1979,7 +1981,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('keeps the unbound trigger inspector focused on binding instead of action metadata', () => {
-		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const suite = createBuiltinPetSuite();
 		const { root, cleanup } = mountEditableDemo({
 			...suite,
 			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
@@ -2000,7 +2002,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('binds an unbound trigger inline without dispatching a navigation event', () => {
-		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const suite = createBuiltinPetSuite();
 		const { root, cleanup } = mountEditableDemo({
 			...suite,
 			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
@@ -2040,7 +2042,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('keeps unbound triggers in the bottom notice panel and refreshes them across state groups', () => {
-		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const suite = createBuiltinPetSuite();
 		const { root, cleanup } = mountEditableDemo({
 			...suite,
 			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
@@ -2064,7 +2066,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('aggregates action warnings, dismisses the panel, and opens the action inspector', () => {
-		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const suite = createBuiltinPetSuite();
 		const data = createActionWorkflowPreviewData({
 			...suite,
 			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'pet-click.head': null },
@@ -2118,7 +2120,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 	});
 
 	it('binds the scheduler free-activity pool inline from an unbound pool edge', () => {
-		const suite = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+		const suite = createBuiltinPetSuite();
 		const { root, cleanup } = mountEditableDemo({
 			...suite,
 			triggerBindings: { ...sanitizePetTriggerBindings(suite.triggerBindings), 'scheduler.free-activity': null },

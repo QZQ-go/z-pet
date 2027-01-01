@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { flushMicrotasks } from '../pet-app/test-helpers';
 import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
 import { createActionWorkflowPreviewData, mountActionWorkflowPreview } from './pet-action-workflow-preview';
 import { validatePetActionDescriptions, validatePetActionLines } from './pet-action-text-validation';
@@ -94,7 +95,7 @@ describe('action line authoring', () => {
 		expect(writes.map(write => write.actionGroupId)).toEqual(['feedback-head-pat', 'feedback-head-pat']);
 	});
 
-	it('uses the source of an actual line and shows only the matching static fallback on an unavailable pool clip', () => {
+	it('uses the source of an actual line and stays silent for a clip-only action on an unavailable pool clip', async () => {
 		vi.useFakeTimers();
 		const data = createActionWorkflowPreviewData();
 		const chains = data.viewModel.stateGroups.flatMap(group => group.chains);
@@ -109,24 +110,27 @@ describe('action line authoring', () => {
 		const trial = mountActionWorkflowPreview(host, data, () => {});
 		cleanups.push(trial.destroy, () => host.remove());
 		const caption = () => document.querySelector('[data-action-preview-line]')?.textContent;
-		const settle = () => vi.advanceTimersByTime(2 * PET_FLIP_TRANSITION_MS);
+		const settle = async () => {
+			vi.advanceTimersByTime(2 * PET_FLIP_TRANSITION_MS);
+			await flushMicrotasks();
+		};
 		trial.play(body);
-		settle();
-		expect(caption()).toBe('有点痒！');
+		await settle();
+		expect(caption()).toBe('有');
 		trial.play(ai);
-		settle();
+		await settle();
 		expect(caption()).toBeUndefined();
 		trial.playAction(body.action);
-		settle();
+		await settle();
 		expect(caption()).toBeUndefined();
 		trial.play(ice);
-		settle();
-		expect(caption()).toBe('要来一口吗？');
+		await settle();
+		expect(caption()).toBeUndefined();
 		trial.stop();
 		expect(caption()).toBeUndefined();
 	});
 
-	it('mounts the restored inspector, uses the only bound source, and plays the exact draft as plain text', () => {
+	it('mounts the restored inspector, uses the only bound source, and plays the exact draft as plain text', async () => {
 		vi.useFakeTimers();
 		const { root, action, writes, click, enter } = mountEditor();
 		const routes = [...action.triggerTokens];
@@ -139,8 +143,10 @@ describe('action line authoring', () => {
 		const caption = () => root.querySelector('[data-action-preview-line]');
 		expect(caption()).toBeNull();
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
-		expect(caption()?.textContent).toBe('<b>轻一点</b>喵');
-		expect(caption()?.children.length).toBe(0);
+		await flushMicrotasks();
+		expect(caption()?.textContent).toBe('<');
+		expect(caption()?.getAttribute('aria-label')).toBe('<b>轻一点</b>喵');
+		expect(caption()?.querySelector('[aria-hidden="true"]')?.children.length).toBe(0);
 		expect(action.triggerTokens).toEqual(routes);
 		expect(root.querySelector('[data-action-workflow-preview-stage]')?.hasAttribute('hidden')).toBe(false);
 		click('[data-action-workflow-preview-toggle]');
@@ -198,5 +204,16 @@ describe('action line authoring', () => {
 		expect(validatePetActionDescriptions([
 			{ materialId: 'ice', description: '🐱'.repeat(160) }, { materialId: 'ice', description: '🐱'.repeat(161) },
 		], materials).map(error => error.path)).toEqual(['descriptions.1.materialId', 'descriptions.1.description']);
+	});
+
+	it('points to the exact reveal point when the next cue or clip shortens the line', () => {
+		const materials = [{ id: 'ice', label: '冰棍', clipId: 'ice-1', durationMs: 3750 }];
+		const line = { trigger: 'scheduler.free-activity' as const, materialId: 'ice', clipId: 'ice-1', cues: [
+			{ atMs: 1000, text: '喵呜……', revealPoints: [{ graphemeIndex: 1, atMs: 1200 }, { graphemeIndex: 2, atMs: 2000 }] },
+			{ atMs: 2000, text: '好冷', revealPoints: [{ graphemeIndex: 1, atMs: 3750 }] },
+		] };
+		expect(validatePetActionLines([line], materials).map(error => error.path)).toEqual([
+			'lines.0.cues.0.revealPoints.1.atMs', 'lines.0.cues.1.revealPoints.0.atMs',
+		]);
 	});
 });

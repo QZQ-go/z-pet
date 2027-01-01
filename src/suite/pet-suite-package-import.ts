@@ -59,6 +59,9 @@ export interface ImportedPetSuitePackageSummary {
 }
 
 export type ImportPetSuitePackageArchiveFailureReason =
+	| "suite-protected"
+	| "suite-not-found"
+	| "invalid-arguments"
 	| "required-appearance-missing"
 	| "legacy-package-version"
 	| "newer-package-version"
@@ -266,7 +269,6 @@ export async function stagePetSuitePackageBundle<T>(
 				...(bundle.manifest.suite.speechPose
 					? { speechPose: { ...bundle.manifest.suite.speechPose, actionGroupIds: [...bundle.manifest.suite.speechPose.actionGroupIds] } }
 					: {}),
-				...(bundle.manifest.suite.provenance ? { provenance: bundle.manifest.suite.provenance } : {}),
 				schedulerConfig: bundle.manifest.suite.schedulerConfig,
 				...(bundle.manifest.suite.idleMotionStyle ? { idleMotionStyle: bundle.manifest.suite.idleMotionStyle } : {}),
 				...(bundle.manifest.suite.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),

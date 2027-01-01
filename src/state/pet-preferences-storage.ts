@@ -49,9 +49,10 @@ interface StoredPetPreferencesValue {
   themePreference?: unknown;
   replyBubbleDurationSeconds?: unknown;
   freeActivityIntervalSeconds?: unknown;
-  freeActivityClipsEnabled?: unknown;
   actionLinesEnabled?: unknown;
+  freeActivityLineChancePercent?: unknown;
   petInteractions?: unknown;
+  builtinIdleMotionOverride?: unknown;
   petRecommendationsDismissed?: unknown;
   globalShortcuts?: unknown;
   suiteLibrary?: unknown;
@@ -96,9 +97,10 @@ export function parseStoredPetPreferencesCandidate(
       themePreference: parsed.themePreference,
       replyBubbleDurationSeconds: parsed.replyBubbleDurationSeconds,
       freeActivityIntervalSeconds: parsed.freeActivityIntervalSeconds,
-      freeActivityClipsEnabled: parsed.freeActivityClipsEnabled,
       actionLinesEnabled: parsed.actionLinesEnabled,
+      freeActivityLineChancePercent: parsed.freeActivityLineChancePercent,
       petInteractions: parsed.petInteractions,
+      builtinIdleMotionOverride: parsed.builtinIdleMotionOverride,
       petRecommendationsDismissed: parsed.petRecommendationsDismissed,
       globalShortcuts: parsed.globalShortcuts,
       suiteLibrary: parsed.suiteLibrary,
@@ -217,14 +219,21 @@ export function createPetPreferencesSaveCandidate(
   }, patch);
   const nextPreferences: PetPreferencesInput = {
     ...preferences,
+    suiteLibrary: preferences.suiteLibrary ?? {
+      ...currentPreferences.suiteLibrary,
+      suites: currentPreferences.suiteLibrary.suites.map(suite =>
+        suite === activeSuite && preferences.galleryItems ? { ...suite, galleryItems: preferences.galleryItems } : suite,
+      ),
+    },
     performancePowerMode: preferences.performancePowerMode ?? currentPreferences.performancePowerMode,
     rendererPreference: preferences.rendererPreference ?? currentPreferences.rendererPreference,
     themePreference: preferences.themePreference ?? currentPreferences.themePreference,
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds ?? currentPreferences.replyBubbleDurationSeconds,
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds ?? currentPreferences.freeActivityIntervalSeconds,
-    freeActivityClipsEnabled: preferences.freeActivityClipsEnabled ?? currentPreferences.freeActivityClipsEnabled,
     actionLinesEnabled: preferences.actionLinesEnabled ?? currentPreferences.actionLinesEnabled,
+    freeActivityLineChancePercent: preferences.freeActivityLineChancePercent ?? currentPreferences.freeActivityLineChancePercent,
     petInteractions: preferences.petInteractions ?? currentPreferences.petInteractions,
+    builtinIdleMotionOverride: preferences.builtinIdleMotionOverride ?? currentPreferences.builtinIdleMotionOverride,
     globalShortcuts: preferences.globalShortcuts ?? currentPreferences.globalShortcuts,
     petRecommendationsDismissed: alreadyDismissed || preferences.petRecommendationsDismissed,
     ...actionState,
@@ -232,7 +241,6 @@ export function createPetPreferencesSaveCandidate(
 
   return {
     ...nextPreferences,
-    ...(!preferences.suiteLibrary && activeSuite?.clips ? { retainedClips: activeSuite.clips } : {}),
     suiteLibrary: synchronizeSuiteLibraryInput(nextPreferences, actionState.createdActionGroups, actionState.removedActionEditorActionGroupIds ?? []),
     localAppState: synchronizeLocalAppStateInput(nextPreferences, currentPreferences.localAppState),
   };

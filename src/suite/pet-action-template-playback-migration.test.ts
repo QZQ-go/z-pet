@@ -7,7 +7,7 @@ import { sanitizePetPreferences } from '../state/pet-preferences-migration';
 import { createBlankSuite, cloneSuite } from '../state/pet-preferences-service-state';
 import { createPortableSuite } from './pet-suite-portable';
 import { parseStoredPetPreferencesCandidate, createStoredPetPreferencesValue } from '../state/pet-preferences-storage';
-import { DEFAULT_SYSTEM_SUITE_TEMPLATE } from '../state/pet-system-suite-template';
+import { createBuiltinPetSuite } from '../state/pet-system-suite-template';
 import type { PetSuite } from '../state/pet-preferences-types';
 import { parsePetSuitePackageArchive } from './pet-suite-package-archive';
 import { exportActivePetSuitePackageArchive, importPetSuitePackageBundleWithResult } from '../state/pet-preferences-package-io';
@@ -23,9 +23,11 @@ const CUSTOM_ONCE: PetActionTemplateDefinitionV1 = {
 };
 
 function createLegacySuite(selection: string | null = null): PetSuite {
-  const { actionTemplatePlaybackVersion: _version, ...suite } = DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite();
+  const { actionTemplatePlaybackVersion: _version, ...suite } = createBuiltinPetSuite();
   return {
     ...suite,
+    id: 'user-pet',
+    provenance: { type: 'user' },
     actionTemplates: [CUSTOM_ONCE],
     actionGroupsV2: {
       ...suite.actionGroupsV2!,
@@ -77,7 +79,7 @@ describe('explicit action template playback migration', () => {
     expect(migrated.actionTemplates).toContainEqual(CUSTOM_ONCE);
     expect(migrated.actionGroupsV2!.groups.find((group) => group.visual.slotRef === 'expression-crying')!.behavior.motion.selectedAppliedActionId).toBe(CUSTOM_ONCE.id);
     expect(migratePetSuiteActionTemplatePlayback(migrated)).toBe(migrated);
-    expect(sanitizeSuite(migrated).suiteLibrary.suites[0].actionTemplates).toEqual(migrated.actionTemplates);
+    expect(sanitizeSuite(migrated).suiteLibrary.suites[1].actionTemplates).toEqual(migrated.actionTemplates);
   });
 
   it('allocates a stable loop copy without overwriting a colliding user template', () => {
@@ -87,7 +89,7 @@ describe('explicit action template playback migration', () => {
     const migrated = migratePetSuiteActionTemplatePlayback(suite);
     expect(headSelection(migrated)).toBe(`${collision.id}-2`);
     expect(migrated.actionTemplates).toContainEqual(collision);
-    expect(sanitizeSuite(migrated).suiteLibrary.suites[0].actionTemplates).toHaveLength(3);
+    expect(sanitizeSuite(migrated).suiteLibrary.suites[1].actionTemplates).toHaveLength(3);
   });
 
   it('uses canonical selection over conflicting legacy mirrors and migrates removed groups', () => {
@@ -97,7 +99,7 @@ describe('explicit action template playback migration', () => {
       : group);
     suite.actionEditorActionGroupSettings['feedback-head-pat'] = { durationMs: 5000, selectedAppliedActionId: CUSTOM_ONCE.id };
     suite.actionGroupsV2!.groups.find((group) => group.visual.slotRef === 'feedback-head-pat')!.lifecycle.state = 'removed';
-    const migrated = sanitizeSuite(suite).suiteLibrary.suites[0];
+    const migrated = sanitizeSuite(suite).suiteLibrary.suites[1];
 	expect(headSelection(migrated)).toBe('notice-pop');
     expect(migrated.actionGroupsV2!.groups.find((group) => group.visual.slotRef === 'feedback-head-pat')!.lifecycle.state).toBe('removed');
     expect(migrated.actionTemplates).toEqual([CUSTOM_ONCE]);
@@ -110,23 +112,23 @@ describe('explicit action template playback migration', () => {
     suite.actionGroups!.push({ ...suite.createdActionGroups[0], source: 'user' });
     suite.actionGroups!.find((group) => group.visualSlot === 'feedback-head-pat')!.selectedAppliedActionId = 'missing/template';
     suite.actionGroups!.push({ ...suite.actionGroups![0], id: 'user/loop', source: 'user', visualSlot: 'feedback-head-pat', selectedAppliedActionId: 'soft-breath' });
-    const migrated = sanitizeSuite(suite).suiteLibrary.suites[0];
+    const migrated = sanitizeSuite(suite).suiteLibrary.suites[1];
     expect(migrated.createdActionGroups.find((group) => group.id === 'user/head-pat')?.selectedAppliedActionId).toMatch(/^user\/legacy-head-pat-loop\//);
     expect(migrated.actionGroups?.find((group) => group.id === 'feedback-head-pat')?.selectedAppliedActionId).toBe('missing/template');
     expect(migrated.actionGroups?.find((group) => group.id === 'user/loop')?.selectedAppliedActionId).toBe('soft-breath');
     expect(migrated.actionTemplates).toHaveLength(2);
   });
 
-  it('migrates legacy top-level preferences and preserves current once selections after storage reload', () => {
-    const legacy = sanitizePetPreferences({
-      actionEditorActionGroupSettings: { 'feedback-head-pat': { durationMs: 6000, selectedAppliedActionId: 'peek-out' } },
-    });
+  it('migrates legacy suite preferences and preserves current once selections after storage reload', () => {
+    const legacy = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: 'user-pet', suites: [{
+      id: 'user-pet', actionEditorActionGroupSettings: { 'feedback-head-pat': { durationMs: 6000, selectedAppliedActionId: 'peek-out' } },
+    }] } });
     expect(legacy.actionGroups?.find((group) => group.visualSlot === 'feedback-head-pat')?.selectedAppliedActionId).toBe('happy-sway');
     const current = createLegacySuite('peek-out');
     current.actionTemplatePlaybackVersion = 2;
     const normalized = sanitizeSuite(current);
     const reloaded = sanitizePetPreferences(parseStoredPetPreferencesCandidate(JSON.stringify(createStoredPetPreferencesValue(normalized)))!);
-    expect(headSelection(reloaded.suiteLibrary.suites[0])).toBe('peek-out');
+    expect(headSelection(reloaded.suiteLibrary.suites[1])).toBe('peek-out');
     expect(reloaded.actionTemplatePlaybackVersion).toBe(2);
     expect(adaptAppliedPetActionForMode('peek-out', 'feedback-head-pat')).toBeNull();
   });
@@ -135,11 +137,11 @@ describe('explicit action template playback migration', () => {
     const preferences = sanitizePetPreferences({});
     const blank = createBlankSuite(preferences, 'Blank');
     expect(blank.actionTemplatePlaybackVersion).toBe(2);
-    expect(DEFAULT_SYSTEM_SUITE_TEMPLATE.createWorkingSuite().actionTemplatePlaybackVersion).toBe(2);
+    expect(createBuiltinPetSuite().actionTemplatePlaybackVersion).toBe(2);
     expect(cloneSuite(blank, { id: 'copy', name: 'Copy' }).actionTemplatePlaybackVersion).toBe(2);
     const suite = createLegacySuite();
     suite.actionGroupsV2 = { version: 2, groups: [] };
-    const migrated = sanitizeSuite(suite).suiteLibrary.suites[0];
+    const migrated = sanitizeSuite(suite).suiteLibrary.suites[1];
     expect(migrated.actionGroupsV2?.groups).toEqual([]);
     expect(migrated.actionTemplates).toEqual([CUSTOM_ONCE]);
   });
@@ -148,7 +150,7 @@ describe('explicit action template playback migration', () => {
     const suite = createLegacySuite(current ? 'peek-out' : CUSTOM_ONCE.id);
     if (current) suite.actionTemplatePlaybackVersion = 2;
     const preferences = sanitizeSuite(suite);
-    const portable = createPortableSuite(preferences.suiteLibrary.suites[0]);
+    const portable = createPortableSuite(preferences.suiteLibrary.suites[1]);
     expect(portable.actionTemplatePlaybackVersion).toBe(2);
     const bytes = await exportActivePetSuitePackageArchive(preferences, {
       readIndexJson: async () => null,
@@ -171,8 +173,8 @@ describe('explicit action template playback migration', () => {
     expect(result.triggerBindings?.['pet-hover']).toBe('xiaoz-hover');
     expect(result.actionGroupsV2?.groups.find(({ id }) => id === 'xiaoz-hover')?.visual.materialPool)
       .toEqual(suite.actionGroupsV2?.groups.find(({ id }) => id === 'xiaoz-hover')?.visual.materialPool);
-    expect(headSelection(result)).toBe(headSelection(preferences.suiteLibrary.suites[0]));
-    expect(result.actionTemplates).toEqual(preferences.suiteLibrary.suites[0].actionTemplates);
+    expect(headSelection(result)).toBe(headSelection(preferences.suiteLibrary.suites[1]));
+    expect(result.actionTemplates).toEqual(preferences.suiteLibrary.suites[1].actionTemplates);
   });
 
   it('migrates an unversioned package once and rejects an unknown playback version', async () => {
@@ -195,6 +197,6 @@ describe('explicit action template playback migration', () => {
     const result = imported.preferences.suiteLibrary.suites.find((candidate) => candidate.id === imported.importedSuiteId)!;
     expect(result.actionTemplatePlaybackVersion).toBe(2);
     expect(headSelection(result)).toBe(`user/legacy-head-pat-loop/${CUSTOM_ONCE.id}`);
-    expect(sanitizeSuite(result).suiteLibrary.suites[0].actionTemplates).toHaveLength(2);
+    expect(sanitizeSuite(result).suiteLibrary.suites[1].actionTemplates).toHaveLength(2);
   });
 });

@@ -10,7 +10,7 @@ import {
 } from '../ai/pet-knowledge-skill';
 import type { PetPreferences, PetSuite } from './pet-preferences-types';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
-import { isTemplateSeededSuite } from './pet-suite-policy';
+import { isBuiltinPetSuite } from './pet-suite-policy';
 import { resolveSuiteAvatarSrc } from './resolve-suite-avatar-src';
 
 export interface PetSuiteCompanionIdentity {
@@ -53,7 +53,7 @@ export function resolveActiveSuiteCompanionIdentity(
     };
   }
 
-  if (isTemplateSeededSuite(activeSuite)) {
+  if (isBuiltinPetSuite(activeSuite)) {
     return {
       name: fallbackPersona.identity.name,
       avatarSrc,
@@ -95,7 +95,7 @@ function resolveExplicitSuitePersona(suite: PetSuite): PetAiPersona | undefined 
     && sanitizedPersona.speechStyle.tone === defaultPersona.speechStyle.tone
     && !sanitizedPersona.memorySummary;
 
-  if (!isTemplateSeededSuite(suite) && hasDefaultIdentity && hasDefaultPrompt) {
+  if (!suite.ownsIdentity && !isBuiltinPetSuite(suite) && hasDefaultIdentity && hasDefaultPrompt) {
     return undefined;
   }
 

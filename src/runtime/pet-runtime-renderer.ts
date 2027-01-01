@@ -81,7 +81,9 @@ export function createPetRuntimeRenderer({
 	let clipFrame: PetHitTestArgs['clipFrame'];
 	let outgoingFrame: HTMLCanvasElement | undefined;
 	// Preparation never changes the current face or publishes a hidden hit mask.
-	async function preparePresentation(id: string, clip: PetClipDescription, signal: AbortSignal): Promise<PreparedPetPresentation> {
+	async function preparePresentation(
+		id: string, clip: PetClipDescription, signal: AbortSignal, startAtMs?: number,
+	): Promise<PreparedPetPresentation> {
 		if (!frontImage || (clip.kind === 'flip' && !backImage) || disposed) throw new Error('Missing clip face');
 		const canvas = document.createElement('canvas');
 		canvas.className = 'pet-clip';
@@ -96,7 +98,7 @@ export function createPetRuntimeRenderer({
 			canvas.dataset.frame = String(index);
 			frame.mask = mask;
 			if (clipFrame === frame) visualRevision++;
-		});
+		}, startAtMs);
 		signal.throwIfAborted();
 		return { kind: clip.kind, flipOnEntry: clip.kind === 'flip', frame, player };
 	}

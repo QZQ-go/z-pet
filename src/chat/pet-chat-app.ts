@@ -302,14 +302,14 @@ const SESSION_ROW_STATUS_PRIORITY: Record<PetChatSessionRowStatus, number> = {
 	unread: 1,
 };
 
-function renderCompanionContextMenu(position: PetChatContextMenuPosition | undefined, isFolded: boolean): string {
+function renderCompanionContextMenu(position: PetChatContextMenuPosition | undefined, isFolded: boolean, canAdjustStage: boolean): string {
 	if (!position) {
 		return '';
 	}
 
 	const x = Math.round(position.x);
 	const y = Math.round(position.y);
-	const groups = getPetContextMenuGroups('chatDocked', { chatPresenceFolded: isFolded });
+	const groups = getPetContextMenuGroups('chatDocked', { chatPresenceFolded: isFolded, canAdjustStage });
 
 	return `
 		<div id="${COMPANION_MENU_ID}" class="pet-chat-companion-menu pet-context-menu" data-chat-companion-menu role="menu" style="--pet-chat-history-menu-x: ${x}px; --pet-chat-history-menu-y: ${y}px;">
@@ -1844,7 +1844,7 @@ export function mountPetChatApp(root: HTMLElement, options: MountPetChatAppOptio
 					isFolded: isCompanionPresenceFolded,
 				}),
 				sessionContextMenuHtml: renderSessionContextMenu(openMenuSession, sessionDialogSnapshot.openMenuPosition),
-				companionContextMenuHtml: renderCompanionContextMenu(openCompanionMenu, isCompanionPresenceFolded),
+				companionContextMenuHtml: renderCompanionContextMenu(openCompanionMenu, isCompanionPresenceFolded, stageAdjustment.canAdjust()),
 					renameDialogHtml: renderRenameDialog(renameSession, activeSessionId, sessionDialogSnapshot.renameDraft),
 					deleteDialogHtml: renderDeleteDialog(deleteSession, activeSessionId, (() => {
 						const deleteState = sessionManagement.getDeleteState();

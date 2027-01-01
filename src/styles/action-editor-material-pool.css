@@ -562,6 +562,7 @@ button.pet-action-editor-material-pool__thumb:focus-visible {
 
 .pet-clip-panel__timeline-track {
   display: grid;
+  grid-auto-flow: row dense;
   grid-template-columns: repeat(100, minmax(0, 1fr));
   grid-auto-rows: 20px;
   justify-items: center;
@@ -588,6 +589,13 @@ button.pet-action-editor-material-pool__thumb:focus-visible {
 
 .pet-clip-panel__timeline-marker[data-clip-description-marker] {
   background: transparent;
+}
+
+.pet-clip-panel__timeline-marker[data-clip-point-marker] {
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--pet-ui-accent) 12%, var(--pet-ui-surface));
+  color: var(--pet-ui-accent);
+  overflow: hidden;
 }
 
 .pet-clip-panel__timeline-marker[data-clip-description-marker]::after {
@@ -666,6 +674,78 @@ button.pet-action-editor-material-pool__thumb:focus-visible {
 
 .pet-clip-panel__cue-content button {
   font-size: 18px;
+}
+
+.pet-clip-panel__cue-copy {
+  overflow-wrap: anywhere;
+  line-height: 1.5;
+}
+
+.pet-clip-panel__cue-controls > span {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+
+.pet-clip-panel__cue-controls [data-clip-align]::after {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-left: 4px;
+  border-right: 1px solid;
+  border-bottom: 1px solid;
+  transform: translateY(-2px) rotate(45deg);
+}
+
+.pet-clip-panel__cue-controls [data-clip-align][aria-expanded="true"]::after {
+  transform: translateY(1px) rotate(225deg);
+}
+
+.pet-clip-panel__point-error:empty {
+  display: none;
+}
+
+.pet-clip-panel__point-error,
+.pet-clip-panel__alignment [data-error] :is(strong, span) {
+  color: var(--pet-ui-danger);
+  font-size: 12px;
+}
+
+.pet-clip-panel__alignment:not([hidden]) {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--pet-ui-text-muted);
+  font-size: 12px;
+}
+
+.pet-clip-panel__alignment strong {
+  color: var(--pet-ui-text);
+  font-size: 13px;
+}
+
+.pet-clip-panel__glyphs {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-block: 4px;
+}
+
+.pet-clip-panel__glyphs [data-clip-grapheme] {
+  --pet-ui-button-min-height: 30px;
+  --pet-ui-button-padding: 0 4px;
+  min-width: 30px;
+  font-size: 14px;
+}
+
+.pet-clip-panel__glyphs [data-pinned] {
+  box-shadow: inset 0 -2px var(--pet-ui-accent);
+}
+
+.pet-clip-panel__glyphs [data-clip-point-pin] {
+  margin-left: auto;
 }
 
 .pet-clip-confirm {

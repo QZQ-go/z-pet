@@ -1,6 +1,9 @@
+import { createGalleryPanelCatalog } from "./action-editor-gallery-catalog-adapter";
+import { getConsoleGalleryPreferences } from "./preferences-projection";
+import { isBuiltinPetSuite } from "../state/pet-preferences";
 import { openPetGalleryPreviewWindow } from "../shell/pet-gallery-preview-window";
 import { installPetGalleryUploads } from "../gallery/pet-gallery-upload";
-import type { PetGalleryItem, PetPreferences } from "../state/pet-preferences";
+import type { PetPreferences } from "../state/pet-preferences";
 import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repository-service";
 import type {
 	PetGalleryBatchDeleteSubmitOutcome,
@@ -19,7 +22,6 @@ import {
 	createSuiteScopedGalleryItems,
 	formatGalleryItemName,
 	getGallerySelectableItemIds,
-	isDefaultPetSuite,
 	resolveActivePetSuite,
 	resolveGalleryPanelItems,
 	type PetSystemGalleryItem,
@@ -27,8 +29,6 @@ import {
 import { createSelectMenuController } from "./select-menu";
 import { collectGalleryAssetUsage } from "../state/pet-gallery-usage";
 import { bindComposingTextInput, restoreTextInputSelection } from "../text-input";
-
-type GalleryCatalogItem = PetGalleryItem | PetSystemGalleryItem;
 
 export interface MountGalleryPanelInteractionsOptions {
 	root: HTMLElement;
@@ -51,7 +51,7 @@ export interface MountGalleryPanelInteractionsOptions {
 	) => Promise<PetPreferencesSubmitOutcome>;
 	getPreferences: () => PetPreferences;
 	createGalleryCatalog: () => {
-		allItems: readonly GalleryCatalogItem[];
+		systemItems: PetSystemGalleryItem[];
 	};
 	getOpenGalleryMenuId: () => string | null;
 	setOpenGalleryMenuId: (menuId: string | null) => void;
@@ -165,9 +165,7 @@ export function mountGalleryPanelInteractions({
 				usageFilter: getGalleryUsageFilter(),
 				sourceFilter: getGallerySourceFilter(),
 				searchQuery: getGallerySearchQuery(),
-				preferencesSnapshot: {
-					gallerySystemItemNames: preferences.gallerySystemItemNames,
-				},
+				preferencesSnapshot: getConsoleGalleryPreferences(preferences),
 			},
 		) : [];
 	};
@@ -297,22 +295,12 @@ export function mountGalleryPanelInteractions({
 	// 详情窗口的浏览序列沿用图库当前筛选与排序，跨分页也能连续翻看，
 	// 与卡片渲染共用 resolveGalleryPanelItems 的同一列表。
 	const createGalleryPreviewSequence = (
-		catalog: { allItems: readonly GalleryCatalogItem[] },
+		catalog: ReturnType<typeof createGalleryPanelCatalog>,
 	): ReturnType<typeof createGalleryDetailWindowOptions>[] => {
 		const preferences = getPreferences();
-		const activeSuite = resolveActivePetSuite(preferences.suiteLibrary);
-		const preferencesSnapshot = {
-			gallerySystemItemNames: preferences.gallerySystemItemNames,
-		};
+		const preferencesSnapshot = getConsoleGalleryPreferences(preferences);
 		const { filteredItems } = resolveGalleryPanelItems({
-			systemItems: isDefaultPetSuite(activeSuite)
-				? catalog.allItems.filter(
-						(item): item is PetSystemGalleryItem => "title" in item,
-					)
-				: [],
-			galleryItems: catalog.allItems.filter(
-				(item): item is PetGalleryItem => !("title" in item),
-			),
+			...catalog,
 			usage: collectGalleryAssetUsage(preferences.suiteLibrary),
 			sourceFilter: getGallerySourceFilter(),
 			usageFilter: getGalleryUsageFilter(),
@@ -328,9 +316,10 @@ export function mountGalleryPanelInteractions({
 	const openGalleryDetailWindow = async (
 		itemId: string | null,
 	): Promise<void> => {
-		const catalog = createGalleryCatalog();
+		const suite = resolveActivePetSuite(getPreferences().suiteLibrary);
+		const catalog = createGalleryPanelCatalog(suite, createGalleryCatalog().systemItems);
 		const galleryItem = findActionEditorPickerItemById(
-			catalog.allItems,
+			[...catalog.galleryItems, ...catalog.systemItems],
 			itemId,
 		);
 
@@ -340,9 +329,7 @@ export function mountGalleryPanelInteractions({
 
 		setOpenGalleryMenuId(null);
 		syncGalleryMenuState();
-		const options = createGalleryDetailWindowOptions(galleryItem, {
-			gallerySystemItemNames: getPreferences().gallerySystemItemNames,
-		});
+		const options = createGalleryDetailWindowOptions(galleryItem, getConsoleGalleryPreferences(getPreferences()));
 		const sequence = createGalleryPreviewSequence(catalog);
 		await openPetGalleryPreviewWindow({
 			...options,
@@ -686,12 +673,14 @@ export function mountGalleryPanelInteractions({
 			if (files.length === 0) {
 				return;
 			}
-			const targetSuiteId = getPreferences().suiteLibrary.activeSuiteId;
+			const target = resolveActivePetSuite(getPreferences().suiteLibrary);
+			if (isBuiltinPetSuite(target)) return;
 
 			try {
 				const uploadItems = await Promise.all(
 					files.map(async (file) => ({
 						id: createGalleryItemId(),
+						suiteId: target.id,
 						name: formatGalleryItemName(file.name),
 						originalImageName:
 							file.name.trim().length > 0 ? file.name.trim() : "Uploaded image",
@@ -699,10 +688,11 @@ export function mountGalleryPanelInteractions({
 						src: await readFileAsDataUrl(file),
 					})),
 				);
+				if (signal.aborted || getPreferences().suiteLibrary.activeSuiteId !== target.id) return;
 				const nextGalleryItems = await installPetGalleryUploads(uploadItems);
 
 				const outcome = await applyLocalPreferenceUpdate(() =>
-					preferencesService.prependSuiteGalleryItems(targetSuiteId, nextGalleryItems),
+					preferencesService.prependSuiteGalleryItems(target.id, nextGalleryItems),
 				);
 				if (outcome.status !== "committed" && outcome.status !== "unchanged") {
 					throw new Error("preferences commit failed");

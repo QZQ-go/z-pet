@@ -1,4 +1,11 @@
-import type { PetInteractionSettings, PetPreferences, PetSuite } from './pet-preferences-types';
+import {
+  DEFAULT_FREE_ACTIVITY_LINE_CHANCE_PERCENT,
+  FREE_ACTIVITY_LINE_CHANCE_PERCENTS,
+  type FreeActivityLineChancePercent,
+  type PetInteractionSettings,
+  type PetPreferences,
+  type PetSuite,
+} from './pet-preferences-types';
 
 function readSettings(value: unknown): PetInteractionSettings {
   const settings = value as Partial<PetInteractionSettings> | undefined;
@@ -20,11 +27,17 @@ export function sanitizePetInteractions(
     .map(([id, settings]) => [id, readSettings(settings)]));
 }
 
-export function desktopPetSettings(preferences: Pick<PetPreferences, 'suiteLibrary' | 'actionLinesEnabled' | 'petInteractions'>) {
+export function sanitizeFreeActivityLineChancePercent(value: unknown): FreeActivityLineChancePercent {
+  return FREE_ACTIVITY_LINE_CHANCE_PERCENTS.find(chance => chance === value) ?? DEFAULT_FREE_ACTIVITY_LINE_CHANCE_PERCENT;
+}
+
+export function desktopPetSettings(preferences: Pick<PetPreferences,
+  'suiteLibrary' | 'actionLinesEnabled' | 'freeActivityLineChancePercent' | 'petInteractions'>) {
   const suiteId = preferences.suiteLibrary.activeSuiteId;
   return {
     suiteId,
     actionLinesEnabled: preferences.actionLinesEnabled !== false,
+    freeActivityLineChancePercent: sanitizeFreeActivityLineChancePercent(preferences.freeActivityLineChancePercent),
     ...readSettings(preferences.petInteractions?.[suiteId]),
   };
 }

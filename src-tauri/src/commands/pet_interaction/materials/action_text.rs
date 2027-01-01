@@ -3,9 +3,11 @@
 
 use super::{clean_text, Value, MAX_TEXT_CODEPOINTS};
 use std::collections::{HashMap, HashSet};
+use unicode_segmentation::UnicodeSegmentation;
 
 const MAX_SENTENCES: usize = 32;
 const MAX_DESCRIPTION_CODEPOINTS: usize = 160;
+const MAX_LINE_DURATION_MS: u64 = 3_000;
 const ACTIVITY: &str = "scheduler.free-activity";
 
 #[derive(Clone, Copy, PartialEq)]
@@ -138,6 +140,28 @@ fn normalize_text(value: &mut Value, max: usize) -> Option<()> {
     Some(())
 }
 
+fn normalize_reveal_points(cue: &mut Value, start: u64, end: u64) -> Option<()> {
+    let graphemes = cue["text"].as_str()?.graphemes(true).count() as u64;
+    let points = cue.get_mut("revealPoints")?.as_array_mut()?;
+    if points.is_empty() || points.len() as u64 >= graphemes {
+        return None;
+    }
+    let mut previous_index = 0;
+    let mut previous_time = start;
+    for point in points {
+        let index = integer(&point["graphemeIndex"], graphemes - 1)?;
+        let time = integer(&point["atMs"], end - 1)?;
+        if point.as_object()?.len() != 2 || index <= previous_index || time <= previous_time {
+            return None;
+        }
+        point["graphemeIndex"] = Value::from(index);
+        point["atMs"] = Value::from(time);
+        previous_index = index;
+        previous_time = time;
+    }
+    Some(())
+}
+
 type Materials<'a> = HashMap<&'a str, Option<&'a str>>;
 
 fn normalize_entry(
@@ -197,15 +221,20 @@ fn normalize_entry(
     if cues.is_empty() || cues.len() > MAX_SENTENCES {
         return None;
     }
-    let mut previous = None;
-    for cue in cues.iter_mut() {
+    // Walk backwards so the next cue already bounds this cue's reveal points.
+    let mut end = duration;
+    for cue in cues.iter_mut().rev() {
         let time = integer(&cue["atMs"], duration - 1)?;
-        if cue.as_object()?.len() != 2 || previous.is_some_and(|last| time <= last) {
+        let has_points = kind == Kind::Line && cue.get("revealPoints").is_some();
+        if time >= end || cue.as_object()?.len() != 2 + usize::from(has_points) {
             return None;
         }
         normalize_text(cue.get_mut(field)?, max)?;
         cue["atMs"] = Value::from(time);
-        previous = Some(time);
+        if has_points {
+            normalize_reveal_points(cue, time, end.min(time + MAX_LINE_DURATION_MS))?;
+        }
+        end = time;
     }
     Some(cues.len())
 }

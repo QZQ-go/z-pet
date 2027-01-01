@@ -1,3 +1,4 @@
+import { isBuiltinPetSuite } from './pet-suite-policy';
 import { isTauriRuntime } from '../shell/runtime-environment';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 import {
@@ -25,10 +26,11 @@ import {
 import {
   createTauriAppDataPreferencesRepository,
 } from './pet-preferences-tauri-repository';
+import { refreshBuiltinPet } from './pet-preferences-builtin';
 import { resolveFreeActivityIntervalSeconds, sanitizePetPreferences } from './pet-preferences-migration';
 import { sanitizeGlobalShortcuts } from './pet-preferences-sanitizers';
 import { persistDesktopPetSetting } from './pet-desktop-setting';
-import { sanitizePetInteractions } from './pet-interaction-settings';
+import { sanitizeFreeActivityLineChancePercent, sanitizePetInteractions } from './pet-interaction-settings';
 import {
   createPetPreferencesRepositoryService,
   type PetPreferencesRepositoryService,
@@ -170,14 +172,17 @@ export async function bootstrapPetPreferences(options: {
   const service = createPetPreferencesRepositoryService({
     repository,
     onDiagnostic: options.onDiagnostic,
-    projectSnapshot: (preferences) => ({
-      ...preferences,
-      freeActivityIntervalSeconds: resolveFreeActivityIntervalSeconds(preferences),
-      freeActivityClipsEnabled: preferences.freeActivityClipsEnabled !== false,
-      actionLinesEnabled: preferences.actionLinesEnabled !== false,
-      petInteractions: sanitizePetInteractions(preferences.petInteractions, preferences.suiteLibrary.suites),
-      globalShortcuts: sanitizeGlobalShortcuts(preferences.globalShortcuts),
-    }),
+    projectSnapshot(raw) {
+      const preferences = refreshBuiltinPet(raw);
+      return {
+        ...preferences,
+        freeActivityIntervalSeconds: resolveFreeActivityIntervalSeconds(preferences),
+        actionLinesEnabled: preferences.actionLinesEnabled !== false,
+        freeActivityLineChancePercent: sanitizeFreeActivityLineChancePercent(preferences.freeActivityLineChancePercent),
+        petInteractions: sanitizePetInteractions(preferences.petInteractions, preferences.suiteLibrary.suites),
+        globalShortcuts: sanitizeGlobalShortcuts(preferences.globalShortcuts),
+      };
+    },
   });
 
   // 启动 reconciliation（Wave 4）先于新导入与 GC，但必须在 repository mount
@@ -214,14 +219,14 @@ export async function bootstrapPetPreferences(options: {
     if (outcome.status !== 'committed' && outcome.status !== 'unchanged') {
       options.onDiagnostic?.({
         category: 'preferences-repository',
-        message: 'free activity interval migration could not be committed',
+        message: 'desktop settings and bundled pet refresh could not be committed',
         detail: { outcome: outcome.status },
       });
     }
   } catch {
     options.onDiagnostic?.({
       category: 'preferences-repository',
-      message: 'free activity interval migration could not be committed',
+      message: 'desktop settings and bundled pet refresh could not be committed',
     });
   }
 
@@ -457,6 +462,7 @@ async function convergeSuiteGalleryCatalog({
     }
 
     const suites = current.suiteLibrary.suites.map((suite) => {
+      if (isBuiltinPetSuite(suite)) return suite;
       const normalized = normalizeSuiteGalleryCatalog(suite, { installedAssetRegistry });
       for (const diagnostic of normalized.diagnostics) {
         onDiagnostic?.({

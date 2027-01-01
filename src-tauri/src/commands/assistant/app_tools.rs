@@ -1100,7 +1100,7 @@ fn workflow_steps(workflow: &str) -> Vec<Value> {
             json!({"name": "report", "description": "Report the new active suite from the tool result; an activation failure carries its reason.", "userAction": null}),
         ],
         "upgrade-pet-package" => vec![
-            json!({"name": "target", "description": "Call suite_list, then choose an explicit suiteId. Package metadata and names never choose a target.", "userAction": null}),
+            json!({"name": "target", "description": "Call suite_list, then choose an explicit suiteId with source=user or source=imported. The app updates the builtin pet. Package metadata and names never choose a target.", "userAction": null}),
             json!({"name": "select", "description": "Use the known replacement package path or requestId. For inspection, stage a known path with suite_package_select. Without a source, open the system package picker.", "userAction": "Choose a replacement package only when its source is missing."}),
             json!({"name": "upgrade", "description": "Call suite_package_upgrade with the requestId and explicit suiteId. It replaces all package-managed fields and keeps the suite identity and active selection.", "userAction": null}),
             json!({"name": "status", "description": "If pending, query suite_package_status with the returned operationId. Restore the previous package with suite_package_restore if the new version is not usable.", "userAction": null}),

@@ -17,6 +17,7 @@ import {
 	exportActivePetSuitePackage,
 	exportPetSuitePackageById,
 	importPetSuitePackage,
+	validatePetSuiteImportTarget,
 } from "./pet-preferences-suite-package";
 import type { ImportPetSuitePackageOptions, PetPreferences } from "./pet-preferences-types";
 
@@ -64,6 +65,8 @@ export async function importPetSuitePackageArchiveWithResult(
 	driver: AppDataAssetStoreDriver,
 	options: ImportPetSuitePackageBundleOptions,
 ): Promise<ImportPetSuitePackageBundleResult> {
+	const reason = validatePetSuiteImportTarget(preferences, options);
+	if (reason) return { status: "failed", reason };
 	const result = await stagePetSuitePackageArchive(
 		archiveBytes, driver, options, prepareImport(preferences, options),
 	);
@@ -76,6 +79,8 @@ export async function importPetSuitePackageBundleWithResult(
 	driver: AppDataAssetStoreDriver,
 	options: ImportPetSuitePackageBundleOptions,
 ): Promise<ImportPetSuitePackageBundleResult> {
+	const reason = validatePetSuiteImportTarget(preferences, options);
+	if (reason) return { status: "failed", reason };
 	const result = await stagePetSuitePackageBundle(
 		bundle, driver, options, prepareImport(preferences, options),
 	);

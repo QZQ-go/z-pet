@@ -66,7 +66,7 @@ export interface PetSuite {
 }
 
 export type PetSuiteProvenance =
-  | { type: 'template-seeded'; templateId: string; templateVersion: number }
+  | { type: 'builtin' }
   | { type: 'user' }
   | { type: 'imported'; packageId?: string };
 
@@ -76,8 +76,8 @@ export interface PetSuitePolicy {
   canDelete: boolean;
   canDuplicate: boolean;
   canExport: boolean;
-  canResetFromTemplate: boolean;
-  resetTemplateId?: string;
+  /** Idle motion is a presentation choice; the bundled pet stores it in the profile. */
+  canChooseIdleMotion: boolean;
 }
 
 export type SuiteAssetRef =
@@ -146,16 +146,6 @@ export const MAX_REST_DURATION_MS = 20_000;
 
 export const DEFAULT_PET_SUITE_ID = 'default-suite';
 export const DEFAULT_PET_SUITE_NAME = '猫娘小Z';
-export const DEFAULT_SYSTEM_SUITE_TEMPLATE_ID = 'default-pet';
-// v6 新建与恢复默认时绑定打瞌睡、伸懒腰和吃冰棍，原工作副本保留原活动池。
-// v5 新建与恢复默认的小 Z 使用独立的悬停回应组，不改写已有工作副本。
-// v4 的差异是默认 persona 的猫娘口癖密度提升：tone 明确"喵"是常用口癖、活泼时句尾
-// 带"～"，示例台词 5 条全部带"喵"、多数带"～"。v3 的差异是模板携带的默认
-// persona 按 ZP-2026-0142 重做（身份只写是谁与外貌、关系独立、coreTraits 改可观察
-// 倾向、口癖清空、示例台词 4 条）；独立的 speechStyle.catchphrases 字段其后由
-// ZP-2026-0143 删除。与 v2 一样，版本只声明模板内容代次；
-// 已存在的 working suite 不会被静默改写，需要显式迁移或用户执行恢复默认。
-export const DEFAULT_SYSTEM_SUITE_TEMPLATE_VERSION = 8;
 
 export const SUPPORTED_PET_VISUAL_SLOTS = [
   'idle',

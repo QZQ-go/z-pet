@@ -2,6 +2,7 @@ import { defineConfig, type Plugin, type ServerOptions } from "vite";
 import { writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { buildJsNotices, JS_NOTICE_NAME } from "./ops/build-js-notices.mjs";
+import { viteModuleDiagnostics } from "./ops/vite-module-diagnostics";
 
 const HMR_LOCALHOST = "127.0.0.1";
 // Node v17+ 在 Windows 上把 localhost 解析为 ::1，Vite 默认只监听 IPv6 回环；
@@ -13,6 +14,7 @@ const WATCH_IGNORED_PATHS = [
 	"**/.worktrees/**",
 	"**/dist/**",
 	"**/local/reference/**",
+	"**/logs/vite-module-errors-*.jsonl*",
 ];
 // 子窗口（console/chat）与 QA 入口的视图代码会经动态 import 拉起这些裸依赖。
 // 在 dev server 启动时一次性预打包，避免运行中 re-optimize（见 optimizeDeps 注释）。
@@ -59,7 +61,7 @@ export function resolveTauriViteServerConfig(host: string | undefined) {
 // https://vite.dev/config/
 export default defineConfig(async () => ({
 	clearScreen: false,
-	plugins: [{
+	plugins: [viteModuleDiagnostics(), {
 		name: "z-pet-js-license-notices",
 		apply: "build",
 		async generateBundle(_options, bundle) {

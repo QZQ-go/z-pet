@@ -32,7 +32,6 @@ import {
 import type { PetActionRoutesV1 } from './pet-action-routes';
 import { sanitizePetActionRoutesV1 } from './pet-action-routes';
 import { BUILT_IN_ASSET_REGISTRY } from '../asset-store/pet-asset-registry';
-import { sanitizePetSuiteProvenance } from './pet-suite-policy';
 import {
   isSupportedZpetPackageVersion,
   ZPET_PACKAGE_FORMAT,
@@ -501,9 +500,6 @@ function sanitizeManifestSuite(
     name: typeof candidate.name === 'string' && candidate.name.trim().length > 0
       ? candidate.name.trim()
       : 'Imported Pet',
-    ...(candidate.provenance === undefined
-      ? {}
-      : { provenance: sanitizePetSuiteProvenance(candidate.provenance, 'portable-suite') }),
     schedulerConfig: sanitizeSchedulerConfig(candidate.schedulerConfig),
     ...(idleMotionStyle === 'vertical' ? { idleMotionStyle } : {}),
     ...(candidate.actionTemplatePlaybackVersion === 2 ? { actionTemplatePlaybackVersion: 2 as const } : {}),

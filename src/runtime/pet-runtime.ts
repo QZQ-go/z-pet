@@ -138,7 +138,6 @@ export interface CreatePetRuntimeOptions {
   enableHover?: boolean;
   clipSource?: PetRuntimeClipSource;
   enableClips?: boolean;
-  freeActivityClipsEnabled?: boolean;
   onPlaybackEvent?: (event: PetRuntimePlaybackEvent) => void;
   performanceProfile?: PetPerformanceProfile;
   resolveIdleAnimationRenderer?: (profile: PetPerformanceProfile) => PetIdleAnimationRenderer;
@@ -206,7 +205,6 @@ export function createPetRuntime({
   enableHover = false,
   clipSource,
   enableClips = true,
-  freeActivityClipsEnabled = true,
   onPlaybackEvent,
   performanceProfile = DEFAULT_PET_PERFORMANCE_PROFILE,
   resolveIdleAnimationRenderer,
@@ -866,18 +864,28 @@ export function createPetRuntime({
 
   /** Enter the selected action once. Preparation occupies the action slot but
    * keeps the real idle face and breathing until the first frame is ready. */
-  function enterSelectedAction(plan: PetTransitionPlan): void {
+  function enterSelectedAction(plan: PetTransitionPlan, previewStartAtMs?: number): void {
     const selection = activeRuntimeActionGroup?.selection;
     const canPlay = plan.to === "free-activity" && allowClips()
-      && (selection?.source === "preview" || (selection?.source === "automatic" && freeActivityClipsEnabled));
+      && (selection?.source === "preview" || selection?.source === "automatic");
     playback.begin(selection, clipSource, canPlay, clip => {
+      // A free-activity material with an enabled clip is clip-only. If the
+      // clip cannot be shown, do not substitute its still portrait; return to
+      // idle and let the scheduler try again later.
+      if (!clip && selection?.kind === "clip-candidate" && selection.source === "automatic"
+          && selection.clipRef.enabled) {
+        playback.finish("cancelled");
+        applyTransitionPlan(orchestrator.handleIntent({ type: "scheduler-return" }));
+        scheduler.refresh();
+        return;
+      }
       const entry = clip ? { ...plan, appliedAction: null, animateFlip: clip.flipOnEntry } : plan;
       applyTransitionPlan(entry, clip);
       if (clip) return;
       if (!hasExternalReturnOwner()) scheduler.refresh();
       else if (activePresenceLeaseId !== undefined) scheduleActionGroupReturn(PET_PRESENCE_LEASE_TIMEOUT_MS);
       else if (isTemporaryMode(plan.to)) scheduleActionGroupReturn(activeRuntimeActionGroup?.editable.durationMs);
-    });
+    }, previewStartAtMs);
     if (playback.preparing) {
       cancelHover();
       state = { mode: plan.to };
@@ -891,6 +899,7 @@ export function createPetRuntime({
 
   const scheduler = createPetScheduler({
     getMode: () => orchestrator.getMode(),
+    onReturnScheduled: playback.setStillDuration,
     getFreeActivityDurationOverrideMs: (mode) =>
       activeRuntimeActionToken === "free-activity"
         ? activeRuntimeActionGroup?.editable.durationMs
@@ -1375,6 +1384,7 @@ export function createPetRuntime({
     );
 
     activeClickFeedbackTimer = timerState;
+    playback.setStillDuration(remainingMs);
     feedbackReturnTimeoutId = window.setTimeout(() => {
       feedbackReturnTimeoutId = null;
       activeClickFeedbackTimer = null;
@@ -1391,6 +1401,7 @@ export function createPetRuntime({
     delayMs: number = PET_FEEDBACK_DURATION_MS,
   ): void {
     clearFeedbackReturnTimeout();
+    if (!activePresenceLeaseId) playback.setStillDuration(delayMs);
     feedbackReturnTimeoutId = window.setTimeout(() => {
       feedbackReturnTimeoutId = null;
       activeClickFeedbackTimer = null;
@@ -1639,9 +1650,8 @@ export function createPetRuntime({
         );
         imageManager?.updateAppearance(snapshot.appearance);
         clipSource = snapshot.clipSource;
-        freeActivityClipsEnabled = snapshot.freeActivityClipsEnabled ?? true;
         if (playback.hasClip) {
-          if (playback.active?.revision !== clipSource?.revision || !freeActivityClipsEnabled
+          if (playback.active?.revision !== clipSource?.revision
             || !isActionGroupModeAvailable(state.mode) || !clipStillBound(freeActivityActionGroups)) {
             returnActiveActionGroupToIdle();
           }
@@ -1980,7 +1990,7 @@ export function createPetRuntime({
           target: targetActionToken,
           appliedActionId: resolveActiveAppliedActionId(),
           completion: command.completion?.target,
-        }));
+        }), command.previewStartAtMs);
         return createAcceptedCommandResult({
           actionToken: command.actionToken,
           actionGroupId: command.actionGroupId,

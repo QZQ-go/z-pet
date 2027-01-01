@@ -356,10 +356,10 @@ describe("pet-runtime", () => {
     return runtime;
   }
 
-  it("uses one group and one material draw across 30 automatic activities with or without a clip", () => {
-    function draw(clipEnabled?: boolean) {
+  it("uses one group and one material draw across 30 automatic activities without a clip", () => {
+    function draw() {
       const runtime = mountActivityGroups([
-        activityGroup("G", ["A", "B", "C", "D", "E"], clipEnabled),
+        activityGroup("G", ["A", "B", "C", "D", "E"]),
         ...["H", "I", "J", "K", "L"].map(id => activityGroup(id, ["A"])),
       ]);
       const sequence = Array.from({ length: 30 }, () => {
@@ -368,8 +368,7 @@ describe("pet-runtime", () => {
         expect(selection?.source).toBe("automatic");
         const { actionGroupId, materialId, kind } = selection!;
         expect(backSrc).toBe(`/${materialId}.webp`);
-        const bound = actionGroupId === "G" && materialId === "A" && clipEnabled;
-        expect(kind).toBe(bound ? "clip-candidate" : "static");
+        expect(kind).toBe("static");
         vi.advanceTimersByTime(1_000);
         expect(runtime.getAnimationProjection().selection).toBeUndefined();
         return { actionGroupId, materialId };
@@ -380,17 +379,16 @@ describe("pet-runtime", () => {
     const baseline = draw();
     expect(baseline.filter(row => row.actionGroupId === "G").map(row => row.materialId).sort())
       .toEqual(["A", "B", "C", "D", "E"]);
-    expect(draw(true)).toEqual(baseline);
-    expect(draw(false)).toEqual(baseline);
+    expect(draw()).toEqual(baseline);
   });
 
   it("keeps immediate activities static and rejects a stale preview pin without interrupting them", async () => {
-    const runtime = mountActivityGroups([activityGroup("G", ["A"], true)]);
+    const runtime = mountActivityGroups([activityGroup("G", ["A"])]);
     await runtime.dispatch({ type: "request-free-activity" });
     const current = runtime.getAnimationProjection();
     expect(current.selection).toMatchObject({
       suiteId: "suite", actionGroupId: "G", materialId: "A", source: "immediate",
-      kind: "static", reason: "source-not-eligible", clipRef: { id: "stretch", enabled: true },
+      kind: "static", reason: "unbound",
     });
     expect(await runtime.dispatch({
       type: "play-action-group", actionToken: "free-activity", actionGroupId: "G", materialId: "missing",
@@ -398,7 +396,7 @@ describe("pet-runtime", () => {
     })).toMatchObject({ status: "ignored", reason: "unavailable-material" });
     expect(runtime.getAnimationProjection()).toEqual(current);
     vi.advanceTimersByTime(2_000);
-    expect(runtime.getAnimationProjection().selection).toMatchObject({ source: "automatic", kind: "clip-candidate" });
+    expect(runtime.getAnimationProjection().selection).toMatchObject({ source: "automatic", kind: "static" });
     runtime.detach();
   });
 
@@ -588,7 +586,7 @@ describe("pet-runtime", () => {
     const prepare = vi.spyOn(clipPlayer, "prepareClip").mockImplementation(async (_clip, _canvas, signal, frame) => {
       signal.addEventListener("abort", cancel, {once: true});
       frame(new Uint8Array([255]), 0);
-      return { start: play, seek: vi.fn(), pause: vi.fn(), resume: vi.fn() };
+      return { startAtMs: 0, start: play, seek: vi.fn(), pause: vi.fn(), resume: vi.fn() };
     });
     const resolution = {
       ok: true as const, entryIdleMatch: false, description: {
@@ -668,7 +666,9 @@ describe("pet-runtime", () => {
       await vi.advanceTimersByTimeAsync(source === "automatic" ? 1000 : 0);
       expect(animate).toHaveBeenCalledOnce();
       expect(h.stage.dataset.petIdleMotion).toBeUndefined();
-      expect(h.events[1]).toMatchObject({type: "visible", presentation: "clip", selection: {source}});
+      expect(h.events[1]).toMatchObject({
+        type: "visible", presentation: "clip", selection: {source}, durationMs: 7 * 1000 / 24,
+      });
       expect(h.frontFace.querySelector(".pet-clip")?.getAttribute("data-frame")).toBe("0");
       expect(h.card.classList.contains(PET_FLIP_TRANSITION_CLASS)).toBe(false);
       h.prepare.mock.calls[0][3](new Uint8Array([1]), 6);
@@ -889,7 +889,9 @@ describe("pet-runtime", () => {
         actionGroupId: "break", materialId: "A", previewPlaybackMode: "once", previewPresentation: "static" });
       await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
       expect(h.resolveClip).not.toHaveBeenCalled();
-      expect(h.events[1]).toMatchObject({ type: "visible", presentation: "static", selection: {kind: "static"} });
+      expect(h.events[1]).toMatchObject({
+        type: "visible", presentation: "static", selection: {kind: "static"}, durationMs: 1_000 - PET_FLIP_TRANSITION_MS,
+      });
       expect(h.events[1]).not.toHaveProperty("reason");
     } finally { h.dispose(); }
   });
@@ -913,23 +915,22 @@ describe("pet-runtime", () => {
     } finally { h.dispose(); }
   });
 
-  it.each(["power", "motion", "preference", "mismatch", "timeout", "decode"])("uses one static fallback for %s", async problem => {
+  it.each(["power", "motion", "mismatch", "timeout", "decode"])("skips the clip-only activity for %s", async problem => {
     vi.stubGlobal("matchMedia", () => ({matches: problem === "motion"}));
     const h = mountClipRuntime();
     try {
       if (problem === "power") h.runtime.setPerformanceProfile(createPetPerformanceProfile("mac", {powerMode: "low-power"}));
-      if (problem === "preference") await h.runtime.dispatch({type: "commit-snapshot", snapshot: {...h.snapshot, freeActivityClipsEnabled: false}});
       if (problem === "mismatch") h.resolveClip.mockResolvedValue({ok: false, reason: "idle-mismatch"});
       if (problem === "timeout") h.resolveClip.mockImplementation(() => new Promise(() => {}));
       if (problem === "decode") h.prepare.mockRejectedValueOnce(new Error("bad page"));
       await vi.advanceTimersByTimeAsync(1000 + PET_FLIP_TRANSITION_MS + (problem === "timeout" ? 2000 : 0));
       expect(h.play).not.toHaveBeenCalled();
-      expect(h.stage.querySelector('img[src="/A.webp"]')).not.toBeNull();
-      expect(h.events).toMatchObject([
-        {type: "started", playbackId: 1}, {type: "visible", playbackId: 1, presentation: "static"},
+      expect(h.stage.querySelector('img[src="/A.webp"]')).toBeNull();
+      expect(h.stage.classList.contains("pet--idle")).toBe(true);
+      expect(h.events.slice(0, 2)).toMatchObject([
+        {type: "started", playbackId: 1}, {type: "finished", playbackId: 1, outcome: "cancelled"},
       ]);
-      await vi.advanceTimersByTimeAsync(1000 - PET_FLIP_TRANSITION_MS);
-      expect(h.events[h.events.length - 1]).toMatchObject({type: "finished", playbackId: 1, outcome: "completed"});
+      expect(h.events.some(event => event.type === "visible" && event.presentation === "static")).toBe(false);
     } finally { h.dispose(); vi.unstubAllGlobals(); }
   });
 

@@ -18,18 +18,20 @@ vi.mock('./pet-system-suite-clips', async importOriginal => {
 
 vi.mock('./pet-system-suite-template', async importOriginal => {
   const module = await importOriginal<typeof import('./pet-system-suite-template')>();
-  const template = module.DEFAULT_SYSTEM_SUITE_TEMPLATE;
-  const createWorkingSuite = template.createWorkingSuite.bind(template);
-  vi.spyOn(template, 'createWorkingSuite').mockImplementation((overrides) => {
-    const suite = createWorkingSuite(overrides);
+  return { ...module, createBuiltinPetSuite() {
+    const suite = module.createBuiltinPetSuite();
     for (const group of suite.actionGroupsV2?.groups ?? []) {
-      // These fixtures use only the first six frames of each clip. Assign
-      // separate, in-bounds cue times for testing their metadata round trips.
+      // Fit each sequence, including its intra-sentence points, in six frames.
       for (const entry of [...(group.lines ?? []), ...(group.descriptions ?? [])]) {
-        if ('cues' in entry) entry.cues.forEach((cue, index) => { cue.atMs = 50 * (index + 1); });
+        if (!('cues' in entry)) continue;
+        const times: { atMs: number }[] = [];
+        for (const cue of entry.cues) {
+          times.push(cue);
+          if ('revealPoints' in cue && cue.revealPoints) times.push(...cue.revealPoints);
+        }
+        times.forEach((item, index) => { item.atMs = Math.floor(200 * (index + 1) / (times.length + 1)); });
       }
     }
     return suite;
-  });
-  return module;
+  } };
 });

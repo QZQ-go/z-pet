@@ -9,19 +9,20 @@ import { areSuiteAssetRefsEqual } from "./action-editor-material-pool-actions";
 import type { ActionEditorMaterialPoolCatalogItem } from "./action-editor-material-pool";
 import type { PetActionDescriptionCue, PetActionLineCue } from "../suite/pet-action-lines";
 import type { ClipTimelineDraft } from "./action-editor-clip-timeline";
+import { cueGraphemes } from "./action-editor-clip-alignment";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES as ui } from "./ui-classes";
 
 type ClipEntry = ReturnType<typeof clipMaterials>[number];
 type ClipChoice = ReturnType<typeof installedClipChoices>[number];
 
-export function renderClipDialog(review: boolean): string {
+export function renderClipDialog(review: boolean, readOnly: boolean): string {
   return `
     <div class="${ui.secondaryWindowScrim}" data-clip-cancel></div>
     <section class="${ui.secondaryWindow} pet-clip-panel" role="dialog" aria-modal="true" aria-labelledby="pet-clip-heading" tabindex="-1">
       <header class="${ui.secondaryWindowHeader}">
         <h2 class="${ui.secondaryWindowTitle}" id="pet-clip-heading">${review ? "换装检查" : "动作短片"}</h2>
-        <button type="button" class="${ui.secondaryWindowClose}" data-clip-cancel aria-label="关闭短片编辑">×</button>
+        <button type="button" class="${ui.secondaryWindowClose}" data-clip-cancel aria-label="关闭动作短片">×</button>
       </header>
       <div class="${ui.secondaryWindowBody} pet-clip-panel__body">
         <section class="pet-clip-panel__trial" aria-label="素材试演">
@@ -40,8 +41,8 @@ export function renderClipDialog(review: boolean): string {
       </div>
       <footer class="${ui.secondaryWindowFooter}">
         <span class="${ui.secondaryWindowFooterNote}" id="pet-clip-notice" data-clip-notice role="alert"></span>
-        <button type="button" class="${ui.buttonGhost}" data-clip-cancel>取消</button>
-        <button type="button" class="${ui.buttonPrimary}" data-clip-save disabled>保存</button>
+        <button type="button" class="${ui.buttonGhost}" data-clip-cancel>${readOnly ? "关闭" : "取消"}</button>
+        ${readOnly ? "" : `<button type="button" class="${ui.buttonPrimary}" data-clip-save disabled>保存</button>`}
       </footer>
     </section>`;
 }
@@ -84,7 +85,7 @@ function renderToggle(target: ClipEntry) {
 }
 
 export function renderClipSettings({
-  target, choices, portraits, registry, kind, changedPortrait,
+  target, choices, portraits, registry, kind, changedPortrait, readOnly,
 }: {
   target: ClipEntry;
   choices: ClipChoice[];
@@ -92,7 +93,10 @@ export function renderClipSettings({
   registry: InstalledAssetRegistry;
   kind: PetSuiteClip["kind"];
   changedPortrait: boolean;
+  readOnly: boolean;
 }): string {
+  const timeline = target.clip ? '<section class="pet-clip-panel__timeline" data-clip-timeline aria-label="短片时间轴"></section>' : "";
+  if (readOnly) return timeline + '<p data-clip-availability></p>';
   const ref = target.material.clipRef;
   const caption = target.clip ? describeClip(target.clip) + (ref?.enabled ? "" : " · 已停用")
     : ref ? "短片资源缺失" : "未绑定短片";
@@ -109,7 +113,7 @@ export function renderClipSettings({
       </button>`;
   }).join("");
   return `
-    ${target.clip ? '<section class="pet-clip-panel__timeline" data-clip-timeline aria-label="短片时间轴"></section>' : ""}
+    ${timeline}
     <div class="pet-clip-panel__portrait">
       ${thumbnail(target.material.assetRef, registry)}
       <label>
@@ -139,7 +143,7 @@ export function renderClipSettings({
     </div>`;
 }
 
-export function renderClipTimeline({ maxMs }: ClipTimelineDraft): string {
+export function renderClipTimeline({ maxMs, readOnly }: ClipTimelineDraft): string {
   return `
     <div class="pet-clip-panel__timeline-head" data-clip-duration-ms="${maxMs + 1}">
       <div class="pet-clip-panel__timeline-title">
@@ -148,36 +152,47 @@ export function renderClipTimeline({ maxMs }: ClipTimelineDraft): string {
       </div>
       <input type="range" min="0" max="${maxMs}" step="1" value="0" data-clip-timeline-range aria-label="短片时间轴" />
       <div class="pet-clip-panel__timeline-track" data-clip-timeline-track></div>
-      <div class="pet-clip-panel__timeline-actions">
+      ${readOnly ? "" : `<div class="pet-clip-panel__timeline-actions">
         <button type="button" class="${ui.buttonGhostCompact}" data-clip-add-line-at>在这里添加台词</button>
         <button type="button" class="${ui.buttonGhostCompact}" data-clip-add-description-at>添加阶段描述</button>
-      </div>
+      </div>`}
     </div>
     <div data-clip-timeline-rows></div>`;
 }
 
 /** Coincident lines and descriptions share one stop. Grid auto-placement
  * stacks close stops instead of letting adjacent buttons obscure each other. */
-export function renderClipMarkers({ cues, descriptionCues, maxMs }: ClipTimelineDraft): string {
-  const stops = new Map<number, { atMs: number; index: number; label: string; line: boolean }>();
+export function renderClipMarkers({ cues, descriptionCues, maxMs, alignment }: ClipTimelineDraft): string {
+  const stops = new Map<number, { atMs: number; index: number; label: string; kind: string; mark: string }>();
   descriptionCues.forEach(({ atMs, description }, index) => {
-    stops.set(atMs, { atMs, index, label: description || "阶段描述", line: false });
+    stops.set(atMs, { atMs, index, label: description || "阶段描述", kind: "description", mark: "" });
   });
-  cues.forEach(({ atMs, text }, index) => {
-    stops.set(atMs, { atMs, index, label: text || "台词", line: true });
+  cues.forEach((cue, index) => {
+    if (alignment.selected.has(cue) && cue.revealPoints) {
+      const glyphs = cueGraphemes(cue);
+      for (const point of cue.revealPoints) {
+        const glyph = alignment.glyph(point, glyphs);
+        stops.set(point.atMs, {
+          atMs: point.atMs, index: point.atMs, kind: "point", mark: glyph === " " ? "␣" : glyph,
+          label: `第 ${index + 1} 句「${glyph === " " ? "空格" : glyph}」`,
+        });
+      }
+    }
+    stops.set(cue.atMs, { atMs: cue.atMs, index, label: cue.text || "台词", kind: "cue", mark: String(index + 1) });
   });
   return [...stops.values()].filter(stop => Number.isSafeInteger(stop.atMs) && stop.atMs >= 0 && stop.atMs <= maxMs)
-    .sort((a, b) => a.atMs - b.atMs).map(({ atMs, index, label, line }) => {
+    .sort((a, b) => a.atMs - b.atMs).map(({ atMs, index, label, kind, mark }) => {
       const title = `${atMs / 1000} 秒 · ${escapeHtml(label)}`;
       const column = Math.round(atMs / Math.max(1, maxMs) * 92) + 1;
       return `
         <button type="button" class="pet-clip-panel__timeline-marker" style="grid-column: ${column} / span 8"
-          data-clip-${line ? "cue" : "description"}-marker="${index}" title="${title}"
-          aria-label="定位到 ${title}">${line ? index + 1 : ""}</button>`;
+          data-clip-${kind}-marker="${index}" title="${title}"
+          aria-label="定位到 ${title}">${escapeHtml(mark)}</button>`;
     }).join("");
 }
 
-function renderCue(cue: PetActionLineCue | PetActionDescriptionCue, index: number, maxMs: number): string {
+function renderCue(cue: PetActionLineCue | PetActionDescriptionCue, index: number, draft: ClipTimelineDraft): string {
+  const { readOnly, maxMs } = draft;
   const isLine = "text" in cue;
   const label = `第 ${index + 1} ${isLine ? "句台词" : "条阶段描述"}`;
   const field = isLine ? "cue" : "description-cue";
@@ -189,34 +204,77 @@ function renderCue(cue: PetActionLineCue | PetActionDescriptionCue, index: numbe
   return `
     <li class="pet-clip-panel__timeline-cue" data-clip-${isLine ? "timeline-cue" : "description-cue"}="${index}">
       <div class="pet-clip-panel__cue-content">
-        ${input}
+        ${readOnly ? `<span class="pet-clip-panel__cue-copy">${value}</span>` : `${input}
         <button type="button" class="pet-ui-icon-button pet-ui-icon-button--quiet" aria-label="删除${label}"
-          data-clip-${isLine ? "cue" : "description"}-remove="${index}">×</button>
+          data-clip-${isLine ? "cue" : "description"}-remove="${index}">×</button>`}
       </div>
       <div class="pet-clip-panel__cue-controls">
-        <label>
+        ${readOnly ? `<span>${cue.atMs} 毫秒</span>` : `<label>
           <input class="${ui.textInput}" type="number" min="0" max="${maxMs}" step="1"
             value="${Number.isFinite(cue.atMs) ? cue.atMs : ""}" data-clip-${field}-time="${index}" aria-label="${label}时点（毫秒）" />
           毫秒
-        </label>
+        </label>`}
         <button type="button" class="${ui.buttonGhostCompact}" data-clip-${isLine ? "cue" : "description"}-seek="${index}">定位</button>
-        <button type="button" class="${ui.buttonGhostCompact}" data-clip-move-here>移到此处</button>
+        ${readOnly ? "" : `<button type="button" class="${ui.buttonGhostCompact}" data-clip-move-here>移到此处</button>`}
         ${isLine ? `<button type="button" class="${ui.buttonGhostCompact}" data-clip-cue-trial="${index}">试演这句</button>` : ""}
+        ${isLine ? `<button type="button" class="${ui.buttonGhostCompact}" data-clip-align="${index}" aria-expanded="false"
+          aria-controls="pet-clip-alignment-${index}">对齐画面</button>` : ""}
       </div>
+      ${isLine ? `<div class="pet-clip-panel__point-error" data-clip-point-error role="alert"></div>
+        <div class="pet-clip-panel__alignment" id="pet-clip-alignment-${index}" data-clip-alignment hidden></div>` : ""}
     </li>`;
 }
 
-export function renderClipRows({ cues, descriptionCues, maxMs }: ClipTimelineDraft): string {
+export function renderClipRows(draft: ClipTimelineDraft): string {
+  const { cues, descriptionCues } = draft;
   return `
     <ol class="pet-clip-panel__timeline-cues" data-clip-timeline-cues aria-label="片中台词">
-      ${cues.map((cue, i) => renderCue(cue, i, maxMs)).join("")}
+      ${cues.map((cue, i) => renderCue(cue, i, draft)).join("")}
     </ol>
     ${descriptionCues.length ? `
       <h3>阶段描述</h3>
       <p>开启自由活动上下文后，聊天会参考画面已到达的最近一条描述。</p>
       <ol class="pet-clip-panel__timeline-cues" data-clip-description-cues>
-        ${descriptionCues.map((cue, i) => renderCue(cue, i, maxMs)).join("")}
+        ${descriptionCues.map((cue, i) => renderCue(cue, i, draft)).join("")}
       </ol>` : ""}`;
+}
+
+export function renderClipAlignment(draft: ClipTimelineDraft, cue: PetActionLineCue, errorPath?: string): string {
+  const glyphs = cueGraphemes(cue);
+  const points = cue.revealPoints ?? [];
+  const selected = draft.alignment.selected.get(cue);
+  const issue = Number(errorPath?.split(".")[1]);
+  const list = points.map((point, index) => {
+    const glyph = draft.alignment.glyph(point, glyphs);
+    const label = escapeHtml(glyph === " " ? "空格" : glyph);
+    // The same character can have several beats, including consecutive ellipses.
+    const name = `${point.atMs} 毫秒的「${label}」`;
+    const repair = point.graphemeIndex < 1 || (issue === index && errorPath?.endsWith(".graphemeIndex"));
+    const available = selected && !points.some(item => item !== point && item.graphemeIndex === selected);
+    const seekable = point.atMs >= 0 && point.atMs <= draft.maxMs;
+    return `<div class="pet-clip-panel__cue-controls" data-clip-point="${index}"${issue === index ? " data-error" : ""}>
+      <strong>「${label}」</strong><span>${point.atMs} 毫秒</span>
+      <button type="button" class="${ui.buttonGhostCompact}" data-clip-point-seek aria-label="定位到${name}"${seekable ? "" : " disabled"}>定位</button>
+      ${draft.readOnly ? "" : `${repair
+        ? `<button type="button" class="${ui.buttonGhostCompact}" data-clip-point-reassign aria-label="重新指定${name}"${available ? "" : " disabled"}>重新指定</button>`
+        : `<button type="button" class="${ui.buttonGhostCompact}" data-clip-point-move aria-label="将${name}移到此处">移到此处</button>`}
+        <button type="button" class="${ui.buttonGhostCompact}" data-clip-point-remove aria-label="移除${name}的时点">移除</button>`}
+    </div>`;
+  }).join("");
+  if (draft.readOnly) return list || "<span>整句自动排字</span>";
+  const choices = glyphs.map((glyph, index) => {
+    const pinned = points.some(point => point.graphemeIndex === index);
+    const label = escapeHtml(glyph === " " ? "空格" : glyph);
+    const title = index ? `第 ${index + 1} 个字「${label}」${pinned ? "，已对齐" : ""}` : "首字随句首出现";
+    return `<button type="button" class="${ui.buttonGhostCompact}" data-clip-grapheme="${index}"
+      aria-label="${title}" title="${title}" aria-pressed="${!!index && selected === index}"
+      tabindex="${index === (selected || 1) ? 0 : -1}"${pinned ? " data-pinned" : ""}${index ? "" : " disabled"}>${label}</button>`;
+  }).join("");
+  return `${glyphs.length > 1 ? `<div class="pet-clip-panel__glyphs" role="group" aria-label="选择要对齐的字">
+      ${choices}
+      <button type="button" class="${ui.buttonGhostCompact}" data-clip-point-pin${selected ? "" : " disabled"}>让这个字在此出现</button>
+    </div>` : "<span>首字随句首出现，请先写入后面的字。</span>"}
+    ${list}`;
 }
 
 export function renderClipChangeConfirmation(replacing: boolean, references: string[]): string {

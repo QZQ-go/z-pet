@@ -27,7 +27,7 @@ function setup(frameCount = 49) {
 		pageCount: pages.length, alignment: { centerX: 6.5, baselineY: 14, scale: 1 },
 		readPage: vi.fn(), decodePage: decode,
 	};
-	const prepare = () => prepareClip(description, canvas, controller.signal, onFrame);
+	const prepare = (startAtMs?: number) => prepareClip(description, canvas, controller.signal, onFrame, startAtMs);
 	async function step(time: number) {
 		await vi.advanceTimersByTimeAsync(0);
 		const callback = pending;
@@ -71,6 +71,28 @@ describe('prepareClip', () => {
 		expect(end).toHaveBeenCalledExactlyOnceWith('ended');
 		for (const image of p.pages) expect(image.close).toHaveBeenCalledOnce();
 		expect(vi.getTimerCount()).toBe(0);
+	});
+
+	it('starts at the selected millisecond, ignoring an early animation timestamp until a deliberate seek', async () => {
+		const p = setup(240);
+		const player = await p.prepare(7_334);
+		expect(p.decode.mock.calls.map(([page]) => page)).toEqual([29]);
+		expect(p.onFrame.mock.lastCall?.[1]).toBe(176);
+		await vi.advanceTimersByTimeAsync(680);
+		const progress = vi.fn();
+		const done = player.start(progress);
+		await p.step(678);
+		expect(progress).not.toHaveBeenCalled();
+		await p.step(680 + 250);
+		await p.step(680 + 500);
+		expect(progress).toHaveBeenLastCalledWith(7_834);
+		player.seek(2_800);
+		await p.step(1_200);
+		await p.step(1_216);
+		expect(p.onFrame.mock.lastCall?.[1]).toBe(67);
+		expect(progress).toHaveBeenLastCalledWith(2_800);
+		p.controller.abort();
+		await expect(done).resolves.toBe('cancelled');
 	});
 
 	it('publishes the final time of a single frame after entry and respects an exact seek within it', async () => {

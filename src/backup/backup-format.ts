@@ -12,14 +12,16 @@ export const BACKUP_MAX_OBJECTS = 100;
 const JSON_MAX_BYTES = 2 * 1024 * 1024;
 const CREDENTIALS_PATH = "credentials.enc.json";
 export type BackupConnection = Omit<AiSettingsConfiguration, "credentialRef" | "testRevision" | "connectionTest" | "modelTests">;
-/** Private data is indexed only by the archive's suite order, never host IDs or paths. */
+interface BackupMemoryBody { content: string; sha256: string }
+/** User memories follow archive order. The built-in has no package or caller-supplied ID. */
 export interface BackupMemoryPayload {
-  version: 1;
-  entries: { suiteIndex: number; content: string; sha256: string }[];
+  version: 1 | 2;
+  entries: (BackupMemoryBody & { suiteIndex: number })[];
+  builtin?: BackupMemoryBody;
 }
 export interface BackupManifest {
   format: "zpet-backup";
-  version: 1 | 2 | 3;
+  version: 1 | 2 | 3 | 4;
   createdAt: string;
   suites: { path: string; sha256: string }[];
   activeSuite: number | null;
@@ -96,12 +98,20 @@ export function exportBackupAiSettings(store: AiSettingsStore): BackupManifest["
   };
 }
 
+function readMemoryBody(entry: BackupMemoryBody): BackupMemoryBody {
+  if (!entry || Object.keys(entry).some((key) => !["content", "sha256"].includes(key))
+    || typeof entry.content !== "string" || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\r]/.test(entry.content)
+    || [...entry.content].length > 4000 || !isValidUnicode(entry.content)
+    || typeof entry.sha256 !== "string" || !/^[a-f0-9]{64}$/.test(entry.sha256)) invalidBackup();
+  return { content: entry.content, sha256: entry.sha256 };
+}
+
 function readManifest(bytes: Uint8Array): BackupManifest {
   if (bytes.byteLength > JSON_MAX_BYTES) invalidBackup();
   let raw: BackupManifest;
   try { raw = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); } catch { invalidBackup(); }
   if (raw?.format !== "zpet-backup") invalidBackup();
-  if (raw.version !== 1 && raw.version !== 2 && raw.version !== 3) throw new BackupError("这份备份来自暂不支持的版本，请更新 Z-Pet 后重试。");
+  if (![1, 2, 3, 4].includes(raw.version)) throw new BackupError("这份备份来自暂不支持的版本，请更新 Z-Pet 后重试。");
   if (!Array.isArray(raw.suites) || raw.suites.length > BACKUP_MAX_OBJECTS
     || (raw.activeSuite === null ? raw.version === 1
       : !Number.isInteger(raw.activeSuite) || raw.activeSuite < 0 || raw.activeSuite >= raw.suites.length)
@@ -112,24 +122,28 @@ function readManifest(bytes: Uint8Array): BackupManifest {
     || !Array.isArray(raw.ai?.connections) || raw.ai.connections.length > BACKUP_MAX_OBJECTS
     || typeof raw.ai.modelSelectionInitialized !== "boolean") invalidBackup();
   raw.suites.forEach((suite, index) => {
+    if (!suite || Object.keys(suite).some((key) => !["path", "sha256"].includes(key))) invalidBackup();
     if (suite?.path !== `suites/${index}.zpet` || !/^[a-f0-9]{64}$/.test(suite.sha256)) invalidBackup();
   });
   let privateMemory: BackupMemoryPayload | undefined;
-  if (raw.version === 3) {
+  if (raw.version === 3 || raw.version === 4) {
     const payload = raw.privateMemory;
-    if (!payload || payload.version !== 1 || !Array.isArray(payload.entries)
-      || Object.keys(payload).some((key) => !["version", "entries"].includes(key))
+    const fields = raw.version === 4 ? ["version", "entries", "builtin"] : ["version", "entries"];
+    if (!payload || payload.version !== (raw.version === 4 ? 2 : 1) || !Array.isArray(payload.entries)
+      || Object.keys(payload).some((key) => !fields.includes(key))
       || payload.entries.length > raw.suites.length) invalidBackup();
     const owners = new Set<number>();
-    privateMemory = { version: 1, entries: payload.entries.map((entry) => {
-      if (!entry || Object.keys(entry).some((key) => !["suiteIndex", "content", "sha256"].includes(key))
-        || !Number.isInteger(entry.suiteIndex) || entry.suiteIndex < 0 || entry.suiteIndex >= raw.suites.length
-        || owners.has(entry.suiteIndex) || typeof entry.content !== "string"
-        || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\r]/.test(entry.content) || [...entry.content].length > 4000
-        || !isValidUnicode(entry.content) || !/^[a-f0-9]{64}$/.test(entry.sha256)) invalidBackup();
-      owners.add(entry.suiteIndex);
-      return { suiteIndex: entry.suiteIndex, content: entry.content, sha256: entry.sha256 };
-    }) };
+    privateMemory = {
+      version: payload.version,
+      entries: payload.entries.map((entry) => {
+        if (!entry || !Number.isInteger(entry.suiteIndex) || entry.suiteIndex < 0
+          || entry.suiteIndex >= raw.suites.length || owners.has(entry.suiteIndex)) invalidBackup();
+        const { suiteIndex, ...body } = entry;
+        owners.add(suiteIndex);
+        return { suiteIndex, ...readMemoryBody(body) };
+      }),
+      ...(payload.builtin !== undefined ? { builtin: readMemoryBody(payload.builtin) } : {}),
+    };
   } else if (raw.privateMemory !== undefined) invalidBackup();
   const connections = raw.ai.connections.map((connection, index) => {
     if (!connection || connection.id !== `connection-${index}` || !AI_TEXT_STREAM_PROVIDER_IDS.includes(connection.providerId)
@@ -225,7 +239,10 @@ export async function readBackupArchive(bytes: Uint8Array): Promise<ParsedBackup
   }).catch((error) => { if (error instanceof BackupError) throw error; invalidBackup(); });
   if (!files["manifest.json"]) invalidBackup();
   const manifest = readManifest(files["manifest.json"]);
-  for (const entry of manifest.privateMemory?.entries ?? []) {
+  const memory = manifest.privateMemory;
+  const bodies: BackupMemoryBody[] = [...(memory?.entries ?? [])];
+  if (memory?.builtin) bodies.push(memory.builtin);
+  for (const entry of bodies) {
     if (await hashBackupBytes(strToU8(entry.content)) !== entry.sha256) invalidBackup();
   }
   const expected = new Set(["manifest.json", ...manifest.suites.map((suite) => suite.path),

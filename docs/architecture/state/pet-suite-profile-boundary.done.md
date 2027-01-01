@@ -2,12 +2,13 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-29（ZP-2026-0185.2：套组模型与偏好快照的单向依赖）
+> 最后更新：2026-12-31（应用内置小 Z 与用户副本）
 > 更新触发：桌宠套组、套组图库空间、套组切换、套组导入导出、跨用户分享、头像展示身份、AI 配置或敏感凭据边界变化
-> Verified: 2026-11-29
+> Verified: 2026-12-31
 > Code-Anchor: src/suite/pet-suite-model.ts#PetSuite
 > Code-Anchor: src/suite/pet-suite-normalization.ts#sanitizeSuite
 > Code-Anchor: src/state/pet-preferences-suite-library.ts#sanitizeSuiteLibrary
+> Product-Decision: [ADR 0020](../../KB/decisions/0020-app-owned-default-xiaoz.md) · [内置默认桌宠](./builtin-default-pet.done.md)
 
 ## 职责
 
@@ -124,7 +125,7 @@
 
 `state/` 负责偏好快照、revision 和跨窗口共享。`PetSuiteLibrary` 保存本机套组集合和当前激活 ID，`PetPreferences` 持有该库、active suite 投影、本机偏好与恢复快照。`src/state/pet-preferences-repository-service.ts` 提供快照、订阅和提交入口。
 
-`suite/` 定义单个 `PetSuite` 及其身份、素材引用、动作、默认模板和兼容规范化规则。`state/` 通过类型导入组合快照，通过值导入执行规范化和投影。包暂存、导出与安装留在 `suite/`，由调用方提供用来读写快照及导入日志的接口。生产代码的导入检查覆盖类型和值两种依赖。
+`suite/` 定义单个 `PetSuite` 及其身份、素材引用、动作、应用内置资源和兼容规范化规则。`state/` 通过类型导入组合快照，通过值导入执行规范化和投影。包暂存、导出与安装留在 `suite/`，由调用方提供用来读写快照及导入日志的接口。生产代码的导入检查覆盖类型和值两种依赖。
 
 ## 与 Pet Runtime 的边界
 
@@ -180,19 +181,11 @@
 - 当前套组如何投影给 runtime
 - AI 凭据如何保存
 
-## 与默认系统模板的边界
+## 应用内置默认桌宠
 
-系统默认桌宠不应作为用户日常编辑对象直接暴露在 suite library 中。长期上，底层 `System Suite Template` 只负责 seed / reset；用户看到、编辑、导出和复制的是由模板生成的本地 working suite。
+`default-suite` 是应用保留的小 Z 身份，名称、头像、图库、动作、短片、公开人格和聊天舞台由当前应用版本提供。首次启动和选择失效时选中她。库中用户套组可全部删除。官方内容更新时保留有效的活动选择、本机互动设置、私人记忆和助理空间身份。
 
-对本 profile boundary 来说，关键规则是：
-
-- working suite 是普通 suite-scoped data；
-- working suite 与 user/imported suite 使用同一个 `PetSuite` 模型；
-- 用户编辑 working suite 不应修改底层系统模板；
-- 恢复默认是用户显式动作，由 Preferences / App State 从系统模板重建 suite-scoped data；
-- 应用升级可以更新系统模板，但不能静默覆盖用户已有 working suite。
-
-更细的模板、恢复默认和 suite policy 边界由 `docs/architecture/state/default-suite-template-and-working-copy.done.md` 承接。
+用户通过普通导入获取可编辑的小 Z。每次导入分配独立本机身份，同名与同源均允许。`builtin`、`user` 和 `imported` 共用 `PetSuite` 运行时投影，写入权限按本机保留 ID 判定。详见[应用内置默认桌宠边界](./builtin-default-pet.done.md)。
 
 ## 与 AI Gateway 的边界
 
@@ -255,7 +248,7 @@ AI 能力必须拆分为两类配置：
 
 ### Copy
 
-复制本地套组应复制 suite-scoped data，包括套组图库 membership 与其中的非系统素材引用，但不复制本机临时状态或敏感凭据。复制后的套组应拥有独立身份，后续编辑不影响原套组。
+复制用户套组应复制 suite-scoped data，包括套组图库 membership 与其中的非系统素材引用，但不复制本机临时状态或敏感凭据。复制后的套组应拥有独立身份，后续编辑不影响原套组。
 
 ### Switch
 
@@ -274,7 +267,7 @@ AI 能力必须拆分为两类配置：
 
 ## 助理私人空间与本机身份
 
-文件与笔记助理按本机 suiteId 关联独立 app data 目录，空间、任务记录和备份均不进入 `.zpet` 或 suite persona。新建、复制、默认模板副本与导入使用全新 UUID 身份；旧套组 ID 原位保留，改名不改变身份。删除后再次新建也不会复用旧 ID，从而避免重新关联保留的私人资料。
+文件与笔记助理按本机 suiteId 关联独立 app data 目录，空间、任务记录和备份均不进入 `.zpet` 或 suite persona。内置小 Z 使用稳定的 `default-suite`。新建、复制与导入使用全新 UUID 身份；旧套组 ID 原位保留，改名不改变身份。删除后再次新建也不会复用旧 ID，从而避免重新关联保留的私人资料。
 
 删除套组保留成果目录，确认界面提供“打开保留空间”；恢复与清理文件由用户显式处理。外部资源任务授权不跨任务、跨套组或导入继承。代码位于 `src/suite/pet-suite-local-id.ts` 和 `src-tauri/src/commands/assistant/`，详细边界见 [助理文件工作架构](../ai/companion-assistant-workspace.done.md)。
 
@@ -317,7 +310,7 @@ AI 能力必须拆分为两类配置：
 
 - 一个套组是一只完整桌宠，不是全局设置项集合
 - 套组之间的数据空间必须独立
-- 系统默认模板是 seed / reset 来源，不是用户日常编辑套组
+- 保留身份的官方内容由应用提供，用户数据按稳定的套组 ID 关联
 - 导入套组默认创建新本地套组，不覆盖已有套组
 - runtime 只消费整理后的 runtime-facing config，不读取套组原始存储
 - action editor 只投影当前套组的动作组编辑面，不拥有套组全量事实
@@ -342,7 +335,7 @@ AI 能力必须拆分为两类配置：
 ## Related Docs
 
 - `docs/product/桌宠套组产品说明.md`
-- `docs/architecture/state/default-suite-template-and-working-copy.done.md`
+- `docs/architecture/state/builtin-default-pet.done.md`
 - `docs/architecture/assets/pet-suite-package-and-asset-store.done.md`
 - `docs/architecture/state/pet-suite-gallery-space.done.md`
 - `docs/architecture/state/preferences-state.done.md`
@@ -357,4 +350,4 @@ AI 能力必须拆分为两类配置：
 
 ### 聊天舞台编辑提交边界
 
-`pet-chat-app.ts` 持有本窗口 preview draft；预览通过 companion stage controller 原位更新 fit，不写共享 snapshot。保存使用 `PetPreferencesOperations.setActiveSuiteChatStage(profile, capturedSuiteId)` 经 repository 提交，成功才退出，失败保留草稿。目标套组被删除返回 `target-suite-missing`，切换套组不会重定向已发起的提交。identity 保存为字段缺省；旧同步 service setter 保留兼容，但生产聊天入口使用异步 operations。
+内置小 Z 的舞台可正常显示和播放动作，调整入口与保存操作受套组策略保护。对用户套组，`pet-chat-app.ts` 持有本窗口 preview draft；预览通过 companion stage controller 原位更新 fit，不写共享 snapshot。保存使用 `PetPreferencesOperations.setActiveSuiteChatStage(profile, capturedSuiteId)` 经 repository 提交，成功才退出，失败保留草稿。目标套组被删除返回 `target-suite-missing`，切换套组不会重定向已发起的提交。identity 保存为字段缺省；旧同步 service setter 保留兼容，但生产聊天入口使用异步 operations。

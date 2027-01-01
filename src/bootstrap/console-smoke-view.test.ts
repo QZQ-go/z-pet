@@ -60,16 +60,21 @@ describe("console smoke scenarios", () => {
 			expect(root.querySelector('[data-suite-card="smoke-suite-3"]')?.textContent).toContain("无预览");
 		} else if (scenario.id === "gallery-assets") {
 			showUserGallery(root);
-			// 默认「用户资产」视图：9 张用户图，其中 1 张被素材池引用（使用中）。
+			// 「用户资产」视图：9 张用户图，其中 1 张被外观引用（使用中）。
 			expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="user"]')).toHaveLength(9);
 			expect(
 				root.querySelector('[data-gallery-item-id="smoke-gallery-phone-alt"] [data-gallery-lock-badge]')?.textContent,
 			).toBe("使用中");
 			expect(root.querySelector<HTMLButtonElement>('[data-gallery-selection-action="enter"]')).not.toBeNull();
-			// 选择态下可选 / 锁定 / 系统来源卡片齐全。
+			// 用户套组内只有未被引用的图片可以选中。
 			root.querySelector<HTMLButtonElement>('[data-gallery-selection-action="enter"]')!.click();
 			expect(root.querySelectorAll("[data-gallery-selection-toggle]")).toHaveLength(8);
-			// smoke fixtures 带 bundled 系统素材：18 个槽位 + bundled 项去重后 24 张。
+			// 切到内置后，系统素材只供预览。
+			root.querySelector<HTMLButtonElement>('[data-console-nav="suite"]')!.click();
+			root.querySelector<HTMLButtonElement>('[data-suite-switch="default-suite"]')!.click();
+			await vi.waitFor(() => expect(root.querySelector('[data-suite-card="default-suite"]')?.getAttribute("data-suite-active")).toBe("true"));
+			root.querySelector<HTMLButtonElement>('[data-console-nav="gallery"]')!.click();
+			expect(root.querySelector('[data-gallery-upload], [data-gallery-selection-action]')).toBeNull();
 			const sourceSelect = root.querySelector<HTMLSelectElement>(
 				"[data-gallery-source-filter]",
 			);
@@ -249,7 +254,7 @@ describe("console smoke scenarios", () => {
 
 	it("seeds user gallery assets for the plain gallery smoke URL", async () => {
 		// ?view=console-smoke&section=gallery（无 scenario）也要能看到普通网格，
-		// 选择态可选 / 锁定 / 系统卡片齐全；刷新（重挂）恢复初始种子。
+		// 选择态包含可选和已锁定的用户图片；刷新（重挂）恢复初始种子。
 		const root = await mount("section=gallery");
 		showUserGallery(root);
 		expect(root.querySelector('[data-console-workspace="gallery"]')).not.toBeNull();

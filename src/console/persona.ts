@@ -284,6 +284,7 @@ function renderTraitsFieldRow({
 	editor,
 	hint,
 	strong,
+	canEdit = true,
 }: {
 	field: PetTraitsEditableField;
 	value: string;
@@ -291,8 +292,17 @@ function renderTraitsFieldRow({
 	editor: string;
 	hint?: string;
 	strong?: boolean;
+	canEdit?: boolean;
 }): string {
 	const presentation = getPetTraitsFieldPresentation(field);
+	if (!canEdit) {
+		return `
+			<div class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-traits-read__row ${rowClass}" data-traits-field-row="${field}">
+				<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">${presentation.label}</span>
+				<span class="pet-console-traits-read__value${strong ? " pet-console-traits-read__value--strong" : ""}" data-traits-read-value="${field}">${escapeHtml(formatPetTraitsReadValue(value))}</span>
+			</div>
+		`.trim();
+	}
 
 	return `
 		<div class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-traits-read__row ${rowClass}" data-traits-field-row="${field}">
@@ -310,8 +320,10 @@ function renderTraitsFieldRow({
 // （头身分割线校准在控制台「高级 → 桌宠交互」）。
 export function renderPetTraitsPanel({
 	traitsDraft,
+	canEdit = true,
 }: {
 	traitsDraft: PetTraitsDraft;
+	canEdit?: boolean;
 }): string {
 	const displayAvatarSrc = resolvePetTraitsDisplayAvatarSrc(traitsDraft);
 	const hasDisplayAvatarSrc = displayAvatarSrc.length > 0;
@@ -319,34 +331,38 @@ export function renderPetTraitsPanel({
 	const displayName = escapeHtml(resolvePetTraitsDisplayName(traitsDraft));
 	const avatarAlt = `${displayName}头像`;
 	const avatarActionLabel = hasDisplayAvatarSrc ? "编辑头像" : "添加头像";
+	const avatarPreview = `
+		<img
+			class="pet-console-traits-avatar-editor__preview"
+			data-traits-avatar-preview
+			${hasDisplayAvatarSrc ? `src="${escapedDisplayAvatarSrc}"` : ""}
+			alt="${avatarAlt}"
+			draggable="false"
+			${hasDisplayAvatarSrc ? "" : "hidden"}
+		/>
+		<span class="pet-console-traits-avatar-editor__blank" data-traits-avatar-preview-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
+	`.trim();
 	const identityFields = `
 		<div class="${PET_CONSOLE_UI_CLASSES.field} pet-console-field--inline pet-console-traits-read__row pet-console-traits-read__row--avatar pet-console-traits-avatar-field">
 			<div class="${PET_CONSOLE_UI_CLASSES.fieldCopy}">
 				<span class="${PET_CONSOLE_UI_CLASSES.fieldTitle}">头像</span>
 			</div>
 			<div class="pet-console-traits-avatar-editor">
-				<button
+				${canEdit ? `<button
 					class="pet-console-traits-avatar-editor__preview-frame"
 					type="button"
 					data-traits-avatar-edit
 					aria-label="${avatarActionLabel}"
 					title="${avatarActionLabel}"
 				>
-					<img
-						class="pet-console-traits-avatar-editor__preview"
-						data-traits-avatar-preview
-						${hasDisplayAvatarSrc ? `src="${escapedDisplayAvatarSrc}"` : ""}
-						alt="${avatarAlt}"
-						draggable="false"
-						${hasDisplayAvatarSrc ? "" : "hidden"}
-					/>
-					<span class="pet-console-traits-avatar-editor__blank" data-traits-avatar-preview-blank${hasDisplayAvatarSrc ? " hidden" : ""} aria-hidden="true"></span>
+					${avatarPreview}
 					<span class="pet-console-traits-avatar-editor__edit-hint" data-traits-avatar-edit-hint aria-hidden="true">${hasDisplayAvatarSrc ? "编辑" : "添加"}</span>
 				</button>
-				<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>
+				<p class="pet-console-traits-avatar-editor__status" data-traits-avatar-status aria-live="polite"></p>` : avatarPreview}
 			</div>
 		</div>
 		${renderTraitsFieldRow({
+			canEdit,
 			field: "name",
 			value: traitsDraft.name,
 			rowClass: "pet-console-traits-read__row--name pet-console-traits-name-field",
@@ -363,6 +379,7 @@ export function renderPetTraitsPanel({
 			/>`,
 		})}
 		${renderTraitsFieldRow({
+			canEdit,
 			field: "shortDescription",
 			value: traitsDraft.shortDescription,
 			rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--identity pet-console-field--textarea",
@@ -371,6 +388,7 @@ export function renderPetTraitsPanel({
 	`;
 	const personaFields = `
 		${renderTraitsFieldRow({
+			canEdit,
 			field: "personality",
 			value: traitsDraft.personality,
 			rowClass: "pet-console-traits-read__row--block pet-console-traits-read__row--soul pet-console-field--textarea",
@@ -378,6 +396,7 @@ export function renderPetTraitsPanel({
 			editor: `<textarea id="console-pet-traits-personality" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet" data-traits-setting="personality" rows="4" placeholder="它是什么性格、通常怎么反应？例如：有点嘴硬，被夸会高兴，但装作不在意。你忙时会安静陪着。" disabled>${escapeHtml(traitsDraft.personality)}</textarea>${renderTraitsFieldError("personality")}`,
 		})}
 		${renderTraitsFieldRow({
+			canEdit,
 			field: "relationshipToUser",
 			value: traitsDraft.relationshipToUser,
 			rowClass: "pet-console-traits-read__row--block pet-console-field--textarea",
@@ -387,13 +406,20 @@ export function renderPetTraitsPanel({
 	`;
 	const speechFields = `
 		${renderTraitsFieldRow({
+			canEdit,
 			field: "tone",
 			value: traitsDraft.tone,
 			rowClass: "pet-console-traits-read__row--block pet-console-field--textarea",
 			hint: "口头禅也可以写在这里，例如「交给我吧」。",
 			editor: `<textarea id="console-pet-traits-tone" class="${PET_CONSOLE_UI_CLASSES.textarea} pet-ui-textarea--quiet" data-traits-setting="tone" rows="2" placeholder="它怎么说话？例如：说话直爽，偶尔打趣；认真时会讲清楚。" disabled>${escapeHtml(traitsDraft.tone)}</textarea>${renderTraitsFieldError("tone")}`,
 		})}
-		${renderTraitsExampleLinesRow(traitsDraft)}
+		${canEdit ? renderTraitsExampleLinesRow(traitsDraft) : renderTraitsFieldRow({
+			field: "exampleLines",
+			value: parseExampleLines(traitsDraft.exampleLines).join("\n"),
+			rowClass: "pet-console-traits-read__row--block",
+			canEdit,
+			editor: "",
+		})}
 	`;
 	const memoryFields = renderTraitsFieldRow({
 		field: "memorySummary",

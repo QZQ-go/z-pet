@@ -528,6 +528,7 @@ impl TurnStore {
     }
 
     /// Record one durable Pi entry that proves nothing about the work process.
+    #[cfg(test)]
     pub(super) fn record_commit(
         &mut self,
         target: &TurnTarget,

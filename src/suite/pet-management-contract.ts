@@ -84,6 +84,7 @@ export const PET_MANAGEMENT_ERROR_CODES = [
   'management-unavailable',
   'preferences-unavailable',
   'suite-not-found',
+  'suite-protected',
   'last-suite',
   'recovery-slot-unavailable',
   'recovery-slot-corrupt',
@@ -129,7 +130,7 @@ export interface PetManagementSuiteSummary {
   suiteId: string;
   name: string;
   active: boolean;
-  source: 'imported' | 'builtin';
+  source: 'imported' | 'builtin' | 'user';
   currentVersion?: string;
   /** Number of appearance slots with a non-empty source URL. */
   appearanceSlotCount: number;

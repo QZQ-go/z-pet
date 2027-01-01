@@ -1,3 +1,4 @@
+import { projectPetSuitePolicy } from "../state/pet-preferences";
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import { renderAiSettingsIcon } from "./ai-settings-model-overview";
 import packageMetadata from "../../package.json";
@@ -44,6 +45,8 @@ import {
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import type { PetTriggerBindings } from "../state/pet-trigger-bindings";
+import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
+import type { PetIdleMotionStyle } from "../runtime/pet-idle-motion-style";
 import { createPetPerformanceProfile, type PetPerformanceProfile, type PetPerformancePowerMode } from "../runtime/pet-performance-profile";
 import { resolvePlatformOs } from "../pet-app/runtime-environment";
 import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
@@ -67,7 +70,7 @@ import { renderSpaceManagementWindow, type ConsoleSpaceManagementSnapshot } from
 import type { SuiteSpaceProbeState } from "../assistant/assistant-space-client";
 import { renderActionTemplatesPage } from "./action-templates-page";
 import { createActionTemplatesViewModel } from "./action-templates-view-model";
-import { createActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
+import { createActionEditorPickerCatalog, createGalleryPanelCatalog } from "./action-editor-gallery-catalog-adapter";
 import {
 	APP_UPDATE_ACTION_ATTRIBUTES,
 	describeAppUpdateSettings,
@@ -79,7 +82,6 @@ import { renderDividerSettingsGroup } from "./divider-panel";
 import {
 	createSuiteScopedGalleryItems,
 	createSystemGalleryItems,
-	isDefaultPetSuite,
 	renderConsoleSidebar,
 	renderGalleryPanel,
 	renderPetSuitePanel,
@@ -103,10 +105,7 @@ import { renderShortcutSettingsRows } from "./shortcut-settings";
 import { renderPetInteractionSettings } from "./pet-interaction-settings";
 import { desktopPetSettings } from "../state/pet-interaction-settings";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
-import {
-	renderConsoleWorkspaceHeaderAction,
-	renderConsoleWorkspaceHeaderMenuAction,
-} from "./workspace-header-actions";
+import { renderConsoleWorkspaceHeaderAction } from "./workspace-header-actions";
 
 import { renderConsoleWindowToolbar, type ConsoleWindowShellSnapshot } from "./window-shell";
 import type { AppUpdateSnapshot } from "../update/app-update-service";
@@ -119,7 +118,6 @@ export interface RenderConsoleMarkupOptions {
 	themePreference: PetThemePreference;
 	replyBubbleDurationSeconds: number;
 	freeActivityIntervalSeconds: number;
-	freeActivityClipsEnabled: boolean;
 	interactionSettings?: ReturnType<typeof desktopPetSettings>;
 	globalShortcuts: PetGlobalShortcuts;
 	appearance: PetAppearanceConfig;
@@ -171,6 +169,7 @@ export interface RenderConsoleMarkupOptions {
 	suiteLibrary: PetSuiteLibrary;
 	suiteRecoverySlots: PetPreferences["suiteRecoverySlots"];
 	suiteRecoveryCorruptSuiteIds: PetPreferences["suiteRecoveryCorruptSuiteIds"];
+	builtinIdleMotionOverride?: PetIdleMotionStyle;
 	installedAssetStoreIndex: InstalledAssetStoreIndex;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	traitsDraft: PetTraitsDraft;
@@ -404,11 +403,13 @@ function renderActionTemplatesPanelMarkup({
 	activeSuite,
 	installedAssetRegistry,
 	actionTemplateState,
+	idleMotionStyle,
 }: {
 	actionEditorModel: ReturnType<typeof createDesktopPetActionEditorModel>;
 	activeSuite: PetSuite;
 	installedAssetRegistry?: InstalledAssetRegistry;
 	actionTemplateState: ActionTemplatePanelState;
+	idleMotionStyle?: PetIdleMotionStyle;
 }): string {
 	return `
 		<section class="pet-console-panel" data-console-panel="action-templates">
@@ -418,6 +419,8 @@ function renderActionTemplatesPanelMarkup({
 					previewData: createActionWorkflowPreviewData(
 						activeSuite,
 						installedAssetRegistry,
+						undefined,
+						{ idleMotionStyle },
 					),
 					initialTemplateId: actionTemplateState.initialTemplateId,
 					initialActionGroupId: actionTemplateState.initialActionGroupId,
@@ -433,7 +436,6 @@ function renderGeneralWorkspace(
 	themePreference: PetThemePreference,
 	replyBubbleDurationSeconds: number,
 	freeActivityIntervalSeconds: number,
-	freeActivityClipsEnabled: boolean,
 	shortcuts: PetGlobalShortcuts,
 	interactionSettings: ReturnType<typeof desktopPetSettings>,
 ): string {
@@ -463,23 +465,6 @@ function renderGeneralWorkspace(
 							<div class="pet-ui-settings-row__actions pet-console-general-row__actions pet-console-free-activity-actions">
 								<input id="pet-console-free-activity-interval" class="pet-console-free-activity-slider" type="range" min="${MIN_FREE_ACTIVITY_INTERVAL_SECONDS}" max="${MAX_FREE_ACTIVITY_INTERVAL_SECONDS}" step="1" value="${freeActivityIntervalSeconds}" aria-valuetext="${freeActivityIntervalSeconds} 秒" data-free-activity-interval>
 								<output data-free-activity-interval-value>${freeActivityIntervalSeconds} 秒</output>
-							</div>
-						</div>
-						<div class="pet-ui-settings-row pet-console-general-row">
-							<div class="pet-ui-settings-row__copy">
-								<strong id="pet-console-free-activity-clips-label">自由活动时播放短片</strong>
-								<span id="pet-console-free-activity-clips-help">关闭后，桌宠仍会进行普通自由活动</span>
-							</div>
-							<div class="pet-ui-settings-row__actions pet-console-general-row__actions">
-								<button
-									class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}"
-									type="button"
-									role="switch"
-									data-free-activity-clips
-									aria-labelledby="pet-console-free-activity-clips-label"
-									aria-describedby="pet-console-free-activity-clips-help"
-									aria-checked="${freeActivityClipsEnabled}"
-								>${freeActivityClipsEnabled ? "已开启" : "已关闭"}</button>
 							</div>
 						</div>
 					</div>
@@ -639,6 +624,7 @@ function renderConsoleWorkspace({
 	returnToBlueprint,
 	actionTemplateState,
 	gallerySelectionMode,
+	canEditSuite,
 }: {
 	activeSection: PetConsoleSection;
 	returnToBlueprint: boolean;
@@ -647,6 +633,7 @@ function renderConsoleWorkspace({
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	actionTemplateState: ActionTemplatePanelState;
 	gallerySelectionMode: boolean;
+	canEditSuite: boolean;
 }): string {
 	const sectionMeta = getPetConsoleSectionMeta(activeSection);
 	const workspaceMeta =
@@ -663,6 +650,7 @@ function renderConsoleWorkspace({
 		returnToBlueprint,
 		actionTemplateState,
 		gallerySelectionMode,
+		canEditSuite,
 	});
 	const isImmersiveWorkspace = activeSection === "blueprint";
 	// AI 设置 workspace 消费共享紧凑控件密度；弹窗另在自身 class 上显式声明。
@@ -698,13 +686,19 @@ function renderConsoleWorkspaceHeaderActions({
 	returnToBlueprint,
 	actionTemplateState,
 	gallerySelectionMode,
+	canEditSuite,
 }: {
 	activeSection: PetConsoleSection;
 	aiPersistenceFailureReason?: string;
 	returnToBlueprint: boolean;
 	actionTemplateState: ActionTemplatePanelState;
 	gallerySelectionMode: boolean;
+	canEditSuite: boolean;
 }): string {
+	if (!canEditSuite && (activeSection === "traits" || activeSection === "gallery")) {
+		return `<span class="${PET_CONSOLE_UI_CLASSES.tag}" title="从官网导入小 Z 桌宠包后，可编辑独立副本。">官方内置 · ${activeSection === "traits" ? "公开资料只读" : "只读"}</span>`;
+	}
+
 	if (activeSection === "traits") {
 		return renderPetTraitsHeaderStatus();
 	}
@@ -776,18 +770,6 @@ function renderConsoleWorkspaceHeaderActions({
 				},
 			})}
 			<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostHeaderPill} pet-console-workspace-actions__button" type="button" data-space-management-open>空间管理</button>
-			${renderConsoleWorkspaceHeaderMenuAction({
-				label: "管理桌宠",
-				icon: null,
-				menuId: "suite-toolbar-menu",
-				menuDataAttribute: "data-suite-toolbar-menu",
-				attributes: {
-					"data-suite-toolbar-menu-trigger": null,
-				},
-				menuItemsMarkup: `
-				<button class="${PET_CONSOLE_UI_CLASSES.menuItem}" type="button" role="menuitem" data-suite-add-default>添加默认套组</button>
-				`.trim(),
-			})}
 		</div>
 	`.trim();
 }
@@ -799,7 +781,6 @@ export function renderConsoleMarkup({
 	themePreference,
 	replyBubbleDurationSeconds,
 	freeActivityIntervalSeconds,
-	freeActivityClipsEnabled,
 	interactionSettings,
 	globalShortcuts,
 	appearance,
@@ -816,6 +797,7 @@ export function renderConsoleMarkup({
 	suiteLibrary,
 	suiteRecoverySlots,
 	suiteRecoveryCorruptSuiteIds,
+	builtinIdleMotionOverride,
 	installedAssetStoreIndex,
 	installedAssetRegistry,
 	traitsDraft,
@@ -881,7 +863,8 @@ export function renderConsoleMarkup({
 	customActionGroupDraft,
 }: RenderConsoleMarkupOptions): string {
 	const activeSuite = resolveActivePetSuite(suiteLibrary);
-	const scopedGalleryItems = createSuiteScopedGalleryItems(activeSuite);
+	const { canEdit: canEditSuite } = projectPetSuitePolicy(activeSuite, suiteLibrary);
+	const activeSuiteIdleMotionStyle = resolveSuiteIdleMotionStyle(activeSuite, { builtinIdleMotionOverride });
 	const galleryUsage = collectGalleryAssetUsage(suiteLibrary);
 	const actionEditorCatalog = createActionEditorPickerCatalog({
 		appearance,
@@ -889,9 +872,6 @@ export function renderConsoleMarkup({
 		preferencesSnapshot: { suiteLibrary, appearanceSources },
 	});
 	const systemGalleryItems = actionEditorCatalog.systemItems;
-	const galleryPanelSystemItems = isDefaultPetSuite(activeSuite)
-		? systemGalleryItems
-		: [];
 	const actionEditorModel = createDesktopPetActionEditorModel({
 		appearanceSources,
 		actionGroupSettings: actionEditorActionGroupSettings,
@@ -917,12 +897,13 @@ export function renderConsoleMarkup({
 					installedAssetStoreIndex,
 					installedAssetRegistry,
 					openMenuId: openSuiteMenuId,
+					builtinIdleMotionOverride,
 				})
 			: activeSection === "general"
 				? renderGeneralWorkspace(themePreference, replyBubbleDurationSeconds, freeActivityIntervalSeconds,
-					freeActivityClipsEnabled, globalShortcuts, interactionSettings ?? desktopPetSettings({ suiteLibrary }))
+					globalShortcuts, interactionSettings ?? desktopPetSettings({ suiteLibrary }))
 			: activeSection === "traits"
-				? renderPetTraitsPanel({ traitsDraft })
+				? renderPetTraitsPanel({ traitsDraft, canEdit: canEditSuite })
 				: activeSection === "ai"
 					? aiPersistenceFailureReason
 						? `
@@ -963,9 +944,11 @@ export function renderConsoleMarkup({
 							  activeSection === "action-create"
 						? activeSection === "blueprint"
 							? renderActionWorkflowWorkspace(
-									createActionWorkflowPreviewData(activeSuite, installedAssetRegistry),
+									createActionWorkflowPreviewData(activeSuite, installedAssetRegistry, undefined, {
+										idleMotionStyle: activeSuiteIdleMotionStyle,
+									}),
 									blueprintWorkspaceState,
-									{ behaviorEditable: true },
+									{ behaviorEditable: canEditSuite, showActivitySettings: true, showClipTimeline: true },
 								)
 								: renderActionEditorPanelMarkup({
 									section: activeSection,
@@ -1000,13 +983,14 @@ export function renderConsoleMarkup({
 										activeSuite,
 										installedAssetRegistry,
 										actionTemplateState,
+										idleMotionStyle: activeSuiteIdleMotionStyle,
 									})
 								: activeSection === "assistant-skills"
 									? renderAssistantSkillsPanel()
 							: activeSection === "gallery"
 																? renderGalleryPanel({
-										systemItems: galleryPanelSystemItems,
-										galleryItems: scopedGalleryItems,
+										...createGalleryPanelCatalog(activeSuite, systemGalleryItems),
+										canEdit: canEditSuite,
 										usage: galleryUsage,
 										openMenuId: openGalleryMenuId,
 										sourceFilter: gallerySourceFilter,
@@ -1025,6 +1009,7 @@ export function renderConsoleMarkup({
 										? renderAdvancedWorkspace(performancePowerMode, dividerPercent, appUpdateSnapshot)
 								: "";
 	const materialManagerModalMarkup =
+		canEditSuite &&
 		activeSection === "blueprint" &&
 		activeActionEditorAssetsPage === "material-manager" &&
 		activeActionEditorMaterialManagerActionGroup
@@ -1052,6 +1037,7 @@ export function renderConsoleMarkup({
 						returnToBlueprint,
 						actionTemplateState,
 						gallerySelectionMode,
+						canEditSuite,
 	        })}
 	      </main>
 	      ${materialManagerModalMarkup}

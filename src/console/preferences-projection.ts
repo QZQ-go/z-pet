@@ -6,11 +6,22 @@ import {
 	applySavedAppearanceSources,
 	createSuiteScopedAppearanceSources,
 } from "../state/pet-appearance-preferences";
-import type { PetPreferences } from "../state/pet-preferences";
+import { isBuiltinPetSuiteId, type PetPreferences } from "../state/pet-preferences";
 import {
 	createPetTraitsDraftFromPersona,
 	type PetTraitsDraft,
 } from "./persona";
+
+/** Official artwork and imported gallery members have their own names. */
+export function getConsoleGalleryPreferences(preferences: PetPreferences) {
+	const suiteId = preferences.suiteLibrary.activeSuiteId;
+	if (isBuiltinPetSuiteId(suiteId)) return { suiteId, gallerySystemItemNames: {} };
+	const gallerySystemItemNames = { ...preferences.gallerySystemItemNames };
+	if (Object.keys(gallerySystemItemNames).length) {
+		for (const item of preferences.galleryItems) delete gallerySystemItemNames[item.id];
+	}
+	return { suiteId, gallerySystemItemNames };
+}
 
 export interface ConsolePreferencesProjection {
 	appearanceConfig: PetAppearanceConfig;

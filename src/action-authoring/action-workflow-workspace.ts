@@ -15,6 +15,7 @@ import { escapeHtml } from '../console/rendering';
 import { renderConsoleFloatingAction } from '../console/workspace-header-actions';
 import { mountActionWorkflowDropdown } from './pet-action-workflow-dropdown';
 import {
+	formatDurationLabel,
 	getFreeActivityPoolChains,
 	isSpeechPoolChain,
 	type PetActionWorkflowActionGroup,
@@ -54,8 +55,8 @@ export {
 	ACTION_WORKFLOW_LINE_TRIAL_EVENT,
 };
 
-function renderActivitySettingsButton(group: WorkflowStateGroup, editable: boolean): string {
-	if (!editable) return '';
+function renderActivitySettingsButton(group: WorkflowStateGroup, showActivitySettings: boolean): string {
+	if (!showActivitySettings) return '';
 	return `<button type="button" class="pet-ui-button pet-ui-button--ghost pet-action-workflow__activity-settings" data-action-workflow-general-settings${group.id === 'free-activity' ? '' : ' hidden'}>调整活动间隔</button>`;
 }
 
@@ -78,6 +79,10 @@ export interface ActionWorkflowWorkspaceOptions {
 	 * standalone 审阅帧保持默认只读，不挂载写入监听。
 	 */
 	behaviorEditable?: boolean;
+	/** The console also hosts a clip timeline when the selected suite is read-only. */
+	showClipTimeline?: boolean;
+	/** Activity timing is a profile setting, available even when the suite is read-only. */
+	showActivitySettings?: boolean;
 }
 
 export interface ActionWorkflowWorkspaceState {
@@ -409,12 +414,12 @@ function renderHubNode(graphHeight: number, current: boolean): string {
  * 画布命令入口：齿轮触发器直接浮动在画布右上角，不再经由窗口控件行承接。
  * 菜单内容与键盘行为不变；弹层对齐触发器右缘。
  */
-function renderWorkspaceToolbar(group: WorkflowStateGroup): string {
+function renderWorkspaceToolbar(group: WorkflowStateGroup, editable: boolean): string {
 	return `<div class="pet-action-workflow__canvas-menu pet-action-workflow__workspace-menu pet-action-workflow__workspace-menu--end" data-action-workflow-menu-container>
 		<button type="button" class="pet-ui-button pet-ui-button--ghost pet-ui-menu-trigger pet-action-workflow__menu-trigger" aria-label="交互蓝图菜单" title="交互蓝图菜单" aria-haspopup="menu" aria-expanded="false" aria-controls="action-workflow-workspace-menu" data-action-workflow-menu-trigger><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
 		<div class="pet-ui-menu pet-action-workflow__menu" id="action-workflow-workspace-menu" role="menu" aria-label="交互蓝图" data-action-workflow-menu hidden>
-			<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" aria-label="新增动作" data-action-workflow-create-action${group.id === 'idle' ? ' hidden' : ''}>新增动作…<span class="pet-action-workflow__menu-context" data-action-workflow-create-context>${escapeHtml(group.navLabel)}</span></button>
-			<div class="pet-action-workflow__menu-separator" role="separator"${group.id === 'idle' ? ' hidden' : ''}></div>
+			${editable ? `<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" aria-label="新增动作" data-action-workflow-create-action${group.id === 'idle' ? ' hidden' : ''}>新增动作…<span class="pet-action-workflow__menu-context" data-action-workflow-create-context>${escapeHtml(group.navLabel)}</span></button>
+			<div class="pet-action-workflow__menu-separator" role="separator"${group.id === 'idle' ? ' hidden' : ''}></div>` : ''}
 			<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" data-action-workflow-zoom-reset>重置画布</button>
 			<button type="button" class="pet-ui-button pet-ui-button--ghost" role="menuitem" tabindex="-1" data-action-workflow-preview-visibility>收起实时预览</button>
 		</div>
@@ -443,7 +448,8 @@ function renderCreateActionAffordance(group: WorkflowStateGroup): string {
  * 画布顶部工具组：状态组按钮组悬浮于画布顶部居中，频率控件与齿轮菜单靠右。
  * 按钮组与其他画布浮动控件同质感、同高度，组名直接可见，不再依赖下拉框。
  */
-function renderCanvasToolbar(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, editable: boolean): string {
+function renderCanvasToolbar(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, options: ActionWorkflowWorkspaceOptions): string {
+	const editable = options.behaviorEditable ?? false;
 	const tabs = data.viewModel.stateGroups.map((state) => {
 		const active = state.id === group.id;
 		return `<button type="button" class="pet-action-workflow__state-tab${active ? ' is-active' : ''}" role="tab" aria-selected="${active}" data-action-workflow-state-option="${state.id}" tabindex="${active ? '0' : '-1'}"><span class="pet-action-workflow__state-tab-label">${escapeHtml(state.navLabel)}</span></button>`;
@@ -453,8 +459,8 @@ function renderCanvasToolbar(data: ActionWorkflowWorkspaceData, group: WorkflowS
 			${tabs}
 		</nav>
 		<div class="pet-action-workflow__canvas-toolbar-end">
-			${renderActivitySettingsButton(group, editable)}
-			${renderWorkspaceToolbar(group)}
+			${renderActivitySettingsButton(group, options.showActivitySettings ?? editable)}
+			${renderWorkspaceToolbar(group, editable)}
 		</div>
 		<select data-action-workflow-state-select aria-label="状态组" hidden>
 			${data.viewModel.stateGroups.map((state) => `<option value="${state.id}"${state.id === group.id ? ' selected' : ''}>${escapeHtml(state.navLabel)}</option>`).join('')}
@@ -593,8 +599,10 @@ function renderRouteOverview(data: ActionWorkflowWorkspaceData, currentGroupId: 
 	`;
 }
 
-function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, selectedNodeId: string, activeChainIndex = -1, phase: WorkflowPhase = 'idle', zoom = 1, editable = false): string {
+function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowStateGroup, selectedNodeId: string, options: ActionWorkflowWorkspaceOptions): string {
+	const editable = options.behaviorEditable ?? false;
 	const action = inspectorAction(group, selectedNodeId);
+	const zoom = 1;
 	return `
 		<div class="pet-action-workflow__window" data-action-workflow-state="${group.id}">
 			<main class="pet-action-workflow__main">
@@ -604,14 +612,14 @@ function renderWorkspace(data: ActionWorkflowWorkspaceData, group: WorkflowState
 				</div>
 				${renderRouteOverview(data, group.id)}
 				<div class="pet-action-workflow__workspace" data-action-workflow-workspace>
-					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, activeChainIndex, phase, zoom, null, editable)}</div>
-					${renderCanvasToolbar(data, group, editable)}
+					<div class="pet-action-workflow__canvas-host" data-action-workflow-canvas-host>${renderGraphCanvas(data, group, selectedNodeId, -1, 'idle', zoom, null, editable)}</div>
+					${renderCanvasToolbar(data, group, options)}
 					${renderCanvasNotices(group)}
 					${renderCanvasTools(zoom)}
 					<button type="button" class="pet-ui-button pet-ui-button--ghost pet-action-workflow__pool-collapse" aria-expanded="true" data-action-workflow-pool-collapse hidden>收起随机自由活动</button>
-					${renderCreateActionAffordance(group)}
+					${editable ? renderCreateActionAffordance(group) : ''}
 					${renderRuntimePreview()}
-					<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host${action ? '' : ' hidden'}>${action ? renderInspector(data, group, action, editable) : ''}</div>
+					<div class="pet-action-workflow__inspector-host" data-action-workflow-inspector-host${action ? '' : ' hidden'}>${action ? renderInspector(data, group, action, editable, options.showClipTimeline) : ''}</div>
 					${editable ? renderEdgeContextMenu() : ''}
 				</div>
 			</main>
@@ -647,14 +655,14 @@ function setupActionWorkflowInteraction(
 	let autoCenterPan = workspaceState.autoCenterPan ?? true;
 	let selectedNodeId = initialSelection.selectedActionGroupId;
 	const currentGroup = (): WorkflowStateGroup => data.viewModel.stateGroups.find((group) => group.id === stateGroupId)!;
-	host.innerHTML = renderWorkspace(data, currentGroup(), selectedNodeId, -1, 'idle', 1, editable);
+	host.innerHTML = renderWorkspace(data, currentGroup(), selectedNodeId, options);
 	const canvasToolbar = host.querySelector<HTMLElement>('[data-action-workflow-canvas-toolbar]')!;
 	const generalSettingsButton = canvasToolbar.querySelector<HTMLButtonElement>('[data-action-workflow-general-settings]');
 	const menuContainer = host.querySelector<HTMLElement>('[data-action-workflow-menu-container]')!;
 	const workspaceMenu = mountActionWorkflowDropdown(menuContainer);
 	const canvasHost = host.querySelector<HTMLElement>('[data-action-workflow-canvas-host]')!;
 	const poolCollapseButton = host.querySelector<HTMLButtonElement>('[data-action-workflow-pool-collapse]')!;
-	const createActionAnchor = host.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]')!;
+	const createActionAnchor = host.querySelector<HTMLElement>('[data-action-workflow-create-action-anchor]');
 	const canvasTools = host.querySelector<HTMLElement>('.pet-action-workflow__canvas-tools')!;
 	const inspectorHost = host.querySelector<HTMLElement>('[data-action-workflow-inspector-host]')!;
 	const workspace = host.querySelector<HTMLElement>('[data-action-workflow-workspace]')!;
@@ -765,7 +773,7 @@ function setupActionWorkflowInteraction(
 	// An expanded pool can extend under the centered add button after the inspector nudges
 	// the column left. Prefer the gap beside the zoom tools, then the card's right edge.
 	let expandedRowTops: number[] = [];
-	const resolveCreateActionLeft = (x: number, y: number, scale: number): number | null => {
+	const resolveCreateActionLeft = (createActionAnchor: HTMLElement, x: number, y: number, scale: number): number | null => {
 		if (!expandedRowTops.length) return null;
 		const center = workspace.clientWidth / 2;
 		const width = createActionAnchor.offsetWidth;
@@ -797,13 +805,15 @@ function setupActionWorkflowInteraction(
 		const x = size.offsetLeft + pan.x;
 		const y = size.offsetTop + pan.y;
 		viewport.style.backgroundPosition = `${x}px ${y}px`;
-		const addLeft = resolveCreateActionLeft(x, y, scale);
-		createActionAnchor.style.left = addLeft === null ? '' : `${addLeft}px`;
-		// Translate below the inspector without changing offsetTop used for collision checks.
-		const underInspector = addLeft !== null && !inspectorHost.hidden
-			&& addLeft + createActionAnchor.offsetWidth / 2 > inspectorHost.offsetLeft;
-		const shift = underInspector ? inspectorHost.offsetTop + inspectorHost.offsetHeight - createActionAnchor.offsetTop : 0;
-		createActionAnchor.style.translate = shift > 0 ? `0 ${shift}px` : '';
+		if (createActionAnchor) {
+			const addLeft = resolveCreateActionLeft(createActionAnchor, x, y, scale);
+			createActionAnchor.style.left = addLeft === null ? '' : `${addLeft}px`;
+			// Translate below the inspector without changing offsetTop used for collision checks.
+			const underInspector = addLeft !== null && !inspectorHost.hidden
+				&& addLeft + createActionAnchor.offsetWidth / 2 > inspectorHost.offsetLeft;
+			const shift = underInspector ? inspectorHost.offsetTop + inspectorHost.offsetHeight - createActionAnchor.offsetTop : 0;
+			createActionAnchor.style.translate = shift > 0 ? `0 ${shift}px` : '';
+		}
 		host.querySelector<HTMLElement>('[data-action-workflow-zoom]')!.textContent = `${Math.round(scale * 100)}%`;
 		host.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-in]')!.disabled = scale >= GRAPH_MAX_ZOOM;
 		host.querySelector<HTMLButtonElement>('[data-action-workflow-zoom-out]')!.disabled = scale <= GRAPH_MIN_ZOOM;
@@ -870,7 +880,7 @@ function setupActionWorkflowInteraction(
 		travelerFrame = requestAnimationFrame(step);
 	};
 
-	const inspector = createBlueprintInspectorControls(host, inspectorHost, data, editable, currentGroup);
+	const inspector = createBlueprintInspectorControls(host, inspectorHost, data, editable, currentGroup, options.showClipTimeline);
 	const { dispatchTriggerUpdate, dispatchSpeechPoseUpdate } = inspector;
 	let restoringCanvasFocus = false;
 	const renderCanvas = (): void => {
@@ -1008,8 +1018,10 @@ function setupActionWorkflowInteraction(
 		panel.dataset.actionWorkflowRuntimePhase = state.phase;
 		panel.querySelector<HTMLElement>('[data-action-workflow-live-phase]')!.textContent = WORKFLOW_PREVIEW_PHASE_LABELS[state.phase];
 		panel.querySelector<HTMLElement>('[data-action-workflow-runtime-action]')!.textContent = state.chain?.action.name ?? '静息状态';
+		const duration = state.clipDurationMs !== undefined ? formatDurationLabel(state.clipDurationMs)
+			: state.chain?.fallback === '跟随工作信号' ? '持续至停止' : state.chain?.action.duration;
 		panel.querySelector<HTMLElement>('[data-action-workflow-live-detail]')!.textContent = state.message
-			?? (state.chain ? `${state.chain.trigger.name} · ${state.chain.fallback === '跟随工作信号' ? '持续至停止' : state.chain.action.duration}` : '待命');
+			?? (state.chain ? `${state.chain.trigger.name} · ${duration}` : '待命');
 		syncPlaybackControl();
 		panel.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.disabled = !state.chain;
 		renderCanvas();
@@ -1041,11 +1053,11 @@ function setupActionWorkflowInteraction(
 		if (generalSettingsButton) generalSettingsButton.hidden = stateGroupId !== 'free-activity';
 		workspaceMenu.close();
 
-		menuContainer.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.hidden = stateGroupId === 'idle';
-		menuContainer.querySelector<HTMLElement>('[data-action-workflow-create-context]')!.textContent = currentGroup().navLabel;
-		menuContainer.querySelector<HTMLElement>('[role="separator"]')!.hidden = stateGroupId === 'idle';
-		const createActionFloat = createActionAnchor.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]');
-		if (createActionFloat) {
+		if (createActionAnchor) {
+			menuContainer.querySelector<HTMLButtonElement>('[data-action-workflow-create-action]')!.hidden = stateGroupId === 'idle';
+			menuContainer.querySelector<HTMLElement>('[data-action-workflow-create-context]')!.textContent = currentGroup().navLabel;
+			menuContainer.querySelector<HTMLElement>('[role="separator"]')!.hidden = stateGroupId === 'idle';
+			const createActionFloat = createActionAnchor.querySelector<HTMLButtonElement>('[data-action-workflow-create-action-float]')!;
 			const label = actionGroupCreateLabel(currentGroup());
 			createActionAnchor.hidden = stateGroupId === 'idle';
 			createActionFloat.ariaLabel = label;
@@ -1239,14 +1251,14 @@ function setupActionWorkflowInteraction(
 				detail: { actionGroupId: action.id },
 			}));
 			return;
-		} else if (('actionWorkflowCreateAction' in button.dataset || 'actionWorkflowCreateActionFloat' in button.dataset) && stateGroupId !== 'idle') {
+		} else if (editable && ('actionWorkflowCreateAction' in button.dataset || 'actionWorkflowCreateActionFloat' in button.dataset) && stateGroupId !== 'idle') {
 			persistWorkspaceState();
 			host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
 				bubbles: true,
 				detail: { section: 'action-create', stateGroupId },
 			}));
 			return;
-		} else if (button.dataset.actionWorkflowEditAssets) {
+		} else if (editable && button.dataset.actionWorkflowEditAssets) {
 			persistWorkspaceState();
 			host.dispatchEvent(new CustomEvent(ACTION_WORKFLOW_NAVIGATE_EVENT, {
 				bubbles: true,
@@ -1554,7 +1566,7 @@ export function renderActionWorkflowWorkspace(
 
 	return `
 		<section class="pet-playground-demo pet-action-workflow" data-action-workflow-demo-root data-action-workflow-blueprint-root>
-				${defaultGroup ? renderWorkspace(data, defaultGroup, selection.selectedActionGroupId, -1, 'idle', 1, options.behaviorEditable ?? false) : ''}
+				${defaultGroup ? renderWorkspace(data, defaultGroup, selection.selectedActionGroupId, options) : ''}
 		</section>
 	`.trim();
 }

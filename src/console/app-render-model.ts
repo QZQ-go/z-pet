@@ -1,3 +1,4 @@
+import { getConsoleGalleryPreferences } from "./preferences-projection";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { desktopPetSettings } from "../state/pet-interaction-settings";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
@@ -93,15 +94,15 @@ export function createConsoleRenderModel({
 		themePreference: preferences.themePreference,
 		replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds,
 		freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds,
-		freeActivityClipsEnabled: preferences.freeActivityClipsEnabled,
 		interactionSettings: desktopPetSettings(preferences),
 		globalShortcuts: preferences.globalShortcuts,
 		appearance: preferencesState.getAppearanceConfig(),
 		appearanceSources: preferences.appearanceSources,
-		gallerySystemItemNames: preferences.gallerySystemItemNames,
+		gallerySystemItemNames: getConsoleGalleryPreferences(preferences).gallerySystemItemNames,
 		suiteLibrary: preferences.suiteLibrary,
 		suiteRecoverySlots: preferences.suiteRecoverySlots,
 		suiteRecoveryCorruptSuiteIds: preferences.suiteRecoveryCorruptSuiteIds,
+		builtinIdleMotionOverride: preferences.builtinIdleMotionOverride,
 		installedAssetStoreIndex,
 		installedAssetRegistry,
 		actionEditorActionGroupSettings:

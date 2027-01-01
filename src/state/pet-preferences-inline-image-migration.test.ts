@@ -11,7 +11,7 @@ import {
 } from './pet-preferences-inline-image-migration';
 import type { PetPreferences } from './pet-preferences-types';
 import petXiaozAvatarUrl from '../assets/pet-xiaoz-avatar.webp';
-import { createDefaultTemplateSeededSuite } from './pet-system-suite-template';
+import { createBuiltinPetSuite } from './pet-system-suite-template';
 
 // 1x1 透明 PNG
 const PNG_DATA_URL = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
@@ -127,7 +127,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 
 		expect(report.installedCount).toBe(2); // 同图去重：gallery+appearance 共享一次安装
 		expect(report.violations).toEqual([]);
-		const suite = migrated.suiteLibrary.suites[0];
+		const suite = migrated.suiteLibrary.suites[1];
 		expect(suite.galleryItems[0].src).toMatch(/^http:\/\/asset\.localhost\//);
 		expect(suite.galleryItems[0].assetId).toMatch(/^user:imported\/legacy-preferences\//);
 		expect(suite.appearanceSources.idle).toMatch(/^http:\/\/asset\.localhost\//);
@@ -152,7 +152,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 		expect(report.violations).toEqual([
 			{ location: 'suite:suite-1:gallery:gallery-1', reason: 'unsupported-mime' },
 		]);
-		expect(migrated.suiteLibrary.suites[0].galleryItems[0].src).toBe(SVG_DATA_URL);
+		expect(migrated.suiteLibrary.suites[1].galleryItems[0].src).toBe(SVG_DATA_URL);
 		expect(driver.files.size).toBe(0);
 	});
 
@@ -169,7 +169,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 
 		expect(report.installedCount).toBe(0);
 		expect(report.violations[0]?.reason).toBe('single-oversized');
-		expect(migrated.suiteLibrary.suites[0].galleryItems[0].src).toBe(PNG_DATA_URL);
+		expect(migrated.suiteLibrary.suites[1].galleryItems[0].src).toBe(PNG_DATA_URL);
 	});
 
 	it('enforces item-count limits across suites', async () => {
@@ -211,7 +211,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 		// 串行安装中第二个失败：抛错走整体回滚，保留原文。
 		void driver;
 		expect(report.installedCount).toBe(0);
-		expect(migrated.suiteLibrary.suites[0].galleryItems[0].src).toBe(PNG_DATA_URL);
+		expect(migrated.suiteLibrary.suites[1].galleryItems[0].src).toBe(PNG_DATA_URL);
 	});
 
 	it('returns preferences untouched without a driver', async () => {
@@ -232,7 +232,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 				gallerySrc: PNG_DATA_URL,
 			}),
 		]);
-		preferences.suiteLibrary.suites[0].aiPersona = {
+		preferences.suiteLibrary.suites[1].aiPersona = {
 			schemaVersion: 1,
 			identity: { name: '小Z', avatarSrc: PNG_DATA_URL },
 			speechStyle: { tone: '' },
@@ -245,20 +245,20 @@ describe('migrateInlineImagesToAssetStore', () => {
 
 		expect(report.violations).toEqual([]);
 		expect(report.installedCount).toBe(1);
-		expect(migrated.suiteLibrary.suites[0].avatar?.assetRef.type).toBe('user');
-		expect(migrated.suiteLibrary.suites[0].avatar?.assetRef.assetId).toMatch(
+		expect(migrated.suiteLibrary.suites[1].avatar?.assetRef.type).toBe('user');
+		expect(migrated.suiteLibrary.suites[1].avatar?.assetRef.assetId).toMatch(
 			/^user:imported\/legacy-preferences\//,
 		);
-		expect(migrated.suiteLibrary.suites[0].galleryItems).toContainEqual(expect.objectContaining({
-			assetRef: migrated.suiteLibrary.suites[0].avatar?.assetRef,
+		expect(migrated.suiteLibrary.suites[1].galleryItems).toContainEqual(expect.objectContaining({
+			assetRef: migrated.suiteLibrary.suites[1].avatar?.assetRef,
 		}));
-		expect(migrated.suiteLibrary.suites[0].aiPersona?.identity.avatarSrc).toBeUndefined();
+		expect(migrated.suiteLibrary.suites[1].aiPersona?.identity.avatarSrc).toBeUndefined();
 	});
 
 	it('keeps unknown legacy avatar URLs for retry and never guesses a default', async () => {
 		const driver = createMemoryDriver();
 		const preferences = preferencesWithSuites([suiteWithInlineImages({ gallerySrc: PNG_DATA_URL })]);
-		preferences.suiteLibrary.suites[0].aiPersona = {
+		preferences.suiteLibrary.suites[1].aiPersona = {
 			schemaVersion: 1,
 			identity: { name: '自定义', avatarSrc: '/assets/unknown-avatar.webp' },
 			speechStyle: { tone: '' },
@@ -273,13 +273,13 @@ describe('migrateInlineImagesToAssetStore', () => {
 			location: 'suite:suite-1:persona-avatar',
 			reason: 'persona-avatar-unknown',
 		});
-		expect(migrated.suiteLibrary.suites[0].avatar).toBeUndefined();
-		expect(migrated.suiteLibrary.suites[0].aiPersona?.identity.avatarSrc).toBe('/assets/unknown-avatar.webp');
+		expect(migrated.suiteLibrary.suites[1].avatar).toBeUndefined();
+		expect(migrated.suiteLibrary.suites[1].aiPersona?.identity.avatarSrc).toBe('/assets/unknown-avatar.webp');
 	});
 
-	it('maps the confirmed default template avatar to its stable system ref', async () => {
+	it('rebuilds the bundled avatar before attempting inline asset installation', async () => {
 		const driver = createMemoryDriver();
-		const suite = createDefaultTemplateSeededSuite();
+		const suite = createBuiltinPetSuite();
 		suite.avatar = undefined;
 		suite.aiPersona = {
 			...suite.aiPersona!,
@@ -301,7 +301,7 @@ describe('migrateInlineImagesToAssetStore', () => {
 	it('drops the known default fallback from a non-template suite', async () => {
 		const driver = createMemoryDriver();
 		const preferences = preferencesWithSuites([suiteWithInlineImages({ gallerySrc: PNG_DATA_URL })]);
-		preferences.suiteLibrary.suites[0].aiPersona = {
+		preferences.suiteLibrary.suites[1].aiPersona = {
 			schemaVersion: 1,
 			identity: { name: '自定义', avatarSrc: petXiaozAvatarUrl },
 			speechStyle: { tone: '' },
@@ -313,8 +313,8 @@ describe('migrateInlineImagesToAssetStore', () => {
 		const { preferences: migrated, report } = await migrateInlineImagesToAssetStore(preferences, driver);
 
 		expect(report.violations).toEqual([]);
-		expect(migrated.suiteLibrary.suites[0].avatar).toBeUndefined();
-		expect(migrated.suiteLibrary.suites[0].aiPersona?.identity.avatarSrc).toBeUndefined();
+		expect(migrated.suiteLibrary.suites[1].avatar).toBeUndefined();
+		expect(migrated.suiteLibrary.suites[1].aiPersona?.identity.avatarSrc).toBeUndefined();
 	});
 
 	it('is idempotent across repeated runs for the same content', async () => {
@@ -325,10 +325,10 @@ describe('migrateInlineImagesToAssetStore', () => {
 
 		const first = await migrateInlineImagesToAssetStore(preferences, driver);
 		expect(first.report.installedCount).toBe(1);
-		const firstAssetId = first.preferences.suiteLibrary.suites[0].galleryItems[0].assetId;
+		const firstAssetId = first.preferences.suiteLibrary.suites[1].galleryItems[0].assetId;
 
 		const second = await migrateInlineImagesToAssetStore(first.preferences, driver);
 		expect(second.report.installedCount).toBe(0);
-		expect(second.preferences.suiteLibrary.suites[0].galleryItems[0].assetId).toBe(firstAssetId);
+		expect(second.preferences.suiteLibrary.suites[1].galleryItems[0].assetId).toBe(firstAssetId);
 	});
 });

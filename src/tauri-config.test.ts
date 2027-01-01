@@ -282,6 +282,32 @@ describe('Pi runtime resource config', () => {
 
 });
 
+describe('tauri dev watcher', () => {
+  // Tauri CLI（2.10.1，`crates/tauri-cli/src/interface/rust.rs`）的 dev watcher 不读 .gitignore：
+  // 它只收集 src-tauri 内的 .taurignore，再并入内置的 node_modules/ target/ gen/ Cargo.lock。
+  // 构建期生成物（Pi 运行时、随包 Node、authoring 组件、JS 许可清单）都在 src-tauri/ 下且只被
+  // 根 .gitignore 忽略，于是同一 checkout 里并发的 `npm run build` 或第二个 dev 启动器重写它们时，
+  // watcher 把每个路径都当成源码变更，逐轮 kill 并重启桌宠（2027-01-01 一次构建触发了 6 轮）。
+  // 这里把两份清单钉在一起：根 .gitignore 新增 /src-tauri/ 生成物时必须同步进 .taurignore。
+  it('keeps every gitignored generated output under src-tauri out of the dev watcher', () => {
+    const generatedOutputs = readFileSync(resolve('.gitignore'), 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith('/src-tauri/'))
+      .map((line) => line.slice('/src-tauri'.length).replace(/\/+$/, ''));
+    const watcherIgnoreLines = readFileSync(resolve('src-tauri/.taurignore'), 'utf8')
+      .split('\n')
+      .map((line) => line.trim())
+      .filter((line) => line && !line.startsWith('#'));
+
+    expect(generatedOutputs.length).toBeGreaterThan(0);
+    // 目录模式不写尾斜杠：已删除目录的事件到达时路径已不存在，`path.is_dir()` 为 false，
+    // 纯目录模式（如 `foo/`）会漏掉它；`prepare-node-runtime.mjs` 清理 `.node-extract-*` 正是这种事件。
+    expect(watcherIgnoreLines.every((line) => !line.endsWith('/'))).toBe(true);
+    expect([...watcherIgnoreLines].sort()).toEqual([...generatedOutputs].sort());
+  });
+});
+
 describe('tauri asset protocol config', () => {
   // ZP-2026-0181：用户素材与聊天附件是用户 profile 里的 canonical user data
   // （`~/.zpet/data/assets`、`~/.zpet/data/conversations/attachments`），不再位于

@@ -6,7 +6,8 @@ import { createPortablePetAiPersona } from '../ai/pet-ai-persona';
 import { sanitizePackageMetadata } from '../suite/pet-suite-package-metadata';
 import { createNextImportedSuiteId } from './pet-preferences-suite-library';
 import { cloneGalleryItems } from '../suite/pet-suite-clone';
-import { createFallbackSuite } from '../suite/pet-suite-normalization';
+import { isBuiltinPetSuiteId } from '../suite/pet-suite-policy';
+import { createBuiltinPetSuite } from '../suite/pet-system-suite-template';
 import { createSuitePackageForExport, sanitizePetSuitePackage } from '../suite/pet-suite-portable';
 import {
   projectPetSuiteActionGroupsV2,
@@ -21,7 +22,7 @@ import type {
 export function exportActivePetSuitePackage(preferences: PetPreferences): PetSuitePackage {
   const activeSuite = preferences.suiteLibrary.suites.find((suite) => suite.id === preferences.suiteLibrary.activeSuiteId)
     ?? preferences.suiteLibrary.suites[0]
-    ?? createFallbackSuite(preferences);
+    ?? createBuiltinPetSuite();
   return createSuitePackageForExport(activeSuite);
 }
 
@@ -33,11 +34,28 @@ export function exportPetSuitePackageById(
   return suite ? createSuitePackageForExport(suite) : null;
 }
 
+/** Check the locally planned identity before staging any package assets. */
+export function validatePetSuiteImportTarget(
+  preferences: PetPreferences,
+  { suiteId, replaceSuiteId }: ImportPetSuitePackageOptions,
+): 'suite-protected' | 'suite-not-found' | 'invalid-arguments' | undefined {
+  if (isBuiltinPetSuiteId(suiteId) || isBuiltinPetSuiteId(replaceSuiteId)) return 'suite-protected';
+  const target = replaceSuiteId ?? suiteId;
+  if (target === undefined) return;
+  if (!target || target !== target.trim() || (suiteId !== undefined && suiteId !== target)) {
+    return 'invalid-arguments';
+  }
+  const exists = preferences.suiteLibrary.suites.some((suite) => suite.id === target);
+  if (replaceSuiteId) return exists ? undefined : 'suite-not-found';
+  return exists ? 'invalid-arguments' : undefined;
+}
+
 export function importPetSuitePackage(
   preferences: PetPreferences,
   suitePackage: unknown,
   options: ImportPetSuitePackageOptions = {},
 ): PetPreferences | null {
+  if (validatePetSuiteImportTarget(preferences, options)) return null;
   const portableSuite = sanitizePetSuitePackage(suitePackage, options.installedAssetRegistry);
 
   if (!portableSuite) {
@@ -45,21 +63,14 @@ export function importPetSuitePackage(
   }
 
   const { aiPersona, knowledgeSkill, ...portableSuiteWithoutPersona } = portableSuite;
-  const replacementIndex = options.replaceSuiteId
-    ? preferences.suiteLibrary.suites.findIndex((suite) => suite.id === options.replaceSuiteId)
-    : -1;
-  if (options.replaceSuiteId && replacementIndex < 0) return null;
   const importedSuiteId = options.replaceSuiteId ?? options.suiteId ?? createNextImportedSuiteId(preferences.suiteLibrary.suites);
   const importedSuite: PetSuite = {
-    id: importedSuiteId,
     ...portableSuiteWithoutPersona,
+    id: importedSuiteId,
     importedAt: new Date().toISOString(),
     ...(sanitizePackageMetadata((suitePackage as { metadata?: unknown }).metadata)
       ? { packageMetadata: sanitizePackageMetadata((suitePackage as { metadata?: unknown }).metadata)! }
       : {}),
-    name: options.replaceSuiteId
-      ? portableSuiteWithoutPersona.name
-      : resolveImportedSuiteName(portableSuiteWithoutPersona.name, preferences.suiteLibrary.suites),
     provenance: { type: 'imported' },
     ownsIdentity: true,
     // Canonical V2 groups and routes survive the import unchanged; the
@@ -89,43 +100,12 @@ export function importPetSuitePackage(
     ...preferences,
     suiteLibrary: {
       activeSuiteId: preferences.suiteLibrary.activeSuiteId,
-      suites: replacementIndex >= 0
-        ? preferences.suiteLibrary.suites.map((suite, index) => index === replacementIndex ? importedSuite : suite)
+      suites: options.replaceSuiteId
+        ? preferences.suiteLibrary.suites.map((suite) => suite.id === importedSuiteId ? importedSuite : suite)
         : [...preferences.suiteLibrary.suites, importedSuite],
     },
   };
   return options.replaceSuiteId
     ? sanitizeSuitePackageReplacementPreferences(nextPreferences, options.installedAssetRegistry)
     : sanitizePetPreferences({ ...nextPreferences, installedAssetRegistry: options.installedAssetRegistry });
-}
-
-const IMPORTED_SUITE_DUPLICATE_SUFFIX_PATTERN = /^(.+)\uff08(\d+)\uff09$/u;
-
-/**
- * Windows 风格的同名套组去重：导入名与库中现有套组冲突时，以剥离
- * 尾部（n）后缀的名称为基底，取第一个空闲的（n）编号，保证连续
- * 重复导入的标题可区分（鲸鱼娘 → 鲸鱼娘（1）→ 鲸鱼娘（2））。
- */
-function resolveImportedSuiteName(
-  preferredName: string,
-  existingSuites: PetSuite[],
-): string {
-  const existingNames = new Set(
-    existingSuites.map((suite) => suite.name.trim()),
-  );
-
-  if (!existingNames.has(preferredName)) {
-    return preferredName;
-  }
-
-  const baseName =
-    IMPORTED_SUITE_DUPLICATE_SUFFIX_PATTERN.exec(preferredName)?.[1] ??
-    preferredName;
-
-  let duplicateIndex = 1;
-  while (existingNames.has(`${baseName}\uff08${duplicateIndex}\uff09`)) {
-    duplicateIndex += 1;
-  }
-
-  return `${baseName}\uff08${duplicateIndex}\uff09`;
 }
