@@ -1245,13 +1245,14 @@ export function createPetPreferencesOperations(
         fingerprintSource: { operation: 'set-suite-idle-motion-style', suiteId, idleMotionStyle },
         recompute(current) {
           const suite = requireSuiteById(current, suiteId);
-          if (normalizePetIdleMotionStyle(suite.idleMotionStyle) === idleMotionStyle) {
+          // Compare the stored field, not the effective style: a suite without
+          // the field already plays sway, yet picking sway there is still the
+          // user's explicit choice and must be written.
+          if (suite.idleMotionStyle === idleMotionStyle) {
             return current;
           }
 
-          return updateSuiteById(current, suiteId, {
-            idleMotionStyle: idleMotionStyle === 'vertical' ? idleMotionStyle : undefined,
-          });
+          return updateSuiteById(current, suiteId, { idleMotionStyle: idleMotionStyle });
         },
       });
     },

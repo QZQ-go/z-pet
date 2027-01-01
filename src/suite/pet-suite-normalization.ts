@@ -7,7 +7,7 @@ import {
 import { sanitizeOptionalPetKnowledgeSkill } from '../ai/pet-knowledge-skill';
 import type { PetVisualSlot } from '../asset-store/pet-appearance';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
-import { normalizePetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
+import { sanitizePetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import { sanitizePetActionTemplateDefinitions } from '../runtime/pet-action-template-registry';
 import {
   createDefaultPetActionEditorSuiteActionGroups,
@@ -346,7 +346,9 @@ export function sanitizeSuite(
     ? fallback.chatStage
     : undefined;
   const nextChatStage = sanitizePetChatStageProfile(candidate.chatStage ?? fallbackChatStage);
-  const idleMotionStyle = normalizePetIdleMotionStyle(candidate.idleMotionStyle);
+  // An explicit sway is the user's own choice and survives; a missing or unknown
+  // field stays missing instead of being rewritten into a choice.
+  const idleMotionStyle = sanitizePetIdleMotionStyle(candidate.idleMotionStyle);
   const fallbackAvatar = !ownsIdentity && candidate.avatar === undefined && fallback.id === id
     ? fallback.avatar
     : undefined;
@@ -438,7 +440,7 @@ export function sanitizeSuite(
       dropDefaultPersona: cleanLegacyIdentity,
     }),
     ...(nextChatStage ? { chatStage: nextChatStage } : {}),
-    ...(idleMotionStyle === 'vertical' ? { idleMotionStyle } : {}),
+    ...(idleMotionStyle ? { idleMotionStyle } : {}),
     ...(nextKnowledgeSkill ? { knowledgeSkill: nextKnowledgeSkill } : {}),
   }));
   return canonicalSuite;

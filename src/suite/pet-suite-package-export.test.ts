@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { sanitizePetPreferences } from '../state/pet-preferences';
+import { resolveSuiteIdleMotionStyle } from '../state/pet-builtin-idle-motion';
 import { createEditablePetPreferences } from '../state/editable-pet-test-fixture';
 import { deleteActionEditorActionGroupFromPreferences } from '../state/pet-preferences-service-state';
 import { createSuiteScopedGalleryItems } from '../console/panels';
@@ -103,6 +104,49 @@ describe('pet-suite-package-export', () => {
 		const changedPackage = await parsePetSuitePackageArchive(changedInterval!);
 		expect(changedPackage?.manifest.suite).toEqual(roundtrip?.manifest.suite);
 	});
+
+	// Packages keep the compatible encoding: sway is omitted, so a hand-picked
+	// sway and a never-chosen suite both read back as "plays sway" elsewhere.
+	it('omits an explicit sway from v3 and v4 packages while they keep playing sway after a roundtrip', async () => {
+		const userAssetDriver = {
+			async readIndexJson() { return null; }, async writeIndexJson() {}, async writeAssetFile(path: string) { return path; },
+			async deleteAssetFile() {}, assetPathToSrc(path: string) { return 'asset://localhost/' + path; },
+		};
+
+		// v3: a pure-image suite.
+		const v3Preferences = sanitizePetPreferences({ suiteLibrary: { activeSuiteId: 'suite-sway', suites: [{
+			id: 'suite-sway', name: 'Sway Suite', idleMotionStyle: 'sway',
+			appearanceSources: { idle: 'asset://local/uploads/custom-idle.webp' },
+			appearanceRefs: { idle: { type: 'user', assetId: 'user:upload/custom-idle' } },
+			actionEditorActionGroupSettings: {}, createdActionGroups: [], galleryItems: [],
+		}] } });
+		expect(v3Preferences.suiteLibrary.suites.find((suite) => suite.id === 'suite-sway')?.idleMotionStyle).toBe('sway');
+		const v3Bundle = await parsePetSuitePackageArchive((await exportActivePetSuitePackageArchive(v3Preferences, createDriver()))!);
+		expect(v3Bundle?.manifest.version).toBe(3);
+		expect(v3Bundle?.manifest.suite).not.toHaveProperty('idleMotionStyle');
+		const v3Imported = await importPetSuitePackageBundleWithResult(sanitizePetPreferences({}), v3Bundle!, userAssetDriver,
+			{ createPackageInstanceId: () => 'sway-v3' });
+		if (v3Imported.status !== 'imported') throw new Error('Expected v3 import');
+		const v3Received = v3Imported.preferences.suiteLibrary.suites.find((suite) => suite.id === v3Imported.importedSuiteId)!;
+		expect(v3Received).not.toHaveProperty('idleMotionStyle');
+		expect(resolveSuiteIdleMotionStyle(v3Received, v3Imported.preferences)).toBe('sway');
+
+		// v4: the bundled template with clips.
+		const v4Preferences = createEditablePetPreferences({ idleMotionStyle: 'sway' });
+		const v4Bundle = await parsePetSuitePackageArchive((await exportActivePetSuitePackageArchive(v4Preferences, createDriver()))!);
+		expect(v4Bundle?.manifest.version).toBe(4);
+		expect(v4Bundle?.manifest.suite).not.toHaveProperty('idleMotionStyle');
+		let index: string | null = null;
+		const v4Imported = await importPetSuitePackageBundleWithResult(sanitizePetPreferences({}), v4Bundle!, {
+			async readIndexJson() { return index; }, async writeIndexJson(value) { index = value; },
+			async writeAssetFile(path) { return path; }, async deleteAssetFile() {},
+			assetPathToSrc(path: string) { return 'asset://localhost/' + path; },
+		}, { createPackageInstanceId: () => 'sway-v4' });
+		if (v4Imported.status !== 'imported') throw new Error('Expected v4 import');
+		const v4Received = v4Imported.preferences.suiteLibrary.suites.find((suite) => suite.id === v4Imported.importedSuiteId)!;
+		expect(v4Received).not.toHaveProperty('idleMotionStyle');
+		expect(resolveSuiteIdleMotionStyle(v4Received, v4Imported.preferences)).toBe('sway');
+	}, 60_000);
 
 	it('exports canonical refs while ignoring stale raw sources and resolved caches', async () => {
 		const manifest = createSystemBackedPetSuiteManifest({ id: 'identity', name: 'Identity', author: '', version: '', description: '' });

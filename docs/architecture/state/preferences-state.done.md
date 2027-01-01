@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2027-01-01（内置小 Z 静息动效的本机选择）
+> 最后更新：2027-01-01（用户套组显式保存 `sway` / `vertical`，内置小 Z 静息动效的本机选择）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化；内置套组启动刷新、提交保护与本机展示偏好归属变化
 > Verified: 2026-12-31
 > Code-Anchor: src/state/pet-interaction-settings.ts#desktopPetSettings
@@ -86,7 +86,7 @@
 
 自由活动的基础间隔归当前用户 profile 的 `freeActivityIntervalSeconds`。调度仍使用套组 `PetSuite.schedulerConfig` 的随机浮动，动作停留时长归动作组 `durationMs`。`PetPreferences.restConfig` 作为旧控制面、旧存储和旧包的兼容投影。
 
-静息动效选择保存在 `PetSuite.idleMotionStyle`。只有「上下呼吸」写入 `vertical`，缺失和未知值回到「呼吸轻摆」。本地复制、`.zpet` v3 导入导出和备份恢复使用这一可选字段。应用内置小 Z 的记录只读，她的选择改存本机顶层 `PetPreferences.builtinIdleMotionOverride`（只接受显式 `sway` / `vertical`，缺失即跟随官方缺省 `vertical`），不随包导出或进入备份；`resolveSuiteIdleMotionStyle` 统一解析两者且只对内置身份读取覆盖。[应用内置默认桌宠边界](./builtin-default-pet.done.md#运行时投影)
+静息动效选择保存在 `PetSuite.idleMotionStyle`，显式的 `sway` 与 `vertical` 都原样保留，缺失和未知值在运行时回到「呼吸轻摆」。写入按原始字段判断是否变化：从未选择过的套组虽然已经播放轻摆，主动点选轻摆仍会写入 `sway`，再次选择同值不再提交。本地复制保留显式选择；`.zpet` v3 / v4 导出导入和使用包的备份沿用兼容编码——`sway` 省略字段、`vertical` 写入字段——所以跨包往返只保证动效一致，不区分手选轻摆与从未选择。应用内置小 Z 的记录只读，她的选择改存本机顶层 `PetPreferences.builtinIdleMotionOverride`（只接受显式 `sway` / `vertical`，缺失即跟随官方缺省 `vertical`），不随包导出或进入备份；`resolveSuiteIdleMotionStyle` 统一解析两者且只对内置身份读取覆盖。[应用内置默认桌宠边界](./builtin-default-pet.done.md#运行时投影)
 
 动作组的 suite-scoped 事实源是 `actionGroupsV2`，触发关系的事实源是同一 suite 的 `actionRoutes`。存在有效 V2 / routes 时，读取直接从它们派生动作组、用户组、移除列表、素材池和旧触发绑定兼容投影；旧字段不能覆盖 canonical 数据。当前 UI 的旧字段编辑命令统一经过 `updatePetActionGroupState` 更新 V2 + routes，再刷新消费投影；直接保存 preferences 时只把发生变化的旧字段作为兼容命令，显式 V2 / routes 更新优先。无关设置保存和新增动作不会重建已有素材身份、描述、权重、标签或 route completion。切换套组使用目标套组自身的数据作为更新基准。
 

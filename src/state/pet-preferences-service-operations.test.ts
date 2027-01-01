@@ -24,7 +24,7 @@ import {
 import { derivePetActionRoutesFromLegacy } from '../suite/pet-action-routes';
 import { arePetRecommendationsDismissed } from './pet-preferences-suite-library';
 import { exportPetSuitePackageById, importPetSuitePackage } from './pet-preferences-suite-package';
-import { setActiveSuiteInPreferences } from './pet-preferences-service-state';
+import { getActiveSuite, setActiveSuiteInPreferences } from './pet-preferences-service-state';
 import { resolveSuiteIdleMotionStyle } from './pet-builtin-idle-motion';
 
 let operationCounter = 0;
@@ -277,9 +277,42 @@ describe('createPetPreferencesOperations', () => {
     const copied = service.getSnapshot()!.suiteLibrary;
     expect(copied.suites.find((suite) => suite.id === copied.activeSuiteId)?.idleMotionStyle).toBe('vertical');
     expect((await operations.setSuiteIdleMotionStyle(suiteId, 'sway')).status).toBe('committed');
-    const reset = repository.readDecodedEnvelope()!.preferences.suiteLibrary;
-    expect(reset.suites.find((suite) => suite.id === suiteId)?.idleMotionStyle).toBeUndefined();
-    expect(reset.suites.find((suite) => suite.id === copied.activeSuiteId)?.idleMotionStyle).toBe('vertical');
+    const switched = repository.readDecodedEnvelope()!.preferences.suiteLibrary;
+    expect(switched.suites.find((suite) => suite.id === suiteId)?.idleMotionStyle).toBe('sway');
+    expect(switched.suites.find((suite) => suite.id === copied.activeSuiteId)?.idleMotionStyle).toBe('vertical');
+    service.unmount();
+  });
+
+  it('stores an explicit sway choice on a suite that never had the field', async () => {
+    const { repository, operations, service } = await createMountedOperations('user');
+    const suiteId = service.getSnapshot()!.suiteLibrary.activeSuiteId;
+    expect(service.getSnapshot()!.suiteLibrary.suites.find((suite) => suite.id === suiteId)).not.toHaveProperty('idleMotionStyle');
+    expect(resolveSuiteIdleMotionStyle(getActiveSuite(service.getSnapshot()!), service.getSnapshot()!)).toBe('sway');
+
+    // The suite already plays sway, but picking sway there is still a new explicit choice.
+    expect((await operations.setSuiteIdleMotionStyle(suiteId, 'sway')).status).toBe('committed');
+    expect((await operations.setSuiteIdleMotionStyle(suiteId, 'sway')).status).toBe('unchanged');
+    expect(repository.readDecodedEnvelope()!.preferences.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.idleMotionStyle).toBe('sway');
+
+    const reloaded = createPetPreferencesRepositoryService({ repository });
+    await reloaded.mount();
+    const reloadedSnapshot = reloaded.getSnapshot()!;
+    expect(reloadedSnapshot.suiteLibrary.suites.find((suite) => suite.id === suiteId)?.idleMotionStyle).toBe('sway');
+    expect(resolveSuiteIdleMotionStyle(getActiveSuite(reloadedSnapshot), reloadedSnapshot)).toBe('sway');
+    reloaded.unmount();
+
+    const copy = await operations.duplicateActiveSuite('复制轻摆');
+    expect(copy.status).toBe('committed');
+    const copied = service.getSnapshot()!.suiteLibrary;
+    expect(copied.suites.find((suite) => suite.id === copied.activeSuiteId)?.idleMotionStyle).toBe('sway');
+    expect(copied.suites.find((suite) => suite.id === suiteId)?.idleMotionStyle).toBe('sway');
+
+    expect((await operations.setSuiteIdleMotionStyle(suiteId, 'vertical')).status).toBe('committed');
+    expect((await operations.setSuiteIdleMotionStyle(suiteId, 'sway')).status).toBe('committed');
+    expect((await operations.setSuiteIdleMotionStyle(suiteId, 'sway')).status).toBe('unchanged');
+    const switched = service.getSnapshot()!.suiteLibrary;
+    expect(switched.suites.find((suite) => suite.id === suiteId)?.idleMotionStyle).toBe('sway');
+    expect(switched.suites.find((suite) => suite.id === copied.activeSuiteId)?.idleMotionStyle).toBe('sway');
     service.unmount();
   });
 

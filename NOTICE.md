@@ -35,8 +35,8 @@ The files listed in `ops/authoring/zpet-tool-v2.lock.json` and copied under
 the MIT License. The complete license is bundled as
 `licenses/zpet-tool-v2-MIT.txt`. The lock file records the component version,
 source commit from `QZQ/z-pet-tool` and exact file hashes. The v4 clip
-assembler is version 0.3.5 at
-`6549ea0362d5876bc2021895d1f00616f801a7b8`.
+assembler is version 0.3.6 at
+`2417597985b0244be1f6598ef68116b5d27ae113`.
 
 ## Windows installer
 

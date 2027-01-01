@@ -20,6 +20,7 @@ import { resolveInstalledUserAssetPath } from "../asset-store/pet-installed-asse
 import { createFakePreferencesRepository } from "../state/pet-preferences-repository-fake";
 import { createPetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
 import { createPetPreferencesOperations } from "../state/pet-preferences-service-operations";
+import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
 import { cloneSuite, getActiveSuite, setActiveSuiteInPreferences, updateSuiteById } from "../state/pet-preferences-service-state";
 import { encodePreferencesEnvelope } from "../state/pet-preferences-envelope";
 
@@ -584,6 +585,31 @@ describe("application backup", () => {
 
     const { suites, activeSuiteId } = loadPetPreferences(destination.storage).suiteLibrary;
     expect(suites.find((suite) => suite.id === activeSuiteId)?.idleMotionStyle).toBe("vertical");
+  });
+
+  it("keeps an explicit sway playing sway through a backup without carrying the choice", async () => {
+    // Backups use the package encoding: sway is omitted, so a hand-picked sway and a
+    // never-chosen suite both restore as "plays sway".
+    const source = fixture();
+    addUserSuite(source);
+    const preferences = loadPetPreferences(source.storage);
+    preferences.suiteLibrary.suites[1].idleMotionStyle = "sway";
+    savePetPreferences(source.storage, preferences);
+    expect(loadPetPreferences(source.storage).suiteLibrary.suites[1].idleMotionStyle).toBe("sway");
+    await source.service().exportBackup({ includeCredentials: false });
+
+    const backup = await readBackupArchive(source.archive);
+    expect(backup.bundles[0].manifest.suite).not.toHaveProperty("idleMotionStyle");
+
+    const destination = fixture();
+    destination.archive = source.archive;
+    const service = destination.service();
+    await service.importBackup((await service.openBackup())!);
+
+    const { suites, activeSuiteId } = loadPetPreferences(destination.storage).suiteLibrary;
+    const restored = suites.find((suite) => suite.id === activeSuiteId)!;
+    expect(restored).not.toHaveProperty("idleMotionStyle");
+    expect(resolveSuiteIdleMotionStyle(restored, loadPetPreferences(destination.storage))).toBe("sway");
   });
 
   it("keeps the built-in active when it was selected alongside user suites", async () => {

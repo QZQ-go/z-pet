@@ -159,9 +159,9 @@ my-pet/
 
 ### Manifest
 
-`suite.idleMotionStyle` 是 v3 和 v4 的可选展示字段。值 `vertical` 表示「上下呼吸」，字段缺失时使用「呼吸轻摆」。v3 导入会将未知值按缺失处理，v4 会拒绝这种改变清单语义的规范化。
+`suite.idleMotionStyle` 是 v3 和 v4 的可选展示字段。值 `vertical` 表示「上下呼吸」，字段缺失时使用「呼吸轻摆」。v3 导入会将未知值按缺失处理，v4 会拒绝这种改变清单语义的规范化。包内编码保持兼容：`sway` 始终省略字段，所以手选轻摆与从未选择在跨包往返后都按轻摆播放，不再区分。
 
-作者工具的 `zpet-authoring-config` v1 在根级接受可选 `idleMotionStyle`。缺省或 `sway` 使用默认表现并在成品省略字段，`vertical` 写入 `suite.idleMotionStyle`；其他值作为作者输入错误处理。
+作者工具的 `zpet-authoring-config` v1 在根级接受可选 `idleMotionStyle`。自 z-pet-tool 0.3.6 起缺省即为 `vertical` 并写入 `suite.idleMotionStyle`，图片键、显式动作组与 Hatch 共用同一缺省；显式 `sway` 在成品省略字段，其他值作为作者输入错误处理。手写清单时应主动写入 `"idleMotionStyle": "vertical"`。
 
 `manifest.json` 应保存 portable suite 的可恢复事实，例如：
 
@@ -178,6 +178,7 @@ my-pet/
   },
   "suite": {
     "name": "Example Pet",
+    "idleMotionStyle": "vertical",
     "schedulerConfig": {
       "freeActivityDelayMs": 20000,
       "freeActivityDelayJitterMs": 2000

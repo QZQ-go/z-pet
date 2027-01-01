@@ -69,4 +69,18 @@ describe('bundled pet idle motion choice', () => {
     );
     expect(parsed?.builtinIdleMotionOverride).toBe('sway');
   });
+
+  it('keeps an explicit suite sway through load sanitization without inventing a choice', () => {
+    const kept = sanitizePetPreferences(createEditablePetPreferences({ idleMotionStyle: 'sway' }));
+    expect(getActiveSuite(kept).idleMotionStyle).toBe('sway');
+    expect(resolveSuiteIdleMotionStyle(getActiveSuite(kept), kept)).toBe('sway');
+
+    for (const idleMotionStyle of [undefined, 'future-style']) {
+      const preferences = sanitizePetPreferences(createEditablePetPreferences({
+        idleMotionStyle: idleMotionStyle as PetIdleMotionStyle,
+      }));
+      expect(getActiveSuite(preferences)).not.toHaveProperty('idleMotionStyle');
+      expect(resolveSuiteIdleMotionStyle(getActiveSuite(preferences), preferences)).toBe('sway');
+    }
+  });
 });

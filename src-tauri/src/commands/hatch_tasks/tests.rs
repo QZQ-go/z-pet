@@ -412,6 +412,25 @@ mod reference_staging {
         assert_eq!(request["pet"]["idleMotionStyle"], "vertical");
         assert!(super::reference::validate_persisted_idle_motion_style(&request).is_ok());
 
+        // An explicit sway is kept in the request so the assembler does not
+        // apply its vertical default over the author's choice.
+        let sway_snapshot = create_hatch_task_in_root(
+            &root,
+            &json!({
+                "petName": "轻摆",
+                "idleMotionStyle": "sway",
+            }),
+        )
+        .expect("task with a sway idle style should be created");
+        let sway_run_dir = root
+            .join(sway_snapshot["taskId"].as_str().unwrap())
+            .join("run")
+            .canonicalize()
+            .unwrap();
+        let sway_request = read_required_run_json(&sway_run_dir, "zpet_request.json").unwrap();
+        assert_eq!(sway_request["pet"]["idleMotionStyle"], "sway");
+        assert!(super::reference::validate_persisted_idle_motion_style(&sway_request).is_ok());
+
         let default_snapshot =
             create_hatch_task_in_root(&root, &json!({"petName": "缺省"})).unwrap();
         let default_run_dir = root
