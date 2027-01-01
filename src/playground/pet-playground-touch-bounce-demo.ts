@@ -2,6 +2,8 @@ import type { PetPlaygroundDemoDefinition } from './pet-playground-registry';
 import { createBounceMotion, type BounceMode } from './touch-bounce';
 import { mountBounceScene, scenes } from './touch-bounce-scene';
 
+const defaultMode: BounceMode = 'C';
+
 const modes = {
 	A: ['轻跳', '整体向上弹起再落下'],
 	B: ['轻压', '脚底不动，身体下压后回弹'],
@@ -37,7 +39,7 @@ function render() {
 			<p>直接点小 Z，按 A / B / C 换手感。</p>
 			<div role="group" aria-label="轻弹方式">
 				${Object.entries(modes).map(([id, [name, hint]]) => `
-					<button class="pet-ui-button" type="button" data-mode="${id}" aria-pressed="${id === 'B'}">
+					<button class="pet-ui-button" type="button" data-mode="${id}" aria-pressed="${id === defaultMode}">
 						<kbd>${id}</kbd><span>${name}<small>${hint}</small></span>
 					</button>`).join('')}
 			</div>
@@ -69,7 +71,7 @@ function setup(root: HTMLElement) {
 	const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
 	const motion = createBounceMotion(canvas);
 	let sparkle: Animation | undefined;
-	let mode: BounceMode = 'B';
+	let mode: BounceMode = defaultMode;
 	let count = 0;
 	function resetMotion() {
 		motion.reset();
@@ -86,7 +88,7 @@ function setup(root: HTMLElement) {
 	for (const button of modesUI) button.onclick = () => { mode = button.dataset.mode as BounceMode; sync(); };
 	strength.oninput = duration.oninput = lines.onchange = sync;
 	root.querySelector<HTMLButtonElement>('[data-reset]')!.onclick = () => {
-		mode = 'B';
+		mode = defaultMode;
 		strength.value = strength.defaultValue;
 		duration.value = duration.defaultValue;
 		lines.checked = lines.defaultChecked;
