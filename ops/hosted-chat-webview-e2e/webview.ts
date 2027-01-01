@@ -6,6 +6,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { getDefaultAiPersistenceBootstrap } from '/src/ai/ai-persistence-bootstrap';
 import { imageBase64 } from '../hosted-chat-fork-webview-e2e/fixtures.mjs';
 import { openPetChatWindow, PET_CHAT_FOCUS_COMPOSER_EVENT } from '/src/shell/pet-chat-window';
+import { openPetQuickInputSurface } from '/src/shell/pet-quick-input-window';
 import { getHostedChatClient } from '/src/chat/hosted-chat';
 import { readPetSpeechAnchor } from '/src/pet-app/pet-speech-anchor';
 import { defaultAiChatTraceStore } from '/src/chat/pet-chat-observability';
@@ -599,7 +600,11 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
     } catch (error) { report('error', { message: String(error) }); }
   }, { target: { kind: 'WebviewWindow', label } });
   if (label !== 'main') {
-    if (label === 'pet-quick-input') await tell('main', 'quick-mounted');
+    if (label === 'pet-quick-input') {
+      await getDefaultAiPersistenceBootstrap().whenSettled();
+      await until(() => button('[data-quick-input-text]') && button('[data-quick-input-submit]'), 'quick input surface mounted');
+      await tell('main', 'quick-mounted');
+    }
     if (label === 'pet-chat') await tell('main', 'chat-mounted');
     return;
   }
@@ -723,8 +728,9 @@ async function run(fixtureOrigin, phase = 1, shortcutToken = '', revealLabel = '
       await tell('pet-chat', 'external-file-links');
       return;
     }
-    const quick = await openQuick();
-    await until(() => quickMounted, 'quick input listening');
+    // Exercise the desktop pet's first native window creation, including WebView2 on Windows.
+    await openPetQuickInputSurface();
+    const quick = await until(async () => quickMounted && await appWin('pet-quick-input'), 'quick input listening');
     await tell('pet-quick-input', 'try-before-setup', 'cross-stop');
     await until(() => setupOffered, 'quick input blocked before the first model is saved');
     const mountsBeforeDemo = chatMounts;

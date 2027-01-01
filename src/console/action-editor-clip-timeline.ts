@@ -1,9 +1,10 @@
 import {
-  clonePetActionDescriptions, clonePetActionLines, normalizePetActionText, PET_ACTION_LINE_MAX_CODE_POINTS,
+  clonePetActionDescriptions, clonePetActionLines, isPetActionLineBubblePlacement, normalizePetActionText,
+  PET_ACTION_LINE_MAX_CODE_POINTS, type PetActionLineCue, type PetActionLineBubblePlacement,
   PET_ACTION_LINE_MAX_COUNT, petActionClipDurationMs, petActionCueEndMs,
   type PetActionClipDescriptions, type PetActionClipLines, type PetActionLine, type PetActionDescription,
 } from "../suite/pet-action-lines";
-import { findPetActionClipLines } from "../suite/pet-action-line-selection";
+import { currentPetActionCueIndex, findPetActionClipLines } from "../suite/pet-action-line-selection";
 import { isBuiltinPetSuite } from "../suite/pet-suite-policy";
 import type { PetSuite } from "../suite/pet-suite-model";
 import {
@@ -35,31 +36,38 @@ export function createClipTimelineDraft(suite: PetSuite, target: ReturnType<type
   const alignment = createClipAlignment();
   const preview = { ...line };
   const previewLines = lines.map(item => item === line ? preview : item);
+  const previewRows: PetActionLineCue[] = [];
   const pointIssues = new Map<number, ActionLineValidationError>();
 
   // Keep unfinished edits in the dialog. The player always sees a valid,
   // normalized sequence, with automatic timing while a point needs repair.
   function refreshPreview() {
     pointIssues.clear();
+    previewRows.length = 0;
     let previous = -1;
     const valid = line.cues.flatMap((cue, row) => {
       const { atMs } = cue;
       const text = normalizePetActionText(cue.text, PET_ACTION_LINE_MAX_CODE_POINTS);
       if (!text || !Number.isSafeInteger(atMs) || atMs <= previous || atMs >= durationMs) return [];
       previous = atMs;
+      previewRows.push(cue);
       return [{ ...cue, text, row }];
     });
     preview.cues = valid.map(({ row, ...cue }, index) => {
       const end = petActionCueEndMs(valid, index, durationMs);
       const issue = validateCueAlignment(cue, end);
-      if (issue) pointIssues.set(row, issue);
-      return issue ? { atMs: cue.atMs, text: cue.text } : cue;
+      if (issue) {
+        pointIssues.set(row, issue);
+        delete cue.revealPoints;
+      }
+      if (!isPetActionLineBubblePlacement(cue.bubblePlacement)) delete cue.bubblePlacement;
+      return cue;
     });
   }
   refreshPreview();
   return {
     lines, descriptions, cues: line.cues, descriptionCues: description.cues,
-    readOnly: isBuiltinPetSuite(suite), alignment, pointIssues, previewLines, refreshPreview,
+    readOnly: isBuiltinPetSuite(suite), alignment, pointIssues, previewLines, previewRows, refreshPreview,
     materials: clipMaterials(suite).filter(entry => entry.actionGroupId === actionGroupId).map(entry => ({
       id: entry.materialId,
       label: entry.name,
@@ -95,6 +103,7 @@ export function mountClipTimeline(
   let atMs = 0;
   let playable = false;
   let pendingSeek = false;
+  let positioning: PetActionLineCue | undefined;
   host.innerHTML = renderClipTimeline(draft);
   const range = host.querySelector<HTMLInputElement>("[data-clip-timeline-range]")!;
   const output = host.querySelector<HTMLElement>("[data-clip-timeline-time]")!;
@@ -102,6 +111,38 @@ export function mountClipTimeline(
   const rows = host.querySelector<HTMLElement>("[data-clip-timeline-rows]")!;
   const { notice } = options;
   const { alignment, readOnly } = draft;
+
+  function updatePositionControls() {
+    for (const button of rows.querySelectorAll<HTMLButtonElement>("[data-clip-bubble-position]")) {
+      const cue = draft.cues[Number(button.dataset.clipBubblePosition)];
+      button.disabled = !playable || !draft.previewRows.includes(cue);
+      button.setAttribute("aria-pressed", String(positioning === cue));
+      const reset = button.parentElement!.querySelector<HTMLButtonElement>("[data-clip-bubble-reset]")!;
+      reset.hidden = !("bubblePlacement" in cue);
+    }
+  }
+
+  function endPositioning() {
+    if (!positioning) return;
+    positioning = undefined;
+    updatePositionControls();
+  }
+
+  // The preview sequence can omit unfinished rows. Always edit the original
+  // cue object, also when the same words occur twice or a cue changes order.
+  function bubbleEdit(cueIndex: number) {
+    const cue = draft.previewRows[cueIndex];
+    if (!cue || cue !== positioning || !playable || readOnly) return;
+    const opener = rows.querySelector<HTMLButtonElement>(`[data-clip-bubble-position="${draft.cues.indexOf(cue)}"]`)!;
+    return {
+      opener,
+      commit(value: PetActionLineBubblePlacement) {
+        if (positioning !== cue || !playable) return;
+        cue.bubblePlacement = value;
+        edited();
+      },
+    };
+  }
 
   function progress(value: number) {
     atMs = Math.max(0, Math.min(draft.maxMs, Math.floor(value)));
@@ -113,6 +154,9 @@ export function mountClipTimeline(
 
   function seek(value: number, play = false) {
     if (!Number.isSafeInteger(value) || value < 0 || value > draft.maxMs) return;
+    if (play || (positioning && draft.previewRows[currentPetActionCueIndex(draft.previewRows, value)] !== positioning)) {
+      endPositioning();
+    }
     progress(value);
     if (playable) options.seek(atMs, play);
     else pendingSeek = true;
@@ -120,6 +164,8 @@ export function mountClipTimeline(
 
   function setPlayable(enabled: boolean) {
     playable = enabled;
+    if (!enabled) positioning = undefined;
+    updatePositionControls();
     if (enabled && pendingSeek) {
       pendingSeek = false;
       options.seek(atMs, false);
@@ -149,6 +195,10 @@ export function mountClipTimeline(
     const prefix = isLine ? "clip-cue" : "clip-description-cue";
     const selector = `[data-${prefix}-${property === "atMs" ? "time" : "text"}="${cueIndex}"]`;
     let field = host.querySelector<HTMLElement>(selector);
+    if (property === "bubblePlacement") {
+      const row = rows.querySelector<HTMLElement>(`[data-clip-timeline-cue="${cueIndex}"]`)!;
+      field = row.querySelector("[data-clip-bubble-position]:enabled") ?? row.querySelector("[data-clip-bubble-reset]");
+    }
     if (property === "revealPoints") {
       const cue = draft.cues[Number(cueIndex)];
       if (!alignment.selected.has(cue)) alignment.selected.set(cue, 0);
@@ -186,6 +236,10 @@ export function mountClipTimeline(
   function edited() {
     clearError();
     draft.refreshPreview();
+    if (positioning && draft.previewRows[currentPetActionCueIndex(draft.previewRows, atMs)] !== positioning) {
+      positioning = undefined;
+    }
+    updatePositionControls();
     renderAlignment();
     options.onEdit();
   }
@@ -202,7 +256,11 @@ export function mountClipTimeline(
   }
 
   rows.addEventListener("focusin", event => {
-    if (event.target instanceof HTMLElement) event.target.scrollIntoView?.({ block: "nearest" });
+    // Keep keyboard focus below the sticky timeline. Scrolling a pressed
+    // button here can move it away from the pointer before pointerup.
+    if (event.target instanceof HTMLElement && !event.target.matches(":active")) {
+      event.target.scrollIntoView?.({ block: "nearest" });
+    }
   });
 
   host.addEventListener("input", event => {
@@ -288,8 +346,33 @@ export function mountClipTimeline(
     const index = Number(data.clipCueMarker ?? data.clipDescriptionMarker ?? row?.dataset.clipTimelineCue ?? row?.dataset.clipDescriptionCue);
     const adding = data.clipAddLineAt !== undefined || data.clipAddDescriptionAt !== undefined;
     const removing = data.clipCueRemove !== undefined || data.clipDescriptionRemove !== undefined;
+    if (!readOnly && data.clipBubblePosition !== undefined) {
+      const cue = draft.cues[index];
+      if (positioning === cue) {
+        endPositioning();
+        options.onEdit();
+      } else {
+        positioning = cue;
+        updatePositionControls();
+        button.focus();
+        seek(cue.atMs);
+      }
+      return;
+    }
+    if (!readOnly && data.clipBubbleReset !== undefined) {
+      const cue = draft.cues[index];
+      if (positioning === cue) endPositioning();
+      delete cue.bubblePlacement;
+      edited();
+      const opener = row!.querySelector<HTMLButtonElement>("[data-clip-bubble-position]")!;
+      (opener.disabled ? row!.querySelector<HTMLElement>("[data-clip-cue-text]") : opener)?.focus();
+      return;
+    }
     if (readOnly || (!adding && !removing && data.clipMoveHere === undefined)) {
-      if (data.clipCueTrial !== undefined && !validate()) return;
+      if (data.clipCueTrial !== undefined && !draft.previewRows.includes(draft.cues[index])) {
+        validate();
+        return;
+      }
       if (cues[index]) seek(cues[index].atMs, data.clipCueTrial !== undefined);
       return;
     }
@@ -324,5 +407,5 @@ export function mountClipTimeline(
 
   renderRows();
   progress(0);
-  return { progress, setPlayable, validate };
+  return { progress, setPlayable, validate, bubbleEdit, endPositioning };
 }

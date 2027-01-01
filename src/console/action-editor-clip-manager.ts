@@ -1,6 +1,7 @@
 import { loadAppDataAssetStoreIndex } from "../asset-store/pet-app-data-asset-store";
 import { DEFAULT_INSTALLED_ASSET_STORE_INDEX } from "../asset-store/pet-installed-asset-store";
 import { resolveClip } from "../runtime/pet-clip-resolver";
+import { resolvePetScaleForScreen } from "../pet-app/layout";
 import {
   createActionWorkflowPreviewData, mountActionMaterialPreview,
 } from "../action-authoring/pet-action-workflow-preview";
@@ -214,6 +215,11 @@ function openEditor(
     save.disabled = !changed;
   }
 
+  function restrictPlacement(message: string, playing = false) {
+    editor?.setPlayable(false);
+    setStatus(editor && !readOnly ? `${message}，当前画面无法摆放气泡` : message, playing);
+  }
+
   function onPlayback(event: PetRuntimePlaybackEvent) {
     if (event.type === "started") {
       playingId = event.playbackId;
@@ -226,12 +232,17 @@ function openEditor(
       editor?.progress(event.atMs);
     } else if (event.type === "visible") {
       if (lastPresentation === "clip" && event.reason) fallback = failures[event.reason];
-      if (event.presentation === "clip") setStatus(trial?.isPaused() ? "已暂停" : "正在播放短片", true);
-      else setStatus(fallback ? `${fallback}，已改用静图` : "正在试演静图", true);
+      if (event.presentation === "clip") {
+        editor?.setPlayable(true);
+        setStatus(trial?.isPaused() ? "已暂停" : "正在播放短片", true);
+      } else if (fallback) restrictPlacement(`${fallback}，已改用静图`, true);
+      else setStatus("正在试演静图", true);
     } else {
       playingId = undefined;
+      if (event.outcome === "failed" && lastPresentation === "clip") return restrictPlacement("短片试演失败");
+      if (fallback) return restrictPlacement(`${fallback}，静图试演完成`);
       setStatus(event.outcome === "cancelled" ? "已停止" : event.outcome === "failed"
-        ? "试演失败，请检查短片资源" : fallback ? `${fallback}，静图试演完成` : "试演完成");
+        ? "试演失败，请检查短片资源" : "试演完成");
     }
   }
 
@@ -264,7 +275,9 @@ function openEditor(
     playClip.textContent = "试演短片";
     playClip.disabled = true;
     setStatus("准备试演…");
-    const data = createActionWorkflowPreviewData(materialTrialSuite(draft, target), registry, performanceProfile);
+    const data = createActionWorkflowPreviewData(materialTrialSuite(draft, target), registry, performanceProfile, {
+      petScale: resolvePetScaleForScreen(preferences.petScale, window.screen).effectivePetScale,
+    });
     const action = data.viewModel.stateGroups.flatMap(group => group.actions).find(group => group.id === target.actionGroupId);
     const playable = action?.lineMaterials?.some(material => material.id === target.materialId && material.enabled);
     playStill.disabled = !playable;
@@ -272,8 +285,10 @@ function openEditor(
     const lines = timeline?.previewLines ?? action?.lines ?? [];
     trial = mountActionMaterialPreview(stage, data, {
       actionGroupId: target.actionGroupId, materialId: target.materialId, clipId: binding?.id,
-    }, onPlayback, message => setStatus(message), () => lines);
-    setStatus(playable ? limit || "待试演" : "代表图或动作模板不可用");
+    }, onPlayback, message => lastPresentation === "clip" ? restrictPlacement(message) : setStatus(message),
+      () => lines, editor?.bubbleEdit);
+    if (limit && binding) restrictPlacement(limit);
+    else setStatus(playable ? "待试演" : "代表图或动作模板不可用");
     if (binding && playable) {
       const controller = new AbortController();
       pending = controller;
@@ -281,11 +296,12 @@ function openEditor(
       void checkClip(data, draft.id, target, controller.signal).then(error => {
         if (controller.signal.aborted) return;
         playClip.disabled = !!(error || limit);
-        editor?.setPlayable(!playClip.disabled);
         availability.textContent = error || limit || `可试演 · ${desktopStatus(target, data) || "桌面选中此素材时会自动播放"}`;
-        if (error) setStatus(error);
+        if (error || limit) restrictPlacement(error || limit);
+        else editor?.setPlayable(true);
       });
     } else {
+      if (binding) restrictPlacement("代表图或动作模板不可用");
       availability.textContent = binding ? "请更换代表图或检查动作模板。" : "可先试演静图，再从已安装的桌宠中选择一段成品。";
     }
     if (focusSelector) (settings.querySelector<HTMLElement>(focusSelector) ?? dialog).focus();
@@ -408,11 +424,19 @@ function openEditor(
     element.querySelector<HTMLButtonElement>("button[data-clip-keep]")!.focus();
   }
 
-  playStill.addEventListener("click", () => play("static"));
-  playClip.addEventListener("click", () => play("clip"));
+  playStill.addEventListener("click", () => {
+    editor?.endPositioning();
+    play("static");
+  });
+  playClip.addEventListener("click", () => {
+    editor?.endPositioning();
+    play("clip");
+  });
   pause.addEventListener("click", () => {
     if (!trial) return;
     if (trial.isPaused()) {
+      editor?.endPositioning();
+      trial.refreshLines();
       trial.resume();
       setStatus("正在播放短片", true);
     } else {
@@ -420,7 +444,10 @@ function openEditor(
       setStatus("已暂停", true);
     }
   });
-  stop.addEventListener("click", () => trial?.stop());
+  stop.addEventListener("click", () => {
+    editor?.endPositioning();
+    trial?.stop();
+  });
   save?.addEventListener("click", () => void submit());
   modal.querySelectorAll("[data-clip-cancel]").forEach(action =>
     action.addEventListener("click", () => { if (!busy || checking) close(); }));
@@ -461,10 +488,12 @@ function openEditor(
       if (event.isComposing || event.keyCode === 229) return;
       event.preventDefault();
       if (confirmation) confirmation.cancel();
+      else if (trial?.cancelBubbleDrag()) return;
       else if (!busy || checking) close();
     } else if (event.key === "Tab") {
       const focusRoot = confirmation?.element ?? dialog;
-      const controls = [...focusRoot.querySelectorAll<HTMLElement>("button:enabled, select:enabled, input:enabled, textarea:enabled")];
+      const controls = [...focusRoot.querySelectorAll<HTMLElement>("button:enabled, select:enabled, input:enabled, textarea:enabled")]
+        .filter(control => !control.closest("[hidden]") && control.tabIndex >= 0);
       const active = document.activeElement as HTMLElement;
       const boundary = event.shiftKey ? controls[0] : controls[controls.length - 1];
       if (!controls.includes(active) || active === boundary) {

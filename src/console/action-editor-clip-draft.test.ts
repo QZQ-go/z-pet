@@ -115,12 +115,20 @@ describe("material clip drafts", () => {
     const shared = replaceMaterialPortrait(base, second, first.material.assetRef, "同一代表图");
     const draft = selectMaterialClip(shared, second, choices.find(choice => choice.id === "ice")!);
     const group = draft.actionGroupsV2!.groups.find(group => group.id === first.actionGroupId)!;
+    const firstLine = group.lines!.find(line => "cues" in line && line.materialId === first.materialId)!;
+    if (!("cues" in firstLine)) throw new Error("Missing original clip line");
+    firstLine.cues[0].bubblePlacement = { center: { x: -0.2, y: 0.35 }, tip: { x: 0.2, y: 0.4 } };
     const general = { trigger: "scheduler.free-activity" as const, text: "通用句" };
     const sibling = { trigger: "scheduler.free-activity" as const, materialId: second.materialId,
-      clipId: "ice", cues: [{ atMs: 450, text: "第二份" }] };
+      clipId: "ice", cues: [{ atMs: 2800, text: firstLine.cues[0].text,
+        bubblePlacement: { center: { x: 0.4, y: 1.2 }, tip: { x: 0.6, y: 0.7 } } }] };
     const siblingStage = { materialId: second.materialId, clipId: "ice", cues: [{ atMs: 300, description: "第二份动作" }] };
     group.lines!.push(general, sibling);
     group.descriptions!.push(siblingStage);
+    const both = getActiveSuite(saveClipDraft(preferences, base, draft));
+    const savedLines = both.actionGroupsV2!.groups.find(item => item.id === group.id)!.lines!;
+    expect(savedLines).toContainEqual(firstLine);
+    expect(savedLines).toContainEqual(sibling);
     expect(clipTextReferences(draft, first, "ice")).toEqual([
       "2.8 秒 · 台词「好冷……喵」",
       "0.4 秒 · 阶段描述「小 Z 把手绕到身后，抽出一支巧克力冰棍。」",

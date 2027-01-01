@@ -1,5 +1,6 @@
 import {
 	findPetActionRevealPointIssue,
+	isPetActionLineBubblePlacement,
 	normalizePetActionText,
 	petActionCueEndMs,
 	PET_ACTION_DESCRIPTION_MAX_CODE_POINTS,
@@ -96,8 +97,12 @@ function validateEntries(
 			} else if (material?.durationMs !== undefined && cue.atMs >= material.durationMs) {
 				errors.push({ path: cuePath + '.atMs', message: '请选择短片结束前的画面。' });
 			}
-			if ('text' in cue) validateText(cue.text, cuePath + '.text');
-			else validateText(cue.description, cuePath + '.description');
+			if ('text' in cue) {
+				validateText(cue.text, cuePath + '.text');
+				if ('bubblePlacement' in cue && !isPetActionLineBubblePlacement(cue.bubblePlacement)) {
+					errors.push({ path: cuePath + '.bubblePlacement', message: '请把气泡和尾尖移到不同的有效位置，或恢复自动。' });
+				}
+			} else validateText(cue.description, cuePath + '.description');
 		});
 		// An invalid next start would falsely invalidate the preceding cue's points.
 		if (!('trigger' in entry) || errors.length > beforeCues) return;

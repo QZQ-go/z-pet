@@ -217,10 +217,16 @@ function renderCue(cue: PetActionLineCue | PetActionDescriptionCue, index: numbe
         <button type="button" class="${ui.buttonGhostCompact}" data-clip-${isLine ? "cue" : "description"}-seek="${index}">定位</button>
         ${readOnly ? "" : `<button type="button" class="${ui.buttonGhostCompact}" data-clip-move-here>移到此处</button>`}
         ${isLine ? `<button type="button" class="${ui.buttonGhostCompact}" data-clip-cue-trial="${index}">试演这句</button>` : ""}
-        ${isLine ? `<button type="button" class="${ui.buttonGhostCompact}" data-clip-align="${index}" aria-expanded="false"
-          aria-controls="pet-clip-alignment-${index}">对齐画面</button>` : ""}
       </div>
-      ${isLine ? `<div class="pet-clip-panel__point-error" data-clip-point-error role="alert"></div>
+      ${isLine ? `<div class="pet-clip-panel__cue-controls">
+        <button type="button" class="${ui.buttonGhostCompact}" data-clip-align="${index}" aria-expanded="false"
+          aria-controls="pet-clip-alignment-${index}">对齐画面</button>
+        ${!readOnly ? `<button type="button" class="${ui.buttonGhostCompact}" data-clip-bubble-position="${index}"
+          aria-pressed="false" disabled>气泡位置</button>
+          <button type="button" class="${ui.buttonGhostCompact}" data-clip-bubble-reset="${index}" hidden>恢复自动</button>` : ""}
+        ${readOnly && cue.bubblePlacement ? "<span>已指定气泡位置</span>" : ""}
+      </div>
+        <div class="pet-clip-panel__point-error" data-clip-point-error role="alert"></div>
         <div class="pet-clip-panel__alignment" id="pet-clip-alignment-${index}" data-clip-alignment hidden></div>` : ""}
     </li>`;
 }

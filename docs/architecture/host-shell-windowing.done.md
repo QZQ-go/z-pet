@@ -3,7 +3,7 @@
 > 状态：done
 > 维护人：qzq
 > 最后更新：2027-01-01
-> 更新触发：ZP-2026-0234 主桌宠悬停快捷输入入口、开发版模块加载诊断
+> 更新触发：ZP-2026-0234 主桌宠悬停快捷输入入口、开发版模块加载诊断；ZP-2026-0236 Windows 快捷输入首次建窗验收
 
 ## 职责
 
@@ -108,6 +108,8 @@ WebView 生命周期由 `src-tauri/src/platform/trial_host.rs` 的账本统计�
 上面两层防护覆盖"vite 存活但依赖缓存过期"；第三种白屏形态是 `tauri dev` 进程链意外终结（Ctrl+C 清理不彻底、终端被关闭）后 z-pet 本体作为孤儿进程存活：主窗口页面早已加载完成仍然正常，后开的子窗口重新请求 devUrl 失败即整窗空白，且页面 JS 未执行、诊断无法上报（2026-09-27 取证：孤儿实例 PPID=1、devUrl 端口无监听、renderer 诊断事件断流）。`src-tauri/src/platform/dev_server_watchdog.rs` 的看门狗在 dev 构建（嵌入 config 的 `build.dev_url` 为 http/https 时）按周期探测 devUrl 端口，持续不可达达阈值后写入 `dev-server-watchdog` 诊断事件并自动退出：孤儿进程（Unix PPID==1，仅作辅助信号）用短阈值（默认 10s），其余用宽阈值（默认 30s，默认探测周期 5s）以容纳 vite 配置变更自动重启的短暂不可达窗口。宿主链死亡但 vite 仍存活的实例探测成功、不会退出。阈值可用 `ZPET_DEV_WATCHDOG_{PROBE_INTERVAL,EXIT_AFTER,ORPHAN_EXIT_AFTER}_MS` 覆盖，`ZPET_DEV_WATCHDOG_DISABLED=1` 可整体禁用；生产构建与 packaged origin E2E 的嵌入 config 无 devUrl，看门狗直接跳过，行为不受影响。
 
 开发版白屏若伴随模块加载异常，可以按时间将窗口异常与 Vite 的模块失败响应对照。日志位置和字段见[开发环境模块加载日志](./local-diagnostics.done.md#开发环境模块加载日志)。
+
+从仓库根启动、只通过 `ssrLoadModule` 执行代码的测试实例可设置 `optimizeDeps: { noDiscovery: true }`，避免并行运行时使开发实例的 `node_modules/.vite/deps` 缓存失效。ZIP64 回归用例采用此配置。[Windows 实机验收](../tasks/done/ZP-2026-0234-pet-hover-quick-actions.md#2027-01-01-windows-实机验收)
 
 应用在 `src-tauri/src/lib.rs` 把 `tauri-plugin-single-instance` 注册为第一个插件，重复启动通过既有 `ShowPet` 恢复当前 Presence：桌面态显示主窗口，聊天停靠态展开并聚焦聊天窗口，第二进程退出。插件按应用 identifier 区分实例；开发版与安装版使用相同 identifier 时也互斥。Windows 的 `platform/single_instance.rs` 额外用启动 mutex 串行化 `Builder::build()`，关闭插件 2.4.5 在 mutex 已存在、IPC 窗口尚未创建时放行第二实例的竞争窗口；持锁进程退出后允许恢复，超时或 API 失败时拒绝继续启动。Ready 前收到的激活请求先合并排队，状态初始化完成后再分派，后续请求回到主线程执行。
 
@@ -239,7 +241,7 @@ Rust 层注册前端可调用命令。与 Host Shell / Windowing 直接相关的
 - `read_performance_power_mode_override`：读取进程环境变量中的本次启动诊断性能模式 override，供 Windows production 测量临时进入低功耗 profile；该命令不写入用户偏好，也不改变主窗口入口 URL 或窗口恢复流程
 - `read_pet_visibility_reason` / `write_pet_visibility_reason` / `mark_pet_hidden_by_chat_handoff` / `clear_pet_chat_handoff_visibility_reason`：读写 shell 层主桌宠可见性意图，供系统级入口与聊天 handoff 共享
 - `read_pet_presence_snapshot`：读取 shell 层低敏 presence fact，供前端诊断、未来 unified presence controller 和系统入口语义对齐使用
-- `open_pet_quick_input_surface`：只允许 `main` caller，复用 `open_quick_input_surface` 打开快捷输入窗；若完整聊天可见则聚焦聊天输入框。此 IPC caller policy 未扩展 Tauri capability。
+- `open_pet_quick_input_surface` 仅允许 `main` 调用。使用异步 Tauri 命令，让 Windows 首次创建 WebView2 时能继续处理窗口事件，避免同步 IPC 卡住。复用 `open_quick_input_surface` 打开或聚焦快捷窗，完整聊天可见时聚焦聊天输入框。[Windows 实测](../material/reports/pet-action-lines-and-interaction-2026-12-30.md#windows-yoga-实机验收)
 
 小窗模式下，Rust `setup` 会在应用启动时读取主窗口坐标状态，并在主窗口显示前设置窗口位置。前端仍会把旧 `localAppState.petWindowPosition` 坐标交给 native resolver 兼容并补全 placement，但启动恢复优先以 shell 状态为准；旧坐标没有原屏幕与 DPI 元数据，跨混合缩放屏幕的首次升级只能尽力恢复。
 

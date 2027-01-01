@@ -64,6 +64,33 @@
   -webkit-line-clamp: unset;
 }
 
+/* Keep the tail in a fixed coordinate system. Translating the SVG along
+   with the growing text box introduces subpixel drift in WebKit. */
+.pet-reply-bubble-host[data-pet-directed-bubble] {
+  background: transparent;
+}
+
+.pet-reply-bubble-host[data-pet-directed-bubble]::before,
+.pet-reply-bubble-host[data-pet-directed-bubble]::after {
+  content: none;
+}
+
+.pet-reply-bubble-host[data-pet-directed-bubble] .pet-reply-bubble__open {
+  background: radial-gradient(ellipse at 50% 0%, var(--pet-reply-glint), transparent 76%) var(--pet-speech-bubble-fill);
+  translate: calc(-1 * var(--pet-line-root-x)) calc(-1 * var(--pet-line-root-y));
+}
+
+.pet-reply-bubble-host[data-pet-directed-bubble] > svg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  overflow: visible;
+  fill: var(--pet-speech-bubble-fill);
+  pointer-events: none;
+}
+
 .pet-reply-bubble__status {
   display: block;
   margin-bottom: 4px;

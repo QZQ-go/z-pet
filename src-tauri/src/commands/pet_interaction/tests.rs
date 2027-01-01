@@ -501,6 +501,70 @@ fn reveal_points_match_the_package_parser_and_keep_compacted_indices() {
 }
 
 #[test]
+fn bubble_placement_matches_the_package_parser_and_keeps_compacted_indices() {
+    let fixture: Value = serde_json::from_str(include_str!(
+        "../../../../src/suite/pet-action-line-bubble-placement.fixture.json"
+    ))
+    .unwrap();
+    let valid_placement = &fixture["cases"][0]["placement"];
+    for case in fixture["cases"].as_array().unwrap() {
+        let mut cue = fixture["cue"].clone();
+        cue["bubblePlacement"] = case["placement"].clone();
+        let raw = authored_suite(
+            json!([
+                {"trigger":"scheduler.free-activity","text":"静图台词","bubblePlacement":valid_placement},
+                {"trigger":"pet-click.head","text":"触摸台词","bubblePlacement":valid_placement},
+                {"trigger":"scheduler.free-activity","materialId":"material","clipId":"clip",
+                    "cues":[{"atMs":0,"text":"开场"},cue]},
+                {"trigger":"pet-click.body","text":"后一句"}
+            ]),
+            json!([
+                {"materialId":"material","description":"静图","bubblePlacement":valid_placement},
+                {"materialId":"material","clipId":"clip","cues":[
+                    {"atMs":0,"description":"画面","bubblePlacement":valid_placement}]}
+            ]),
+        );
+        let suite = suite_for_observation(&raw);
+        let group = find_group(&suite, "group").unwrap();
+        let valid = case["issue"].is_null();
+        let index = usize::from(valid);
+        assert_eq!(
+            group["lines"].as_array().unwrap().len(),
+            index + 1,
+            "{case}"
+        );
+        assert!(group.get("descriptions").is_none());
+        assert_eq!(line_text(group, index, None).unwrap(), "后一句");
+        if valid {
+            assert_eq!(line_text(group, 0, Some(1)).unwrap(), "抬起头。");
+            assert_eq!(group["lines"][0]["cues"][1], cue);
+
+            let now = Instant::now();
+            let mut state = SuiteRuntime::default();
+            let mut clip = activity(&mut state, now, 1);
+            clip.at_ms = 75;
+            state.activity(clip.clone(), None, now);
+            state.confirm(
+                &PetInteractionConfirmRequest {
+                    line_index: Some(0),
+                    cue_index: Some(1),
+                    ..confirm(&clip)
+                },
+                &suite,
+                "binding",
+                ENABLED,
+            );
+            let facts = state.take("binding", ENABLED).unwrap();
+            let data: Value = serde_json::from_str(facts.lines().nth(1).unwrap()).unwrap();
+            assert_eq!(data[0]["桌宠已说过"], json!(["抬起头。"]));
+            assert!(!facts.contains("bubblePlacement"));
+            assert!(!facts.contains("center"));
+            assert!(!facts.contains("tip"));
+        }
+    }
+}
+
+#[test]
 fn reveal_points_end_before_the_next_cue_or_three_seconds() {
     for (next, point, valid) in [
         (40, 39, true),

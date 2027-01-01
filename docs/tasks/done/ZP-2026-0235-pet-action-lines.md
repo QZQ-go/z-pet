@@ -10,7 +10,7 @@ Related: ZP-2026-0167, ZP-2026-0229, ZP-2026-0236, ZP-2026-0231.4, ZP-2026-0231.
 
 **小 Z 看见蝴蝶时说「哇，有一只蝴蝶～」，追逐时安静，扑空坐下后才冒出一句「呜呜...」。** 作者把这段表演分享给朋友，朋友断网也能在同样的画面看到这两句。只有立绘的角色，写一句摸头反应就能试演。[角色陪伴与自由定制](../../product/角色陪伴与自由定制.md)
 
-**2026-12-30 交付。** 蓝图动作属性可写单句、按素材试演，短片草稿可逐帧定位并编排多句。[默认模板 v8](../../architecture/state/default-suite-template-and-working-copy.done.md)为新建或显式恢复的小 Z 提供摸头、吃冰棍和扑蝴蝶样例。已在 macOS 覆盖层与小窗实测，Windows 实机由维护者后续在 Yoga 验收。[验收记录](../../material/reports/pet-action-lines-and-interaction-2026-12-30.md)
+**2026-12-30 交付。** 蓝图动作属性可写单句、按素材试演，短片草稿可逐帧定位并编排多句。[默认模板 v8](../../architecture/state/default-suite-template-and-working-copy.done.md)为新建或显式恢复的小 Z 提供摸头、吃冰棍和扑蝴蝶样例。已在 macOS 覆盖层与小窗、Windows Yoga 实机完成验收。[联合验收记录](../../material/reports/pet-action-lines-and-interaction-2026-12-30.md)及其中的 [Windows Yoga 实机验收](../../material/reports/pet-action-lines-and-interaction-2026-12-30.md#windows-yoga-实机验收)章节记录了验证边界与结果。
 
 同日试用后移除自由活动台词的 90 秒冷却，在「通用 → 桌宠互动」增加「自由活动台词频率」。默认适中（25%），可选「每次（100%）」体验全部已编排的自由活动台词。[控制台设计](../../design/control-console-ui-design.md#通用设置中的桌宠互动)
 

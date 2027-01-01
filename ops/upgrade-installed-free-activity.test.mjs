@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
@@ -9,6 +9,7 @@ import {
   runInstalledFreeActivityUpgrade,
   upgradeInstalledFreeActivityEnvelope,
 } from './upgrade-installed-free-activity.mjs';
+import { createDirectoryLink } from './test-utils/filesystem-links.mjs';
 
 const temporaryDirectories = [];
 afterEach(() => {
@@ -215,8 +216,12 @@ describe('installed free-activity offline upgrade', () => {
   it('never overwrites input, an existing output, a store path or a symlink alias', () => {
     const options = filesFixture();
     const original = readFileSync(options.input);
-    const alias = join(options.targetDir, 'alias.json');
-    symlinkSync(options.input, alias);
+    // A directory junction is available on Windows without the symlink
+    // privilege. The guarded file still resolves through a symlink ancestor,
+    // which is exactly what assertNoSymlink must reject.
+    const aliasDir = join(options.targetDir, 'alias');
+    createDirectoryLink(join(options.root, 'source'), aliasDir);
+    const alias = join(aliasDir, 'preferences.json');
     for (const output of [options.input, join(options.targetDir, 'preferences.json'), join(options.targetDir, 'preferences.last-good.json'), alias]) expect(() => runInstalledFreeActivityUpgrade({ ...options, output })).toThrow();
     expect(readFileSync(options.input)).toEqual(original);
   });

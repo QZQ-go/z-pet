@@ -26,13 +26,14 @@ import {
 	type PetActionWorkflowChain,
 } from './pet-action-orchestration-workflow-view-model';
 import { createPreviewCaption } from './pet-action-preview-caption';
+import type { PreviewBubbleEdit } from './pet-action-preview-bubble';
 import type { InstalledAssetRegistry } from '../asset-store/pet-asset-registry';
 
 export function createActionWorkflowPreviewData(
 	suite: PetSuite = createBuiltinPetSuite(),
 	installedAssetRegistry: InstalledAssetRegistry = {},
 	performanceProfile?: PetPerformanceProfile,
-	options: { idleMotionStyle?: PetIdleMotionStyle } = {},
+	options: { idleMotionStyle?: PetIdleMotionStyle; petScale?: number } = {},
 ) {
 	const appearanceSources = resolveSuiteAppearanceSources({
 		appearanceRefs: suite.appearanceRefs,
@@ -102,6 +103,7 @@ export function createActionWorkflowPreviewData(
 	}
 	return {
 		performanceProfile,
+		petScale: options.petScale,
 		// The bundled pet keeps its idle motion choice in the profile, not in the suite record.
 		idleMotionStyle: options.idleMotionStyle ?? suite.idleMotionStyle,
 		schedulerConfig: { ...(suite.schedulerConfig ?? DEFAULT_PET_SCHEDULER_CONFIG) },
@@ -120,8 +122,9 @@ export function mountActionMaterialPreview(
 	onPlaybackEvent: (event: PetRuntimePlaybackEvent) => void,
 	onError: (message: string) => void,
 	getLines?: () => readonly PetActionLine[],
+	bubbleEdit?: (index: number) => PreviewBubbleEdit | undefined,
 ) {
-	const caption = createPreviewCaption(host);
+	const caption = createPreviewCaption(host, data.petScale, bubbleEdit);
 	const action = data.viewModel.stateGroups.flatMap(group => group.actions)
 		.find(group => group.id === target.actionGroupId);
 	const material = action?.lineMaterials?.find(candidate => candidate.id === target.materialId);
@@ -161,6 +164,7 @@ export function mountActionMaterialPreview(
 		pause: session.pause,
 		resume: session.resume,
 		isPaused: session.isPaused,
+		cancelBubbleDrag: caption.cancelBubbleDrag,
 		refreshLines() { caption.refreshLines(source()); },
 		destroy() { caption.clear(); session.destroy(); },
 	};
@@ -206,7 +210,7 @@ export function mountActionWorkflowPreview(
 	data: ReturnType<typeof createActionWorkflowPreviewData>,
 	onChange: (state: WorkflowPreviewState) => void,
 ) {
-	const caption = createPreviewCaption(host);
+	const caption = createPreviewCaption(host, data.petScale);
 	const selectMaterial = createPetRuntimeMaterialSelector(Math.random);
 	let request: WorkflowPreviewRequest | null = null;
 	let captionsEnabled = true;

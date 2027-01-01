@@ -225,6 +225,8 @@ describe('pet-suite-package-archive', () => {
       const server = await createServer({
         configFile: false,
         logLevel: 'silent',
+        // The child only loads an SSR module. Keep the active dev server's client cache intact.
+        optimizeDeps: { noDiscovery: true },
         server: { middlewareMode: true, watch: null },
       });
       try {

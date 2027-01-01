@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { projectPetActionGroupState } from '../suite/pet-action-group-updates';
+import { projectPetActionGroupState, updatePetActionGroupText } from '../suite/pet-action-group-updates';
+import { createEditablePetPreferences } from './editable-pet-test-fixture';
 import { createDefaultPetPreferences } from './pet-preferences-defaults';
 import { createFakePreferencesRepository } from './pet-preferences-repository-fake';
 import { createPetPreferencesRepositoryService } from './pet-preferences-repository-service';
@@ -30,6 +31,53 @@ function createSource() {
 }
 
 describe('copying same-image materials', () => {
+  it('saves, reloads and independently clones bubble placement in a suite copy', async () => {
+    const source = getActiveSuite(createEditablePetPreferences());
+    const clipLine = (suite: PetSuite) => {
+      const group = suite.actionGroupsV2?.groups.find(({ id }) => id === 'rest-phone');
+      const line = group?.lines?.find((candidate) => 'cues' in candidate);
+      if (!line) throw new Error('Expected fixture clip line');
+      return line;
+    };
+    const initial = { center: { x: 0.25, y: 0.4 }, tip: { x: 0.64, y: 0.48 } };
+    clipLine(source).cues[1].bubblePlacement = initial;
+    const clonedPlacement = clipLine(cloneSuite(source, { id: 'copy', name: '副本' })).cues[1].bubblePlacement!;
+    expect(clonedPlacement).toEqual(initial);
+    expect(clonedPlacement.center).not.toBe(initial.center);
+    expect(clonedPlacement.tip).not.toBe(initial.tip);
+
+    const repository = createFakePreferencesRepository();
+    const service = createPetPreferencesRepositoryService({ repository });
+    await service.mount();
+    const operations = createPetPreferencesOperations(service);
+    expect((await operations.appendImportedSuite(source)).status).toBe('committed');
+    expect((await operations.setActiveSuiteId(source.id)).status).toBe('committed');
+    expect((await operations.duplicateActiveSuite('副本')).status).toBe('committed');
+    const duplicateId = getActiveSuite(service.getSnapshot()!).id;
+    const edited = { center: { x: -0.25, y: 0.4 }, tip: { x: 0.92, y: 0.65 } };
+    expect((await operations.submitPlan({
+      kind: 'suite-field', targetSuiteId: duplicateId, fingerprintSource: edited,
+      recompute(current) {
+        const duplicate = getActiveSuite(current);
+        const line = clipLine(duplicate);
+        line.cues[1].bubblePlacement = edited;
+        return updateSuiteById(current, duplicateId, updatePetActionGroupText(duplicate, 'rest-phone', { lines: [line] }));
+      },
+    })).status).toBe('committed');
+    service.unmount();
+
+    const reloaded = createPetPreferencesRepositoryService({ repository });
+    await reloaded.mount();
+    const saved = reloaded.getSnapshot()!;
+    const original = saved.suiteLibrary.suites.find((suite) => suite.id === source.id)!;
+    expect(clipLine(original).cues[1].bubblePlacement).toEqual(initial);
+    expect(clipLine(getActiveSuite(saved)).cues).toEqual([
+      clipLine(source).cues[0],
+      { ...clipLine(source).cues[1], bubblePlacement: edited },
+    ]);
+    reloaded.unmount();
+  });
+
   it('clones the cover and each binding in the canonical and editor pools', () => {
     const source = createSource();
     const copy = cloneSuite(source, { id: 'copy', name: '副本' });

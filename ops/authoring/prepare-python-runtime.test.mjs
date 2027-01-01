@@ -7,7 +7,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { zipSync } from "fflate";
-import { downloadBounded, parseProbeOutput, preparePythonRuntime, resolvePythonTarget, validateArchiveEntries } from "./prepare-python-runtime.mjs";
+import { downloadBounded, parseProbeOutput, preparePythonRuntime, resolvePythonTarget, validateArchiveEntries, walkTree } from "./prepare-python-runtime.mjs";
 
 const execFileAsync = promisify(execFile);
 const directories = [];
@@ -41,7 +41,12 @@ async function fixture(target = macTarget, { absoluteLink = false, wheelLicense 
   if (windows) await writeFile(path.join(tree, "python312.pdb"), "debug symbols");
   else {
     await writeFile(path.join(tree, "bin/pip"), "#!/bin/sh\nexit 1\n");
-    await symlink(absoluteLink ? "/etc/hosts" : "python3.12", path.join(tree, "bin/python3"));
+    // Windows releases do not rely on POSIX executable symlinks, and creating
+    // one in a test requires Developer Mode or administrator privileges. Keep
+    // the portable alias as a regular file there. The escaping-link guard is
+    // exercised on Unix where the archive format actually ships such links.
+    if (process.platform === "win32") await copyFile(path.join(tree, "bin/python3.12"), path.join(tree, "bin/python3"));
+    else await symlink(absoluteLink ? "/etc/hosts" : "python3.12", path.join(tree, "bin/python3"));
   }
   const licenseFile = windows ? "LICENSE.txt" : `${stdlib}/LICENSE.txt`;
   await writeFile(path.join(tree, licenseFile), "CPython fixture license\n");
@@ -99,7 +104,7 @@ async function fixture(target = macTarget, { absoluteLink = false, wheelLicense 
     resolveWheel: vi.fn(() => "https://example.test/fixture-pillow.whl"),
     probe: vi.fn(async () => pythonVersion),
   };
-  return { directory, options, archive, archivePath, sha256, wheelPath, wheelSha, download, executable, sitePackages, lockFile };
+  return { directory, tree, options, archive, archivePath, sha256, wheelPath, wheelSha, download, executable, sitePackages, lockFile };
 }
 
 afterEach(async () => {
@@ -202,7 +207,7 @@ describe("managed Python build preparation", () => {
     expect((await readFile(path.join(tree, "bin/python3.12"))).toString()).toBe("fixture interpreter; not executed");
     if (process.platform !== "win32") expect((await lstat(path.join(tree, "bin/python3.12"))).mode & 0o777).toBe(0o755);
     expect(await readFile(path.join(tree, "bin/python3"))).toEqual(await readFile(path.join(tree, "bin/python3.12")));
-    expect(prepared.manifest.files).toBe(10);
+    expect(prepared.manifest.files).toBe(process.platform === "win32" ? 11 : 10);
     // A rerun replaces the tree from verified inputs without any download.
     await writeFile(path.join(tree, "lib/python3.12/site-packages/PIL/tampered.py"), "tampered");
     const cached = await preparePythonRuntime(state.options);
@@ -252,7 +257,15 @@ describe("managed Python build preparation", () => {
 
   it("rejects runtime links that leave the runtime root", async () => {
     const state = await fixture(macTarget, { absoluteLink: true });
-    await expect(preparePythonRuntime(state.options)).rejects.toThrow("links outside its root");
+    if (process.platform === "win32") {
+      await rm(path.join(state.tree, "bin/python3"), { force: true });
+      const outside = path.join(state.directory, "outside-runtime");
+      await mkdir(outside);
+      await symlink(outside, path.join(state.tree, "bin/python3"), "junction");
+      await expect(walkTree(state.tree)).rejects.toThrow("links outside its root");
+    } else {
+      await expect(preparePythonRuntime(state.options)).rejects.toThrow("links outside its root");
+    }
   });
 
   it("refuses to replace a directory that holds no managed runtime", async () => {

@@ -167,7 +167,7 @@ async function extractArchive(archivePath, destination) {
 // Walks a tree without following links. In-tree relative links are what
 // python-build-standalone ships; anything escaping the runtime root is
 // rejected instead of silently dereferenced.
-async function walkTree(root, relative = "", output = []) {
+export async function walkTree(root, relative = "", output = []) {
   for (const entry of await readdir(path.join(root, relative), { withFileTypes: true })) {
     const child = relative ? `${relative}/${entry.name}` : entry.name;
     if (entry.isSymbolicLink()) {

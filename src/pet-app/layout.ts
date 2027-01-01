@@ -180,6 +180,13 @@ export function resolveMaxPetScaleForScreenHeight(
 	return clampPetScale(minimumScale);
 }
 
+/** Authoring and desktop playback need the same logical frame, even when
+ * a saved scale exceeds what the current screen can display. */
+export function resolvePetScaleForScreen(configured: number, screen: Pick<Screen, 'availHeight' | 'availWidth'>) {
+	const maxPetScale = resolveMaxPetScaleForScreenHeight(screen?.availHeight ?? 0, undefined, screen?.availWidth);
+	return { maxPetScale, effectivePetScale: clampPetScale(configured, { max: maxPetScale }) };
+}
+
 export function areLogicalSizesEqual(
 	left: LogicalSizeValue | null,
 	right: LogicalSizeValue | null,

@@ -1,0 +1,26 @@
+{
+  "cue": { "atMs": 10, "text": "抬起头。", "revealPoints": [{ "graphemeIndex": 1, "atMs": 75 }] },
+  "cases": [
+    { "placement": { "center": { "x": 0.42, "y": 0.40 }, "tip": { "x": 0.64, "y": 0.48 } }, "issue": null },
+    { "placement": { "center": { "x": -1, "y": 2 }, "tip": { "x": 0, "y": 1 } }, "issue": null },
+    { "placement": { "center": { "x": 2, "y": -1 }, "tip": { "x": 1, "y": 0 } }, "issue": null },
+    { "placement": { "center": { "x": 0.5, "y": 0.8 }, "tip": { "x": 0.5, "y": 0.4 } }, "issue": null },
+    { "placement": null, "issue": "bubblePlacement" },
+    { "placement": [], "issue": "bubblePlacement" },
+    { "placement": { "tip": { "x": 0, "y": 1 } }, "issue": "bubblePlacement.center" },
+    { "placement": { "center": { "x": 0, "y": 1 } }, "issue": "bubblePlacement.tip" },
+    { "placement": { "center": null, "tip": { "x": 0, "y": 1 } }, "issue": "bubblePlacement.center" },
+    { "placement": { "center": { "x": 0, "y": 1 }, "tip": [0, 1] }, "issue": "bubblePlacement.tip" },
+    { "placement": { "center": { "x": 0, "y": 1 }, "tip": { "x": 1 } }, "issue": "bubblePlacement.tip.y" },
+    { "placement": { "center": { "y": 1 }, "tip": { "x": 1, "y": 0 } }, "issue": "bubblePlacement.center.x" },
+    { "placement": { "center": { "x": -1.01, "y": 1 }, "tip": { "x": 1, "y": 0 } }, "issue": "bubblePlacement.center.x" },
+    { "placement": { "center": { "x": 0, "y": 2.01 }, "tip": { "x": 1, "y": 0 } }, "issue": "bubblePlacement.center.y" },
+    { "placement": { "center": { "x": 0, "y": 1 }, "tip": { "x": -0.01, "y": 1 } }, "issue": "bubblePlacement.tip.x" },
+    { "placement": { "center": { "x": 0, "y": 1 }, "tip": { "x": 1, "y": 1.01 } }, "issue": "bubblePlacement.tip.y" },
+    { "placement": { "center": { "x": 0, "y": 1 }, "tip": { "x": "0.2", "y": 0 } }, "issue": "bubblePlacement.tip.x" },
+    { "placement": { "center": { "x": 0, "y": 1 }, "tip": { "x": 1, "y": null } }, "issue": "bubblePlacement.tip.y" },
+    { "placement": { "center": { "x": 0, "y": 1 }, "tip": { "x": 0, "y": 1 } }, "issue": "bubblePlacement.tip" },
+    { "placement": { "center": { "x": 0, "y": 1 }, "tip": { "x": 1, "y": 0 }, "screen": true }, "issue": "bubblePlacement.screen" },
+    { "placement": { "center": { "x": 0, "y": 1 }, "tip": { "x": 1, "y": 0, "z": 0 } }, "issue": "bubblePlacement.tip.z" }
+  ]
+}

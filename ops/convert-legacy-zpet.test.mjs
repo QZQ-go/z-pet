@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,6 +11,7 @@ import {
   LEGACY_ZPET_CONVERSION_LIMITS,
 } from './convert-legacy-zpet.mjs';
 import { ZPET_PACKAGE_LIMITS } from '../src/suite/pet-suite-package-format';
+import { createDirectoryLink } from './test-utils/filesystem-links.mjs';
 import { parsePetSuitePackageArchive } from '../src/suite/pet-suite-package-archive';
 import { createPetSuitePackageBundleFromEntries } from '../src/suite/pet-suite-package-source';
 import { LEGACY_FREE_ACTIVITY_DEFAULT_ACTION_IDS } from './free-activity-upgrade-core.mjs';
@@ -306,10 +307,13 @@ describe('convert-legacy-zpet ops script', () => {
     const alias = join(directory, 'alias.zpet');
     const bytes = createV2PackageArchive();
     writeFileSync(input, bytes);
-    symlinkSync(input, alias);
+    // The alias lives under a directory link so Windows can exercise the
+    // resolved-path guard without requiring file-symlink privileges.
+    createDirectoryLink(directory, alias);
+    const aliasFile = join(alias, 'original.zpet');
     for (const args of [
       ['--output', input],
-      ['--output', alias],
+      ['--output', aliasFile],
       ['--report', input],
       ['--output-format', 'directory', '--output', directory],
     ]) {

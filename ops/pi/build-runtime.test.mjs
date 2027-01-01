@@ -1025,7 +1025,12 @@ describe("Pi resource distribution", () => {
       hanging.file, hangingLeaf, "cancel-turn", "user-cancel", "摘要期间被停止的请求"), null, {
       signalAfter: { whenSeen: (entry) => entry.summary, delayMs: 50 },
     });
-    expect(cancelled.code, `${JSON.stringify(cancelled.frames)}\n${cancelled.stderr}`).toBe(1);
+    if (process.platform === "win32") {
+      expect(cancelled, `${JSON.stringify(cancelled.frames)}\n${cancelled.stderr}`).toMatchObject({ code: null, signal: "SIGTERM" });
+    } else {
+      expect(cancelled.code, `${JSON.stringify(cancelled.frames)}\n${cancelled.stderr}`).toBe(1);
+      expect(cancelled.signal, `${JSON.stringify(cancelled.frames)}\n${cancelled.stderr}`).toBeNull();
+    }
     expect(cancelled.frames.some((frame) => frame.type === "session-commit" && frame.entry.type === "compaction")).toBe(false);
     expect(cancelled.frames.some((frame) => frame.type === "completed")).toBe(false);
     const cancelledRequests = await seen();
