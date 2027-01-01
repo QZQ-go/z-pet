@@ -10,6 +10,7 @@ import { createMemoryConversationStore } from "../chat/conversation-memory-store
 import type { ConversationSessionStore } from "../chat/conversation-store";
 import type { CompanionTarget, HostedChatClient, HostedChatSnapshot, HostedTurn } from "../chat/hosted-chat";
 import { buildPetQuickInputUrl, PET_QUICK_INPUT_VIEW, PET_QUICK_INPUT_WINDOW_LABEL } from "../shell/pet-quick-input-window";
+import type { QuickInputHost, QuickInputIntent } from "../shell/pet-quick-input-window";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import type { PetPreferences } from "../state/pet-preferences-types";
 import type { PetPreferencesRepositoryService } from "../state/pet-preferences-repository-service";
@@ -420,6 +421,24 @@ async function mountHostedSuiteView(options: {
 	};
 }
 
+function createInputHost(request: QuickInputIntent["request"]) {
+	let current: QuickInputIntent = { revision: 1, request, closed: false };
+	let notify!: () => void;
+	const unlisten = vi.fn();
+	const host = {
+		read: vi.fn(async () => ({ ...current })),
+		listen: async (invalidate: () => void) => {
+			notify = invalidate;
+			return unlisten;
+		},
+		close: vi.fn<QuickInputHost["close"]>(async revision => current.revision === revision),
+	};
+	return { host, unlisten, open(next: QuickInputIntent["request"]) {
+		current = { revision: current.revision + 1, request: next, closed: false };
+		notify();
+	} };
+}
+
 describe("quick input window contract", () => {
 	it("keeps the label and view query aligned with the Rust ToolWindowKind::QuickInput config", () => {
 		expect(PET_QUICK_INPUT_WINDOW_LABEL).toBe("pet-quick-input");
@@ -433,6 +452,129 @@ describe("mountQuickInputView", () => {
 		document.body.replaceChildren();
 		prepareHostedTurnMock.mockReset();
 		prepareHostedTurnMock.mockImplementation(actualHostedChat.prepareHostedChatTurn);
+	});
+	describe("first meeting", () => {
+		const request = { requestId: "a", suiteId: "suite-a", ribbon: false };
+
+		it("requires separate selection and send, without AI or the hosted submission path", async () => {
+			const { host, unlisten } = createInputHost(request);
+			const readCredentialStatus = vi.fn();
+			const h = await mountView({ quickInputHost: host, aiSettingsStore: createMemoryAiSettingsStore(), readCredentialStatus });
+			const options = [...h.root.querySelectorAll<HTMLButtonElement>("[data-choice]")];
+			const send = h.root.querySelector<HTMLButtonElement>("[data-quick-input-submit]")!;
+			expect(options.map(button => button.dataset.choice)).toEqual(["hello", "together"]);
+			expect(h.root.querySelector("textarea")).toBeNull();
+			expect(document.activeElement).toBe(options[0]);
+			expect(send.disabled).toBe(true);
+			await h.controller.submitCurrentDraft();
+			pressKey(options[0], "Enter");
+			expect(document.activeElement).toBe(send);
+			pressKey(send, "Enter", { repeat: true });
+			expect(host.close).not.toHaveBeenCalled();
+			options[1].click();
+			expect(h.root.querySelector("output")?.textContent).toBe("以后请多关照啦！");
+			pressKey(send, "Enter");
+			await h.controller.submitCurrentDraft();
+			expect(host.close).toHaveBeenCalledExactlyOnceWith(1, "together");
+			expect(readCredentialStatus).not.toHaveBeenCalled();
+			expect(h.submit).not.toHaveBeenCalled();
+			expect(prepareHostedTurnMock).not.toHaveBeenCalled();
+			h.controller.dispose();
+			expect(unlisten).toHaveBeenCalledOnce();
+		});
+
+		it("retains the unlocked line after a failed hide and retries only the local choice", async () => {
+			const { host } = createInputHost({ ...request, ribbon: true });
+			host.close.mockRejectedValueOnce(new Error("hide failed"));
+			const h = await mountView({ quickInputHost: host });
+			h.root.querySelector<HTMLButtonElement>('[data-choice="ribbon"]')!.click();
+			await h.controller.submitCurrentDraft();
+			expect(h.root.querySelector('[role="alert"]')?.textContent).toContain("重试");
+			expect(h.root.querySelector("output")?.textContent).toBe("发带歪了也很可爱。");
+			h.root.querySelector<HTMLButtonElement>("[data-quick-input-submit]")!.click();
+			expect(host.close.mock.calls).toEqual([[1, "ribbon"], [1, "ribbon"]]);
+			expect(h.submit).not.toHaveBeenCalled();
+			h.controller.dispose();
+		});
+
+		it("rejects late preset clicks, held Enter and stale reads after an ordinary takeover", async () => {
+			const { host, open } = createInputHost(null);
+			const h = await mountView({ quickInputHost: host });
+			const input = h.controller.getInput()!;
+			input.value = "我的草稿";
+			open(request);
+			await h.controller.submitCurrentDraft();
+			h.root.querySelector<HTMLButtonElement>('[data-choice="hello"]')!.click();
+			const oldSend = h.root.querySelector<HTMLButtonElement>("[data-quick-input-submit]")!;
+			let release!: (value: QuickInputIntent) => void;
+			host.read.mockImplementationOnce(() => new Promise(resolve => { release = resolve; }));
+			open({ ...request, requestId: "b" });
+			open(null);
+			await Promise.resolve();
+			release({ revision: 3, request, closed: false });
+			await Promise.resolve();
+			expect(document.activeElement).toBe(input);
+			oldSend.dispatchEvent(new MouseEvent("click"));
+			pressKey(input, "Enter", { repeat: true });
+			await Promise.resolve();
+			expect(input.value).toBe("我的草稿");
+			expect(host.close).not.toHaveBeenCalled();
+			expect(h.submit).not.toHaveBeenCalled();
+			await h.controller.submitCurrentDraft();
+			expect(h.submit).toHaveBeenCalledOnce();
+			expect(host.close).toHaveBeenCalledExactlyOnceWith(4, null);
+			h.controller.dispose();
+		});
+
+		it("keeps drafts separate across suite switches and cancels the old request", async () => {
+			const { host, open } = createInputHost(null);
+			const preferences = createPreferencesServiceHarness(createSuiteSwitchPreferences("suite-a"));
+			const h = await mountView({ quickInputHost: host, suiteId: undefined, preferencesService: preferences.service });
+			const input = h.controller.getInput()!;
+			input.value = "原来的草稿";
+			open(request);
+			await Promise.resolve();
+			h.root.querySelector<HTMLButtonElement>("[data-choice]")!.click();
+			preferences.publish(createSuiteSwitchPreferences("suite-b"));
+			expect(host.close).toHaveBeenCalledExactlyOnceWith(2, null);
+			open(null);
+			await Promise.resolve();
+			expect(input.value).toBe("");
+			preferences.publish(createSuiteSwitchPreferences("suite-a"));
+			expect(input.value).toBe("原来的草稿");
+			expect(h.submit).not.toHaveBeenCalled();
+			h.controller.dispose();
+		});
+
+		it("dismisses on Escape without sending a selected line", async () => {
+			const { host } = createInputHost(request);
+			const h = await mountView({ quickInputHost: host });
+			h.root.querySelector<HTMLButtonElement>("[data-choice]")!.click();
+			pressKey(document.body, "Escape");
+			expect(host.close).toHaveBeenCalledExactlyOnceWith(1, null);
+			expect(h.submit).not.toHaveBeenCalled();
+			h.controller.dispose();
+		});
+
+		it("dismisses only after 20 continuous seconds without focus or hover", async () => {
+			const { host } = createInputHost(request);
+			const h = await mountView({ quickInputHost: host });
+			const panel = h.root.querySelector("section")!;
+			vi.useFakeTimers();
+			try {
+				window.dispatchEvent(new Event("blur"));
+				vi.advanceTimersByTime(19_999);
+				panel.dispatchEvent(new Event("pointerenter"));
+				vi.advanceTimersByTime(20_000);
+				expect(host.close).not.toHaveBeenCalled();
+				panel.dispatchEvent(new Event("pointerleave"));
+				vi.advanceTimersByTime(20_000);
+				expect(host.close).toHaveBeenCalledExactlyOnceWith(1, null);
+			} finally {
+				vi.useRealTimers();
+				h.controller.dispose();
+			}
+		});
 	});
 
 	it("focuses the composer on mount", async () => {

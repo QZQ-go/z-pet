@@ -598,6 +598,26 @@ fn parts_restore_into_a_profile_that_never_had_them() {
     assert!(!victim.home().join("data/settings").exists());
 }
 
+#[test]
+fn full_and_partial_restores_preclude_a_first_meeting_even_in_an_empty_destination() {
+    let (root, profile) = fixture();
+    seed(&profile);
+    let source = export_directory(&export(&profile, &ExportOptions::default()).unwrap());
+    assert!(no_prior_restore(&profile));
+    for (name, parts) in [("full", None), ("partial", Some(vec![Part::Settings]))] {
+        let home = root.path().join(name);
+        fs::create_dir_all(&home).unwrap();
+        let destination = second_profile(&home);
+        assert!(no_prior_restore(&destination));
+        let options = RestoreOptions {
+            parts,
+            ..RestoreOptions::default()
+        };
+        restore(&source, &destination, &options).unwrap();
+        assert!(!no_prior_restore(&destination));
+    }
+}
+
 /// 验收要求单独迁移 / 恢复 workspace、suite library、conversation 等分区：每个分区都能
 /// 单独恢复，且只落下自己的单元。
 #[test]

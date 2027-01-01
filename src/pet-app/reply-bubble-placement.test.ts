@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createReplyBubblePlacement, resolveBubblePosition, resolveBubbleSide } from "./reply-bubble-placement";
-import { fitPetOverlayInWindow } from "./control-surface-menu";
+import { combinePetOverlayLayouts, fitPetOverlayInWindow } from "./control-surface-menu";
 import { resolvePetLayoutContract } from "./layout";
 import { createWindowControllerSpy } from "./test-helpers";
 import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
@@ -301,6 +301,26 @@ describe("pet speech bubble placement", () => {
 		expect(panel.x).toBeGreaterThanOrEqual(18);
 		expect(panel.y).toBe(18);
 		expect(panel.tailY).toBe(16);
+	});
+
+	it("keeps the bubble at the cheek when the keyboard extends the opposite edge", async () => {
+		vi.useFakeTimers();
+		vi.stubGlobal("ResizeObserver", class { observe() {} disconnect() {} });
+		const idle = resolvePetLayoutContract(1, false);
+		const keyboard = fitPetOverlayInWindow({ x: -20, y: 180 }, { width: 40, height: 90 }, idle, 1).layout;
+		readPetSpeechAnchor.mockReturnValue({ left: 100, right: 250, y: 140 });
+		const placement = createReplyBubblePlacement(document.createElement("div"), {
+			...createWindowControllerSpy(), getWindowOuterPosition: async () => ({ x: 500, y: 150 }),
+			getScaleFactor: async () => 1, getWorkAreaAt: async () => ({ position: { x: 0, y: 0 }, size: { width: 1440, height: 900 } }),
+		}, {
+			blocked: () => false, currentLayout: () => idle, petScale: () => 1,
+			applyLayout: async next => next && combinePetOverlayLayouts(next, keyboard),
+		});
+		const bubble = document.createElement("div");
+		placement.setBubble(bubble, { measure: () => ({ width: 210, height: 80 }), preferredWidth: () => 210, play() {} });
+		await vi.advanceTimersByTimeAsync(32);
+		expect(parseFloat(bubble.style.left) - keyboard.subjectFrameOffset.x).toBe(250 + 18 - idle.subjectFrameOffset.x);
+		placement.setBubble(null);
 	});
 
 	it("rescales an expanded reply in one layout while the DOM still measures the old face", async () => {

@@ -64,6 +64,17 @@
   -webkit-line-clamp: unset;
 }
 
+.pet-first-meeting .pet-reply-bubble__open {
+  padding-right: 39px;
+}
+
+.pet-first-meeting .pet-reply-bubble__close {
+  position: absolute;
+  top: 12px;
+  right: 8px;
+  pointer-events: auto;
+}
+
 /* Keep the tail in a fixed coordinate system. Translating the SVG along
    with the growing text box introduces subpixel drift in WebKit. */
 .pet-reply-bubble-host[data-pet-directed-bubble] {
@@ -310,6 +321,10 @@
   display: block;
   text-wrap: wrap;
   -webkit-line-clamp: unset;
+}
+
+.pet-reply-bubble-host.pet-first-meeting .pet-reply-bubble__text {
+  text-wrap: balance;
 }
 
 @media (prefers-reduced-motion: no-preference) {

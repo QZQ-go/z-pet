@@ -2,9 +2,10 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2027-01-01（用户套组显式保存 `sway` / `vertical`，内置小 Z 静息动效的本机选择）
+> 最后更新：2027-01-02（内置小 Z 首次见面资格）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化；内置套组启动刷新、提交保护与本机展示偏好归属变化
-> Verified: 2026-12-31
+> Verified: 2027-01-02
+> Code-Anchor: src/shell/pet-first-meeting.ts#consumeFirstMeeting
 > Code-Anchor: src/state/pet-interaction-settings.ts#desktopPetSettings
 > Code-Anchor: src/state/pet-desktop-setting.ts#persistDesktopPetSetting
 > Code-Anchor: src/state/pet-preferences-types.ts#PetSuiteLibrary
@@ -70,6 +71,7 @@
 - `freeActivityLineChancePercent`（同一 profile 的自由活动台词概率，可选 10、25、75、100，缺失或不支持的值按 25 读取）
 - `petInteractions[suiteId]`（本机当前套组的 `touchAi`、`activityContext`，均只接受显式的布尔值 `true` 启用）
 - `globalShortcuts`（本机保存的快捷输入和桌宠显隐组合，缺失时使用平台默认值）
+- `firstMeetingPending`（应用级待展示标记，仅 native 首次安装默认载荷写入 `true`，主桌宠消费成功后置为 `false`）
 - `localAppState.petWindowPosition`（旧版主桌宠窗口位置兼容字段；新事实源在 Host Shell 的 app local data `pet-window-state.json`，该字段仅作为迁移来源，不随套组导出）
 
 其中 `PetPreferences.petScale` 表示用户明确保存的目标大小，也就是 `configuredPetScale`。它不是当前屏幕下实际显示出来的大小，也不是 resize 编辑态最大画布大小。`PetLocalAppState.petScale` 作为当前 active suite 的本机投影 / 兼容字段时同样只承接 configured scale，不能承接屏幕 clamp、窗口 resize echo 或编辑画布推导出来的 effective scale。存储 schema 仍兼容历史上大于 `100%` 的 scale 值，但主窗口 resize 当前只允许用户在 `50%` 到 `100%` 范围内编辑；历史较大值进入主窗口时会被临时投影到当前可编辑 / 可显示上限，只有用户明确保存 resize 才会把配置收敛到该范围。
@@ -119,6 +121,12 @@
 本机应用偏好 `petRecommendationsDismissed` 仅保存显式的 `true`。用户点 × 时通过 `dismissPetRecommendations` 提交。读取、保存时按[套组数量和既有偏好](../../../src/state/pet-preferences-suite-library.ts)判断是否已收起，保存同时检查变更前的库，覆盖旧用户首次操作即删除的情况。此字段不随单只桌宠导出。
 
 `globalShortcuts` 下的 `quickInput` 和 `togglePet` 保存在本机 canonical preferences。原生启动读取组合，缺失时按平台取默认值，再将注册结果留在宿主状态中。控制台读取实际注册状态并发起改键，注册和动作分发由宿主完成。改键需要成功注册与确认保存，宿主启用新组合后广播偏好修订。失败时控制台依据宿主返回状态反馈可用组合。IPC 策略将快捷键读取、改键和录入模式限制在 `pet-console`。录入模式仅在控制台聚焦时把 Z-Pet 已登记的组合交给录入行，失焦或窗口关闭时退出。macOS 以 Carbon 独占注册结果判断占用，系统未报告的其他应用非独占组合仍可能被接受。[原生快捷键](../../../src-tauri/src/platform/shortcuts.rs) · [命令策略](../../../contracts/tauri-command-policy.v1.json)
+
+### 初次见面资格
+
+任一窗口可先完成默认初始化。只有 [Tauri repository](../../../src/state/pet-preferences-tauri-repository.ts) 在 `installPreferences` 带入标记。缺少主文件但留有最近有效备份或版本水位时，宿主去掉这个标记。日常编辑按当前偏好保留它，旧档缺字段、旧设置导入、套组导入、整库替换和最近有效备份恢复均不会取得资格。标记不属于套组包。
+
+[主桌宠](../../../src/bootstrap/main-pet-view.ts) 通过 [app-field 提交](../../../src/shell/pet-first-meeting.ts) 竞争消费。只有本次成功把 `true` 改成 `false` 才能接着核对启动意图、窗口、内置身份和立绘就绪情况。命令行整份或部分恢复后，宿主按恢复回执跳过开场，主桌宠仍消费可能随偏好恢复的标记。存储失败或提交结果未知时跳过。每幕进度和重看只在内存中存在。
 
 ## 当前代码位置
 

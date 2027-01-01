@@ -37,6 +37,7 @@ export interface PetPreferencesCandidate extends LegacySuiteInput {
   petInteractions?: unknown;
   builtinIdleMotionOverride?: unknown;
   petRecommendationsDismissed?: unknown;
+  firstMeetingPending?: unknown;
   globalShortcuts?: unknown;
   suiteLibrary?: unknown;
   suiteRecoverySlots?: unknown;

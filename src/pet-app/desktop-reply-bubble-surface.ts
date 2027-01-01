@@ -291,7 +291,7 @@ const SVG_NAMESPACE = "http://www.w3.org/2000/svg";
 
 /* 贴纸式 ×：同一 path 画两遍，深色粗描边垫底、白色字形压上，锐利边缘在
    任意桌面背景上都干净（文字 glyph + 模糊光晕在白底会糊成灰渍）。 */
-function createCloseIcon(ownerDocument: Document): SVGSVGElement {
+export function createBubbleCloseIcon(ownerDocument: Document): SVGSVGElement {
 	const icon = ownerDocument.createElementNS(SVG_NAMESPACE, "svg");
 	icon.setAttribute("viewBox", "0 0 24 24");
 	icon.setAttribute("width", "18");
@@ -353,7 +353,7 @@ function renderBubble(host: HTMLElement, bubble: PetDesktopReplyBubble | undefin
 	close.className = "pet-reply-bubble__close";
 	close.setAttribute("aria-label", "关闭气泡");
 	close.dataset.petReplyBubbleClose = "true";
-	close.append(createCloseIcon(host.ownerDocument));
+	close.append(createBubbleCloseIcon(host.ownerDocument));
 	const actions = host.ownerDocument.createElement("div");
 	actions.className = "pet-reply-bubble__actions";
 	actions.append(close);

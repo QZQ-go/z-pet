@@ -9,6 +9,7 @@ use tauri::{Manager, WebviewWindow};
 
 use super::diagnostics;
 use super::policy;
+use crate::platform::windowing::quick_input::{self, Choice, FirstMeetingRequest};
 
 mod placement;
 use placement::WindowState as PetWindowState;
@@ -75,9 +76,39 @@ pub(crate) fn cursor_position(
 
 // WebView2 can deadlock if the first quick input window is built in a synchronous IPC handler.
 #[tauri::command]
-pub(crate) async fn open_pet_quick_input_surface(window: WebviewWindow) -> Result<(), String> {
+pub(crate) async fn open_pet_quick_input_surface(
+    window: WebviewWindow,
+    request: Option<FirstMeetingRequest>,
+) -> Result<(), String> {
     policy::require_window_label(&window, &["main"], "open_pet_quick_input_surface")?;
-    crate::platform::windowing::open_quick_input_surface(window.app_handle())
+    quick_input::open(window.app_handle(), request).await
+}
+
+#[tauri::command]
+pub(crate) async fn cancel_first_meeting_input(
+    window: WebviewWindow,
+    request: FirstMeetingRequest,
+) -> Result<(), String> {
+    policy::require_window_label(&window, &["main"], "cancel_first_meeting_input")?;
+    quick_input::cancel(window.app_handle(), request).await
+}
+
+#[tauri::command]
+pub(crate) async fn read_quick_input_intent(
+    window: WebviewWindow,
+) -> Result<quick_input::Intent, String> {
+    policy::require_window_label(&window, &["pet-quick-input"], "read_quick_input_intent")?;
+    Ok(quick_input::read(window.app_handle()).await)
+}
+
+#[tauri::command]
+pub(crate) async fn close_quick_input_intent(
+    window: WebviewWindow,
+    revision: u64,
+    choice: Option<Choice>,
+) -> Result<bool, String> {
+    policy::require_window_label(&window, &["pet-quick-input"], "close_quick_input_intent")?;
+    quick_input::close(window.app_handle(), revision, choice).await
 }
 
 fn require_pet_overlay_command(

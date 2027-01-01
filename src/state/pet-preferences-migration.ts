@@ -126,6 +126,9 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
     ...(builtinIdleMotionOverride ? { builtinIdleMotionOverride } : {}),
     ...(arePetRecommendationsDismissed({ petRecommendationsDismissed: preferences.petRecommendationsDismissed, suiteLibrary })
       ? { petRecommendationsDismissed: true } : {}),
+    ...(typeof preferences.firstMeetingPending === 'boolean'
+      ? { firstMeetingPending: preferences.firstMeetingPending }
+      : {}),
     globalShortcuts: sanitizeGlobalShortcuts(preferences.globalShortcuts),
   };
 }

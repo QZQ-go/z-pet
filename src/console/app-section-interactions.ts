@@ -57,6 +57,8 @@ import { syncConsoleMainScrolled } from "./console-main-scroll";
 import { mountAiModelOverviewInteractions } from "./ai-settings-model-overview-interactions";
 import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
 import { resolvePetScaleForScreen } from "../pet-app/layout";
+import { isFirstMeetingPet, requestFirstMeetingReplay } from "../shell/pet-first-meeting";
+import { tauriPetVisibilityReasonController } from "../shell/pet-visibility-reason";
 import {
 	ACTION_WORKFLOW_BEHAVIOR_EVENT,
 	ACTION_WORKFLOW_DELETE_EVENT,
@@ -448,6 +450,38 @@ export function mountActiveConsoleSectionInteractions({
 
 	if (activeSection === "general") {
 		mounted.generalRootEventsController = new AbortController();
+		const signal = mounted.generalRootEventsController.signal;
+		const replayButton = root.querySelector<HTMLButtonElement>("[data-first-meeting-replay]");
+		replayButton?.addEventListener("click", async () => {
+			if (replayButton.getAttribute("aria-busy") === "true") return;
+			const showUnavailable = (message: string) => {
+				if (!signal.aborted) toastController.show({ title: "暂时无法重看", message });
+			};
+			if (!isFirstMeetingPet(getPreferences())) {
+				showUnavailable("请先切回内置小 Z。");
+				return;
+			}
+			replayButton.setAttribute("aria-busy", "true");
+			try {
+				if (hasTauriRuntime()) {
+					const presence = await tauriPetVisibilityReasonController.readPresenceSnapshot();
+					if (signal.aborted) return;
+					if (!isFirstMeetingPet(getPreferences())) {
+						showUnavailable("请先切回内置小 Z。");
+						return;
+					}
+					if (presence.activePresence !== "desktop" || presence.visibilityReason !== "visible" || presence.mainWindowVisible !== true) {
+						showUnavailable("请先显示桌面上的小 Z。");
+						return;
+					}
+				}
+				await requestFirstMeetingReplay();
+			} catch {
+				showUnavailable("无法连接桌宠，请稍后重试。");
+			} finally {
+				replayButton.removeAttribute("aria-busy");
+			}
+		}, { signal });
 
 		const replyBubbleDurationInput = root.querySelector<HTMLInputElement>(
 			"[data-reply-bubble-duration]",
@@ -575,7 +609,6 @@ export function mountActiveConsoleSectionInteractions({
 		const interval = root.querySelector<HTMLInputElement>("[data-free-activity-interval]")!;
 		const intervalValue = root.querySelector<HTMLOutputElement>("[data-free-activity-interval-value]")!;
 		const intervalStatus = root.querySelector<HTMLElement>("[data-free-activity-interval-status]")!;
-		const signal = mounted.generalRootEventsController.signal;
 		const syncInterval = (): void => {
 			const text = `${interval.value} 秒`;
 			intervalValue.value = text;

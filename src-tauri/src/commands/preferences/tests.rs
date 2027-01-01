@@ -368,6 +368,25 @@ fn payload_limit_is_enforced() {
 }
 
 #[test]
+fn missing_preferences_file_does_not_rearm_first_meeting() {
+    let root = tempfile::tempdir().unwrap();
+    let store = PreferencesStore::new(root.path());
+    let mut defaults = valid_preferences();
+    defaults["firstMeetingPending"] = json!(true);
+    let request = InitializeDefaultRequest {
+        install_preferences: &defaults,
+    };
+    store.initialize_default(&request);
+    assert!(matches!(store.load(), LoadStatus::Ready { preferences, .. }
+        if preferences["firstMeetingPending"] == true));
+    let dir = crate::profile::suite_library_directory(root.path());
+    std::fs::remove_file(dir.join("preferences.json")).unwrap();
+    store.initialize_default(&request);
+    assert!(matches!(store.load(), LoadStatus::Ready { preferences, .. }
+        if preferences.get("firstMeetingPending").is_none()));
+}
+
+#[test]
 fn initialize_default_is_idempotent_when_canonical_exists() {
     let root = tempfile::tempdir().expect("tempdir");
     let store = PreferencesStore::new(root.path());

@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2027-0003](./verifying/ZP-2027-0003-pet-first-meeting.md) | 小 Z 初次引导与免配置的快捷对话体验 | 2027-01-02 |
 | [ZP-2027-0001](./verifying/ZP-2027-0001-vertical-idle-motion-default.md) | 统一在架桌宠和新制桌宠的上下呼吸默认值，保留轻摆选择 | 2027-01-01 |
 
 ## ready
@@ -16,7 +17,6 @@
 | ID | 任务 | 更新 |
 | --- | --- | --- |
 | [ZP-2027-0004](./ready/ZP-2027-0004-pet-touch-bounce.md) | 桌宠触摸反馈与小 Z 摸头演出 | 2027-01-02 |
-| [ZP-2027-0003](./ready/ZP-2027-0003-pet-first-meeting.md) | 小 Z 初次引导与免配置的快捷对话体验 | 2027-01-01 |
 
 ## blocked
 

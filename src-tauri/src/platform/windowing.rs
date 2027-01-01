@@ -9,6 +9,7 @@ use tauri::Listener;
 
 mod chat_handoff;
 mod pet_overlay;
+pub(crate) mod quick_input;
 
 pub(crate) use pet_overlay::{
     init_pet_overlay_state, initialize_pet_overlay, is_pet_overlay_requested, pet_overlay_work_area,
@@ -114,6 +115,7 @@ impl Default for PetVisibilityReason {
 pub(crate) struct PetVisibilityState {
     reason: Mutex<PetVisibilityReason>,
     chat: chat_handoff::ChatHandoffState,
+    quick_input: tokio::sync::Mutex<quick_input::Intent>,
 }
 
 impl PetVisibilityState {
@@ -289,6 +291,7 @@ fn main_pet_always_on_top_for_console_event(label: &str, event: &WindowEvent) ->
 }
 
 pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: &WindowEvent) {
+    quick_input::handle_window_event(window, event);
     if matches!(
         window.label(),
         MAIN_WINDOW_LABEL | PET_QUICK_INPUT_WINDOW_LABEL
@@ -328,6 +331,9 @@ pub(crate) fn set_pet_visibility_reason<R: Runtime>(
     reason: PetVisibilityReason,
 ) {
     manager.state::<PetVisibilityState>().set_reason(reason);
+    if reason != PetVisibilityReason::Visible {
+        quick_input::cancel_if_interrupted(manager);
+    }
     emit_pet_visibility_changed(manager, reason);
     refresh_shell_presence_menu(manager);
 }
@@ -564,17 +570,7 @@ pub(crate) fn clear_chat_handoff_visibility_reason<R: Runtime>(manager: &impl Ma
 pub(crate) fn open_quick_input_surface<R: Runtime>(
     manager: &impl Manager<R>,
 ) -> Result<(), String> {
-    if let Some(chat_window) = manager.get_webview_window(PET_CHAT_WINDOW_LABEL) {
-        if chat_window.is_visible().unwrap_or(false) {
-            show_and_focus_webview_window(manager, &chat_window)?;
-            chat_window
-                .emit(PET_CHAT_FOCUS_COMPOSER_EVENT, ())
-                .map_err(|error| error.to_string())?;
-            return Ok(());
-        }
-    }
-
-    open_or_focus_tool_window(manager, ToolWindowKind::QuickInput)
+    quick_input::open_normal(manager)
 }
 
 pub(crate) fn open_or_focus_tool_window<R: Runtime>(

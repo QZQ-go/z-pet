@@ -1,6 +1,6 @@
 # 小 Z 第一次见面 · 帮我挑个窝吧
 
-> 2027-01-01 已确定「摸头演出 → 免配置快捷对话 → 右键菜单」，开发与验收见 [ZP-2027-0003](../tasks/ready/ZP-2027-0003-pet-first-meeting.md)。下文保留早期「挑位置」方案和试演记录，拖动在新方案里由用户自行探索。
+> 2027-01-01 已确定「摸头演出 → 免配置快捷对话 → 右键菜单」，开发与验收见 [ZP-2027-0003](../tasks/verifying/ZP-2027-0003-pet-first-meeting.md)。下文保留早期「挑位置」方案和试演记录，拖动在新方案里由用户自行探索。
 
 2026-12-28 交互讨论稿。依据见[首启调查与浏览器观察](../material/reports/pet-first-meeting-research-2026-12-28.md)和[桌宠体验优先](../KB/decisions/0016-desktop-pet-first-agent.md)。
 

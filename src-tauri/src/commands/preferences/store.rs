@@ -882,12 +882,21 @@ impl PreferencesStore {
         fingerprint_source: &str,
     ) -> InitializeDefaultOutcome {
         let committed_at = now_rfc3339();
+        let mut preferences = preferences.clone();
+        // A missing canonical file may belong to a previously used profile.
+        if self.watermark_path().try_exists().unwrap_or(true)
+            || self.last_good_path().try_exists().unwrap_or(true)
+        {
+            if let Some(fields) = preferences.as_object_mut() {
+                fields.remove("firstMeetingPending");
+            }
+        }
         let envelope = PreferencesEnvelope {
             schema_version: PREFERENCES_SCHEMA_VERSION,
             revision: 0,
             revision_watermark: Some(0),
             updated_at: committed_at.clone(),
-            preferences: preferences.clone(),
+            preferences,
             receipts: vec![PreferencesEnvelopeReceipt {
                 operation_id: operation_id.to_string(),
                 mutation: PreferencesMutationIdentity {
@@ -1114,12 +1123,16 @@ impl PreferencesStore {
             receipts.drain(..overflow);
         }
 
+        let mut restored_preferences = last_good.preferences.clone();
+        if let Some(preferences) = restored_preferences.as_object_mut() {
+            preferences.remove("firstMeetingPending");
+        }
         let restored = PreferencesEnvelope {
             schema_version: PREFERENCES_SCHEMA_VERSION,
             revision: restored_revision,
             revision_watermark: Some(restored_revision),
             updated_at: committed_at,
-            preferences: last_good.preferences.clone(),
+            preferences: restored_preferences,
             receipts,
             migration: last_good.migration.clone(),
         };

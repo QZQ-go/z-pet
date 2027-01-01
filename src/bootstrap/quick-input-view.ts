@@ -23,7 +23,9 @@ import { resolveCurrentAiSettings } from "../chat/pet-chat-ai-routing-state";
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { openPetConsoleWindow } from "../shell/pet-console-window";
 import { openPetChatWindow, type PetChatFocusTarget } from "../shell/pet-chat-window";
-import { hidePetQuickInputWindow } from "../shell/pet-quick-input-window";
+import { hidePetQuickInputWindow, quickInputHost, type QuickInputHost, type QuickInputIntent, type FirstMeetingResult } from "../shell/pet-quick-input-window";
+import { isTauriRuntime } from "../shell/runtime-environment";
+import { createFirstMeetingInput } from "./quick-input-first-meeting";
 import { createDefaultPetBootstrapContext } from "./default-pet-context";
 import { mountPetTheme } from "../pet-theme";
 import { bootstrapPetPreferences } from "../state/pet-preferences-bootstrap";
@@ -52,6 +54,7 @@ export interface MountQuickInputViewOptions {
 	/** ZP-2026-0086：首启向导记录 store（测试注入；缺省按运行环境解析）。 */
 	firstRunSetupRecordStore?: AiFirstRunSetupRecordStore;
 	hideWindow?: () => void;
+	quickInputHost?: QuickInputHost;
 }
 
 export interface QuickInputViewController {
@@ -165,7 +168,7 @@ export async function mountQuickInputView(
 		: { suiteId: options.suiteId };
 	const suiteIdOverride = options.suiteId;
 
-	const hideWindow = options.hideWindow ?? (() => { void hidePetQuickInputWindow(); });
+	const host = options.quickInputHost ?? (isTauriRuntime() && !options.hideWindow ? quickInputHost : undefined);
 	const onOpenChat = options.onOpenChat ?? ((focusTarget) => { void openPetChatWindow({ focusTarget }); });
 	const onOpenDemoChat = options.onOpenDemoChat ?? (() => { void openPetChatWindow({ demoMode: true }); });
 	// ZP-2026-0086：首启向导记录 store。记录读取失败按"从未交互"处理
@@ -199,6 +202,8 @@ export async function mountQuickInputView(
 			</div>
 		</div>
 	`;
+	const surface = root.querySelector<HTMLElement>("[data-quick-input-surface]")!;
+	const composer = Array.from(surface.children);
 	const input = root.querySelector<HTMLTextAreaElement>("[data-quick-input-text]")!;
 	const recipientElement = root.querySelector<HTMLElement>("[data-quick-input-recipient]")!;
 	const statusElement = root.querySelector<HTMLElement>("[data-quick-input-status]")!;
@@ -206,6 +211,13 @@ export async function mountQuickInputView(
 	const initial = root.querySelector<HTMLElement>("[data-quick-input-initial]")!;
 	const submitButton = root.querySelector<HTMLButtonElement>("[data-quick-input-submit]")!;
 	const closeButton = root.querySelector<HTMLButtonElement>("[data-quick-input-close]")!;
+	let intent: QuickInputIntent = { revision: 0, closed: false, request: null };
+	let intentReady = !host;
+	let intentRead = 0;
+	let closing = false;
+	let meeting: ReturnType<typeof createFirstMeetingInput> | undefined;
+	let unsubscribeIntent: (() => void) | undefined;
+	input.disabled = submitButton.disabled = !intentReady;
 
 	function renderCompanion(): void {
 		const name = currentIdentity.companionName ?? "当前桌宠";
@@ -239,6 +251,7 @@ export async function mountQuickInputView(
 			input.value = drafts.get(currentIdentity.suiteId ?? "") ?? "";
 			setStatus("");
 			subscribeToHostedTurns();
+			if (intent.request && intent.request.suiteId !== currentIdentity.suiteId) hide();
 		}
 	}
 
@@ -388,8 +401,87 @@ export async function mountQuickInputView(
 	});
 
 	function focusInput(): void {
+		if (!intentReady || intent.closed || closing) return;
+		if (meeting) {
+			meeting.focus();
+			return;
+		}
 		input.focus({ preventScroll: true });
 		input.setSelectionRange(input.value.length, input.value.length);
+	}
+
+	function updateControls(): void {
+		const blocked = !intentReady || intent.closed || closing;
+		input.disabled = blocked || !!intent.request;
+		submitButton.disabled = input.disabled || submitting;
+		meeting?.setPending(blocked || intent.request?.suiteId !== currentIdentity.suiteId);
+	}
+
+	async function syncIntent(): Promise<void> {
+		if (!host || disposed) return;
+		const read = ++intentRead;
+		intentReady = false;
+		updateControls();
+		try {
+			unsubscribeIntent ??= await host.listen(() => { void syncIntent(); });
+			const next = await host.read();
+			if (disposed || read !== intentRead) return;
+			if (next.revision !== intent.revision || (next.request && !meeting)) {
+				meeting?.dispose();
+				intent = next;
+				closing = false;
+				// Each opening gets fresh handlers. Late button clicks must never
+				// fall through to the real composer after a shortcut takeover.
+				meeting = next.request ? createFirstMeetingInput(next.request,
+					() => { if (intent === next) void submitCurrentDraft(); },
+					() => { if (intent === next) hide(); },
+				) : undefined;
+				if (meeting) surface.replaceChildren(meeting.panel);
+				else surface.replaceChildren(...composer);
+			}
+			intentReady = true;
+			updateControls();
+			if (intent.request && intent.request.suiteId !== currentIdentity.suiteId) hide();
+			else focusInput();
+		} catch {
+			if (disposed || read !== intentRead) return;
+			if (meeting) meeting.showError("未能确认输入方式，请重新打开。");
+			else setStatus("未能确认输入方式", { label: "重试", run: () => { void syncIntent(); } }, "blocked");
+		}
+	}
+
+	async function closeIntent(choice: FirstMeetingResult["choice"]): Promise<void> {
+		if (disposed || closing || intent.closed) return;
+		if (!host) {
+			if (options.hideWindow) options.hideWindow();
+			else await hidePetQuickInputWindow();
+			return;
+		}
+		const current = intent;
+		closing = true;
+		updateControls();
+		try {
+			const hidden = await host.close(current.revision, choice);
+			if (disposed || current !== intent) return;
+			if (hidden) {
+				current.closed = true;
+				meeting?.dispose();
+			} else await syncIntent();
+		} catch {
+			if (disposed || current !== intent) return;
+			if (meeting) meeting.showError("暂时无法收起，请重试或按 Esc 退出。");
+			else setStatus("暂时无法收起，请重试。", undefined, "blocked");
+		} finally {
+			if (!disposed && current === intent) {
+				closing = false;
+				updateControls();
+				focusInput();
+			}
+		}
+	}
+
+	function hideWindow(): void {
+		if (!intent.request && intentReady) void closeIntent(null);
 	}
 
 	/** ZP-2026-0086：无配置（零连接）用户的向导 + 演示入口；返回是否已渲染。 */
@@ -472,6 +564,7 @@ export async function mountQuickInputView(
 		expected: CompanionTarget | undefined,
 	): Promise<QuickInputSubmission | undefined> {
 		const revision = suiteRevision;
+		const opening = intent;
 		const target = expected ?? await client.resolveCompanion?.(suiteId);
 		if (!target || target.suiteId !== suiteId || disposed || suiteId !== currentIdentity.suiteId) return "blocked";
 		const settingsStore = aiSettingsStore;
@@ -481,7 +574,8 @@ export async function mountQuickInputView(
 			? JSON.stringify(resolveCurrentAiSettings(settingsStore, pinnedSelection))
 			: JSON.stringify(resolveAiModelPoolCandidates(settingsStore));
 		const initialVersion = settingsVersion();
-		const isCurrent = () => !disposed && revision === suiteRevision && suiteId === currentIdentity.suiteId
+		const isCurrent = () => !disposed && opening === intent && intentReady && !intent.closed && !closing
+			&& revision === suiteRevision && suiteId === currentIdentity.suiteId
 			&& settingsStore === aiSettingsStore && initialVersion === settingsVersion();
 		let settings;
 		let readiness: AiChatReadiness;
@@ -543,9 +637,13 @@ export async function mountQuickInputView(
 	}
 
 	async function submitCurrentDraft(): Promise<void> {
-		if (disposed || submitting) {
+		if (disposed || !intentReady || intent.closed || closing) return;
+		if (intent.request) {
+			if (meeting?.choice && intent.request.suiteId === currentIdentity.suiteId) await closeIntent(meeting.choice);
 			return;
 		}
+		if (submitting) return;
+		const opening = intent;
 		const text = input.value;
 		if (!text.trim()) {
 			if (hostedChat) renderHostedSelection();
@@ -561,6 +659,11 @@ export async function mountQuickInputView(
 		const originalSuite = currentIdentity.suiteId;
 		const originalRevision = suiteRevision;
 		try {
+			if (host && (await host.read()).revision !== opening.revision) {
+				await syncIntent();
+				return;
+			}
+			if (disposed || opening !== intent || closing || intent.closed || !intentReady) return;
 			const preferences = suiteIdOverride === undefined ? preferencesService?.getSnapshot() : undefined;
 			if (preferences) applyPreferencesSnapshot(preferences);
 			suiteId = currentIdentity.suiteId;
@@ -575,7 +678,7 @@ export async function mountQuickInputView(
 					return;
 				}
 			}
-			if (disposed || originalRevision !== suiteRevision || !checkReadiness()) return;
+			if (disposed || opening !== intent || !intentReady || intent.closed || closing || originalRevision !== suiteRevision || !checkReadiness()) return;
 
 			if (!hostedChat?.resolveCompanion) {
 				showModelBlocked({ message: "还没有可用的聊天配置" });
@@ -599,7 +702,7 @@ export async function mountQuickInputView(
 			submission = "blocked";
 		} finally {
 			submitting = false;
-			submitButton.disabled = false;
+			updateControls();
 			input.removeAttribute("aria-busy");
 		}
 		if (!submission || disposed) return;
@@ -613,7 +716,7 @@ export async function mountQuickInputView(
 			++selectionRevision;
 			preview = undefined;
 			setStatus("");
-			hideWindow();
+			if (opening === intent) hideWindow();
 			return;
 		}
 
@@ -628,7 +731,7 @@ export async function mountQuickInputView(
 	}
 
 	function hide(): void {
-		hideWindow();
+		void closeIntent(null);
 	}
 
 	function onKeyDown(event: KeyboardEvent): void {
@@ -639,20 +742,34 @@ export async function mountQuickInputView(
 			hide();
 			return;
 		}
-		if (event.target !== input || event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) {
+		if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.keyCode === 229) {
 			return;
 		}
+		if (event.repeat && (root.contains(event.target as Node) || event.target === document.body)) {
+			event.preventDefault();
+			return;
+		}
+		if (meeting) {
+			if (event.target !== document.body && !meeting.panel.contains(event.target as Node)) return;
+			event.preventDefault();
+			if (event.target instanceof HTMLButtonElement) event.target.click();
+			else void submitCurrentDraft();
+			return;
+		}
+		if (event.target !== input) return;
 		event.preventDefault();
 		void submitCurrentDraft();
 	}
 
 	// In WKWebView a mouse click on Send can leave the document body focused.
 	document.addEventListener("keydown", onKeyDown);
-	submitButton.addEventListener("click", () => { void submitCurrentDraft(); });
-	closeButton.addEventListener("click", hide);
+	submitButton.addEventListener("click", () => { if (!intent.request) void submitCurrentDraft(); });
+	closeButton.addEventListener("click", hideWindow);
+	if (host) await syncIntent();
 	// ZP-2026-0097.4：preferences reload 由 mountPetTheme 统一承接（含 suiteOverride）。
 	const refreshOnReveal = () => {
-		focusInput();
+		if (host) void syncIntent();
+		else focusInput();
 		void refreshHostedSelection();
 	};
 	const focusListener = refreshOnReveal;
@@ -681,6 +798,8 @@ export async function mountQuickInputView(
 			unsubscribePreferences?.();
 			unsubscribeAiPersistence?.();
 			unsubscribeHostedTurns?.();
+			unsubscribeIntent?.();
+			meeting?.dispose();
 			unmountPetTheme?.();
 			if (defaultPreferencesState.ownedService) {
 				preferencesService?.unmount();

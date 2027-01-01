@@ -121,7 +121,7 @@ export interface ReplyBubbleLayoutHost {
 	currentLayout(): PetLayoutContract;
 	petScale(): number;
 	blocked(): boolean;
-	applyLayout(layout?: PetLayoutContract): Promise<void>;
+	applyLayout(layout?: PetLayoutContract): Promise<PetLayoutContract | void>;
 }
 
 interface BubbleSpeech extends SpeechLayout {
@@ -381,8 +381,12 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 				: host.currentLayout();
 			const fit = fitPetOverlayInWindow(plan.bounds, plan.bounds, currentLayout, petScale,
 				currentLayout.visualCalibration, manual ? work : undefined);
-			point = fit.position;
-			await host.applyLayout(fit.layout);
+			const applied = await host.applyLayout(fit.layout);
+			// A simultaneous hover rail may extend the window to the left or top.
+			point = applied ? {
+				x: fit.position.x + applied.subjectFrameOffset.x - fit.layout.subjectFrameOffset.x,
+				y: fit.position.y + applied.subjectFrameOffset.y - fit.layout.subjectFrameOffset.y,
+			} : fit.position;
 		}
 		if (version !== revision) return;
 		if (host.blocked()) return retryLater();

@@ -3,6 +3,7 @@ export type PetWindowMode = "small-window" | "single-display-overlay";
 declare global {
 	interface Window {
 		__zpetPetWindowMode?: PetWindowMode;
+		__zpetOrdinaryLaunch?: boolean;
 		__zpetPetOverlayDevFixtures?: boolean;
 		__zpetPetOverlaySessionId?: number;
 	}

@@ -1,8 +1,10 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { emitTo } from '@tauri-apps/api/event';
+import { emitTo, listen } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import { invokeTauriCommand } from './tauri-command-policy';
+import { listenAuthenticatedChatEvent } from './pet-chat-event-relay';
+import { isTauriRuntime } from './runtime-environment';
 
 /**
  * ZP-2026-0076 Wave 2: lightweight quick companion input surface.
@@ -22,16 +24,69 @@ export function buildPetQuickInputUrl(): string {
 	return url.toString();
 }
 
-export function openPetQuickInputSurface(): Promise<void> {
-	return invokeTauriCommand('open_pet_quick_input_surface');
+export interface FirstMeetingRequest {
+	requestId: string;
+	suiteId: string;
+	ribbon: boolean;
+}
+
+export interface FirstMeetingResult {
+	requestId: string;
+	suiteId: string;
+	choice: 'hello' | 'together' | 'ribbon' | null;
+}
+
+export interface QuickInputIntent {
+	revision: number;
+	request: FirstMeetingRequest | null;
+	closed: boolean;
+}
+
+export interface QuickInputHost {
+	read(): Promise<QuickInputIntent>;
+	listen(invalidate: () => void): Promise<() => void>;
+	close(revision: number, choice: FirstMeetingResult['choice']): Promise<boolean>;
+}
+
+export const quickInputHost: QuickInputHost = {
+	read: () => invokeTauriCommand('read_quick_input_intent'),
+	listen: invalidate => listen('z-pet://quick-input/intent-changed', invalidate, { target: PET_QUICK_INPUT_WINDOW_LABEL }),
+	close: (revision, choice) => invokeTauriCommand('close_quick_input_intent', { revision, choice }),
+};
+
+const opening = new Map<string, Promise<void>>();
+
+export async function openPetQuickInputSurface(request?: FirstMeetingRequest): Promise<void> {
+	if (!request) return invokeTauriCommand('open_pet_quick_input_surface');
+	const pending = invokeTauriCommand<void>('open_pet_quick_input_surface', { request });
+	opening.set(request.requestId, pending);
+	try {
+		await pending;
+	} finally {
+		opening.delete(request.requestId);
+	}
+}
+
+export async function cancelFirstMeetingInput(request: FirstMeetingRequest): Promise<void> {
+	// A quick skip can beat the asynchronous WebView2 creation command.
+	await opening.get(request.requestId)?.catch(() => {});
+	return invokeTauriCommand('cancel_first_meeting_input', { request });
+}
+
+export async function listenFirstMeetingInput(listener: (result: FirstMeetingResult) => void): Promise<() => void> {
+	if (!isTauriRuntime()) return () => {};
+	return listenAuthenticatedChatEvent('z-pet://quick-input/first-meeting-result', ({ payload }) => {
+		listener(payload as FirstMeetingResult);
+	});
 }
 
 /** Hiding keeps the WebView alive so a submitted turn keeps running. */
-export async function hidePetQuickInputWindow(): Promise<void> {
+export async function hidePetQuickInputWindow(): Promise<boolean> {
 	try {
 		await getCurrentWindow().hide();
 		// A retained window receives no native destruction event on hide.
 		await emitTo('main', 'z-pet://interaction/interrupt').catch(() => {});
+		return true;
 	} catch (error) {
 		recordRendererDiagnostic({
 			surface: 'quick-input',
@@ -41,6 +96,7 @@ export async function hidePetQuickInputWindow(): Promise<void> {
 			error,
 			payload: { label: PET_QUICK_INPUT_WINDOW_LABEL },
 		});
+		return false;
 	}
 }
 

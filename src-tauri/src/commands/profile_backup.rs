@@ -765,6 +765,21 @@ fn verify(directory: &Path) -> Result<Verified, String> {
     })
 }
 
+/// A partial restore can precede the first creation of the suite library.
+/// Use only the presence of a receipt, leaving the verified files intact.
+pub(crate) fn no_prior_restore(profile: &Profile) -> bool {
+    match fs::read_dir(profile.data_root().join(BACKUPS_DIRECTORY)) {
+        Ok(mut entries) => entries.all(|entry| {
+            entry.is_ok_and(|entry| {
+                let name = entry.file_name();
+                let name = name.to_string_lossy();
+                !(name.starts_with("restore-receipt-") && name.ends_with(".json"))
+            })
+        }),
+        Err(error) => error.kind() == io::ErrorKind::NotFound,
+    }
+}
+
 /// 恢复过程中每个单元的状态，用于回滚。
 #[derive(Clone, Copy)]
 struct Swapped {

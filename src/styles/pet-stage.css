@@ -379,10 +379,9 @@
   transform: scale(0.88);
 }
 
-.pet-hover-actions__hint {
+.pet-hover-actions__hint,
+.pet-context-menu__meeting-label {
   position: absolute;
-  left: calc(var(--pet-menu-button-size, 40px) + 10px);
-  top: 2px;
   max-width: 132px;
   padding: 6px 9px;
   border: 1px solid var(--pet-context-menu-border);
@@ -394,6 +393,52 @@
   line-height: 1.25;
   white-space: nowrap;
   pointer-events: none;
+}
+
+.pet-hover-actions__hint {
+  left: calc(var(--pet-menu-button-size, 40px) + 10px);
+  top: 2px;
+}
+
+.pet-context-menu__meeting-label {
+  width: max-content;
+  padding: 4px 8px;
+}
+
+.pet-context-menu[data-label-side="left"] .pet-context-menu__meeting-label {
+  right: calc(100% + 10px);
+}
+
+.pet-context-menu[data-label-side="right"] .pet-context-menu__meeting-label {
+  left: calc(100% + 10px);
+}
+
+.pet-context-menu[data-label-side="top"] .pet-context-menu__meeting-label {
+  bottom: calc(100% + 8px);
+}
+
+.pet-context-menu[data-label-side="bottom"] .pet-context-menu__meeting-label {
+  top: calc(100% + 8px);
+}
+
+.pet-context-menu[data-compact-labels] button:not(:hover, [data-pet-overlay-hover], :focus) .pet-context-menu__meeting-label {
+  display: none;
+}
+
+.pet-hover-actions__button[data-first-meeting-keyboard]::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--pet-menu-highlight);
+  border-radius: 50%;
+  pointer-events: none;
+  animation: pet-keyboard-emphasis 900ms ease-out 220ms both;
+}
+
+@keyframes pet-keyboard-emphasis {
+  from { opacity: 0; transform: scale(0.94); }
+  35% { opacity: 0.85; }
+  to { opacity: 0; transform: scale(1.18); }
 }
 
 .pet-hover-actions[data-side="left"] .pet-hover-actions__hint {
@@ -415,6 +460,10 @@
   .pet-hover-actions,
   .pet-hover-actions__button {
     transition: none;
+  }
+
+  .pet-hover-actions__button[data-first-meeting-keyboard]::before {
+    animation: none;
   }
 }
 

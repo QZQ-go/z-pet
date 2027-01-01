@@ -322,6 +322,14 @@ fn initial_overlay_monitor<R: Runtime>(app: &tauri::AppHandle<R>) -> Option<taur
         })
 }
 
+fn ordinary_launch(args: impl IntoIterator<Item = std::ffi::OsString>, open_chat: bool) -> bool {
+    // Finder can append a process serial number to an otherwise ordinary launch.
+    !open_chat
+        && args
+            .into_iter()
+            .all(|arg| arg.to_string_lossy().starts_with("-psn_"))
+}
+
 pub(super) fn prepare_deferred_main_window<'a, R: Runtime, M: Manager<R>>(
     manager: &'a M,
     window: &'a tauri::utils::config::WindowConfig,
@@ -330,6 +338,14 @@ pub(super) fn prepare_deferred_main_window<'a, R: Runtime, M: Manager<R>>(
     if window.label != MAIN_WINDOW_LABEL {
         return builder;
     }
+    // Only expose the launch classification. Paths and arguments stay native.
+    let ordinary = ordinary_launch(
+        std::env::args_os().skip(1),
+        cfg!(debug_assertions) && std::env::var("ZPET_DEV_OPEN_CHAT").as_deref() == Ok("1"),
+    ) && crate::profile::Profile::detect()
+        .is_ok_and(|profile| crate::commands::profile_backup::no_prior_restore(&profile));
+    let builder =
+        builder.initialization_script(format!("window.__zpetOrdinaryLaunch = {ordinary};"));
     let state = manager.state::<PetOverlayState>();
     let monitor = if state.requested() {
         initial_overlay_monitor(manager.app_handle())
@@ -794,6 +810,21 @@ pub(super) fn release_pet_overlay_input<R: Runtime>(
 mod tests {
     use super::super::{IDLE_BREATHING_EXPERIMENT_IDENTIFIER, PET_CHAT_WINDOW_LABEL};
     use super::*;
+
+    #[test]
+    fn first_meeting_skips_explicit_launch_intents() {
+        assert!(ordinary_launch(std::iter::empty(), false));
+        assert!(ordinary_launch(std::iter::once("-psn_0_123".into()), false));
+        assert!(!ordinary_launch(std::iter::empty(), true));
+        assert!(!ordinary_launch(
+            std::iter::once("--open-chat".into()),
+            false
+        ));
+        assert!(!ordinary_launch(
+            std::iter::once("指定文件.zpet".into()),
+            false
+        ));
+    }
 
     #[test]
     fn daily_and_isolated_webviews_default_to_overlay_and_allow_small_window_recovery() {

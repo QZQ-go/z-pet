@@ -8,6 +8,13 @@ import type { SetReplyBubble } from "../pet-app/reply-bubble-placement";
 import { attachDesktopReplyBubbleSurface } from "../pet-app/desktop-reply-bubble-surface";
 import { createDesktopPetInteractions } from "../pet-app/desktop-pet-interactions";
 import { createDesktopPetLineSurface } from "../pet-app/desktop-pet-line-surface";
+import { createPetFirstMeeting, type FirstMeetingStage, type PetFirstMeeting } from "../pet-app/first-meeting";
+import { createFirstMeetingSurface } from "../pet-app/first-meeting-bubble";
+import type { PetRuntimePlaybackEvent } from "../runtime/pet-runtime-contract";
+import { consumeFirstMeeting, isFirstMeetingPet, listenFirstMeetingReplay } from "../shell/pet-first-meeting";
+import { cancelFirstMeetingInput, listenFirstMeetingInput, openPetQuickInputSurface } from "../shell/pet-quick-input-window";
+import { tauriPetVisibilityReasonController } from "../shell/pet-visibility-reason";
+import { isTauriRuntime } from "../shell/runtime-environment";
 import { trackPetInteractionOccupancy, petInteractionHost } from "../shell/pet-interaction";
 import { attachHostedChatPetProjection } from "../pet-app/hosted-chat-pet-projection";
 import { createPetQuickReplyExpressionLifecycle } from "../pet-app/quick-reply-expression-lifecycle";
@@ -27,16 +34,45 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	let setReplyBubble: SetReplyBubble | undefined;
 	let interactions: ReturnType<typeof createDesktopPetInteractions> | undefined;
 	let hostVisible = true;
+	let meeting: PetFirstMeeting | undefined;
+	let meetingStage: FirstMeetingStage | undefined;
+	let earlyTouches: PetRuntimePlaybackEvent[] | undefined;
+	let opening = 0;
+	let startupInterrupted = false;
+	function interruptMeeting() {
+		startupInterrupted = true;
+		opening++;
+		earlyTouches = undefined;
+		meeting?.onDismiss();
+	}
 	let preferencesService: PetPreferencesRepositoryService | undefined;
 	let chatActionRuntime: PetChatActionRuntimeBridge | undefined;
 	let activeReplyBubbleOverlay: HTMLElement | null = null;
 	const petVisibilityListeners = new Set<(visible: boolean) => void>();
 	const quickReplyExpressionLifecycle = createPetQuickReplyExpressionLifecycle();
 	await mountPetApp(root, {
-		onPlaybackEvent: event => interactions?.handle(event),
+		createFirstMeeting(stage) {
+			meetingStage = stage;
+			meeting = createPetFirstMeeting({
+				stage,
+				present: createFirstMeetingSurface((element, speech) => setReplyBubble?.(element, speech), interactiveOverlays),
+				open: openPetQuickInputSurface,
+				cancel: cancelFirstMeetingInput,
+				checkInputs: () => { void stopInterrupts.refresh(); },
+			});
+			return meeting;
+		},
+		onInstallIntent: interruptMeeting,
+		onPlaybackEvent(event) {
+			if (earlyTouches && event.selection.userTouch) earlyTouches.push(event);
+			else interactions?.handle(event);
+		},
 		onInteractionInterrupt: () => interactions?.interrupt(),
 		onReplyBubblePlacementReady(set) { setReplyBubble = set; },
-		onPreferencesReady(service) { preferencesService = service; },
+		onPreferencesReady(service) {
+			preferencesService = service;
+			if (window.__zpetOrdinaryLaunch && service.getSnapshot()?.firstMeetingPending) earlyTouches = [];
+		},
 		onChatActionRuntimeReady(bridge) { chatActionRuntime = bridge; },
 		appearance: context.appearance,
 		installedAssetRegistry: context.installedAssetRegistry,
@@ -48,6 +84,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		quickReplyExpressionLifecycle,
 		onPetVisibilityChanged(visible) {
 			hostVisible = visible;
+			if (!visible) interruptMeeting();
 			interactions?.setVisible(visible && !document.hidden);
 			for (const listener of petVisibilityListeners) listener(visible);
 		},
@@ -62,18 +99,29 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		host: petInteractionHost,
 		present: createDesktopPetLineSurface(setReplyBubble),
 	});
-	const updateVisibility = () => interactions?.setVisible(hostVisible && !document.hidden);
-	updateVisibility();
+	const updateVisibility = () => {
+		if (document.hidden) interruptMeeting();
+		interactions?.setVisible(hostVisible && !document.hidden);
+	};
+	// WKWebView can still report the initial, hidden backing window for a
+	// frame after show(). Only a subsequent hide is a dismissal.
+	interactions.setVisible(hostVisible && !document.hidden);
 	document.addEventListener("visibilitychange", updateVisibility);
-	const stopPreferences = mountedPreferences.subscribe(interactions.update);
+	const stopPreferences = mountedPreferences.subscribe(snapshot => {
+		if (!isFirstMeetingPet(snapshot)) interruptMeeting();
+		interactions?.update(snapshot);
+	});
 	let turnActive = false;
 	let replyVisible = false;
 	let inputVisible = false;
-	const syncOccupancy = () => interactions?.setOccupied(turnActive || replyVisible || inputVisible);
+	const syncOccupancy = () => {
+		if (turnActive || replyVisible) interruptMeeting();
+		interactions?.setOccupied(turnActive || replyVisible || inputVisible);
+	};
 	const stopInterrupts = trackPetInteractionOccupancy(visible => {
 		inputVisible = visible;
 		syncOccupancy();
-	});
+	}, (chat, quick) => meeting?.inputsChecked(chat, quick));
 
 	// One host subscription drives the pet's pose, activity and settled replies.
 	const detachReplyBubble = attachDesktopReplyBubbleSurface({
@@ -113,11 +161,51 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 			void openPetChatWindow({ focusTarget: target });
 		},
 	});
+	const results = listenFirstMeetingInput(result => meeting?.received(result)).catch(() => undefined);
+	const replay = listenFirstMeetingReplay(() => { void beginMeeting(false); }).catch(() => undefined);
+	async function beginMeeting(first: boolean) {
+		const attempt = ++opening;
+		try {
+			// The marker is consumed even when another launch intent owns this start.
+			if (first && (!await consumeFirstMeeting(mountedPreferences) || !window.__zpetOrdinaryLaunch || startupInterrupted)) return;
+			if (!meetingStage || !meeting || attempt !== opening || !await results) return;
+			if (first && document.hidden) {
+				await new Promise<void>(resolve => {
+					const visible = () => {
+						document.removeEventListener("visibilitychange", visible);
+						clearTimeout(timeout);
+						resolve();
+					};
+					const timeout = setTimeout(visible, 2_000);
+					document.addEventListener("visibilitychange", visible);
+				});
+			}
+			const [ready, free, presence] = await Promise.all([
+				meetingStage.prepare(), stopInterrupts.refresh(),
+				isTauriRuntime() ? tauriPetVisibilityReasonController.readPresenceSnapshot() : undefined,
+			]);
+			if (!ready || !free || attempt !== opening || document.hidden || !hostVisible || inputVisible || turnActive || replyVisible) return;
+			if (presence && (!presence.mainWindowVisible || presence.chatWindowOpen || presence.visibilityReason !== "visible")) return;
+			const current = mountedPreferences.getSnapshot();
+			if (!current || !isFirstMeetingPet(current)) return;
+			interactions?.interrupt();
+			meeting.start(current.suiteLibrary.activeSuiteId, earlyTouches);
+		} catch {
+			// Missing geometry, image or host state must never promote a fallback to a first run.
+			if (attempt === opening) meeting?.onDismiss();
+		} finally {
+			if (attempt === opening) earlyTouches = undefined;
+		}
+	}
 	window.addEventListener("beforeunload", () => {
+		interruptMeeting();
+		void replay.then(stop => stop?.());
+		void results.then(stop => stop?.());
 		document.removeEventListener("visibilitychange", updateVisibility);
 		stopInterrupts();
 		stopPreferences();
 		interactions?.dispose();
 		detachReplyBubble();
 	}, { once: true });
+	await beginMeeting(true);
 }

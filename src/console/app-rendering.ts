@@ -505,6 +505,12 @@ function renderGeneralWorkspace(
 								<span aria-hidden="true">秒</span>
 							</div>
 						</div>
+						<div class="pet-ui-settings-row pet-console-general-row">
+							<div class="pet-ui-settings-row__copy"><strong>小 Z 的初次见面</strong></div>
+							<div class="pet-ui-settings-row__actions pet-console-general-row__actions">
+								<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-first-meeting-replay>重看初次见面</button>
+							</div>
+						</div>
 					</div>
 				</section>
 			</div>

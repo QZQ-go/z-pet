@@ -22,9 +22,12 @@ import {
 } from "./layout";
 import type { ReplyBubbleLayoutHost } from "./reply-bubble-placement";
 import {
+  CONTEXT_MENU_SHADOW_SAFE_INSET_PX,
   type ContextMenuWorkArea,
   type PetContextControlsLayout,
+  combinePetOverlayLayouts,
   fitPetOverlayInWindow,
+  layoutFirstMeetingMenu,
   readMenuVisualBounds,
   resolvePetContextControlsLayout,
 } from "./control-surface-menu";
@@ -79,7 +82,19 @@ interface PetControlSurfaceElements {
   resizeHandles: HTMLElement[];
 }
 
+export type FirstMeetingMode = 'off' | 'quiet' | 'keyboard';
+
+interface FirstMeetingControls {
+  openQuickInput(): void | Promise<void>;
+  onMenuOpening(): void;
+  onMenuReady(): void;
+  onMenuFailed(): void;
+  onDragChange(dragging: boolean): void;
+  onDismiss(): void;
+}
+
 interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
+  firstMeeting?: FirstMeetingControls;
   configureReplyBubbleLayout?: (host: ReplyBubbleLayoutHost) => void;
   configuredPetScale: number;
   maxPetScale?: number;
@@ -123,6 +138,7 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
 
 export interface PetControlSurface {
   attach(): void;
+  setFirstMeetingMode(mode: FirstMeetingMode): void;
   consumeSuppressedClick(): boolean;
   hasActivePointerGesture(): boolean;
   isContextMenuOpen(): boolean;
@@ -199,6 +215,7 @@ export function createPetControlSurface({
   openLabWindow,
   openSettingsWindow,
   openResizeEditor,
+  firstMeeting,
   dispatchRuntimeCommand,
   getInteractiveOverlays,
 }: CreatePetControlSurfaceOptions): PetControlSurface {
@@ -230,6 +247,15 @@ export function createPetControlSurface({
   const browserPreview = !canExpandMenuWindow && !isTauriRuntime();
   const stage = card.closest<HTMLElement>('.pet-stage');
   const menuButtons = Array.from(contextMenu.querySelectorAll<HTMLButtonElement>('button[data-action]'));
+  const meetingLabels = menuButtons.flatMap(button => {
+    const action = button.dataset.action;
+    if (action !== 'open-chat' && action !== 'open-settings') return [];
+    const label = document.createElement('span');
+    label.className = 'pet-context-menu__meeting-label';
+    label.setAttribute('aria-hidden', 'true');
+    label.textContent = action === 'open-chat' ? '聊天' : '控制台';
+    return [{ button, label, title: button.getAttribute('title') }];
+  });
   const hoverActionButtons = [quickInputAction, chatAction]
     .filter((button): button is HTMLElement => button !== undefined);
   const menuMotion = createContextMenuMotion(menuButtons);
@@ -249,6 +275,10 @@ export function createPetControlSurface({
   let pendingQuickChatRect: DOMRect | undefined;
   let quickActionHintTimer: number | undefined;
   let quickActionHintUsed = false;
+  let meetingMode: FirstMeetingMode = 'off';
+  let meetingRevision = 0;
+  let emphasizeKeyboard = false;
+  let meetingMenu: 'opening' | 'ready' | undefined;
   let menuControls: PetContextControlsLayout | undefined;
   let isContextMenuLeaving = false;
   let isResizeEditing = false;
@@ -377,12 +407,7 @@ export function createPetControlSurface({
     return intersectionWidth * intersectionHeight;
   }
 
-  function positionHoverActions(): boolean {
-    const layout = appliedLayout ?? resolvePetLayoutContract(
-      getActiveScale(), false, getWindowLayoutMode(), getVisualCalibration?.(),
-    );
-    const pet = readMenuVisualBounds(card, layout, getActiveScale());
-    const workArea = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+  function placeHoverControls(pet: ContextMenuWorkArea, workArea: ContextMenuWorkArea) {
     const candidates = (['left', 'right'] as const).map((preferSide) => ({
       preferSide,
       controls: resolvePetContextControlsLayout(pet, workArea, hoverActionButtons.length, {
@@ -401,6 +426,27 @@ export function createPetControlSurface({
     const selected = candidates.reduce((best, candidate) =>
       candidateScore(candidate) < candidateScore(best) ? candidate : best);
     const { controls } = selected;
+    // At a screen edge both candidates can be on the same side as the
+    // invitation. Leave space below the entire sentence, including its shadow.
+    if (meetingMode === 'keyboard' && candidateScore(selected)) {
+      const bottom = Math.max(...replyRects.map(rect => rect.bottom));
+      const top = Math.min(...replyRects.map(rect => rect.top));
+      const below = bottom + 12;
+      const above = top - 12 - controls.size.height;
+      const inset = CONTEXT_MENU_SHADOW_SAFE_INSET_PX;
+      if (below + controls.size.height <= workArea.y + workArea.height - inset) controls.position.y = below;
+      else if (above >= workArea.y + inset) controls.position.y = above;
+    }
+    return controls;
+  }
+
+  function positionHoverActions(): boolean {
+    const layout = appliedLayout ?? resolvePetLayoutContract(
+      getActiveScale(), false, getWindowLayoutMode(), getVisualCalibration?.(),
+    );
+    const pet = readMenuVisualBounds(card, layout, getActiveScale());
+    const workArea = { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight };
+    const controls = placeHoverControls(pet, workArea);
     hoverActions.style.left = `${controls.position.x}px`;
     hoverActions.style.top = `${controls.position.y}px`;
     hoverActions.style.width = `${controls.size.width}px`;
@@ -460,27 +506,7 @@ export function createPetControlSurface({
       height: workArea.size.height / scale,
     };
     const pet = readMenuVisualBounds(card, currentLayout, getActiveScale());
-    const replyRects = (getInteractiveOverlays?.() ?? [])
-      .filter((overlay) => overlay.hasAttribute('data-pet-reply-bubble-host') && isVisibleElement(overlay))
-      .map((overlay) => overlay.getBoundingClientRect());
-    const candidates = (['left', 'right'] as const).map((preferSide) => ({
-      preferSide,
-      controls: resolvePetContextControlsLayout(pet, localWorkArea, hoverActionButtons.length, {
-        arrangement: 'single-column', preferSide,
-      }),
-    }));
-    const score = (candidate: typeof candidates[number]) => candidate.controls.offsets.reduce(
-      (total, offset) => total + replyRects.reduce((overlap, rect) => overlap + overlapArea(
-        candidate.controls.position.x + offset.x,
-        candidate.controls.position.y + offset.y,
-        candidate.controls.buttonSize,
-        candidate.controls.buttonSize,
-        rect,
-      ), 0),
-      0,
-    );
-    const selected = candidates.reduce((best, candidate) => score(candidate) < score(best) ? candidate : best);
-    const controls = selected.controls;
+    const controls = placeHoverControls(pet, localWorkArea);
     const plan = fitPetOverlayInWindow(controls.position, controls.size, currentLayout, getActiveScale());
     quickActionLayout = plan.layout;
     await syncUi(previousState);
@@ -497,10 +523,18 @@ export function createPetControlSurface({
     quickInputAction.setAttribute('title', '快捷输入');
     hoverActions.dataset.visible = 'true';
     delete hoverActions.dataset.leaving;
+    if (meetingMode === 'keyboard' && emphasizeKeyboard) {
+      emphasizeKeyboard = false;
+      quickInputAction.setAttribute('data-first-meeting-keyboard', '');
+    }
     if (hoverActionControls) hoverActionsMotion.play(hoverActionControls, 'in');
   }
 
   function showHoverQuickActions(): void {
+    if (!canShowHoverQuickActions()) {
+      hoverQuickActions.cancel();
+      return;
+    }
     const isReturningDuringExit = !hoverActions.hidden && hoverActions.dataset.leaving === 'true';
     if (hoverActions.hidden) {
       prepareChatActionForHover();
@@ -555,6 +589,7 @@ export function createPetControlSurface({
     delete hoverActions.dataset.leaving;
     hoverActionsMotion.cancel();
     quickInputAction.removeAttribute('style');
+    quickInputAction.removeAttribute('data-first-meeting-keyboard');
     quickInputAction.setAttribute('tabindex', '-1');
     returnChatActionToMenu();
     if (shouldRestoreWindow) {
@@ -599,6 +634,24 @@ export function createPetControlSurface({
     onHide: hideHoverQuickActions,
     exitDurationMs: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : undefined,
   });
+
+  function setFirstMeetingMode(mode: FirstMeetingMode): void {
+    if (mode === meetingMode) return;
+    if (meetingMode === 'off') {
+      quickActionHintUsed = true;
+      emphasizeKeyboard = true;
+    }
+    meetingMode = mode;
+    ++meetingRevision;
+    if (mode === 'off' && meetingMenu === 'opening') meetingMenu = undefined;
+    if (mode === 'keyboard') {
+      // The user may still be pointing at the same pixel after the head pat.
+      hoverQuickActions.cancel({ blockUntilPointerExit: false });
+      void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
+    } else {
+      hoverQuickActions.cancel();
+    }
+  }
 
   function animateChatActionFromHoverPosition(): void {
     const start = pendingQuickChatRect;
@@ -808,7 +861,9 @@ export function createPetControlSurface({
     const resizeLayoutActive = isResizeLayoutActive();
     const layoutMode = getWindowLayoutMode();
     const syncVersion = ++uiSyncVersion;
-    const targetMenuLayout = contextMenuLayout ?? quickActionLayout
+    const hoverLayout = quickActionLayout && replyLayout
+      ? combinePetOverlayLayouts(replyLayout, quickActionLayout) : quickActionLayout;
+    const targetMenuLayout = contextMenuLayout ?? hoverLayout
       ?? (isContextMenuOpen || resizeLayoutActive ? undefined : replyLayout);
     const transitionFrom = canExpandMenuWindow && (targetMenuLayout || menuWindowTransition || replyTransitioning)
       ? appliedLayout : undefined;
@@ -890,6 +945,26 @@ export function createPetControlSurface({
     return () => contextMenuVisibilityListeners.delete(listener);
   }
 
+  function completeMeetingMenu(requestId: number): void {
+    if (meetingMenu !== 'opening' || requestId !== contextMenuRequestId || isContextMenuPositioning) return;
+    meetingMenu = 'ready';
+    for (const { button, label } of meetingLabels) {
+      button.removeAttribute('title');
+      button.append(label);
+    }
+    firstMeeting?.onMenuReady();
+  }
+
+  function revealContextMenu(): void {
+    if (!menuControls) return;
+    const requestId = contextMenuRequestId;
+    const animation = menuMotion.play(menuControls, 'in');
+    animateChatActionFromHoverPosition();
+    if (meetingMenu !== 'opening') return;
+    if (animation) void animation.then(() => completeMeetingMenu(requestId));
+    else completeMeetingMenu(requestId);
+  }
+
   function closeContextMenu(options: { refreshRestCycle?: boolean; restoreFocus?: boolean; immediate?: boolean } = {}): void {
     const refreshRestCycle = options.refreshRestCycle ?? true;
     cancelScheduledContextMenuClose();
@@ -907,6 +982,16 @@ export function createPetControlSurface({
     isContextMenuPositioning = false;
     const wasContextMenuOpen = isContextMenuOpen;
     isContextMenuOpen = false;
+    const meetingMenuFailed = meetingMenu === 'opening';
+    if (meetingMenu === 'ready') {
+      for (const { button, label, title } of meetingLabels) {
+        label.remove();
+        if (title !== null) button.setAttribute('title', title);
+      }
+    }
+    meetingMenu = undefined;
+    delete contextMenu.dataset.labelSide;
+    contextMenu.removeAttribute('data-compact-labels');
     isContextMenuHovered = false;
     contextMenuKeyboardMode = false;
     lastPointerProtectionPoint = null;
@@ -944,6 +1029,7 @@ export function createPetControlSurface({
     if (wasContextMenuOpen) {
       notifyContextMenuVisibility(false);
     }
+    if (meetingMenuFailed) firstMeeting?.onMenuFailed();
     void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
     void dispatchRuntimeCommand({ type: 'close-context-menu-pose', delayMs: PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS });
 
@@ -990,7 +1076,13 @@ export function createPetControlSurface({
 
   function applyContextControlsLayout(workArea: ContextMenuWorkArea, layout: PetLayoutContract) {
     const pet = readMenuVisualBounds(card, layout, getActiveScale());
-    const controls = resolvePetContextControlsLayout(pet, workArea, menuButtons.length);
+    let controls = resolvePetContextControlsLayout(pet, workArea, menuButtons.length);
+    if (meetingMenu) {
+      const labeled = layoutFirstMeetingMenu(controls, workArea);
+      contextMenu.dataset.labelSide = labeled.side;
+      contextMenu.toggleAttribute('data-compact-labels', labeled.compact);
+      controls = labeled.controls;
+    }
     if (menuControls && !canExpandMenuWindow) menuMotion.reflow(menuControls, controls);
     menuControls = controls;
     contextMenu.style.width = `${controls.size.width}px`;
@@ -1070,6 +1162,13 @@ export function createPetControlSurface({
       x: (menuScreenPoint.x - actualOrigin.x) / actualScale,
       y: (menuScreenPoint.y - actualOrigin.y) / actualScale,
     };
+    // A display change during the native move can leave an otherwise valid
+    // menu outside the WebView. Keep the invitation retryable in that case.
+    if (meetingMenu === 'opening' && (contextMenuPosition.x < -1 || contextMenuPosition.y < -1
+      || contextMenuPosition.x + controls.size.width > window.innerWidth + 1
+      || contextMenuPosition.y + controls.size.height > window.innerHeight + 1)) {
+      throw new Error('Menu outside the resized viewport');
+    }
     isContextMenuPositioning = false;
     await syncUi(captureUiState(), { syncWindow: false });
   }
@@ -1093,13 +1192,11 @@ export function createPetControlSurface({
       if (menuWindowTransition !== transition) return;
       menuWindowTransition = null;
       if (!isContextMenuOpen || requestId !== contextMenuRequestId) return;
-      if (opening && menuControls) {
-        menuMotion.play(menuControls, 'in');
-        animateChatActionFromHoverPosition();
-      }
       focused?.focus({ preventScroll: true });
       if (opening) void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
       void dispatchRuntimeCommand({ type: 'refresh-interactivity' });
+      if (opening) revealContextMenu();
+      else completeMeetingMenu(requestId);
       reflowForVisualChange();
     });
   }
@@ -1141,7 +1238,7 @@ export function createPetControlSurface({
       return;
     }
     const previousState = captureUiState();
-    const currentLayout = replyLayout ?? contextMenuLayout ?? quickActionLayout
+    const currentLayout = contextMenuLayout ?? (quickActionLayout && appliedLayout) ?? replyLayout
       ?? resolvePetLayoutContract(getActiveScale(), false, previousState.layoutMode, getVisualCalibration?.());
     if (hoverQuickActions.isVisible() && chatAction?.parentNode === hoverActions) {
       pendingQuickChatRect = chatAction.getBoundingClientRect();
@@ -1176,6 +1273,10 @@ export function createPetControlSurface({
     lastPointerProtectionPoint = null;
     contextMenu.hidden = false;
     contextMenu.style.visibility = isContextMenuPositioning ? 'hidden' : '';
+    if (meetingMode !== 'off') {
+      meetingMenu = 'opening';
+      firstMeeting?.onMenuOpening();
+    }
     notifyContextMenuVisibility(true);
     if (canExpandMenuWindow) {
       positionNativeMenu(position, previousState, currentLayout, true);
@@ -1184,15 +1285,13 @@ export function createPetControlSurface({
 
     void syncUi(previousState);
     placeContextControlsInBrowserWindow();
-    if (menuControls) {
-      menuMotion.play(menuControls, 'in');
-      animateChatActionFromHoverPosition();
-    }
     void dispatchRuntimeCommand({ type: 'open-context-menu-pose' });
     menuButtons[0].focus({ preventScroll: true });
+    revealContextMenu();
   }
 
   function resetDragTracking(): void {
+    const wasDragging = dragTriggered;
     clearDocumentSelection();
     dragStartPosition = null;
     overlayDragStartAnchor = null;
@@ -1201,6 +1300,7 @@ export function createPetControlSurface({
     manualResizeSession = null;
     window.removeEventListener('mousemove', handleWindowMouseMove);
     window.removeEventListener('mouseup', handleWindowMouseUp);
+    if (wasDragging && meetingMode !== 'off') firstMeeting?.onDragChange(false);
   }
 
   function cancelResizePointerRelease(): void {
@@ -1248,6 +1348,7 @@ export function createPetControlSurface({
   }
 
   function handleResizeAction(): void {
+    if (meetingMode !== 'off') firstMeeting?.onDismiss();
     // Only the expandable native window rebases to idle before editing.
     // On a fixed canvas, keep the subject anchored to its menu layout.
     const previousState = canExpandMenuWindow ? undefined : captureUiState();
@@ -1404,7 +1505,14 @@ export function createPetControlSurface({
     event.stopPropagation();
     if (hoverActions.hidden || !hoverQuickActions.isVisible()) return;
     hoverQuickActions.cancel({ blockUntilPointerExit: true });
-    afterHoverActionsRestored(() => openQuickInputWindow?.());
+    if (meetingMode === 'keyboard') {
+      const revision = meetingRevision;
+      afterHoverActionsRestored(() => {
+        if (revision === meetingRevision && !isContextMenuOpen) return firstMeeting?.openQuickInput();
+      });
+    } else {
+      afterHoverActionsRestored(() => openQuickInputWindow?.());
+    }
   }
 
   function handleHoverChatAction(event: MouseEvent): void {
@@ -1412,6 +1520,7 @@ export function createPetControlSurface({
     event.preventDefault();
     event.stopPropagation();
     hoverQuickActions.cancel({ blockUntilPointerExit: true });
+    if (meetingMode !== 'off') firstMeeting?.onDismiss();
     afterHoverActionsRestored(() => openChatWindow?.());
   }
 
@@ -1420,6 +1529,7 @@ export function createPetControlSurface({
     event.preventDefault();
     event.stopPropagation();
     hoverQuickActions.cancel({ blockUntilPointerExit: true });
+    if (meetingMode !== 'off') firstMeeting?.onDismiss();
   }
 
   function handleHoverActionsFocusOut(): void {
@@ -1427,7 +1537,7 @@ export function createPetControlSurface({
   }
 
   function canShowHoverQuickActions(): boolean {
-    return !isContextMenuOpen && !isContextMenuLeaving && !isContextMenuPositioning
+    return meetingMode !== 'quiet' && !isContextMenuOpen && !isContextMenuLeaving && !isContextMenuPositioning
       && !isResizeLayoutActive() && !isResizeExitClosing
       && dragStartPosition === null && activeResizeCorner === null && manualResizeSession === null
       && !isResizePointerSessionActive;
@@ -1686,7 +1796,10 @@ export function createPetControlSurface({
       return;
     }
 
-    dragTriggered = true;
+    if (!dragTriggered) {
+      dragTriggered = true;
+      if (meetingMode !== 'off') firstMeeting?.onDragChange(true);
+    }
     suppressNextClick = !isResizeEditing;
     void dispatchRuntimeCommand({ type: 'interrupt-rest-cycle' });
     if (isOverlayWindow) {
@@ -1766,6 +1879,8 @@ export function createPetControlSurface({
   function bindContextMenuAction(action: HTMLElement | undefined, handler: () => void): void {
     action?.addEventListener('click', (event) => {
       if (!isContextMenuOpen || isContextMenuPositioning || contextMenuActionHandled) return;
+      // An action can already be clicked during the opening animation.
+      completeMeetingMenu(contextMenuRequestId);
       contextMenuActionHandled = true;
       cancelScheduledContextMenuClose();
       const requestId = contextMenuRequestId;
@@ -1815,7 +1930,8 @@ export function createPetControlSurface({
   // Idle calibration and the independent scale editor can resize the native
   // window without going through syncUi. Start with the live idle envelope.
   function currentBubbleLayout(): PetLayoutContract {
-    return quickActionLayout ?? replyLayout ?? resolvePetLayoutContract(getActiveScale(), false, 'idle', getVisualCalibration?.());
+    return (quickActionLayout && appliedLayout) ?? replyLayout
+      ?? resolvePetLayoutContract(getActiveScale(), false, 'idle', getVisualCalibration?.());
   }
 
   configureReplyBubbleLayout?.({
@@ -1824,10 +1940,10 @@ export function createPetControlSurface({
     blocked: () => isContextMenuOpen || Boolean(menuWindowTransition) || isResizeLayoutActive(),
     async applyLayout(next) {
       if (!replyLayout && !next) return;
-      if (next && replyLayout && appliedLayout === replyLayout &&
+      if (next && replyLayout && (appliedLayout === replyLayout || quickActionLayout) &&
         next.windowSize.width === replyLayout.windowSize.width && next.windowSize.height === replyLayout.windowSize.height &&
         next.subjectFrameOffset.x === replyLayout.subjectFrameOffset.x && next.subjectFrameOffset.y === replyLayout.subjectFrameOffset.y &&
-        next.subjectFrameSize.width === replyLayout.subjectFrameSize.width && next.subjectFrameSize.height === replyLayout.subjectFrameSize.height) return;
+        next.subjectFrameSize.width === replyLayout.subjectFrameSize.width && next.subjectFrameSize.height === replyLayout.subjectFrameSize.height) return appliedLayout;
       ++replyLayoutVersion;
       if (next && !replyLayout) appliedLayout = currentBubbleLayout();
       replyLayout = next;
@@ -1835,6 +1951,7 @@ export function createPetControlSurface({
       replyTransitioning = true;
       try {
         await syncUi();
+        return appliedLayout;
       } finally {
         replyTransitioning = false;
       }
@@ -1843,6 +1960,7 @@ export function createPetControlSurface({
   syncUi();
 
   return {
+    setFirstMeetingMode,
     attach(): void {
 			isAttached = true;
       card.addEventListener('mousedown', handleCardMouseDown);
@@ -1905,6 +2023,7 @@ export function createPetControlSurface({
       document.addEventListener('keydown', (event) => {
         if (event.key === 'Escape' && isContextMenuOpen) {
           event.preventDefault();
+          if (meetingMenu === 'opening') firstMeeting?.onDismiss();
           closeContextMenu({ restoreFocus: true });
         }
       });
@@ -2039,6 +2158,7 @@ export function createPetControlSurface({
 }
 
 interface CreateMountedPetControlSurfaceOptions {
+  firstMeeting?: FirstMeetingControls;
 	configureReplyBubbleLayout?: (host: ReplyBubbleLayoutHost) => void;
 	elements: MountedPetAppElements;
 	configuredPetScale: number;
@@ -2071,6 +2191,7 @@ interface CreateMountedPetControlSurfaceOptions {
 }
 
 export function createMountedPetControlSurface({
+  firstMeeting,
 	configureReplyBubbleLayout,
 	elements,
 	configuredPetScale,
@@ -2089,6 +2210,7 @@ export function createMountedPetControlSurface({
 	const defaultWindowActions = createDefaultControlSurfaceWindowActions();
 
 	return createPetControlSurface({
+    firstMeeting,
 		configureReplyBubbleLayout,
 		card: elements.card,
 		contextMenu: elements.contextMenu,

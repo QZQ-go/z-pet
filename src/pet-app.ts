@@ -7,6 +7,7 @@ import { createTauriAppDataAssetStoreDriver } from "./asset-store/pet-tauri-app-
 import { recordRendererDiagnostic } from "./diagnostics/local-diagnostic-producer";
 import { attachPetChatActionRuntimeBridge, type PetChatActionRuntimeBridge } from "./pet-app/chat-action-bridge";
 import type { PetQuickReplyExpressionLifecycle } from "./pet-app/quick-reply-expression-lifecycle";
+import type { FirstMeetingStage, PetFirstMeeting } from "./pet-app/first-meeting";
 import { mountPetTheme } from "./pet-theme";
 import { createReplyBubblePlacement, type SetReplyBubble } from "./pet-app/reply-bubble-placement";
 import { createMountedPetControlSurface } from "./pet-app/control-surface";
@@ -38,7 +39,7 @@ import {
 } from "./pet-app/layout";
 import type { PetHitTester } from "./runtime/pet-hit-test";
 import type { PetRuntime } from "./runtime/pet-runtime";
-import type { PetRuntimePlaybackEvent } from "./runtime/pet-runtime-contract";
+import { PET_FLIP_TRANSITION_CLASS, type PetRuntimePlaybackEvent } from "./runtime/pet-runtime-contract";
 import type { PetSuite } from "./suite/pet-suite-model";
 import {
 	createPetPerformanceProfile,
@@ -60,6 +61,8 @@ import { createPetResizeEditorHandoff } from "./pet-app/resize-editor-handoff";
 import type { PetResizeEditorVisualGeometryPayload } from "./resize-editor/events";
 
 interface MountPetAppOptions {
+	createFirstMeeting?: (stage: FirstMeetingStage) => PetFirstMeeting;
+	onInstallIntent?: () => void;
 	onPlaybackEvent?: (event: PetRuntimePlaybackEvent) => void;
 	onInteractionInterrupt?: () => void;
 	onReplyBubblePlacementReady?: (setBubble: SetReplyBubble) => void;
@@ -120,6 +123,8 @@ export async function mountPetApp(
 		quickReplyExpressionLifecycle,
 		onReplyBubblePlacementReady,
 		onPlaybackEvent,
+		createFirstMeeting,
+		onInstallIntent,
 		onInteractionInterrupt,
 		onPreferencesReady,
 		onChatActionRuntimeReady,
@@ -431,6 +436,7 @@ export async function mountPetApp(
 
 	let runtime: PetRuntime;
 	let controlSurface: PetControlSurface;
+	let meeting: PetFirstMeeting | undefined;
 	const interactiveOverlays = providedInteractiveOverlays ?? new Set<HTMLElement>();
 	const getRuntime = (): PetRuntime => runtime;
 	const getControlSurface = (): PetControlSurface => controlSurface;
@@ -448,7 +454,14 @@ export async function mountPetApp(
 		initialPreferences,
 		initialRuntimeProjection,
 		performanceProfile,
+		onVisualTransitionComplete(mode) {
+			if (mode === "idle" && meeting?.active) queueMicrotask(meeting.onIdle);
+		},
 		onPlaybackEvent: !isDcompNativePetSurfaceSpikeMode() && !idleExperiment && onPlaybackEvent ? event => {
+			if (meeting?.active) {
+				meeting.handle(event);
+				return;
+			}
 			// An accepted action hides hover controls during the transition. Sample
 			// first-use guidance before that happens and discard this whole run.
 			if (event.type === "started" && (!mountedElements.quickInputHint.hidden || controlSurface.isContextMenuOpen())) {
@@ -564,11 +577,12 @@ export async function mountPetApp(
 
 	// ZP-2026-0153：main WebView 是唯一在线安装执行器。注册时机在偏好与资产
 	// registry 就绪之后，安装提交只写 app-scoped job，不依赖聊天窗口存活。
-	startMainInstallExecutor({
+	const installs = startMainInstallExecutor({
 		preferencesService,
 		preferencesOperations,
 		installedAssetRegistry,
 	});
+	if (onInstallIntent) installs?.subscribe(onInstallIntent);
 
 	// ZP-2026-0155：main WebView 同时是外部管理通道执行器。查询经套组管理
 	// façade 读取完整快照；写操作复用同一 canonical 提交边界。启动失败只记
@@ -625,7 +639,31 @@ export async function mountPetApp(
 	});
 	onChatActionRuntimeReady?.(chatActionRuntime);
 
+	if (createFirstMeeting && !isDcompNativePetSurfaceSpikeMode() && !idleExperiment) {
+		meeting = createFirstMeeting({
+			async prepare() {
+				await initialCalibration;
+				const snapshot = activeImageManager.resolveSnapshot("idle");
+				const tester = preferencesSnapshotController.getActiveHitTester();
+				const image = mountedElements.card.querySelector<HTMLImageElement>('[data-pet-face-visibility="visible"] .pet-image');
+				if (!image || !tester.prepare || !tester.isInteractiveAtSettled) return false;
+				const [ready] = await Promise.all([tester.prepare(snapshot), image.decode()]);
+				return ready && hasAttachedRuntime && !controlSurface.isContextMenuOpen()
+					&& !controlSurface.isResizeEditing() && !resizeEditor.isActive();
+			},
+			idle: () => currentMode === "idle" && !mountedElements.card.classList.contains(PET_FLIP_TRANSITION_CLASS),
+			setMode: mode => controlSurface.setFirstMeetingMode(mode),
+			dispatch: dispatchRuntimeCommand,
+			expression(name) {
+				const bindings = preferencesSnapshotController.getActiveRuntimeProjection().triggerBindings;
+				// The bundled shy pose is bound to the body click on current suites.
+				return name === "shy" ? bindings["ai.expression.shy"] ?? bindings["pet-click.body"]
+					: bindings["ai.expression.happy"] ?? bindings["ai.action.expression-happy"];
+			},
+		});
+	}
 	controlSurface = createMountedPetControlSurface({
+		firstMeeting: meeting,
 		configureReplyBubbleLayout: onReplyBubblePlacementReady && ((host) => {
 			const placement = createReplyBubblePlacement(root, windowController, {
 				...host,
@@ -700,7 +738,7 @@ export async function mountPetApp(
 		hasAttachedRuntime = false;
 		runtime.detach();
 	}, { once: true });
-	void idleVisualScalePromise.then(async (result) => {
+	const initialCalibration = idleVisualScalePromise.then(async (result) => {
 		if (visualCalibrationRequest !== 0 || activeImageManager.resolveSnapshot("idle").src !== idleAssetForVisualScale.src) {
 			void refreshVisualCalibration();
 			return;

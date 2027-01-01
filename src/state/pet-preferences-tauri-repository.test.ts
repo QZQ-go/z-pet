@@ -131,7 +131,7 @@ describe('createTauriAppDataPreferencesRepository', () => {
     );
     expect(initializeCall?.[1]).toMatchObject({
       input: {
-        installPreferences: expect.objectContaining({ petScale: 1 }),
+        installPreferences: expect.objectContaining({ petScale: 1, firstMeetingPending: true }),
       },
     });
 

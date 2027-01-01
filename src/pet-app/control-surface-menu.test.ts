@@ -2,12 +2,27 @@
 import { describe, expect, it } from 'vitest';
 import {
   fitPetOverlayInWindow,
+  layoutFirstMeetingMenu,
   readMenuVisualBounds,
   resolvePetContextControlsLayout,
 } from './control-surface-menu';
 import { resolvePetLayoutContract } from './layout';
 
 describe('desktop pet context controls layout', () => {
+  it('reserves the first meeting labels without moving the buttons and collapses them near an edge', () => {
+    const pet = { x: 160, y: 80, width: 240, height: 360 };
+    const work = { x: 0, y: 0, width: 560, height: 420 };
+    const normal = resolvePetContextControlsLayout(pet, work, 5);
+    const { controls, side, compact } = layoutFirstMeetingMenu(normal, work);
+    expect(side).toBe('left');
+    expect(compact).toBe(false);
+    expect(controls.position.x).toBeLessThan(normal.position.x);
+    expect(controls.offsets.map(({ x }) => x + controls.position.x))
+      .toEqual(normal.offsets.map(({ x }) => x + normal.position.x));
+    const nearEdge = resolvePetContextControlsLayout({ ...pet, x: 92 }, work, 5);
+    expect(layoutFirstMeetingMenu(nearEdge, work)).toEqual({ controls: nearEdge, side: 'right', compact: true });
+  });
+
   it('places a balanced pair of control rails outside the calibrated silhouette', () => {
     const layout = resolvePetContextControlsLayout(
       { x: 80, y: 100, width: 242, height: 400 },

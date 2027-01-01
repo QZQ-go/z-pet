@@ -218,6 +218,17 @@ function mockMenuMotion(menu: HTMLElement) {
   return { animate, finish: () => animate.mock.results.forEach(result => result.value.finish()) };
 }
 
+function createMeetingControls() {
+  return {
+    openQuickInput: vi.fn(),
+    onDismiss: vi.fn(),
+    onMenuOpening: vi.fn(),
+    onMenuReady: vi.fn(),
+    onMenuFailed: vi.fn(),
+    onDragChange: vi.fn(),
+  };
+}
+
 function getResizeHandle(elements: ReturnType<typeof createElements>, corner: string = 'bottom-right'): HTMLElement {
   const resizeHandle = elements.resizeHandles.find((handle) => handle.dataset.resizeCorner === corner);
 
@@ -237,6 +248,215 @@ describe('pet-control-surface', () => {
     vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it('resamples a stationary pointer for the invitation and emphasizes the real keyboard only once', () => {
+    const elements = createElements();
+    const firstMeeting = createMeetingControls();
+    const openQuickInputWindow = vi.fn();
+    const point = { x: 480, y: 300, insidePet: true, eligible: true };
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(), firstMeeting,
+      windowController: createWindowControllerSpy(), applyPetScale() {}, openQuickInputWindow,
+      dispatchRuntimeCommand(command) {
+        if (command.type === 'refresh-interactivity') surface.sampleHoverQuickActions(point);
+      },
+    });
+    surface.attach();
+    elements.card.getBoundingClientRect = () => new DOMRect(380, 40, 320, 440);
+    surface.sampleHoverQuickActions(point);
+    surface.setFirstMeetingMode('quiet');
+    surface.sampleHoverQuickActions(point);
+    vi.advanceTimersByTime(800);
+    expect(elements.hoverActions.hidden).toBe(true);
+    surface.cancelHoverQuickActions(true);
+    surface.setFirstMeetingMode('keyboard');
+    vi.advanceTimersByTime(399);
+    expect(elements.hoverActions.hidden).toBe(true);
+    vi.advanceTimersByTime(1);
+    expect(elements.quickInputHint.hidden).toBe(true);
+    expect(elements.quickInputAction.hasAttribute('data-first-meeting-keyboard')).toBe(true);
+    expect(elements.chatAction.parentElement).toBe(elements.hoverActions);
+    expect(document.activeElement).toBe(document.body);
+
+    surface.sampleHoverQuickActions({ ...point, eligible: false });
+    surface.sampleHoverQuickActions(point);
+    vi.advanceTimersByTime(400);
+    expect(elements.hoverActions.hidden).toBe(false);
+    expect(elements.quickInputAction.hasAttribute('data-first-meeting-keyboard')).toBe(false);
+    elements.quickInputAction.click();
+    elements.quickInputAction.click();
+    expect(firstMeeting.openQuickInput).toHaveBeenCalledOnce();
+    expect(openQuickInputWindow).not.toHaveBeenCalled();
+
+    surface.setFirstMeetingMode('quiet');
+    surface.setFirstMeetingMode('keyboard');
+    vi.advanceTimersByTime(400);
+    expect(elements.hoverActions.hidden).toBe(false);
+    expect(elements.quickInputAction.hasAttribute('data-first-meeting-keyboard')).toBe(false);
+    surface.setFirstMeetingMode('off');
+    surface.sampleHoverQuickActions(point);
+    vi.advanceTimersByTime(400);
+    expect(elements.quickInputHint.hidden).toBe(true);
+    elements.quickInputAction.click();
+    expect(openQuickInputWindow).toHaveBeenCalledOnce();
+  });
+
+  it('notifies once per real drag and hands hover chat back to the ordinary route', () => {
+    const elements = createElements();
+    const firstMeeting = createMeetingControls();
+    const openChatWindow = vi.fn();
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(), firstMeeting, openChatWindow,
+      windowController: createWindowControllerSpy(), applyPetScale() {}, dispatchRuntimeCommand() {},
+    });
+    surface.attach();
+    surface.setFirstMeetingMode('quiet');
+    elements.card.dispatchEvent(new MouseEvent('mousedown'));
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 4, buttons: 1 }));
+    expect(firstMeeting.onDragChange).not.toHaveBeenCalled();
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 20, buttons: 1 }));
+    window.dispatchEvent(new MouseEvent('mousemove', { clientX: 30, buttons: 1 }));
+    window.dispatchEvent(new MouseEvent('mouseup'));
+    expect(firstMeeting.onDragChange.mock.calls).toEqual([[true], [false]]);
+    surface.setFirstMeetingMode('keyboard');
+    surface.sampleHoverQuickActions({ x: 200, y: 200, insidePet: true, eligible: true });
+    vi.advanceTimersByTime(400);
+    elements.chatAction.click();
+    expect(firstMeeting.onDismiss).toHaveBeenCalledOnce();
+    expect(openChatWindow).toHaveBeenCalledOnce();
+    expect(firstMeeting.openQuickInput).not.toHaveBeenCalled();
+  });
+
+  it('takes over early, labels only the settled menu, preserves focus and removes the labels on close', async () => {
+    const elements = createElements();
+    const motion = mockMenuMotion(elements.contextMenu);
+    const firstMeeting = createMeetingControls();
+    const openSettingsWindow = vi.fn();
+    elements.settingsAction.title = '打开控制台';
+    let petLeft = 350;
+    elements.card.getBoundingClientRect = () => new DOMRect(petLeft, 120, 320, 440);
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(), firstMeeting, openSettingsWindow,
+      windowController: createWindowControllerSpy(), applyPetScale() {}, dispatchRuntimeCommand() {},
+    });
+    surface.attach();
+    firstMeeting.onMenuReady.mockImplementation(() => surface.setFirstMeetingMode('off'));
+    surface.setFirstMeetingMode('quiet');
+    surface.openContextMenuAt({ x: 510, y: 360 });
+    const labels = () => Array.from(elements.contextMenu.querySelectorAll('.pet-context-menu__meeting-label'));
+    expect(firstMeeting.onMenuOpening).toHaveBeenCalledOnce();
+    expect(firstMeeting.onMenuReady).not.toHaveBeenCalled();
+    expect(labels()).toHaveLength(0);
+    expect(document.activeElement).toBe(elements.chatAction);
+    motion.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(firstMeeting.onMenuReady).toHaveBeenCalledOnce();
+    expect(labels().map(label => [label.parentElement?.dataset.action, label.textContent])).toEqual([
+      ['open-chat', '聊天'], ['open-settings', '控制台'],
+    ]);
+    expect(elements.contextMenu.dataset.labelSide).toBe('left');
+    petLeft = 10;
+    window.dispatchEvent(new Event('resize'));
+    expect(elements.contextMenu.dataset.labelSide).toBe('right');
+    elements.chatAction.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }));
+    expect(document.activeElement?.getAttribute('data-action')).toBe('open-story');
+    elements.settingsAction.click();
+    expect(labels()).toHaveLength(0);
+    expect(elements.settingsAction.title).toBe('打开控制台');
+    motion.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(openSettingsWindow).toHaveBeenCalledOnce();
+    surface.openContextMenuAt({ x: 210, y: 310 });
+    motion.finish();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(labels()).toHaveLength(0);
+    expect(firstMeeting.onMenuOpening).toHaveBeenCalledOnce();
+    expect(firstMeeting.onMenuFailed).not.toHaveBeenCalled();
+    surface.closeContextMenu({ immediate: true });
+  });
+
+  it('retries failed native menu placement without completing or exposing premature actions', async () => {
+    const elements = createElements();
+    const firstMeeting = createMeetingControls();
+    const openChatWindow = vi.fn();
+    const idle = resolvePetLayoutContract(1, false);
+    let layout = idle;
+    let workAreaAvailable = false;
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(), firstMeeting, openChatWindow,
+      windowController: { ...createWindowControllerSpy(),
+        getWindowOuterPosition: async () => ({
+          x: 560 - layout.subjectFrameOffset.x, y: 190 - layout.subjectFrameOffset.y,
+        }), getScaleFactor: async () => 1,
+        getWorkAreaAt: async () => workAreaAvailable
+          ? { position: { x: 0, y: 0 }, size: { width: 1600, height: 1000 } } : null,
+      },
+      syncWindowLayout({ layoutContract = idle }) {
+        layout = layoutContract;
+        vi.stubGlobal('innerWidth', layoutContract.windowSize.width);
+        vi.stubGlobal('innerHeight', layoutContract.windowSize.height);
+      },
+      applyPetScale() {}, dispatchRuntimeCommand() {},
+    });
+    surface.attach();
+    surface.setFirstMeetingMode('quiet');
+    surface.openContextMenuAt({ x: 200, y: 200 });
+    elements.chatAction.click();
+    expect(openChatWindow).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(32);
+    expect(firstMeeting.onMenuReady).not.toHaveBeenCalled();
+    expect(firstMeeting.onMenuFailed).toHaveBeenCalledOnce();
+    expect(elements.contextMenu.hidden).toBe(true);
+    workAreaAvailable = true;
+    surface.openContextMenuAt({ x: 200, y: 200 });
+    expect(firstMeeting.onMenuOpening).toHaveBeenCalledTimes(2);
+    expect(firstMeeting.onMenuReady).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(32);
+    expect(elements.contextMenu.style.visibility).toBe('');
+    expect(firstMeeting.onMenuReady).toHaveBeenCalledOnce();
+    surface.closeContextMenu({ immediate: true });
+    await vi.advanceTimersByTimeAsync(32);
+  });
+
+  it('keeps the invitation on its expanded side and invalidates a pending keyboard click on takeover', async () => {
+    const elements = createElements();
+    const firstMeeting = createMeetingControls();
+    const openQuickInputWindow = vi.fn();
+    const idle = resolvePetLayoutContract(1, false);
+    const reply = fitPetOverlayInWindow({ x: 380, y: 90 }, { width: 210, height: 70 }, idle, 1).layout;
+    let layout = idle;
+    let host!: ReplyBubbleLayoutHost;
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(), firstMeeting, openQuickInputWindow,
+      configureReplyBubbleLayout(value) { host = value; },
+      windowController: { ...createWindowControllerSpy(),
+        getWindowOuterPosition: async () => ({ x: 350, y: 50 }), getScaleFactor: async () => 1,
+        getWorkAreaAt: async () => ({ position: { x: 0, y: 0 }, size: { width: 1600, height: 900 } }),
+      },
+      syncWindowLayout({ layoutContract = idle }) {
+        layout = layoutContract;
+        vi.stubGlobal('innerWidth', layout.windowSize.width);
+        vi.stubGlobal('innerHeight', layout.windowSize.height);
+      },
+      applyPetScale() {}, dispatchRuntimeCommand() {},
+    });
+    surface.attach();
+    await host.applyLayout(reply);
+    surface.setFirstMeetingMode('keyboard');
+    surface.sampleHoverQuickActions({ x: 200, y: 200, insidePet: true, eligible: true });
+    await vi.advanceTimersByTimeAsync(420);
+    expect(elements.hoverActions.hidden).toBe(false);
+    expect(layout.safeInsets.left).toBeGreaterThan(idle.safeInsets.left);
+    expect(layout.safeInsets.right).toBe(reply.safeInsets.right);
+    expect(await host.applyLayout(reply)).toEqual(layout);
+    elements.quickInputAction.click();
+    surface.setFirstMeetingMode('off');
+    await vi.advanceTimersByTimeAsync(32);
+    expect(firstMeeting.openQuickInput).not.toHaveBeenCalled();
+    expect(openQuickInputWindow).not.toHaveBeenCalled();
+    expect(layout).toEqual(reply);
+    await host.applyLayout();
   });
 
   it('shows two discoverable actions after 400 ms and opens quick input once', () => {

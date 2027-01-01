@@ -154,6 +154,52 @@ export function resolvePetContextControlsLayout(
   };
 }
 
+/** Keep the discs fixed. Only the outer label gutter needs extra native canvas. */
+export function layoutFirstMeetingMenu(controls: PetContextControlsLayout, work: ContextMenuWorkArea) {
+  const { position, size, buttonSize, offsets } = controls;
+  // Three 12px characters, padding, border and the gap to the disc.
+  const gutter = 66;
+  const { from } = offsets[0];
+  if (!from.x) {
+    // A horizontal rail leaves no room between neighbours. Show one label
+    // at a time, towards the interior of the screen.
+    return { controls, side: from.y > 0 ? 'bottom' : 'top', compact: true };
+  }
+  const left = from.x > 0;
+  const space = left ? position.x - work.x : work.x + work.width - position.x - size.width;
+  const sameSideColumns = offsets.some(offset => offset.x !== offsets[0].x && offset.from.x === from.x);
+  if (sameSideColumns || space < gutter + CONTEXT_MENU_SHADOW_SAFE_INSET_PX || buttonSize < 30) {
+    return { controls, side: left ? 'right' : 'left', compact: true };
+  }
+  const shift = left ? gutter : 0;
+  return {
+    side: left ? 'left' : 'right',
+    compact: false,
+    controls: {
+      buttonSize,
+      position: { x: position.x - shift, y: position.y },
+      size: { width: size.width + gutter, height: size.height },
+      offsets: offsets.map(offset => ({ ...offset, x: offset.x + shift })),
+    },
+  };
+}
+
+/** Both overlays are pinned to the same subject, possibly on opposite sides. */
+export function combinePetOverlayLayouts(first: PetLayoutContract, second: PetLayoutContract): PetLayoutContract {
+  const { width, height } = first.subjectFrameSize;
+  const left = Math.max(first.safeInsets.left, second.safeInsets.left);
+  const right = Math.max(first.safeInsets.right, second.safeInsets.right);
+  const top = Math.max(first.safeInsets.top, second.safeInsets.top);
+  const bottom = Math.max(first.safeInsets.bottom, second.safeInsets.bottom);
+  return {
+    ...first,
+    safeInsets: { left, right, top, bottom },
+    subjectFrameOffset: { x: left, y: top },
+    subjectFrameCenter: { x: left + width / 2, y: top + height / 2 },
+    windowSize: { width: left + width + right, height: top + height + bottom },
+  };
+}
+
 /** Grow only the canvas edges the overlay needs, keeping the subject's screen point fixed. */
 export function fitPetOverlayInWindow(
   origin: LogicalPointValue,

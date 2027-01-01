@@ -113,6 +113,8 @@ export interface PetPreferences {
   builtinIdleMotionOverride?: PetIdleMotionStyle;
   /** Profile-local, one-way dismissal of the online suggestions beside owned pets. */
   petRecommendationsDismissed?: boolean;
+  /** Application-owned eligibility for the bundled pet's first meeting. */
+  firstMeetingPending?: boolean;
   /** Native global keyboard shortcuts, independent of suite packages. */
   globalShortcuts: PetGlobalShortcuts;
   suiteLibrary: PetSuiteLibrary;

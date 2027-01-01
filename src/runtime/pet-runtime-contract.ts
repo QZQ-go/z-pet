@@ -342,7 +342,7 @@ export type PetRuntimeCommand =
    * nor immediate ones may start in between bubbles. The id is the reply
    * identity, so a late end from an older reply cannot release a newer one.
    */
-  | { type: "begin-speech-playback"; playbackId: string }
+  | { type: "begin-speech-playback"; playbackId: string; allowQuickActions?: boolean }
   | { type: "end-speech-playback"; playbackId: string }
   | {
       type: "play-action-group";

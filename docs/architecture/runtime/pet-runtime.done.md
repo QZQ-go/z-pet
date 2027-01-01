@@ -2,9 +2,10 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2027-01-01（ZP-2027-0002 自由活动短片的台词气泡位置）
+> 最后更新：2027-01-02（初次见面中的点击、演出和悬停）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
-> Verified: 2027-01-01
+> Verified: 2027-01-02
+> Code-Anchor: `src/pet-app/first-meeting.ts#createPetFirstMeeting`
 > Code-Anchor: `src/suite/pet-action-line-timing.ts#petActionLineAt`
 > Code-Anchor: `src/pet-action-line-bubble.ts#layoutPetActionBubble`
 > Code-Anchor: `src/pet-app/desktop-pet-interactions.ts#createDesktopPetInteractions`
@@ -203,6 +204,10 @@ WebView 先按自由活动路由抽取动作组，再在组内轮换素材，最
 - 自由活动仅在本次静图有匹配单句、短片有匹配序列时决定是否开口。每次活动独立按[本机台词频率](../state/preferences-state.done.md)抽取一次，默认 25%，最高档在每次匹配时显示。命中的序列按实际画面推进。每句显示至多 3 秒，遇到下一句、动作结束或抢占立即收起。片中失败时放弃余句。关闭自动台词保留可见画面进度。
 - [桌面互动](../../../src/pet-app/desktop-pet-interactions.ts)在首字真正可见时记本地避重、标记本轮触摸已开口、解除短答期限，并从此刻开始本地触摸冷却。整句含尾标点实际可见才按原索引确认。整句直显时在同一帧依次处理两件事。抢占、换宠、隐藏、销毁会清理气泡、定时器和余句，迟到回调只能操作原气泡。
 - [互动观察](../../../src/pet-app/pet-interaction-observation.ts)串行取得宿主签发的版本。按可见画面阶段与整句实际显示帧发送进度，同帧按进度、整句确认、正常完成入队。定位迟到时以真正亮出末字的画面为准。该帧进度上报失败时跳过相应引语，后续画面继续上报。逐字更新留在前端。触摸与活动两个开关各自控制上报。宿主授权、模型期限和一次性取用见[会话生命周期](../ai/conversation-execution-lifecycle.done.md)。
+
+### 初次见面
+
+[主桌宠](../../../src/bootstrap/main-pet-view.ts) 在确认初次见面资格期间暂存已受理的真实触摸。进入[引导](../../../src/pet-app/first-meeting.ts)后，运行时的播放事件只交给本场演出。仅当前套组带 `userTouch` 的 `pet-click.head` 可以推进摸头。按 `playbackId` 等待可见画面，首句实际显示完才解锁发带选项。动作结束和台词读完可以任意先后，静息面就位后才进入小键盘邀请。用同一个 `begin-speech-playback` ID 暂停自由活动，只有这一步带 `allowQuickActions`，重新采样静止指针，继续暂停普通悬停表演。结束后新触摸恢复日常互动。对应的[控制面](../state/control-surface.done.md#主窗口菜单布局会话)负责拖动、右键接管及菜单可操作通知。
 
 ### 静息悬停回应
 

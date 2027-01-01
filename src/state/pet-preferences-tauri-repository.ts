@@ -112,7 +112,7 @@ export function createTauriAppDataPreferencesRepository(): PetPreferencesReposit
     async initializeDefault(): Promise<PreferencesInitializationResult> {
       const dto = await invoke<TauriInitializeOutcomeDto>(
         'preferences_initialize_default',
-        { input: { installPreferences: createDefaultPetPreferences() } },
+        { input: { installPreferences: { ...createDefaultPetPreferences(), firstMeetingPending: true } } },
       );
 
       if (dto.status !== 'ready') {

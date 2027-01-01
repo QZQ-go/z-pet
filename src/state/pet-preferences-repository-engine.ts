@@ -423,8 +423,10 @@ export class PreferencesRepositoryEngine implements PetPreferencesRepository {
     );
     const restoredRevision = knownHighWatermark + 1;
 
+    const { firstMeetingPending: _firstMeetingPending, ...restoredPreferences } = lastGood.envelope.preferences;
     const restoredEnvelope: PreferencesEnvelope = {
       ...lastGood.envelope,
+      preferences: restoredPreferences,
       revision: restoredRevision,
       revisionWatermark: restoredRevision,
       updatedAt: now,

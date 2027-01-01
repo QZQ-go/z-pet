@@ -64,6 +64,7 @@ export function createInteractiveOverlayHitTest(
 			if (element.dataset.petOverlayHit === "controls") {
 				// The menu spans the pet and both columns. Only the discs receive clicks.
 				inside = hitCircularControls(element, point, visible);
+				insideOverlay ||= inside;
 			} else if (visible) {
 				const regions = [element, ...element.querySelectorAll<HTMLElement>(PET_OVERLAY_HIT_EXTEND_SELECTOR)];
 				for (const region of regions) {
@@ -71,13 +72,16 @@ export function createInteractiveOverlayHitTest(
 					if (point.x >= rect.left && point.x <= rect.right
 						&& point.y >= rect.top && point.y <= rect.bottom) {
 						inside = true;
+						// The invitation follows the cursor for reading, but only its
+						// close button may take clicks from the desktop beneath it.
+						if (region === element && element.dataset.petOverlayHit === "close") continue;
+						insideOverlay = true;
 						break;
 					}
 				}
 			}
 			// A background macOS WebView may not receive DOM hover events.
 			element.toggleAttribute("data-pet-overlay-hover", inside);
-			insideOverlay ||= inside;
 		}
 		return insideOverlay;
 	};
@@ -102,6 +106,7 @@ interface CreateMountedPetRuntimeOptions {
 	getInteractiveOverlays?: () => readonly HTMLElement[];
 	onModeChanged: (mode: PetMode) => void;
 	onPlaybackEvent?: Parameters<typeof createPetRuntime>[0]["onPlaybackEvent"];
+	onVisualTransitionComplete?: (mode: PetMode) => void;
 	onAnimationProjectionChanged?: Parameters<typeof createPetRuntime>[0]["onAnimationProjectionChanged"];
 }
 
@@ -121,6 +126,7 @@ export function createMountedPetRuntime({
 	getInteractiveOverlays,
 	onModeChanged,
 	onPlaybackEvent,
+	onVisualTransitionComplete,
 	onAnimationProjectionChanged,
 }: CreateMountedPetRuntimeOptions): PetRuntime {
 	return createPetRuntime({
@@ -194,6 +200,7 @@ export function createMountedPetRuntime({
 		idleMotionStyle: resolveSuiteIdleMotionStyle(getActiveSuite(initialPreferences), initialPreferences),
 		onModeChanged,
 		onPlaybackEvent,
+		onVisualTransitionComplete,
 		onAnimationProjectionChanged,
 	});
 }

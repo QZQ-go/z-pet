@@ -38,7 +38,7 @@ export function sanitizeLegacyPreferencesCandidate(raw: string): PetPreferences 
     return null;
   }
 
-  return sanitizePetPreferences(parsedCandidate);
+  return sanitizePetPreferences({ ...parsedCandidate, firstMeetingPending: undefined });
 }
 
 export function computeLegacyCandidateContentHash(raw: string): string {

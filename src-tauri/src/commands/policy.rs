@@ -347,21 +347,27 @@ mod tests {
     }
 
     #[test]
-    fn pet_quick_input_open_command_is_main_window_only() {
-        let command = "open_pet_quick_input_surface";
-        assert!(authorize_command(command, "main").is_ok());
-        for label in [
-            "tray",
-            "pet-chat",
-            "pet-console",
-            "pet-quick-input",
-            "untrusted",
+    fn pet_quick_input_commands_are_caller_scoped() {
+        for (command, caller) in [
+            ("open_pet_quick_input_surface", "main"),
+            ("cancel_first_meeting_input", "main"),
+            ("read_quick_input_intent", "pet-quick-input"),
+            ("close_quick_input_intent", "pet-quick-input"),
         ] {
-            assert_eq!(
-                authorize_command(command, label).unwrap_err().code,
-                "caller-window-not-allowed",
-                "{command} / {label}"
-            );
+            for label in [
+                "main",
+                "tray",
+                "pet-chat",
+                "pet-console",
+                "pet-quick-input",
+                "untrusted",
+            ] {
+                assert_eq!(
+                    authorize_command(command, label).is_ok(),
+                    label == caller,
+                    "{command} / {label}"
+                );
+            }
         }
     }
 

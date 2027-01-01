@@ -54,24 +54,38 @@ export const petInteractionHost: PetInteractionHost = {
 
 /** A visibility notification only invalidates the old answer. Read the actual
  * windows so a delayed hide cannot release a newer input surface. */
-export function trackPetInteractionOccupancy(onChange: (occupied: boolean) => void): () => void {
-  if (!isTauriRuntime()) return () => {};
+export function trackPetInteractionOccupancy(
+  onChange: (occupied: boolean) => void,
+  onChecked?: (chat: boolean, quick: boolean) => void,
+) {
+  if (!isTauriRuntime()) return Object.assign(() => {}, {
+    async refresh() { onChecked?.(false, false); return true; },
+  });
   let revision = 0;
   let disposed = false;
   async function refresh() {
-    if (disposed) return;
+    if (disposed) return false;
     const current = ++revision;
     // Drop pending candidates immediately, including the 450 ms touch run.
     onChange(true);
-    const windows = await getAllWindows().catch(() => []);
-    const inputs = windows.filter(window => window.label === "pet-chat" || window.label === "pet-quick-input");
-    const visible = await Promise.all(inputs.map(window => window.isVisible().catch(() => false)));
-    if (!disposed && current === revision) onChange(visible.some(Boolean));
+    await subscription;
+    if (disposed || current !== revision) return false;
+    const windows = await getAllWindows().catch(() => undefined);
+    const visible = (label: string) => windows?.find(window => window.label === label)?.isVisible().catch(() => true) ?? !windows;
+    const [chat, quick] = await Promise.all([visible("pet-chat"), visible("pet-quick-input")]);
+    if (disposed || current !== revision) return false;
+    onChange(chat || quick);
+    // A result can arrive before the hide event, or while an earlier probe
+    // is in flight. Only a fresh, settled snapshot can release the response.
+    onChecked?.(chat, quick);
+    return !chat && !quick;
   }
-  const subscription = listen("z-pet://interaction/interrupt", refresh).catch(() => undefined);
-  void subscription.then(refresh);
-  return () => {
+  const subscription = listen("z-pet://interaction/interrupt", refresh, { target: "main" }).catch(() => undefined);
+  // The initial launch check can already be waiting for this subscription.
+  // Don't supersede it with a duplicate probe when the listener settles.
+  void subscription.then(() => { if (revision === 0) void refresh(); });
+  return Object.assign(() => {
     disposed = true;
     void subscription.then(unlisten => unlisten?.());
-  };
+  }, { refresh });
 }

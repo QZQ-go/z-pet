@@ -48,7 +48,7 @@ export function createContextMenuMotion(buttons: HTMLButtonElement[]) {
         easing: 'cubic-bezier(0.3, 1.5, 0.5, 1)', fill: 'backwards',
       });
     });
-    if (!entering) return Promise.allSettled(animations.map(animation => animation.finished));
+    return Promise.allSettled(animations.map(animation => animation.finished));
   }
 
   // The feedback pose may finish loading mid-pop. Ease small corrections

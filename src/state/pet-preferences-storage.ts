@@ -54,6 +54,7 @@ interface StoredPetPreferencesValue {
   petInteractions?: unknown;
   builtinIdleMotionOverride?: unknown;
   petRecommendationsDismissed?: unknown;
+  firstMeetingPending?: unknown;
   globalShortcuts?: unknown;
   suiteLibrary?: unknown;
   suiteRecoverySlots?: unknown;
@@ -102,6 +103,7 @@ export function parseStoredPetPreferencesCandidate(
       petInteractions: parsed.petInteractions,
       builtinIdleMotionOverride: parsed.builtinIdleMotionOverride,
       petRecommendationsDismissed: parsed.petRecommendationsDismissed,
+      firstMeetingPending: parsed.firstMeetingPending,
       globalShortcuts: parsed.globalShortcuts,
       suiteLibrary: parsed.suiteLibrary,
       suiteRecoverySlots: parsed.suiteRecoverySlots,
@@ -236,6 +238,7 @@ export function createPetPreferencesSaveCandidate(
     builtinIdleMotionOverride: preferences.builtinIdleMotionOverride ?? currentPreferences.builtinIdleMotionOverride,
     globalShortcuts: preferences.globalShortcuts ?? currentPreferences.globalShortcuts,
     petRecommendationsDismissed: alreadyDismissed || preferences.petRecommendationsDismissed,
+    firstMeetingPending: currentPreferences.firstMeetingPending,
     ...actionState,
   };
 

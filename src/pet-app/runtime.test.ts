@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
+import { createFirstMeetingSurface } from "./first-meeting-bubble";
 import { createInteractiveOverlayHitTest } from "./runtime";
 
 interface RectSpec {
@@ -125,6 +126,37 @@ describe("createInteractiveOverlayHitTest", () => {
 		const hitTest = createInteractiveOverlayHitTest(() => [host]);
 
 		expect(hitTest({ x: 305, y: 45 })).toBe(false);
+	});
+
+	it("mirrors hover over first-meeting text while only the close button captures clicks", () => {
+		const overlays = new Set<HTMLElement>();
+		const dispose = createFirstMeetingSurface(() => {}, overlays)({
+			text: "点点我的头吧。",
+			invitation: true,
+			onEnd() {},
+			onDismiss() {},
+		});
+		try {
+			const host = [...overlays][0];
+			const close = host.querySelector<HTMLButtonElement>("button")!;
+			stubRect(host, { left: 100, right: 300, top: 50, bottom: 150 });
+			stubRect(close, { left: 291, right: 311, top: 41, bottom: 61 });
+			const hitTest = createInteractiveOverlayHitTest(() => [...overlays]);
+
+			expect(hitTest({ x: 200, y: 100 })).toBe(false);
+			expect(host.hasAttribute("data-pet-overlay-hover")).toBe(true);
+			expect(hitTest({ x: 295, y: 55 })).toBe(true);
+			expect(hitTest({ x: 305, y: 45 })).toBe(true);
+			expect(host.hasAttribute("data-pet-overlay-hover")).toBe(true);
+			expect(hitTest({ x: 325, y: 45 })).toBe(false);
+			expect(host.hasAttribute("data-pet-overlay-hover")).toBe(false);
+
+			host.style.visibility = "hidden";
+			expect(hitTest({ x: 305, y: 45 })).toBe(false);
+			expect(host.hasAttribute("data-pet-overlay-hover")).toBe(false);
+		} finally {
+			dispose();
+		}
 	});
 
 	it("skips hidden overlays together with their hit extensions", () => {

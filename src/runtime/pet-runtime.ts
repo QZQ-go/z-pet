@@ -144,7 +144,7 @@ export interface CreatePetRuntimeOptions {
   idleMotionStyle?: PetIdleMotionStyle;
   onModeChanged?: (mode: PetMode) => void;
   onAnimationProjectionChanged?: (projection: PetRuntimeAnimationProjection) => void;
-  onVisualTransitionComplete?: () => void;
+  onVisualTransitionComplete?: (mode: PetMode) => void;
   random?: () => number;
 }
 
@@ -265,7 +265,8 @@ export function createPetRuntime({
   let activePresenceLeaseId: string | undefined;
   // ZP-2026-0229: the quick reply that currently owns the pet's pose and
   // pauses the free activity cycle; keyed by reply identity.
-  let activeSpeechPlaybackId: string | undefined;
+  let speech: Extract<PetRuntimeCommand, { type: "begin-speech-playback" }> | undefined;
+  let browserPointer: { x: number; y: number } | undefined;
   let committedSnapshotGeneration = -1;
   let animationGeneration = 0;
   const selectMaterial = createPetRuntimeMaterialSelector(random);
@@ -622,7 +623,7 @@ export function createPetRuntime({
       playback.visible();
       // Construction also renders synchronously, before the control surface exists.
       if (attached) void syncInteractivityFromCursor();
-      onVisualTransitionComplete?.();
+      onVisualTransitionComplete?.(state.mode);
     },
   });
 
@@ -658,13 +659,13 @@ export function createPetRuntime({
     if (playback.hasClip && !allowClips()) returnActiveActionGroupToIdle();
   }
 
-  function isRestCycleEligible(): boolean {
+  function isRestCycleEligible(forQuickActions = false): boolean {
     if (state.mode !== "idle" || idleBreathingExperiment?.sampleMs) {
       return false;
     }
     // A speaking quick reply keeps the pet in idle as its legitimate pose
     // between bubbles; that idle must not be mistaken for a free slot.
-    if (activeSpeechPlaybackId !== undefined) {
+    if (speech && !(forQuickActions && speech.allowQuickActions)) {
       return false;
     }
 
@@ -684,7 +685,7 @@ export function createPetRuntime({
   function canShowHoverQuickActions(): boolean {
     return attached && renderingActive && !document.hidden
       && !playback.hasClip && !activePresenceLeaseId && !renderer.getHitTestVisual().transitioning
-      && isRestCycleEligible() && (controlSurface.canShowHoverQuickActions?.() ?? true);
+      && isRestCycleEligible(true) && (controlSurface.canShowHoverQuickActions?.() ?? true);
   }
 
   // Stay in idle: a hover does not own the action return timer, the speech
@@ -905,7 +906,7 @@ export function createPetRuntime({
         ? activeRuntimeActionGroup?.editable.durationMs
         : restDurationOverrides[mode],
     isEligibleForFreeActivity: () => !hover?.isActive() && isRestCycleEligible(),
-    isFreeActivitySuppressed: () => activeSpeechPlaybackId !== undefined || waitingForVisibility
+    isFreeActivitySuppressed: () => speech !== undefined || waitingForVisibility
       || playback.hasClip || hasExternalReturnOwner(),
     onIntent(intent) {
       if (intent.type === "request-enter-free-activity") {
@@ -1023,12 +1024,17 @@ export function createPetRuntime({
           cursorWindowGeometry ?? readCursorWindowGeometry(request),
         ]);
         if (request !== interactivityRequest) return;
-        if (!cursorPosition || !geometry) return;
-        const cursorScale = cursorPosition.space === "logical" ? 1 : geometry.scaleFactor;
-        viewportPoint = {
-          x: cursorPosition.x / cursorScale - geometry.x / geometry.scaleFactor,
-          y: cursorPosition.y / cursorScale - geometry.y / geometry.scaleFactor,
-        };
+        if (cursorPosition && geometry) {
+          const cursorScale = cursorPosition.space === "logical" ? 1 : geometry.scaleFactor;
+          viewportPoint = {
+            x: cursorPosition.x / cursorScale - geometry.x / geometry.scaleFactor,
+            y: cursorPosition.y / cursorScale - geometry.y / geometry.scaleFactor,
+          };
+        } else {
+          // Only the browser preview lacks a global cursor to resample after a flip.
+          if (!browserPointer) return;
+          viewportPoint = browserPointer;
+        }
         const { x, y } = viewportPoint;
         if (x < 0 || y < 0 || x >= window.innerWidth || y >= window.innerHeight) {
           await applyCursorInteractivity(viewportPoint, false, request, false);
@@ -1077,7 +1083,7 @@ export function createPetRuntime({
       return;
     }
     // Clear mirrored hover once on exit, then skip DOM probes while outside.
-    if (insideWindow || overlayHovered) {
+    if (insideWindow || overlayHovered || speech) {
       overlayHovered = Boolean(controlSurface.isInteractiveOverlayAt?.(viewportPoint)) && insideWindow;
     }
     const interactive = cursorInsidePet || overlayHovered;
@@ -1101,10 +1107,13 @@ export function createPetRuntime({
   }
 
   function handlePointerMove(event: PointerEvent): void {
-    void syncInteractivityFromCursor({ x: event.clientX, y: event.clientY });
+    const point = { x: event.clientX, y: event.clientY };
+    if (activePerformanceProfile.platform === "browser") browserPointer = point;
+    void syncInteractivityFromCursor(point);
   }
 
   function handlePointerLeave(): void {
+    browserPointer = undefined;
     if (hover && !controlSurface.hasActivePointerGesture()) {
       void syncInteractivityFromCursor({ x: -1, y: -1 });
     }
@@ -1599,7 +1608,8 @@ export function createPetRuntime({
         card.removeEventListener("click", handleCardClick);
       }
       scheduler.clear();
-      activeSpeechPlaybackId = undefined;
+      speech = undefined;
+      browserPointer = undefined;
       playback.finish();
       waitingForVisibility = false;
       motionLifecycle.clear();
@@ -1660,7 +1670,7 @@ export function createPetRuntime({
         // A live edit can remove the current speaking group (including the
         // implicit narrator). Retain the resolved pose until its owner stops
         // it at a paragraph boundary. New requests see the updated groups.
-        if (activeSpeechPlaybackId !== undefined && activePresenceLeaseId !== undefined) {
+        if (speech && activePresenceLeaseId !== undefined) {
           return createAcceptedCommandResult();
         }
         releaseRemovedActionGroup();
@@ -1804,8 +1814,8 @@ export function createPetRuntime({
 
       if (command.type === "begin-speech-playback") {
         cancelHover();
-        const alreadyHeld = activeSpeechPlaybackId !== undefined;
-        activeSpeechPlaybackId = command.playbackId;
+        const alreadyHeld = speech !== undefined;
+        speech = command;
         // Only a random activity is cut short. Feedback, working and leased
         // poses keep their own return paths; none of them lets the idle cycle
         // run, so nothing else is needed to keep the pet quiet.
@@ -1819,10 +1829,10 @@ export function createPetRuntime({
       }
 
       if (command.type === "end-speech-playback") {
-        if (activeSpeechPlaybackId !== command.playbackId) {
+        if (speech?.playbackId !== command.playbackId) {
           return createIgnoredCommandResult({ reason: "speech-playback-not-active" });
         }
-        activeSpeechPlaybackId = undefined;
+        speech = undefined;
         // Back to idle: wait a whole interval rather than replaying what the
         // reply postponed. A temporary pose still showing keeps its own return.
         if (activePresenceLeaseId === undefined) scheduler.refresh();

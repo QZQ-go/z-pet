@@ -1106,6 +1106,10 @@ describe("console app", () => {
 		expect(root.querySelector("[data-console-current-suite]")?.textContent).toContain("棉花兔");
 		expect(root.querySelectorAll("h1")).toHaveLength(1);
 		expect(root.querySelector("[data-general-workspace]")).not.toBeNull();
+		const replayButton = root.querySelector<HTMLButtonElement>("[data-first-meeting-replay]");
+		expect(replayButton?.textContent).toContain("重看初次见面");
+		replayButton?.click();
+		expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ message: "请先切回内置小 Z。" }));
 		root.querySelector<HTMLButtonElement>("[data-console-current-suite]")?.click();
 		expect(root.querySelector('[data-console-workspace="suite"]')).not.toBeNull();
 
@@ -2318,6 +2322,38 @@ describe("console app", () => {
 
 			cleanup();
 		});
+	});
+
+	it("requires a visible desktop pet before sending a replay request to the main window", async () => {
+		const root = document.createElement("div");
+		const storage = createStorageStub();
+		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+		vi.stubGlobal("__TAURI_INTERNALS__", { invoke: tauriInvokeMock });
+		let mainWindowVisible = false;
+		tauriInvokeMock.mockImplementation(async (command: string) => {
+			if (command === "read_pet_presence_snapshot") return {
+				activePresence: "desktop",
+				visibilityReason: mainWindowVisible ? "visible" : "hidden-by-user",
+				mainWindowVisible,
+			};
+			return undefined;
+		});
+		const replay = root.querySelector<HTMLButtonElement>("[data-first-meeting-replay]")!;
+		replay.click();
+		await vi.waitFor(() => {
+			expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ message: "请先显示桌面上的小 Z。" }));
+		});
+		expect(tauriInvokeMock.mock.calls.some(([command]) => command === "plugin:event|emit_to")).toBe(false);
+
+		mainWindowVisible = true;
+		replay.click();
+		await vi.waitFor(() => {
+			expect(tauriInvokeMock).toHaveBeenCalledWith("plugin:event|emit_to", expect.objectContaining({
+				target: { kind: "AnyLabel", label: "main" },
+				event: "z-pet://first-meeting/replay",
+			}), undefined);
+		});
+		cleanup();
 	});
 
 	describe("general quick reply bubble duration", () => {

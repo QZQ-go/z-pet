@@ -488,6 +488,80 @@ describe("pet-runtime", () => {
     expect(harness.controlSurface.disposeHoverQuickActions).toHaveBeenCalledOnce();
   });
 
+  it("resamples the stationary pointer for the meeting keyboard while keeping poses and activities paused", async () => {
+    const { runtime, controlSurface, hitTester, windowController, current, prepare, sample } = mountHoverRuntime();
+    const speech = { type: "begin-speech-playback", playbackId: "meeting" } as const;
+    const point = { x: 74, y: 92 };
+    windowController.cursorPosition = point;
+    hitTester.responses.idle = true;
+    try {
+      await runtime.dispatch(speech);
+      await runtime.dispatch({ type: "refresh-interactivity" });
+      expect(controlSurface.sampleHoverQuickActions).toHaveBeenLastCalledWith({ ...point, insidePet: true, eligible: false });
+
+      await runtime.dispatch({ ...speech, allowQuickActions: true });
+      await runtime.dispatch({ type: "refresh-interactivity" });
+      expect(controlSurface.sampleHoverQuickActions).toHaveBeenLastCalledWith({ ...point, insidePet: true, eligible: true });
+      // Even movement large enough to rearm a normal hover must leave the pose alone.
+      await sample(true, 90);
+      await vi.advanceTimersByTimeAsync(2_000);
+      expect(prepare).not.toHaveBeenCalled();
+      expect(current()).toBeNull();
+      expect(runtime.getDiagnosticSnapshot().mode).toBe("idle");
+      expect(await runtime.dispatch({ type: "request-free-activity" })).toMatchObject({ status: "ignored" });
+
+      await runtime.dispatch({ ...speech, allowQuickActions: false });
+      await runtime.dispatch({ type: "refresh-interactivity" });
+      expect(controlSurface.sampleHoverQuickActions).toHaveBeenLastCalledWith({ ...point, insidePet: true, eligible: false });
+      await runtime.dispatch({ type: "end-speech-playback", playbackId: speech.playbackId });
+      await sample(true, 90);
+      await vi.advanceTimersByTimeAsync(120);
+      expect(current()).not.toBeNull();
+    } finally {
+      runtime.detach();
+    }
+  });
+
+  it("falls back to the preview pointer until it leaves the browser viewport", async () => {
+    const { runtime, controlSurface, hitTester, windowController } = mountHoverRuntime();
+    windowController.cursorPosition = null;
+    hitTester.responses.idle = true;
+    try {
+      window.dispatchEvent(new MouseEvent("pointermove", { clientX: 72, clientY: 96 }));
+      await runtime.dispatch({ type: "begin-speech-playback", playbackId: "meeting", allowQuickActions: true });
+      await runtime.dispatch({ type: "refresh-interactivity" });
+      expect(controlSurface.sampleHoverQuickActions).toHaveBeenLastCalledWith({ x: 72, y: 96, insidePet: true, eligible: true });
+      document.dispatchEvent(new MouseEvent("pointerleave"));
+      controlSurface.sampleHoverQuickActions.mockClear();
+      await runtime.dispatch({ type: "refresh-interactivity" });
+      expect(controlSurface.sampleHoverQuickActions).not.toHaveBeenCalled();
+    } finally {
+      runtime.detach();
+    }
+  });
+
+  it("keeps menu, resize and ordinary speech guards when the meeting allows quick actions", async () => {
+    const { runtime, sample, controlSurface } = mountHoverRuntime();
+    const { sampleHoverQuickActions, isContextMenuOpen, isResizeEditing } = controlSurface;
+    try {
+      await runtime.dispatch({ type: "begin-speech-playback", playbackId: "meeting", allowQuickActions: true });
+      for (const guard of [isContextMenuOpen, isResizeEditing]) {
+        guard.mockReturnValue(true);
+        await sample();
+        expect(sampleHoverQuickActions).toHaveBeenLastCalledWith(expect.objectContaining({ eligible: false }));
+        guard.mockReturnValue(false);
+      }
+      await sample();
+      expect(sampleHoverQuickActions).toHaveBeenLastCalledWith(expect.objectContaining({ eligible: true }));
+      await runtime.dispatch({ type: "begin-speech-playback", playbackId: "real-reply" });
+      await runtime.dispatch({ type: "end-speech-playback", playbackId: "meeting" });
+      await sample();
+      expect(sampleHoverQuickActions).toHaveBeenLastCalledWith(expect.objectContaining({ eligible: false }));
+    } finally {
+      runtime.detach();
+    }
+  });
+
   it("leaves unconfigured pets on their own image and yields immediately to clicks", async () => {
     const { runtime, sample, stage, prepare, image } = mountHoverRuntime();
     await runtime.dispatch({ type: "update-trigger-bindings", triggerBindings: createTestTriggerBindings() });

@@ -397,6 +397,9 @@ export function createPetPreferencesOperations(
         }
 
         const candidate = createPetPreferencesSaveCandidate(next, current);
+        if (rawPlan.kind === 'library-restore' || rawPlan.kind === 'suite-import') {
+          candidate.firstMeetingPending = undefined;
+        }
         const sanitized = sanitizePetPreferences({ ...candidate, installedAssetRegistry });
 
         return createStoredPetPreferencesValue(sanitized);
