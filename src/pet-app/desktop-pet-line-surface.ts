@@ -8,12 +8,19 @@ export function createDesktopPetLineSurface(setBubble: SetReplyBubble, doc = doc
   let active: HTMLElement | undefined;
   return (text, onPlaced, placement) => {
     const { element: bubble, measure, place, show } = createPetActionLineBubble(doc, text);
+    let measured: { limit: number; size: ReturnType<typeof measure> } | undefined;
     active?.remove();
     active = bubble;
     doc.body.append(bubble);
     setBubble(bubble, {
       manual: placement && { placement, place },
-      measure,
+      measure(limit) {
+        // A native resize can echo several move events. Reproject the points
+        // without remeasuring the same full sentence in the same workspace.
+        if (!placement) return measure(limit);
+        if (measured?.limit !== limit) measured = { limit, size: measure(limit) };
+        return measured.size;
+      },
       preferredWidth: () => undefined,
       play() {
         if (active !== bubble || bubble.dataset.petSpeech !== "waiting") return;

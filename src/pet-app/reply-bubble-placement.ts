@@ -145,21 +145,29 @@ function readClipFrame(root: HTMLElement, frame: DOMRect | undefined, nextScale?
 	};
 }
 
-function planDirectedBubble(layout: PetActionBubbleLayout, place: (layout: PetActionBubbleLayout) => void) {
+function planDirectedBubble(
+	canvas: PetActionBubbleLayout["body"], manual: NonNullable<BubbleSpeech["manual"]>,
+	size: { width: number; height: number }, work: ContextMenuWorkArea,
+) {
+	const layout = layoutPetActionBubble(canvas, manual.placement, size, {
+		left: work.x, top: work.y, width: work.width, height: work.height,
+	});
 	const { body, tip } = layout;
-	const x = Math.min(body.left, tip.x);
-	const y = Math.min(body.top, tip.y);
+	// A clip can extend beyond the idle silhouette. Reserve its aligned canvas
+	// once, without sampling a different alpha envelope on each frame.
+	const x = Math.min(canvas.left, body.left, tip.x);
+	const y = Math.min(canvas.top, body.top, tip.y);
 	return {
 		bounds: {
 			x, y,
-			width: Math.max(body.left + body.width, tip.x) - x,
-			height: Math.max(body.top + body.height, tip.y) - y,
+			width: Math.max(canvas.left + canvas.width, body.left + body.width, tip.x) - x,
+			height: Math.max(canvas.top + canvas.height, body.top + body.height, tip.y) - y,
 		},
 		commit(left: number, top: number) {
 			// Translate both endpoints by the same native origin change.
 			const dx = left - x;
 			const dy = top - y;
-			place({
+			manual.place({
 				...layout,
 				body: { ...body, left: body.left + dx, top: body.top + dy },
 				tip: { x: tip.x + dx, y: tip.y + dy },
@@ -181,7 +189,10 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 	let retry = 0;
 	let fallbackAt = 0;
 	let revision = 0;
+	let cancelWorkAreaRead: (() => void) | undefined;
 	let constrainedWidth: number | undefined;
+	// A cue handoff can replace the scheduled idle restoration before the
+	// requested scale reaches the DOM. Keep it until a placement succeeds.
 	let scaleChangePending = false;
 	// ZP-2026-0229: a flip that starts after the bubble was handed over still
 	// gets its full sampling budget; external geometry changes are the only
@@ -292,11 +303,28 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		};
 	}
 
-	async function place(viewportOnly = false) {
+	async function readWorkArea(anchor: Anchor, version: number): Promise<ContextMenuWorkArea | undefined> {
+		const [origin, scale] = await Promise.all([shell.getWindowOuterPosition(), shell.getScaleFactor()]);
+		if (!origin || !Number.isFinite(scale) || scale <= 0 || version !== revision) return;
+		const monitor = await shell.getWorkAreaAt?.({
+			x: origin.x + (anchor.left + anchor.right) * 0.5 * scale,
+			y: origin.y + anchor.y * scale,
+		});
+		if (!monitor) return;
+		return {
+			x: (monitor.position.x - origin.x) / scale,
+			y: (monitor.position.y - origin.y) / scale,
+			width: monitor.size.width / scale,
+			height: monitor.size.height / scale,
+		};
+	}
+
+	async function place(viewportOnly = false): Promise<void> {
 		const bubble = element;
 		const version = revision;
 		if (!bubble) {
 			await host.applyLayout();
+			if (version === revision) scaleChangePending = false;
 			return;
 		}
 		if (host.blocked()) {
@@ -311,22 +339,25 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		const manual = speech?.manual;
 		const canvas = manual ? readClipFrame(root, frame, scaleChangePending ? petScale : undefined) : undefined;
 		if (manual && !canvas) return retryLater();
-		const anchor = canvas
-			? { left: canvas.left, right: canvas.left + canvas.width, y: canvas.top + canvas.height / 2 }
+		// Select the monitor under the pet, even when the transparent part
+		// of an offset canvas extends onto a neighbouring display.
+		const subject = frame?.width && frame.height ? frame : canvas;
+		const anchor = manual && subject
+			? { left: subject.left, right: subject.left + subject.width, y: subject.top + subject.height / 2 }
 			: autoAnchor(bubble, frame, petScale);
 		if (!anchor) return;
 		if (!overlayWindow && !viewportOnly && shell.getWorkAreaAt) {
-			const [origin, scale] = await Promise.all([shell.getWindowOuterPosition(), shell.getScaleFactor()]);
-			if (origin && scale > 0) {
-				const monitor = await shell.getWorkAreaAt({
-					x: origin.x + (anchor.left + anchor.right) * 0.5 * scale,
-					y: origin.y + anchor.y * scale,
-				});
-				if (monitor) {
-					work = { x: (monitor.position.x - origin.x) / scale, y: (monitor.position.y - origin.y) / scale,
-						width: monitor.size.width / scale, height: monitor.size.height / scale };
+			// A superseded query must not delay the next cue. Finish native
+			// window writes before reading the next origin, however.
+			const cancelled = new Promise<undefined>(resolve => { cancelWorkAreaRead = () => resolve(undefined); });
+			try {
+				const area = await Promise.race([readWorkArea(anchor, version), cancelled]);
+				if (area) {
+					work = area;
 					expand = true;
 				}
+			} finally {
+				cancelWorkAreaRead = undefined;
 			}
 		}
 		if (version !== revision) return;
@@ -334,10 +365,14 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			retryLater();
 			return;
 		}
+		if (!expand && scaleChangePending && !viewportOnly) {
+			// A disconnected monitor can invalidate the former expanded canvas.
+			await host.applyLayout();
+			if (version === revision) return place(true);
+			return;
+		}
 		const plan = manual && canvas && speech
-			? planDirectedBubble(layoutPetActionBubble(canvas, manual.placement, speech.measure(work.width), {
-				left: work.x, top: work.y, width: work.width, height: work.height,
-			}), manual.place)
+			? planDirectedBubble(canvas, manual, speech.measure(work.width), work)
 			: planAutomaticBubble(bubble, anchor, work);
 		let point: { x: number; y: number } = plan.bounds;
 		if (expand) {
@@ -348,9 +383,6 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 				currentLayout.visualCalibration, manual ? work : undefined);
 			point = fit.position;
 			await host.applyLayout(fit.layout);
-		} else if (scaleChangePending && !viewportOnly) {
-			// A disconnected monitor can invalidate the former expanded canvas.
-			await host.applyLayout();
 		}
 		if (version !== revision) return;
 		if (host.blocked()) return retryLater();
@@ -411,7 +443,13 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 
 	function requestPlace(external: boolean) {
 		if (!element) return;
-		if (external) externalPending = true;
+		if (external) {
+			externalPending = true;
+			if (cancelWorkAreaRead) {
+				++revision;
+				cancelWorkAreaRead();
+			}
+		}
 		// While a bubble is being read only external geometry may move it; a late
 		// anchor sample or a sprite change waits for the next bubble.
 		if (speech && !externalPending && SETTLED_SPEECH_PHASES.has(element.dataset.petSpeech ?? "")) return;
@@ -451,6 +489,7 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 		}
 		speech = nextSpeech;
 		++revision;
+		cancelWorkAreaRead?.();
 		window.clearTimeout(retry);
 		window.removeEventListener("resize", resize);
 		root.removeEventListener("pet-speech-anchor-change", schedule);
@@ -462,7 +501,6 @@ export function createReplyBubblePlacement(root: HTMLElement, shell: PetWindowCo
 			element.style.removeProperty("width");
 		}
 		element = next;
-		scaleChangePending = false;
 		flipWaitStartedAt = undefined;
 		externalPending = false;
 		constrainedWidth = undefined;

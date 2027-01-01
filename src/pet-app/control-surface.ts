@@ -1812,8 +1812,14 @@ export function createPetControlSurface({
     });
   }
 
+  // Idle calibration and the independent scale editor can resize the native
+  // window without going through syncUi. Start with the live idle envelope.
+  function currentBubbleLayout(): PetLayoutContract {
+    return quickActionLayout ?? replyLayout ?? resolvePetLayoutContract(getActiveScale(), false, 'idle', getVisualCalibration?.());
+  }
+
   configureReplyBubbleLayout?.({
-    currentLayout: () => appliedLayout ?? resolvePetLayoutContract(getActiveScale(), false, undefined, getVisualCalibration?.()),
+    currentLayout: currentBubbleLayout,
     petScale: getActiveScale,
     blocked: () => isContextMenuOpen || Boolean(menuWindowTransition) || isResizeLayoutActive(),
     async applyLayout(next) {
@@ -1823,6 +1829,7 @@ export function createPetControlSurface({
         next.subjectFrameOffset.x === replyLayout.subjectFrameOffset.x && next.subjectFrameOffset.y === replyLayout.subjectFrameOffset.y &&
         next.subjectFrameSize.width === replyLayout.subjectFrameSize.width && next.subjectFrameSize.height === replyLayout.subjectFrameSize.height) return;
       ++replyLayoutVersion;
+      if (next && !replyLayout) appliedLayout = currentBubbleLayout();
       replyLayout = next;
       if (isContextMenuOpen || isResizeLayoutActive()) return;
       replyTransitioning = true;
