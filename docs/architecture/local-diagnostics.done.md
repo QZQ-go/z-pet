@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-06
-> 更新触发：ZP-2026-0162 事件契约 v2、进程 run 身份、有状态 ring sink 与 sink health、运行生命周期证据（run-state / startup 阶段 / 归档预算 / panic hook）、统一报告 v2 与保存导出、ZP-2026-0164 文件导出验收、ZP-2026-0195.7 hosted turns 的请求证据与启动结算
+> 最后更新：2027-01-01
+> 更新触发：ZP-2026-0162 事件契约 v2、进程 run 身份、有状态 ring sink 与 sink health、运行生命周期证据（run-state / startup 阶段 / 归档预算 / panic hook）、统一报告 v2 与保存导出、ZP-2026-0164 文件导出验收、ZP-2026-0195.7 hosted turns 的请求证据与启动结算、开发版模块加载诊断
 
 ## 边界定义
 
@@ -136,6 +136,12 @@ Tauri command 边界暴露：
 - 下次启动把上次 run 分类为 `FirstRun` / `Normal` / `Unclean` / `Panic` / `StageStall` 五类，非 Normal 分类写入 `runtime-previous-run` warn 事件（带 classification / previousRunId / previousStage payload）。
 
 初始化顺序上，diagnostics SQLite 先于 lifecycle 块初始化、lifecycle 块先于业务初始化（updater、Pi runtime），保证启动期事件直接落盘且 run-state 不被业务失败污染。子进程级回归由 `src-tauri/src/bin/zpet-lifecycle-probe.rs` 与 `src-tauri/tests/runtime_lifecycle.rs` 的五个注入场景覆盖（clean 退出、hard abort、主线程 panic、worker panic 后 clean 退出、跨 run 分类传递），macOS 与 Windows 均已实跑通过；Windows 真机验收需交互桌面会话（SSH 无桌面会话无法创建 WebView2，会以 0x80070578 panic 在 webview 创建）。
+
+## 开发环境模块加载日志
+
+Vite 开发服务在返回模块请求的 HTTP 错误后，将 UTC 时间、服务 PID、实际监听端口、模块路径和状态码写入仓库根目录下的 `logs/vite-module-errors-<端口>.jsonl`。Vite 的 504 响应会保留 `Outdated Optimize Dep` 等已知原因。模块地址限于仓库源码和依赖或 Vite 内部模块的路径，查询参数只保留符合 Vite 格式的依赖版本 `v`。
+
+普通开发实例可用 `tail -n 20 logs/vite-module-errors-1420.jsonl` 查看最近的失败。隔离实例使用实际监听端口。按时间与诊断 SQLite 的 `renderer-unhandled-rejection` 事件对照，可找到控制台或聊天窗失败时对应的模块请求。日志在首次失败时创建，重启后仍可读取，单端口文件达到 1 MiB 时保留上一份 `.jsonl.1`。即使页面脚本尚未运行，已收到 HTTP 错误响应的模块请求也有记录。
 
 ## 开发环境聊天日志
 
