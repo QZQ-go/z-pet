@@ -1,11 +1,7 @@
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use std::sync::Mutex;
-use tauri::{
-    Emitter, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent,
-};
-#[cfg(all(target_os = "macos", feature = "idle-breathing-experiment"))]
-use tauri::Listener;
+use tauri::{Emitter, Listener, Manager, Runtime, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 mod chat_handoff;
 mod pet_overlay;
@@ -55,6 +51,12 @@ pub(crate) fn handle_page_load<R: Runtime>(
         crate::commands::assistant::hosted::detach_renderer(webview.label());
         if webview.label() == MAIN_WINDOW_LABEL {
             pet_overlay::reset_pet_overlay_page_session(webview);
+        }
+        if webview.label() == PET_CONSOLE_WINDOW_LABEL {
+            webview
+                .state::<PetVisibilityState>()
+                .console_navigation()
+                .ready = false;
         }
         #[cfg(target_os = "windows")]
         super::windows_webview::sync_pet_canvas_scale(webview);
@@ -116,9 +118,39 @@ pub(crate) struct PetVisibilityState {
     reason: Mutex<PetVisibilityReason>,
     chat: chat_handoff::ChatHandoffState,
     quick_input: tokio::sync::Mutex<quick_input::Intent>,
+    console: Mutex<ConsoleNavigation>,
+}
+
+// The window label is registered before the console finishes mounting. Keep the
+// latest destination until its listener is ready, including across a page reload.
+#[derive(Default)]
+struct ConsoleNavigation {
+    ready: bool,
+    pending: Option<&'static str>,
+}
+
+impl ConsoleNavigation {
+    fn request(&mut self, section: &'static str) -> Option<&'static str> {
+        if self.ready {
+            return Some(section);
+        }
+        self.pending = Some(section);
+        None
+    }
+
+    fn connected(&mut self) -> Option<&'static str> {
+        self.ready = true;
+        self.pending.take()
+    }
 }
 
 impl PetVisibilityState {
+    fn console_navigation(&self) -> std::sync::MutexGuard<'_, ConsoleNavigation> {
+        self.console
+            .lock()
+            .unwrap_or_else(|error| error.into_inner())
+    }
+
     pub(crate) fn get_reason(&self) -> PetVisibilityReason {
         *self
             .reason
@@ -140,6 +172,7 @@ pub(crate) enum ShellPresenceAction {
     HidePet,
     OpenChat,
     OpenConsole,
+    OpenAppUpdate,
     Quit,
 }
 
@@ -147,6 +180,7 @@ pub(crate) enum ShellPresenceAction {
 pub(crate) enum ToolWindowKind {
     Chat,
     Console,
+    AppUpdate,
     QuickInput,
 }
 
@@ -205,11 +239,11 @@ impl ToolWindowKind {
                 always_on_top: false,
                 skip_taskbar: false,
             },
-            Self::Console => ToolWindowConfig {
+            Self::Console | Self::AppUpdate => ToolWindowConfig {
                 label: PET_CONSOLE_WINDOW_LABEL,
                 view: "console",
                 handoff_id: None,
-                section: None,
+                section: (self == Self::AppUpdate).then_some("app-update"),
                 title: "z-pet Control Console",
                 default_width: PET_CONSOLE_WINDOW_DEFAULT_WIDTH,
                 default_height: PET_CONSOLE_WINDOW_DEFAULT_HEIGHT,
@@ -267,6 +301,37 @@ impl ToolWindowKind {
 
 pub(crate) fn init_visibility_state<R: Runtime>(manager: &impl Manager<R>) {
     manager.manage(PetVisibilityState::default());
+    let app = manager.app_handle().clone();
+    manager
+        .app_handle()
+        .listen("pet-console:navigation-ready", move |_| {
+            let Some(window) = app.get_webview_window(PET_CONSOLE_WINDOW_LABEL) else {
+                return;
+            };
+            let pending = app
+                .state::<PetVisibilityState>()
+                .console_navigation()
+                .connected();
+            if let Some(section) = pending {
+                let _ = window.emit(
+                    PET_CONSOLE_NAVIGATE_EVENT,
+                    ConsoleNavigatePayload { section },
+                );
+            }
+        });
+    // Both the pet and the tray restore a minimized console through the native
+    // window helper. No updater actions are exposed by this navigation event.
+    let app = manager.app_handle().clone();
+    manager
+        .app_handle()
+        .listen("pet-console:open-app-update", move |_| {
+            let app = app.clone();
+            tauri::async_runtime::spawn(async move {
+                if let Err(error) = open_or_focus_tool_window(&app, ToolWindowKind::AppUpdate) {
+                    eprintln!("Failed to open the application update panel: {error}");
+                }
+            });
+        });
 }
 
 fn set_main_pet_always_on_top<R: Runtime>(manager: &impl Manager<R>, always_on_top: bool) {
@@ -322,6 +387,7 @@ pub(crate) fn handle_window_event<R: Runtime>(window: &tauri::Window<R>, event: 
 
     chat_handoff::handle_window_event(window, event);
     if window.label() == PET_CONSOLE_WINDOW_LABEL && matches!(event, WindowEvent::Destroyed) {
+        *window.state::<PetVisibilityState>().console_navigation() = ConsoleNavigation::default();
         refresh_shell_presence_menu(window.app_handle());
     }
 }
@@ -411,6 +477,9 @@ pub(crate) fn dispatch_shell_presence_action<R: Runtime>(
         ShellPresenceAction::OpenChat => open_or_focus_tool_window(manager, ToolWindowKind::Chat),
         ShellPresenceAction::OpenConsole => {
             open_or_focus_tool_window(manager, ToolWindowKind::Console)
+        }
+        ShellPresenceAction::OpenAppUpdate => {
+            open_or_focus_tool_window(manager, ToolWindowKind::AppUpdate)
         }
         ShellPresenceAction::Quit => {
             close_resize_editor_window(manager);
@@ -588,13 +657,13 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
 ))]
     crate::platform::trial_host::note_tool_window_request(manager);
 
+    let is_console = config.label == PET_CONSOLE_WINDOW_LABEL;
     if let Some(window) = manager.get_webview_window(config.label) {
         if let Some(handoff_id) = config.handoff_id.as_deref() {
             if chat_handoff::request_retained_window(manager, &window, handoff_id)? {
                 return Ok(());
             }
         }
-        let is_console = matches!(kind, ToolWindowKind::Console);
         if is_console {
             set_main_pet_always_on_top(manager, false);
         }
@@ -604,7 +673,13 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
             }
             return Err(error);
         }
-        if let Some(section) = config.section {
+        let section = config.section.and_then(|section| {
+            manager
+                .state::<PetVisibilityState>()
+                .console_navigation()
+                .request(section)
+        });
+        if let Some(section) = section {
             window
                 .emit(
                     PET_CONSOLE_NAVIGATE_EVENT,
@@ -629,7 +704,6 @@ pub(crate) fn open_or_focus_tool_window<R: Runtime>(
             return Err(error.to_string());
         }
     };
-    let is_console = matches!(kind, ToolWindowKind::Console);
     if is_console {
         set_main_pet_always_on_top(manager, false);
     }
@@ -1090,6 +1164,16 @@ mod tests {
     }
 
     #[test]
+    fn console_defers_the_update_panel_until_navigation_is_listening() {
+        let mut navigation = ConsoleNavigation::default();
+        assert_eq!(navigation.request("app-update"), None);
+        assert_eq!(navigation.request("app-update"), None);
+        assert_eq!(navigation.connected(), Some("app-update"));
+        assert_eq!(navigation.connected(), None);
+        assert_eq!(navigation.request("app-update"), Some("app-update"));
+    }
+
+    #[test]
     fn console_tool_window_url_uses_console_view_query() {
         let config = ToolWindowKind::Console.config();
 
@@ -1099,6 +1183,16 @@ mod tests {
         );
     }
 
+    #[test]
+    fn app_update_targets_the_same_console_for_creation_and_navigation() {
+        let config = ToolWindowKind::AppUpdate.config();
+        assert_eq!(config.label, PET_CONSOLE_WINDOW_LABEL);
+        assert_eq!(config.section, Some("app-update"));
+        assert_eq!(
+            tool_window_url(&config),
+            WebviewUrl::App("index.html?view=console&section=app-update".into()),
+        );
+    }
 
     #[test]
     fn presence_snapshot_promotes_chat_handoff_to_active_presence() {

@@ -379,6 +379,84 @@
   transform: scale(0.88);
 }
 
+.pet-update-notice {
+  --notice-button-size: 32px;
+  position: fixed;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  padding: 2px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 999px;
+  background: var(--pet-ui-surface-raised);
+  box-shadow: var(--pet-ui-shadow-tooltip);
+  color: var(--pet-ui-content-primary);
+  font: 500 13px/1 var(--pet-ui-font-system);
+  white-space: nowrap;
+  pointer-events: auto;
+}
+
+.pet-update-notice[data-compact] {
+  --notice-button-size: 24px;
+  padding: 1px;
+}
+
+.pet-update-notice button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: var(--notice-button-size);
+  border: 0;
+  border-radius: 999px;
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  cursor: pointer;
+}
+
+.pet-update-notice button:hover {
+  background: var(--pet-ui-surface-hover);
+}
+
+.pet-update-notice button:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: -2px;
+}
+
+.pet-update-notice__view {
+  padding: 0 10px 0 8px;
+}
+
+.pet-update-notice__view svg {
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  padding: 2px;
+  border-radius: 50%;
+  color: var(--pet-ui-on-action);
+  background: var(--pet-ui-accent);
+  stroke-width: 2.5;
+}
+
+.pet-update-notice__view strong {
+  margin-left: 5px;
+  font-weight: 600;
+  color: var(--pet-ui-action-selected-text);
+}
+
+.pet-update-notice__dismiss {
+  width: var(--notice-button-size);
+  padding: 0;
+}
+
+.pet-update-notice__dismiss svg {
+  width: 16px;
+  height: 16px;
+  color: var(--pet-ui-content-secondary);
+}
+
 /* The normal desktop margin is 36px. Keep this row out of the animated card. */
 .pet-meeting-progress {
   position: absolute;

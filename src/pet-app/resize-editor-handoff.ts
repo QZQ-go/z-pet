@@ -39,6 +39,7 @@ const PREVIEW_READY_TIMEOUT_MS = 1_500;
 const EDITOR_PRESENCE_INTERVAL_MS = 250;
 
 interface PetResizeEditorHandoffOptions {
+	onActiveChange?(active: boolean): void;
 	windowController: PetWindowController;
 	overlayWindow: boolean;
 	maxPetScale: number;
@@ -56,6 +57,7 @@ interface PetResizeEditorHandoffOptions {
 }
 
 export function createPetResizeEditorHandoff({
+	onActiveChange,
 	windowController,
 	overlayWindow,
 	maxPetScale,
@@ -145,6 +147,7 @@ export function createPetResizeEditorHandoff({
 
 	async function open(): Promise<void> {
 		if (!resizeEditorSession.beginOpen()) return;
+		onActiveChange?.(true);
 
 		const handoffId = createWindowHandoffId();
 		const unlisteners: Array<() => void> = [];
@@ -163,6 +166,7 @@ export function createPetResizeEditorHandoff({
 		async function finish(): Promise<void> {
 			await resumeDcompAfterResizeEditor();
 			resizeEditorSession.finish();
+			onActiveChange?.(false);
 		}
 
 		async function restore(restoreOriginalPosition: boolean): Promise<void> {

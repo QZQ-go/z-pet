@@ -1,12 +1,14 @@
+use crate::commands::app_update::AppUpdateStatus;
 use crate::platform::windowing::{
     dispatch_shell_presence_action, read_pet_presence_snapshot, PetPresenceSnapshot,
     PetPresenceTarget, PetVisibilityReason, ShellPresenceAction,
 };
+use std::sync::Mutex;
 use tauri::{
     image::Image,
     menu::{Menu, MenuBuilder, MenuId, MenuItemBuilder},
     tray::TrayIconBuilder,
-    App, Manager, Runtime,
+    App, AppHandle, Manager, Runtime,
 };
 
 pub(crate) const TRAY_ID: &str = "z-pet-presence";
@@ -14,6 +16,7 @@ pub(crate) const SHOW_PET_ID: &str = "show-pet";
 pub(crate) const HIDE_PET_ID: &str = "hide-pet";
 pub(crate) const OPEN_CHAT_ID: &str = "open-chat";
 pub(crate) const OPEN_CONSOLE_ID: &str = "open-console";
+const OPEN_APP_UPDATE_ID: &str = "open-app-update";
 pub(crate) const QUIT_ID: &str = "quit";
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -104,9 +107,122 @@ pub(crate) fn shell_presence_action_from_menu_id(menu_id: &MenuId) -> Option<She
         HIDE_PET_ID => Some(ShellPresenceAction::HidePet),
         OPEN_CHAT_ID => Some(ShellPresenceAction::OpenChat),
         OPEN_CONSOLE_ID => Some(ShellPresenceAction::OpenConsole),
+        OPEN_APP_UPDATE_ID => Some(ShellPresenceAction::OpenAppUpdate),
         QUIT_ID => Some(ShellPresenceAction::Quit),
         _ => None,
     }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct UpdateMenuAction {
+    text: String,
+    marked: bool,
+}
+
+fn update_menu_action(
+    status: &AppUpdateStatus,
+    version: Option<&str>,
+    unread: bool,
+) -> Option<UpdateMenuAction> {
+    let label = match status {
+        AppUpdateStatus::Unsupported => return None,
+        AppUpdateStatus::Idle | AppUpdateStatus::UpToDate => "检查更新…",
+        AppUpdateStatus::Checking => "正在检查更新…",
+        AppUpdateStatus::Available => "查看更新…",
+        AppUpdateStatus::Downloading => "查看下载进度…",
+        AppUpdateStatus::Ready => "更新已就绪…",
+        AppUpdateStatus::Installing => "正在安装更新…",
+        AppUpdateStatus::Error => "查看更新…",
+    };
+    let text = match (status, version) {
+        (AppUpdateStatus::Available | AppUpdateStatus::Ready, Some(version)) => {
+            format!("{label}　{version}")
+        }
+        _ => label.to_owned(),
+    };
+    Some(UpdateMenuAction {
+        text,
+        marked: unread && *status == AppUpdateStatus::Available,
+    })
+}
+
+// Presence changes also rebuild the menu. Keep its display state accessible to
+// the UI thread without waiting on the async updater lock.
+pub(crate) fn sync_app_update(
+    app: &AppHandle,
+    status: &AppUpdateStatus,
+    version: Option<&str>,
+    unread: bool,
+) {
+    let Some(next) = update_menu_action(status, version, unread) else {
+        return;
+    };
+    if app.try_state::<Mutex<UpdateMenuAction>>().is_none() {
+        // The initial snapshot precedes tray construction in setup.
+        app.manage(Mutex::new(next));
+        return;
+    }
+    let handle = app.clone();
+    let result = app.run_on_main_thread(move || {
+        // Serialize cache commits on the UI thread. Failed native calls must
+        // be retried on the next sync, even when the version hasn't changed.
+        let state = handle.state::<Mutex<UpdateMenuAction>>();
+        let previous = state.lock().expect("tray update state lock").clone();
+        if previous.text != next.text {
+            state.lock().expect("tray update state lock").text = next.text;
+            if let Err(error) = refresh_system_presence_tray_menu(&handle) {
+                state.lock().expect("tray update state lock").text = previous.text;
+                eprintln!("Failed to refresh the update menu: {error}");
+            }
+        }
+        if previous.marked != next.marked {
+            let icon = tray_template_icon().or_else(|| handle.default_window_icon().cloned());
+            let (Some(tray), Some(icon)) = (handle.tray_by_id(TRAY_ID), icon) else {
+                return;
+            };
+            let icon = if next.marked {
+                marked_icon(&icon)
+            } else {
+                icon
+            };
+            if let Err(error) = tray.set_icon_with_as_template(Some(icon), true) {
+                eprintln!("Failed to refresh the update icon: {error}");
+            } else {
+                state.lock().expect("tray update state lock").marked = next.marked;
+            }
+        }
+    });
+    if let Err(error) = result {
+        eprintln!("Failed to schedule update tray refresh: {error}");
+    }
+}
+
+/// Separate the dot from the cat's ear with a transparent ring on the macOS
+/// template and a white ring on the full-color Windows icon.
+fn marked_icon(icon: &Image<'_>) -> Image<'static> {
+    let (width, height) = (icon.width(), icon.height());
+    let side = width.min(height) as f32;
+    let radius = side * 0.13;
+    let center = radius + side * 0.03;
+    let (dot, ring) = if cfg!(target_os = "macos") {
+        ([0, 0, 0, 255], [0, 0, 0, 0])
+    } else {
+        ([0x17, 0x7d, 0x73, 255], [255, 255, 255, 255])
+    };
+    let mut pixels = icon.rgba().to_vec();
+    for y in 0..height {
+        for x in 0..width {
+            let dx = (width - x) as f32 - 0.5 - center;
+            let dy = y as f32 + 0.5 - center;
+            let distance = dx.hypot(dy);
+            if distance <= radius + side * 0.06 {
+                let offset = ((y * width + x) * 4) as usize;
+                let color = if distance <= radius { dot } else { ring };
+                pixels[offset..offset + 4].copy_from_slice(&color);
+            }
+        }
+    }
+    Image::new_owned(pixels, width, height)
 }
 
 fn build_system_presence_menu<R: Runtime>(
@@ -117,17 +233,19 @@ fn build_system_presence_menu<R: Runtime>(
     let chat_action = chat_menu_action();
     let console_action = console_menu_action();
 
-    MenuBuilder::new(manager)
+    let mut menu = MenuBuilder::new(manager)
         .item(
             &MenuItemBuilder::with_id(visibility_action.id, visibility_action.text)
                 .enabled(visibility_action.enabled)
                 .build(manager)?,
         )
         .text(chat_action.id, chat_action.text)
-        .text(console_action.id, console_action.text)
-        .separator()
-        .text(QUIT_ID, "退出 z-pet")
-        .build()
+        .text(console_action.id, console_action.text);
+    if let Some(action) = manager.try_state::<Mutex<UpdateMenuAction>>() {
+        let text = action.lock().expect("tray update state lock").text.clone();
+        menu = menu.text(OPEN_APP_UPDATE_ID, text);
+    }
+    menu.separator().text(QUIT_ID, "退出 z-pet").build()
 }
 
 pub(crate) fn refresh_system_presence_tray_menu<R: Runtime>(
@@ -246,9 +364,65 @@ mod tests {
             Some(ShellPresenceAction::OpenConsole),
         );
         assert_eq!(
+            shell_presence_action_from_menu_id(&menu_id(OPEN_APP_UPDATE_ID)),
+            Some(ShellPresenceAction::OpenAppUpdate),
+        );
+        assert_eq!(
             shell_presence_action_from_menu_id(&menu_id(QUIT_ID)),
             Some(ShellPresenceAction::Quit),
         );
+    }
+
+    #[test]
+    fn update_menu_tracks_actionable_states_and_only_marks_unread_versions() {
+        assert_eq!(
+            update_menu_action(&AppUpdateStatus::Unsupported, None, false),
+            None
+        );
+        let idle = update_menu_action(&AppUpdateStatus::Idle, None, false).unwrap();
+        assert_eq!(
+            Some(&idle),
+            update_menu_action(&AppUpdateStatus::UpToDate, None, false).as_ref()
+        );
+        let version = Some("0.3.1");
+        let unread = update_menu_action(&AppUpdateStatus::Available, version, true).unwrap();
+        let read = update_menu_action(&AppUpdateStatus::Available, version, false).unwrap();
+        assert_eq!(unread.text, "查看更新…　0.3.1");
+        let ready = update_menu_action(&AppUpdateStatus::Ready, version, true).unwrap();
+        assert_eq!(ready.text, "更新已就绪…　0.3.1");
+        assert!(!ready.marked);
+        assert_eq!(unread.text, read.text);
+        assert!(unread.marked);
+        assert!(!read.marked);
+        for status in [
+            AppUpdateStatus::Downloading,
+            AppUpdateStatus::Installing,
+            AppUpdateStatus::Error,
+        ] {
+            let action = update_menu_action(&status, version, true).unwrap();
+            assert!(!action.marked);
+            assert_ne!(idle.text, action.text);
+        }
+    }
+
+    #[test]
+    fn tray_mark_preserves_the_base_icon_and_separates_the_dot() {
+        let base = Image::new_owned(vec![100; 44 * 44 * 4], 44, 44);
+        let marked = marked_icon(&base);
+        assert_eq!(base.rgba(), &[100; 44 * 44 * 4]);
+        let pixel = |x: usize, y: usize| {
+            let offset = (y * 44 + x) * 4;
+            &marked.rgba()[offset..offset + 4]
+        };
+        assert_eq!(pixel(22, 22), &[100; 4]);
+        assert_eq!(pixel(37, 7)[3], 255);
+        assert_ne!(pixel(37, 7), pixel(30, 7));
+        if cfg!(target_os = "macos") {
+            assert_eq!(pixel(30, 7)[3], 0);
+        } else {
+            assert_eq!(pixel(30, 7), &[255; 4]);
+            assert_eq!(pixel(37, 7), &[0x17, 0x7d, 0x73, 255]);
+        }
     }
 
     #[test]

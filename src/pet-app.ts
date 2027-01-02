@@ -420,6 +420,7 @@ export async function mountPetApp(
 	}
 
 	const resizeEditor = createPetResizeEditorHandoff({
+		onActiveChange: active => mountedElements.stage.toggleAttribute("data-pet-resize-handoff", active),
 		windowController,
 		overlayWindow,
 		maxPetScale,

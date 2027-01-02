@@ -355,6 +355,106 @@
   outline-offset: -2px;
 }
 
+/* Keep the update entry outside the scrolling navigation on short windows. */
+.pet-console-update-entry {
+  flex: none;
+  margin: 8px 14px 14px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--pet-ui-accent-hover);
+}
+
+.pet-console-update-entry:hover {
+  background: color-mix(in srgb, var(--pet-ui-accent) 10%, transparent);
+  color: var(--pet-ui-accent-hover);
+}
+
+.pet-console-update-entry .pet-console-sidebar__chevron {
+  margin-left: auto;
+  color: inherit;
+}
+
+.pet-console-window-toolbar__toggle[aria-expanded="false"][aria-describedby="pet-console-update-entry"] {
+  position: relative;
+}
+
+.pet-console-window-toolbar__toggle[aria-expanded="false"][aria-describedby="pet-console-update-entry"]::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  right: 0;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--pet-ui-accent);
+  box-shadow: 0 0 0 1px var(--pet-ui-bg);
+}
+
+.pet-console-update-dialog {
+  --pet-ui-secondary-window-width: min(400px, calc(100vw - 36px));
+  --pet-ui-secondary-window-max-height: min(560px, calc(100vh - 36px));
+  --pet-ui-secondary-window-title-size: 16px;
+  --pet-ui-secondary-window-body-padding: 0 16px;
+  --pet-ui-secondary-window-bar-padding: 10px 16px;
+  position: fixed;
+  margin: auto;
+  font: 13px/1.55 var(--pet-ui-font-body);
+  overflow-wrap: anywhere;
+}
+
+.pet-console-update-release,
+.pet-console-update-dialog [data-app-update-notes],
+.pet-console-update-state {
+  color: var(--pet-ui-text);
+}
+
+[data-app-update-status],
+[data-app-update-details] {
+  overflow-wrap: anywhere;
+}
+
+.pet-console-update-release {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 14px 16px 10px;
+}
+
+.pet-console-update-release strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pet-console-update-release span {
+  font-size: 12px;
+  color: var(--pet-ui-text-muted);
+}
+
+.pet-console-update-dialog [data-app-update-notes] {
+  display: block;
+  white-space: pre-wrap;
+  user-select: text;
+  -webkit-user-select: text;
+  margin-bottom: 14px;
+}
+
+.pet-console-update-dialog [hidden] {
+  display: none;
+}
+
+.pet-console-update-dialog [data-app-update-notes]:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: -2px;
+}
+
+.pet-console-update-state:not(:empty) {
+  margin: 0 16px 12px;
+  font-variant-numeric: tabular-nums;
+  max-height: 18vh;
+  overflow: auto;
+}
+
 /* Keep window controls above the sliding sidebar, outside its animated grid. */
 .pet-console-window-toolbar {
   position: absolute;

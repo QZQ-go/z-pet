@@ -2,8 +2,8 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-11-29
-> 更新触发：核实跨域依赖与 AST 门禁，收敛图库删除规划与动作能力词表的 owner
+> 最后更新：2027-01-03
+> 更新触发：ZP-2027-0006 应用更新调度与桌宠提醒分工
 > Verified: 2026-11-29
 > Code-Anchor: src/main.ts#loadViewBootstrap
 > Code-Anchor: src/pet-app.ts#mountPetApp
@@ -64,7 +64,7 @@
 - `resize-editor/`：主桌宠窗口的独立缩放编辑 surface；窗口生命周期由 `pet-app/` 组合根接线
 - `skills/`：渲染端 Skill contract、registry client 与导入 / 发现 adapter；canonical 本机 registry 位于 native `commands/skills.rs` 和 `commands/skills/`
 - `story/`：冻结的历史叙事产品实现，仅保留现有 feature flag / 历史验证入口；当前产品路线由 ADR 0007 冻结
-- `update/`：控制台可消费的 updater client、状态与展示模型；更新策略和安装状态机由 native `commands/app_update.rs` 持有
+- `update/`：控制台更新快照和操作适配器、主窗提醒事件。宿主 `commands/app_update.rs` 持有检查调度、更新包及安装状态机
 - `diagnostics/`、`backup/`、`assistant/` 等领域虽会由 surface 调用，但不因此把 surface 变成对应数据或策略的 owner
 - `bootstrap/`：按 URL view 挂载 surface 的入口 adapter；`main.ts` 选择 bootstrap，不持有领域规则
 - `styles/` 与 `assets/`：Vite cascade 分片和打包静态资源，不承接领域模型或运行时 TypeScript 逻辑
@@ -91,7 +91,7 @@
 | `hatch/` | 前端 Hatch task / package contract 与 client | native `commands/hatch_tasks/` 执行任务；authoring 工具链在独立 `z-pet-tool` | 下游 assistant / suite / shell；测试共置。正式 authoring integration |
 | `backup/` | renderer backup orchestration / adapters | profile export / restore 与用户数据布局以 native profile / backup service 为准 | 下游 state、AI settings、suite package 与 shell；测试共置。正式用户数据能力 |
 | `diagnostics/` | renderer event producer / presentation context | native diagnostics facade / database 负责 redaction、SQLite 和 retention | 多个业务领域可产生日志；测试共置。正式本机诊断服务 |
-| `update/` | renderer updater client、state / presentation model | native `commands/app_update.rs` 持有更新策略和安装状态机 | console 调用，host adapter 执行；测试共置。正式服务 |
+| `update/` | 更新状态与通知事件适配 | 宿主持有更新策略和安装状态机 | `pet-app/update-notice.ts` 展示短条，`console/app-update-panel.ts` 承接详情与操作 |
 | `shell/` | Tauri / browser invoke、窗口、跨窗口 event adapters | 不拥有各业务域数据；调用 native command / window API | 由各 surface 与少量 package adapters 调用。正式 host adapter |
 | `resize-editor/` | 独立 resize editor surface | `pet-app/` 接线跨窗生命周期；draft / commit 通过 preferences owner | 下游 shell、state、asset geometry；测试共置。正式辅助 surface |
 | `action-authoring/` | workflow view model、suite preview projection、workspace renderer / state、action event contract | 由正式 console 与 playground demo registry 消费；不拥有用户持久化 | 测试共置；正式 authoring feature。复用少量 console HTML / select / header-action primitives 的例外已保留在代码中 |
@@ -109,7 +109,7 @@ Tauri command facade 保留 IPC payload、command policy 和 host 调用边界�
 | chat persistence | `commands/chat_database.rs`, `chat_database/` | profile `data/conversations/chat.sqlite`；正式 SQLite owner |
 | assistant | `commands/assistant/mod.rs`, `commands/assistant/` | task / approval lifecycle、workspace、文件与 host capabilities；profile 用户资料加 AppLocalData transient jobs；正式 |
 | skills | `commands/skills.rs`, `commands/skills/` | profile skills registry、发现、导入与 snapshot；正式 |
-| updater | `commands/app_update.rs` | 更新状态机及 AppLocalData settings / install state；正式 |
+| updater | `commands/app_update.rs`、`commands/app_update/notices.rs` | 定时检查、下载与安装，按版本持久化提醒记录并同步托盘 |
 | diagnostics | `commands/diagnostics.rs`, `diagnostics_context.rs`, `diagnostics_database/` | AppLocalData SQLite、redaction 与 retention；正式 |
 | backup | `commands/backup.rs`, `profile_backup.rs` | 在线备份与停机 profile import / export；正式 |
 | suite package / lifecycle | `commands/suite_package.rs`, `suite_lifecycle.rs` | package command facade 与生命周期协调；正式 |

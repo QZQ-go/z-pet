@@ -10,6 +10,8 @@ import { createDesktopPetInteractions } from "../pet-app/desktop-pet-interaction
 import { createDesktopPetLineSurface } from "../pet-app/desktop-pet-line-surface";
 import { createPetFirstMeeting, type FirstMeetingStage, type PetFirstMeeting } from "../pet-app/first-meeting";
 import { createFirstMeetingSurface } from "../pet-app/first-meeting-bubble";
+import { collectMountedPetAppElements } from "../pet-app/mounted-elements";
+import { attachPetUpdateNotice } from "../pet-app/update-notice";
 import type { PetRuntimePlaybackEvent } from "../runtime/pet-runtime-contract";
 import { consumeFirstMeeting, isFirstMeetingPet, listenFirstMeetingReplay, waitForFirstMeetingVisibility } from "../shell/pet-first-meeting";
 import { cancelFirstMeetingInput, listenFirstMeetingInput, openPetQuickInputSurface } from "../shell/pet-quick-input-window";
@@ -32,6 +34,8 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	]);
 
 	let setReplyBubble: SetReplyBubble | undefined;
+	let updateNotice: ReturnType<typeof attachPetUpdateNotice> | undefined;
+	let bubbleOccupied = false;
 	let interactions: ReturnType<typeof createDesktopPetInteractions> | undefined;
 	let hostVisible = true;
 	let meeting: PetFirstMeeting | undefined;
@@ -68,7 +72,14 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 			else interactions?.handle(event);
 		},
 		onInteractionInterrupt: () => interactions?.interrupt(),
-		onReplyBubblePlacementReady(set) { setReplyBubble = set; },
+		onReplyBubblePlacementReady(set) {
+			setReplyBubble = (element, speech) => {
+				// Includes action lines and first-meeting speech as well as hosted replies.
+				bubbleOccupied = !!element;
+				updateNotice?.refresh();
+				set(element, speech);
+			};
+		},
 		onPreferencesReady(service) {
 			preferencesService = service;
 			if (window.__zpetOrdinaryLaunch && service.getSnapshot()?.firstMeetingPending) earlyTouches = [];
@@ -84,6 +95,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		quickReplyExpressionLifecycle,
 		onPetVisibilityChanged(visible) {
 			hostVisible = visible;
+			updateNotice?.refresh();
 			if (!visible) interruptMeeting();
 			interactions?.setVisible(visible && !document.hidden);
 			for (const listener of petVisibilityListeners) listener(visible);
@@ -100,6 +112,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		present: createDesktopPetLineSurface(setReplyBubble),
 	});
 	const updateVisibility = () => {
+		updateNotice?.refresh();
 		if (document.hidden) interruptMeeting();
 		interactions?.setVisible(hostVisible && !document.hidden);
 	};
@@ -113,8 +126,10 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 	});
 	let turnActive = false;
 	let replyVisible = false;
-	let inputVisible = false;
+	// Wait for the initial native input probe before presenting a restored candidate.
+	let inputVisible = isTauriRuntime();
 	const syncOccupancy = () => {
+		updateNotice?.refresh();
 		if (turnActive || replyVisible) interruptMeeting();
 		interactions?.setOccupied(turnActive || replyVisible || inputVisible);
 	};
@@ -196,7 +211,10 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 			if (attempt === opening) earlyTouches = undefined;
 		}
 	}
+	let disposed = false;
 	window.addEventListener("beforeunload", () => {
+		disposed = true;
+		updateNotice?.dispose();
 		interruptMeeting();
 		void replay.then(stop => stop?.());
 		void results.then(stop => stop?.());
@@ -207,4 +225,7 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		detachReplyBubble();
 	}, { once: true });
 	await beginMeeting(true);
+	if (disposed) return;
+	updateNotice = attachPetUpdateNotice(collectMountedPetAppElements(root), interactiveOverlays,
+		() => !hostVisible || !!meeting?.active || bubbleOccupied || turnActive || replyVisible || inputVisible);
 }

@@ -9,6 +9,7 @@
 
 | ID | 任务 | 更新 |
 | --- | --- | --- |
+| [ZP-2027-0006](./verifying/ZP-2027-0006-app-update-discovery.md) | 桌宠主动探测新版与跨窗口应用更新提醒 | 2027-01-03 |
 | [ZP-2027-0003](./verifying/ZP-2027-0003-pet-first-meeting.md) | 小 Z 初次引导与免配置的快捷对话体验 | 2027-01-02 |
 
 ## blocked

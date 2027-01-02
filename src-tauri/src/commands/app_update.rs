@@ -15,8 +15,10 @@ use std::{
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State, WebviewWindow};
+use tokio::sync::watch;
 
 use super::{policy, update_quiesce};
+mod notices;
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use tauri_plugin_updater::{Update, UpdaterExt};
@@ -28,6 +30,7 @@ const PENDING_INSTALL_FILE: &str = "app-update-pending.json";
 const SETTINGS_VERSION: u8 = 1;
 const CHECK_DELAY: Duration = Duration::from_secs(30);
 const CHECK_INTERVAL: Duration = Duration::from_secs(12 * 60 * 60);
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(100);
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const LOW_SPEED_WARMUP: Duration = Duration::from_secs(10);
 const LOW_SPEED_WINDOW: Duration = Duration::from_secs(20);
@@ -251,8 +254,25 @@ struct PendingUpdate {
     mirror_endpoint: Option<String>,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum CheckOrigin {
+    Manual,
+    Automatic,
+}
+
+type CheckResult = Result<AppUpdateSnapshot, String>;
+
+struct ActiveCheck {
+    origin: CheckOrigin,
+    completion: watch::Sender<Option<CheckResult>>,
+}
+
 pub(crate) struct AppUpdateManager {
     snapshot: AppUpdateSnapshot,
+    check_origin: CheckOrigin,
+    active_check: Option<ActiveCheck>,
+    schedule: watch::Sender<bool>,
+    notices: notices::NoticeHistory,
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     pending_update: Option<PendingUpdate>,
 }
@@ -273,41 +293,131 @@ impl Default for AppUpdateManager {
                 last_checked_at: None,
                 auto_check_enabled: true,
             },
+            check_origin: CheckOrigin::Manual,
+            active_check: None,
+            schedule: watch::Sender::new(true),
+            notices: notices::NoticeHistory::default(),
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             pending_update: None,
         }
     }
 }
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
 impl AppUpdateManager {
-    /// Returns whether a manifest request should start.
-    fn begin_check(&mut self) -> Result<bool, UpdateFailure> {
-        match self.snapshot.status {
-            // Both the scheduler and IPC must preserve the verified package,
-            // including while a retryable install error is displayed.
-            AppUpdateStatus::Ready => Ok(false),
-            AppUpdateStatus::Checking
-            | AppUpdateStatus::Downloading
-            | AppUpdateStatus::Installing => Err(UpdateFailure::new(
-                "busy",
-                "check",
-                true,
-                "An update operation is already running",
-            )),
-            _ => {
-                self.snapshot.status = AppUpdateStatus::Checking;
-                self.snapshot.error = None;
-                self.snapshot.progress = None;
-                self.pending_update = None;
-                Ok(true)
-            }
+    fn set_auto_check(&mut self, enabled: bool) {
+        if self.snapshot.auto_check_enabled != enabled {
+            self.snapshot.auto_check_enabled = enabled;
+            self.schedule.send_replace(enabled);
         }
+        if !enabled
+            && self
+                .active_check
+                .as_ref()
+                .is_some_and(|check| check.origin == CheckOrigin::Automatic)
+        {
+            if self.snapshot.status == AppUpdateStatus::Checking {
+                self.snapshot.status = AppUpdateStatus::Idle;
+            }
+            self.cancel_check();
+        }
+    }
+
+    fn cancel_check(&mut self) {
+        if let Some(check) = self.active_check.take() {
+            check
+                .completion
+                .send_replace(Some(Ok(state_snapshot(self))));
+        }
+    }
+
+    /// The active network request is separate from the last usable offer.
+    /// Manual callers join it and receive the same success or error.
+    fn begin_check(&mut self, origin: CheckOrigin) -> bool {
+        if origin == CheckOrigin::Automatic && !self.snapshot.auto_check_enabled {
+            return false;
+        }
+        if let Some(active) = &mut self.active_check {
+            if origin == CheckOrigin::Manual {
+                active.origin = CheckOrigin::Manual;
+            }
+            return false;
+        }
+        if matches!(
+            self.snapshot.status,
+            AppUpdateStatus::Unsupported
+                | AppUpdateStatus::Ready
+                | AppUpdateStatus::Downloading
+                | AppUpdateStatus::Installing
+        ) {
+            return false;
+        }
+        self.active_check = Some(ActiveCheck {
+            origin,
+            completion: watch::Sender::new(None),
+        });
+        if self.snapshot.available.is_none() {
+            self.snapshot.status = AppUpdateStatus::Checking;
+            self.snapshot.error = None;
+        }
+        true
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
+    fn finish_check(
+        &mut self,
+        response: Result<Option<(AppUpdateInfo, PendingUpdate)>, UpdateFailure>,
+    ) -> CheckResult {
+        let check = self.active_check.take().expect("active manifest request");
+        let existing = self.snapshot.available.as_ref().map(|info| &info.version);
+        let result = match response {
+            // A repeated announcement must not reclassify a manual discovery
+            // as automatic, or reset the retry state of a failed download.
+            Ok(Some((info, _)))
+                if check.origin == CheckOrigin::Automatic && existing == Some(&info.version) =>
+            {
+                self.snapshot.last_checked_at = Some(now_unix_seconds());
+                if self.snapshot.status == AppUpdateStatus::Available {
+                    self.snapshot.error = None;
+                }
+                Ok(state_snapshot(self))
+            }
+            Ok(offer) => {
+                self.snapshot.last_checked_at = Some(now_unix_seconds());
+                self.snapshot.error = None;
+                self.check_origin = check.origin;
+                if let Some((info, pending)) = offer {
+                    self.snapshot.status = AppUpdateStatus::Available;
+                    self.snapshot.available = Some(info);
+                    self.pending_update = Some(pending);
+                } else {
+                    self.snapshot.status = AppUpdateStatus::UpToDate;
+                    self.snapshot.available = None;
+                    self.pending_update = None;
+                }
+                Ok(state_snapshot(self))
+            }
+            Err(error) => {
+                if self.snapshot.available.is_none() {
+                    self.snapshot.status = AppUpdateStatus::Error;
+                    self.snapshot.error = Some(error.error());
+                } else if check.origin == CheckOrigin::Manual {
+                    self.snapshot.error = Some(error.error());
+                }
+                Err(error.command_error())
+            }
+        };
+        check.completion.send_replace(Some(result.clone()));
+        result
     }
 }
 
 fn is_supported_platform() -> bool {
-    cfg!(any(target_os = "macos", target_os = "windows")) && !cfg!(debug_assertions)
+    // A release-mode Tauri dev session still serves the development URL.
+    cfg!(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(target_os = "windows", target_arch = "x86_64"),
+    )) && !cfg!(debug_assertions)
+        && !tauri::is_dev()
 }
 
 fn now_unix_seconds() -> i64 {
@@ -317,8 +427,16 @@ fn now_unix_seconds() -> i64 {
         .unwrap_or_default()
 }
 
-fn emit_snapshot(app: &AppHandle, snapshot: &AppUpdateSnapshot) {
-    let _ = app.emit(APP_UPDATE_SNAPSHOT_EVENT, snapshot.clone());
+fn emit_snapshot(app: &AppHandle, state: &AppUpdateManager) {
+    let _ = app.emit(APP_UPDATE_SNAPSHOT_EVENT, &state.snapshot);
+    if state
+        .snapshot
+        .progress
+        .as_ref()
+        .is_none_or(|progress| progress.downloaded_bytes == 0)
+    {
+        state.emit_notice(app);
+    }
 }
 
 fn state_snapshot(state: &AppUpdateManager) -> AppUpdateSnapshot {
@@ -562,34 +680,52 @@ pub(crate) async fn initialize(app: &AppHandle) {
     }
     let auto_check = load_auto_check(app);
     let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
-    let snapshot = {
+    let schedule = {
         let mut state = state.lock().await;
         state.snapshot.current_version = app.package_info().version.to_string();
-        state.snapshot.auto_check_enabled = auto_check;
-        if !is_supported_platform() {
-            state.snapshot.status = AppUpdateStatus::Unsupported;
+        state.set_auto_check(auto_check);
+        if is_supported_platform() {
+            state.notices = notices::NoticeHistory::load(app);
+            notices::listen(app);
         }
-        state_snapshot(&state)
+        emit_snapshot(app, &state);
+        state.schedule.subscribe()
     };
-    emit_snapshot(app, &snapshot);
-    spawn_scheduler(app.clone());
+    if is_supported_platform() {
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            run_scheduler(schedule, CHECK_DELAY, CHECK_INTERVAL, || async {
+                let _ = check_internal(&app, CheckOrigin::Automatic).await;
+            })
+            .await;
+        });
+    }
 }
 
-fn spawn_scheduler(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
-        tokio::time::sleep(CHECK_DELAY).await;
+async fn run_scheduler<F: Future<Output = ()>>(
+    mut schedule: watch::Receiver<bool>,
+    initial_delay: Duration,
+    interval: Duration,
+    mut check: impl FnMut() -> F,
+) {
+    while schedule.wait_for(|enabled| *enabled).await.is_ok() {
+        let mut delay = initial_delay;
         loop {
-            let enabled = {
-                let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
-                let guard = state.lock().await;
-                guard.snapshot.auto_check_enabled
-            };
-            if enabled {
-                let _ = check_internal(&app).await;
+            tokio::select! {
+                biased;
+                changed = schedule.changed() => {
+                    if changed.is_err() {
+                        return;
+                    }
+                    break;
+                }
+                _ = tokio::time::sleep(delay) => {
+                    check().await;
+                    delay = interval;
+                }
             }
-            tokio::time::sleep(CHECK_INTERVAL).await;
         }
-    });
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -632,97 +768,81 @@ fn update_info(update: &Update) -> AppUpdateInfo {
 }
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
-async fn check_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> {
-    let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
-    {
-        let mut state = state.lock().await;
-        if !is_supported_platform() {
-            state.snapshot.status = AppUpdateStatus::Unsupported;
-            let snapshot = state_snapshot(&state);
-            emit_snapshot(app, &snapshot);
-            return Ok(snapshot);
-        }
-        if !state.begin_check().map_err(|error| error.command_error())? {
+async fn check_internal(app: &AppHandle, origin: CheckOrigin) -> CheckResult {
+    let manager = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
+    let (mut completion, start) = {
+        let mut state = manager.lock().await;
+        let start = state.begin_check(origin);
+        let Some(active) = &state.active_check else {
             return Ok(state_snapshot(&state));
+        };
+        if start && state.snapshot.status == AppUpdateStatus::Checking {
+            emit_snapshot(app, &state);
         }
-        let snapshot = state_snapshot(&state);
-        emit_snapshot(app, &snapshot);
-    }
+        (active.completion.subscribe(), start)
+    };
 
+    // A download or preference change can supersede this request even as
+    // the response arrives. Recheck the same channel under the manager lock
+    // before committing, so an old response can never replace a later one.
+    tokio::select! {
+        _ = completion.changed() => {},
+        response = check_endpoints(app), if start => {
+            let mut state = manager.lock().await;
+            if completion.borrow().is_none() {
+                let result = state.finish_check(response);
+                emit_snapshot(app, &state);
+                return result;
+            }
+        }
+    }
+    let result = completion.borrow().clone().expect("check completed");
+    result
+}
+
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+async fn check_endpoints(
+    app: &AppHandle,
+) -> Result<Option<(AppUpdateInfo, PendingUpdate)>, UpdateFailure> {
     let endpoints = configured_endpoints(app);
-    let mut last_error: Option<UpdateFailure> = None;
-    let mut found: Option<(Update, usize)> = None;
+    let mut last_error = None;
     for (index, endpoint) in endpoints.iter().enumerate() {
         match check_source(app, endpoint).await {
             Ok(Some(update)) => {
-                found = Some((update, index));
-                break;
+                let info = update_info(&update);
+                let pending = PendingUpdate {
+                    manifest: UpdateManifest::of(&update),
+                    installer: Some(update),
+                    bytes: Vec::new(),
+                    mirror_endpoint: endpoints.get(index + 1).cloned(),
+                };
+                return Ok(Some((info, pending)));
             }
-            Ok(None) => {
-                let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
-                let mut state = state.lock().await;
-                state.snapshot.status = AppUpdateStatus::UpToDate;
-                state.snapshot.available = None;
-                state.snapshot.last_checked_at = Some(now_unix_seconds());
-                state.snapshot.error = None;
-                let snapshot = state_snapshot(&state);
-                emit_snapshot(app, &snapshot);
-                return Ok(snapshot);
-            }
+            Ok(None) => return Ok(None),
             Err(error) => last_error = Some(error),
         }
     }
-
-    let Some((update, source_index)) = found else {
-        let error = last_error.unwrap_or_else(|| {
-            UpdateFailure::new(
-                "manifest-not-found",
-                "check",
-                true,
-                "No update manifest was found",
-            )
-        });
-        return fail_check(app, error).await;
-    };
-    let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
-    let mut state = state.lock().await;
-    state.snapshot.status = AppUpdateStatus::Available;
-    state.snapshot.available = Some(update_info(&update));
-    state.snapshot.progress = None;
-    state.snapshot.last_checked_at = Some(now_unix_seconds());
-    state.snapshot.error = None;
-    // Keep the announcement and its mirror in the snapshot-free manager as a
-    // pending value. The next download rechecks that mirror endpoint and
-    // validates it against this manifest before switching sources.
-    state.pending_update = Some(PendingUpdate {
-        manifest: UpdateManifest::of(&update),
-        installer: Some(update),
-        bytes: Vec::new(),
-        mirror_endpoint: endpoints.get(source_index + 1).cloned(),
-    });
-    let snapshot = state_snapshot(&state);
-    emit_snapshot(app, &snapshot);
-    Ok(snapshot)
+    Err(last_error.unwrap_or_else(|| {
+        UpdateFailure::new(
+            "manifest-not-found",
+            "check",
+            true,
+            "No update manifest was found",
+        )
+    }))
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-async fn check_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> {
+async fn check_internal(
+    app: &AppHandle,
+    _origin: CheckOrigin,
+) -> Result<AppUpdateSnapshot, String> {
     let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
     let mut state = state.lock().await;
     state.snapshot.status = AppUpdateStatus::Unsupported;
     let snapshot = state_snapshot(&state);
-    emit_snapshot(app, &snapshot);
+    emit_snapshot(app, &state);
     Ok(snapshot)
-}
-
-async fn fail_check(app: &AppHandle, error: UpdateFailure) -> Result<AppUpdateSnapshot, String> {
-    let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
-    let mut state = state.lock().await;
-    state.snapshot.status = AppUpdateStatus::Error;
-    state.snapshot.error = Some(error.error());
-    let snapshot = state_snapshot(&state);
-    emit_snapshot(app, &snapshot);
-    Err(error.command_error())
 }
 
 fn mirror_identity_matches(primary: (&str, &str, &str), mirror: (&str, &str, &str)) -> bool {
@@ -823,7 +943,7 @@ fn is_secure_download_url(url: &tauri::Url) -> bool {
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 struct UpdateEnv<'a> {
     manager: &'a tauri::async_runtime::Mutex<AppUpdateManager>,
-    emit: &'a (dyn Fn(&AppUpdateSnapshot) + Sync),
+    emit: &'a (dyn Fn(&AppUpdateManager) + Sync),
 }
 
 /// One package transfer opened by an [`UpdateEnvironment`].
@@ -960,7 +1080,8 @@ async fn download_stream<E: UpdateEnvironment>(
         ));
     }
     let mut response = environment.open_stream(url).await?;
-    let total = response.content_length();
+    let total = response.content_length().filter(|bytes| *bytes > 0);
+    let mut last_emitted = None::<Instant>;
     let mut governor = DownloadGovernor::new();
     let mut bytes = Vec::new();
     loop {
@@ -997,8 +1118,12 @@ async fn download_stream<E: UpdateEnvironment>(
                 downloaded_bytes: downloaded,
                 total_bytes: total,
             });
-            let snapshot = state_snapshot(&state);
-            (env.emit)(&snapshot);
+            if total == Some(downloaded)
+                || last_emitted.is_none_or(|time| time.elapsed() >= PROGRESS_INTERVAL)
+            {
+                (env.emit)(&state);
+                last_emitted = Some(Instant::now());
+            }
         }
     }
     Ok(bytes)
@@ -1119,7 +1244,7 @@ fn verify_manifest_package(
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 async fn download_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> {
     let state = app.state::<tauri::async_runtime::Mutex<AppUpdateManager>>();
-    let emit = |snapshot: &AppUpdateSnapshot| emit_snapshot(app, snapshot);
+    let emit = |state: &AppUpdateManager| emit_snapshot(app, state);
     let env = UpdateEnv {
         manager: state.inner(),
         emit: &emit,
@@ -1161,14 +1286,15 @@ async fn download_update<E: UpdateEnvironment>(
             )
             .command_error());
         }
+        state.mark_viewed();
         state.snapshot.status = AppUpdateStatus::Downloading;
         state.snapshot.error = None;
         state.snapshot.progress = Some(AppUpdateProgress {
             downloaded_bytes: 0,
             total_bytes: None,
         });
-        let snapshot = state_snapshot(&state);
-        (env.emit)(&snapshot);
+        state.cancel_check();
+        (env.emit)(&state);
         (manifest, mirror_endpoint)
     };
 
@@ -1215,8 +1341,7 @@ async fn download_update<E: UpdateEnvironment>(
                     downloaded_bytes: 0,
                     total_bytes: None,
                 });
-                let snapshot = state_snapshot(&state);
-                (env.emit)(&snapshot);
+                (env.emit)(&state);
             }
             let _ = primary_error;
             match download_stream(env, environment, &mirror.download_url).await {
@@ -1239,7 +1364,7 @@ async fn download_update<E: UpdateEnvironment>(
     state.snapshot.status = AppUpdateStatus::Ready;
     state.snapshot.progress = None;
     let snapshot = state_snapshot(&state);
-    (env.emit)(&snapshot);
+    (env.emit)(&state);
     Ok(snapshot)
 }
 
@@ -1249,7 +1374,7 @@ async fn download_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String>
     let mut state = state.lock().await;
     state.snapshot.status = AppUpdateStatus::Unsupported;
     let snapshot = state_snapshot(&state);
-    emit_snapshot(app, &snapshot);
+    emit_snapshot(app, &state);
     Ok(snapshot)
 }
 
@@ -1262,8 +1387,7 @@ async fn fail_download(
     state.snapshot.status = AppUpdateStatus::Error;
     state.snapshot.error = Some(error.error());
     state.snapshot.progress = None;
-    let snapshot = state_snapshot(&state);
-    (env.emit)(&snapshot);
+    (env.emit)(&state);
     Err(error.command_error())
 }
 
@@ -1303,8 +1427,7 @@ async fn install_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> 
         }
         state.snapshot.status = AppUpdateStatus::Installing;
         state.snapshot.error = None;
-        let snapshot = state_snapshot(&state);
-        emit_snapshot(app, &snapshot);
+        emit_snapshot(app, &state);
         (update, bytes)
     };
 
@@ -1340,7 +1463,7 @@ async fn install_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> 
     state.snapshot.available = None;
     state.snapshot.progress = None;
     let snapshot = state_snapshot(&state);
-    emit_snapshot(app, &snapshot);
+    emit_snapshot(app, &state);
     // macOS replaces the bundle and returns; Windows exits inside install()
     // and NSIS owns the relaunch. The next package startup confirms success.
     #[cfg(target_os = "macos")]
@@ -1354,7 +1477,7 @@ async fn install_internal(app: &AppHandle) -> Result<AppUpdateSnapshot, String> 
     let mut state = state.lock().await;
     state.snapshot.status = AppUpdateStatus::Unsupported;
     let snapshot = state_snapshot(&state);
-    emit_snapshot(app, &snapshot);
+    emit_snapshot(app, &state);
     Ok(snapshot)
 }
 
@@ -1364,8 +1487,7 @@ async fn fail_install(app: &AppHandle, error: UpdateFailure) -> Result<AppUpdate
     let mut state = state.lock().await;
     state.snapshot.status = AppUpdateStatus::Ready;
     state.snapshot.error = Some(error.error());
-    let snapshot = state_snapshot(&state);
-    emit_snapshot(app, &snapshot);
+    emit_snapshot(app, &state);
     Err(error.command_error())
 }
 
@@ -1384,7 +1506,7 @@ pub(crate) async fn app_update_check(
     _state: State<'_, tauri::async_runtime::Mutex<AppUpdateManager>>,
 ) -> Result<AppUpdateSnapshot, String> {
     policy::require_command_window(&window, "app_update_check")?;
-    check_internal(window.app_handle()).await
+    check_internal(window.app_handle(), CheckOrigin::Manual).await
 }
 
 #[tauri::command]
@@ -1412,11 +1534,11 @@ pub(crate) async fn app_update_set_auto_check(
     enabled: bool,
 ) -> Result<AppUpdateSnapshot, String> {
     policy::require_command_window(&window, "app_update_set_auto_check")?;
-    persist_auto_check(window.app_handle(), enabled).map_err(|error| error.command_error())?;
     let mut state = state.lock().await;
-    state.snapshot.auto_check_enabled = enabled;
+    persist_auto_check(window.app_handle(), enabled).map_err(|error| error.command_error())?;
+    state.set_auto_check(enabled);
     let snapshot = state_snapshot(&state);
-    emit_snapshot(window.app_handle(), &snapshot);
+    emit_snapshot(window.app_handle(), &state);
     Ok(snapshot)
 }
 
@@ -1562,6 +1684,72 @@ mod tests {
             AppUpdateStatus::Unsupported
         };
         assert_eq!(state.snapshot.status, expected);
+    }
+
+    #[tokio::test]
+    async fn scheduler_pauses_and_restarts_with_the_short_delay() {
+        assert_eq!(CHECK_DELAY, Duration::from_secs(30));
+        assert_eq!(CHECK_INTERVAL, Duration::from_secs(12 * 3600));
+        let (enabled, changes) = watch::channel(true);
+        let (tick, mut ticks) = tokio::sync::mpsc::unbounded_channel();
+        let short = Duration::from_millis(10);
+        let long = Duration::from_millis(80);
+        let started = Instant::now();
+        let task = tokio::spawn(run_scheduler(changes, short, long, move || {
+            tick.send(Instant::now()).unwrap();
+            std::future::ready(())
+        }));
+        tokio::time::timeout(Duration::from_secs(3), async {
+            let first = ticks.recv().await.unwrap();
+            assert!(first.duration_since(started) >= short);
+            let second = ticks.recv().await.unwrap();
+            assert!(second.duration_since(first) >= long);
+            enabled.send(false).unwrap();
+            assert!(tokio::time::timeout(long * 2, ticks.recv()).await.is_err());
+            enabled.send(true).unwrap();
+            tokio::time::timeout(long, ticks.recv())
+                .await
+                .unwrap()
+                .unwrap();
+            drop(enabled);
+            task.await.unwrap();
+        })
+        .await
+        .unwrap();
+    }
+
+    #[test]
+    fn checks_share_one_request_without_replacing_active_work() {
+        let mut manager = AppUpdateManager::default();
+        manager.snapshot.status = AppUpdateStatus::Idle;
+        assert!(manager.begin_check(CheckOrigin::Automatic));
+        manager.set_auto_check(false);
+        assert!(manager.active_check.is_none());
+        assert_eq!(manager.snapshot.status, AppUpdateStatus::Idle);
+        manager.set_auto_check(true);
+        assert!(manager.begin_check(CheckOrigin::Automatic));
+        assert!(!manager.begin_check(CheckOrigin::Manual));
+        assert!(!manager.begin_check(CheckOrigin::Automatic));
+        manager.set_auto_check(false);
+        assert!(manager.active_check.as_ref().unwrap().origin == CheckOrigin::Manual);
+        assert_eq!(manager.snapshot.status, AppUpdateStatus::Checking);
+        assert!(manager.snapshot.error.is_none());
+        manager.cancel_check();
+        manager.set_auto_check(true);
+        for status in [
+            AppUpdateStatus::Downloading,
+            AppUpdateStatus::Ready,
+            AppUpdateStatus::Installing,
+        ] {
+            manager.snapshot.status = status.clone();
+            assert!(!manager.begin_check(CheckOrigin::Automatic));
+            assert!(!manager.begin_check(CheckOrigin::Manual));
+            assert_eq!(manager.snapshot.status, status);
+        }
+        manager.snapshot.status = AppUpdateStatus::Idle;
+        manager.set_auto_check(false);
+        assert!(!manager.begin_check(CheckOrigin::Automatic));
+        assert!(manager.begin_check(CheckOrigin::Manual));
     }
 
     #[test]
@@ -2181,9 +2369,76 @@ mod tests {
             );
             let ready = state_snapshot(&manager);
 
-            assert!(!manager.begin_check().unwrap());
+            assert!(!manager.begin_check(CheckOrigin::Manual));
             assert_eq!(state_snapshot(&manager), ready);
             assert_eq!(manager.pending_update.unwrap().bytes, PACKAGE);
+        }
+
+        #[test]
+        fn refresh_preserves_the_offer_until_the_feed_supplies_a_definitive_result() {
+            let primary = primary_manifest();
+            let mut state = manager_with_pending(&primary, Some(MIRROR_ENDPOINT));
+            let offer = state_snapshot(&state);
+            let offline = UpdateFailure::new("manifest-request", "check", true, "offline");
+            assert!(state.begin_check(CheckOrigin::Automatic));
+            assert_eq!(state.snapshot, offer);
+            assert!(state.finish_check(Err(offline.clone())).is_err());
+            assert_eq!(state.snapshot, offer);
+            assert!(state
+                .pending_update
+                .as_ref()
+                .unwrap()
+                .manifest
+                .matches(&primary));
+
+            assert!(state.begin_check(CheckOrigin::Automatic));
+            assert!(!state.begin_check(CheckOrigin::Manual));
+            let joined = state.active_check.as_ref().unwrap().completion.subscribe();
+            let result = state.finish_check(Err(offline.clone()));
+            assert!(result.is_err());
+            assert_eq!(*joined.borrow(), Some(result));
+            assert_eq!(state.snapshot.status, AppUpdateStatus::Available);
+            assert_eq!(state.snapshot.available, offer.available);
+            assert_eq!(state.snapshot.error, Some(offline.error()));
+            assert!(state.pending_update.is_some());
+
+            let repeated = manager_with_pending(&primary, None);
+            assert!(state.begin_check(CheckOrigin::Automatic));
+            state
+                .finish_check(Ok(Some((
+                    repeated.snapshot.available.unwrap(),
+                    repeated.pending_update.unwrap(),
+                ))))
+                .unwrap();
+            assert!(state.check_origin == CheckOrigin::Manual);
+            let pending = state.pending_update.as_ref().unwrap();
+            assert_eq!(pending.mirror_endpoint.as_deref(), Some(MIRROR_ENDPOINT));
+
+            let mut newer = primary.clone();
+            newer.version = "2.0.0".into();
+            let replacement = manager_with_pending(&newer, None);
+            assert!(state.begin_check(CheckOrigin::Automatic));
+            state
+                .finish_check(Ok(Some((
+                    replacement.snapshot.available.unwrap(),
+                    replacement.pending_update.unwrap(),
+                ))))
+                .unwrap();
+            assert_eq!(
+                state.snapshot.available.as_ref().unwrap().version,
+                newer.version
+            );
+            assert!(state
+                .pending_update
+                .as_ref()
+                .unwrap()
+                .manifest
+                .matches(&newer));
+            assert!(state.begin_check(CheckOrigin::Automatic));
+            state.finish_check(Ok(None)).unwrap();
+            assert_eq!(state.snapshot.status, AppUpdateStatus::UpToDate);
+            assert!(state.snapshot.available.is_none());
+            assert!(state.pending_update.is_none());
         }
 
         async fn snapshot_with_deadline(
@@ -2216,8 +2471,8 @@ mod tests {
                 environment: &mut ScriptedEnvironment,
             ) -> Result<AppUpdateSnapshot, String> {
                 let events = self.events.clone();
-                let sink = move |snapshot: &AppUpdateSnapshot| {
-                    events.lock().unwrap().push(snapshot.clone())
+                let sink = move |manager: &AppUpdateManager| {
+                    events.lock().unwrap().push(manager.snapshot.clone())
                 };
                 let outcome = tokio::time::timeout(OUTCOME_BOUND, async {
                     let env = UpdateEnv {
@@ -2248,6 +2503,11 @@ mod tests {
                 &primary,
                 Some(MIRROR_ENDPOINT),
             )));
+            let recheck = {
+                let mut state = manager.lock().await;
+                assert!(state.begin_check(CheckOrigin::Automatic));
+                state.active_check.as_ref().unwrap().completion.subscribe()
+            };
 
             let (gate_tx, gate_rx) = tokio::sync::oneshot::channel::<()>();
             let (first_chunk_tx, mut first_chunk_rx) =
@@ -2267,7 +2527,8 @@ mod tests {
 
             let events: Arc<StdMutex<Vec<AppUpdateSnapshot>>> = Arc::new(StdMutex::new(Vec::new()));
             let recorded = events.clone();
-            let sink = move |snapshot: &AppUpdateSnapshot| {
+            let sink = move |manager: &AppUpdateManager| {
+                let snapshot = &manager.snapshot;
                 if snapshot
                     .progress
                     .as_ref()
@@ -2314,6 +2575,10 @@ mod tests {
             .expect("the mirrored download must finish within the bounded window");
 
             let snapshot = outcome.expect("a matching mirror download must succeed");
+            assert_eq!(
+                recheck.borrow().as_ref().unwrap().as_ref().unwrap().status,
+                AppUpdateStatus::Downloading
+            );
             assert_eq!(snapshot.status, AppUpdateStatus::Ready);
             assert!(snapshot.progress.is_none());
 

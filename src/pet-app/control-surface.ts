@@ -1309,6 +1309,7 @@ export function createPetControlSurface({
     const wasDragging = dragTriggered;
     clearDocumentSelection();
     dragStartPosition = null;
+    stage?.removeAttribute('data-pet-pressed');
     overlayDragStartAnchor = null;
     overlayDragGrabOffset = null;
     dragTriggered = false;
@@ -1849,6 +1850,7 @@ export function createPetControlSurface({
       x: event.clientX,
       y: event.clientY,
     };
+    stage?.setAttribute('data-pet-pressed', '');
     if (isOverlayWindow) {
       overlayDragStartAnchor = overlayPetPosition?.getAnchor() ?? null;
       overlayDragGrabOffset = overlayDragStartAnchor

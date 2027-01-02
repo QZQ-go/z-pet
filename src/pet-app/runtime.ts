@@ -72,6 +72,11 @@ export function createInteractiveOverlayHitTest(
 					const rect = region.getBoundingClientRect();
 					if (point.x >= rect.left && point.x <= rect.right
 						&& point.y >= rect.top && point.y <= rect.bottom) {
+						if (region.dataset.petOverlayHit === "pill") {
+							const radius = rect.height / 2;
+							const x = Math.max(rect.left + radius, Math.min(point.x, rect.right - radius));
+							if (Math.hypot(point.x - x, point.y - rect.top - radius) > radius) continue;
+						}
 						inside = true;
 						// Reading pauses the guide. Only its marked buttons take clicks.
 						if (region === element && element.dataset.petOverlayHit === "children") continue;

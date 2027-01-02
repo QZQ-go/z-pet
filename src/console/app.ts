@@ -3,6 +3,7 @@ import { createPetHubClient, type PetHubClient } from "./pet-hub-client";
 import type { CompanionMemoryClient } from "../assistant/companion-memory";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
+import { emit } from "@tauri-apps/api/event";
 import {
 	createBrowserLocalAiPersistenceOutcome,
 	type AiPersistenceBootstrapHandle,
@@ -102,7 +103,7 @@ import {
 	createAppUpdateService,
 	type AppUpdateService,
 } from "../update/app-update-service";
-import { syncAppUpdateSettingsMarkup } from "./app-update-settings";
+import { mountConsoleAppUpdates } from "./app-update-panel";
 
 export { downloadSuitePackageArchive } from "./suite-package-actions";
 
@@ -662,7 +663,7 @@ export async function mountPetConsoleApp(
 			root.querySelector<HTMLElement>("[data-ai-persistence-retry], [data-ai-add-model]")?.focus({ preventScroll: true });
 		}
 		mountLicenseNoticesAction();
-		mountAppUpdateActions();
+		appUpdates.syncEntry();
 		if (pendingAiSetupNavigation && aiSettingsStore && surfaceState.getSnapshot().activeSection === "ai") {
 			const { aiSetup, aiConfigurationId } = pendingAiSetupNavigation;
 			pendingAiSetupNavigation = undefined;
@@ -721,28 +722,6 @@ export async function mountPetConsoleApp(
 			});
 		}
 		syncAiPersistenceRetryFeedback();
-	}
-
-	let appUpdateActionsBinding: AbortController | undefined;
-
-	function mountAppUpdateActions(): void {
-		// 可重复调用：原位刷新只替换动作按钮节点，重新绑定前先撤销旧监听，
-		// 避免自动检查开关被叠加绑定。
-		appUpdateActionsBinding?.abort();
-		const controller = new AbortController();
-		appUpdateActionsBinding = controller;
-		const { signal } = controller;
-		const checkAction = root.querySelector<HTMLButtonElement>("[data-app-update-check]");
-		const downloadAction = root.querySelector<HTMLButtonElement>("[data-app-update-download]");
-		const installAction = root.querySelector<HTMLButtonElement>("[data-app-update-install]");
-		const autoCheckAction = root.querySelector<HTMLButtonElement>("[data-app-update-auto-check]");
-		checkAction?.addEventListener("click", () => { void appUpdateService.checkForUpdates({ force: true }); }, { signal });
-		downloadAction?.addEventListener("click", () => { void appUpdateService.downloadUpdate(); }, { signal });
-		installAction?.addEventListener("click", () => { void appUpdateService.installUpdate(); }, { signal });
-		autoCheckAction?.addEventListener("click", () => {
-			const enabled = autoCheckAction.getAttribute("aria-checked") !== "true";
-			appUpdateService.setAutoCheckEnabled(enabled);
-		}, { signal });
 	}
 
 	function mountLicenseNoticesAction(): void {
@@ -882,19 +861,10 @@ export async function mountPetConsoleApp(
 	}
 
 	syncActionEditorPageForSection(surfaceState.getSnapshot().activeSection);
-	// 更新快照是后台推送：整页 syncMarkup() 会替换主滚动域和已挂载交互，
-	// 让“检查更新”把页面打回顶部、下载期间每块进度都清空滚动位置，
-	// 还会丢掉未保存草稿（ZP-2026-0112 验收缺陷）。这里只在“关于”可见时
-	// 原位刷新更新的两行；其他页面不渲染，切换页面时按当前快照重新渲染。
-	const unsubscribeAppUpdate = appUpdateService.subscribe(() => {
-		if (consoleDisposed) return;
-		if (surfaceState.getSnapshot().activeSection !== "advanced") return;
-		if (!syncAppUpdateSettingsMarkup(root, appUpdateService.getSnapshot())) return;
-		mountAppUpdateActions();
-	});
-	appUpdateService.start();
+	const appUpdates = mountConsoleAppUpdates(root, appUpdateService);
 	aiSettingsMounted = true;
 	syncMarkup();
+	if (initialSection === "app-update") void appUpdates.openFromNavigation();
 
 	const consoleNavigationRequestUnlisten = hasTauriRuntime()
 		? import("@tauri-apps/api/webviewWindow")
@@ -903,12 +873,11 @@ export async function mountPetConsoleApp(
 						PET_CONSOLE_NAVIGATE_EVENT,
 						(event) => {
 							const section = event.payload?.section;
-
-							if (
-								!isPetConsoleSection(section)
-							) {
+							if (section === "app-update") {
+								void appUpdates.openFromNavigation();
 								return;
 							}
+							if (!isPetConsoleSection(section)) return;
 							const sectionChanged = section !== surfaceState.getSnapshot().activeSection;
 							if (event.payload?.aiSetup === "first-run" && section === "ai") {
 								if (aiSettingsStore) openAiFirstRunModelSetup();
@@ -937,6 +906,10 @@ export async function mountPetConsoleApp(
 						},
 					),
 				)
+				.then((unlisten) => {
+					if (!consoleDisposed) void emit("pet-console:navigation-ready").catch(() => {});
+					return unlisten;
+				})
 				.catch(() => null)
 		: Promise.resolve(null);
 
@@ -956,9 +929,7 @@ export async function mountPetConsoleApp(
 		});
 		unsubscribeAiPersistence?.();
 		unsubscribePreferences();
-		unsubscribeAppUpdate();
-		appUpdateActionsBinding?.abort();
-		appUpdateService.dispose();
+		appUpdates.destroy();
 		unmountPetTheme();
 		preferencesRepositoryService.unmount();
 		cleanupPersistenceErrors();

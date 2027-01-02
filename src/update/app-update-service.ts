@@ -2,6 +2,7 @@
  * Renderer-facing update lifecycle. The desktop host owns the concrete
  * updater; this contract keeps windows independent from Tauri updater details.
  */
+import { createPreviewUpdateAdapter, isAppUpdatePreview } from "./app-update-preview";
 
 export type AppUpdateStatus =
 	| "idle"
@@ -39,42 +40,35 @@ export interface AppUpdateSnapshot {
 	error?: AppUpdateError;
 	lastCheckedAt?: number;
 	autoCheckEnabled: boolean;
+	autoCheckError?: string;
 }
 
-type AppUpdateCheckResult = {
-	status: AppUpdateStatus;
-	available?: AppUpdateInfo | null;
-	error?: AppUpdateError | null;
-};
-type AppUpdateInitialState = Pick<AppUpdateSnapshot, "autoCheckEnabled"> & Partial<AppUpdateCheckResult>;
+type AppUpdateCheckResult = Pick<AppUpdateSnapshot, "status" | "available" | "error">;
+type AppUpdateInitialState = Pick<AppUpdateSnapshot, "autoCheckEnabled"> & Partial<AppUpdateSnapshot>;
 
 export interface AppUpdateAdapter {
 	readonly supported: boolean;
 	check(): Promise<AppUpdateCheckResult | null>;
 	download(update: AppUpdateInfo, onProgress: (progress: AppUpdateProgress) => void): Promise<void>;
 	install(update: AppUpdateInfo): Promise<void>;
+	listen?(onSnapshot: (snapshot: AppUpdateSnapshot) => void): Promise<() => void>;
 	loadSnapshot?(): Promise<AppUpdateInitialState>;
 	setAutoCheck?(enabled: boolean): Promise<void>;
-	release?(): Promise<void>;
 }
 
 export interface AppUpdateServiceOptions {
 	currentVersion: string;
 	adapter?: AppUpdateAdapter;
 	autoCheckEnabled?: boolean;
-	initialCheckDelayMs?: number;
 	checkIntervalMs?: number;
 	now?: () => number;
-	setTimeout?: (callback: () => void, delayMs: number) => unknown;
-	clearTimeout?: (handle: unknown) => void;
-	setInterval?: (callback: () => void, delayMs: number) => unknown;
-	clearInterval?: (handle: unknown) => void;
 }
 
 export interface AppUpdateService {
 	getSnapshot(): AppUpdateSnapshot;
 	subscribe(listener: (snapshot: AppUpdateSnapshot) => void): () => void;
 	start(): void;
+	whenReady?(): Promise<void>;
 	stop(): void;
 	setAutoCheckEnabled(enabled: boolean): void;
 	checkForUpdates(options?: { force?: boolean }): Promise<AppUpdateSnapshot>;
@@ -83,7 +77,6 @@ export interface AppUpdateService {
 	dispose(): void;
 }
 
-const DEFAULT_INITIAL_CHECK_DELAY_MS = 30_000;
 const DEFAULT_CHECK_INTERVAL_MS = 12 * 60 * 60 * 1_000;
 
 function parseVersion(value: string): readonly [number, number, number] | undefined {
@@ -146,67 +139,64 @@ function isInstalledTauriDesktop(): boolean {
 	return import.meta.env.PROD && /Macintosh|Windows/i.test(navigator.userAgent);
 }
 
+interface NativeSnapshot {
+	status: AppUpdateStatus;
+	currentVersion: string;
+	available: { version: string; date: string | null; notes: string | null } | null;
+	error: AppUpdateError | null;
+	progress: { downloadedBytes: number; totalBytes: number | null } | null;
+	lastCheckedAt: number | null;
+	autoCheckEnabled: boolean;
+}
+
+function fromNativeSnapshot(value: NativeSnapshot): AppUpdateSnapshot {
+	const { available, progress } = value;
+	return {
+		currentVersion: value.currentVersion,
+		status: value.status,
+		available: available ? {
+			version: available.version,
+			date: available.date ?? undefined,
+			notes: available.notes ?? undefined,
+		} : undefined,
+		error: value.error ?? undefined,
+		progress: progress ? {
+			downloaded: progress.downloadedBytes,
+			total: progress.totalBytes ?? undefined,
+		} : undefined,
+		lastCheckedAt: value.lastCheckedAt == null ? undefined : value.lastCheckedAt * 1000,
+		autoCheckEnabled: value.autoCheckEnabled,
+	};
+}
+
 /** The renderer talks to the Rust app-managed updater, never to plugin state. */
 export function createTauriAppUpdateAdapter(): AppUpdateAdapter {
+	if (import.meta.env.DEV && isAppUpdatePreview()) return createPreviewUpdateAdapter();
 	if (!isInstalledTauriDesktop()) return createBrowserAppUpdateAdapter();
-	type NativeSnapshot = AppUpdateCheckResult & {
-		autoCheckEnabled: boolean;
-		progress?: { downloadedBytes: number; totalBytes?: number | null };
-	};
-	type Unlisten = () => void;
-	let unlisten: Unlisten | undefined;
-	let listenerPromise: Promise<Unlisten> | undefined;
-	let progressListener: ((progress: AppUpdateProgress) => void) | undefined;
-	const invoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
-		const { invoke: tauriInvoke } = await import("@tauri-apps/api/core");
-		return tauriInvoke<T>(command, args);
-	};
-	const ensureListener = async (): Promise<void> => {
-		if (listenerPromise) return listenerPromise.then(() => undefined);
-		listenerPromise = import("@tauri-apps/api/event").then(({ listen }) =>
-			listen<NativeSnapshot>("app-update-snapshot", (event) => {
-				const progress = event.payload.progress;
-				if (!progress || !progressListener) return;
-				progressListener({
-					downloaded: progress.downloadedBytes,
-					...(typeof progress.totalBytes === "number" ? { total: progress.totalBytes } : {}),
-				});
-			}),
-		);
-		unlisten = await listenerPromise;
+	const request = async (command: string, args?: Record<string, unknown>) => {
+		const { invoke } = await import("@tauri-apps/api/core");
+		return fromNativeSnapshot(await invoke<NativeSnapshot>(command, args));
 	};
 	return {
 		supported: true,
-		loadSnapshot: () => invoke<NativeSnapshot>("app_update_snapshot"),
-		check: () => invoke<NativeSnapshot>("app_update_check"),
-		async download(update, onProgress) {
+		async listen(onSnapshot) {
+			const { listen } = await import("@tauri-apps/api/event");
+			return listen<NativeSnapshot>("app-update-snapshot", ({ payload }) => {
+				onSnapshot(fromNativeSnapshot(payload));
+			});
+		},
+		loadSnapshot: () => request("app_update_snapshot"),
+		check: () => request("app_update_check"),
+		async download(update) {
 			if (!update.version) throw { code: "update-resource-missing", message: "更新资源已失效，请重新检查。", retryable: true };
-			progressListener = onProgress;
-			await ensureListener();
-			try {
-				const snapshot = await invoke<NativeSnapshot>("app_update_download");
-				if (snapshot.progress) {
-					onProgress({
-						downloaded: snapshot.progress.downloadedBytes,
-						...(typeof snapshot.progress.totalBytes === "number" ? { total: snapshot.progress.totalBytes } : {}),
-					});
-				}
-			} finally {
-				progressListener = undefined;
-			}
+			await request("app_update_download");
 		},
 		async install(update) {
 			if (!update.version) throw { code: "update-resource-missing", message: "更新资源已失效，请重新检查。", retryable: true };
-			await invoke<NativeSnapshot>("app_update_install");
+			await request("app_update_install");
 		},
-		setAutoCheck: async (enabled) => {
-			await invoke<NativeSnapshot>("app_update_set_auto_check", { enabled });
-		},
-		release: async () => {
-			progressListener = undefined;
-			unlisten?.();
-			unlisten = undefined;
-			listenerPromise = undefined;
+		async setAutoCheck(enabled) {
+			await request("app_update_set_auto_check", { enabled });
 		},
 	};
 }
@@ -215,22 +205,17 @@ export function createAppUpdateService({
 	currentVersion,
 	adapter = createTauriAppUpdateAdapter(),
 	autoCheckEnabled = true,
-	initialCheckDelayMs = DEFAULT_INITIAL_CHECK_DELAY_MS,
 	checkIntervalMs = DEFAULT_CHECK_INTERVAL_MS,
 	now = Date.now,
-	setTimeout: scheduleTimeout = globalThis.setTimeout,
-	clearTimeout: cancelTimeout = (handle) => globalThis.clearTimeout(handle as ReturnType<typeof setTimeout>),
-	setInterval: scheduleInterval = globalThis.setInterval,
-	clearInterval: cancelInterval = (handle) => globalThis.clearInterval(handle as ReturnType<typeof setInterval>),
 }: AppUpdateServiceOptions): AppUpdateService {
 	let snapshot = initialSnapshot(currentVersion, autoCheckEnabled);
 	const listeners = new Set<(next: AppUpdateSnapshot) => void>();
 	let checkPromise: Promise<AppUpdateSnapshot> | undefined;
 	let downloadPromise: Promise<AppUpdateSnapshot> | undefined;
 	let installPromise: Promise<AppUpdateSnapshot> | undefined;
-	let initialTimer: unknown;
-	let intervalTimer: unknown;
-	let stopped = false;
+	let started: Promise<void> | undefined;
+	let unlisten: (() => void) | undefined;
+	let generation = 0;
 
 	const publish = (next: AppUpdateSnapshot): void => {
 		snapshot = next;
@@ -241,23 +226,28 @@ export function createAppUpdateService({
 		publish({ ...snapshot, status: "error", progress: undefined, error });
 		return snapshot;
 	};
-	const clearTimers = (): void => {
-		if (initialTimer !== undefined) cancelTimeout(initialTimer);
-		if (intervalTimer !== undefined) cancelInterval(intervalTimer);
-		initialTimer = undefined;
-		intervalTimer = undefined;
-	};
-	const scheduleChecks = (): void => {
-		clearTimers();
-		if (stopped || !snapshot.autoCheckEnabled || !adapter.supported) return;
-		initialTimer = scheduleTimeout(() => {
-			initialTimer = undefined;
-			void service.checkForUpdates();
-		}, initialCheckDelayMs);
-		intervalTimer = scheduleInterval(() => {
-			void service.checkForUpdates();
-		}, checkIntervalMs);
-	};
+
+	// Only the host schedules checks. A newly opened console can already have
+	// an available version, a download in flight, or a deferred installation.
+	async function connect(session: number): Promise<void> {
+		if (!adapter.supported) {
+			publish({ ...snapshot, status: "unsupported" });
+			return;
+		}
+		if (adapter.listen) {
+			const stop = await adapter.listen(next => {
+				if (session === generation) publish(next);
+			});
+			if (session !== generation) return stop();
+			unlisten = stop;
+		}
+		if (adapter.loadSnapshot) {
+			const beforeRead = snapshot;
+			const initial = await adapter.loadSnapshot();
+			// A broadcast or a local action can overtake the initial IPC reply.
+			if (session === generation && snapshot === beforeRead) publish({ ...snapshot, ...initial });
+		}
+	}
 
 	const service: AppUpdateService = {
 		getSnapshot: () => snapshot,
@@ -267,35 +257,26 @@ export function createAppUpdateService({
 			return () => listeners.delete(listener);
 		},
 		start() {
-			stopped = false;
-			if (!adapter.supported) {
-				publish({ ...snapshot, status: "unsupported" });
-				return;
-			}
-			if (adapter.loadSnapshot) {
-				void adapter.loadSnapshot()
-					.then(({ autoCheckEnabled, status, available, error }) => {
-						if (stopped) return;
-						const readyUpdate = snapshot.status === "idle" && status === "ready" && available
-							? { status, available, error: error ?? undefined }
-							: undefined;
-						publish({ ...snapshot, ...readyUpdate, autoCheckEnabled });
-						scheduleChecks();
-					})
-					.catch((cause) => publishError(cause));
-			} else {
-				scheduleChecks();
-			}
+			if (started) return;
+			const session = ++generation;
+			started = connect(session).catch(cause => {
+				if (session === generation) publishError(cause);
+			});
 		},
+		whenReady: () => started ?? Promise.resolve(),
 		stop() {
-			stopped = true;
-			clearTimers();
+			generation++;
+			started = undefined;
+			unlisten?.();
+			unlisten = undefined;
 		},
 		setAutoCheckEnabled(enabled) {
-			publish({ ...snapshot, autoCheckEnabled: enabled });
-			void adapter.setAutoCheck?.(enabled).catch((cause) => publishError(cause));
-			if (enabled) scheduleChecks();
-			else clearTimers();
+			const previous = snapshot.autoCheckEnabled;
+			publish({ ...snapshot, autoCheckEnabled: enabled, autoCheckError: undefined });
+			void adapter.setAutoCheck?.(enabled).catch(() => {
+				if (snapshot.autoCheckEnabled !== enabled) return;
+				publish({ ...snapshot, autoCheckEnabled: previous, autoCheckError: "保存失败，请重试" });
+			});
 		},
 		checkForUpdates({ force = false } = {}) {
 			if (!adapter.supported) {
@@ -310,9 +291,16 @@ export function createAppUpdateService({
 				&& snapshot.lastCheckedAt !== undefined && now() - snapshot.lastCheckedAt < checkIntervalMs) {
 				return Promise.resolve(snapshot);
 			}
-			publish({ ...snapshot, status: "checking", error: undefined, progress: undefined });
+			publish({ ...snapshot, status: "checking", available: undefined, error: undefined, progress: undefined });
 			checkPromise = adapter.check()
 				.then((result) => {
+					// A simultaneous host check can return its in-flight status. Its
+					// final broadcast may have reached this window before the reply.
+					if (snapshot.status !== "checking") return snapshot;
+					if (result && adapter.listen) {
+						publish({ ...snapshot, ...result });
+						return snapshot;
+					}
 					const lastCheckedAt = now();
 					const available = result?.available;
 					if (!available || compareVersions(available.version, currentVersion) <= 0) {
@@ -324,7 +312,7 @@ export function createAppUpdateService({
 					}
 					return snapshot;
 				})
-				.catch((cause) => publishError(cause))
+				.catch((cause) => snapshot.status === "checking" ? publishError(cause) : snapshot)
 				.finally(() => {
 					checkPromise = undefined;
 				});
@@ -333,15 +321,16 @@ export function createAppUpdateService({
 		downloadUpdate() {
 			if (downloadPromise) return downloadPromise;
 			if (!adapter.supported) return Promise.resolve(publishError({ code: "unsupported", message: "浏览器预览不提供应用内更新。", retryable: false }));
+			if (["checking", "downloading", "ready", "installing"].includes(snapshot.status)) return Promise.resolve(snapshot);
 			if (!snapshot.available) return Promise.resolve(publishError({ code: "no-update", message: "当前没有可下载的更新。", retryable: false }));
 			const update = snapshot.available;
 			publish({ ...snapshot, status: "downloading", progress: { downloaded: 0 }, error: undefined });
 			downloadPromise = (async () => {
 				try {
 					await adapter.download(update, (progress) => publish({ ...snapshot, status: "downloading", progress }));
-					publish({ ...snapshot, status: "ready", progress: undefined });
+					if (snapshot.status === "downloading") publish({ ...snapshot, status: "ready", progress: undefined });
 				} catch (cause) {
-					publishError(cause);
+					if (snapshot.status === "downloading") publishError(cause);
 				}
 				return snapshot;
 			})().finally(() => { downloadPromise = undefined; });
@@ -356,10 +345,10 @@ export function createAppUpdateService({
 			installPromise = (async () => {
 				try {
 					await adapter.install(update);
-					publish({ ...snapshot, status: "installing" });
 				} catch (cause) {
+					if (snapshot.status !== "installing") return snapshot;
 					const error = normalizeError(cause);
-					if (error.code === "update-busy" && error.retryable) {
+					if (error.retryable) {
 						publish({ ...snapshot, status: "ready", error });
 					} else {
 						publishError(error);
@@ -371,7 +360,6 @@ export function createAppUpdateService({
 		},
 		dispose() {
 			service.stop();
-			void adapter.release?.();
 			listeners.clear();
 		},
 	};

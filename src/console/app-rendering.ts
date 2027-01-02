@@ -614,10 +614,10 @@ function renderAdvancedWorkspace(
 							<div class="pet-ui-settings-row pet-console-advanced-row">
 								<div class="pet-ui-settings-row__copy pet-console-advanced-row__copy">
 									<strong>自动检查更新</strong>
-									<span data-app-update-auto-check-hint>${escapeHtml(updateModel.autoCheckHint)}</span>
+									<span id="pet-update-auto-check-hint" data-app-update-auto-check-hint role="status">${escapeHtml(updateModel.autoCheckHint)}</span>
 								</div>
 								<div class="pet-ui-settings-row__actions pet-console-advanced-row__actions">
-									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" role="switch" data-app-update-auto-check aria-label="自动检查更新" aria-checked="${updateModel.autoCheckEnabled ? "true" : "false"}"${updateModel.autoCheckDisabled ? " disabled" : ""}>${escapeHtml(updateModel.autoCheckLabel)}</button>
+									<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" role="switch" data-app-update-auto-check aria-label="自动检查更新" aria-describedby="pet-update-auto-check-hint" aria-checked="${updateModel.autoCheckEnabled ? "true" : "false"}"${updateModel.autoCheckDisabled ? " disabled" : ""}>${escapeHtml(updateModel.autoCheckLabel)}</button>
 								</div>
 							</div>
 						</div>

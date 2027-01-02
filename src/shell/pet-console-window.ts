@@ -1,5 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
+import { emit } from '@tauri-apps/api/event';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
+import { isTauriRuntime } from './runtime-environment';
 import { recordRendererDiagnostic } from "../diagnostics/local-diagnostic-producer";
 import {
 	PET_CONSOLE_NAVIGATE_EVENT,
@@ -20,7 +22,7 @@ const PET_CONSOLE_WINDOW_TARGET_ASPECT_RATIO = 1.6389;
 const PET_CONSOLE_WINDOW_AVAILABLE_HEIGHT_RATIO = 0.9;
 
 export interface OpenPetConsoleWindowOptions {
-  section?: 'overview' | 'general' | 'suite' | 'traits' | 'ai' | 'assistant-skills' | 'assets' | 'blueprint' | 'action-editor' | 'action-create' | 'action-templates' | 'gallery' | 'divider' | 'advanced';
+  section?: 'overview' | 'general' | 'suite' | 'traits' | 'ai' | 'assistant-skills' | 'assets' | 'blueprint' | 'action-editor' | 'action-create' | 'action-templates' | 'gallery' | 'divider' | 'advanced' | 'app-update';
   /** ZP-2026-0086：AI 面板以首启配置向导形态打开（面向无配置用户）。 */
   aiSetup?: 'first-run' | 'add-model' | 'edit-service';
   aiConfigurationId?: string;
@@ -114,6 +116,11 @@ export async function openPetConsoleWindow(options: OpenPetConsoleWindowOptions 
     }
   };
   try {
+    if (options.section === 'app-update' && isTauriRuntime()) {
+      // Reuse the tray route, including native unminimize and cold-start navigation.
+      await emit('pet-console:open-app-update');
+      return;
+    }
     const existingWindow = await WebviewWindow.getByLabel(PET_CONSOLE_WINDOW_LABEL);
 
     if (existingWindow) {

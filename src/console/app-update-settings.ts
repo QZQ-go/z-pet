@@ -47,7 +47,7 @@ export function describeAppUpdateSettings(
 			statusLabel = "尚未检查更新";
 			break;
 		case "available":
-			statusLabel = `可更新至 ${versionLabel}`;
+			statusLabel = snapshot?.error?.message ?? `可更新至 ${versionLabel}`;
 			break;
 		case "downloading":
 			statusLabel = `正在下载${updateProgress?.total ? ` ${Math.round((updateProgress.downloaded / updateProgress.total) * 100)}%` : ""}`;
@@ -103,14 +103,15 @@ export function describeAppUpdateSettings(
 		autoCheckEnabled,
 		autoCheckDisabled: status === "unsupported",
 		autoCheckLabel: autoCheckEnabled ? "已开启" : "已关闭",
-		autoCheckHint:
+		autoCheckHint: snapshot?.autoCheckError ?? (
 			status === "unsupported"
 				? "仅已安装发行版支持后台检查"
-				: "启动后延迟检查，之后按周期检查",
+				: "开启后每 12 小时检查一次，桌宠会在空闲时提醒你。每个新版本只提醒一次。"
+		),
 	};
 }
 
-function readAppUpdateActionKind(
+export function readAppUpdateActionKind(
 	button: HTMLElement,
 ): AppUpdateActionKind | undefined {
 	return (Object.keys(APP_UPDATE_ACTION_ATTRIBUTES) as AppUpdateActionKind[]).find(
@@ -121,8 +122,7 @@ function readAppUpdateActionKind(
 /**
  * 只更新“应用更新 / 自动检查更新”两行的文案与动作按钮。
  *
- * 调用方随后需要重新绑定动作按钮（`mountAppUpdateActions`）；自动检查开关
- * 只改属性和文本、不换节点，因此它的监听与焦点都保留。
+ * 动作由控制台统一委托，自动检查开关只改属性和文本，保留焦点。
  * 返回 false 表示当前页面没有这两行（未挂载或不在“高级”），调用方应跳过。
  */
 export function syncAppUpdateSettingsMarkup(
@@ -147,7 +147,7 @@ export function syncAppUpdateSettingsMarkup(
 			nextDetails.setAttribute("data-app-update-details", "");
 			status.after(nextDetails);
 		}
-		nextDetails.textContent = model.details;
+		if (nextDetails.textContent !== model.details) nextDetails.textContent = model.details;
 	}
 
 	const actions = row.querySelector<HTMLElement>("[data-app-update-actions]");
@@ -182,7 +182,9 @@ export function syncAppUpdateSettingsMarkup(
 	const autoCheckHint = host.querySelector<HTMLElement>(
 		"[data-app-update-auto-check-hint]",
 	);
-	if (autoCheckHint) autoCheckHint.textContent = model.autoCheckHint;
+	if (autoCheckHint && autoCheckHint.textContent !== model.autoCheckHint) {
+		autoCheckHint.textContent = model.autoCheckHint;
+	}
 
 	return true;
 }

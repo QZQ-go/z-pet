@@ -115,6 +115,10 @@ UI 参考页的「真实页面场景」可直接打开隔离数据的控制台�
 
 入口清单：[console-smoke-scenarios.ts](../../src/bootstrap/console-smoke-scenarios.ts)；数据与本地结果：[console-smoke-fixtures.ts](../../src/bootstrap/console-smoke-fixtures.ts)。只在真实验收需要时补场景。
 
+### 应用更新的本地预览
+
+在 `npm run dev` 的浏览器页面打开 `/?updatePreview=available`，等桌宠空闲后查看头顶短条。直接打开 `/?view=console&section=app-update&updatePreview=available` 可检查更新详情、侧栏入口和折叠提示点。此参数仅在浏览器开发态启用，使用示例版本和内存进度。「重启更新」演示任务占用时的重试提示，刷新即可重置。安装包验证走[受控更新测试通道](../ops/update-test-channel.md#验收)。
+
 ### 维护范围
 
 `?view=playground&demo=ui-governance&frame=standalone` 是 **UI 参考入口与组件状态检查台**。它链接真实页面，色块与显示值读取当前 CSS token，仅保留小型共享控件示例。它不维护 AI 设置、聊天或控制台的第二份静态页面，也不决定产品布局。

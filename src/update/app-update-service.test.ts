@@ -3,6 +3,7 @@ import {
 	createAppUpdateService,
 	createBrowserAppUpdateAdapter,
 	type AppUpdateAdapter,
+	type AppUpdateSnapshot,
 } from "./app-update-service";
 
 function adapter(overrides: Partial<AppUpdateAdapter> = {}): AppUpdateAdapter {
@@ -19,6 +20,47 @@ function adapter(overrides: Partial<AppUpdateAdapter> = {}): AppUpdateAdapter {
 }
 
 describe("AppUpdateService", () => {
+	it("hydrates the installed release and follows Rust snapshots with native byte and timestamp fields", async () => {
+		const initial = {
+			currentVersion: "0.3.0", status: "available", autoCheckEnabled: true,
+			available: { version: "0.3.1", date: null, notes: "修复更新提醒" },
+			progress: null, error: null, lastCheckedAt: 1_800_000_000,
+		};
+		const invoke = vi.fn(async () => initial);
+		const stop = vi.fn();
+		let push!: (event: { payload: unknown }) => void;
+		const listen = vi.fn(async (_name: string, listener: typeof push) => { push = listener; return stop; });
+		vi.stubGlobal("window", globalThis);
+		vi.stubGlobal("__TAURI_INTERNALS__", {});
+		vi.stubGlobal("navigator", { userAgent: "Macintosh" });
+		vi.stubEnv("PROD", true);
+		vi.doMock("@tauri-apps/api/core", () => ({ invoke }));
+		vi.doMock("@tauri-apps/api/event", () => ({ listen }));
+		const service = createAppUpdateService({ currentVersion: "0.3.0" });
+		try {
+			service.start();
+			await service.whenReady?.();
+			expect(listen).toHaveBeenCalledWith("app-update-snapshot", expect.any(Function));
+			expect(invoke).toHaveBeenCalledWith("app_update_snapshot", undefined);
+			expect(service.getSnapshot()).toMatchObject({
+				status: "available", available: { version: "0.3.1", date: undefined },
+				lastCheckedAt: 1_800_000_000_000, error: undefined,
+			});
+			push({ payload: { ...initial, status: "downloading", progress: { downloadedBytes: 72, totalBytes: 100 } } });
+			expect(service.getSnapshot().progress).toEqual({ downloaded: 72, total: 100 });
+			push({ payload: { ...initial, status: "ready" } });
+			expect(service.getSnapshot()).toMatchObject({ status: "ready", progress: undefined });
+			expect(invoke).toHaveBeenCalledOnce();
+		} finally {
+			service.dispose();
+			vi.doUnmock("@tauri-apps/api/core");
+			vi.doUnmock("@tauri-apps/api/event");
+			vi.unstubAllGlobals();
+			vi.unstubAllEnvs();
+		}
+		expect(stop).toHaveBeenCalledOnce();
+	});
+
 	it("reports unsupported without contacting an adapter in browser preview", async () => {
 		const browser = createBrowserAppUpdateAdapter();
 		const check = vi.spyOn(browser, "check");
@@ -52,47 +94,69 @@ describe("AppUpdateService", () => {
 		expect(install).toHaveBeenCalledWith({ version: "0.2.0" });
 	});
 
-	it("does not schedule automatic checks while disabled and can be stopped", () => {
-		const setTimeout = vi.fn(() => 1);
-		const setInterval = vi.fn(() => 2);
-		const clearTimeout = vi.fn();
-		const clearInterval = vi.fn();
-		const service = createAppUpdateService({
-			currentVersion: "0.1.0",
-			adapter: adapter(),
-			autoCheckEnabled: false,
-			setTimeout,
-			setInterval,
-			clearTimeout,
-			clearInterval,
+	it("leaves scheduling to the host even after toggling automatic checks", async () => {
+		vi.useFakeTimers();
+		const native = adapter({
+			loadSnapshot: async () => ({ autoCheckEnabled: false }),
+			setAutoCheck: vi.fn(async () => {}),
 		});
-
-		service.start();
-		expect(setTimeout).not.toHaveBeenCalled();
-		expect(setInterval).not.toHaveBeenCalled();
-		service.setAutoCheckEnabled(true);
-		expect(setTimeout).toHaveBeenCalledTimes(1);
-		expect(setInterval).toHaveBeenCalledTimes(1);
-		service.stop();
-		expect(clearTimeout).toHaveBeenCalledWith(1);
-		expect(clearInterval).toHaveBeenCalledWith(2);
+		const service = createAppUpdateService({ currentVersion: "0.1.0", adapter: native });
+		try {
+			service.start();
+			await service.whenReady?.();
+			expect(service.getSnapshot().autoCheckEnabled).toBe(false);
+			service.setAutoCheckEnabled(true);
+			await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000);
+			expect(native.setAutoCheck).toHaveBeenCalledWith(true);
+			expect(native.check).not.toHaveBeenCalled();
+			await service.checkForUpdates({ force: true });
+			expect(native.check).toHaveBeenCalledOnce();
+		} finally {
+			service.dispose();
+			vi.useRealTimers();
+		}
 	});
 
-	it("uses the native manager's persisted auto-check preference", async () => {
-		const setTimeout = vi.fn(() => 1);
-		const setInterval = vi.fn(() => 2);
-		const service = createAppUpdateService({
-			currentVersion: "0.1.0",
-			adapter: adapter({ loadSnapshot: vi.fn(async () => ({ autoCheckEnabled: false })) }),
-			setTimeout,
-			setInterval,
+	it("does not replace a live broadcast with a late snapshot or a late check result", async () => {
+		let push!: (value: AppUpdateSnapshot) => void;
+		let load!: (value: AppUpdateSnapshot) => void;
+		let finish!: (value: AppUpdateSnapshot) => void;
+		const unlisten = vi.fn();
+		const native = adapter({
+			listen: async listener => { push = listener; return unlisten; },
+			loadSnapshot: () => new Promise(resolve => { load = resolve; }),
+			check: () => new Promise(resolve => { finish = resolve; }),
 		});
-
+		const service = createAppUpdateService({ currentVersion: "0.1.0", adapter: native });
+		const idle = service.getSnapshot();
+		const available = { ...idle, status: "available" as const, available: { version: "0.1.1" } };
 		service.start();
 		await Promise.resolve();
-		expect(service.getSnapshot().autoCheckEnabled).toBe(false);
-		expect(setTimeout).not.toHaveBeenCalled();
-		expect(setInterval).not.toHaveBeenCalled();
+		push(available);
+		load(idle);
+		await service.whenReady?.();
+		expect(service.getSnapshot()).toEqual(available);
+		const pending = service.checkForUpdates({ force: true });
+		push({ ...available, status: "ready" });
+		finish({ ...idle, status: "checking" });
+		await pending;
+		expect(service.getSnapshot().status).toBe("ready");
+		service.dispose();
+		push(idle);
+		expect(unlisten).toHaveBeenCalledOnce();
+		expect(service.getSnapshot().status).toBe("ready");
+	});
+
+	it("releases a late subscription if the console closed while opening", async () => {
+		const stop = vi.fn();
+		const native = adapter({ listen: async () => stop, loadSnapshot: vi.fn() });
+		const service = createAppUpdateService({ currentVersion: "0.1.0", adapter: native });
+		service.start();
+		const ready = service.whenReady?.();
+		service.dispose();
+		await ready;
+		expect(stop).toHaveBeenCalledOnce();
+		expect(native.loadSnapshot).not.toHaveBeenCalled();
 	});
 
 	it("classifies adapter failures and allows a later retry", async () => {

@@ -126,6 +126,7 @@ describe("describeAppUpdateSettings", () => {
 		);
 
 		expect(model.autoCheckLabel).toBe("已关闭");
-		expect(model.autoCheckHint).toBe("启动后延迟检查，之后按周期检查");
+		expect(model.autoCheckHint).toContain("每 12 小时检查一次");
+		expect(model.autoCheckHint).toContain("每个新版本只提醒一次");
 	});
 });
