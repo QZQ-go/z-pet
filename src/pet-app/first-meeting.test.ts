@@ -75,21 +75,21 @@ describe("小 Z 的初次见面", () => {
 		expect(stage.setMode).toHaveBeenLastCalledWith("keyboard");
 	});
 
-	it.each(["preparing", "speaking", "reading"])("finishes the ribbon line before a single repeat while %s", async when => {
+	it.each(["preparing", "speaking", "reading"])("finishes the head-pat line before a single repeat while %s", async when => {
 		const { started, repeat, visible, finished } = pat();
 		const { meeting, line, open } = mount(when === "preparing" ? [started, repeat] : [started]);
 		expect(line()).toBeUndefined();
 		meeting.handle({ ...visible, presentation: "clip", durationMs: 2_500 });
-		const ribbon = line()!;
-		expect(ribbon.text).toContain("发带");
+		const patLine = line()!;
+		expect(patLine.text).toBe("最喜欢主人摸头啦～");
 		if (when === "speaking") meeting.handle(repeat);
-		expect(line()).toBe(ribbon);
-		ribbon.onRevealed!();
+		expect(line()).toBe(patLine);
+		patLine.onRevealed!();
 		if (when === "reading") meeting.handle(repeat);
-		expect(line()).toBe(ribbon);
+		expect(line()).toBe(patLine);
 		meeting.handle(finished);
 		meeting.onIdle();
-		ribbon.onEnd();
+		patLine.onEnd();
 		expect(line()?.text).toContain("说好只摸一下");
 		line()!.onEnd();
 		expect(line()?.text).toContain("小键盘");
@@ -119,15 +119,15 @@ describe("小 Z 的初次见面", () => {
 		expect(line()?.text).toContain("小键盘");
 	});
 
-	it("keeps a short pose's pending ribbon sentence intact when a second pose starts", () => {
+	it("keeps a short pose's pending head-pat sentence intact when a second pose starts", () => {
 		const first = pat();
 		const { meeting, line } = mount([first.started, first.visible, first.finished]);
-		const ribbon = line()!;
+		const patLine = line()!;
 		const second = pat(2);
 		meeting.handle(second.started);
 		meeting.handle(second.visible);
-		expect(line()).toBe(ribbon);
-		ribbon.onEnd();
+		expect(line()).toBe(patLine);
+		patLine.onEnd();
 		expect(line()?.text).toContain("说好只摸一下");
 	});
 
@@ -145,7 +145,7 @@ describe("小 Z 的初次见面", () => {
 		expect(line()?.text).toContain("小键盘");
 	});
 
-	it("discards an unread ribbon line and its repeat when dragging takes over", async () => {
+	it("discards an unread head-pat line and its repeat when dragging takes over", async () => {
 		const { started, visible, repeat } = pat();
 		const { meeting, line, open } = mount([started, visible, repeat]);
 		const displaced = line()!;
@@ -172,7 +172,7 @@ describe("小 Z 的初次见面", () => {
 		meeting.handle(pat(2).visible);
 		expect(line()).toBeUndefined();
 		meeting.handle(visible);
-		expect(line()?.text).toContain("发带");
+		expect(line()?.text).toBe("最喜欢主人摸头啦～");
 		meeting.handle(finished);
 		meeting.onIdle();
 		line()!.onRevealed!();
@@ -198,10 +198,10 @@ describe("小 Z 的初次见面", () => {
 		expect(line()?.text).toContain("点点我的头");
 	});
 
-	it("allows one repeat even when interrupted and keeps the ribbon choice locked", async () => {
+	it("allows one repeat even when interrupted and keeps the head-pat choice locked", async () => {
 		const first = pat();
 		const { line, meeting, open } = mount([first.started, first.visible]);
-		expect(line()?.text).toContain("发带");
+		expect(line()?.text).toBe("最喜欢主人摸头啦～");
 		const second = pat(2);
 		meeting.handle(second.started);
 		meeting.handle(second.visible);
@@ -223,7 +223,7 @@ describe("小 Z 的初次见面", () => {
 	it.each([
 		["hello", "听见啦！我就在你桌上喵～", "happy"],
 		["together", "嗯！今天就由我陪着你啦。", "happy"],
-		["ribbon", "哼……那就先歪着吧。", "shy"],
+		["ribbon", "嗯！这次可以多摸几下喵～", "shy"],
 	] as const)("replies to %s only after a matching close and an unoccupied check", async (choice, text, expression) => {
 		const { meeting, request, stage, line, checkInputs } = await openAfterPat();
 		meeting.inputsChecked(false, true);

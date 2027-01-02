@@ -216,7 +216,7 @@ WebView 先按自由活动路由抽取动作组，再在组内轮换素材，最
 
 ### 初次见面
 
-[主桌宠](../../../src/bootstrap/main-pet-view.ts) 在确认初次见面资格期间暂存已受理的真实触摸。进入[引导](../../../src/pet-app/first-meeting.ts)后，运行时的播放事件只交给本场演出。仅当前套组带 `userTouch` 的 `pet-click.head` 可以推进摸头。按 `playbackId` 等待可见画面，首句实际显示完才解锁发带选项。首帧前的连点等可见后处理，首句读完后最多追加一次引导回应。动作结束和台词读完可以任意先后，静息面就位后才进入小键盘邀请。用同一个 `begin-speech-playback` ID 暂停自由活动，只有这一步带 `allowQuickActions`，重新采样静止指针，继续暂停普通悬停表演。结束后新触摸恢复日常互动。对应的[控制面](../state/control-surface.done.md#主窗口菜单布局会话)负责拖动、右键接管及菜单可操作通知。
+[主桌宠](../../../src/bootstrap/main-pet-view.ts) 在确认初次见面资格期间暂存已受理的真实触摸。进入[引导](../../../src/pet-app/first-meeting.ts)后，运行时的播放事件只交给本场演出。仅当前套组带 `userTouch` 的 `pet-click.head` 可以推进摸头。按 `playbackId` 等待可见画面，首句实际显示完才解锁「那再摸一下？」。首帧前的连点等可见后处理，首句读完后最多追加一次引导回应。动作结束和台词读完可以任意先后，静息面就位后才进入小键盘邀请。用同一个 `begin-speech-playback` ID 暂停自由活动，只有这一步带 `allowQuickActions`，重新采样静止指针，继续暂停普通悬停表演。结束后新触摸恢复日常互动。对应的[控制面](../state/control-surface.done.md#主窗口菜单布局会话)负责拖动、右键接管及菜单可操作通知。
 
 ### 静息悬停回应
 

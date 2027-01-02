@@ -21,6 +21,8 @@ import {
 import { DEFAULT_PET_TRIGGER_BINDINGS } from './pet-trigger-bindings';
 import type { PetActionGroupMaterialPool, PetGalleryItem, PetSuite } from './pet-suite-model';
 
+export const XIAOZ_HEAD_PAT_LINE = '最喜欢主人摸头啦～';
+
 export function createDefaultSystemSuiteAppearanceRefs(): SuiteAppearanceRefs {
   return Object.fromEntries(
     Object.entries(DEFAULT_SYSTEM_ASSET_IDS).map(([slot, assetId]) => [
@@ -279,8 +281,8 @@ export function createBuiltinPetSuite(): PetSuite {
       return {
         ...group,
         lines: [
-          { trigger: 'pet-click.head' as const, touch: 'single' as const, materialId: headPatMaterialId, text: '轻一点点喵，发带要歪啦～' },
-          { trigger: 'pet-click.head' as const, touch: 'repeat' as const, materialId: headPatMaterialId, text: '……怎么停了喵？' },
+          { trigger: 'pet-click.head' as const, touch: 'single' as const, materialId: headPatMaterialId, text: XIAOZ_HEAD_PAT_LINE },
+          { trigger: 'pet-click.head' as const, touch: 'repeat' as const, materialId: headPatMaterialId, text: '猫毛要被薅下来啦！' },
         ],
       };
     }

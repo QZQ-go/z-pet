@@ -490,7 +490,7 @@ describe("mountQuickInputView", () => {
 			h.root.querySelector<HTMLButtonElement>('[data-choice="ribbon"]')!.click();
 			await h.controller.submitCurrentDraft();
 			expect(h.root.querySelector('[role="alert"]')?.textContent).toContain("重试");
-			expect(h.root.querySelector("output")?.textContent).toBe("发带歪了也很可爱。");
+			expect(h.root.querySelector("output")?.textContent).toBe("那再摸一下？");
 			h.root.querySelector<HTMLButtonElement>("[data-quick-input-submit]")!.click();
 			expect(host.close.mock.calls).toEqual([[1, "ribbon"], [1, "ribbon"]]);
 			expect(h.submit).not.toHaveBeenCalled();

@@ -67,13 +67,13 @@ describe("speech rhythm", () => {
     vi.useFakeTimers();
     const show = vi.fn();
     const onEnd = vi.fn();
-    const cancel = playPetActionLine("轻一点点喵，发带要歪啦～", { show, onEnd });
-    expect(show).toHaveBeenCalledExactlyOnceWith("轻");
+    const cancel = playPetActionLine("摸摸我的头，好不好呀？", { show, onEnd });
+    expect(show).toHaveBeenCalledExactlyOnceWith("摸");
     vi.setSystemTime(new Date(0));
     vi.advanceTimersByTime(499);
-    expect(show).toHaveBeenLastCalledWith("轻一点点喵，");
+    expect(show).toHaveBeenLastCalledWith("摸摸我的头，");
     vi.advanceTimersByTime(1);
-    expect(show).toHaveBeenLastCalledWith("轻一点点喵，发");
+    expect(show).toHaveBeenLastCalledWith("摸摸我的头，好");
     cancel();
     vi.advanceTimersByTime(3000);
     expect(show).toHaveBeenCalledTimes(7);

@@ -27,6 +27,7 @@ export function buildPetQuickInputUrl(): string {
 export interface FirstMeetingRequest {
 	requestId: string;
 	suiteId: string;
+	/** Stable IPC key for the reply unlocked after seeing the full head-pat line. */
 	ribbon: boolean;
 }
 

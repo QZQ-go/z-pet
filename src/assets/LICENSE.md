@@ -22,8 +22,9 @@
 
 - `motion/` 中的小 Z 角色动作由 qzq / z-pet 的演出素材裁切、分页并导出为
   透明 WebP，`hit.bin` 由对应动作的透明度生成，沿用本文件的角色美术素材许可。
-- `motion/head-pat/` 由 qzq / z-pet 的 `pet-xiaoz-idle.webp` 与
-  `pet-xiaoz-feedback-head-pat-2.webp` 改编，逐帧合成摸头、闭眼、轻蹭与回正动作。
+- `motion/head-pat/` 改编自 qzq / z-pet 的 `pet-xiaoz-idle.webp` 与
+  `pet-xiaoz-feedback-head-pat-2.webp`，经即梦画布 Seedance 2.6 Flash 生成视频，
+  再剪辑、抠像并修整手套边缘和静息衔接。
 - 本文件覆盖上述角色美术素材，以及 `story/windbell/` 下随仓库分发的
   28 张风铃镇故事插画。两类素材均按本文件的 CC BY-NC-SA 4.0 条款授权。
 - 风铃镇插画经 AI 生成、人工检查、参考图编辑、裁切和 WebP 导出。其

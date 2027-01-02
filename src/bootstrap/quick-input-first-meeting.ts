@@ -4,7 +4,7 @@ type Choice = NonNullable<FirstMeetingResult["choice"]>;
 const lines: Record<Choice, string> = {
 	hello: "你好呀，小 Z！",
 	together: "以后请多关照啦！",
-	ribbon: "发带歪了也很可爱。",
+	ribbon: "那再摸一下？",
 };
 
 /** This opening owns its buttons and preview. Never overwrite the actual textarea. */

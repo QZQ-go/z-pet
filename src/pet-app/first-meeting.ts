@@ -1,6 +1,7 @@
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetRuntimePlaybackEvent, PetRuntimeTriggerBindingTarget } from "../runtime/pet-runtime-contract";
 import type { FirstMeetingRequest, FirstMeetingResult } from "../shell/pet-quick-input-window";
+import { XIAOZ_HEAD_PAT_LINE } from "../suite/pet-system-suite-template";
 import type { FirstMeetingLine } from "./first-meeting-bubble";
 
 const invitations = {
@@ -11,7 +12,7 @@ const invitations = {
 const responses = {
 	hello: "听见啦！我就在你桌上喵～",
 	together: "嗯！今天就由我陪着你啦。",
-	ribbon: "哼……那就先歪着吧。",
+	ribbon: "嗯！这次可以多摸几下喵～",
 };
 type Invitation = keyof typeof invitations;
 export type FirstMeetingMode = Invitation | "input" | "off";
@@ -42,7 +43,7 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 	let removeLine: (() => void) | undefined;
 	let pending: Invitation | undefined;
 	let dragging = false;
-	let sawRibbon = false;
+	let sawHeadPatLine = false;
 	let headPats = 0;
 	let touch: { id: number; visible: boolean; repeated: boolean } | undefined;
 	let request: FirstMeetingRequest | undefined;
@@ -118,7 +119,7 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 		suiteId = id;
 		playbackId = crypto.randomUUID();
 		dragging = false;
-		sawRibbon = false;
+		sawHeadPatLine = false;
 		headPats = 0;
 		setStage("head");
 		for (const event of earlyTouch) handle(event);
@@ -129,9 +130,9 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 	function speakPat(repeated: boolean) {
 		let active = true;
 		const release = present({
-			text: repeated ? "说好只摸一下的嘛……" : "轻一点点喵，发带要歪啦～",
+			text: repeated ? "说好只摸一下的嘛……" : XIAOZ_HEAD_PAT_LINE,
 			onDismiss: finish,
-			onRevealed() { if (active && !repeated) sawRibbon = true; },
+			onRevealed() { if (active && !repeated) sawHeadPatLine = true; },
 			onEnd() {
 				if (!active) return;
 				clearLine();
@@ -200,7 +201,7 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 		phase = "input";
 		clearLine();
 		setStage("input");
-		const current = { requestId: crypto.randomUUID(), suiteId, ribbon: sawRibbon };
+		const current = { requestId: crypto.randomUUID(), suiteId, ribbon: sawHeadPatLine };
 		request = current;
 		try {
 			await open(current);
@@ -214,7 +215,7 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 	function received(result: FirstMeetingResult) {
 		if (!request || result.requestId !== request.requestId || result.suiteId !== suiteId) return;
 		request = undefined;
-		if (!result.choice || !Object.prototype.hasOwnProperty.call(responses, result.choice) || (result.choice === "ribbon" && !sawRibbon)) {
+		if (!result.choice || !Object.prototype.hasOwnProperty.call(responses, result.choice) || (result.choice === "ribbon" && !sawHeadPatLine)) {
 			finish();
 			return;
 		}

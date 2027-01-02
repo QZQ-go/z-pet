@@ -5,6 +5,7 @@ import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { createDesktopPetInteractions, type PresentPetLine } from "./desktop-pet-interactions";
 
 const head = "feedback-head-pat";
+const patLine = "最喜欢主人摸头啦～";
 const body = "feedback-shy";
 const ice = "rest-popsicle";
 const butterfly = "xiaoz-butterfly";
@@ -80,12 +81,12 @@ describe("desktop interaction ownership", () => {
     await advance(450);
     expect(present).not.toHaveBeenCalled();
     await advance(1);
-    expect(present).toHaveBeenCalledExactlyOnceWith("……怎么停了喵？", expect.any(Function));
+    expect(present).toHaveBeenCalledExactlyOnceWith("猫毛要被薅下来啦！", expect.any(Function));
     pat.repeat();
     await advance(500);
     pat.repeat();
     await advance(1_000);
-    expect(ink).toHaveBeenLastCalledWith("……怎么停了喵？");
+    expect(ink).toHaveBeenLastCalledWith("猫毛要被薅下来啦！");
     expect(hide).not.toHaveBeenCalled();
     expect(present).toHaveBeenCalledOnce();
     expect(host.status).not.toHaveBeenCalled();
@@ -146,7 +147,7 @@ describe("desktop interaction ownership", () => {
     expect(present).not.toHaveBeenCalled();
     first.visible();
     first.visible();
-    expect(present).toHaveBeenCalledExactlyOnceWith("轻一点点喵，发带要歪啦～", expect.any(Function));
+    expect(present).toHaveBeenCalledExactlyOnceWith(patLine, expect.any(Function));
     await advance(500);
     touch();
     expect(hide).toHaveBeenCalledOnce();
@@ -159,7 +160,7 @@ describe("desktop interaction ownership", () => {
     await advance(450);
     touch();
     await advance(451);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["轻一点点喵，发带要歪啦～", "……怎么停了喵？"]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual([patLine, "猫毛要被薅下来啦！"]);
     await advance(3_000);
     expect(hide).toHaveBeenCalledTimes(2);
     expect(host.status).not.toHaveBeenCalled();
@@ -251,7 +252,7 @@ describe("desktop interaction ownership", () => {
     host.report.mockResolvedValue(status === "reply" ? { status, text: "收到啦。" } : { status });
     touch();
     await advance(3_200);
-    const expected = status === "reply" ? ["收到啦。"] : status === "fallback" ? ["轻一点点喵，发带要歪啦～"] : [];
+    const expected = status === "reply" ? ["收到啦。"] : status === "fallback" ? [patLine] : [];
     expect(present.mock.calls.map(([text]) => text)).toEqual(expected);
     expect(host.confirm).toHaveBeenCalledTimes(expected.length);
   });
@@ -289,7 +290,7 @@ describe("desktop interaction ownership", () => {
     await advance();
     expect(host.cancel).toHaveBeenCalledTimes(2);
     expect(host.cancel.mock.calls[1][0]).not.toHaveProperty("fallback");
-    expect(present.mock.calls.map(([text]) => text)).toEqual(["轻一点点喵，发带要歪啦～"]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual([patLine]);
   });
 
   it("includes placement in the reply deadline and confirms only the visible fallback", async () => {
@@ -301,7 +302,7 @@ describe("desktop interaction ownership", () => {
     expect(host.cancel.mock.calls[0][0]).toMatchObject({ fallback: true });
     place(0);
     expect(host.confirm).not.toHaveBeenCalled();
-    expect(present.mock.calls[1][0]).toBe("轻一点点喵，发带要歪啦～");
+    expect(present.mock.calls[1][0]).toBe(patLine);
     place(1);
     await advance(750);
     expect(host.confirm).toHaveBeenCalledOnce();
@@ -341,7 +342,7 @@ describe("desktop interaction ownership", () => {
     }
     expect(host.report).not.toHaveBeenCalled();
     await advance(2_500);
-    expect(present.mock.calls.map(([text]) => text)).toEqual(duration === 1_000 ? [] : ["轻一点点喵，发带要歪啦～"]);
+    expect(present.mock.calls.map(([text]) => text)).toEqual(duration === 1_000 ? [] : [patLine]);
   });
 
   it.each(["static", "clip"] as const)("does not start a delayed touch decision after the %s has ended", async presentation => {
@@ -429,16 +430,16 @@ describe("desktop interaction ownership", () => {
     expect(ink).not.toHaveBeenCalled();
     await advance(2_500);
     expect(host.cancel.mock.calls[0][0]).toMatchObject({ fallback: true });
-    expect(present.mock.calls[1][0]).toBe("轻一点点喵，发带要歪啦～");
+    expect(present.mock.calls[1][0]).toBe(patLine);
     place(1);
-    expect(ink).toHaveBeenCalledExactlyOnceWith("轻");
+    expect(ink).toHaveBeenCalledExactlyOnceWith("最");
   });
 
   it("starts local cooldown on the first glyph, even when the line is interrupted before its second glyph", async () => {
     const { touch, ink, present } = mount();
     const first = touch();
     await advance(451);
-    expect(ink).toHaveBeenCalledExactlyOnceWith("轻");
+    expect(ink).toHaveBeenCalledExactlyOnceWith("最");
     first.finish("cancelled");
     touch();
     await advance(2_500);
@@ -476,7 +477,7 @@ describe("desktop interaction ownership", () => {
     interactions.update(status === "reply" ? { ...preferences, actionLinesEnabled: false }
       : { ...preferences, petInteractions: {} });
     await advance(800);
-    expect(ink).toHaveBeenLastCalledWith(status === "reply" ? "好，收到了。" : "轻一点点喵，发带要歪啦～");
+    expect(ink).toHaveBeenLastCalledWith(status === "reply" ? "好，收到了。" : patLine);
     expect(hide).not.toHaveBeenCalled();
     expect(host.confirm).toHaveBeenCalledTimes(status === "reply" ? 1 : 0);
   });
