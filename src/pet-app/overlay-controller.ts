@@ -9,7 +9,7 @@ import {
 } from "../shell/pet-overlay-window";
 import type { LogicalPointValue, PetWindowController } from "../shell/pet-window";
 import type { PetControlSurface } from "./control-surface";
-import { resolvePetLayoutContract } from "./layout";
+import { PET_IDLE_SAFE_INSET_PX, resolvePetLayoutContract } from "./layout";
 import { startOverlayIdleRendererExperiment } from "./overlay-idle-animation-experiment";
 import { startOverlayLeaseFreezeFixture } from "./overlay-lease-freeze-fixture";
 import { resolvePetOverlayViewportPoint } from "./window-mode";
@@ -51,7 +51,7 @@ export async function createPetOverlayController({
 		&& savedPlacement.monitorPosition.y === workArea.monitorPosition.y;
 	let anchor = matchesMonitor && savedPlacement ? savedPlacement.anchor : {
 		x: Math.max(0, (workArea.size.width - initialLayout.subjectFrameSize.width) / 2),
-		y: Math.max(0, workArea.size.height - initialLayout.subjectFrameSize.height - 36),
+		y: Math.max(0, workArea.size.height - initialLayout.subjectFrameSize.height - PET_IDLE_SAFE_INSET_PX),
 	};
 	const lifetime = new AbortController();
 	let stopInput: (() => void) | undefined;
@@ -66,6 +66,7 @@ export async function createPetOverlayController({
 		};
 		stage.style.setProperty("--pet-overlay-pet-x", `${anchor.x}px`);
 		stage.style.setProperty("--pet-overlay-pet-y", `${anchor.y}px`);
+		stage.toggleAttribute("data-pet-overlay-bottom-edge", maxY - anchor.y < PET_IDLE_SAFE_INSET_PX);
 		onAnchorChanged();
 	}
 

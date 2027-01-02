@@ -265,7 +265,7 @@ describe('pet-control-surface', () => {
     surface.attach();
     elements.card.getBoundingClientRect = () => new DOMRect(380, 40, 320, 440);
     surface.sampleHoverQuickActions(point);
-    surface.setFirstMeetingMode('quiet');
+    surface.setFirstMeetingMode('head');
     surface.sampleHoverQuickActions(point);
     vi.advanceTimersByTime(800);
     expect(elements.hoverActions.hidden).toBe(true);
@@ -289,7 +289,7 @@ describe('pet-control-surface', () => {
     expect(firstMeeting.openQuickInput).toHaveBeenCalledOnce();
     expect(openQuickInputWindow).not.toHaveBeenCalled();
 
-    surface.setFirstMeetingMode('quiet');
+    surface.setFirstMeetingMode('input');
     surface.setFirstMeetingMode('keyboard');
     vi.advanceTimersByTime(400);
     expect(elements.hoverActions.hidden).toBe(false);
@@ -311,7 +311,7 @@ describe('pet-control-surface', () => {
       windowController: createWindowControllerSpy(), applyPetScale() {}, dispatchRuntimeCommand() {},
     });
     surface.attach();
-    surface.setFirstMeetingMode('quiet');
+    surface.setFirstMeetingMode('head');
     elements.card.dispatchEvent(new MouseEvent('mousedown'));
     window.dispatchEvent(new MouseEvent('mousemove', { clientX: 4, buttons: 1 }));
     expect(firstMeeting.onDragChange).not.toHaveBeenCalled();
@@ -328,6 +328,67 @@ describe('pet-control-surface', () => {
     expect(firstMeeting.openQuickInput).not.toHaveBeenCalled();
   });
 
+  it('keeps the step visible between lines and exposes only its controls to desktop hit testing', () => {
+    const elements = createElements();
+    const firstMeeting = createMeetingControls();
+    const interactiveOverlays = new Set<HTMLElement>();
+    const hit = createInteractiveOverlayHitTest(() => Array.from(interactiveOverlays));
+    const surface = createPetControlSurface({
+      ...elements, configuredPetScale: 1, ...createPreferencesServiceStub(), firstMeeting, interactiveOverlays,
+      windowController: createWindowControllerSpy(), applyPetScale() {}, dispatchRuntimeCommand() {},
+    });
+    surface.attach();
+    firstMeeting.onDismiss.mockImplementation(() => surface.setFirstMeetingMode('off'));
+    firstMeeting.onMenuReady.mockImplementation(() => surface.setFirstMeetingMode('off'));
+    surface.setFirstMeetingMode('head');
+    const progress = document.querySelector<HTMLElement>('.pet-meeting-progress')!;
+    expect(progress.textContent).toContain('1/3');
+    expect(document.activeElement).toBe(document.body);
+    for (const mode of ['keyboard', 'input'] as const) {
+      surface.setFirstMeetingMode(mode);
+      expect(progress.textContent).toContain('2/3');
+    }
+    surface.setFirstMeetingMode('menu');
+    expect(progress.textContent).toContain('3/3');
+    const [open, exit] = progress.querySelectorAll('button');
+    progress.getBoundingClientRect = () => new DOMRect(0, 0, 170, 26);
+    open.getBoundingClientRect = () => new DOMRect(40, 1, 56, 24);
+    exit.getBoundingClientRect = () => new DOMRect(100, 1, 64, 24);
+    expect(hit({ x: 15, y: 12 })).toBe(false);
+    expect(hit({ x: 70, y: 12 })).toBe(true);
+    expect(hit({ x: 120, y: 12 })).toBe(true);
+    open.click();
+    expect(surface.isContextMenuOpen()).toBe(true);
+    expect(progress.textContent).toContain('引导完成');
+    expect(document.activeElement).toBe(elements.chatAction);
+    expect(exit.textContent).toBe('收起菜单');
+    // The pointer is still where the user pressed “打开菜单”. The completion
+    // text lets clicks through but should remain readable past auto-close.
+    const point = { x: 70, y: 12 };
+    expect(hit(point)).toBe(false);
+    surface.syncPointerProtection({ ...point, cursorInsidePet: false });
+    vi.advanceTimersByTime(2500);
+    expect(surface.isContextMenuOpen()).toBe(true);
+    document.dispatchEvent(new MouseEvent('mousemove', { clientX: point.x, clientY: point.y }));
+    vi.advanceTimersByTime(2500);
+    expect(surface.isContextMenuOpen()).toBe(true);
+    exit.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    exit.click();
+    expect(surface.isContextMenuOpen()).toBe(false);
+    expect(firstMeeting.onDismiss).not.toHaveBeenCalled();
+    expect(progress.isConnected).toBe(false);
+    expect(hit({ x: 120, y: 12 })).toBe(false);
+
+    surface.setFirstMeetingMode('head');
+    expect(exit.textContent).toBe('退出引导');
+    exit.click();
+    expect(progress.isConnected).toBe(false);
+    surface.setFirstMeetingMode('keyboard');
+    elements.card.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(firstMeeting.onDismiss).toHaveBeenCalledTimes(2);
+    expect(interactiveOverlays.size).toBe(0);
+  });
+
   it('takes over early, labels only the settled menu, preserves focus and removes the labels on close', async () => {
     const elements = createElements();
     const motion = mockMenuMotion(elements.contextMenu);
@@ -342,16 +403,18 @@ describe('pet-control-surface', () => {
     });
     surface.attach();
     firstMeeting.onMenuReady.mockImplementation(() => surface.setFirstMeetingMode('off'));
-    surface.setFirstMeetingMode('quiet');
-    surface.openContextMenuAt({ x: 510, y: 360 });
+    surface.setFirstMeetingMode('head');
+    elements.card.dispatchEvent(new MouseEvent('contextmenu', { clientX: 510, clientY: 360, button: 2 }));
     const labels = () => Array.from(elements.contextMenu.querySelectorAll('.pet-context-menu__meeting-label'));
     expect(firstMeeting.onMenuOpening).toHaveBeenCalledOnce();
     expect(firstMeeting.onMenuReady).not.toHaveBeenCalled();
+    expect(document.querySelector('.pet-meeting-progress')?.textContent).not.toContain('引导完成');
     expect(labels()).toHaveLength(0);
     expect(document.activeElement).toBe(elements.chatAction);
     motion.finish();
     await vi.advanceTimersByTimeAsync(0);
     expect(firstMeeting.onMenuReady).toHaveBeenCalledOnce();
+    expect(document.querySelector('.pet-meeting-progress')?.textContent).toContain('引导完成');
     expect(labels().map(label => [label.parentElement?.dataset.action, label.textContent])).toEqual([
       ['open-chat', '聊天'], ['open-settings', '控制台'],
     ]);
@@ -363,6 +426,7 @@ describe('pet-control-surface', () => {
     expect(document.activeElement?.getAttribute('data-action')).toBe('open-story');
     elements.settingsAction.click();
     expect(labels()).toHaveLength(0);
+    expect(document.querySelector('.pet-meeting-progress')).toBeNull();
     expect(elements.settingsAction.title).toBe('打开控制台');
     motion.finish();
     await vi.advanceTimersByTimeAsync(0);
@@ -400,7 +464,7 @@ describe('pet-control-surface', () => {
       applyPetScale() {}, dispatchRuntimeCommand() {},
     });
     surface.attach();
-    surface.setFirstMeetingMode('quiet');
+    surface.setFirstMeetingMode('menu');
     surface.openContextMenuAt({ x: 200, y: 200 });
     elements.chatAction.click();
     expect(openChatWindow).not.toHaveBeenCalled();

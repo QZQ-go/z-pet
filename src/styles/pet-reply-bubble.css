@@ -68,6 +68,10 @@
   padding-right: 39px;
 }
 
+.pet-first-meeting .pet-reply-bubble__text {
+  line-break: strict;
+}
+
 .pet-first-meeting .pet-reply-bubble__close {
   position: absolute;
   top: 12px;
@@ -321,10 +325,6 @@
   display: block;
   text-wrap: wrap;
   -webkit-line-clamp: unset;
-}
-
-.pet-reply-bubble-host.pet-first-meeting .pet-reply-bubble__text {
-  text-wrap: balance;
 }
 
 @media (prefers-reduced-motion: no-preference) {

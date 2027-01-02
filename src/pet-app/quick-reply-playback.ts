@@ -7,6 +7,7 @@ import {
 	type SpokenParagraph,
 } from "../chat/quick-reply-speech";
 import { PET_REPLY_BUBBLE_TTL_MS } from "../chat/pet-desktop-reply-bubble";
+import { measureCompactSpeechBubble } from "../pet-action-line-bubble";
 import { speechBeatMs, speechGraphemes } from "../suite/pet-speech-rhythm";
 
 /** Placement reserves the final bounds, but only the visible host receives pointer hits. */
@@ -133,19 +134,8 @@ export function createQuickReplyPlayback({
 			const line = bubbles.segments[index].text;
 			sample.textContent = line;
 			hint.hidden = !bubbles.truncated;
-			// Smallest width that preserves the line count. During playback this
-			// is a cap, not a fixed width, so the first glyph needs only one line.
-			const rect = probe.getBoundingClientRect();
-			const height = Math.ceil(rect.height);
-			let high = Math.ceil(rect.width);
-			let low = 1;
-			while (low < high) {
-				const mid = Math.floor((low + high) / 2);
-				probe.style.width = mid + "px";
-				if (probe.offsetHeight <= height && sample.scrollWidth <= sample.clientWidth && hint.scrollWidth <= hint.clientWidth) high = mid;
-				else low = mid + 1;
-			}
-			bounds = { width: high, height };
+			// Placement uses the measured width as a cap while the text appears.
+			bounds = measureCompactSpeechBubble(probe, sample, hint);
 			return bounds;
 		} finally {
 			probe.remove();

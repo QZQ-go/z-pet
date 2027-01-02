@@ -32,6 +32,8 @@ import {
   resolvePetContextControlsLayout,
 } from "./control-surface-menu";
 import { createContextMenuMotion } from './control-surface-menu-motion';
+import type { FirstMeetingMode } from './first-meeting';
+import { createFirstMeetingProgress } from './first-meeting-progress';
 import { createPetHoverQuickActions } from './pet-hover-quick-actions';
 import {
   clampConfiguredScaleForResizeEditing,
@@ -82,8 +84,6 @@ interface PetControlSurfaceElements {
   resizeHandles: HTMLElement[];
 }
 
-export type FirstMeetingMode = 'off' | 'quiet' | 'keyboard';
-
 interface FirstMeetingControls {
   openQuickInput(): void | Promise<void>;
   onMenuOpening(): void;
@@ -126,7 +126,7 @@ interface CreatePetControlSurfaceOptions extends PetControlSurfaceElements {
     setAnchor(anchor: { x: number; y: number }): void;
     saveAnchor(): void;
   };
-  getInteractiveOverlays?: () => readonly HTMLElement[];
+  interactiveOverlays?: Set<HTMLElement>;
   openChatWindow?: () => void | Promise<void>;
   openQuickInputWindow?: () => void | Promise<void>;
   openStoryWindow?: () => void | Promise<void>;
@@ -217,7 +217,7 @@ export function createPetControlSurface({
   openResizeEditor,
   firstMeeting,
   dispatchRuntimeCommand,
-  getInteractiveOverlays,
+  interactiveOverlays = new Set<HTMLElement>(),
 }: CreatePetControlSurfaceOptions): PetControlSurface {
   let dragStartPosition: { x: number; y: number } | null = null;
   let overlayDragStartAnchor: { x: number; y: number } | null = null;
@@ -246,6 +246,13 @@ export function createPetControlSurface({
   const canExpandMenuWindow = !isOverlayWindow && Boolean(windowController.getWorkAreaAt && windowController.getWindowOuterPosition && windowController.getScaleFactor && syncWindowLayout);
   const browserPreview = !canExpandMenuWindow && !isTauriRuntime();
   const stage = card.closest<HTMLElement>('.pet-stage');
+  const meetingProgress = stage && firstMeeting && createFirstMeetingProgress(stage, interactiveOverlays, {
+    exit: exitFirstMeetingOrMenu,
+    openMenu() {
+      const rect = card.getBoundingClientRect();
+      openContextMenuAt({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
+    },
+  });
   const menuButtons = Array.from(contextMenu.querySelectorAll<HTMLButtonElement>('button[data-action]'));
   const meetingLabels = menuButtons.flatMap(button => {
     const action = button.dataset.action;
@@ -415,7 +422,7 @@ export function createPetControlSurface({
         preferSide,
       }),
     }));
-    const replyRects = (getInteractiveOverlays?.() ?? [])
+    const replyRects = Array.from(interactiveOverlays)
       .filter((overlay) => overlay.hasAttribute('data-pet-reply-bubble-host') && isVisibleElement(overlay))
       .map((overlay) => overlay.getBoundingClientRect());
     const candidateScore = ({ controls }: typeof candidates[number]) => {
@@ -644,6 +651,7 @@ export function createPetControlSurface({
     meetingMode = mode;
     ++meetingRevision;
     if (mode === 'off' && meetingMenu === 'opening') meetingMenu = undefined;
+    if (meetingMenu !== 'ready') meetingProgress?.show(mode);
     if (mode === 'keyboard') {
       // The user may still be pointing at the same pixel after the head pat.
       hoverQuickActions.cancel({ blockUntilPointerExit: false });
@@ -952,6 +960,7 @@ export function createPetControlSurface({
       button.removeAttribute('title');
       button.append(label);
     }
+    meetingProgress?.show('complete');
     firstMeeting?.onMenuReady();
   }
 
@@ -984,6 +993,7 @@ export function createPetControlSurface({
     isContextMenuOpen = false;
     const meetingMenuFailed = meetingMenu === 'opening';
     if (meetingMenu === 'ready') {
+      meetingProgress?.show('off');
       for (const { button, label, title } of meetingLabels) {
         label.remove();
         if (title !== null) button.setAttribute('title', title);
@@ -1057,7 +1067,12 @@ export function createPetControlSurface({
     }, CONTEXT_MENU_CLOSE_DELAY_MS);
   }
 
+  function isReadingMeetingProgress(x: number, y: number): boolean {
+    return Boolean(meetingMenu) && isPointInsideElement(meetingProgress?.element, { x, y }, 0);
+  }
+
   function isPointInsideContextMenuGraceRect(x: number, y: number): boolean {
+    if (isReadingMeetingProgress(x, y)) return true;
     return menuButtons.some((button) => {
       if (button.hidden || button.style.visibility === 'hidden') return false;
       const rect = button.getBoundingClientRect();
@@ -1537,7 +1552,8 @@ export function createPetControlSurface({
   }
 
   function canShowHoverQuickActions(): boolean {
-    return meetingMode !== 'quiet' && !isContextMenuOpen && !isContextMenuLeaving && !isContextMenuPositioning
+    return (meetingMode === 'off' || meetingMode === 'keyboard')
+      && !isContextMenuOpen && !isContextMenuLeaving && !isContextMenuPositioning
       && !isResizeLayoutActive() && !isResizeExitClosing
       && dragStartPosition === null && activeResizeCorner === null && manualResizeSession === null
       && !isResizePointerSessionActive;
@@ -1855,6 +1871,11 @@ export function createPetControlSurface({
     openContextMenuAt({ x: event.clientX, y: event.clientY });
   }
 
+  function exitFirstMeetingOrMenu(): void {
+    if (meetingMode !== 'off') firstMeeting?.onDismiss();
+    if (isContextMenuOpen) closeContextMenu({ restoreFocus: true });
+  }
+
   function handleContextMenuKeyDown(event: KeyboardEvent): void {
     const buttons = menuButtons;
     if (!isContextMenuOpen || isContextMenuPositioning || !buttons.length) return;
@@ -2021,10 +2042,9 @@ export function createPetControlSurface({
         });
       });
       document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && isContextMenuOpen) {
+        if (event.key === 'Escape' && !event.defaultPrevented && (isContextMenuOpen || (meetingMode !== 'off' && card.isConnected))) {
           event.preventDefault();
-          if (meetingMenu === 'opening') firstMeeting?.onDismiss();
-          closeContextMenu({ restoreFocus: true });
+          exitFirstMeetingOrMenu();
         }
       });
       document.addEventListener('mousedown', handleDocumentMouseDown);
@@ -2135,8 +2155,8 @@ export function createPetControlSurface({
       if (contextMenuKeyboardMode && !movedDuringKeyboardMode) return;
       if (movedDuringKeyboardMode) contextMenuKeyboardMode = false;
 
-      // Runtime has already combined sprite alpha and circular overlay hits.
-      if (cursorInsidePet) {
+      // The completion text keeps the menu open without taking desktop clicks.
+      if (cursorInsidePet || isReadingMeetingProgress(x, y)) {
         cancelScheduledContextMenuClose();
         return;
       }
@@ -2185,7 +2205,7 @@ interface CreateMountedPetControlSurfaceOptions {
 		setAnchor(anchor: { x: number; y: number }): void;
 		saveAnchor(): void;
 	};
-	getInteractiveOverlays?: () => readonly HTMLElement[];
+	interactiveOverlays: Set<HTMLElement>;
 	dispatchRuntimeCommand: (command: PetRuntimeCommand) => void | Promise<void>;
 	openResizeEditor?: () => void | Promise<void>;
 }
@@ -2205,7 +2225,7 @@ export function createMountedPetControlSurface({
 	overlayPetPosition,
 	dispatchRuntimeCommand,
 	openResizeEditor,
-  getInteractiveOverlays,
+  interactiveOverlays,
 }: CreateMountedPetControlSurfaceOptions): PetControlSurface {
 	const defaultWindowActions = createDefaultControlSurfaceWindowActions();
 
@@ -2238,7 +2258,7 @@ export function createMountedPetControlSurface({
 		applyPetScale,
 		syncWindowLayout,
 		overlayPetPosition,
-    getInteractiveOverlays,
+    interactiveOverlays,
 		openChatWindow() {
 			return defaultWindowActions.openChatWindow();
 		},

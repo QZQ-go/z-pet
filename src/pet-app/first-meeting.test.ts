@@ -62,6 +62,7 @@ describe("小 Z 的初次见面", () => {
 	it("allows a real pat during the greeting or head invitation and hands off to keyboard-only interaction", () => {
 		const { meeting, stage, line } = mount();
 		const greeting = stage.dispatch.mock.calls[0][0];
+		expect(stage.setMode).toHaveBeenLastCalledWith("head");
 		expect(greeting).toMatchObject({ type: "begin-speech-playback", allowPetClicks: true, allowQuickActions: false });
 		line()!.onEnd();
 		expect(stage.dispatch).toHaveBeenLastCalledWith(greeting);
@@ -71,6 +72,7 @@ describe("小 Z 的初次见面", () => {
 		meeting.handle(finished);
 		line()!.onEnd();
 		expect(stage.dispatch).toHaveBeenLastCalledWith({ ...greeting, allowPetClicks: false, allowQuickActions: true });
+		expect(stage.setMode).toHaveBeenLastCalledWith("keyboard");
 	});
 
 	it.each(["preparing", "speaking", "reading"])("finishes the ribbon line before a single repeat while %s", async when => {
@@ -235,9 +237,11 @@ describe("小 Z 的初次见面", () => {
 		meeting.inputsChecked(false, false);
 		meeting.inputsChecked(false, false);
 		expect(line()?.text).toBe(text);
+		expect(stage.setMode).toHaveBeenLastCalledWith("input");
 		expect(stage.expression).toHaveBeenCalledExactlyOnceWith(expression);
 		line()!.onEnd();
-		expect(line()?.text).toContain("右键");
+		expect(stage.setMode).toHaveBeenLastCalledWith("menu");
+		expect(line()?.text).toMatch(/右键.*菜单/);
 		meeting.onMenuOpening();
 		expect(line()).toBeUndefined();
 		expect(meeting.active).toBe(true);
@@ -253,7 +257,9 @@ describe("小 Z 的初次见面", () => {
 		meeting.received({ ...request, choice: "hello" });
 		expect(checkInputs).not.toHaveBeenCalled();
 		meeting.onMenuFailed();
-		expect(line()?.text).toContain("右键");
+		expect(line()?.text).toMatch(/没打开.*右键/);
+		meeting.onMenuReady();
+		expect(meeting.active).toBe(true);
 		line()!.onDismiss();
 		meeting.onMenuFailed();
 		expect(line()).toBeUndefined();

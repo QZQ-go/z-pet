@@ -19,7 +19,7 @@ afterEach(() => {
 	document.body.replaceChildren();
 });
 
-function mountLine({ invitation = true, reducedMotion = true } = {}) {
+function mountLine({ text = LINE, invitation = true, reducedMotion = true } = {}) {
 	vi.stubGlobal("matchMedia", () => ({ matches: reducedMotion }));
 	const setBubble = vi.fn<SetReplyBubble>();
 	const overlays = new Set<HTMLElement>();
@@ -27,13 +27,14 @@ function mountLine({ invitation = true, reducedMotion = true } = {}) {
 	const onEnd = vi.fn();
 	const onDismiss = vi.fn();
 	const showLine = createFirstMeetingSurface(setBubble, overlays);
-	clearSurface = showLine({ text: LINE, invitation, onRevealed, onEnd, onDismiss });
+	clearSurface = showLine({ text, invitation, onRevealed, onEnd, onDismiss });
 	const [element, layout] = setBubble.mock.calls[0];
 	if (!element || !layout) throw new Error("Expected the first meeting bubble to register for placement");
 	return {
 		element,
 		ink: element.querySelector<HTMLElement>(".pet-reply-bubble__text")!,
 		close: element.querySelector<HTMLButtonElement>("button")!,
+		measure: layout.measure,
 		play: () => layout.play(),
 		clear: () => {
 			clearSurface?.();
@@ -53,6 +54,42 @@ function mountHoverActions() {
 }
 
 describe("createFirstMeetingSurface", () => {
+	it("reserves the smallest complete invitation that fits while the visible text is still typing", async () => {
+		const text = "点点我的头吧。初次见面，只许摸一下哦！";
+		const { element, ink, measure, play } = mountLine({ text, reducedMotion: false });
+		const width = (probe: HTMLElement) => Number.parseFloat(probe.style.width || probe.style.getPropertyValue("--pet-reply-max-width"));
+		const height = (probe: HTMLElement) => width(probe) >= 210 ? 74 : width(probe) >= 145 ? 100 : 126;
+		const bubble = (sample: HTMLElement) => sample.closest<HTMLElement>(".pet-first-meeting")!;
+		vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (this: HTMLElement) {
+			expect(this.textContent).toBe(text);
+			expect(this.lang).toBe(element.lang);
+			return new DOMRect(0, 0, width(this), height(this));
+		});
+		vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+			return height(this);
+		});
+		vi.spyOn(HTMLElement.prototype, "clientWidth", "get").mockImplementation(function (this: HTMLElement) {
+			return Math.max(0, width(bubble(this)) - 55);
+		});
+		vi.spyOn(HTMLElement.prototype, "scrollWidth", "get").mockImplementation(function (this: HTMLElement) {
+			// A candidate can preserve the line count but clip the end of a line.
+			return Math.max(this.clientWidth, height(bubble(this)) === 74 ? 170 : 100);
+		});
+
+		expect(measure(348)).toEqual({ width: 225, height: 74 });
+		play();
+		expect(ink.textContent).toBe("点");
+		expect(element.style.width).toBe("225px");
+		expect(element.style.minHeight).toBe("74px");
+
+		expect(measure(180)).toEqual({ width: 155, height: 100 });
+		expect(element.style.width).toBe("155px");
+		expect(element.style.minHeight).toBe("100px");
+		await vi.advanceTimersByTimeAsync(3_000);
+		expect(ink.textContent).toBe(text);
+		expect(element.style.width).toBe("155px");
+	});
+
 	it("immediately displays the full line when reduced motion is enabled", async () => {
 		const { element, ink, play, onRevealed } = mountLine();
 		expect(ink.textContent).toBe("");
@@ -89,8 +126,9 @@ describe("createFirstMeetingSurface", () => {
 		}
 	});
 
-	it.each(["sentence", "hover actions"])("preserves the remaining invitation timeout while hovering the %s", async (target) => {
+	it.each(["sentence", "hover actions", "progress"])("preserves the remaining invitation timeout while hovering the %s", async (target) => {
 		const { actions } = mountHoverActions();
+		if (target === "progress") actions.className = "pet-meeting-progress";
 		const { element, play, onDismiss, onEnd } = mountLine();
 		const hovered = target === "sentence" ? element : actions;
 		play();

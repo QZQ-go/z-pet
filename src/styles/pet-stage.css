@@ -379,6 +379,101 @@
   transform: scale(0.88);
 }
 
+/* The normal desktop margin is 36px. Keep this row out of the animated card. */
+.pet-meeting-progress {
+  position: absolute;
+  z-index: 10;
+  left: 50%;
+  top: calc(100% + 5px);
+  transform: translateX(-50%);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  width: 172px;
+  height: 28px;
+  padding: 0 3px 0 10px;
+  border: 1px solid var(--pet-context-menu-border);
+  border-radius: 14px;
+  background: var(--pet-ui-surface-raised);
+  box-shadow: var(--pet-ui-shadow-tooltip);
+  color: var(--pet-ui-content-primary);
+  font: 500 12px/1 var(--pet-ui-font-system);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+[data-pet-window-mode="single-display-overlay"] .pet-meeting-progress {
+  left: clamp(calc(90px - var(--pet-overlay-pet-x)), 50%, calc(100vw - var(--pet-overlay-pet-x) - 90px));
+}
+
+[data-pet-overlay-bottom-edge] .pet-meeting-progress {
+  top: auto;
+  bottom: calc(100% + 6px);
+}
+
+.pet-meeting-progress [role="status"] {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-right: 8px;
+  flex: 1;
+}
+
+.pet-meeting-progress strong {
+  color: var(--pet-ui-action-selected-text);
+  font-size: 13px;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-meeting-progress[data-complete] [role="status"] {
+  color: var(--pet-ui-status-success);
+  font-weight: 600;
+}
+
+.pet-meeting-progress button {
+  height: 24px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 12px;
+  color: var(--pet-ui-content-secondary);
+  font: inherit;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.pet-meeting-progress [role="status"] button {
+  margin-left: -5px;
+  padding: 0 5px;
+  background: var(--pet-ui-action-selected-bg);
+  color: var(--pet-ui-action-selected-text);
+}
+
+.pet-meeting-progress > button {
+  border-radius: 3px 12px 12px 3px;
+}
+
+.pet-meeting-progress > button::before {
+  content: "";
+  position: absolute;
+  top: 6px;
+  bottom: 6px;
+  margin-left: -8px;
+  border-left: 1px solid var(--pet-context-menu-border);
+}
+
+.pet-meeting-progress button:hover {
+  background: var(--pet-ui-surface-hover);
+  color: var(--pet-ui-content-primary);
+}
+
+.pet-meeting-progress button:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: -2px;
+}
+
 .pet-hover-actions__hint,
 .pet-context-menu__meeting-label {
   position: absolute;

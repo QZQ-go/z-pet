@@ -16,8 +16,9 @@ export function createFirstMeetingSurface(setBubble: SetReplyBubble, overlays: S
 	return ({ text, invitation, onRevealed, onEnd, onDismiss }: FirstMeetingLine) => {
 		const { element, measure, show } = createPetActionLineBubble(doc, text);
 		element.classList.add("pet-first-meeting");
+		element.lang = "zh-Hans";
 		element.dataset.petReplyBubbleHost = "";
-		element.dataset.petOverlayHit = "close";
+		element.dataset.petOverlayHit = "children";
 		const close = doc.createElement("button");
 		close.type = "button";
 		close.className = "pet-reply-bubble__close";
@@ -38,12 +39,11 @@ export function createFirstMeetingSurface(setBubble: SetReplyBubble, overlays: S
 		let started = 0;
 		let revealed = false;
 		let stopTyping: (() => void) | undefined;
-		const actions = doc.querySelector(".pet-hover-actions");
+		const readingTargets = [element, ...doc.querySelectorAll(".pet-hover-actions, .pet-meeting-progress")];
 		function syncReading() {
 			if (!revealed || !element.isConnected) return;
-			const focused = doc.hasFocus() && (element.contains(doc.activeElement) || actions?.contains(doc.activeElement));
-			const paused = focused || element.hasAttribute("data-pet-overlay-hover")
-				|| actions?.hasAttribute("data-pet-overlay-hover");
+			const paused = readingTargets.some(target => target.hasAttribute("data-pet-overlay-hover")
+				|| (doc.hasFocus() && target.contains(doc.activeElement)));
 			if (paused && timer !== undefined) {
 				clearTimeout(timer);
 				timer = undefined;
@@ -54,8 +54,8 @@ export function createFirstMeetingSurface(setBubble: SetReplyBubble, overlays: S
 			}
 		}
 		const observer = new MutationObserver(syncReading);
-		for (const target of [element, actions]) {
-			if (target) observer.observe(target, { attributeFilter: ["data-pet-overlay-hover"] });
+		for (const target of readingTargets) {
+			observer.observe(target, { attributeFilter: ["data-pet-overlay-hover"] });
 		}
 		doc.defaultView?.addEventListener("focus", syncReading, true);
 		doc.defaultView?.addEventListener("blur", syncReading, true);
@@ -63,7 +63,7 @@ export function createFirstMeetingSurface(setBubble: SetReplyBubble, overlays: S
 		overlays.add(element);
 		setBubble(element, {
 			measure(limit) {
-				const size = measure(limit);
+				const size = measure(limit, { compact: true });
 				// Keep the close target still while typing. The keyboard can appear
 				// as early as the first line, so reserve the last line as well.
 				if (invitation) {

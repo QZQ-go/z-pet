@@ -1,13 +1,12 @@
 import type { PetRuntime } from "../runtime/pet-runtime";
 import type { PetRuntimePlaybackEvent, PetRuntimeTriggerBindingTarget } from "../runtime/pet-runtime-contract";
 import type { FirstMeetingRequest, FirstMeetingResult } from "../shell/pet-quick-input-window";
-import type { FirstMeetingMode } from "./control-surface";
 import type { FirstMeetingLine } from "./first-meeting-bubble";
 
 const invitations = {
-	head: "点点我的头吧。初次见面，只许摸一下哦！",
-	keyboard: "想找我说话呀？鼠标在我身上停一会儿，点旁边的小键盘就好啦～",
-	menu: "还有哦，右键点我，给你看个小把戏～",
+	head: "点点我的头吧！说好啦，初次见面只许摸一下哦～",
+	keyboard: "把鼠标停在我身上一会儿，点小键盘和我说句话吧～",
+	menu: "最后，右键点我打开菜单！聊天和控制台都在里面哦～",
 };
 const responses = {
 	hello: "听见啦！我就在你桌上喵～",
@@ -15,7 +14,8 @@ const responses = {
 	ribbon: "哼……那就先歪着吧。",
 };
 type Invitation = keyof typeof invitations;
-type Phase = Invitation | "greeting" | "touch" | "input" | "reply" | "opening" | "off";
+export type FirstMeetingMode = Invitation | "input" | "off";
+type Phase = FirstMeetingMode | "greeting" | "touch" | "reply" | "opening";
 
 export interface FirstMeetingStage {
 	prepare(): Promise<boolean>;
@@ -78,18 +78,18 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 		void stage.dispatch({ type: "end-speech-playback", playbackId });
 	}
 
-	function setKeyboard(enabled: boolean) {
+	function setStage(mode: Exclude<FirstMeetingMode, "off">) {
 		void stage.dispatch({
-			type: "begin-speech-playback", playbackId, allowQuickActions: enabled,
-			allowPetClicks: phase === "greeting" || phase === "head",
+			type: "begin-speech-playback", playbackId, allowQuickActions: mode === "keyboard",
+			allowPetClicks: mode === "head",
 		});
-		stage.setMode(enabled ? "keyboard" : "quiet");
+		stage.setMode(mode);
 	}
 
 	function invite(next: Invitation, text = invitations[next]) {
 		phase = next;
 		pending = undefined;
-		setKeyboard(next === "keyboard");
+		setStage(next);
 		removeLine = present({ text, invitation: true, onDismiss: finish, onEnd: finish });
 	}
 
@@ -120,7 +120,7 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 		dragging = false;
 		sawRibbon = false;
 		headPats = 0;
-		setKeyboard(false);
+		setStage("head");
 		for (const event of earlyTouch) handle(event);
 		if (phase === "greeting") speak("喵～你好呀！我是小 Z，以后就陪你啦！", "happy", "head");
 		else onIdle();
@@ -199,7 +199,7 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 		if (phase !== "keyboard" || dragging) return;
 		phase = "input";
 		clearLine();
-		setKeyboard(false);
+		setStage("input");
 		const current = { requestId: crypto.randomUUID(), suiteId, ribbon: sawRibbon };
 		request = current;
 		try {
@@ -256,10 +256,12 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 			if (phase === "off") return;
 			phase = "opening";
 			resetScene();
-			setKeyboard(false);
+			setStage("menu");
 		},
-		onMenuReady: finish,
-		onMenuFailed() { if (phase === "opening") invite("menu"); },
+		onMenuReady() { if (phase === "opening") finish(); },
+		onMenuFailed() {
+			if (phase === "opening") invite("menu", "菜单没打开。再右键点我，或点「打开菜单」试试吧～");
+		},
 	};
 }
 

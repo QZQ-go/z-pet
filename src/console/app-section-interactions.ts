@@ -1,3 +1,4 @@
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { getConsoleGalleryPreferences } from "./preferences-projection";
 import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
 import type { PetDiscovery } from "./pet-discovery";
@@ -461,13 +462,19 @@ export function mountActiveConsoleSectionInteractions({
 				showUnavailable("请先切回内置小 Z。");
 				return;
 			}
+			const native = hasTauriRuntime();
+			let started = false;
 			replayButton.setAttribute("aria-busy", "true");
 			try {
-				if (hasTauriRuntime()) {
+				if (native) {
 					const presence = await tauriPetVisibilityReasonController.readPresenceSnapshot();
 					if (signal.aborted) return;
 					if (!isFirstMeetingPet(getPreferences())) {
 						showUnavailable("请先切回内置小 Z。");
+						return;
+					}
+					if (presence.chatWindowOpen) {
+						showUnavailable("请先收起聊天窗口。");
 						return;
 					}
 					if (presence.activePresence !== "desktop" || presence.visibilityReason !== "visible" || presence.mainWindowVisible !== true) {
@@ -475,9 +482,20 @@ export function mountActiveConsoleSectionInteractions({
 						return;
 					}
 				}
-				await requestFirstMeetingReplay();
+				started = await requestFirstMeetingReplay(signal);
+				if (signal.aborted) return;
+				if (!started) {
+					showUnavailable("请等小 Z 空闲后再试。");
+					return;
+				}
+				if (native) await getCurrentWindow().close();
 			} catch {
-				showUnavailable("无法连接桌宠，请稍后重试。");
+				if (signal.aborted) return;
+				if (started) {
+					toastController.show({ title: "无法关闭控制台", message: "请手动关闭控制台，回到桌面查看小 Z。" });
+				} else {
+					showUnavailable("无法连接桌宠，请稍后重试。");
+				}
 			} finally {
 				replayButton.removeAttribute("aria-busy");
 			}

@@ -15,6 +15,7 @@ import { updateActiveSuite } from "../state/pet-preferences-service-state";
 import { resolveActivePetSuite } from "./panels";
 import { derivePetActionRoutesFromLegacy } from "../suite/pet-action-routes";
 import { petInteractionHost } from "../shell/pet-interaction";
+import { FIRST_MEETING_REPLAY_EVENT, FIRST_MEETING_REPLAY_RESULT_EVENT } from "../shell/pet-first-meeting";
 import {
 	createStorageStub,
 	seedEditableSuitePreferences,
@@ -2324,36 +2325,113 @@ describe("console app", () => {
 		});
 	});
 
-	it("requires a visible desktop pet before sending a replay request to the main window", async () => {
-		const root = document.createElement("div");
-		const storage = createStorageStub();
-		const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
-		vi.stubGlobal("__TAURI_INTERNALS__", { invoke: tauriInvokeMock });
-		let mainWindowVisible = false;
-		tauriInvokeMock.mockImplementation(async (command: string) => {
-			if (command === "read_pet_presence_snapshot") return {
+	describe("first meeting replay", () => {
+		async function mountReplayConsole(failingCommand?: string) {
+			const root = document.createElement("div");
+			const storage = createStorageStub();
+			const cleanup = await mountPetConsoleApp(root, { appearance: createTestAppearance(), storage });
+			const presence = {
 				activePresence: "desktop",
-				visibilityReason: mainWindowVisible ? "visible" : "hidden-by-user",
-				mainWindowVisible,
+				visibilityReason: "visible",
+				mainWindowVisible: true,
+				chatWindowOpen: false,
 			};
-			return undefined;
-		});
-		const replay = root.querySelector<HTMLButtonElement>("[data-first-meeting-replay]")!;
-		replay.click();
-		await vi.waitFor(() => {
-			expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ message: "请先显示桌面上的小 Z。" }));
-		});
-		expect(tauriInvokeMock.mock.calls.some(([command]) => command === "plugin:event|emit_to")).toBe(false);
+			type ReceiveResult = (event: { payload: { requestId: string; started: boolean } }) => void;
+			let receiveResult: ReceiveResult;
+			vi.stubGlobal("__TAURI_INTERNALS__", {
+				invoke: tauriInvokeMock,
+				metadata: { currentWindow: { label: "pet-console" } },
+				transformCallback(callback: ReceiveResult) {
+					receiveResult = callback;
+					return 1;
+				},
+			});
+			vi.stubGlobal("__TAURI_EVENT_PLUGIN_INTERNALS__", { unregisterListener: vi.fn() });
+			tauriInvokeMock.mockImplementation(async (command: string) => {
+				if (command === failingCommand) throw new Error("IPC failed");
+				if (command === "read_pet_presence_snapshot") return presence;
+				if (command === "plugin:event|listen") return 1;
+				return undefined;
+			});
+			const requests = () => tauriInvokeMock.mock.calls.filter(([command]) => command === "plugin:event|emit_to");
+			const closeRequests = () => tauriInvokeMock.mock.calls.filter(([command]) => command === "plugin:window|close");
+			const reply = (started: boolean) => {
+				const sent = requests();
+				const { requestId } = sent[sent.length - 1][1].payload;
+				receiveResult({ payload: { requestId, started } });
+			};
+			const replay = root.querySelector<HTMLButtonElement>("[data-first-meeting-replay]")!;
+			return { cleanup, presence, replay, requests, closeRequests, reply };
+		}
 
-		mainWindowVisible = true;
-		replay.click();
-		await vi.waitFor(() => {
-			expect(tauriInvokeMock).toHaveBeenCalledWith("plugin:event|emit_to", expect.objectContaining({
-				target: { kind: "AnyLabel", label: "main" },
-				event: "z-pet://first-meeting/replay",
-			}), undefined);
+		it("keeps the console open while the desktop pet is hidden or chatting", async () => {
+			const { cleanup, presence, replay, requests, closeRequests } = await mountReplayConsole();
+			presence.mainWindowVisible = false;
+			replay.click();
+			await vi.waitFor(() => {
+				expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ message: "请先显示桌面上的小 Z。" }));
+			});
+			presence.mainWindowVisible = true;
+			presence.chatWindowOpen = true;
+			replay.click();
+			await vi.waitFor(() => {
+				expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ message: "请先收起聊天窗口。" }));
+			});
+			expect(requests()).toHaveLength(0);
+			expect(closeRequests()).toHaveLength(0);
+			cleanup();
 		});
-		cleanup();
+
+		it("closes the console only after the desktop pet accepts replay", async () => {
+			const { cleanup, replay, requests, closeRequests, reply } = await mountReplayConsole();
+			replay.click();
+			replay.click();
+			await vi.waitFor(() => expect(requests()).toHaveLength(1));
+			expect(requests()[0][1]).toMatchObject({
+				target: { kind: "AnyLabel", label: "main" },
+				event: FIRST_MEETING_REPLAY_EVENT,
+				payload: { requestId: expect.any(String) },
+			});
+			expect(tauriInvokeMock).toHaveBeenCalledWith("plugin:event|listen", expect.objectContaining({
+				target: { kind: "AnyLabel", label: "pet-console" },
+				event: FIRST_MEETING_REPLAY_RESULT_EVENT,
+			}), undefined);
+			expect(closeRequests()).toHaveLength(0);
+			reply(false);
+			await vi.waitFor(() => {
+				expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ message: "请等小 Z 空闲后再试。" }));
+			});
+			expect(closeRequests()).toHaveLength(0);
+
+			replay.click();
+			await vi.waitFor(() => expect(requests()).toHaveLength(2));
+			reply(true);
+			await vi.waitFor(() => expect(closeRequests()).toEqual([["plugin:window|close", { label: "pet-console" }, undefined]]));
+			cleanup();
+		});
+
+		it("preserves the console and shows a retry message if the request could not be sent", async () => {
+			const { cleanup, replay, closeRequests } = await mountReplayConsole("plugin:event|emit_to");
+			replay.click();
+			await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({
+				message: "无法连接桌宠，请稍后重试。",
+			})));
+			expect(closeRequests()).toHaveLength(0);
+			expect(replay.hasAttribute("aria-busy")).toBe(false);
+			cleanup();
+		});
+
+		it("tells the user how to return to the pet if closing the console fails", async () => {
+			const { cleanup, replay, requests, reply } = await mountReplayConsole("plugin:window|close");
+			replay.click();
+			await vi.waitFor(() => expect(requests()).toHaveLength(1));
+			reply(true);
+			await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({
+				message: "请手动关闭控制台，回到桌面查看小 Z。",
+			})));
+			expect(replay.hasAttribute("aria-busy")).toBe(false);
+			cleanup();
+		});
 	});
 
 	describe("general quick reply bubble duration", () => {

@@ -11,7 +11,7 @@ import { createDesktopPetLineSurface } from "../pet-app/desktop-pet-line-surface
 import { createPetFirstMeeting, type FirstMeetingStage, type PetFirstMeeting } from "../pet-app/first-meeting";
 import { createFirstMeetingSurface } from "../pet-app/first-meeting-bubble";
 import type { PetRuntimePlaybackEvent } from "../runtime/pet-runtime-contract";
-import { consumeFirstMeeting, isFirstMeetingPet, listenFirstMeetingReplay } from "../shell/pet-first-meeting";
+import { consumeFirstMeeting, isFirstMeetingPet, listenFirstMeetingReplay, waitForFirstMeetingVisibility } from "../shell/pet-first-meeting";
 import { cancelFirstMeetingInput, listenFirstMeetingInput, openPetQuickInputSurface } from "../shell/pet-quick-input-window";
 import { tauriPetVisibilityReasonController } from "../shell/pet-visibility-reason";
 import { isTauriRuntime } from "../shell/runtime-environment";
@@ -162,37 +162,36 @@ export async function mountMainPetView(root: HTMLElement): Promise<void> {
 		},
 	});
 	const results = listenFirstMeetingInput(result => meeting?.received(result)).catch(() => undefined);
-	const replay = listenFirstMeetingReplay(() => { void beginMeeting(false); }).catch(() => undefined);
-	async function beginMeeting(first: boolean) {
+	const replay = listenFirstMeetingReplay(expiresAt => beginMeeting(false, expiresAt)).catch(() => undefined);
+	async function beginMeeting(first: boolean, expiresAt = Infinity): Promise<boolean> {
 		const attempt = ++opening;
+		const canStart = () => attempt === opening && Date.now() < expiresAt
+			&& hostVisible && !inputVisible && !turnActive && !replyVisible;
 		try {
 			// The marker is consumed even when another launch intent owns this start.
-			if (first && (!await consumeFirstMeeting(mountedPreferences) || !window.__zpetOrdinaryLaunch || startupInterrupted)) return;
-			if (!meetingStage || !meeting || attempt !== opening || !await results) return;
-			if (first && document.hidden) {
-				await new Promise<void>(resolve => {
-					const visible = () => {
-						document.removeEventListener("visibilitychange", visible);
-						clearTimeout(timeout);
-						resolve();
-					};
-					const timeout = setTimeout(visible, 2_000);
-					document.addEventListener("visibilitychange", visible);
-				});
-			}
+			if (first && (!await consumeFirstMeeting(mountedPreferences) || !window.__zpetOrdinaryLaunch || startupInterrupted)) return false;
+			if (!meetingStage || !meeting || attempt !== opening || !await results) return false;
+			if (first && document.hidden) await waitForFirstMeetingVisibility("startup");
 			const [ready, free, presence] = await Promise.all([
 				meetingStage.prepare(), stopInterrupts.refresh(),
 				isTauriRuntime() ? tauriPetVisibilityReasonController.readPresenceSnapshot() : undefined,
 			]);
-			if (!ready || !free || attempt !== opening || document.hidden || !hostVisible || inputVisible || turnActive || replyVisible) return;
-			if (presence && (!presence.mainWindowVisible || presence.chatWindowOpen || presence.visibilityReason !== "visible")) return;
+			if (!ready || !free || !canStart()) return false;
+			if (presence && (!presence.mainWindowVisible || presence.chatWindowOpen || presence.visibilityReason !== "visible")) return false;
+			if (!first && document.hidden && presence) {
+				await waitForFirstMeetingVisibility("replay");
+				if (!canStart()) return false;
+			}
+			if (document.hidden) return false;
 			const current = mountedPreferences.getSnapshot();
-			if (!current || !isFirstMeetingPet(current)) return;
+			if (!current || !isFirstMeetingPet(current)) return false;
 			interactions?.interrupt();
 			meeting.start(current.suiteLibrary.activeSuiteId, earlyTouches);
+			return meeting.active;
 		} catch {
 			// Missing geometry, image or host state must never promote a fallback to a first run.
 			if (attempt === opening) meeting?.onDismiss();
+			return false;
 		} finally {
 			if (attempt === opening) earlyTouches = undefined;
 		}

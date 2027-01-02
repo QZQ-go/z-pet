@@ -109,6 +109,28 @@ function tailPath({ body, root, radius }: PetActionBubbleLayout, dx: number, dy:
   return `M ${point(-4, -11)} Q ${point(3, -4)} ${dx} ${dy} Q ${point(6, 7)} ${point(-4, 11)} Z`;
 }
 
+function readBubbleSize(probe: HTMLElement): Size {
+  // WebKit can round offsetWidth down enough to wrap the last ellipsis.
+  const { width, height } = probe.getBoundingClientRect();
+  return { width: Math.ceil(width), height: Math.ceil(height) };
+}
+
+/** Find the smallest width that preserves the line count without clipping. */
+export function measureCompactSpeechBubble(probe: HTMLElement, ink: HTMLElement, hint?: HTMLElement): Size {
+  const { width, height } = readBubbleSize(probe);
+  let low = 1;
+  let high = width;
+  while (low < high) {
+    const mid = Math.floor((low + high) / 2);
+    probe.style.width = mid + "px";
+    const fits = probe.offsetHeight <= height && ink.scrollWidth <= ink.clientWidth
+      && (!hint || hint.scrollWidth <= hint.clientWidth);
+    if (fits) high = mid;
+    else low = mid + 1;
+  }
+  return { width: high, height };
+}
+
 /** The passive desktop line and authoring preview share exactly the same
  * typography and measuring surface, independent of any preview transforms. */
 export function createPetActionLineBubble(doc: Document, text: string, announce = true) {
@@ -129,21 +151,21 @@ export function createPetActionLineBubble(doc: Document, text: string, announce 
   content.append(ink);
   element.append(content);
 
-  function measure(limit?: number): Size {
+  function measure(limit?: number, { compact = false }: { compact?: boolean } = {}): Size {
     const probe = doc.createElement("div");
     probe.className = element.className;
+    if (element.lang) probe.lang = element.lang;
     probe.dataset.petSpeech = "waiting";
     probe.setAttribute("aria-hidden", "true");
     probe.inert = true;
     probe.style.visibility = "hidden";
     if (limit !== undefined) probe.style.setProperty("--pet-reply-max-width", Math.floor(limit) + "px");
     probe.append(content.cloneNode(true));
-    probe.querySelector(".pet-reply-bubble__text")!.textContent = text;
+    const sample = probe.querySelector<HTMLElement>(".pet-reply-bubble__text")!;
+    sample.textContent = text;
     doc.body.append(probe);
     try {
-      // WebKit can round offsetWidth down enough to wrap the last ellipsis.
-      const { width, height } = probe.getBoundingClientRect();
-      return { width: Math.ceil(width), height: Math.ceil(height) };
+      return compact ? measureCompactSpeechBubble(probe, sample) : readBubbleSize(probe);
     } finally {
       probe.remove();
     }

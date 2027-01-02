@@ -73,9 +73,8 @@ export function createInteractiveOverlayHitTest(
 					if (point.x >= rect.left && point.x <= rect.right
 						&& point.y >= rect.top && point.y <= rect.bottom) {
 						inside = true;
-						// The invitation follows the cursor for reading, but only its
-						// close button may take clicks from the desktop beneath it.
-						if (region === element && element.dataset.petOverlayHit === "close") continue;
+						// Reading pauses the guide. Only its marked buttons take clicks.
+						if (region === element && element.dataset.petOverlayHit === "children") continue;
 						insideOverlay = true;
 						break;
 					}

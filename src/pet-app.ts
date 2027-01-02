@@ -683,7 +683,7 @@ export async function mountPetApp(
 		applyPetScale,
 		syncWindowLayout: windowLayoutSync.syncWindowLayout,
 		overlayPetPosition,
-		getInteractiveOverlays: () => Array.from(interactiveOverlays),
+		interactiveOverlays,
 		openResizeEditor: resizeEditor.open,
 		dispatchRuntimeCommand(command) {
 			if (command.type === "interrupt-rest-cycle") onInteractionInterrupt?.();
