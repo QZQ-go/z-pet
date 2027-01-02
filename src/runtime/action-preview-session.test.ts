@@ -428,7 +428,7 @@ describe('action preview session', () => {
 		const data = createActionWorkflowPreviewData();
 		const group = data.projection.actionGroups.find(candidate => candidate.id === 'feedback-head-pat')!;
 		const materials = ['a', 'b', 'disabled'].map(id => ({
-			...group.materialPool.materials[0]!, id, src: `/${id}.webp`, enabled: id !== 'disabled', isLegacySingleMaterial: false,
+			...group.materialPool.materials[0]!, id, src: `/${id}.webp`, enabled: id !== 'disabled', isLegacySingleMaterial: false, clipRef: undefined,
 		}));
 		group.materialPool = {
 			...group.materialPool, usesLegacySingleMaterial: false, materials, enabledMaterials: materials.slice(0, 2),
@@ -496,6 +496,7 @@ describe('action preview session', () => {
 			projection: data.projection,
 			resolveActionGroup: (_request, actionGroup) => ({
 				...actionGroup,
+				materialPool: { ...actionGroup.materialPool, usesLegacySingleMaterial: true },
 				resolvedVisual: { src: exampleSrc, hitTestSrc: exampleSrc, assetKey: `${actionGroup.id}:example` },
 			}),
 		});

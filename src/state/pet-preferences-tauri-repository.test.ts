@@ -13,7 +13,10 @@ vi.mock('@tauri-apps/api/event', () => ({
 
 import { createDefaultPetPreferences } from './pet-preferences-defaults';
 import { createTauriAppDataPreferencesRepository } from './pet-preferences-tauri-repository';
-import { createPreferencesMutationIdentity } from './pet-preferences-repository';
+import { createPreferencesMutationIdentity, type PreferencesCommitRequest } from './pet-preferences-repository';
+import { bootstrapPetPreferences } from './pet-preferences-bootstrap';
+import { createStoredPetPreferencesValue } from './pet-preferences-storage';
+import type { PetPreferences } from './pet-preferences-types';
 
 function baseCommitRequest() {
   const preferences = createDefaultPetPreferences();
@@ -85,6 +88,55 @@ describe('createTauriAppDataPreferencesRepository', () => {
     expect(result.receipt.operationId).toBe('op-1');
     expect(result.snapshot.revision).toBe(1);
     expect(result.snapshot.preferences).toBe(request.nextPreferences);
+  });
+
+  it('commits global touch bounce for the active bundled suite and reloads the canonical values', async () => {
+    const initial = JSON.parse(JSON.stringify(createStoredPetPreferencesValue(createDefaultPetPreferences()))) as PetPreferences;
+    const initialSuite = initial.suiteLibrary.suites[0];
+    let canonical = initial;
+    let revision = 3;
+    listenMock.mockResolvedValue(() => undefined);
+    invokeMock.mockImplementation(async (command: string, args?: { input: PreferencesCommitRequest }) => {
+      if (command === 'preferences_load') return { status: 'ready', preferences: canonical, revision };
+      if (command !== 'preferences_commit' || !args) throw new Error(command);
+      const { nextPreferences, expectedRevision, mutation, operationId } = args.input;
+      if (revision !== expectedRevision) return { status: 'revision-conflict', currentRevision: revision };
+      const candidate = JSON.parse(JSON.stringify(nextPreferences)) as PetPreferences;
+      // Native ordinary app-field commits compare the bundled JSON record in
+      // the candidate against the locked canonical revision.
+      if (mutation.kind === 'app-field' && JSON.stringify(candidate.suiteLibrary.suites[0]) !== JSON.stringify(initialSuite)) {
+        return { status: 'invalid-request', reason: 'suite-protected' };
+      }
+      canonical = candidate;
+      revision += 1;
+      return { status: 'committed', revision, receipt: {
+        operationId, mutation, committedRevision: revision, committedAt: '2027-01-02T00:00:00Z',
+      } };
+    });
+
+    const options = {
+      repository: createTauriAppDataPreferencesRepository(),
+      installedAssetRegistry: {},
+      assetStoreDriver: null,
+      convergeSuiteGalleryOnLoad: false,
+    } as const;
+    const opened = await bootstrapPetPreferences(options);
+    if (opened.status !== 'ready') throw new Error(opened.status);
+    // The registry projection reconstitutes restConfig in memory. Persistence
+    // of application settings must retain its absence in the canonical suite.
+    expect(opened.service.getSnapshot()?.suiteLibrary.suites[0].restConfig).toBeDefined();
+    expect(initialSuite.restConfig).toBeUndefined();
+
+    const patch = { touchBounceStrengthPercent: 200, touchBounceDurationMs: 140 };
+    expect(await opened.operations.setTouchBouncePreferences(patch)).toMatchObject({ status: 'committed', committedRevision: 4 });
+    expect(canonical).toEqual({ ...initial, ...patch });
+    opened.service.unmount();
+
+    const reopened = await bootstrapPetPreferences(options);
+    if (reopened.status !== 'ready') throw new Error(reopened.status);
+    expect(reopened.service.getSnapshot()).toMatchObject({ ...patch, suiteLibrary: { activeSuiteId: initialSuite.id } });
+    expect(reopened.service.getRevision()).toBe(4);
+    reopened.service.unmount();
   });
 
   it('reloads the canonical snapshot when a commit was already committed', async () => {

@@ -14,3 +14,16 @@ export function isPetMaterialClipRef(value: unknown): value is PetMaterialClipRe
   return isPetClipId(ref.id) && typeof ref.enabled === 'boolean'
     && Object.keys(ref).every(key => key === 'id' || key === 'enabled');
 }
+
+export function isPetHeadPatClipSlot(stateGroupId: string, slot: string): boolean {
+  return stateGroupId === 'user-feedback' && slot === 'feedback-head-pat';
+}
+
+export function isPetFreeActivityClipSlot(stateGroupId: string, slot: string): boolean {
+  return stateGroupId === 'free-activity' && slot === 'free-activity';
+}
+
+export function isPetClipSlotAllowed(stateGroupId: string, slot: string, kind: unknown): boolean {
+  return (isPetFreeActivityClipSlot(stateGroupId, slot) && (kind === 'idle' || kind === 'flip'))
+    || (isPetHeadPatClipSlot(stateGroupId, slot) && kind === 'idle');
+}

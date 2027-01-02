@@ -77,6 +77,8 @@ export function createPetRuntimeRenderer({
 	let visualRevision = 0;
 	let hoverLayer: (NonNullable<PetHitTestArgs['hoverLayer']> & { frame: HTMLElement }) | undefined;
 	let hoverCleanup: number | undefined;
+	let hoverFade: Promise<void> | undefined;
+	let finishHoverFade: (() => void) | undefined;
 	let hoverPending = false;
 	let clipFrame: PetHitTestArgs['clipFrame'];
 	let outgoingFrame: HTMLCanvasElement | undefined;
@@ -112,15 +114,17 @@ export function createPetRuntimeRenderer({
 	/** Ease any current WAAPI or frame-driven breathing transform back to
 	 * neutral once, before revealing an idle clip. No per-frame layout reads. */
 	async function settleBreathing(signal: AbortSignal, pause: () => void): Promise<void> {
+		// Fade the hover pose and settle breathing in parallel. Both must
+		// finish before the idle-aligned first frame becomes visible.
 		const frame = getFaceImage(visibleFaceSide)?.closest<HTMLElement>('.pet-motion-frame');
 		const transform = frame && stage.dataset.petIdleDriver && getComputedStyle(frame).transform;
 		pause();
-		if (!frame?.animate || !transform || transform === 'none') return;
+		if (!frame?.animate || !transform || transform === 'none') return hoverFade;
 		const animation = frame.animate([{ transform }, { transform: 'none' }], {duration: 150, easing: 'ease-out'});
 		const cancel = () => animation.cancel();
 		signal.addEventListener('abort', cancel, {once: true});
 		try {
-			await animation.finished;
+			await Promise.all([animation.finished, hoverFade]);
 		} finally {
 			signal.removeEventListener('abort', cancel);
 		}
@@ -271,6 +275,9 @@ export function createPetRuntimeRenderer({
 		hoverPending = false;
 		window.clearTimeout(hoverCleanup);
 		hoverCleanup = undefined;
+		finishHoverFade?.();
+		finishHoverFade = undefined;
+		hoverFade = undefined;
 		hoverLayer?.frame.remove();
 		hoverLayer = undefined;
 		delete stage.dataset.petHover;
@@ -333,6 +340,8 @@ export function createPetRuntimeRenderer({
 
 	function hideHover(immediate: boolean): void {
 		if (immediate || !stage.dataset.petHover) return clearHover();
+		if (hoverFade) return;
+		hoverFade = new Promise(resolve => { finishHoverFade = resolve; });
 		stage.dataset.petHover = 'leaving';
 		hoverCleanup = window.setTimeout(clearHover, HOVER_FADE_MS);
 	}

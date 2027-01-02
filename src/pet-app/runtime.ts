@@ -8,6 +8,7 @@ import type { PetPreferences } from "../state/pet-preferences";
 import { getActiveSuite } from "../state/pet-preferences-service-state";
 import { resolvePetRuntimeSchedulerConfig } from "../state/pet-preferences-projection";
 import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
+import { resolvePetTouchBouncePreferences } from "../state/pet-touch-bounce-preferences";
 import type { PetWindowController } from "../shell/pet-window";
 import type { MountedPetAppElements } from "./mounted-elements";
 import type { PetRuntimeProjection } from "./runtime-projection";
@@ -195,6 +196,7 @@ export function createMountedPetRuntime({
 		availableActionCapabilities:
 			initialRuntimeProjection.availableActionCapabilities,
 		dividerPercent: initialPreferences.dividerPercent,
+		touchBounce: resolvePetTouchBouncePreferences(initialPreferences),
 		performanceProfile,
 		resolveIdleAnimationRenderer,
 		idleMotionStyle: resolveSuiteIdleMotionStyle(getActiveSuite(initialPreferences), initialPreferences),

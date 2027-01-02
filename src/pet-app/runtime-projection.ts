@@ -272,17 +272,17 @@ export function createPetRuntimeProjection({
     )
     .map((diagnostic) => diagnostic.token);
 
-  const compiledFreeActivityGroups = compilePetRuntimeActionGroups(freeActivityActionGroups, suiteId);
+  const compiledGroups = compilePetRuntimeActionGroups(runtimeActionGroups, suiteId);
   const clipSource = createRuntimeClipSource(
     suiteId, appearanceSources.idle ?? BUILT_IN_ASSET_REGISTRY[DEFAULT_SYSTEM_ASSET_IDS.idle].src,
-    clips, compiledFreeActivityGroups, installedAssetRegistry,
+    clips, compiledGroups, installedAssetRegistry,
   );
   return {
     ...(clipSource ? {clipSource} : {}),
     actionGroups: runtimeActionGroups,
     freeActivityActionGroups,
-    runtimeActionGroups: compilePetRuntimeActionGroups(runtimeActionGroups, suiteId),
-    runtimeFreeActivityActionGroups: compiledFreeActivityGroups,
+    runtimeActionGroups: compiledGroups,
+    runtimeFreeActivityActionGroups: compiledGroups.filter(group => group.summary.stateGroupId === "free-activity"),
     availableActionGroupModes,
     availableActionCapabilities,
     selectedAppliedActionIds: runtimeActionGroups.reduce<
@@ -523,6 +523,7 @@ export function createPetRuntimeProjectionFromPreferences(
         // Free activities share one slot; resolving them via its fallback
         // would erase explicit variants when copying or importing the suite.
         if (actionGroup?.stateGroupId === "free-activity" && pool.materialRefs.length) return true;
+        if (pool.materialRefs.some(material => material.clipRef)) return true;
         return !(
           actionGroup &&
           appearanceSources[actionGroup.visualSlot] &&

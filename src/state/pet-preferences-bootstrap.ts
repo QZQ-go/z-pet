@@ -31,6 +31,7 @@ import { resolveFreeActivityIntervalSeconds, sanitizePetPreferences } from './pe
 import { sanitizeGlobalShortcuts } from './pet-preferences-sanitizers';
 import { persistDesktopPetSetting } from './pet-desktop-setting';
 import { sanitizeFreeActivityLineChancePercent, sanitizePetInteractions } from './pet-interaction-settings';
+import { sanitizeStoredPetTouchBouncePreferences } from './pet-touch-bounce-preferences';
 import {
   createPetPreferencesRepositoryService,
   type PetPreferencesRepositoryService,
@@ -177,6 +178,7 @@ export async function bootstrapPetPreferences(options: {
       return {
         ...preferences,
         freeActivityIntervalSeconds: resolveFreeActivityIntervalSeconds(preferences),
+        ...sanitizeStoredPetTouchBouncePreferences(preferences),
         actionLinesEnabled: preferences.actionLinesEnabled !== false,
         freeActivityLineChancePercent: sanitizeFreeActivityLineChancePercent(preferences.freeActivityLineChancePercent),
         petInteractions: sanitizePetInteractions(preferences.petInteractions, preferences.suiteLibrary.suites),

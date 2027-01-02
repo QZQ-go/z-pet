@@ -3,6 +3,7 @@ import { compilePetClipPages } from "../asset-store/pet-clip-assets";
 import { computePreferencesMutationFingerprint } from "../state/pet-preferences-repository";
 import type { PetRuntimeActionGroup, PetRuntimeClipSource, PetRuntimeCompiledClip } from "../runtime/pet-runtime-contract";
 import type { PetSuite } from "../suite/pet-suite-model";
+import { isPetClipSlotAllowed } from "../suite/pet-material-clip";
 
 /** Observe late registry hydration even when the suite and page IDs haven't changed. */
 export function clipPageVersions(clips: PetSuite["clips"], registry: InstalledAssetRegistry = {}) {
@@ -20,12 +21,13 @@ export function createRuntimeClipSource(
   registry: InstalledAssetRegistry = {},
 ): PetRuntimeClipSource | undefined {
   if (!suiteId || !clips) return;
-  const bindings: {actionGroupId: string; materialId: string; clipId: string}[] = [];
+  const bindings: PetRuntimeClipSource["bindings"][number][] = [];
   for (const group of groups) {
-    if (group.slot !== "free-activity" || group.suiteId !== suiteId) continue;
+    if (group.suiteId !== suiteId) continue;
     for (const material of group.materialPool.enabledMaterials) {
-      if (material.enabled && material.src && material.clipRef?.enabled) {
-        bindings.push({actionGroupId: group.id, materialId: material.id, clipId: material.clipRef.id});
+      if (material.enabled && material.src && material.clipRef?.enabled
+        && isPetClipSlotAllowed(group.summary.stateGroupId, group.slot, clips[material.clipRef.id]?.kind)) {
+        bindings.push({actionGroupId: group.id, materialId: material.id, clipId: material.clipRef.id, slot: group.slot});
       }
     }
   }

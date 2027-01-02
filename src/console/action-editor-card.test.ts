@@ -141,7 +141,7 @@ describe("action-editor-card", () => {
       headPatCard.querySelector(
         '[data-action-editor-trigger-tag="pet-click.head"]',
       )?.textContent,
-    ).toBe("摸头");
+    ).toBe("点击上半身");
     expect(
       headPatCard
         .querySelector('[data-action-editor-trigger-tag="pet-click.head"]')

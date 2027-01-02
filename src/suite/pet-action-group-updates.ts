@@ -1,4 +1,4 @@
-import { isPetMaterialClipRef, type PetMaterialClipRef } from './pet-material-clip';
+import { isPetFreeActivityClipSlot, isPetHeadPatClipSlot, isPetMaterialClipRef, type PetMaterialClipRef } from './pet-material-clip';
 import {
   clonePetSuiteActionGroupsV2,
   materializePetSuiteActionGroupsV2,
@@ -53,8 +53,9 @@ export function updatePetActionGroupText(
 ) {
   const group = state.actionGroupsV2?.groups.find((candidate) => candidate.id === actionGroupId);
   if (!group) throw new Error('Unknown action group');
+  const headPat = isPetHeadPatClipSlot(group.behavior.stateGroupId, group.visual.slotRef);
   const checkReferences = (entry: PetActionLine | PetActionDescription) =>
-    !findPetActionTextReferenceIssue(entry, group.visual.materialPool.materials, state.clips);
+    !(headPat && 'cues' in entry) && !findPetActionTextReferenceIssue(entry, group.visual.materialPool.materials, state.clips);
   const lines = sanitizePetActionLines(patch.lines, { accepts: checkReferences });
   const descriptions = sanitizePetActionDescriptions(patch.descriptions, { accepts: checkReferences });
   if ((patch.lines !== undefined && (!Array.isArray(patch.lines) || lines?.length !== patch.lines.length)) ||
@@ -92,22 +93,29 @@ export function bindPetActionMaterialClip(
     clips[id] = clip;
     ref = { id, enabled: selection.enabled };
   }
-  const patch = setPetActionMaterialClip(suite, actionGroupId, materialId, ref);
+  const patch = setPetActionMaterialClip({ ...suite, clips }, actionGroupId, materialId, ref);
   return { ...patch, clips: boundPetSuiteClips(clips, patch.actionGroupsV2) };
 }
 
 /** Update one canonical binding. The caller supplies a reference from its validated clip table.
  * A null reference detaches the clip; enabled=false still owns that reference. */
 export function setPetActionMaterialClip(
-  state: ActionGroupState,
+  state: ActionGroupState & Pick<PetSuite, 'clips'>,
   actionGroupId: string,
   materialId: string,
   clipRef: PetMaterialClipRef | null,
 ) {
   const group = state.actionGroupsV2?.groups.find(item => item.id === actionGroupId);
   const target = group?.visual.materialPool.materials.find(item => item.id === materialId);
-  if (!group || group.lifecycle.state !== 'active' || group.behavior.stateGroupId !== 'free-activity'
-    || group.visual.slotRef !== 'free-activity' || !target || (clipRef !== null && !isPetMaterialClipRef(clipRef))) {
+  if (!group || group.lifecycle.state !== 'active' || !target || (clipRef !== null && !isPetMaterialClipRef(clipRef))) {
+    throw new Error(`Invalid clip binding for ${actionGroupId}/${materialId}`);
+  }
+  // Free activities also accept references from a separately validated table.
+  // Only a head pat needs to verify a particular transition kind here.
+  const { behavior: { stateGroupId }, visual: { slotRef } } = group;
+  const headPat = isPetHeadPatClipSlot(stateGroupId, slotRef);
+  if (!isPetFreeActivityClipSlot(stateGroupId, slotRef)
+    && !(headPat && (clipRef === null || state.clips?.[clipRef.id]?.kind === 'idle'))) {
     throw new Error(`Invalid clip binding for ${actionGroupId}/${materialId}`);
   }
   const groups = state.actionGroupsV2!.groups.map(item => {

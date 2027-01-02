@@ -150,6 +150,11 @@ export function createPetMaterialPlayback({
       present();
     },
     get active() { return active; },
+    repeatTouch(source: "pet-click.head" | "pet-click.body") {
+      if (!active?.selection.userTouch || active.selection.source !== source) return;
+      const { playbackId, selection, revision } = active;
+      emit?.({ type: "touch-repeat", playbackId, selection, revision });
+    },
     get hasClip() { return !!active?.controller; },
     get preparing() { return !!active?.controller && !active.presentation; },
     setStillDuration(remainingMs: number) {

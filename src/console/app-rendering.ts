@@ -1,4 +1,5 @@
 import { projectPetSuitePolicy } from "../state/pet-preferences";
+import type { PetTouchBouncePreferences } from "../runtime/pet-runtime-contract";
 import type { AiConnectionDiagnostic } from "../ai/ai-connection-diagnostic";
 import { renderAiSettingsIcon } from "./ai-settings-model-overview";
 import packageMetadata from "../../package.json";
@@ -114,6 +115,7 @@ export interface RenderConsoleMarkupOptions {
 	windowShell?: ConsoleWindowShellSnapshot;
 	petScale?: number;
 	dividerPercent: number;
+	touchBounce: PetTouchBouncePreferences;
 	performancePowerMode: PetPerformancePowerMode;
 	themePreference: PetThemePreference;
 	replyBubbleDurationSeconds: number;
@@ -462,8 +464,8 @@ function renderGeneralWorkspace(
 								</div>
 								<span data-free-activity-interval-status role="status"></span>
 							</div>
-							<div class="pet-ui-settings-row__actions pet-console-general-row__actions pet-console-free-activity-actions">
-								<input id="pet-console-free-activity-interval" class="pet-console-free-activity-slider" type="range" min="${MIN_FREE_ACTIVITY_INTERVAL_SECONDS}" max="${MAX_FREE_ACTIVITY_INTERVAL_SECONDS}" step="1" value="${freeActivityIntervalSeconds}" aria-valuetext="${freeActivityIntervalSeconds} 秒" data-free-activity-interval>
+							<div class="pet-ui-settings-row__actions pet-console-general-row__actions pet-console-setting-slider-actions">
+								<input id="pet-console-free-activity-interval" class="pet-console-setting-slider" type="range" min="${MIN_FREE_ACTIVITY_INTERVAL_SECONDS}" max="${MAX_FREE_ACTIVITY_INTERVAL_SECONDS}" step="1" value="${freeActivityIntervalSeconds}" aria-valuetext="${freeActivityIntervalSeconds} 秒" data-free-activity-interval>
 								<output data-free-activity-interval-value>${freeActivityIntervalSeconds} 秒</output>
 							</div>
 						</div>
@@ -520,6 +522,7 @@ function renderGeneralWorkspace(
 function renderAdvancedWorkspace(
 	performancePowerMode: PetPerformancePowerMode,
 	dividerPercent: number,
+	touchBounce: PetTouchBouncePreferences,
 	appUpdateSnapshot?: AppUpdateSnapshot,
 ): string {
 	const isLowPower = performancePowerMode === "low-power";
@@ -531,7 +534,7 @@ function renderAdvancedWorkspace(
 	return `
 			<section class="pet-console-panel" data-console-panel="advanced">
 				<div class="pet-console-advanced-workspace" data-advanced-workspace>
-					${renderDividerSettingsGroup({ dividerPercent })}
+					${renderDividerSettingsGroup({ dividerPercent, touchBounce })}
 					<section class="pet-ui-settings-group pet-console-advanced-group" data-performance-power-mode-workspace>
 						<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
 							<h2>性能</h2>
@@ -783,6 +786,7 @@ function renderConsoleWorkspaceHeaderActions({
 export function renderConsoleMarkup({
 	windowShell,
 	dividerPercent,
+	touchBounce,
 	performancePowerMode,
 	themePreference,
 	replyBubbleDurationSeconds,
@@ -1012,7 +1016,7 @@ export function renderConsoleMarkup({
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
 						: activeSection === "advanced"
-										? renderAdvancedWorkspace(performancePowerMode, dividerPercent, appUpdateSnapshot)
+										? renderAdvancedWorkspace(performancePowerMode, dividerPercent, touchBounce, appUpdateSnapshot)
 								: "";
 	const materialManagerModalMarkup =
 		canEditSuite &&

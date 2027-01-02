@@ -20,7 +20,7 @@ export function createClipTimelineDraft(suite: PetSuite, target: ReturnType<type
   const { actionGroupId, materialId, clip } = target;
   const clipId = target.material.clipRef?.id;
   const group = suite.actionGroupsV2?.groups.find(candidate => candidate.id === actionGroupId);
-  if (!group || !clipId || !clip) return;
+  if (!group || !clipId || !clip || target.headPat) return;
   const lines = clonePetActionLines(group.lines) ?? [];
   const descriptions = clonePetActionDescriptions(group.descriptions) ?? [];
   const line: PetActionClipLines = findPetActionClipLines(lines, materialId, clipId) ?? {

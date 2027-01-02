@@ -1,5 +1,9 @@
 import { clampDividerPercent } from '../state/pet-preferences';
 
+export function isPetClickSource(source: string | undefined): source is 'pet-click.head' | 'pet-click.body' {
+	return source === 'pet-click.head' || source === 'pet-click.body';
+}
+
 interface ResolvePetFeedbackTargetOptions {
 	cardRect: Pick<DOMRect, 'top' | 'height'>;
 	clientY: number;

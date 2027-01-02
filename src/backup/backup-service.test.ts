@@ -393,7 +393,7 @@ describe("application backup", () => {
     expect(restored.suiteLibrary.suites.find((suite) => suite.id === restored.suiteLibrary.activeSuiteId)?.aiPersona?.identity.name).toBe("小星");
     expect(restored.petScale).toBe(1.5);
     expect(restored.localAppState.petWindowPosition).toBeUndefined();
-    expect(destination.files.size).toBe(7); // One portrait plus six clip pages.
+    expect(destination.files.size).toBe(8); // One portrait plus seven clip pages.
     const imported = destination.aiStore.getConfigurations()[0];
     expect(imported.credentialRef).toBe(`ai-connection:${imported.id}`);
     expect(imported.id).not.toBe(connection.id);
@@ -871,7 +871,7 @@ describe("application backup", () => {
     const service = target.service();
     await expect(service.importBackup((await service.openBackup())!, "test-password")).rejects.toThrow("未能清理");
     expect(loadPetPreferences(target.storage).petScale).toBe(0.8);
-    expect(target.files.size).toBe(7); // The edited suite keeps its portrait and six clip pages.
+    expect(target.files.size).toBe(8); // The edited suite keeps its portrait and seven clip pages.
   });
 });
 

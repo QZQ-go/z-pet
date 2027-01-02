@@ -7,7 +7,7 @@ import type { AppDataAssetStoreDriver } from "../asset-store/pet-app-data-asset-
 import { flushMicrotasks, readSandboxPreferences, seedSandboxPreferences } from "../pet-app/test-helpers";
 import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import { getActiveSuite, updateActiveSuite } from "../state/pet-preferences-service-state";
-import { mockFlipClip } from "../runtime/pet-clip-test-helpers";
+import { mockPetClip } from "../runtime/pet-clip-test-helpers";
 import { PET_FLIP_TRANSITION_MS } from "../runtime/pet-runtime-contract";
 import { findPetActionClipLines } from "../suite/pet-action-line-selection";
 import { projectPetActionEditorInputsFromActionGroupsV2, type PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
@@ -94,6 +94,27 @@ async function openMaterials(
   return { root, storage, button, bindings, choice, input, field, savedGroup };
 }
 
+describe("head-pat material clips", () => {
+  it("shows disabled idle bindings with a material trial and without a clip timeline or flip choices", async () => {
+    const prefs = createEditablePetPreferences();
+    const groups = structuredClone(getActiveSuite(prefs).actionGroupsV2!);
+    const head = groups.groups.find(group => group.id === "feedback-head-pat")!;
+    head.visual.materialPool.materials[0].clipRef = { id: "sleep", enabled: false };
+    const edited = updateActiveSuite(prefs, { actionGroupsV2: groups });
+    const { root, button } = await openMaterials(edited, undefined, head.id);
+    expect(root.querySelector("[data-clip-summary]")?.textContent).toContain("短片停用");
+    mockPetClip(120, "idle");
+    button("open").click();
+    await flushMicrotasks(20);
+    expect(button("play=clip").disabled).toBe(false);
+    expect(button("toggle").textContent).toBe("启用短片");
+    expect(button("unbind")).toBeDefined();
+    expect(button("kind=flip")).toBeUndefined();
+    expect(root.querySelector("[data-clip-timeline]")).toBeNull();
+    expect(button("review")).toBeUndefined();
+  });
+});
+
 describe("free activity material clips", () => {
   it.each([
     [0.5, 900, 220], [1, 900, 440], [1.5, 900, 440], [1.5, 440, 252],
@@ -107,7 +128,7 @@ describe("free activity material clips", () => {
     vi.spyOn(window.screen, "availWidth", "get").mockReturnValue(1200);
     const { button } = await openMaterials(preferences);
     vi.useFakeTimers();
-    mockFlipClip(120);
+    mockPetClip(120);
     mockBubbleLayout();
     button("open").click();
     await flushMicrotasks(20);
@@ -147,7 +168,7 @@ describe("free activity material clips", () => {
   it("keeps a manual draft on a decode failure, blocks editing against the portrait and permits replay after recovery", async () => {
     const { root, button, input } = await openMaterials();
     vi.useFakeTimers();
-    const decode = mockFlipClip(120);
+    const decode = mockPetClip(120);
     mockBubbleLayout();
     button("open").click();
     await flushMicrotasks(20);
@@ -178,7 +199,7 @@ describe("free activity material clips", () => {
       handle.dispatchEvent(new MouseEvent(type, { bubbles: true, clientX: x, clientY: y }));
     };
     vi.useFakeTimers();
-    mockFlipClip(120);
+    mockPetClip(120);
     mockBubbleLayout();
     button("open").click();
     await flushMicrotasks(20);
@@ -253,7 +274,7 @@ describe("free activity material clips", () => {
     const { root, button, input, field, savedGroup } = await openMaterials();
     const materialId = savedGroup().visual.materialPool.materials[0].id;
     vi.useFakeTimers();
-    mockFlipClip(120);
+    mockPetClip(120);
     mockBubbleLayout();
     button("open").click();
     await flushMicrotasks(20);
@@ -325,7 +346,7 @@ describe("free activity material clips", () => {
   it("uses the last scrub during a portrait return flip and replays the clip from zero", async () => {
     const { root, button, input, field } = await openMaterials();
     vi.useFakeTimers();
-    mockFlipClip(120);
+    mockPetClip(120);
     button("open").click();
     button("play=static").click();
     await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS + 50);
@@ -349,7 +370,7 @@ describe("free activity material clips", () => {
   ] as const)("seeks before playing %s, edits the paused caption and replays from frame zero", async (id, frameCount, ms, frame, text) => {
     const { root, button, input, field } = await openMaterials(undefined, undefined, id);
     vi.useFakeTimers();
-    mockFlipClip(frameCount);
+    mockPetClip(frameCount);
     const visibleFrame = () => root.querySelector<HTMLCanvasElement>("[data-clip-stage] canvas.pet-clip")?.dataset.frame;
     const caption = () => root.querySelector("[data-clip-stage] + [data-action-preview-line]")?.textContent;
     button("open").click();
@@ -496,7 +517,7 @@ describe("free activity material clips", () => {
   it("flags the out-of-order next cue and keeps the previous cue's timing in the paused preview", async () => {
     const { root, button, input } = await openMaterials();
     vi.useFakeTimers();
-    mockFlipClip(120);
+    mockPetClip(120);
     button("open").click();
     input("timeline-range", "4000");
     button("add-line-at").click();

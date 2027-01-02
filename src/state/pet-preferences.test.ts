@@ -422,6 +422,26 @@ describe("pet-preferences", () => {
 		expect(loadPetPreferences(storage).freeActivityLineChancePercent).toBe(100);
 	});
 
+	it("reads each stored touch bounce setting independently and excludes them from suite exports", () => {
+		const storage = createUserStorage();
+		const defaults = loadPetPreferences(storage);
+		expect(defaults).toMatchObject({ touchBounceStrengthPercent: 100, touchBounceDurationMs: 260 });
+		for (const value of [undefined, null, NaN, -Infinity, 24, 201, 97, "150"]) {
+			expect(sanitizePetPreferences({ touchBounceStrengthPercent: value, touchBounceDurationMs: 460 }))
+				.toMatchObject({ touchBounceStrengthPercent: 100, touchBounceDurationMs: 460 });
+		}
+		for (const value of [undefined, null, NaN, Infinity, 139, 461, 165, "330"]) {
+			expect(sanitizePetPreferences({ touchBounceStrengthPercent: 25, touchBounceDurationMs: value }))
+				.toMatchObject({ touchBounceStrengthPercent: 25, touchBounceDurationMs: 260 });
+		}
+
+		savePetPreferences(storage, { ...defaults, touchBounceStrengthPercent: 125, touchBounceDurationMs: 320 });
+		savePetPreferences(storage, { ...loadPetPreferences(storage), touchBounceStrengthPercent: undefined, petScale: 0.8 });
+		const preferences = loadPetPreferences(storage);
+		expect(preferences).toMatchObject({ touchBounceStrengthPercent: 125, touchBounceDurationMs: 320, petScale: 0.8 });
+		expect(JSON.stringify(exportActivePetSuitePackage(preferences))).not.toMatch(/touchBounceStrengthPercent|touchBounceDurationMs/);
+	});
+
 	it("sanitizes stored global shortcut combinations and chooses platform defaults", () => {
 		expect(sanitizePetPreferences({}).globalShortcuts).toEqual(
 			/Win/i.test(`${globalThis.navigator?.userAgent ?? ""} ${globalThis.navigator?.platform ?? ""}`)
@@ -2322,7 +2342,7 @@ describe("pet-preferences", () => {
 
 		expect(write).not.toHaveBeenCalled();
 		expect(Object.keys(loadPetPreferences(storage).suiteLibrary.suites[0].clips!).sort())
-			.toEqual(["butterfly", "ice", "look", "phone", "sleep", "stretch"]);
+			.toEqual(["butterfly", "head-pat", "ice", "look", "phone", "sleep", "stretch"]);
 		expect(loadPetPreferences(storage)).toMatchObject({
 			appearanceSources: {},
 			appearanceRefs: {

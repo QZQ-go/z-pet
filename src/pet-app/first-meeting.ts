@@ -44,7 +44,7 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 	let dragging = false;
 	let sawRibbon = false;
 	let headPats = 0;
-	let touch: { id: number; visible: boolean } | undefined;
+	let touch: { id: number; visible: boolean; repeated: boolean } | undefined;
 	let request: FirstMeetingRequest | undefined;
 	let answer: FirstMeetingResult["choice"] = null;
 
@@ -79,7 +79,10 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 	}
 
 	function setKeyboard(enabled: boolean) {
-		void stage.dispatch({ type: "begin-speech-playback", playbackId, allowQuickActions: enabled });
+		void stage.dispatch({
+			type: "begin-speech-playback", playbackId, allowQuickActions: enabled,
+			allowPetClicks: phase === "greeting" || phase === "head",
+		});
 		stage.setMode(enabled ? "keyboard" : "quiet");
 	}
 
@@ -123,46 +126,65 @@ export function createPetFirstMeeting({ stage, present, open, cancel, checkInput
 		else onIdle();
 	}
 
+	function speakPat(repeated: boolean) {
+		let active = true;
+		const release = present({
+			text: repeated ? "说好只摸一下的嘛……" : "轻一点点喵，发带要歪啦～",
+			onDismiss: finish,
+			onRevealed() { if (active && !repeated) sawRibbon = true; },
+			onEnd() {
+				if (!active) return;
+				clearLine();
+				// The first sentence keeps its full reveal and reading time even
+				// when the pose has already ended. Follow it at most once.
+				if (!repeated && headPats > 1) speakPat(true);
+				else onIdle();
+			},
+		});
+		removeLine = () => {
+			active = false;
+			release();
+		};
+	}
+
+	function countPat() {
+		if (headPats >= 2) return;
+		headPats++;
+		if (!removeLine) speakPat(headPats === 2);
+	}
+
 	function handle(event: PetRuntimePlaybackEvent) {
 		if (dragging || (phase !== "greeting" && phase !== "head" && phase !== "touch")) return;
 		const { selection, playbackId: id } = event;
 		if (!selection.userTouch || selection.suiteId !== suiteId) return;
 		if (selection.source !== "pet-click.head" && selection.source !== "pet-click.body") return;
 		if (event.type === "started") {
-			clearLine();
+			// Another accepted action can start after a completed pose while
+			// the last sentence is still being read.
+			if (phase !== "touch" || touch) clearLine();
 			// The accepted click has already displaced the greeting pose. Never
 			// dispatch another action from inside the runtime's selection callback.
 			pose = null;
 			if (selection.source === "pet-click.body") {
-				phase = "head";
+				phase = headPats ? "touch" : "head";
 				touch = undefined;
 				pending = headPats ? "keyboard" : "head";
 				return;
 			}
 			phase = "touch";
 			pending = "keyboard";
-			touch = { id, visible: false };
+			touch = { id, visible: false, repeated: false };
 			return;
 		}
-		if (!touch || id !== touch.id) return;
+		if (!touch || id !== touch.id || selection.source !== "pet-click.head") return;
+		if (event.type === "touch-repeat") {
+			if (touch.visible) countPat();
+			else touch.repeated = true;
+		}
 		if (event.type === "visible" && !touch.visible) {
 			touch.visible = true;
-			// A quick second pat can interrupt the first sentence. It still
-			// gets the repeat line, but only a full reveal unlocks the choice.
-			headPats++;
-			if (headPats > 2) return;
-			const repeated = headPats === 2;
-			removeLine = present({
-				text: repeated ? "说好只摸一下的嘛……" : "轻一点点喵，发带要歪啦～",
-				onDismiss: finish,
-				// A short pose may return to idle before the line has finished.
-				// Replacing or cancelling the line disposes its reveal callback.
-				onRevealed() { if (!repeated) sawRibbon = true; },
-				onEnd() {
-					clearLine();
-					onIdle();
-				},
-			});
+			countPat();
+			if (touch.repeated) countPat();
 		}
 		if (event.type === "finished") {
 			if (!headPats) pending = "head";

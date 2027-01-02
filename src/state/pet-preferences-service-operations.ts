@@ -26,6 +26,7 @@ import { sanitizeFreeActivityLineChancePercent } from './pet-interaction-setting
 import { resolveSuiteIdleMotionStyle } from './pet-builtin-idle-motion';
 import { createPetPreferencesSaveCandidate, createStoredPetPreferencesValue } from './pet-preferences-storage';
 import { clampFreeActivityIntervalSeconds } from './pet-preferences-sanitizers';
+import type { PetTouchBounceSettingsPatch } from './pet-touch-bounce-preferences';
 import { patchDesktopPetSetting, type DesktopPetSetting } from './pet-desktop-setting';
 import { createNextImportedSuiteId } from './pet-preferences-suite-library';
 import {
@@ -130,6 +131,7 @@ export interface PetPreferencesOperations {
   setThemePreference(themePreference: PetThemePreference): Promise<PetPreferencesSubmitOutcome>;
   setReplyBubbleDurationSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
   setFreeActivityIntervalSeconds(seconds: number): Promise<PetPreferencesSubmitOutcome>;
+  setTouchBouncePreferences(patch: PetTouchBounceSettingsPatch): Promise<PetPreferencesSubmitOutcome>;
   setActionLinesEnabled(enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
   setFreeActivityLineChancePercent(chance: FreeActivityLineChancePercent): Promise<PetPreferencesSubmitOutcome>;
   setPetInteraction(suiteId: string, key: keyof PetInteractionSettings, enabled: boolean): Promise<PetPreferencesSubmitOutcome>;
@@ -903,6 +905,10 @@ export function createPetPreferencesOperations(
           localAppState: { ...current.localAppState, dividerPercent },
         }),
       });
+    },
+
+    setTouchBouncePreferences(patch) {
+      return setDesktopPetSetting({ key: 'touchBounce', value: patch });
     },
 
     setActionEditorActionGroupSetting(slot, setting) {

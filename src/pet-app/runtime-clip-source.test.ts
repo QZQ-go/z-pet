@@ -110,6 +110,10 @@ describe("installed clip sources", () => {
   it("verifies ownership, idle pose, enabled binding and frozen page identity", async () => {
     const {preferences, registry, project, pin, source, signal} = await installPixelCat();
     const gift = pin("open-gift");
+    // The body click is bound to this free-activity group. Even its idle
+    // clip stays exclusive to the scheduler and explicit previews.
+    const clicked = { ...pin("yawn"), source: "pet-click.body" as const };
+    expect(await resolveClip(source, clicked, source.revision, signal)).toEqual({ok: false, reason: "stale"});
     for (const override of [
       {suiteId: "other"}, {actionGroupId: "other"}, {materialId: "hold-gift"}, {clipRef: {id: "yawn", enabled: true}},
     ]) {

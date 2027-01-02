@@ -1,3 +1,4 @@
+import { isPetClickSource } from "./pet-feedback-target";
 import type {
   PetRuntimeActionGroup,
   PetRuntimeActionGroupMaterial,
@@ -38,7 +39,7 @@ export function createPetRuntimeMaterialSelector(random: () => number) {
     if (actionGroup.materialPool.usesLegacySingleMaterial) {
       // Keep the slot renderer and its original visual key. A single portrait
       // still has a playback lifetime, even without a shuffle bag.
-      if (source !== "automatic" && source !== "preview" && source !== "pet-click.head" && source !== "pet-click.body") {
+      if (source !== "automatic" && source !== "preview" && !isPetClickSource(source)) {
         return actionGroup;
       }
       return {
@@ -66,7 +67,8 @@ export function createPetRuntimeMaterialSelector(random: () => number) {
       source,
     };
     const clipRef = selectedMaterial.clipRef;
-    const clipRequested = source === "automatic" || (source === "preview" && pinnedMaterial !== undefined);
+    const clipRequested = source === "automatic" || (source === "preview" && pinnedMaterial !== undefined)
+      || (actionGroup.slot === "feedback-head-pat" && isPetClickSource(source));
     return {
       ...actionGroup,
       selection: clipRef?.enabled && clipRequested

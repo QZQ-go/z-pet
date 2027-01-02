@@ -4,14 +4,23 @@ import { createPreferencesMutationIdentity, type PetPreferencesRepository } from
 import type { PetPreferencesRepositoryService, PetPreferencesSubmitOutcome } from './pet-preferences-repository-service';
 import type { FreeActivityLineChancePercent, PetInteractionSettings, PetPreferences } from './pet-preferences-types';
 import { desktopPetSettings, sanitizePetInteractions } from './pet-interaction-settings';
+import { sanitizeStoredPetTouchBouncePreferences, type PetTouchBounceSettingsPatch } from './pet-touch-bounce-preferences';
 
 export type DesktopPetSetting =
   | { key: 'freeActivityIntervalSeconds'; value: number }
   | { key: 'freeActivityLineChancePercent'; value: FreeActivityLineChancePercent }
   | { key: 'actionLinesEnabled'; value: boolean }
+  | { key: 'touchBounce'; value: PetTouchBounceSettingsPatch }
   | { key: keyof PetInteractionSettings; suiteId: string; value: boolean };
 
 export function patchDesktopPetSetting(preferences: PetPreferences, setting: DesktopPetSetting): PetPreferences | null {
+  if (setting.key === 'touchBounce') {
+    const normalized = sanitizeStoredPetTouchBouncePreferences({ ...preferences, ...setting.value });
+    return preferences.touchBounceStrengthPercent === normalized.touchBounceStrengthPercent
+      && preferences.touchBounceDurationMs === normalized.touchBounceDurationMs
+      ? preferences
+      : { ...preferences, ...normalized };
+  }
   const { key, value } = setting;
   if (!('suiteId' in setting)) {
     return preferences[setting.key] === value ? preferences : { ...preferences, [key]: value };
@@ -24,7 +33,7 @@ export function patchDesktopPetSetting(preferences: PetPreferences, setting: Des
   return { ...preferences, petInteractions: { ...petInteractions, [suiteId]: { ...current, [key]: value } } };
 }
 
-/** Patch one canonical field without rewriting suite projections. At startup also refresh the native cache of the bundled pet. */
+/** Patch canonical app settings without rewriting suite projections. At startup also refresh the native cache of the bundled pet. */
 export async function persistDesktopPetSetting(
   repository: PetPreferencesRepository,
   service: PetPreferencesRepositoryService,

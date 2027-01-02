@@ -87,7 +87,7 @@ describe('pet-action-orchestration-workflow-view-model', () => {
 		expect(userFeedback?.ruleSummary).toContain('回到原状态');
 
 		const headPatChain = userFeedback?.chains.find((chain) => chain.trigger.id === 'trigger-pet-click.head');
-		expect(headPatChain?.trigger.name).toBe('摸头');
+		expect(headPatChain?.trigger.name).toBe('点击上半身');
 		expect(headPatChain?.trigger.source).toBe('用户互动');
 		expect(headPatChain?.action.name).toBe('摸头反馈组');
 		expect(headPatChain?.action).toMatchObject({ templateId: 'happy-sway', template: '快乐摇摆', playbackLabel: '循环播放' });

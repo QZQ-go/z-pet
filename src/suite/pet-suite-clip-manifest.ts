@@ -1,4 +1,4 @@
-import { isPetClipId, isPetMaterialClipRef, type PetMaterialClipRef } from './pet-material-clip';
+import { isPetClipId, isPetClipSlotAllowed, isPetHeadPatClipSlot, isPetMaterialClipRef, type PetMaterialClipRef } from './pet-material-clip';
 import {
   findPetActionTextReferenceIssue,
   sanitizePetActionDescriptions,
@@ -176,6 +176,9 @@ export function readPackageActionGroupText(
   clips: Record<string, PetPackageClip>,
   groupPath: string,
 ): { lines?: PetActionLine[]; descriptions?: PetActionDescription[] } {
+  const stateGroupId = record(group.behavior) ? group.behavior.stateGroupId : undefined;
+  const slot = record(group.visual) ? group.visual.slotRef : undefined;
+  const headPat = typeof stateGroupId === 'string' && typeof slot === 'string' && isPetHeadPatClipSlot(stateGroupId, slot);
   function readField<T extends PetActionLine | PetActionDescription>(
     field: 'lines' | 'descriptions',
     sanitize: (value: unknown, options: ActionTextOptions<T>) => T[] | undefined,
@@ -193,6 +196,7 @@ export function readPackageActionGroupText(
     const entries = sanitize(input, {
       onInvalid: (index, issue) => invalid(`[${index}]` + (issue ? '.' + issue : ''), input[index]),
       accepts: (entry, index) => {
+        if ('cues' in entry && headPat) invalid(`[${index}].cues`, entry);
         const issue = findPetActionTextReferenceIssue(entry, materials, clips);
         if (issue) invalid(`[${index}].${issue}`, entry);
         return true;
@@ -237,7 +241,7 @@ export function readManifest(raw: Fields, sanitizeBase: (input: unknown) => PetS
       const ref = material.clipRef;
       if (!isPetMaterialClipRef(ref)) reject('invalid-clip-ref', path + '.clipRef');
       if (!Object.prototype.hasOwnProperty.call(clips, ref.id)) reject('missing-clip', path + '.clipRef.id');
-      if (group.behavior?.stateGroupId !== 'free-activity' || group.visual.slotRef !== 'free-activity') {
+      if (!isPetClipSlotAllowed(group.behavior?.stateGroupId, group.visual.slotRef, clips[ref.id]?.kind)) {
         reject('invalid-clip-slot', path + '.clipRef');
       }
       used.add(ref.id);

@@ -1242,7 +1242,7 @@ describe("console app", () => {
 		root.querySelector<HTMLElement>('[data-console-nav="blueprint"]')?.click();
 		selectBlueprintStateGroup(root);
 		const unavailableLine = root.querySelector<HTMLButtonElement>(
-			'[data-action-workflow-edge-unavailable][aria-label*="摸头"]',
+			'[data-action-workflow-edge-unavailable][aria-label*="点击上半身"]',
 		);
 		if (!unavailableLine) {
 			throw new Error("Expected the unbound head-pat line to expose a repair action");
@@ -1270,7 +1270,7 @@ describe("console app", () => {
 		expect(root.querySelector('[data-console-workspace="blueprint"]')).not.toBeNull();
 		expect(
 			root.querySelector(
-				'[data-action-workflow-edge-unavailable][aria-label*="摸头"]',
+				'[data-action-workflow-edge-unavailable][aria-label*="点击上半身"]',
 			),
 		).toBeNull();
 		expect(root.textContent).toContain("摸头反馈组");
@@ -1853,11 +1853,11 @@ describe("console app", () => {
 				"[data-advanced-workspace]",
 			);
 			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-group")).toHaveLength(5);
-			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(9);
+			expect(advancedWorkspace?.querySelectorAll(".pet-console-advanced-row")).toHaveLength(11);
 			// ZP-2026-0097.2/.3：设置分组 / 块 / 行接线共享 pet-ui-settings-* 组合，业务 class 保留语义钩子。
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-group")).toHaveLength(5);
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-block")).toHaveLength(5);
-			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(9);
+			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row")).toHaveLength(11);
 			expect(advancedWorkspace?.querySelectorAll(".pet-ui-settings-row--standalone")).toHaveLength(0);
 			expect(advancedWorkspace?.querySelector("[data-legacy-recovery-workspace]")).toBeNull();
 			// 设置行操作按钮消费 ghost + compact 具名变体。

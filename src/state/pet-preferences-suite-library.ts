@@ -27,6 +27,8 @@ export interface PetPreferencesCandidate extends LegacySuiteInput {
   petScale?: unknown;
   gallerySystemItemNames?: unknown;
   dividerPercent?: unknown;
+  touchBounceStrengthPercent?: unknown;
+  touchBounceDurationMs?: unknown;
   performancePowerMode?: unknown;
   rendererPreference?: unknown;
   themePreference?: unknown;

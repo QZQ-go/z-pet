@@ -2,14 +2,15 @@
 
 > 状态：done
 > 维护人：qzq
-> Verified: 2026-12-31
+> Verified: 2027-01-02
 > Code-Anchor: src/suite/pet-suite-clip-manifest.ts#readManifest
+> Code-Anchor: src/suite/pet-material-clip.ts#isPetClipSlotAllowed
 > Code-Anchor: src/suite/pet-suite-clip-package.ts#validatePetSuiteClipBundlePixels
 > Code-Anchor: src/asset-store/pet-clip-assets.ts#createRuntimePetClipReaders
 > Code-Anchor: src/suite/pet-suite-clip-package-webp.ts#inspectPetClipPixels
 > Code-Anchor: src/suite/pet-action-group-updates.ts#setPetActionMaterialClip
 
-[ADR 0019](../../KB/decisions/0019-portable-pet-clips.md) 确定静息衔接与翻牌演出。应用、作者工具和发现客户端支持[纯图 v3 与带片 v4](../../product/开放桌宠包格式.md)。内置小 Z 和导入角色从同一套组模型选材，播放与回退见[自由活动短片](../runtime/pet-runtime.done.md#自由活动短片)。[Windows 与 macOS 跨机回传](../../material/reports/portable-clip-windows-2026-12-30.md)覆盖成品包和单段替换。[官网服务](../../material/reports/portable-clip-acceptance-2026-12-29.md#官网联验与后续范围)另行管理上传限额和锁定的校验器。
+[ADR 0019](../../KB/decisions/0019-portable-pet-clips.md) 确定静息衔接与翻牌演出。应用支持[纯图 v3 与带片 v4](../../product/开放桌宠包格式.md)。内置小 Z 和导入角色从同一套组模型选材。独立作者工具的短片组装支持自由活动槽位。[Windows 与 macOS 跨机回传](../../material/reports/portable-clip-windows-2026-12-30.md)覆盖成品包和单段替换。[官网服务](../../material/reports/portable-clip-acceptance-2026-12-29.md#官网联验与后续范围)另行管理上传限额和锁定的校验器。
 
 ## 取一对可复现样包
 
@@ -60,8 +61,9 @@ node ops/check-pet-clip-package.mjs ./pixel-cat-v4 --pixels
 ```
 
 - 素材 ID 在组内唯一，短片 ID 在套组内唯一。短片 ID 和页资源 ID 使用 1 至 80 个 ASCII 字符，以字母或数字开头，其后还允许 `._~-`。候选的 `enabled` 控制能否被抽中，`clipRef.enabled` 只控制是否使用短片。解绑时删除引用。多个候选可以引用一段短片，表中每段都要有归属，包括停用的绑定。
-- 首版限定行为组和视觉槽均为 `free-activity`。桌面按实际触发来源决定表现。[选材器](../../../src/runtime/pet-runtime-material-selector.ts)的 `selection` 带本机套组、组、素材、来源。自动活动和指定试演可得到 `clip-candidate`，其余情况返回 `static` 和原因。候选资格不代表资源就绪或已经播出。
-- `idle` 必须用 `idleSha256` 声明静息源图原始文件字节的 SHA-256 小写十六进制值。匹配时 `idleMatch=true`，换图不匹配时为 `false`，保留数据供重新适配。静息图是外部系统引用时为 `null`，播放前按实际资源核对。未确认匹配时只能使用静图。
+- 行为组和视觉槽均为 `free-activity` 时，允许 `idle` 与 `flip`。行为组为 `user-feedback` 且视觉槽为 `feedback-head-pat` 时，只允许 `idle`。其他组合或在摸头槽绑定 `flip` 会被包校验以 `invalid-clip-slot` 拒绝，包括已停用的绑定。摸头短片沿用触摸单句，摸头组中带 `cues` 的台词或阶段描述以 `invalid-action-text` 拒绝。
+- [选材器](../../../src/runtime/pet-runtime-material-selector.ts)的 `selection` 包含本机套组、动作组、素材和来源。自动自由活动、指定素材试演，以及静息时通过 `pet-click.head` 或 `pet-click.body` 触发摸头槽，都可请求短片。共享自由活动组经点击触发时使用静图。短片起播前的资源或静息匹配检查失败时，桌面自动活动跳过，点击与蓝图试演回退同一素材的代表图。
+- `idle` 必须用 `idleSha256` 声明静息源图原始文件字节的 SHA-256 小写十六进制值。匹配时 `idleMatch=true`，换图不匹配时为 `false`，保留数据供重新适配。静息图是外部系统引用时为 `null`，播放前按实际资源核对。
 - `flip` 首尾姿势可以不同，禁止声明 `idleSha256`。仅翻牌演出可选填 `entryIdleSha256`，格式同上。它表示首帧与指定静息图衔接。摘要匹配且静息面就绪时原面起播，其他情况翻入首帧。两种入场都从实际末帧翻回。此提示不影响安装和 `idleMatch` 报告。
 - `centerX`、`baselineY` 自帧左上角起按像素计，分别落在闭区间 [0, width]、[0, height]，可用小数。`scale` 为显示帧高与基准舞台高度之比，取值大于 0 且不超过 4。整段等比缩放，将该点对准角色基准中心和脚底。制作时检查越界、前后相邻帧、呼吸位置与首尾接缝。
 

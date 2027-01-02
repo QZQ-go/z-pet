@@ -2,9 +2,10 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2027-01-02（初次见面中的点击、演出和悬停）
+> 最后更新：2027-01-02（点击分流、触点轻弹和摸头短片）
 > 更新触发：Runtime Action DTO 与带 generation 的 snapshot commit 收敛；动作模板 once / loop 语义、默认候选或退休 ID 失效边界变化；桌宠视觉缩放改为按套组 idle alpha bounds 校准；projection contract、stage base-size owner 与动作 authoring preview owner 收敛
-> Verified: 2027-01-01
+> Verified: 2027-01-02
+> Code-Anchor: `src/runtime/pet-touch-bounce.ts#createPetTouchBounce`
 > Code-Anchor: `src/pet-app/first-meeting.ts#createPetFirstMeeting`
 > Code-Anchor: `src/suite/pet-action-line-timing.ts#petActionLineAt`
 > Code-Anchor: `src/pet-action-line-bubble.ts#layoutPetActionBubble`
@@ -168,15 +169,23 @@ ZP-2026-0213 在同一 M5 Pro、120 Hz 单屏 overlay 上对照了 NSH 原生 60
 
 套组卡片静息预览复用同一个 driver，基于同平台 `idleAnimation` profile 与卡片对应套组的静息选项计算动效和几何余量，并按 suite identity 提供可选的归一化 phase offset。预览 controller 只在图片就绪、卡片可见且未触发省电 / reduced-motion / document-hidden 降级时 attach driver；离开条件或卸载时清除 animation frame 与 transform。它将 `appliedAction: null` 作为纯展示输入，不创建或修改 runtime、scheduler、套组动作选择或当前主桌宠状态。
 
+### 桌面点击与轻弹
+
+主 WebView 先检查手势、拖动抑制、控件与当前可见轮廓。翻面期间穿透。静息、呼吸或静息悬停时，按现有分区解析绑定。首次受理在触点显示亮线，并选择一次动作和素材。无绑定时结束本次处理。初次见面的问候和摸头邀请通过 `allowPetClicks` 允许用户提前回应。
+
+首帧准备、已有动作、工作姿态或说话租约占用期间，点击只叠加[轻弹](../../../src/runtime/pet-touch-bounce.ts)。分流发生在打断调度、清计时和抽取素材之前，保留当前播放序号、画布和回落时刻。真实触摸发起的回应仍在播放时，同入口连点可沿用原 `playbackId` 发送 `touch-repeat`。桌面互动只在相邻 450 ms 内合并，按最后一次触摸重检静默窗口，每轮发言至多一次。其他活动的轻弹只影响画面。键盘激活在上半区居中确认，和程序派发一样不产生可信触摸。
+
+点击绑定到用户反馈的摸头槽时，选中启用的静息衔接短片就并行准备首帧、淡出悬停并收回呼吸。可见后按片长播放一次，停用、限制动态、静息不匹配或首帧不可用时，沿用本次素材的代表图与静图计时。摸头短片使用触摸单句。换宠、隐藏和卸载会清理轻弹与亮线。参数快照只改轻弹时，下一次触碰读取新值。[桌宠设计](../../design/desktop-pet-ui-design.md#触摸反馈) · [验收](../../tasks/done/ZP-2027-0004-pet-touch-bounce.md)
+
 ### 自由活动短片
 
-WebView 先按自由活动路由抽取动作组，再在组内轮换素材，最后决定该素材走短片还是代表图与模板。小 Z 默认模板和自定义套组共用这条路径。自动活动和蓝图指定素材试演可以解析短片，即时活动、点击、悬停、工作、说话和聊天舞台沿用各自静图表现。[素材绑定](./pet-action-group-contract.done.md#3-visual-contract)
+WebView 先按自由活动路由抽取动作组，再在组内轮换素材，最后决定该素材走短片还是代表图与模板。小 Z 默认模板和自定义套组共用这条路径。自由活动组的短片只在自动活动和蓝图指定试演时解析。点击复用自由活动组时，与即时活动、悬停、工作、说话和聊天舞台一样使用静图。[素材绑定](./pet-action-group-contract.done.md#3-visual-contract)
 
 自动自由活动抽到带启用短片的素材时，素材是 clip-only：短片不可用（低功耗、减少动态效果、静息图不匹配、首帧准备失败或解码失败）就取消本次活动并回到静息，不再用同一素材的代表图替代。只有未绑定或已停用短片的素材才沿用代表图、模板和普通计时。本机限制包括低功耗、减少动态效果和桌面渲染模式的支持范围。显式试演在独立运行时指定素材与表现，仍会检查资源、低功耗及减少动态效果。准备、可见和终态以 `playbackId` 关联，首帧落到可见面才发出 `visible`，静图回退沿用同一次播放序号。
 
 静息衔接核对静息图原始字节摘要及当前可见面，等第 0 帧准备好后收回呼吸，在原面播放并恢复呼吸。翻牌演出通常翻入首帧，也可用 `entryIdleSha256` 标明首帧对应的静息图。500 ms 内核对成功且原面就绪时收回呼吸直接起播，超时、换图或未就绪则照常翻入。两种入场均在首帧可见后起算片内时钟，从最后一帧翻回目标，由编排器处理回落。播放中暂停基础呼吸和模板，片长由有效帧数决定。中途失败保留最后可见画面交接。进出场见[双面卡片约定](../../design/desktop-pet-ui-design.md#31-flip-transition-is-a-core-identity)。
 
-点击、拖动、菜单、缩放、回复接管、换宠或隐藏会中止短片。停用自动播放或活动、解绑、换资源或切到低功耗 / 减少动态效果也会撤销当前片段。运行时取消读取、释放解码位图并丢弃过期回调。宿主隐藏 WebView 时 `document.hidden` 可能仍为 `false`，`syncClipVisibility()` 同时核对两侧。任一方隐藏就停止本次自由活动等待和播放，双方恢复且符合静息条件后重新等待完整间隔。
+自动活动中点击角色只产生轻弹。拖动、菜单、缩放、回复接管、换宠或隐藏会中止活动短片。停用自动播放或活动、解绑、换资源或切到低功耗 / 减少动态效果也会撤销当前片段。运行时取消读取、释放解码位图并丢弃过期回调。宿主隐藏 WebView 时 `document.hidden` 可能仍为 `false`，`syncClipVisibility()` 同时核对两侧。任一方隐藏就停止本次自由活动等待和播放，双方恢复且符合静息条件后重新等待完整间隔。
 
 `pet-clip-player.ts` 准备时只请求首个目标帧所在页。桌面和整段试演从首页开始，指定句首试演直接解码该毫秒所在页。开播后预读下一页，按首帧可见后的实际时间以 24 fps 选帧，保留末帧绘制机会，跳页或取消时释放旧页及迟到的位图。`pet-clip-assets.ts` 的 `decodePage` 同时返回位图和该页轮廓。缓存未命中时从同一位图的 alpha ≥ 128 像素派生轮廓，按摘要缓存、按最近使用顺序淘汰。每次绘制同步提交该帧轮廓，沿用现有指针采样和几何映射。翻面中按保守规则穿透。[分页预算](../assets/pet-clip-package.done.md#页时钟和预算)
 
@@ -207,7 +216,7 @@ WebView 先按自由活动路由抽取动作组，再在组内轮换素材，最
 
 ### 初次见面
 
-[主桌宠](../../../src/bootstrap/main-pet-view.ts) 在确认初次见面资格期间暂存已受理的真实触摸。进入[引导](../../../src/pet-app/first-meeting.ts)后，运行时的播放事件只交给本场演出。仅当前套组带 `userTouch` 的 `pet-click.head` 可以推进摸头。按 `playbackId` 等待可见画面，首句实际显示完才解锁发带选项。动作结束和台词读完可以任意先后，静息面就位后才进入小键盘邀请。用同一个 `begin-speech-playback` ID 暂停自由活动，只有这一步带 `allowQuickActions`，重新采样静止指针，继续暂停普通悬停表演。结束后新触摸恢复日常互动。对应的[控制面](../state/control-surface.done.md#主窗口菜单布局会话)负责拖动、右键接管及菜单可操作通知。
+[主桌宠](../../../src/bootstrap/main-pet-view.ts) 在确认初次见面资格期间暂存已受理的真实触摸。进入[引导](../../../src/pet-app/first-meeting.ts)后，运行时的播放事件只交给本场演出。仅当前套组带 `userTouch` 的 `pet-click.head` 可以推进摸头。按 `playbackId` 等待可见画面，首句实际显示完才解锁发带选项。首帧前的连点等可见后处理，首句读完后最多追加一次引导回应。动作结束和台词读完可以任意先后，静息面就位后才进入小键盘邀请。用同一个 `begin-speech-playback` ID 暂停自由活动，只有这一步带 `allowQuickActions`，重新采样静止指针，继续暂停普通悬停表演。结束后新触摸恢复日常互动。对应的[控制面](../state/control-surface.done.md#主窗口菜单布局会话)负责拖动、右键接管及菜单可操作通知。
 
 ### 静息悬停回应
 
@@ -233,7 +242,7 @@ Windows 小窗交给系统拖动后，WebView2 可能收不到 `mouseup`。`pet-
 
 主窗口偏好 adapter 按输入变化范围维护派生状态。动作路由、动作组、模板或触发绑定变化时重建 runtime projection；套组外观源变化时更新 image manager appearance；idle 图像源或几何 identity 变化时刷新视觉校准。alpha hit tester 生命周期覆盖偏好快照，透明度 raster 通过 `{ assetKey, src, hitTestSrc }` 身份复用，立绘换源后使用新 raster key。气泡时长等不影响外观和动作投影的偏好更新仍提交必要的运行时快照，保持其他订阅方的新值生效。
 
-卡片 pointer click 在派发反馈前调用 `isInteractiveAtSettled()`，透明或未解析点不能利用旧 native interactive 状态触发摸头；mousedown / contextmenu 捕获阶段也执行相同保护。键盘 Enter/Space 激活和 `dispatchClickAtPoint()` 命令入口保持既有语义；拒绝拖拽末尾的透明 click 时消费该次 click suppression，避免吞掉下一次主体点击。这些保护不承诺将已经被原生窗口截获的同一次 click 重放给后层应用。
+卡片 pointer click 在派发反馈前调用 `isInteractiveAtSettled()`，透明或未解析点不能利用旧 native interactive 状态触发摸头；mousedown / contextmenu 捕获阶段也执行相同保护。键盘 Enter/Space 激活和 `dispatchClickAtPoint()` 命令入口按上述点击分流处理。拒绝拖拽末尾的透明 click 时消费该次 click suppression，避免吞掉下一次主体点击。这些保护不承诺将已经被原生窗口截获的同一次 click 重放给后层应用。
 
 当前 `PetMode` 由 `src/runtime/pet-state.ts` 定义，覆盖：
 
@@ -247,7 +256,7 @@ Windows 小窗交给系统拖动后，WebView2 可能收不到 `mouseup`。`pet-
 
 `feedback-phone-call` 当前是右键菜单触发的电话反馈姿态，也属于 runtime 的 click feedback mode 类型；但从 preferences/action editor 投影生成的 feedback duration override 当前只覆盖 `feedback-head-pat` 与 `feedback-shy`，电话反馈更多受右键菜单打开/关闭命令和 `PET_CONTEXT_MENU_POSE_RETURN_DELAY_MS` 约束。
 
-卡片点击路由可以指向任意 runtime 激活动作组。目标属于固定 click feedback mode 时，runtime 使用对应 click-feedback 计时规则；其他临时态目标（例如槽位为 `feedback-thinking` 的摸头回应组）使用目标动作组的 `editable.durationMs` 安排回落。动作模板的 `loop` 只决定 motion layer 持续循环，不会取消动作组结束计时。
+卡片点击路由可以指向任意 runtime 激活动作组。静图目标属于固定 click feedback mode 时，runtime 使用对应 click-feedback 计时规则。点击绑定到其他目标（含工作姿态）时，按组的 `editable.durationMs` 回落。摸头短片由播放器报告结束。动作模板的 `loop` 只决定 motion layer 持续循环，不会取消动作组结束计时。
 
 运行时与偏好设置之间的正确关系应是：
 

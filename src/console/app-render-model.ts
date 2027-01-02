@@ -1,6 +1,7 @@
 import { getConsoleGalleryPreferences } from "./preferences-projection";
 import type { AiCredentialStore } from "../ai/ai-credential-store";
 import { desktopPetSettings } from "../state/pet-interaction-settings";
+import { resolvePetTouchBouncePreferences } from "../state/pet-touch-bounce-preferences";
 import type { AiSettingsStore } from "../ai/ai-settings-store";
 import { inspectAiModelPoolReadiness } from "../ai/ai-chat-readiness";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
@@ -90,6 +91,7 @@ export function createConsoleRenderModel({
 
 	return {
 		dividerPercent: preferences.dividerPercent,
+		touchBounce: resolvePetTouchBouncePreferences(preferences),
 		performancePowerMode: preferences.performancePowerMode,
 		themePreference: preferences.themePreference,
 		replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds,

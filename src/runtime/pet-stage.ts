@@ -195,6 +195,9 @@ export function renderPetStage({
                   ${renderPetMotionLayerStack(`<img class="pet-image pet-card__image pet-card__image--back" src="${visualSnapshot.backAssetSrc}" alt="Desktop pet" draggable="false" />`)}
                 </div>
               </div>
+              <svg class="pet-card__touch-flash" aria-hidden="true" focusable="false" viewBox="-24 -24 48 48" width="48" height="48">
+                ${Array.from({ length: 6 }, (_, i) => `<path d="M0 -13v-6" transform="rotate(${i * 60 + 15})" />`).join('')}
+              </svg>
             </button>
           </div>
         </div>

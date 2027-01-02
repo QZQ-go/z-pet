@@ -8,6 +8,7 @@ import type { PetIdleMotionStyle } from '../runtime/pet-idle-motion-style';
 import { applySavedAppearanceSources } from '../state/pet-appearance-preferences';
 import { projectPetActionEditorInputsFromActionGroupsV2 } from '../suite/pet-action-group-v2';
 import { createPetRuntimeMaterialSelector } from '../runtime/pet-runtime-material-selector';
+import { isPetClickSource } from '../runtime/pet-feedback-target';
 import { createDesktopPetActionEditorModel } from '../suite/pet-action-editor-model';
 import {
 	resolveActionGroupAssetSources,
@@ -128,11 +129,16 @@ export function mountActionMaterialPreview(
 	const action = data.viewModel.stateGroups.flatMap(group => group.actions)
 		.find(group => group.id === target.actionGroupId);
 	const material = action?.lineMaterials?.find(candidate => candidate.id === target.materialId);
+	const slot = data.projection.runtimeActionGroups.find(group => group.id === target.actionGroupId)?.slot;
+	const trigger = slot === 'feedback-head-pat'
+		? action?.triggerTokens.find(isPetClickSource) ?? 'pet-click.head'
+		: 'scheduler.free-activity';
 	const source = () => ({
-		trigger: 'scheduler.free-activity' as const,
+		trigger,
+		touch: 'single',
 		materialId: target.materialId,
 		lines: getLines?.() ?? action?.lines ?? [],
-	});
+	} as const);
 	const session = createActionPreviewSession({
 		host,
 		appearance: data.appearance,
@@ -259,7 +265,10 @@ export function mountActionWorkflowPreview(
 		captionsEnabled = true;
 		const group = data.projection.runtimeActionGroups.find(candidate => candidate.id === chain.action.id);
 		const activity = chain.trigger.id === SCHEDULER_POOL_TRIGGER_ID || chain.trigger.token === 'scheduler.free-activity';
-		const selected = activity && group ? selectMaterial(group, undefined, 'automatic')?.selection : undefined;
+		const token = chain.trigger.token;
+		const click = isPetClickSource(token) ? token : undefined;
+		const source = activity ? 'automatic' : click;
+		const selected = group && source ? selectMaterial(group, undefined, source)?.selection : undefined;
 		const clip = selected?.kind === 'clip-candidate';
 		session.play({
 			id: chain.id,
@@ -285,10 +294,12 @@ export function mountActionWorkflowPreview(
 		},
 		stop() { caption.clear(); session.stop(); },
 		playAction(action: PetActionWorkflowActionGroup) {
+			const headPat = action.stateGroupId === 'user-feedback' && action.lineMaterials?.some(item => item.clipEnabled);
+			const token = headPat ? action.triggerTokens.find(isPetClickSource) ?? 'pet-click.head' : undefined;
 			playChain({
 				id: `preview-action-${action.id}`,
 				previewOnly: true,
-				trigger: { id: 'manual-preview', name: '动作试演', source: '手动', bound: false },
+				trigger: { id: 'manual-preview', name: '动作试演', source: '手动', bound: false, token },
 				action,
 				fallback: action.fallback,
 			});
@@ -305,17 +316,19 @@ export function mountActionWorkflowPreview(
 			const material = line.materialId
 				? action.lineMaterials?.find(item => item.id === line.materialId)
 				: action.lineMaterials?.find(item => item.enabled) ?? action.lineMaterials?.[0];
-			const clip = 'cues' in line;
+			const group = data.projection.runtimeActionGroups.find(item => item.id === action.id);
+			const clipId = 'cues' in line ? line.clipId
+				: group?.slot === 'feedback-head-pat' && material?.clipEnabled ? material.clipId : undefined;
 			session.play({
 				id: chain.id,
 				actionGroupId: action.id,
 				chain, line,
 				materialId: material?.runtimeId ?? line.materialId,
-				clipId: clip ? line.clipId : undefined,
-				presentation: clip ? 'clip' : 'static',
-				playbackMode: clip ? 'once' : undefined,
+				clipId,
+				presentation: clipId ? 'clip' : 'static',
+				playbackMode: clipId ? 'once' : undefined,
 				loopHold: 'group-duration',
-				...(clip && cueIndex !== undefined && line.cues[cueIndex]
+				...('cues' in line && cueIndex !== undefined && line.cues[cueIndex]
 					? { startAtMs: line.cues[cueIndex].atMs } : {}),
 			});
 		},

@@ -171,6 +171,37 @@ describe("pet app preferences snapshot controller", () => {
 		expect(lastIdleMotionStyle()).toBe("vertical");
 	});
 
+	it("forwards touch bounce settings through the runtime snapshot without rebuilding the action projection", () => {
+		const preferences = createDefaultPetPreferences();
+		const { controller, runtime, refreshVisualBounds } = createPreferencesSnapshotController(preferences);
+		const initialProjection = controller.getActiveRuntimeProjection();
+
+		controller.applySnapshot({ ...preferences, touchBounceStrengthPercent: 175, touchBounceDurationMs: 180 });
+		expect(runtime.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({
+			type: "commit-snapshot",
+			snapshot: expect.objectContaining({ touchBounce: { strengthPercent: 175, durationMs: 180 } }),
+		}));
+		expect(controller.getActiveRuntimeProjection()).toBe(initialProjection);
+		expect(refreshVisualBounds).not.toHaveBeenCalled();
+		expect(runtime.dispatch).toHaveBeenLastCalledWith(expect.objectContaining({ touchBounceOnly: true }));
+	});
+
+	it.each([
+		{ dividerPercent: 55 },
+		{ freeActivityIntervalSeconds: 42 },
+		{ builtinIdleMotionOverride: "sway" as const },
+		{ performancePowerMode: "low-power" as const },
+		{ petScale: 0.8 },
+		{ appearanceSources: { idle: "/new-idle.webp" } },
+	])("sends the complete runtime snapshot when light bounce and %o both change", (change) => {
+		const preferences = createDefaultPetPreferences();
+		const { controller, runtime } = createPreferencesSnapshotController(preferences);
+		controller.applySnapshot({ ...preferences, ...change, touchBounceStrengthPercent: 175 });
+		const [command] = vi.mocked(runtime.dispatch).mock.lastCall!;
+		expect(command.type).toBe("commit-snapshot");
+		expect(command).not.toHaveProperty("touchBounceOnly");
+	});
+
 	afterEach(() => {
 		vi.restoreAllMocks();
 		vi.unstubAllGlobals();

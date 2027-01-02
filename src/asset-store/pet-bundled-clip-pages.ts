@@ -11,6 +11,9 @@ export const BUILT_IN_CLIP_PAGE_SOURCES: Record<string, string> = Object.fromEnt
 // Sizes of the final WebP assets, checked byte-for-byte against all bundled
 // pages in pet-clip-assets.test.ts. Draft checks must not fetch every sheet.
 const pageSizes = {
+  'head-pat': [
+    338886, 321858, 325240, 321278, 325328, 328288, 323868, 323770, 338984, 332200,
+  ],
   sleep: [
     398428, 389780, 393928, 393456, 393592, 389744, 374656, 348968, 337524, 324320,
     323878, 324372, 360332, 427984, 412802, 391730, 402126, 400282, 411320, 407956,

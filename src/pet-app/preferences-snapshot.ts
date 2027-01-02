@@ -19,6 +19,9 @@ import {
 import { syncPetRuntimePreferences } from "./runtime-preferences";
 import { resolvePetRuntimeSchedulerConfig } from "../state/pet-preferences-projection";
 import { createPetAppAppearanceSnapshotFromPreferences } from "./appearance-snapshot";
+import { resolvePetTouchBouncePreferences } from "../state/pet-touch-bounce-preferences";
+import { getActiveSuite } from "../state/pet-preferences-service-state";
+import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
 
 type PetImageManager = ReturnType<typeof createPetImageManager>;
 
@@ -85,6 +88,10 @@ export function createPetAppPreferencesSnapshotController({
 		imageManager.resolveSnapshot("idle"),
 	);
 	let activePerformancePowerMode = initialPreferences.performancePowerMode;
+	let activeTouchBounce = resolvePetTouchBouncePreferences(initialPreferences);
+	let activeDividerPercent = initialPreferences.dividerPercent;
+	let activePetScale = initialPreferences.petScale;
+	let activeIdleMotionStyle = resolveSuiteIdleMotionStyle(getActiveSuite(initialPreferences), initialPreferences);
 
 	function createRuntimeProjectionKey(preferences: PetPreferences): string {
 		const activeSuite = preferences.suiteLibrary.suites.find(
@@ -128,11 +135,14 @@ export function createPetAppPreferencesSnapshotController({
 	}
 
 	function applySnapshot(nextPreferences: PetPreferences): void {
+		const nextTouchBounce = resolvePetTouchBouncePreferences(nextPreferences);
+		const touchBounceChanged = nextTouchBounce.strengthPercent !== activeTouchBounce.strengthPercent
+			|| nextTouchBounce.durationMs !== activeTouchBounce.durationMs;
+		activeTouchBounce = nextTouchBounce;
 		const nextSchedulerConfig = resolvePetRuntimeSchedulerConfig(nextPreferences);
-		if (
-			activeSchedulerConfig.freeActivityDelayMs !== nextSchedulerConfig.freeActivityDelayMs
-			|| activeSchedulerConfig.freeActivityDelayJitterMs !== nextSchedulerConfig.freeActivityDelayJitterMs
-		) {
+		const schedulerChanged = activeSchedulerConfig.freeActivityDelayMs !== nextSchedulerConfig.freeActivityDelayMs
+			|| activeSchedulerConfig.freeActivityDelayJitterMs !== nextSchedulerConfig.freeActivityDelayJitterMs;
+		if (schedulerChanged) {
 			activeSchedulerConfig = { ...nextSchedulerConfig };
 		}
 
@@ -168,7 +178,8 @@ export function createPetAppPreferencesSnapshotController({
 			refreshVisualCalibration?.();
 		}
 
-		if (nextPreferences.performancePowerMode !== activePerformancePowerMode) {
+		const powerModeChanged = nextPreferences.performancePowerMode !== activePerformancePowerMode;
+		if (powerModeChanged) {
 			activePerformancePowerMode = nextPreferences.performancePowerMode;
 			const nextPerformanceProfile = resolvePerformanceProfile(nextPreferences);
 			if (nextPerformanceProfile.powerMode !== activePerformanceProfile.powerMode) {
@@ -177,6 +188,21 @@ export function createPetAppPreferencesSnapshotController({
 				runtime.setPerformanceProfile(nextPerformanceProfile);
 			}
 		}
+		const nextIdleMotionStyle = resolveSuiteIdleMotionStyle(getActiveSuite(nextPreferences), nextPreferences);
+		// The projection key covers the action and clip data, including both
+		// duration overrides. Compare the remaining runtime settings separately.
+		const touchBounceOnly = touchBounceChanged
+			&& !runtimeProjectionChanged
+			&& !appearanceSourcesChanged
+			&& !visualCalibrationChanged
+			&& !schedulerChanged
+			&& !powerModeChanged
+			&& nextIdleMotionStyle === activeIdleMotionStyle
+			&& nextPreferences.dividerPercent === activeDividerPercent
+			&& nextPreferences.petScale === activePetScale;
+		activeIdleMotionStyle = nextIdleMotionStyle;
+		activeDividerPercent = nextPreferences.dividerPercent;
+		activePetScale = nextPreferences.petScale;
 
 		syncPetRuntimePreferences({
 			runtime,
@@ -184,6 +210,10 @@ export function createPetAppPreferencesSnapshotController({
 			nextAppearance: activeAppearance,
 			runtimeProjection: activeRuntimeProjection,
 			generation: ++runtimeSnapshotGeneration,
+			schedulerConfig: activeSchedulerConfig,
+			idleMotionStyle: activeIdleMotionStyle,
+			touchBounce: activeTouchBounce,
+			touchBounceOnly,
 		});
 		if (runtimeProjectionChanged || appearanceSourcesChanged || visualCalibrationChanged) {
 			refreshVisualBounds(getCurrentMode());

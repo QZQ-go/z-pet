@@ -1,4 +1,4 @@
-import { isPetMaterialClipRef, type PetMaterialClipRef } from "./pet-material-clip";
+import { isPetHeadPatClipSlot, isPetMaterialClipRef, type PetMaterialClipRef } from "./pet-material-clip";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import {
 	createDefaultPetActionEditorSuiteActionGroups,
@@ -248,11 +248,13 @@ function sanitizePetSuiteActionGroupV2(value: unknown, options?: { clips: unknow
 		? display.description.trim()
 		: "";
 	const materials = visual.materialPool.materials;
+	const headPat = isPetHeadPatClipSlot(behavior.stateGroupId, visual.slotRef);
 	const validTextReference = (entry: PetActionLine | PetActionDescription): boolean => {
 		if (entry.materialId === undefined) return true;
 		const material = materials.find((candidate) => candidate.id === entry.materialId);
 		if (!material) return false;
 		if (!("cues" in entry)) return true;
+		if (headPat) return false;
 		if (material.clipRef?.id !== entry.clipId) return false;
 		if (!options) return true;
 		const input = options.clips;

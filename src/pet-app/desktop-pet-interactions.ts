@@ -51,7 +51,7 @@ interface Playback {
   decideTimer?: Timer;
   answerDeadline?: number;
   bubble?: { local: boolean; reveal(prefix: string): void; hide(): void };
-  stillEndsAt?: number;
+  endsAt?: number;
   visible: boolean;
   clipId?: string;
   sequence?: { line: PetActionClipLines; plan: PetActionLinePlan };
@@ -183,7 +183,7 @@ export function createDesktopPetInteractions({
       surface = view;
       if (pending !== undefined) return bubble.reveal(pending);
       stopClock = playPetActionLine(text, {
-        durationMs: playing.stillEndsAt === undefined ? undefined : playing.stillEndsAt - now(),
+        durationMs: playing.endsAt === undefined ? undefined : playing.endsAt - now(),
         reducedMotion: view.reducedMotion,
         show: bubble.reveal,
         onEnd: bubble.hide,
@@ -196,8 +196,7 @@ export function createDesktopPetInteractions({
     if (playing.bubble !== bubble) release();
   }
 
-  function takeTouch(source: TouchSource, group: string): TouchRun {
-    const time = now();
+  function takeTouch(source: TouchSource, group: string, time = now()): TouchRun {
     const part = source === "pet-click.head" ? "head" : "body";
     // A touch source has a single binding. A different group for the same
     // source means the binding changed, even if the previous pose has ended.
@@ -216,7 +215,7 @@ export function createDesktopPetInteractions({
   }
 
   function decideTouch(playing: Playback, touch: TouchRun) {
-    const endsAt = playing.stillEndsAt ?? Infinity;
+    const endsAt = playing.endsAt ?? Infinity;
     if (current !== playing || touch.spoken || touch.last - touch.started > MAX_TOUCH_RUN_MS || now() >= endsAt) return;
     function useLocal() {
       if (!playing.settings.actionLinesEnabled || now() < playing.history.nextTouch || now() >= endsAt) return;
@@ -258,9 +257,14 @@ export function createDesktopPetInteractions({
   function visibleTouch(playing: Playback, touch: TouchRun) {
     const countMatters = playing.action.lines.some(line => line.trigger === touch.source && "text" in line
       && line.touch && (!line.materialId || line.materialId === playing.action.materialId));
-    // Exactly 450 ms still belongs to the same run.
-    const wait = playing.settings.touchAi || countMatters ? touch.last + TOUCH_INTERVAL_MS + 1 - now() : 0;
-    if (wait > 0) playing.decideTimer = setTimeout(() => decideTouch(playing, touch), Math.ceil(wait));
+    // Recheck the last touch when the timer fires. A repeat may extend this
+    // window, but cannot reopen it or replace an answer once decided.
+    function decideWhenQuiet() {
+      const wait = touch.last + TOUCH_INTERVAL_MS + 1 - now();
+      if (wait > 0) playing.decideTimer = setTimeout(decideWhenQuiet, Math.ceil(wait));
+      else decideTouch(playing, touch);
+    }
+    if (playing.settings.touchAi || countMatters) decideWhenQuiet();
     else decideTouch(playing, touch);
   }
 
@@ -343,12 +347,23 @@ export function createDesktopPetInteractions({
       if (event.type === "started") return start(event.playbackId, event.selection);
       if (current?.playbackId !== event.playbackId) return;
       if (event.type === "finished") return finish(event.outcome === "completed");
+      if (event.type === "touch-repeat") {
+        const { touch } = current;
+        const { selection } = event;
+        const time = now();
+        if (touch && selection.userTouch && selection.source === touch.source && selection.actionGroupId === touch.group
+          && selection.suiteId === current.selection.suiteId && time - touch.last <= TOUCH_INTERVAL_MS) {
+          takeTouch(touch.source, touch.group, time);
+        }
+        return;
+      }
       if (event.type === "progress") return progress(current, event.atMs);
       if (current.visible) return;
       current.visible = true;
-      if (event.presentation === "static" && event.durationMs !== undefined) {
-        if (event.durationMs <= 0) return;
-        current.stillEndsAt = now() + event.durationMs;
+      if ((current.touch || event.presentation === "static") && event.durationMs !== undefined) {
+        const remaining = event.durationMs - (event.atMs ?? 0);
+        if (remaining <= 0) return;
+        current.endsAt = now() + remaining;
       }
       if (current.touch) visibleTouch(current, current.touch);
       else visibleActivity(current, event);

@@ -4,6 +4,8 @@ import type { PetPreferencesSubmitOutcome } from "../state/pet-preferences-repos
 import type { PetPreferencesOperations } from "../state/pet-preferences-service-operations";
 import { escapeHtml } from "./rendering";
 import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
+import type { PetTouchBouncePreferences } from "../runtime/pet-runtime-contract";
+import { mountTouchBounceSettings, renderTouchBounceSettingsRows } from "./touch-bounce-settings";
 
 const DIVIDER_WINDOW_TITLE_ID = "pet-console-divider-title";
 const DIVIDER_HINT_ID = "pet-console-divider-hint";
@@ -17,19 +19,18 @@ export function formatDividerSummary(dividerPercent: number): string {
 	return `头部 ${clampDividerPercent(dividerPercent)}%，其余归身体`;
 }
 
-/**
- * 高级页的「桌宠交互」分组：一行设置承接低频的点击区域划分，
- * 具体校准在二级窗口里完成，不在页面上常驻参照图。
- */
 export function renderDividerSettingsGroup({
 	dividerPercent,
+	touchBounce,
 }: {
 	dividerPercent: number;
+	touchBounce: PetTouchBouncePreferences;
 }): string {
 	return `
 			<section class="pet-ui-settings-group pet-console-advanced-group" data-divider-workspace>
-				<div class="pet-ui-settings-group__header pet-console-advanced-group__header">
+				<div class="pet-ui-settings-group__header pet-console-advanced-group__header pet-console-pet-interaction-header">
 					<h2>桌宠交互</h2>
+					<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" aria-label="恢复默认轻弹设置" data-touch-bounce-reset>恢复默认</button>
 				</div>
 				<div class="pet-ui-settings-block pet-console-advanced-block">
 					<div class="pet-ui-settings-row pet-console-advanced-row">
@@ -41,6 +42,7 @@ export function renderDividerSettingsGroup({
 							<button class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" type="button" data-divider-open>调整</button>
 						</div>
 					</div>
+					${renderTouchBounceSettingsRows(touchBounce)}
 				</div>
 			</section>
 	`.trim();
@@ -100,7 +102,7 @@ function renderDividerCalibrationWindow({
 								></div>
 							</div>
 						</div>
-						<p class="pet-console-divider-preview__hint" id="${DIVIDER_HINT_ID}">点桌宠上半身触发摸头反应，下半身触发害羞反应。把鼠标放到横线上拖动；键盘用户可聚焦横线后用 ↑ / ↓ 或 PageUp / PageDown 调整。</p>
+						<p class="pet-console-divider-preview__hint" id="${DIVIDER_HINT_ID}">桌宠静息时，点击上半身或下半身会按交互蓝图中的绑定回应。拖动横线可调整分界，也可聚焦横线后用 ↑ / ↓ 或 PageUp / PageDown 调整。</p>
 					</div>
 				</div>
 				<footer class="${PET_CONSOLE_UI_CLASSES.secondaryWindowFooter}">
@@ -135,6 +137,13 @@ export function mountDividerPanelInteractions({
 	toastController,
 }: MountDividerPanelInteractionsOptions): () => void {
 	const controller = new AbortController();
+	mountTouchBounceSettings({
+		root,
+		signal: controller.signal,
+		getPreferences,
+		save: (patch) => applyLocalPreferenceUpdate(() => preferencesService.setTouchBouncePreferences(patch)),
+		toastController,
+	});
 	let modal: HTMLElement | null = null;
 	let draftDividerPercent = clampDividerPercent(getPreferences().dividerPercent);
 	let isDraggingDivider = false;

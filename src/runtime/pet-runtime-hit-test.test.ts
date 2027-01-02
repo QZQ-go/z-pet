@@ -361,7 +361,8 @@ describe("pet runtime hit-test coordination", () => {
     h.card.dispatchEvent(keyboardClick);
 
     expect(h.hitTester.isInteractiveAtSettled).not.toHaveBeenCalled();
-    expect(dispatchClick).toHaveBeenCalledWith({ x: 0, y: 0 });
+    // Centre keyboard feedback within the upper region of the card.
+    expect(dispatchClick).toHaveBeenCalledWith({ x: 80, y: 70 });
     expect(h.runtime.getDiagnosticSnapshot().mode).toBe("feedback-head-pat");
   });
 

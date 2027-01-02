@@ -3,6 +3,7 @@ import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
 import { createEditablePetPreferences } from "../state/editable-pet-test-fixture";
 import { getActiveSuite, updateActiveSuite } from "../state/pet-preferences-service-state";
 import { createActionWorkflowPreviewData } from "../action-authoring/pet-action-workflow-preview";
+import { createClipTimelineDraft } from "./action-editor-clip-timeline";
 import { projectPetActionEditorInputsFromActionGroupsV2, type PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
 import {
   clipMaterials, clipTextReferences, installedClipChoices, materialTrialSuite, replaceMaterialPortrait,
@@ -25,6 +26,27 @@ function withPopsicleAlternate(preferences: ReturnType<typeof createEditablePetP
 }
 
 describe("material clip drafts", () => {
+  it("binds an idle head-pat clip, repairs a disabled binding in preview and preserves touch lines", () => {
+    const prefs = createEditablePetPreferences();
+    const base = getActiveSuite(prefs);
+    const target = clipMaterials(base).find(entry => entry.headPat)!;
+    const initial = base.actionGroupsV2!.groups.find(group => group.id === target.actionGroupId)!;
+    const choices = installedClipChoices([base]);
+    expect(() => selectMaterialClip(base, target, choices.find(clip => clip.clip.kind === "flip")!)).toThrow("Invalid clip binding");
+    const choice = choices.find(clip => clip.id === "sleep")!;
+    const bound = selectMaterialClip(base, target, choice);
+    const disabled = setMaterialClipEnabled(bound, target, false);
+    const draftTarget = clipMaterials(disabled).find(entry => entry.materialId === target.materialId && entry.headPat)!;
+    expect(draftTarget.material.clipRef).toEqual({ id: choice.id, enabled: false });
+    expect(createClipTimelineDraft(disabled, draftTarget)).toBeUndefined();
+    const trial = materialTrialSuite(disabled, target);
+    expect(clipMaterials(trial).find(entry => entry.materialId === target.materialId && entry.headPat)?.material.clipRef?.enabled).toBe(true);
+    const detached = selectMaterialClip(disabled, target, null);
+    const group = detached.actionGroupsV2!.groups.find(group => group.id === target.actionGroupId)!;
+    expect(group.lines).toEqual(initial.lines);
+    expect(group.visual.materialPool.materials.find(material => material.id === target.materialId)?.clipRef).toBeUndefined();
+  });
+
   it("rejects a clip draft targeting the built-in suite before persistence", () => {
     const preferences = createDefaultPetPreferences();
     const suite = getActiveSuite(preferences);
@@ -65,7 +87,7 @@ describe("material clip drafts", () => {
     ]);
     expect(materials.materials[0].src).toBe(materials.materials[1].src);
     expect(clipMaterials(disabled).filter(item => item.clip?.kind === "idle").every(item => item.material.clipRef?.enabled)).toBe(true);
-    expect(clipMaterials(base).filter(item => item.material.clipRef)).toHaveLength(6);
+    expect(clipMaterials(base).filter(item => !item.headPat && item.material.clipRef)).toHaveLength(6);
     expect(second.material.clipRef).toBeUndefined();
 
     const saved = saveClipDraft(preferences, base, selectMaterialClip(disabled, first, null));

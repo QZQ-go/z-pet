@@ -95,7 +95,7 @@ export function renderClipSettings({
   changedPortrait: boolean;
   readOnly: boolean;
 }): string {
-  const timeline = target.clip ? '<section class="pet-clip-panel__timeline" data-clip-timeline aria-label="短片时间轴"></section>' : "";
+  const timeline = target.clip && !target.headPat ? '<section class="pet-clip-panel__timeline" data-clip-timeline aria-label="短片时间轴"></section>' : "";
   if (readOnly) return timeline + '<p data-clip-availability></p>';
   const ref = target.material.clipRef;
   const caption = target.clip ? describeClip(target.clip) + (ref?.enabled ? "" : " · 已停用")
@@ -135,7 +135,7 @@ export function renderClipSettings({
     <p data-clip-availability></p>
     <h3>${ref ? "替换短片" : "添加短片"}</h3>
     <div class="pet-clip-panel__filters" role="group" aria-label="衔接方式">
-      ${(["idle", "flip"] as const).map(mode => `<button type="button" class="${ui.buttonGhost}" data-clip-kind="${mode}" aria-pressed="${mode === kind}">${CLIP_KIND_LABELS[mode]}</button>`).join("")}
+      ${(["idle", "flip"] as const).filter(mode => !(target.headPat && mode === "flip")).map(mode => `<button type="button" class="${ui.buttonGhost}" data-clip-kind="${mode}" aria-pressed="${mode === kind}">${CLIP_KIND_LABELS[mode]}</button>`).join("")}
     </div>
     <p>${kind === "idle" ? "从匹配的静息图自然起落。" : "直接翻到短片首帧，演完再翻回。"}</p>
     <div class="pet-clip-panel__choices">

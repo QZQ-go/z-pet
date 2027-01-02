@@ -4,7 +4,6 @@ import {
 } from '../action-authoring/action-workflow-workspace';
 import { createActionWorkflowPreviewData } from '../action-authoring/pet-action-workflow-preview';
 import { petPlaygroundMotionReelDemo } from './pet-playground-motion-reel-demo';
-import { petPlaygroundTouchBounceDemo } from './pet-playground-touch-bounce-demo';
 import { petPlaygroundUiGovernanceDemo } from './pet-playground-ui-governance-demo';
 
 export interface PetPlaygroundDemoDefinition {
@@ -31,7 +30,6 @@ export const PET_PLAYGROUND_DEMOS: PetPlaygroundDemoDefinition[] = [
 	petPlaygroundUiGovernanceDemo,
 	petPlaygroundActionOrchestrationWorkflowDemo,
 	petPlaygroundMotionReelDemo,
-	...(import.meta.env.DEV ? [petPlaygroundTouchBounceDemo] : []),
 ];
 
 export function getPetPlaygroundDemoById(id: string | null): PetPlaygroundDemoDefinition | undefined {

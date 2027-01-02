@@ -128,7 +128,8 @@ describe("divider-panel", () => {
 		);
 		expect(
 			root.querySelector<HTMLElement>("#pet-console-divider-hint")?.textContent,
-		).toContain("把鼠标放到横线上拖动");
+		).toContain("拖动横线可调整分界");
+		expect(root.querySelector("#pet-console-divider-hint")?.textContent).toContain("交互蓝图中的绑定");
 		expect(
 			root
 				.querySelector<HTMLElement>("[data-divider-preview]")
@@ -142,6 +143,62 @@ describe("divider-panel", () => {
 		).toContain("65%");
 		expect(root.textContent).not.toContain("Head pat");
 		expect(document.activeElement).toBe(dialog);
+	});
+
+	it("updates touch bounce readouts on input, saves only on change, and resets both values together", async () => {
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = await mountConsoleWithDivider(root, 35);
+		root.querySelector<HTMLButtonElement>('[data-console-nav="advanced"]')!.click();
+
+		const strength = root.querySelector<HTMLInputElement>("[data-touch-bounce-strength]")!;
+		const duration = root.querySelector<HTMLInputElement>("[data-touch-bounce-duration]")!;
+		const strengthValue = root.querySelector<HTMLOutputElement>("[data-touch-bounce-strength-value]")!;
+		const durationValue = root.querySelector<HTMLOutputElement>("[data-touch-bounce-duration-value]")!;
+		const reset = root.querySelector<HTMLButtonElement>("[data-touch-bounce-reset]")!;
+		const before = readSandboxPreferences(storage);
+		expect([strength.min, strength.max, strength.step, strengthValue.value]).toEqual(["25", "200", "5", "100%"]);
+		expect([duration.min, duration.max, duration.step, durationValue.value]).toEqual(["140", "460", "10", "260 ms"]);
+
+		strength.focus();
+		strength.value = "200";
+		strength.dispatchEvent(new Event("input", { bubbles: true }));
+		expect(strengthValue.value).toBe("200%");
+		expect(strength.getAttribute("aria-valuetext")).toBe("200%");
+		expect(readSandboxPreferences(storage)).toEqual(before);
+		strength.dispatchEvent(new Event("change", { bubbles: true }));
+		await vi.waitFor(() => {
+			expect(strength.disabled).toBe(false);
+			expect(readSandboxPreferences(storage)).toEqual({ ...before, touchBounceStrengthPercent: 200 });
+		});
+		expect(document.activeElement).toBe(strength);
+
+		duration.value = "140";
+		duration.dispatchEvent(new Event("input", { bubbles: true }));
+		duration.dispatchEvent(new Event("change", { bubbles: true }));
+		const changed = { ...before, touchBounceStrengthPercent: 200, touchBounceDurationMs: 140 };
+		await vi.waitFor(() => {
+			expect(duration.disabled).toBe(false);
+			expect(readSandboxPreferences(storage)).toEqual(changed);
+		});
+
+		const write = vi.spyOn(storage, "setItem").mockImplementation(() => { throw new Error("disk full"); });
+		strength.value = "25";
+		strength.dispatchEvent(new Event("input", { bubbles: true }));
+		strength.dispatchEvent(new Event("change", { bubbles: true }));
+		await vi.waitFor(() => {
+			expect(strengthValue.value).toBe("200%");
+			expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "保存失败" }));
+		});
+		expect(readSandboxPreferences(storage)).toEqual(changed);
+		write.mockRestore();
+
+		reset.click();
+		await vi.waitFor(() => {
+			expect(strengthValue.value).toBe("100%");
+			expect(durationValue.value).toBe("260 ms");
+			expect(readSandboxPreferences(storage)).toEqual(before);
+		});
 	});
 
 	it("keeps keyboard divider changes as a draft until users save", async () => {

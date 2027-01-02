@@ -19,6 +19,7 @@ import { PET_CONSOLE_UI_CLASSES } from "./ui-classes";
 import { resolveActionEditorPickerItemAssetRef } from "./action-editor-picker";
 import { renderActionEditorTriggerField } from "./action-editor-trigger-field";
 import { renderActionEditorActionTemplateField } from "./action-editor-template-field";
+import { isPetClipSlotAllowed, isPetFreeActivityClipSlot } from "../suite/pet-material-clip";
 
 export function showMaterialChangeDialog({
   root, signal, opener, title, description, references = [], choice, confirmLabel,
@@ -239,7 +240,8 @@ export function renderActionEditorMaterialPoolPage({
     (material) => material.assetRef,
   );
   const coverId = actionGroup.materialPool.coverMaterial?.id;
-  const hasClipEditor = actionGroup.slot === "free-activity" && actionGroup.summary.stateGroupId === "free-activity";
+  const hasClipEditor = isPetClipSlotAllowed(actionGroup.summary.stateGroupId, actionGroup.slot, "idle");
+  const hasClipReview = actionGroup.slot === "idle" || isPetFreeActivityClipSlot(actionGroup.summary.stateGroupId, actionGroup.slot);
   const materialListMarkup =
     persistentMaterials.length === 0
       ? `
@@ -352,7 +354,7 @@ export function renderActionEditorMaterialPoolPage({
 						<div class="pet-action-editor-material-pool__summary">
 							<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-material-count="${actionGroupId}">${persistentMaterials.length} 张素材</span>
 							<span class="${PET_CONSOLE_UI_CLASSES.tag}" data-action-editor-material-enabled-count="${actionGroupId}">${actionGroup.materialPool.enabledMaterials.filter((material) => material.assetRef).length} 张启用</span>
-							${hasClipEditor || actionGroup.slot === "idle" ? `<button type="button" class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" data-clip-review hidden>换装检查</button>` : ""}
+							${hasClipReview ? `<button type="button" class="${PET_CONSOLE_UI_CLASSES.buttonGhostCompact}" data-clip-review hidden>换装检查</button>` : ""}
 						</div>
 						${materialListMarkup}
 					</section>

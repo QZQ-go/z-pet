@@ -1,7 +1,8 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
-import { resolvePetFeedbackTarget } from "./pet-feedback-target";
+import { isPetClickSource, resolvePetFeedbackTarget } from "./pet-feedback-target";
 import { getAppliedPetActionForMode } from "./pet-applied-actions";
 import { createPetHover } from "./pet-hover";
+import { createPetTouchBounce } from "./pet-touch-bounce";
 import type { PetHitTestArgs, PetHitTester } from "./pet-hit-test";
 import { createPetMaterialPlayback } from "./pet-material-playback";
 import {
@@ -31,6 +32,8 @@ import {
 } from "../state/pet-preferences";
 import {
   DEFAULT_PET_SCHEDULER_CONFIG,
+  DEFAULT_PET_TOUCH_BOUNCE_PREFERENCES,
+  type PetTouchBouncePreferences,
   PET_FEEDBACK_DURATION_MS,
   PET_PRESENCE_LEASE_TIMEOUT_MS,
   type PetRuntimeAvailableActionGroupMode,
@@ -133,6 +136,7 @@ export interface CreatePetRuntimeOptions {
   availableActionGroupModes?: readonly PetRuntimeAvailableActionGroupMode[];
   availableActionCapabilities?: readonly string[];
   dividerPercent?: number;
+  touchBounce?: PetTouchBouncePreferences;
   enableCardClickFeedback?: boolean;
   /** Opt in on the main WebView only, never in the chat stage or editor preview. */
   enableHover?: boolean;
@@ -201,6 +205,7 @@ export function createPetRuntime({
   availableActionGroupModes: initialAvailableActionGroupModes,
   availableActionCapabilities: initialAvailableActionCapabilities = [],
   dividerPercent: initialDividerPercent = DEFAULT_DIVIDER_PERCENT,
+  touchBounce: initialTouchBounce = DEFAULT_PET_TOUCH_BOUNCE_PREFERENCES,
   enableCardClickFeedback = true,
   enableHover = false,
   clipSource,
@@ -237,6 +242,8 @@ export function createPetRuntime({
   const legacyGroupSelectionOverrides = new Map<string, string | null>();
   let contextMenuPoseReturnTimeoutId: number | null = null;
   let dividerPercent = clampDividerPercent(initialDividerPercent);
+  let touchBounce = initialTouchBounce;
+  const touchFeedback = createPetTouchBounce(card);
   let restDurationOverrides = { ...initialRestDurationOverrides };
   let feedbackDurationOverrides = { ...initialFeedbackDurationOverrides };
   let actionGroups: PetRuntimeActionGroups = [
@@ -334,7 +341,7 @@ export function createPetRuntime({
   function resolveSnapshot(
     slot: PetVisualSlot = resolveCurrentVisualSlot(),
   ): PetResolvedAppearanceSnapshot | null {
-    if (playback.hasClip && slot === "free-activity") {
+    if (playback.hasClip && slot === activeRuntimeActionGroup?.slot) {
       // The card stays on its idle art underneath the canvas. Never assign
       // the representative still to an incoming or outgoing clip face.
       return imageManager?.resolveSnapshot("idle") ?? null;
@@ -541,10 +548,12 @@ export function createPetRuntime({
 
   function releaseRemovedActionGroup(): void {
     const active = activeRuntimeActionGroup;
-    if (!active || actionGroups.some(group => group.id === active.id && group.slot === active.slot)) return;
+    if (!active || actionGroups.some(group => group.suiteId === active.suiteId
+      && group.id === active.id && group.slot === active.slot)) return;
     // Dropping the group alone would orphan a click timer or leave a menu
     // waiting for a close that can no longer identify its owner.
-    if (isTemporaryMode(state.mode) || activePresenceLeaseId !== undefined || activeActionSource === "context-menu.feedback") {
+    if (isTemporaryMode(state.mode) || isPetClickSource(activeActionSource)
+      || activePresenceLeaseId !== undefined || activeActionSource === "context-menu.feedback") {
       returnActiveActionGroupToIdle();
     } else {
       clearActiveRuntimeActionGroup();
@@ -649,13 +658,16 @@ export function createPetRuntime({
     if (selection.source === "automatic" && !createSchedulerFreeActivityCandidates(
       freeActivityActionGroups, triggerBindings["scheduler.free-activity"],
     ).some(candidate => candidate.actionGroupId === selection.actionGroupId)) return false;
+    if (isPetClickSource(selection.source)
+      && triggerBindings[selection.source]?.actionGroupId !== selection.actionGroupId) return false;
     return groups.some(group => group.id === selection.actionGroupId && group.suiteId === selection.suiteId
-      && group.slot === "free-activity" && group.materialPool.enabledMaterials.some(material =>
+      && group.slot === activeRuntimeActionGroup?.slot && group.materialPool.enabledMaterials.some(material =>
         material.id === selection.materialId && material.enabled && material.src
           && material.clipRef?.enabled && material.clipRef.id === selection.clipRef.id));
   }
 
   function handleMotionPreferenceChange() {
+    touchFeedback.reset();
     if (playback.hasClip && !allowClips()) returnActiveActionGroupToIdle();
   }
 
@@ -867,8 +879,8 @@ export function createPetRuntime({
    * keeps the real idle face and breathing until the first frame is ready. */
   function enterSelectedAction(plan: PetTransitionPlan, previewStartAtMs?: number): void {
     const selection = activeRuntimeActionGroup?.selection;
-    const canPlay = plan.to === "free-activity" && allowClips()
-      && (selection?.source === "preview" || selection?.source === "automatic");
+    const clicked = isPetClickSource(activeActionSource);
+    const canPlay = (plan.to === "free-activity" || plan.to === "feedback-head-pat") && allowClips();
     playback.begin(selection, clipSource, canPlay, clip => {
       // A free-activity material with an enabled clip is clip-only. If the
       // clip cannot be shown, do not substitute its still portrait; return to
@@ -882,13 +894,17 @@ export function createPetRuntime({
       }
       const entry = clip ? { ...plan, appliedAction: null, animateFlip: clip.flipOnEntry } : plan;
       applyTransitionPlan(entry, clip);
-      if (clip) return;
-      if (!hasExternalReturnOwner()) scheduler.refresh();
+      if (clip || activeActionSource === "context-menu.feedback") return;
+      if (clicked && isClickFeedbackMode(plan.to)) scheduleClickFeedbackReturn(plan.to);
+      else if (!hasExternalReturnOwner()) scheduler.refresh();
       else if (activePresenceLeaseId !== undefined) scheduleActionGroupReturn(PET_PRESENCE_LEASE_TIMEOUT_MS);
-      else if (isTemporaryMode(plan.to)) scheduleActionGroupReturn(activeRuntimeActionGroup?.editable.durationMs);
+      else if (clicked || isTemporaryMode(plan.to)) scheduleActionGroupReturn(activeRuntimeActionGroup?.editable.durationMs);
     }, previewStartAtMs);
     if (playback.preparing) {
-      cancelHover();
+      if (clicked) {
+        hover?.cancel(false);
+        controlSurface.cancelHoverQuickActions?.();
+      } else cancelHover();
       state = { mode: plan.to };
       renderedAppliedAction = null;
       motionLifecycle.syncAppliedAction(null);
@@ -1135,6 +1151,7 @@ export function createPetRuntime({
   function syncClipVisibility(): void {
     // The host can hide a WebView while document.hidden remains false.
     if (!renderingActive || document.hidden) {
+      touchFeedback.reset();
       cancelHover();
       waitingForVisibility = true;
       if (state.mode === "idle") scheduler.interrupt();
@@ -1456,7 +1473,7 @@ export function createPetRuntime({
     );
     const selection = activeRuntimeActionGroup?.selection;
     if (selection && userTouch) selection.userTouch = true;
-    playback.begin(selection, clipSource, false, () => applyTransitionPlan(
+    enterSelectedAction(
       orchestrator.handleIntent(
         isClickFeedbackMode(target.actionToken)
           ? {
@@ -1472,10 +1489,11 @@ export function createPetRuntime({
               completion: target.completion?.target,
             },
       ),
-    ));
+    );
   }
 
   function handleCardClick(event: MouseEvent): void {
+    if (event.button !== 0) return;
     // Enter/Space button activation has no pointer coordinates to alpha-test.
     const isKeyboardActivation = event.detail === 0 && event.clientX === 0 && event.clientY === 0;
     if (!isKeyboardActivation && !guardCardPointerEvent(event)) {
@@ -1487,7 +1505,15 @@ export function createPetRuntime({
     event.preventDefault();
     // dispatchClickAtPoint is also used by render adapters and diagnostics.
     // Only a primary pointer click that passed the visible pixel guard may speak.
-    const userTouch = event.isTrusted && !isKeyboardActivation && event.button === 0
+    if (isKeyboardActivation) {
+      const rect = card.getBoundingClientRect();
+      void runtime.dispatchClickAtPoint({
+        x: rect.left + rect.width / 2,
+        y: rect.top + rect.height * dividerPercent / 200,
+      });
+      return;
+    }
+    const userTouch = event.isTrusted
       && !!hitTester.isInteractiveAtSettled && !controlSurface.isContextMenuOpen()
       && renderingActive && !document.hidden;
     const point = { x: event.clientX, y: event.clientY };
@@ -1506,34 +1532,42 @@ export function createPetRuntime({
       return createIgnoredCommandResult({ reason: "action-not-active" });
     }
 
-    if (controlSurface.consumeSuppressedClick()) {
+    if (controlSurface.consumeSuppressedClick() || controlSurface.isContextMenuOpen()
+      || !renderingActive || document.hidden || controlSurface.isInteractiveOverlayAt?.(point)) {
       return createIgnoredCommandResult({ reason: "action-not-active" });
     }
 
-    const triggerToken = resolvePetFeedbackTarget({
-      cardRect: card.getBoundingClientRect(),
-      clientY: point.y,
-      dividerPercent,
+    const visual = renderer.getHitTestVisual();
+    if (visual.transitioning) return createIgnoredCommandResult({ reason: "action-not-active" });
+    // An invitation may yield its own greeting pose to the very first pat.
+    // A quick reply can also be idle between bubbles, but still owns the pet.
+    const greeting = speech?.allowPetClicks && activePresenceLeaseId === speech.playbackId;
+    const canRespond = greeting || (state.mode === "idle" && !playback.active && !activePresenceLeaseId
+      && (!speech || speech.allowPetClicks));
+    const clickSource = () => resolvePetFeedbackTarget({
+      cardRect: card.getBoundingClientRect(), clientY: point.y, dividerPercent,
     });
+    if (!canRespond) {
+      touchFeedback.tap(point, touchBounce, !!reducedMotion?.matches, visual.clipFrame?.canvas);
+      if (userTouch && playback.active?.selection.userTouch) playback.repeatTouch(clickSource());
+      return createAcceptedCommandResult();
+    }
+
+    const triggerToken = clickSource();
     const target = resolveRuntimeTrigger(triggerToken);
 
     if (!target) {
-      if (playback.hasClip) returnActiveActionGroupToIdle();
       return createIgnoredCommandResult({
         reason: "unavailable-action",
       });
     }
 
+    touchFeedback.confirm(point, !!reducedMotion?.matches);
     clearFeedbackReturnTimeout();
     clearContextMenuPoseReturnTimeout();
     scheduler.interrupt();
 
     applyTriggeredActionGroup(target, triggerToken, userTouch);
-    if (isClickFeedbackMode(target.actionToken)) {
-      scheduleClickFeedbackReturn(target.actionToken);
-    } else if (isTemporaryMode(target.actionToken)) {
-      scheduleActionGroupReturn(activeRuntimeActionGroup?.editable.durationMs);
-    }
     return createAcceptedCommandResult({
       actionToken: target.actionToken,
       actionGroupId: target.actionGroupId,
@@ -1592,6 +1626,7 @@ export function createPetRuntime({
       scheduler.refresh();
     },
     detach(): void {
+      touchFeedback.reset();
       attached = false;
       renderingActive = false;
       invalidateCursorWindowGeometry();
@@ -1628,6 +1663,9 @@ export function createPetRuntime({
           return createIgnoredCommandResult({ reason: "stale-snapshot" });
         }
         committedSnapshotGeneration = snapshot.generation;
+        touchBounce = snapshot.touchBounce ?? DEFAULT_PET_TOUCH_BOUNCE_PREFERENCES;
+        if (command.touchBounceOnly) return createAcceptedCommandResult();
+        if (actionGroups[0]?.suiteId !== snapshot.actionGroups[0]?.suiteId) touchFeedback.reset();
         cancelHover();
         setIdleMotionStyle(snapshot.idleMotionStyle);
         if (!areSchedulerConfigsEqual(committedSchedulerConfig, snapshot.schedulerConfig)) {
@@ -1662,7 +1700,7 @@ export function createPetRuntime({
         clipSource = snapshot.clipSource;
         if (playback.hasClip) {
           if (playback.active?.revision !== clipSource?.revision
-            || !isActionGroupModeAvailable(state.mode) || !clipStillBound(freeActivityActionGroups)) {
+            || !isActionGroupModeAvailable(state.mode) || !clipStillBound(actionGroups)) {
             returnActiveActionGroupToIdle();
           }
           return createAcceptedCommandResult();
@@ -1696,8 +1734,9 @@ export function createPetRuntime({
       }
 
       if (command.type === "interrupt-rest-cycle") {
+        touchFeedback.reset();
         cancelHover();
-        const shouldReturn = isTemporaryMode(state.mode) || activePresenceLeaseId !== undefined;
+        const shouldReturn = isTemporaryMode(state.mode) || isPetClickSource(activeActionSource) || activePresenceLeaseId !== undefined;
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         clearActiveRuntimeActionGroup();
@@ -1716,7 +1755,7 @@ export function createPetRuntime({
       if (command.type === "refresh-rest-cycle") {
         // Refreshes from closing a menu or restoring its frame do not end a chat turn.
         if (activePresenceLeaseId !== undefined) return createAcceptedCommandResult();
-        const shouldReturn = isTemporaryMode(state.mode);
+        const shouldReturn = isTemporaryMode(state.mode) || isPetClickSource(activeActionSource);
         clearFeedbackReturnTimeout();
         clearContextMenuPoseReturnTimeout();
         clearActiveRuntimeActionGroup();
@@ -1752,6 +1791,7 @@ export function createPetRuntime({
       }
 
       if (command.type === "open-context-menu-pose") {
+        touchFeedback.reset();
         cancelHover();
         if (activePresenceLeaseId !== undefined) {
           return createIgnoredCommandResult({ reason: "action-not-active" });
@@ -1892,7 +1932,7 @@ export function createPetRuntime({
             nextSchedulerTarget,
           ),
         );
-        if (playback.hasClip && !clipStillBound(freeActivityActionGroups)) {
+        if (playback.hasClip && !clipStillBound(actionGroups)) {
           returnActiveActionGroupToIdle();
           return createAcceptedCommandResult();
         }

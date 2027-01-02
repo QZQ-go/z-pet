@@ -29,8 +29,10 @@ function previousUserSuite(version: 5 | 6) {
   suite.actionGroupsV2!.groups = suite.actionGroupsV2!.groups.filter(group => !newer.has(group.id));
   suite.actionGroups = suite.actionGroups!.filter(group => !newer.has(group.id));
   suite.createdActionGroups = suite.createdActionGroups.filter(group => !newer.has(group.id));
-  suite.actionGroupMaterialPools = suite.actionGroupMaterialPools!.filter(pool => !newer.has(pool.actionGroupId));
+  suite.actionGroupMaterialPools = suite.actionGroupMaterialPools!.filter(pool =>
+    !newer.has(pool.actionGroupId) && pool.actionGroupId !== 'feedback-head-pat');
   for (const group of suite.actionGroupsV2!.groups) {
+    if (group.id === 'feedback-head-pat') delete group.visual.materialPool.materials[0].clipRef;
     if (!group.id.startsWith('rest-')) continue;
     const pool = suite.actionGroupMaterialPools.find(pool => pool.actionGroupId === group.id)!;
     for (const material of [...pool.materialRefs, ...group.visual.materialPool.materials]) {
@@ -121,7 +123,7 @@ describe('bundled Xiao Z and user-owned pets', () => {
     expect(repaired.descriptions).toBeUndefined();
   });
 
-  it('projects the same six playable clips for the bundled pet and a user copy', async () => {
+  it('projects six activities and a head pat for the bundled pet and a user copy', async () => {
     const original = createDefaultPetPreferences();
     const suite = getActiveSuite(original);
     const editable = createEditablePetPreferences();
@@ -137,8 +139,9 @@ describe('bundled Xiao Z and user-owned pets', () => {
       expect(projection.triggerBindings['scheduler.free-activity']?.poolActionGroupIds).toEqual([
         'rest-phone', 'rest-tiptoe', 'rest-popsicle', 'xiaoz-sleep', 'xiaoz-stretch', 'xiaoz-butterfly',
       ]);
-      const groups = projection.runtimeFreeActivityActionGroups;
+      const groups = projection.runtimeActionGroups;
       for (const [groupId, clipId, assetId, kind, frameCount, pageCount] of [
+        ['feedback-head-pat', 'head-pat', 'default-pet/feedback-head-pat', 'idle', 60, 10],
         ['rest-phone', 'phone', 'default-pet/idle', 'flip', 240, 40],
         ['rest-tiptoe', 'look', 'default-pet/idle', 'idle', 120, 20],
         ['rest-popsicle', 'ice', 'default-pet/idle', 'flip', 120, 20],
@@ -151,9 +154,15 @@ describe('bundled Xiao Z and user-owned pets', () => {
         const [material] = group.materialPool.enabledMaterials;
         expect(material.src).toBe(BUILT_IN_ASSET_REGISTRY[assetId].src);
         expect(group.materialPool.materials.slice(1).every(item => !item.enabled && !item.clipRef)).toBe(true);
-        const selected = createPetRuntimeMaterialSelector(() => 0)(group, material.id, 'preview')!.selection!;
+        const select = createPetRuntimeMaterialSelector(() => 0);
+        const selected = select(group, material.id, 'preview')!.selection!;
         expect(selected).toMatchObject({suiteId: getActiveSuite(prefs).id, clipRef: {id: clipId, enabled: true}});
         if (selected.kind !== 'clip-candidate') throw new Error(groupId);
+        if (clipId === 'head-pat') {
+          expect(select(group, undefined, 'pet-click.head')!.selection).toEqual({ ...selected, source: 'pet-click.head' });
+          expect(await resolveClip(source, { ...selected, source: 'automatic' }, source.revision, signal))
+            .toEqual({ ok: false, reason: 'stale' });
+        }
         const result = await resolveClip(source, selected, source.revision, signal);
         if (!result.ok) throw new Error(result.reason);
         expect(result.entryIdleMatch).toBe(clipId === 'ice' || clipId === 'phone' || clipId === 'butterfly');

@@ -13,6 +13,17 @@ export const PET_IDLE_REST_DELAY_JITTER_MS = 2_000;
 export const PET_REST_DURATION_MS = 5_000;
 export const PET_REST_DURATION_JITTER_MS = 800;
 export const PET_FEEDBACK_DURATION_MS = 2_000;
+
+export interface PetTouchBouncePreferences {
+  strengthPercent: number;
+  durationMs: number;
+}
+
+export const DEFAULT_PET_TOUCH_BOUNCE_PREFERENCES: Readonly<PetTouchBouncePreferences> = {
+  strengthPercent: 100,
+  durationMs: 260,
+};
+
 // Presence follows its owner; only a missing heartbeat should expire it.
 export const PET_PRESENCE_LEASE_TIMEOUT_MS = 120_000;
 export const PET_PRESENCE_HEARTBEAT_INTERVAL_MS = 15_000;
@@ -208,7 +219,7 @@ export interface PetRuntimeClipSource {
   readonly revision: string;
   readonly suiteId: string;
   readonly idleSrc: string;
-  readonly bindings: readonly { actionGroupId: string; materialId: string; clipId: string }[];
+  readonly bindings: readonly { actionGroupId: string; materialId: string; clipId: string; slot: PetVisualSlot }[];
   readonly clips: readonly PetRuntimeCompiledClip[];
 }
 
@@ -222,6 +233,8 @@ export type PetRuntimePlaybackEvent = {
   revision: string;
 } & (
   | { type: "started" }
+  /** Another trusted touch on the same input during this presentation. */
+  | { type: "touch-repeat" }
   | {
       type: "visible";
       presentation: "clip" | "static";
@@ -277,6 +290,7 @@ export interface PetRuntimeSnapshot {
   availableActionCapabilities: readonly string[];
   dividerPercent: number;
   appearance: PetAppearanceConfig;
+  touchBounce?: PetTouchBouncePreferences;
 }
 
 export interface PetRuntimeAnimationProjection {
@@ -304,7 +318,7 @@ export type PetRuntimeCommand =
   | { type: "open-context-menu-pose" }
   | { type: "close-context-menu-pose"; delayMs: number }
   | { type: "update-scheduler-config"; schedulerConfig: PetSchedulerConfig }
-  | { type: "commit-snapshot"; snapshot: PetRuntimeSnapshot }
+  | { type: "commit-snapshot"; snapshot: PetRuntimeSnapshot; touchBounceOnly?: true }
   | {
       type: "update-rest-duration-overrides";
       restDurationOverrides: PetRuntimeFreeActivityDurationOverrides;
@@ -342,7 +356,7 @@ export type PetRuntimeCommand =
    * nor immediate ones may start in between bubbles. The id is the reply
    * identity, so a late end from an older reply cannot release a newer one.
    */
-  | { type: "begin-speech-playback"; playbackId: string; allowQuickActions?: boolean }
+  | { type: "begin-speech-playback"; playbackId: string; allowQuickActions?: boolean; allowPetClicks?: boolean }
   | { type: "end-speech-playback"; playbackId: string }
   | {
       type: "play-action-group";

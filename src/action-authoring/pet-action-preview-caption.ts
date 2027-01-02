@@ -106,7 +106,7 @@ export function createPreviewCaption(host: HTMLElement, petScale = 1, bubbleEdit
 			playbackId = event.playbackId;
 			return;
 		}
-		if (event.playbackId !== playbackId) return;
+		if (event.playbackId !== playbackId || event.type === 'touch-repeat') return;
 		if (event.type === 'finished') return clear();
 		if (event.type === 'progress') {
 			if (!clip) return;
@@ -114,9 +114,9 @@ export function createPreviewCaption(host: HTMLElement, petScale = 1, bubbleEdit
 			return render();
 		}
 		if (!source || clip || cancelStill) return;
-		if (event.presentation === 'clip') {
+		if (event.presentation === 'clip' && source.trigger === 'scheduler.free-activity') {
 			const id = event.selection.clipRef?.id;
-			if (!id || source.trigger !== 'scheduler.free-activity') return;
+			if (!id) return;
 			clip = { id, durationMs: event.durationMs ?? Infinity, atMs: event.atMs ?? 0, plan: [], cues: [] };
 			return refreshLines(source);
 		}

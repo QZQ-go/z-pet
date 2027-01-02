@@ -1,4 +1,5 @@
 import { createRuntimePetClipReaders, matchesPetClipIdle } from "../asset-store/pet-clip-assets";
+import { isPetClickSource } from "./pet-feedback-target";
 import type { PetClipCandidate, PetRuntimeClipSource, PetRuntimeClipResolution, PetRuntimeCompiledClip } from "./pet-runtime-contract";
 
 /** An optional pose check must leave time for the usual flip if the idle file stalls. */
@@ -26,9 +27,12 @@ export async function resolveClip(
   signal: AbortSignal,
 ): Promise<PetRuntimeClipResolution> {
   const id = selection.clipRef.id;
+  const touch = isPetClickSource(selection.source);
+  const slot = touch ? "feedback-head-pat" : "free-activity";
   if (signal.aborted || version !== source.revision || selection.suiteId !== source.suiteId || !selection.clipRef.enabled
-    || (selection.source !== "automatic" && selection.source !== "preview")
+    || (!touch && selection.source !== "automatic" && selection.source !== "preview")
     || !source.bindings.some(binding => binding.actionGroupId === selection.actionGroupId
+      && (selection.source === "preview" || binding.slot === slot)
       && binding.materialId === selection.materialId && binding.clipId === id)) {
     return {ok: false, reason: "stale"};
   }

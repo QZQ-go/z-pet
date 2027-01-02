@@ -54,6 +54,12 @@ function motionLimit(profile?: PetPerformanceProfile) {
 function desktopStatus(entry: Entry, data: Preview) {
   if (!entry.material.enabled) return "素材已停用";
   if (!entry.material.clipRef?.enabled) return "短片已停用";
+  if (entry.headPat) {
+    const bindings = data.projection.triggerBindings;
+    const bound = bindings["pet-click.head"]?.actionGroupId === entry.actionGroupId
+      || bindings["pet-click.body"]?.actionGroupId === entry.actionGroupId;
+    return bound ? "点击桌宠并选中此素材时播放" : "未绑定点击区域";
+  }
   const route = data.projection.triggerBindings["scheduler.free-activity"];
   if (!route || (route.poolActionGroupIds ? !route.poolActionGroupIds.includes(entry.actionGroupId)
     : route.actionGroupId && route.actionGroupId !== entry.actionGroupId)) return "未加入自动自由活动";
@@ -221,6 +227,9 @@ function openEditor(
   }
 
   function onPlayback(event: PetRuntimePlaybackEvent) {
+    // Touch-repeat is a runtime caption/interaction signal, not a trial
+    // playback lifecycle event. It must not finish or reset the editor.
+    if (event.type === "touch-repeat") return;
     if (event.type === "started") {
       playingId = event.playbackId;
       fallback = "";

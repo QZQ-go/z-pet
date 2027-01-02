@@ -44,6 +44,8 @@ interface StoredPetPreferencesValue {
   aiPersona?: unknown;
   gallerySystemItemNames?: unknown;
   dividerPercent?: unknown;
+  touchBounceStrengthPercent?: unknown;
+  touchBounceDurationMs?: unknown;
   performancePowerMode?: unknown;
   rendererPreference?: unknown;
   themePreference?: unknown;
@@ -93,6 +95,8 @@ export function parseStoredPetPreferencesCandidate(
       aiPersona: parsed.aiPersona,
       gallerySystemItemNames: parsed.gallerySystemItemNames,
       dividerPercent: parsed.dividerPercent,
+      touchBounceStrengthPercent: parsed.touchBounceStrengthPercent,
+      touchBounceDurationMs: parsed.touchBounceDurationMs,
       performancePowerMode: parsed.performancePowerMode,
       rendererPreference: parsed.rendererPreference,
       themePreference: parsed.themePreference,
@@ -232,6 +236,8 @@ export function createPetPreferencesSaveCandidate(
     themePreference: preferences.themePreference ?? currentPreferences.themePreference,
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds ?? currentPreferences.replyBubbleDurationSeconds,
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds ?? currentPreferences.freeActivityIntervalSeconds,
+    touchBounceStrengthPercent: preferences.touchBounceStrengthPercent ?? currentPreferences.touchBounceStrengthPercent,
+    touchBounceDurationMs: preferences.touchBounceDurationMs ?? currentPreferences.touchBounceDurationMs,
     actionLinesEnabled: preferences.actionLinesEnabled ?? currentPreferences.actionLinesEnabled,
     freeActivityLineChancePercent: preferences.freeActivityLineChancePercent ?? currentPreferences.freeActivityLineChancePercent,
     petInteractions: preferences.petInteractions ?? currentPreferences.petInteractions,

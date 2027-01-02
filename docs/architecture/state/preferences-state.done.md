@@ -2,12 +2,14 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2027-01-02（内置小 Z 首次见面资格）
+> 最后更新：2027-01-02（内置小 Z 首次见面资格与桌宠轻弹偏好）
 > 更新触发：ActionGroup V2 与 actionRoutes canonical 持久事实收敛；套组动作模板迁移、显式选择持久化或退休 ID 失效边界变化；内置套组启动刷新、提交保护与本机展示偏好归属变化
-> Verified: 2027-01-01
+> Verified: 2027-01-02
 > Code-Anchor: src/shell/pet-first-meeting.ts#consumeFirstMeeting
 > Code-Anchor: src/state/pet-interaction-settings.ts#desktopPetSettings
 > Code-Anchor: src/state/pet-desktop-setting.ts#persistDesktopPetSetting
+> Code-Anchor: src/state/pet-touch-bounce-preferences.ts#resolvePetTouchBouncePreferences
+> Code-Anchor: src/pet-app/runtime-preferences.ts#syncPetRuntimePreferences
 > Code-Anchor: src/state/pet-preferences-types.ts#PetSuiteLibrary
 > Code-Anchor: src/state/pet-preferences-repository.ts#PreferencesSnapshot
 > Code-Anchor: src/state/pet-preferences-repository-service.ts#createPetPreferencesRepositoryService
@@ -67,6 +69,7 @@
 - `themePreference`（应用级 `light | dark`，默认 light；缺失 / 非法旧值经 sanitize 回落 light）
 - `replyBubbleDurationSeconds`（应用级桌面快捷回复气泡时长，默认 5 秒，sanitize 限制为 3–15 秒；不随套组导出）
 - `freeActivityIntervalSeconds`（当前用户 profile 共用的自由活动基础间隔，5–60 秒，默认 10 秒）
+- `touchBounceStrengthPercent`、`touchBounceDurationMs`（当前用户 profile 内所有桌宠共用的轻弹力度和时长，默认 100% 和 260 ms）
 - `actionLinesEnabled`（同一 profile 的桌面自动台词，默认开启）
 - `freeActivityLineChancePercent`（同一 profile 的自由活动台词概率，可选 10、25、75、100，缺失或不支持的值按 25 读取）
 - `petInteractions[suiteId]`（本机当前套组的 `touchAi`、`activityContext`，均只接受显式的布尔值 `true` 启用）
@@ -117,6 +120,8 @@
 「通用 → 自由活动」通过 `setFreeActivityClipsEnabled` 保存短片偏好。只有布尔值 `false` 关闭，旧数据缺少此字段时按开启读取，无须专门回写。开关与间隔共用[单字段保存](../../../src/state/pet-desktop-setting.ts)，遇到并发写入时基于最新修订重试。开关不随套组切换、替换或恢复而改变，也不进入 `.zpet`。此偏好限制[桌面自动短片](../runtime/pet-runtime.done.md#自由活动短片)。蓝图可明确试演选中素材，试演不改开关或桌面抽取进度。
 
 「通用 → 桌宠互动」的选择共用 `persistDesktopPetSetting`。并发冲突后按最新修订重算单个字段，失败时控件恢复已确认值。自由活动在下一次播放使用新频率。两个按套组保存的聊天选项分别影响触摸请求和自动活动上报。指定套组已切换或移除时放弃写入，读取时过滤未安装的 ID。复制、导入或删后重装需重新开启这两项。关闭台词只抑制桌面自动展示，蓝图仍可试演。作者的 `lines` 与 `descriptions` 跟随动作组，开关、频率与互动事实留在本机配置，不进入桌宠包或应用备份。[互动偏好](../../../src/state/pet-interaction-settings.ts) · [动作组契约](../runtime/pet-action-group-contract.done.md)
+
+「高级 → 桌宠交互」通过 `setTouchBouncePreferences` 在当前 profile 的 canonical `preferences.json` 顶层保存轻弹参数。滑杆单独提交对应字段，「恢复默认」在一次 `app-field` 提交中复位两项。提交基于持久化快照修订，保留内置套组原始记录。遇到并发修订时用最新快照重试。读取时缺失、越界或偏离步长的值各自回落默认。偏好随当前 profile 重载，换宠继续沿用。隔离实例读取各自的 profile。套组和 `.zpet` 包不含此配置。桌宠从启动偏好及后续修订快照取值，单独更新轻弹参数时沿用当前演出及其计时。2027-01-02 核验见[轻弹任务记录](../../tasks/done/ZP-2027-0004-pet-touch-bounce.md)。[持久化](../../../src/state/pet-desktop-setting.ts#persistDesktopPetSetting) · [读取规则](../../../src/state/pet-touch-bounce-preferences.ts#resolvePetTouchBouncePreferences) · [运行时快照](../../../src/pet-app/runtime-preferences.ts#syncPetRuntimePreferences)
 
 本机应用偏好 `petRecommendationsDismissed` 仅保存显式的 `true`。用户点 × 时通过 `dismissPetRecommendations` 提交。读取、保存时按[套组数量和既有偏好](../../../src/state/pet-preferences-suite-library.ts)判断是否已收起，保存同时检查变更前的库，覆盖旧用户首次操作即删除的情况。此字段不随单只桌宠导出。
 

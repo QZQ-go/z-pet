@@ -2,7 +2,8 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
-import { mockFlipClip } from '../runtime/pet-clip-test-helpers';
+import { mockPetClip } from '../runtime/pet-clip-test-helpers';
+import * as clipResolver from '../runtime/pet-clip-resolver';
 import { createPetPerformanceProfile, type PetPerformanceProfile } from '../runtime/pet-performance-profile';
 import { createBuiltinPetSuite } from '../state/pet-system-suite-template';
 import { createActionWorkflowPreviewData, mountActionWorkflowPreview, type WorkflowPreviewState } from './pet-action-workflow-preview';
@@ -16,7 +17,14 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-function mountPreview(data = createActionWorkflowPreviewData()) {
+function stillHeadPatSuite() {
+	const suite = createBuiltinPetSuite();
+	const headPat = suite.actionGroupsV2!.groups.find(group => group.id === 'feedback-head-pat')!;
+	for (const material of headPat.visual.materialPool.materials) delete material.clipRef;
+	return suite;
+}
+
+function mountPreview(data = createActionWorkflowPreviewData(stillHeadPatSuite())) {
 	const host = document.createElement('div');
 	let snapshot: WorkflowPreviewState;
 	let emissions = 0;
@@ -28,7 +36,7 @@ function mountPreview(data = createActionWorkflowPreviewData()) {
 }
 
 function createTemplatePreviewData(templateId: string, performanceProfile?: PetPerformanceProfile, actionGroupId = 'rest-phone') {
-	const suite = createBuiltinPetSuite();
+	const suite = stillHeadPatSuite();
 	suite.actionGroups = suite.actionGroups!.map((group) => group.id === actionGroupId
 		? { ...group, selectedAppliedActionId: templateId }
 		: group);
@@ -36,6 +44,62 @@ function createTemplatePreviewData(templateId: string, performanceProfile?: PetP
 }
 
 describe('action workflow preview session', () => {
+	const headClickChain = 'chain-pet-click.head-feedback-head-pat';
+
+	function mockHeadPatClip() {
+		mockPetClip(60, 'idle');
+		return vi.mocked(clipResolver.resolveClip);
+	}
+
+	it.each(['connection', 'inspector'])('plays the built-in head-pat clip from the %s with only its single-touch caption', async entry => {
+		const resolve = mockHeadPatClip();
+		const { preview, chain, host, state } = mountPreview(createActionWorkflowPreviewData());
+		const head = chain(headClickChain);
+		const material = head.action.lineMaterials!.find(item => item.clipId === 'head-pat')!;
+		expect(material.clipEnabled).toBe(true);
+		vi.spyOn(Math, 'random').mockReturnValue(0);
+		head.action.lines = [
+			{ trigger: 'pet-click.head', touch: 'single', materialId: material.id, text: '慢一点。' },
+			{ trigger: 'pet-click.head', touch: 'repeat', materialId: material.id, text: '好多次！' },
+		];
+		if (entry === 'connection') preview.play(head);
+		else preview.playAction(head.action);
+		expect(state().clipDurationMs).toBe(2_500);
+		await vi.advanceTimersByTimeAsync(80);
+		expect(resolve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({
+			actionGroupId: head.action.id, materialId: material.runtimeId, clipRef: { id: 'head-pat', enabled: true },
+		}), expect.anything(), expect.anything());
+		expect(host.querySelector('canvas.pet-clip')).not.toBeNull();
+		expect(host.querySelector('[data-action-preview-line]')?.getAttribute('aria-label')).toBe('慢一点。');
+		await vi.advanceTimersByTimeAsync(2_500);
+		expect(state().phase).toBe('idle');
+		expect(host.querySelector('[data-action-preview-line], canvas.pet-clip')).toBeNull();
+	});
+
+	it.each(['present', 'missing', 'unbound'] as const)('tries a specific repeated-touch line with a %s head-pat clip', async (availability) => {
+		const resolve = mockHeadPatClip();
+		if (availability === 'missing') resolve.mockResolvedValue({ ok: false, reason: 'missing' });
+		const data = availability === 'unbound' ? createActionWorkflowPreviewData(stillHeadPatSuite()) : createActionWorkflowPreviewData();
+		const { host, preview, chain, state } = mountPreview(data);
+		const { action } = chain(headClickChain);
+		const material = action.lineMaterials!.find(item => item.clipId === 'head-pat') ?? action.lineMaterials![0];
+		const repeat = { trigger: 'pet-click.head' as const, touch: 'repeat' as const, materialId: material.id, text: '再来一下。' };
+		action.lines = [{ ...repeat, touch: 'single', text: '第一次。' }, repeat];
+		preview.playLine(action, repeat);
+		await vi.advanceTimersByTimeAsync(2 * PET_FLIP_TRANSITION_MS);
+		expect(host.querySelector('[data-action-preview-line]')?.getAttribute('aria-label')).toBe(repeat.text);
+		if (availability === 'present') {
+			expect(host.querySelector('canvas.pet-clip')).not.toBeNull();
+			expect(state().clipDurationMs).toBe(2_500);
+		} else {
+			expect(host.querySelector('canvas.pet-clip')).toBeNull();
+			expect(state().clipDurationMs).toBeUndefined();
+			expect(host.querySelector('.pet--feedback-head-pat')).not.toBeNull();
+			if (availability === 'unbound') expect(resolve).not.toHaveBeenCalled();
+			else expect(resolve).toHaveBeenCalled();
+		}
+	});
+
 	it('shows the clip length during preparation and switches to the actual portrait on restricted playback', async () => {
 		const profile = createPetPerformanceProfile('mac', { powerMode: 'low-power' });
 		const { preview, state, data, host } = mountPreview(createActionWorkflowPreviewData(createBuiltinPetSuite(), {}, profile));
@@ -50,7 +114,7 @@ describe('action workflow preview session', () => {
 	});
 
 	it('opens and replays the selected cue on the landing frame without flashing the clip start', async () => {
-		const decode = mockFlipClip(240);
+		const decode = mockPetClip(240);
 		const { preview, state, data, host } = mountPreview();
 		const action = data.viewModel.stateGroups.flatMap(group => group.actions).find(group => group.id === 'xiaoz-butterfly')!;
 		const line = action.lines!.find(entry => 'cues' in entry)!;

@@ -34,7 +34,7 @@ it('evicts the least recently used page when the mask cache reaches 256 entries'
 describe('bundled performances', () => {
   it('keeps export preflight sizes in sync with all bundled pages', async () => {
     const pages = Object.keys(BUILT_IN_CLIP_PAGE_SOURCES);
-    expect(pages.length).toBe(160);
+    expect(pages.length).toBe(170);
     expect(pages.some(id => id.includes('/butterfly/'))).toBe(true);
     expect(Object.keys(BUILT_IN_CLIP_PAGE_BYTES).sort()).toEqual(pages.sort());
     await Promise.all(pages.map(async id => {
@@ -44,7 +44,7 @@ describe('bundled performances', () => {
 
   // The longest case decodes 40 full WebP sheets (67 million pixels) in WASM.
   it.each([
-    ['sleep', 120], ['stretch', 120], ['ice', 120], ['look', 120], ['phone', 240], ['butterfly', 240],
+    ['sleep', 120], ['stretch', 120], ['ice', 120], ['look', 120], ['phone', 240], ['butterfly', 240], ['head-pat', 60],
   ])('derives every %s mask from its final WebP alpha', async (name, frameCount) => {
     const pageCount = Math.ceil(frameCount / 6);
     const clip: PetSuiteClip = {

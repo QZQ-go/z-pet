@@ -3,6 +3,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStorageStub } from '../console/test-helpers';
 import { getPetPlaygroundDemoById } from '../playground/pet-playground-registry';
+import { mockPetClip } from '../runtime/pet-clip-test-helpers';
 import { PET_FLIP_TRANSITION_MS } from '../runtime/pet-runtime-contract';
 import { createBuiltinPetSuite } from '../state/pet-system-suite-template';
 import { createPetActionRouteId } from '../suite/pet-action-routes';
@@ -79,6 +80,13 @@ function mountReadonlyDemo(suite?: PetSuite): { root: HTMLElement; cleanup: () =
 	cleanups.push(cleanup);
 
 	return { root, cleanup };
+}
+
+function mountStillHeadPatDemo() {
+	const suite = createBuiltinPetSuite();
+	const headPat = suite.actionGroupsV2!.groups.find(group => group.id === 'feedback-head-pat')!;
+	for (const material of headPat.visual.materialPool.materials) delete material.clipRef;
+	return mountReadonlyDemo(suite);
 }
 
 function speechSuite(actionGroupIds: string[], frequency: 'reply' | 'paragraph' = 'reply'): PetSuite {
@@ -238,8 +246,9 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector<HTMLButtonElement>('[data-action-workflow-preview-action="feedback-head-pat"]')?.textContent).toBe('试演动作');
 	});
 
-	it('plays the selected action node through its bound route from the preview toolbar', () => {
+	it('plays the selected action node through its bound route from the preview toolbar', async () => {
 		vi.useFakeTimers();
+		mockPetClip(60, 'idle');
 		const { root, cleanup } = mountDemo();
 		selectAction(root);
 		const playbackButton = root.querySelector<HTMLButtonElement>('[data-action-workflow-replay]');
@@ -250,9 +259,10 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('[data-action-workflow-runtime-action]')?.textContent).toBe('摸头反馈组');
 		expect(root.querySelector('[data-action-workflow-edge="chain-pet-click.head-feedback-head-pat"][data-action-workflow-edge-kind="trigger"]')?.classList.contains('is-active')).toBe(true);
 		expect(playbackButton?.getAttribute('aria-label')).toBe('重播上次试演');
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
 		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"][aria-current="true"]')).not.toBeNull();
+		expect(root.querySelector('canvas.pet-clip')).not.toBeNull();
 
 		cleanup();
 	});
@@ -266,8 +276,9 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(controls.map((control) => control.value)).toEqual(['pet-click.body', 'ai.expression.shy', '']);
 	});
 
-	it('selects and previews a disconnected action without inventing a trigger connection', () => {
+	it('selects and previews a disconnected action without inventing a trigger connection', async () => {
 		vi.useFakeTimers();
+		mockPetClip(60, 'idle');
 		const suite = createBuiltinPetSuite();
 		const { root } = mountEditableDemo({
 			...suite,
@@ -287,7 +298,8 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('[data-action-workflow-duration="feedback-head-pat"]')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-edit-assets="feedback-head-pat"]')).not.toBeNull();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-preview-action="feedback-head-pat"]')!.click();
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
+		expect(root.querySelector('canvas.pet-clip')).not.toBeNull();
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
 		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"]')?.getAttribute('aria-current')).toBe('true');
 		expect(root.querySelector('.pet-action-workflow__graph-edge.is-active')).toBeNull();
@@ -700,7 +712,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('keeps WebKit pinch alive across preview rerenders and stops it on blur or cleanup', () => {
 		vi.useFakeTimers();
-		const { root, cleanup } = mountDemo();
+		const { root, cleanup } = mountStillHeadPatDemo();
 		selectAction(root);
 		const inspector = root.querySelector('[data-action-workflow-inspector-host]')!;
 		expect(gesture(inspector, 'gesturestart', 1).defaultPrevented).toBe(false);
@@ -752,7 +764,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('continues dragging across playback rerenders and clears pointer handlers on cancel and cleanup', () => {
 		vi.useFakeTimers();
-		const { root, cleanup } = mountDemo();
+		const { root, cleanup } = mountStillHeadPatDemo();
 		root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger-chain]')!.click();
 		const viewport = root.querySelector('[data-action-workflow-graph-viewport]')!;
 		pointer(viewport, 'pointerdown', 100, 100);
@@ -795,7 +807,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 		expect(root.querySelector('[data-action-workflow-state="user-feedback"]')).not.toBeNull();
 		expect(root.querySelector<HTMLSelectElement>('[data-action-workflow-state-select]')!.value).toBe('user-feedback');
-		expect(root.textContent).toContain('摸头');
+		expect(root.textContent).toContain('点击上半身');
 		expect(root.textContent).toContain('摸头反馈组');
 		expect(root.textContent).toContain('回到静息');
 
@@ -806,7 +818,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(inspector?.textContent).toContain('回落目标');
 		expect(inspector?.textContent).toContain('回到静息');
 		expect(root.querySelector('[data-action-workflow-edge="chain-pet-click.head-feedback-head-pat"][data-action-workflow-edge-kind="trigger"]')).not.toBeNull();
-		expect(root.querySelector('[data-action-workflow-edge-trigger="trigger-pet-click.head"]')?.textContent).toContain('摸头');
+		expect(root.querySelector('[data-action-workflow-edge-trigger="trigger-pet-click.head"]')?.textContent).toContain('点击上半身');
 
 		cleanup();
 	});
@@ -830,7 +842,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('runs only the clicked trigger edge and returns its looping action to the hub at the group hold', () => {
 		vi.useFakeTimers();
-		const { root, cleanup } = mountDemo();
+		const { root, cleanup } = mountStillHeadPatDemo();
 		const chainId = 'chain-pet-click.head-feedback-head-pat';
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-node="feedback-shy"]')?.click();
 		const edge = root.querySelector<SVGPathElement>(`[data-action-workflow-edge-trigger-chain="${chainId}"]`);
@@ -876,7 +888,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		vi.useRealTimers();
 	});
 
-	it('keeps discrete phase feedback without the traveler under reduced motion', () => {
+	it('keeps discrete phase feedback without the traveler under reduced motion', async () => {
 		vi.useFakeTimers();
 		vi.stubGlobal('matchMedia', (query: string) => ({
 			matches: true,
@@ -893,9 +905,10 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('trigger');
 		expect(root.querySelector('[data-action-workflow-traveler]')).toBeNull();
 		expect(root.querySelector('.pet-action-workflow__graph-edge.is-active')).not.toBeNull();
-		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
+		await vi.advanceTimersByTimeAsync(PET_FLIP_TRANSITION_MS);
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('action');
 		expect(root.querySelector('[data-action-workflow-node="feedback-head-pat"][aria-current="true"]')).not.toBeNull();
+		expect(root.querySelector('canvas.pet-clip')).toBeNull();
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.click();
 		expect(root.querySelector('[data-action-workflow-runtime]')?.getAttribute('data-action-workflow-runtime-phase')).toBe('fallback');
 		expect(root.querySelector('[data-action-workflow-traveler]')).toBeNull();
@@ -909,7 +922,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('keeps the hub current when an entrance is interrupted before landing', () => {
 		vi.useFakeTimers();
-		const { root } = mountDemo();
+		const { root } = mountStillHeadPatDemo();
 		root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger="trigger-pet-click.head"]')!.click();
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS / 2);
 		root.querySelector<HTMLButtonElement>('[data-action-workflow-stop]')!.click();
@@ -1021,7 +1034,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it.each(['button', 'Escape', 'canvas'] as const)('dismisses the inspector using %s without changing playback or the canvas transform', (dismiss) => {
 		vi.useFakeTimers();
-		const { root } = mountDemo();
+		const { root } = mountStillHeadPatDemo();
 		const stage = root.querySelector('.pet-stage');
 		root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger="trigger-pet-click.head"]')!.click();
 		vi.advanceTimersByTime(PET_FLIP_TRANSITION_MS);
@@ -1067,7 +1080,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('folds and restores the preview without restarting its looping playback', () => {
 		vi.useFakeTimers();
-		const { root } = mountDemo();
+		const { root } = mountStillHeadPatDemo();
 		const stage = root.querySelector('.pet-stage');
 		const toggle = root.querySelector<HTMLButtonElement>('[data-action-workflow-preview-toggle]')!;
 		expect(toggle.getAttribute('aria-expanded')).toBe('true');
@@ -1419,7 +1432,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 	it('preserves the live stage and playback while selecting nodes and zooming', () => {
 		vi.useFakeTimers();
-		const { root } = mountDemo();
+		const { root } = mountStillHeadPatDemo();
 		const stage = root.querySelector('.pet-stage');
 		const zoomIn = root.querySelector('[data-action-workflow-zoom-in]');
 		root.querySelector<HTMLButtonElement>('button[data-action-workflow-edge-trigger="trigger-pet-click.head"]')!.click();
@@ -1862,7 +1875,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 			});
 
 			openNotices(root);
-			root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="摸头"]')!.click();
+			root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="点击上半身"]')!.click();
 			const menu = root.querySelector<HTMLElement>('[data-action-workflow-bind-target-menu]')!;
 			expect(menu.querySelectorAll('.pet-ui-select-menu__group-label').length).toBeGreaterThanOrEqual(2);
 			const menuTrigger = menu.querySelector<HTMLButtonElement>('[data-select-menu-trigger]')!;
@@ -1988,7 +2001,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		});
 
 		openNotices(root);
-		root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="摸头"]')!.click();
+		root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="点击上半身"]')!.click();
 
 		const inspector = root.querySelector<HTMLElement>('[data-action-workflow-inspector]')!;
 		expect(inspector.getAttribute('data-action-workflow-selected')).toBe('trigger');
@@ -2017,7 +2030,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 		});
 
 		openNotices(root);
-		const unavailableLabel = root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="摸头"]');
+		const unavailableLabel = root.querySelector<HTMLButtonElement>('[data-action-workflow-edge-unavailable][aria-label*="点击上半身"]');
 		expect(unavailableLabel).not.toBeNull();
 		unavailableLabel!.click();
 
@@ -2050,7 +2063,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 		const notices = root.querySelector<HTMLElement>('[data-action-workflow-notices]')!;
 		expect(notices.hidden).toBe(false);
-		expect(openNotices(root).textContent).toContain('摸头');
+		expect(openNotices(root).textContent).toContain('点击上半身');
 		expect(root.querySelector('[data-action-workflow-graph-viewport] [data-action-workflow-notices]')).toBeNull();
 
 		const select = root.querySelector<HTMLSelectElement>('[data-action-workflow-canvas-toolbar] [data-action-workflow-state-select]')!;
@@ -2059,7 +2072,7 @@ describe('pet-playground-action-orchestration-workflow-demo', () => {
 
 		const refreshed = root.querySelector<HTMLElement>('[data-action-workflow-notices]')!;
 		expect(refreshed.hidden).toBe(true);
-		expect(refreshed.textContent).not.toContain('摸头');
+		expect(refreshed.textContent).not.toContain('点击上半身');
 		expect(refreshed.querySelector<HTMLElement>('[data-action-workflow-notices-panel]')?.hidden).toBe(true);
 
 		cleanup();

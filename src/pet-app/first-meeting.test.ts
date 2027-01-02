@@ -13,9 +13,10 @@ function pat(playbackId = 1, part: "head" | "body" = "head") {
 	};
 	const event = { playbackId, selection, revision: "1" };
 	const started: PetRuntimePlaybackEvent = { ...event, type: "started" };
+	const repeat: PetRuntimePlaybackEvent = { ...event, type: "touch-repeat" };
 	const visible: PetRuntimePlaybackEvent = { ...event, type: "visible", presentation: "static" };
 	const finished: PetRuntimePlaybackEvent = { ...event, type: "finished", outcome: "completed" };
-	return { started, visible, finished };
+	return { started, repeat, visible, finished };
 }
 
 function mount(early?: PetRuntimePlaybackEvent[]) {
@@ -58,6 +59,103 @@ async function openAfterPat() {
 }
 
 describe("小 Z 的初次见面", () => {
+	it("allows a real pat during the greeting or head invitation and hands off to keyboard-only interaction", () => {
+		const { meeting, stage, line } = mount();
+		const greeting = stage.dispatch.mock.calls[0][0];
+		expect(greeting).toMatchObject({ type: "begin-speech-playback", allowPetClicks: true, allowQuickActions: false });
+		line()!.onEnd();
+		expect(stage.dispatch).toHaveBeenLastCalledWith(greeting);
+		const { started, visible, finished } = pat();
+		meeting.handle(started);
+		meeting.handle(visible);
+		meeting.handle(finished);
+		line()!.onEnd();
+		expect(stage.dispatch).toHaveBeenLastCalledWith({ ...greeting, allowPetClicks: false, allowQuickActions: true });
+	});
+
+	it.each(["preparing", "speaking", "reading"])("finishes the ribbon line before a single repeat while %s", async when => {
+		const { started, repeat, visible, finished } = pat();
+		const { meeting, line, open } = mount(when === "preparing" ? [started, repeat] : [started]);
+		expect(line()).toBeUndefined();
+		meeting.handle({ ...visible, presentation: "clip", durationMs: 2_500 });
+		const ribbon = line()!;
+		expect(ribbon.text).toContain("发带");
+		if (when === "speaking") meeting.handle(repeat);
+		expect(line()).toBe(ribbon);
+		ribbon.onRevealed!();
+		if (when === "reading") meeting.handle(repeat);
+		expect(line()).toBe(ribbon);
+		meeting.handle(finished);
+		meeting.onIdle();
+		ribbon.onEnd();
+		expect(line()?.text).toContain("说好只摸一下");
+		line()!.onEnd();
+		expect(line()?.text).toContain("小键盘");
+		await meeting.openQuickInput();
+		expect(open).toHaveBeenCalledWith(expect.objectContaining({ ribbon: true }));
+	});
+
+	it("can add one response after the first line ends while the clip is still playing", () => {
+		const { meeting, line } = mount();
+		const { started, repeat, visible, finished } = pat();
+		meeting.handle(started);
+		meeting.handle(visible);
+		meeting.handle(pat(2).repeat);
+		meeting.handle(pat(1, "body").repeat);
+		line()!.onEnd();
+		expect(line()).toBeUndefined();
+		meeting.handle(repeat);
+		const response = line();
+		expect(response?.text).toContain("说好只摸一下");
+		meeting.handle(repeat);
+		expect(line()).toBe(response);
+		response!.onEnd();
+		meeting.handle(repeat);
+		expect(line()).toBeUndefined();
+		meeting.handle(finished);
+		meeting.onIdle();
+		expect(line()?.text).toContain("小键盘");
+	});
+
+	it("keeps a short pose's pending ribbon sentence intact when a second pose starts", () => {
+		const first = pat();
+		const { meeting, line } = mount([first.started, first.visible, first.finished]);
+		const ribbon = line()!;
+		const second = pat(2);
+		meeting.handle(second.started);
+		meeting.handle(second.visible);
+		expect(line()).toBe(ribbon);
+		ribbon.onEnd();
+		expect(line()?.text).toContain("说好只摸一下");
+	});
+
+	it("discards repeats when the head pose fails before the first frame", () => {
+		const first = pat();
+		const { meeting, line } = mount([first.started, first.repeat]);
+		meeting.handle({ ...first.finished, outcome: "failed" });
+		meeting.onIdle();
+		expect(line()?.text).toContain("点点我的头");
+		const second = pat(2);
+		meeting.handle(second.started);
+		meeting.handle(second.visible);
+		meeting.handle(second.finished);
+		line()!.onEnd();
+		expect(line()?.text).toContain("小键盘");
+	});
+
+	it("discards an unread ribbon line and its repeat when dragging takes over", async () => {
+		const { started, visible, repeat } = pat();
+		const { meeting, line, open } = mount([started, visible, repeat]);
+		const displaced = line()!;
+		meeting.onDragChange(true);
+		meeting.onDragChange(false);
+		displaced.onRevealed!();
+		displaced.onEnd();
+		expect(line()?.text).toContain("小键盘");
+		await meeting.openQuickInput();
+		expect(open).toHaveBeenCalledWith(expect.objectContaining({ ribbon: false }));
+	});
+
 	it("waits for the accepted touch, its visible frame, the full sentence and the return flip", async () => {
 		const { meeting, stage, open, line } = mount();
 		const { started, visible, finished } = pat();

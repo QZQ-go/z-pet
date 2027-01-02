@@ -1,6 +1,5 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
 import type { PetRuntime } from "../runtime/pet-runtime";
-import { resolvePetRuntimeSchedulerConfig } from "../state/pet-preferences-projection";
 import type {
 	PetRuntimeAvailableActionGroupMode,
 	PetRuntimeActionGroups,
@@ -11,8 +10,6 @@ import type {
 import type { PetMode } from "../runtime/pet-state";
 import type { PetActionTemplateDefinitionV1 } from "../runtime/pet-action-template-registry";
 import type { PetPreferences } from "../state/pet-preferences";
-import { getActiveSuite } from "../state/pet-preferences-service-state";
-import { resolveSuiteIdleMotionStyle } from "../state/pet-builtin-idle-motion";
 import type { PetActionCapabilityRouteDiagnostic } from "../suite/pet-action-capability-registry";
 import {
 	resolveClickFeedbackDurationOverrides,
@@ -37,21 +34,28 @@ interface SyncPetRuntimePreferencesOptions {
 	nextAppearance: PetAppearanceConfig;
 	runtimeProjection: PetRuntimePreferenceProjection;
 	generation: number;
+	schedulerConfig: PetRuntimeSnapshot["schedulerConfig"];
+	idleMotionStyle: PetRuntimeSnapshot["idleMotionStyle"];
+	touchBounce: NonNullable<PetRuntimeSnapshot["touchBounce"]>;
+	touchBounceOnly: boolean;
 }
 
 export function syncPetRuntimePreferences({
 	runtime,
 	nextPreferences,
 	nextAppearance,
-	 runtimeProjection,
+	runtimeProjection,
 	generation,
+	schedulerConfig,
+	idleMotionStyle,
+	touchBounce,
+	touchBounceOnly,
 }: SyncPetRuntimePreferencesOptions): void {
-	const nextSchedulerConfig = resolvePetRuntimeSchedulerConfig(nextPreferences);
 	const snapshot: PetRuntimeSnapshot = {
 		clipSource: runtimeProjection.clipSource,
 		generation,
-		idleMotionStyle: resolveSuiteIdleMotionStyle(getActiveSuite(nextPreferences), nextPreferences),
-		schedulerConfig: nextSchedulerConfig,
+		idleMotionStyle,
+		schedulerConfig,
 		restDurationOverrides: resolveRestDurationOverrides(
 			nextPreferences.actionEditorActionGroupSettings,
 		),
@@ -68,6 +72,7 @@ export function syncPetRuntimePreferences({
 		availableActionCapabilities: runtimeProjection.availableActionCapabilities,
 		dividerPercent: nextPreferences.dividerPercent,
 		appearance: nextAppearance,
+		touchBounce,
 	};
-	void runtime.dispatch({ type: "commit-snapshot", snapshot });
+	void runtime.dispatch({ type: "commit-snapshot", snapshot, ...(touchBounceOnly ? { touchBounceOnly: true } : {}) });
 }

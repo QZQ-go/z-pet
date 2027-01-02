@@ -7,8 +7,8 @@ import {
 
 describe('pet-playground-registry', () => {
 	it('exports only current review surfaces with the interaction blueprint as the default', () => {
-		expect(PET_PLAYGROUND_DEMOS).toHaveLength(4);
-		expect(getPetPlaygroundDemoById('touch-bounce')?.label).toBe('轻弹手感');
+		expect(PET_PLAYGROUND_DEMOS).toHaveLength(3);
+		expect(getPetPlaygroundDemoById('touch-bounce')).toBeUndefined();
 		expect(PET_PLAYGROUND_DEFAULT_DEMO_ID).toBe('action-orchestration-workflow');
 
 		const ids = PET_PLAYGROUND_DEMOS.map((demo) => demo.id);

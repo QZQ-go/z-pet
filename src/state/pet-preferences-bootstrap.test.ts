@@ -9,6 +9,7 @@ vi.mock("@tauri-apps/api/core", () => ({
 
 import { bootstrapPetPreferences } from "./pet-preferences-bootstrap";
 import { desktopPetSettings } from "./pet-interaction-settings";
+import { resolvePetTouchBouncePreferences } from "./pet-touch-bounce-preferences";
 import { countInlineImages } from "./pet-preferences-inline-image-migration";
 import { createDefaultPetPreferences } from "./pet-preferences-defaults";
 import { createFakePreferencesRepository } from "./pet-preferences-repository-fake";
@@ -327,6 +328,54 @@ describe("global free-activity settings", () => {
 		expect(commits[1]?.nextPreferences).toEqual({ ...preferences, freeActivityIntervalSeconds: 60, globalShortcuts: nativeShortcutChange });
 		expect(bootstrapped.service.getSnapshot()?.freeActivityIntervalSeconds).toBe(60);
 		bootstrapped.service.unmount();
+	});
+});
+
+describe("global touch bounce settings", () => {
+	it("reads prior profiles, updates the other window, and survives a suite switch and a restart", async () => {
+		const repository = createFakePreferencesRepository();
+		await repository.initializeDefault();
+		const envelope = repository.readDecodedEnvelope()!;
+		const original = createEditablePetPreferences();
+		const preferences = { ...original, touchBounceStrengthPercent: undefined, touchBounceDurationMs: 145 };
+		repository.writeCanonicalRaw(JSON.stringify({ ...envelope, preferences }));
+		const options = { repository, convergeSuiteGalleryOnLoad: false, assetStoreDriver: null };
+		const pet = await bootstrapPetPreferences(options);
+		const console = await bootstrapPetPreferences(options);
+		if (pet.status !== "ready" || console.status !== "ready") throw new Error("Preferences did not load");
+		const read = () => resolvePetTouchBouncePreferences(pet.service.getSnapshot()!);
+		expect(read()).toEqual({ strengthPercent: 100, durationMs: 260 });
+		expect(repository.readDecodedEnvelope()?.revision).toBe(envelope.revision);
+
+		const patch = { touchBounceStrengthPercent: 155, touchBounceDurationMs: 180 };
+		expect((await console.operations.setTouchBouncePreferences(patch)).status).toBe("committed");
+		await vi.waitFor(() => expect(read()).toEqual({ strengthPercent: 155, durationMs: 180 }));
+		expect(repository.readDecodedEnvelope()?.preferences).toEqual({ ...original, ...patch });
+		expect((await console.operations.setActiveSuiteId(original.suiteLibrary.suites[0].id)).status).toBe("committed");
+		pet.service.unmount();
+		console.service.unmount();
+
+		const reopened = await bootstrapPetPreferences(options);
+		if (reopened.status !== "ready") throw new Error(reopened.status);
+		expect(reopened.service.getSnapshot()).toMatchObject({
+			...patch,
+			suiteLibrary: { activeSuiteId: original.suiteLibrary.suites[0].id },
+		});
+		reopened.service.unmount();
+	});
+
+	it("rebases a single slider edit over a concurrent edit to the other field", async () => {
+		const preferences = createDefaultPetPreferences();
+		const { repository, commits } = createConvergenceRepository(
+			{ revision: 4, preferences },
+			{ conflictOnceWith: { revision: 5, preferences: { ...preferences, touchBounceStrengthPercent: 125 } } },
+		);
+		const opened = await bootstrapPetPreferences({ repository, convergeSuiteGalleryOnLoad: false, assetStoreDriver: null });
+		if (opened.status !== "ready") throw new Error(opened.status);
+		expect((await opened.operations.setTouchBouncePreferences({ touchBounceDurationMs: 460 })).status).toBe("committed");
+		expect(commits.map((commit) => commit.expectedRevision)).toEqual([4, 5]);
+		expect(opened.service.getSnapshot()).toMatchObject({ touchBounceStrengthPercent: 125, touchBounceDurationMs: 460 });
+		opened.service.unmount();
 	});
 });
 

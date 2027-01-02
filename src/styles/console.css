@@ -889,22 +889,41 @@
   min-width: 60px;
 }
 
-.pet-console-free-activity-actions {
+.pet-console-setting-slider-actions {
   justify-content: flex-end;
 }
 
-.pet-console-free-activity-slider {
+.pet-console-setting-slider {
   width: clamp(110px, 24cqi, 220px);
   margin: 0;
   accent-color: var(--pet-ui-accent);
 }
 
-.pet-console-free-activity-actions output {
+.pet-console-setting-slider-actions output {
   min-width: 40px;
   text-align: right;
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
   font-size: 13px;
+}
+
+[data-divider-workspace] {
+  container-type: inline-size;
+}
+
+.pet-console-pet-interaction-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+
+.pet-console-touch-bounce-row {
+  --pet-ui-settings-row-copy-min-width: 0px;
+}
+
+.pet-console-touch-bounce-row .pet-console-setting-slider-actions output {
+  min-width: 54px;
 }
 
 .pet-console-interval-label,

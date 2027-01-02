@@ -56,6 +56,7 @@ export function compilePetRuntimeActionGroup(
         }
       : {}),
     summary: {
+      stateGroupId: group.summary.stateGroupId,
       selectedTemplateFailureReason: group.summary.selectedTemplateFailureReason,
       hasRuntimeAction: group.summary.hasRuntimeAction,
       previewRuntimePlaybackType: group.summary.previewRuntimePlaybackType,

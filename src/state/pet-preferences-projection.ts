@@ -104,7 +104,7 @@ export function projectActiveSuiteFields(activeSuite: PetSuite) {
 export function projectPreferencesFromSuiteLibrary(
   suiteLibrary: PetSuiteLibrary,
   localAppState: PetLocalAppState,
-): PetPreferences {
+): Omit<PetPreferences, 'touchBounceStrengthPercent' | 'touchBounceDurationMs'> {
   const activeSuite = suiteLibrary.suites.find((suite) => suite.id === suiteLibrary.activeSuiteId)
     ?? suiteLibrary.suites[0];
   const activeSuiteGalleryItems = cloneGalleryItems(activeSuite.galleryItems);

@@ -13,6 +13,7 @@ import { bindPetActionMaterialClip, updatePetActionGroupState } from "../suite/p
 import type { PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
 import type { PetActionDescription, PetActionLine } from "../suite/pet-action-lines";
 import type { PetSuite, PetSuiteClip, SuiteAssetRef } from "../suite/pet-suite-model";
+import { isPetClipSlotAllowed, isPetHeadPatClipSlot } from "../suite/pet-material-clip";
 
 export interface ClipTarget {
   actionGroupId: string;
@@ -28,17 +29,20 @@ export function describeClip(clip: PetSuiteClip): string {
 
 export function clipMaterials(suite: PetSuite) {
   return (suite.actionGroupsV2?.groups ?? []).flatMap(group => {
-    if (group.lifecycle.state !== "active" || group.behavior.stateGroupId !== "free-activity"
-        || group.visual.slotRef !== "free-activity") return [];
+    const { behavior: { stateGroupId }, visual: { slotRef } } = group;
+    if (group.lifecycle.state !== "active" || !isPetClipSlotAllowed(stateGroupId, slotRef, "idle")) return [];
+    const headPat = isPetHeadPatClipSlot(stateGroupId, slotRef);
     return group.visual.materialPool.materials.map((material, index) => {
-      const actionName = group.display.name || suite.actionGroups?.find(item => item.id === group.id)?.name || "自由活动";
+      const actionName = group.display.name || suite.actionGroups?.find(item => item.id === group.id)?.name
+        || (headPat ? "摸头" : "自由活动");
       const number = group.visual.materialPool.materials.length > 1 ? ` · 素材 ${index + 1}` : "";
       const name = material.label ? `${actionName} · ${material.label}` : actionName + number;
       const clipId = material.clipRef?.id;
+      const clip = clipId && suite.clips && Object.prototype.hasOwnProperty.call(suite.clips, clipId)
+          ? suite.clips[clipId] : undefined;
       return {
-        actionGroupId: group.id, materialId: material.id, material, name,
-        clip: clipId && suite.clips && Object.prototype.hasOwnProperty.call(suite.clips, clipId)
-          ? suite.clips[clipId] : undefined,
+        actionGroupId: group.id, materialId: material.id, material, name, headPat,
+        clip: clip && isPetClipSlotAllowed(stateGroupId, slotRef, clip.kind) ? clip : undefined,
       };
     });
   });
@@ -96,8 +100,7 @@ function editMaterials(
   edit: (material: PetActionGroupMaterialV2, groupId: string) => PetActionGroupMaterialV2,
 ): PetSuite {
   const groups = suite.actionGroupsV2!.groups.map(group => {
-    if (group.lifecycle.state !== "active" || group.behavior.stateGroupId !== "free-activity"
-        || group.visual.slotRef !== "free-activity") return group;
+    if (group.lifecycle.state !== "active" || !isPetClipSlotAllowed(group.behavior.stateGroupId, group.visual.slotRef, "idle")) return group;
     const pool = group.visual.materialPool;
     const materials = pool.materials.map(material => edit(material, group.id));
     return { ...group, visual: { ...group.visual, materialPool: { ...pool, materials } } };

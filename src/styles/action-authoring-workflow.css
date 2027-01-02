@@ -1654,7 +1654,8 @@ button.pet-action-workflow__node:focus-visible {
 
 .pet-action-workflow__live-pet {
 	position: absolute;
-	inset: 0;
+	/* The preview renderer already reserves 20px above the subject. */
+	inset: 14px 0 0;
 }
 
 .pet-action-preview-bubble {
@@ -2413,6 +2414,9 @@ button.pet-action-workflow__node:focus-visible {
 	.pet-action-workflow__inspector-host { inset: 44px 8px 48px auto; }
 	.pet-action-workflow__live-header { min-height: 34px; }
 	.pet-action-workflow__live-stage { height: 120px; }
+	.pet-action-workflow__live-status { gap: 4px; padding-inline: 5px; }
+	.pet-action-workflow__live-status strong { flex-shrink: 2; }
+	[data-action-workflow-live-detail] { flex-shrink: 1; }
 	.pet-action-workflow__canvas-tools { left: 16px; bottom: 16px; }
 	.pet-action-workflow__pool-collapse { left: 16px; bottom: 58px; }
 	.pet-action-workflow__create-action-anchor { bottom: 16px; }

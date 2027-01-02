@@ -44,6 +44,7 @@ function mount({ touchAi = false, activityContext = false, actionLinesEnabled = 
     const event = { playbackId: ++id, selection, revision: "a" };
     interactions.handle({ ...event, type: "started" });
     return {
+      repeat() { interactions.handle({ ...event, type: "touch-repeat" }); },
       visible(presentation: "clip" | "static" = material.clipRef ? "clip" : "static", durationMs?: number, atMs?: number) {
         interactions.handle({ ...event, type: "visible", presentation, durationMs, atMs });
       },
@@ -66,6 +67,78 @@ beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
 
 describe("desktop interaction ownership", () => {
+  it("counts taps before the visible frame and extends only the pending decision on that playback", async () => {
+    const { start, host, present, ink, hide } = mount();
+    const pat = start(head, "pet-click.head", true);
+    await advance(450);
+    pat.repeat();
+    await advance(300);
+    expect(present).not.toHaveBeenCalled();
+    pat.visible("clip", 4_000);
+    await advance(150);
+    pat.repeat();
+    await advance(450);
+    expect(present).not.toHaveBeenCalled();
+    await advance(1);
+    expect(present).toHaveBeenCalledExactlyOnceWith("……怎么停了喵？", expect.any(Function));
+    pat.repeat();
+    await advance(500);
+    pat.repeat();
+    await advance(1_000);
+    expect(ink).toHaveBeenLastCalledWith("……怎么停了喵？");
+    expect(hide).not.toHaveBeenCalled();
+    expect(present).toHaveBeenCalledOnce();
+    expect(host.status).not.toHaveBeenCalled();
+  });
+
+  it("retains one pending model request and a single answer across further bounces", async () => {
+    const { start, host, present, hide } = mount({ touchAi: true });
+    let reply!: (result: PetInteractionResult) => void;
+    host.report.mockImplementation(() => new Promise(resolve => { reply = resolve; }));
+    const pat = start(head, "pet-click.head", true);
+    for (let i = 0; i < 9; i++) {
+      await advance(100);
+      pat.repeat();
+    }
+    await advance(500);
+    pat.repeat(); // The first run is closed even though preparation is ongoing.
+    expect(host.status).not.toHaveBeenCalled();
+    pat.visible("clip", 6_000);
+    await advance();
+    expect(host.report).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      playbackId: 1, kind: "touch", total: 10, touches: Array(8).fill("head"),
+    }));
+    pat.repeat();
+    await advance(600);
+    expect(host.cancel).not.toHaveBeenCalled();
+    reply({ status: "reply", text: "收到啦！" });
+    await advance(200);
+    pat.repeat();
+    await advance(500);
+    expect(host.status).toHaveBeenCalledOnce();
+    expect(host.confirm).toHaveBeenCalledOnce();
+    expect(hide).not.toHaveBeenCalled();
+    expect(present).toHaveBeenCalledExactlyOnceWith("收到啦！", expect.any(Function));
+  });
+
+  it("ignores stale taps and does not renew a silent decision", async () => {
+    const { start, host, present } = mount({ touchAi: true });
+    host.report.mockResolvedValue({ status: "silent" });
+    const old = start(head, "pet-click.head", true);
+    const pat = start(body, "pet-click.body", true);
+    pat.visible();
+    await advance(300);
+    old.repeat();
+    await advance(151);
+    expect(host.report).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      playbackId: 2, total: 2, touches: ["head", "body"],
+    }));
+    pat.repeat();
+    await advance(500);
+    expect(host.status).toHaveBeenCalledOnce();
+    expect(present).not.toHaveBeenCalled();
+  });
+
   it("waits for the visible face and merges head pats up to and including 450ms, without any host access", async () => {
     const { start, touch, present, hide, host } = mount();
     const first = start(head, "pet-click.head", true);
@@ -271,18 +344,18 @@ describe("desktop interaction ownership", () => {
     expect(present.mock.calls.map(([text]) => text)).toEqual(duration === 1_000 ? [] : ["轻一点点喵，发带要歪啦～"]);
   });
 
-  it("does not start a delayed touch decision after the still has ended", async () => {
+  it.each(["static", "clip"] as const)("does not start a delayed touch decision after the %s has ended", async presentation => {
     const { start, host, present } = mount({ touchAi: true });
-    start(head, "pet-click.head", true).visible("static", 400);
+    start(head, "pet-click.head", true).visible(presentation, 400);
     await advance(451);
     expect(host.status).not.toHaveBeenCalled();
     expect(present).not.toHaveBeenCalled();
   });
 
-  it("retires an unplaced model bubble at the earlier end of the pose", async () => {
+  it.each(["static", "clip"] as const)("retires an unplaced model bubble at the earlier end of the %s", async presentation => {
     const { start, host, hide, place, ink, present } = mount({ touchAi: true, delayPlacement: true });
     const pose = start(head, "pet-click.head", true);
-    pose.visible("static", 1_000);
+    pose.visible(presentation, 1_000);
     await advance(999);
     expect(hide).not.toHaveBeenCalled();
     await advance(1);

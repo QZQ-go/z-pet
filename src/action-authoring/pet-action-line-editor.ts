@@ -1,4 +1,5 @@
 import { escapeHtml } from '../chat/chat-html';
+import { PET_TRIGGER_SEMANTICS_BY_TOKEN } from '../suite/pet-trigger-semantics';
 import {
 	clonePetActionDescriptions,
 	clonePetActionLines,
@@ -18,8 +19,8 @@ import type { PetActionWorkflowActionGroup, PetActionWorkflowLineMaterial } from
 import { validatePetActionDescriptions, validatePetActionLines, type ActionLineValidationError } from './pet-action-text-validation';
 
 const triggers: Record<PetActionLineTrigger, string> = {
-	'pet-click.head': '摸头',
-	'pet-click.body': '点击身体',
+	'pet-click.head': PET_TRIGGER_SEMANTICS_BY_TOKEN['pet-click.head'].label,
+	'pet-click.body': PET_TRIGGER_SEMANTICS_BY_TOKEN['pet-click.body'].label,
 	'scheduler.free-activity': '自由活动',
 };
 
@@ -128,10 +129,10 @@ function renderFields(draft: Draft, options: ActionLineEditorOptions) {
 		${singles ? `<ol class="pet-action-line-editor__rows">${singles}</ol>` : ''}
 		${editable ? `<button class="pet-ui-button pet-ui-button--ghost" type="button" data-action-line-add
 			${entryCount(draft.lines) >= PET_ACTION_LINE_MAX_COUNT ? 'disabled' : ''}>添加台词</button>` : ''}
-		${materials.filter(item => item.clipId).map(item => renderClipSection(item, draft, options)).join('')}
+		${action.stateGroupId === 'free-activity' ? materials.filter(item => item.clipId).map(item => renderClipSection(item, draft, options)).join('') : ''}
 		${materials.length ? `<details data-action-descriptions>
 			<summary>素材描述</summary>
-			<p class="pet-ui-field__hint">启用桌宠互动后，聊天会优先使用这份素材的公开描述。短片的阶段描述可在时间轴里填写。</p>
+			<p class="pet-ui-field__hint">启用桌宠互动后，聊天会优先使用这份素材的公开描述。${action.stateGroupId === 'free-activity' ? '短片的阶段描述可在时间轴里填写。' : ''}</p>
 			${descriptions ? `<ul class="pet-action-line-editor__rows">${descriptions}</ul>` : ''}
 			${editable && available ? '<button type="button" class="pet-ui-button pet-ui-button--ghost" data-action-description-add>添加描述</button>' : ''}
 		</details>` : ''}`;

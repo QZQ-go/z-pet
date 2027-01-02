@@ -29,6 +29,7 @@ import {
 import { normalizeSuiteGalleryCatalog } from './pet-suite-asset-catalog';
 import { sanitizeFreeActivityLineChancePercent, sanitizePetInteractions } from './pet-interaction-settings';
 import { sanitizeBuiltinIdleMotionOverride } from './pet-builtin-idle-motion';
+import { sanitizeStoredPetTouchBouncePreferences } from './pet-touch-bounce-preferences';
 
 /** Whole-package replacement starts from the suite library, with no legacy input to migrate. */
 export function sanitizeSuitePackageReplacementPreferences(
@@ -46,6 +47,8 @@ export function sanitizeSuitePackageReplacementPreferences(
     themePreference: preferences.themePreference,
     replyBubbleDurationSeconds: preferences.replyBubbleDurationSeconds,
     freeActivityIntervalSeconds: preferences.freeActivityIntervalSeconds,
+    touchBounceStrengthPercent: preferences.touchBounceStrengthPercent,
+    touchBounceDurationMs: preferences.touchBounceDurationMs,
     actionLinesEnabled: preferences.actionLinesEnabled,
     freeActivityLineChancePercent: preferences.freeActivityLineChancePercent,
     petInteractions: preferences.petInteractions,
@@ -110,6 +113,7 @@ export function sanitizePetPreferences(preferences: PetPreferencesCandidate): Pe
 
   return {
     ...projected,
+    ...sanitizeStoredPetTouchBouncePreferences(preferences),
     suiteRecoverySlots: recoveryState.slots,
     suiteRecoveryCorruptSuiteIds,
     performancePowerMode: sanitizePerformancePowerMode(preferences.performancePowerMode),

@@ -8,6 +8,7 @@ import { createPetSuitePackageBundleFromEntries } from './pet-suite-package-sour
 import { PET_CLIP_PACKAGE_LIMITS } from './pet-suite-clip-manifest';
 import { ZPET_PACKAGE_LIMITS } from './pet-suite-package-format';
 import { parseManifest } from './pet-suite-clip-manifest';
+import { createFixtureActionGroup, createFixtureActionRoute } from './pet-suite-package-manifest-fixture';
 
 function sample(change?: (manifest: PetSuiteClipPackageManifest) => void) {
   const entries = createPetSuiteClipPackageFixture();
@@ -19,6 +20,17 @@ function sample(change?: (manifest: PetSuiteClipPackageManifest) => void) {
 
 function materials(manifest: PetSuiteClipPackageManifest) {
   return manifest.suite.actionGroups.groups[1].visual.materialPool.materials;
+}
+
+function addHeadPat(manifest: PetSuiteClipPackageManifest, clipId = 'yawn') {
+  const group = createFixtureActionGroup({
+    id: 'pat', stateGroupId: 'user-feedback', slotRef: 'feedback-head-pat', returnTarget: 'idle',
+    materials: [{ ...materials(manifest)[0], clipRef: { id: clipId, enabled: false } }],
+  });
+  group.behavior.trigger.triggerRef = 'pet-click.head';
+  manifest.suite.actionGroups.groups.push(group);
+  manifest.suite.actionRoutes.routes.push(createFixtureActionRoute('pet-click.head', { type: 'single', actionGroupId: 'pat' }, 'idle'));
+  return group;
 }
 
 // Simulate an RGBA decoder without requiring a platform WebP library in CI.
@@ -81,6 +93,32 @@ describe('v4 clip preflight', () => {
     const items = materials(result.manifest);
     expect(items[1].assetRef).toEqual(items[2].assetRef);
     expect(items.map(item => item.clipRef?.id)).toEqual(['yawn', 'gift', undefined]);
+  });
+
+  it('retains a disabled head-pat idle clip and touch lines beside ordinary free-activity clips', async () => {
+    const entry = { trigger: 'pet-click.head' as const, touch: 'repeat' as const, materialId: 'yawn', text: '轻一点～' };
+    const entries = sample(manifest => { addHeadPat(manifest).lines = [entry]; });
+    const result = await validatePetSuiteClipPackage(entries);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      const pat = result.manifest.suite.actionGroups.groups.find(group => group.id === 'pat')!;
+      expect(pat.lines).toEqual([entry]);
+      expect(pat.visual.slotRef).toBe('feedback-head-pat');
+      expect(pat.visual.materialPool.materials[0].clipRef).toEqual({ id: 'yawn', enabled: false });
+    }
+  });
+
+  it('rejects flip clips, other feedback slots and timed lines or descriptions on head-pat', async () => {
+    expect(await validatePetSuiteClipPackage(sample(manifest => { addHeadPat(manifest, 'gift'); })))
+      .toMatchObject({ ok: false, issue: { code: 'invalid-clip-slot' } });
+    expect(await validatePetSuiteClipPackage(sample(manifest => { addHeadPat(manifest).visual.slotRef = 'feedback-shy'; })))
+      .toMatchObject({ ok: false, issue: { code: 'invalid-clip-slot' } });
+    expect(await validatePetSuiteClipPackage(sample(manifest => {
+      addHeadPat(manifest).lines = [{ materialId: 'yawn', clipId: 'yawn', trigger: 'scheduler.free-activity', cues: [{ atMs: 0, text: '喵' }] }];
+    }))).toMatchObject({ ok: false, issue: { code: 'invalid-action-text' } });
+    expect(await validatePetSuiteClipPackage(sample(manifest => {
+      addHeadPat(manifest).descriptions = [{ materialId: 'yawn', clipId: 'yawn', cues: [{ atMs: 0, description: '闭眼' }] }];
+    }))).toMatchObject({ ok: false, issue: { code: 'invalid-action-text' } });
   });
 
   it('keeps v3 stills in the canonical parser and rejects either v4 field, including null', async () => {

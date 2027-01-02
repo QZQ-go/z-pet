@@ -160,6 +160,12 @@ export function createBuiltinPetSuite(): PetSuite {
     createdActionGroups,
   });
   const actionGroupMaterialPools = createDefaultSystemSuiteActionGroupMaterialPools();
+  const headPatAsset = appearanceRefs['feedback-head-pat']!;
+  actionGroupMaterialPools.push({
+    actionGroupId: 'feedback-head-pat',
+    coverAssetRef: headPatAsset,
+    materialRefs: [{ assetRef: headPatAsset, enabled: true, clipRef: { id: 'head-pat', enabled: true } }],
+  });
   for (const [actionGroupId, clipId] of [
     ['rest-phone', 'phone'],
     ['rest-tiptoe', 'look'],

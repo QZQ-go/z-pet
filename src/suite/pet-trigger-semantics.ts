@@ -6,7 +6,7 @@
 export const PET_TRIGGER_SEMANTICS = [
 	{
 		token: 'pet-click.head',
-		label: '摸头',
+		label: '点击上半身',
 		source: '用户互动',
 		sourceKey: 'user',
 		domainStateGroupId: 'user-feedback',
@@ -14,7 +14,7 @@ export const PET_TRIGGER_SEMANTICS = [
 	},
 	{
 		token: 'pet-click.body',
-		label: '点击身体',
+		label: '点击下半身',
 		source: '用户互动',
 		sourceKey: 'user',
 		domainStateGroupId: 'user-feedback',

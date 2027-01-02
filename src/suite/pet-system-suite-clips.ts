@@ -18,6 +18,7 @@ function bundledClip(id: string, kind: PetSuiteClip['kind'], frameCount = 120): 
 /** The app supplies these bindings for the reserved Xiao Z identity. */
 export function createSystemSuiteClips(): Record<string, PetSuiteClip> {
   return {
+    'head-pat': bundledClip('head-pat', 'idle', 60),
     sleep: bundledClip('sleep', 'idle'),
     stretch: bundledClip('stretch', 'idle'),
     // The full five seconds end on the small shiver.

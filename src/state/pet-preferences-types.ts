@@ -94,6 +94,9 @@ export interface PetPreferences {
   aiPersona?: PetAiPersona;
   gallerySystemItemNames: Record<string, string>;
   dividerPercent: number;
+  /** Profile-wide touch bounce controls, shared by every installed suite. */
+  touchBounceStrengthPercent: number;
+  touchBounceDurationMs: number;
   performancePowerMode: PetPerformancePowerMode;
   rendererPreference: PetRendererPreference;
   themePreference: PetThemePreference;
@@ -148,7 +151,7 @@ export interface PetWindowPosition {
   y: number;
 }
 
-export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionTemplates' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'replyBubbleDurationSeconds' | 'freeActivityIntervalSeconds' | 'globalShortcuts' | 'suiteLibrary' | 'suiteRecoverySlots' | 'suiteRecoveryCorruptSuiteIds' | 'localAppState'> & {
+export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'restConfig' | 'appearanceRefs' | 'actionEditorActionGroupSettings' | 'actionGroups' | 'actionGroupsV2' | 'actionTemplates' | 'actionRoutes' | 'createdActionGroups' | 'actionGroupMaterialPools' | 'removedActionEditorActionGroupIds' | 'triggerBindings' | 'galleryItems' | 'avatar' | 'aiPersona' | 'gallerySystemItemNames' | 'performancePowerMode' | 'rendererPreference' | 'themePreference' | 'replyBubbleDurationSeconds' | 'freeActivityIntervalSeconds' | 'globalShortcuts' | 'suiteLibrary' | 'suiteRecoverySlots' | 'suiteRecoveryCorruptSuiteIds' | 'localAppState' | 'touchBounceStrengthPercent' | 'touchBounceDurationMs'> & {
   schedulerConfig?: PetSchedulerConfig;
   restConfig?: PetRuntimeRestConfig;
   appearanceRefs?: SuiteAppearanceRefs;
@@ -179,6 +182,8 @@ export type PetPreferencesInput = Omit<PetPreferences, 'schedulerConfig' | 'rest
   suiteRecoverySlots?: Record<string, PetSuiteRecoverySlot>;
   suiteRecoveryCorruptSuiteIds?: string[];
   localAppState?: PetLocalAppState;
+  touchBounceStrengthPercent?: number;
+  touchBounceDurationMs?: number;
   installedAssetRegistry?: InstalledAssetRegistry;
 };
 

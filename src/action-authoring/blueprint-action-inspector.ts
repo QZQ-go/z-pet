@@ -381,19 +381,20 @@ function renderInspectorSpeechPoolSection(
 }
 
 function renderInspectorBehaviorSection(data: ActionWorkflowWorkspaceData, action: PetActionWorkflowActionGroup, editable: boolean): string {
+	const hasClip = action.lineMaterials?.some(material => material.enabled && material.clipEnabled);
 	if (!editable) {
 		return `
 			<section class="pet-action-workflow__inspector-section" aria-label="行为参数">
 				<h4>行为参数</h4>
 				<label class="pet-ui-field">
 					<div class="pet-ui-field__header">
-						<span class="pet-ui-field__title">动作模板</span>
+						<span class="pet-ui-field__title">${hasClip ? '静图模板' : '动作模板'}</span>
 					</div>
 					${renderTemplateDisplayMenu(action)}
 				</label>
 				<label class="pet-ui-field">
 					<div class="pet-ui-field__header">
-						<span class="pet-ui-field__title">时长</span>
+						<span class="pet-ui-field__title">${hasClip ? '静图时长' : '时长'}</span>
 					</div>
 					<input class="pet-ui-text-input" value="${action.duration}" readonly />
 				</label>
@@ -443,7 +444,7 @@ function renderInspectorBehaviorSection(data: ActionWorkflowWorkspaceData, actio
 			<h4>行为参数</h4>
 			<label class="pet-ui-field">
 				<div class="pet-ui-field__header">
-					<span class="pet-ui-field__title">停留时长</span>
+					<span class="pet-ui-field__title">${hasClip ? '静图停留时长' : '停留时长'}</span>
 					${durationOutput}
 				</div>
 				${durationControl}
@@ -451,7 +452,7 @@ function renderInspectorBehaviorSection(data: ActionWorkflowWorkspaceData, actio
 			</label>
 			<label class="pet-ui-field">
 				<div class="pet-ui-field__header">
-					<span class="pet-ui-field__title">动作模板</span>
+					<span class="pet-ui-field__title">${hasClip ? '静图模板' : '动作模板'}</span>
 				</div>
 				${templateControl}
 				${action.canEditTemplate && action.templateHint ? `<span class="pet-ui-field__hint">${action.templateHint}</span>` : ''}

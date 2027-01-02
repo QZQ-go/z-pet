@@ -19,7 +19,7 @@ afterEach(() => {
 	vi.useRealTimers();
 });
 
-function mountEditor(id = 'feedback-shy', multi = false) {
+function mountEditor(id = 'feedback-shy', multi = false, behaviorEditable = true) {
 	const data = createActionWorkflowPreviewData();
 	const group = data.viewModel.stateGroups.find(item => item.id === 'user-feedback')!;
 	const action = group.actions.find(item => item.id === id)!;
@@ -27,7 +27,7 @@ function mountEditor(id = 'feedback-shy', multi = false) {
 	const state = { ...createDefaultActionWorkflowWorkspaceState(), stateGroupId: group.id, selectedActionGroupId: id, previewCollapsed: true };
 	const root = document.createElement('div');
 	document.body.append(root);
-	const options = { behaviorEditable: true };
+	const options = { behaviorEditable, showClipTimeline: true };
 	root.innerHTML = renderActionWorkflowWorkspace(data, state, options);
 	const dispose = mountActionWorkflowWorkspace(root, data, state, options);
 	cleanups.push(dispose, () => root.remove());
@@ -56,6 +56,15 @@ function mountEditor(id = 'feedback-shy', multi = false) {
 }
 
 describe('action line authoring', () => {
+	it.each([true, false])('exposes head-pat single-line trials without a clip timeline with editing %s', (editable) => {
+		const { action, editor } = mountEditor('feedback-head-pat', false, editable);
+		expect(action.lineMaterials?.some(material => material.clipId === 'head-pat')).toBe(true);
+		expect(editor.querySelector('[data-action-line-trial]')).not.toBeNull();
+		expect(editor.querySelector<HTMLTextAreaElement>('[data-action-line-text]')?.readOnly).toBe(!editable);
+		expect(!!editor.querySelector('[data-action-line-add]')).toBe(editable);
+		expect(editor.querySelector('[data-clip-edit-material], .pet-action-line-editor__clip')).toBeNull();
+	});
+
 	it('keeps the last committed preview when a later edit fails and preserves newer validation feedback', async () => {
 		const { root, action, editor, enter } = mountEditor('feedback-head-pat');
 		let failNext = false;
