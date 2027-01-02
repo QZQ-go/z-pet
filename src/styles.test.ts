@@ -41,6 +41,8 @@ const THEME_TOKEN_KEYS: readonly string[] = [
 	'--pet-ui-surface-inset',
 	// 素材舞台底（2026-10-18）：角色图片预览 / 缩略图 / 画布节点的统一语义底色
 	'--pet-ui-surface-media-stage',
+	'--pet-ui-surface-desktop-bubble',
+	'--pet-ui-surface-desktop-bubble-highlight',
 	// code theme family（ZP-2026-0097.5）：聊天代码块的两主题固定深色表面对，归 canonical
 	'--pet-ui-code-surface',
 	'--pet-ui-code-text',
@@ -777,6 +779,12 @@ describe('semantic token contract', () => {
 				expect(value, `token ${key} must not reference page aliases`).not.toMatch(/--pet-(console|chat|lab)-/);
 			}
 		}
+	});
+
+	it('keeps light desktop speech on the plain raised surface without a highlight', () => {
+		const light = lightThemeScope as TokensScope;
+		expect(getTokenDeclaration(light, '--pet-ui-surface-desktop-bubble')).toBe('var(--pet-ui-surface-raised)');
+		expect(getTokenDeclaration(light, '--pet-ui-surface-desktop-bubble-highlight')).toBe('none');
 	});
 
 	it('derives accent and danger transparency from their base tokens', () => {

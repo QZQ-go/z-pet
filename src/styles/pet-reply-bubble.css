@@ -1,7 +1,5 @@
 .pet-reply-bubble-host {
-  --pet-reply-fill: color-mix(in srgb, var(--pet-ui-surface-raised) 91%, var(--pet-ui-accent));
-  --pet-reply-glint: color-mix(in srgb, var(--pet-ui-surface-raised) 96%, var(--pet-ui-on-action));
-  --pet-speech-bubble-fill: var(--pet-reply-fill);
+  --pet-speech-bubble-fill: var(--pet-ui-surface-desktop-bubble);
   --pet-speech-bubble-radius: 18px;
   --pet-speech-bubble-tail-top: clamp(16px, var(--pet-reply-tail-y, 50%), calc(100% - 16px));
   position: fixed;
@@ -25,7 +23,7 @@
   position: absolute;
   inset: 1px;
   border-radius: inherit;
-  background: radial-gradient(ellipse at 50% 0%, var(--pet-reply-glint), transparent 76%);
+  background-image: var(--pet-ui-surface-desktop-bubble-highlight);
   pointer-events: none;
 }
 
@@ -91,7 +89,8 @@
 }
 
 .pet-reply-bubble-host[data-pet-directed-bubble] .pet-reply-bubble__open {
-  background: radial-gradient(ellipse at 50% 0%, var(--pet-reply-glint), transparent 76%) var(--pet-speech-bubble-fill);
+  background-color: var(--pet-speech-bubble-fill);
+  background-image: var(--pet-ui-surface-desktop-bubble-highlight);
   translate: calc(-1 * var(--pet-line-root-x)) calc(-1 * var(--pet-line-root-y));
 }
 
@@ -202,7 +201,7 @@
 }
 
 .pet-reply-bubble-host[data-pet-activity] {
-  --pet-reply-fill: var(--pet-ui-surface-raised);
+  --pet-speech-bubble-fill: var(--pet-ui-surface-raised);
   --pet-speech-bubble-radius: 15px;
   width: 130px;
   pointer-events: none;
