@@ -2,7 +2,7 @@ ID: ZP-2027-0001
 Kind: maintenance
 Title: 统一在架桌宠和新制桌宠的上下呼吸默认值，保留轻摆选择
 Created: 2027-01-01
-Updated: 2027-01-01
+Updated: 2027-01-02
 Scope: 用户套组偏好、作者工具、应用内 Hatch、制作 Skill 与在架作品
 Related: ZP-2026-0184、ZP-2026-0241
 
@@ -10,13 +10,13 @@ Related: ZP-2026-0184、ZP-2026-0241
 
 ## 当前交接摘要
 
-维护者已确定要一次性处理在架作品，并让以后新制作的桌宠默认上下呼吸。内置小 Z 已由 [ZP-2026-0241](../done/ZP-2026-0241-builtin-xiaoz-idle-motion-choice.md) 完成，保留现有本机覆盖行为。2027-01-01 维护者已确认先改 z-pet 本机存储，显式保留 `sway` 与 `vertical`，发行包继续沿用兼容编码；当前应用已经支持 `vertical`，更新在架作品无需等新版应用发布。
+本机用户套组已显式保存 `sway` 与 `vertical`，发行包沿用兼容编码。新制桌宠由 z-pet-tool 0.3.6（`2417597`）默认输出上下呼吸，应用侧改动见 `6ff01cd4`。内置小 Z 的本机覆盖由 [ZP-2026-0241](./ZP-2026-0241-builtin-xiaoz-idle-motion-choice.md) 维护。
 
-2027-01-01 进展：三步的实现均已完成。第一步与第二步 B 在主仓 `6ff01cd4`（z-pet-tool 0.3.6 为 `2417597`）；第二步 A 按维护者决定的省事路径，直接把 8 个在架工程的当前续作清单改为 `vertical` 并升一个补丁号，已构包并通过 canonical 校验，落在 Studio `main` 本地提交 `00ccca1`（未推送，待维护者与其 2 个未推送提交一并推送）。**按维护者决定不打标签、不发布**：引入视频机制后大部分在架作品将召回重出。剩余为可选的人工验收（见验收与收尾）。
+8 个在架作品的续作清单已更新，候选包均通过 canonical 校验。2027-01-02 核对 Studio `origin/main` 已包含 `00ccca1`。本轮交付为作者工程和本地候选包，维护者决定将大部分作品留到引入视频机制后召回重出。macOS 隔离 WebView 已补验新旧包、重复导入、三处动效与重启持久化，相关结论已回填长期文档。
 
 ## 第一步 · z-pet 本机保存静息动效
 
-现有 [PetIdleMotionStyle](../../../src/runtime/pet-idle-motion-style.ts) 已包含 `sway`，目前[写入](../../../src/state/pet-preferences-service-operations.ts)与[套组清洗](../../../src/suite/pet-suite-normalization.ts)会省略它。旧数据缺字段时无法还原当年的用户意图，继续播放轻摆，不批量改写已安装套组。
+建单时，[PetIdleMotionStyle](../../../src/runtime/pet-idle-motion-style.ts) 已包含 `sway`，[写入](../../../src/state/pet-preferences-service-operations.ts)与[套组清洗](../../../src/suite/pet-suite-normalization.ts)会省略它。旧数据缺字段时继续播放轻摆，用户可主动选择并保存动效。
 
 | 场景 | 已确认的行为 |
 | --- | --- |
@@ -47,7 +47,7 @@ Related: ZP-2026-0184、ZP-2026-0241
 
 第二步 A 记录（2027-01-01）：官网目录刷新后 9 个作品仍全部为 v3，版本与建单时一致；公开 API 不暴露包 ID 与下载地址，包 ID 以基线清单为准。8 个原包的大小与 SHA-256 都与官网目录一致。
 
-**已落地（维护者决定走省事路径）**：直接改各工程的当前续作清单并升一个补丁号，**不打标签、不发布**——维护者说明引入视频机制后大部分在架作品将召回重出。Studio `main` 本地提交 `00ccca1`（未推送：其下还有维护者 2 个未推送提交，由维护者一并推送）。每个工程文件相对改动前只有 2 行插入、1 行替换（`metadata.version` 与新增的 `idleMotionStyle`），其余作者内容原样保留；各工程 README 与根索引表同步记录新版本与构建 SHA-256。砂金·戏浪已是 `vertical`，未改。
+依维护者决定，直接更新各工程的当前续作清单并升一个补丁号。本轮不打标签、不发布。Studio 提交 `00ccca1` 已可从 `origin/main` 追溯。每个工程文件相对改动前只有 2 行插入、1 行替换（`metadata.version` 与新增的 `idleMotionStyle`），各工程 README 与根索引表同步记录新版本与构建 SHA-256。砂金·戏浪原包已采用 `vertical`。
 
 | 作品 | 工程改动（Studio HEAD） | 构建包 | SHA-256 | 核对 |
 | --- | --- | --- | --- | --- |
@@ -73,7 +73,7 @@ Related: ZP-2026-0184、ZP-2026-0241
 
 ## 验收与收尾
 
-- [x] 逐项核销在架清单。新装更新包与默认构包均为上下呼吸，作者明确指定轻摆时仍为轻摆。未显式升级的已有套组保持原状，普通重复导入会新增副本。（8 个更新包经应用解析器读回均为 `vertical`，默认构包由 z-pet-tool 测试覆盖，显式 `sway` 仍读回轻摆；未把更新包装进任何本机 profile，已有套组与重复导入行为未改动。）
+- [x] 逐项核销在架清单。8 个更新包经应用解析器读回均为 `vertical`，默认构包与作者显式指定轻摆均有 z-pet-tool 测试覆盖。隔离实例实测旧包保留轻摆，新包安装为上下呼吸，普通重复导入生成独立套组。
 - [x] 覆盖缺字段、两种显式值和非法值。验证本机切换与重载、复制、v3 / v4 导入导出、备份恢复、小 Z 本机覆盖隔离。用隔离 WebView 抽查桌面、聊天和套组预览，确认手选轻摆仍生效。
 - [x] 记录作者工具测试、构包和验包回执。主仓库运行 `npm test`、`npm run build`、`npm run docs:check`。按最终实现回填[套组产品说明](../../product/桌宠套组产品说明.md)、[偏好存储](../../architecture/state/preferences-state.done.md)、[包契约](../../architecture/assets/pet-suite-package-and-asset-store.done.md)与[作者管线](../../architecture/assets/zpet-hatch-authoring-pipeline.done.md)。
 
@@ -85,9 +85,18 @@ Related: ZP-2026-0184、ZP-2026-0241
 | 清洗与非法值 | `src/state/pet-builtin-idle-motion.test.ts`：显式 `sway` 经 `sanitizePetPreferences` 保留；缺失与 `future-style` 清洗后都没有字段、生效值为轻摆，不会凭空造出选择。 |
 | 包往返（兼容编码） | `src/suite/pet-suite-package-export.test.ts`：v3 纯图与 v4 内置模板各带显式 `sway` 导出，包内均无 `idleMotionStyle`，重新导入后字段缺失且解析为轻摆；`vertical` 往返由原有用例覆盖。`src/backup/backup-service.test.ts`：备份 bundle 省略 `sway`、恢复后仍播轻摆；`vertical` 原有用例不变。`src/suite/pet-suite-package-manifest.test.ts` 维持包解析对 `sway` / 未知值按缺失处理。 |
 | 内置隔离 | 原有内置覆盖用例不变：内置分支仍只写顶层 `builtinIdleMotionOverride`，用户套组不受覆盖影响。 |
-| UI 接线 | `http://127.0.0.1:1420/?view=console-smoke&scenario=suite-list`（ego 浏览器，1500×733，DPR 2，内存沙盒）：用户卡片菜单选「上下呼吸」预览为 `vertical`，选「呼吸轻摆」后勾选翻转、预览为 `sway`、焦点回到触发按钮，再次点轻摆为无副作用的关闭；四次打开菜单均完整位于视口内，页面溢出为 0。smoke 夹具的用户套组由内置模板克隆、初始即 `vertical`，缺字段写盘只在上述单元测试可见。桌面与聊天舞台的解析入口未改动，由 `preferences-snapshot.test.ts` 与 `pet-chat-companion-stage-lifecycle.test.ts` 覆盖；未在本机开隔离 Tauri 窗口做实机观察。 |
+| UI 接线 | `http://127.0.0.1:1420/?view=console-smoke&scenario=suite-list`（ego 浏览器，1500×733，DPR 2，内存沙盒）。用户卡片菜单选「上下呼吸」预览为 `vertical`，选「呼吸轻摆」后勾选翻转、预览为 `sway`、焦点回到触发按钮，再次点轻摆时关闭菜单。四次打开菜单均完整位于视口内，页面溢出为 0。smoke 夹具初始为 `vertical`，缺字段写盘见单元测试和下方实机验收。桌面与聊天舞台分别由 `preferences-snapshot.test.ts` 与 `pet-chat-companion-stage-lifecycle.test.ts` 覆盖。 |
 | 作者工具 | z-pet-tool：`uv run pytest -q` 133 passed / 5 skipped（新增缺省 / 显式 `sway` / 显式 `vertical` / 显式动作组缺省四个 assemble 用例，Hatch 包构造器用例新增缺省断言）。主仓：`npm run build:authoring` 与 `ops/build-authoring-components.test.mjs` 通过，`cargo test --lib authoring_component` 4 项通过（锁文件与 Rust 常量一致）。 |
 | 透传 | `cargo test --lib idle_motion` 2 项通过（新增显式 `sway` 持久化断言），`cargo test --lib commands::assistant::app_tools` 62 项通过；`ops/pi/app-tools.test.mjs` 与 `src/assistant/assistant-app-tools.test.ts` 通过。 |
 | 主仓门禁 | `npm test` 494 个文件、7213 passed / 2 skipped；`npx tsc --noEmit`、`npx vite build`、`npm run docs:check`（仅 ZP-2026-0200 的记录年龄提示）、`npm run skills:check`、`git diff --check` 通过。本机日常 `npm run tauri dev` 实例在运行，完整 `npm run build` 会经 `build:pi` 重写运行中的 `resources/pi`，沿用 ZP-2026-0184 的做法拆开执行。 |
 
 长期文档已回填：[套组产品说明](../../product/桌宠套组产品说明.md)（显式保存与包编码）、[偏好存储](../../architecture/state/preferences-state.done.md)（按原始字段写入）、[包契约](../../architecture/assets/pet-suite-package-and-asset-store.done.md)（兼容编码、0.3.6 缺省与手写清单示例）与[作者管线](../../architecture/assets/zpet-hatch-authoring-pipeline.done.md)（工具 0.3.6、共用缺省）。
+
+### 隔离 WebView 实机验收（2027-01-02）
+
+在 macOS 27.2.1 Apple Silicon 上，以主仓 `797c62031` 启动隔离 Tauri WebView 小窗，使用独立 identifier、profile 和本机回环开发端口。用 Studio 续作清单重建山团团 0.3.2，SHA-256 与上表一致，再用 `00ccca1` 的父提交清单重建缺字段的 0.3.1。通过 `ops:pet-control` 在线安装和切换。从实际加载套组立绘的 WebView 读取每处 43 个静息帧的变换矩阵，DPR 为 2。
+
+- 0.3.2 安装两次得到不同套组 ID。桌面小窗、聊天舞台、套组卡片预览的纵向位移范围约为 4 CSS px，旋转均为 0°。聊天视口为 1040×641，控制台为 1180×721，桌面小窗各次测量为 430×512 至 564×512。
+- 0.3.1 初始缺字段，桌面轻摆幅度约 1.6°。经 `setSuiteIdleMotionStyle` 主动写入 `sway` 后，三处的轻摆幅度均约 1.6°，纵向位移范围约 4 CSS px。再次写入同值返回 `unchanged`，偏好修订号保持为 9。重启同一隔离 profile 后仍读取显式 `sway`，桌面继续轻摆，两个新版副本仍为 `vertical`。
+
+归档时用 Node 24.21.0 复跑主仓门禁。`npm test` 通过 500 个文件、7391 项，跳过 1 项。完整 `npm run build` 和 `npm run docs:check` 通过。
