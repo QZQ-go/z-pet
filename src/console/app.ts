@@ -505,8 +505,10 @@ export async function mountPetConsoleApp(
 			preferencesState.syncSnapshot(nextPreferences);
 			if (switched) {
 				Object.assign(actionEditorPanelState, createDefaultActionEditorPanelState());
+				surfaceState.setGalleryMediaFilter("all");
 				surfaceState.setGallerySourceFilter("all");
-				surfaceState.setGalleryPage(1);
+				surfaceState.setGalleryUsageFilter("all");
+				surfaceState.setGallerySearchQuery("");
 			}
 
 			// The suite panel restores focus after its own change. Other panels must drop

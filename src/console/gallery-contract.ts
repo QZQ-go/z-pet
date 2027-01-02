@@ -4,6 +4,7 @@ export type PetGalleryUsageFilter =
 	| "action-group-unused";
 
 export type PetGallerySourceFilter = "user" | "system" | "all";
+export type PetGalleryMediaFilter = "all" | "image" | "clip";
 
 export interface GalleryDeleteRequest {
 	suiteId: string;
@@ -27,5 +28,5 @@ export const PET_GALLERY_SOURCE_FILTER_OPTIONS: readonly {
 }[] = [
 	{ value: "user", label: "用户资产" },
 	{ value: "system", label: "系统素材" },
-	{ value: "all", label: "全部图片" },
+	{ value: "all", label: "全部来源" },
 ];

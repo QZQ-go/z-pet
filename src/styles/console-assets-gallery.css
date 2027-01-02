@@ -152,13 +152,33 @@
 	margin-left: auto;
 }
 
+.pet-gallery-library__kinds {
+  --pet-ui-segmented-control-item-min-height: 26px;
+  --pet-ui-segmented-control-item-padding: 0 9px;
+  --pet-ui-segmented-control-padding: 2px;
+  white-space: nowrap;
+  font-family: var(--pet-ui-font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-gallery-library__kinds [aria-pressed="true"] {
+  color: var(--pet-ui-action-selected-text);
+  background: var(--pet-ui-action-selected-bg);
+  border-color: color-mix(in srgb, var(--pet-ui-accent) 24%, transparent);
+}
+
 .pet-gallery-library__search {
 	--pet-ui-search-input-min-height: 30px;
 	--pet-ui-search-input-radius: 8px;
 	--pet-ui-search-input-font-size: 12px;
-	width: 190px;
-	min-width: 140px;
-	flex: 0 1 auto;
+	min-width: 0;
+	flex: 1 1 176px;
+}
+
+.pet-gallery-library__filters {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
 }
 
 .pet-gallery-library__filter {
@@ -174,7 +194,7 @@
 /* 原生 select 是隐藏 a11y 代理（pet-ui-native-select-proxy），可视控件为共享
    pet-ui-select-menu--compact；此处仅保留可视菜单的尺寸对齐。 */
 .pet-gallery-library__filter-menu {
-  min-width: 128px;
+  min-width: 104px;
   width: auto;
   white-space: nowrap;
 }
@@ -298,6 +318,49 @@
 
 .pet-gallery-card__preview-button--selectable {
 	cursor: pointer;
+}
+
+.pet-gallery-card__preview-button canvas[hidden],
+.pet-gallery-card__preview-button canvas:not([hidden]) + *,
+.pet-gallery-detail__related canvas[hidden],
+.pet-gallery-detail__related canvas:not([hidden]) + img {
+  display: none;
+}
+
+.pet-gallery-card__duration,
+.pet-gallery-card__clips {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  font: 500 11px/1.25 var(--pet-ui-font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-gallery-card__duration {
+  color: var(--pet-ui-on-action);
+  background: color-mix(in srgb, var(--pet-ui-action-solid) 84%, transparent);
+}
+
+.pet-gallery-card__duration::before {
+  content: "";
+  border-block: 4px solid transparent;
+  border-left: 6px solid currentColor;
+}
+
+.pet-gallery-card__clips {
+  color: var(--pet-ui-action-selected-text);
+  background: var(--pet-ui-action-selected-bg);
+  cursor: pointer;
+}
+
+.pet-gallery-card__clips:hover {
+  text-decoration: underline;
 }
 
 /* 选择态：左上角圆形勾选（视觉指示，交互由整卡按钮与 aria-pressed 承担）。 */
@@ -444,6 +507,185 @@
   text-overflow: ellipsis;
 }
 
+.pet-gallery-detail {
+  --pet-ui-secondary-window-width: min(784px, 100%);
+  --pet-ui-secondary-window-modal-padding: 16px;
+  --pet-ui-secondary-window-max-height: calc(100vh - 32px);
+  --pet-ui-secondary-window-radius: 16px;
+  --pet-ui-secondary-window-bar-padding: 12px 18px;
+  --pet-ui-secondary-window-title-size: 17px;
+  --pet-ui-secondary-window-body-gap: 18px;
+  --pet-ui-secondary-window-body-padding: 16px 18px 18px;
+  font-family: var(--pet-ui-font-body);
+  font-size: 13px;
+  color: var(--pet-ui-text);
+}
+
+.pet-gallery-detail .pet-ui-secondary-window__title,
+.pet-gallery-detail__portrait strong,
+.pet-gallery-detail__related strong {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.pet-gallery-detail__nav:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+  color: var(--pet-ui-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.pet-gallery-detail__nav button {
+  --pet-ui-button-font-size: 18px;
+  --pet-ui-button-padding: 0;
+  width: 30px;
+}
+
+.pet-gallery-detail .pet-gallery-detail__body {
+  grid-template-columns: minmax(254px, 1.2fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  height: min(472px, calc(100vh - 100px));
+  padding: var(--pet-ui-secondary-window-body-padding);
+}
+
+.pet-gallery-detail__stage {
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 12px;
+  background: var(--pet-ui-surface-media-stage);
+}
+
+.pet-gallery-detail__info {
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.pet-gallery-detail__info h3 {
+  margin: 4px 0 12px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.pet-gallery-detail__facts {
+  margin: 0 0 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.pet-gallery-detail__route span,
+.pet-gallery-detail__portrait span,
+.pet-gallery-detail__related span {
+  font-size: 12px;
+  color: var(--pet-ui-text-muted);
+}
+
+.pet-gallery-detail__binding {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 10px;
+  background: var(--pet-ui-surface);
+}
+
+.pet-gallery-detail__binding + .pet-gallery-detail__binding {
+  margin-top: 8px;
+}
+
+.pet-gallery-detail__route,
+.pet-gallery-detail__links {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.pet-gallery-detail__image,
+.pet-gallery-detail__portrait,
+.pet-gallery-detail__related button {
+  display: grid;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.pet-gallery-detail__image {
+  width: 100%;
+  height: 100%;
+  grid-template-rows: minmax(0, 1fr);
+  cursor: zoom-in;
+}
+
+.pet-gallery-detail__image img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pet-gallery-detail__portrait {
+  flex: 1 1 96px;
+  grid-template-columns: 44px minmax(0, 1fr);
+  border-radius: 6px;
+}
+
+.pet-gallery-detail__portrait strong {
+  display: block;
+  margin-top: 3px;
+  color: var(--pet-ui-text);
+}
+
+.pet-gallery-detail__related {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.pet-gallery-detail__related button {
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  padding: 6px 12px 6px 6px;
+  border: 1px solid var(--pet-ui-border);
+  border-radius: 10px;
+  background: var(--pet-ui-surface);
+}
+
+.pet-gallery-detail__related canvas,
+.pet-gallery-detail__related img,
+.pet-gallery-detail__portrait img {
+  width: 44px;
+  height: 44px;
+  object-fit: contain;
+  background: var(--pet-ui-surface-media-stage);
+  border-radius: 6px;
+}
+
+.pet-gallery-detail__related button:hover,
+.pet-gallery-detail__portrait:hover:enabled {
+  background: var(--pet-ui-action-selected-bg);
+}
+
+.pet-gallery-card__clips:focus-visible,
+.pet-gallery-detail__image:focus-visible,
+.pet-gallery-detail__related button:focus-visible,
+.pet-gallery-detail__portrait:focus-visible {
+  outline: var(--pet-ui-focus-outline);
+  outline-offset: -2px;
+}
+
 .pet-gallery-delete-modal {
 	--pet-ui-modal-z-index: 48;
 }
@@ -453,20 +695,36 @@
 	--pet-ui-dialog-body-font-size: 13px;
 }
 
+@media (max-width: 760px), (max-height: 540px) {
+  .pet-gallery-detail__facts {
+    margin-bottom: 12px;
+  }
+
+  .pet-gallery-detail__facts div {
+    grid-template-columns: minmax(72px, 0.7fr) minmax(0, 1fr);
+    padding: 4px 0;
+  }
+}
+
 @media (max-width: 700px) {
-	.pet-gallery-library__toolbar {
-		align-items: flex-start;
-	}
+  .pet-gallery-grid {
+    grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+    gap: 12px;
+  }
 
-	.pet-gallery-library__search {
-		flex: 1 1 100%;
-		width: auto;
-	}
+  .pet-gallery-detail {
+    --pet-ui-secondary-window-bar-padding: 8px 12px;
+    --pet-ui-secondary-window-body-padding: 10px;
+    --pet-ui-secondary-window-body-gap: 12px;
+  }
 
-	.pet-gallery-library__filter {
-		width: 100%;
-		justify-content: space-between;
-	}
+  .pet-gallery-detail__binding {
+    padding: 8px;
+  }
+
+  .pet-gallery-detail__links .pet-ui-button {
+    --pet-ui-button-padding: 0 8px;
+  }
 
 	.pet-gallery-library__selection-toolbar {
 		align-items: flex-start;
@@ -484,4 +742,16 @@
 	.pet-gallery-delete-modal {
 		padding: 14px;
 	}
+}
+
+@media (max-width: 490px) {
+  .pet-gallery-detail .pet-gallery-detail__body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 280px auto;
+    height: auto;
+  }
+
+  .pet-gallery-detail__info {
+    overflow: visible;
+  }
 }

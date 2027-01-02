@@ -1,12 +1,17 @@
 import type { PetAppearanceConfig } from "../asset-store/pet-appearance";
-import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
+import { BUILT_IN_ASSET_REGISTRY, type InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import { resolveSuiteAssetRef } from "../suite/pet-suite-asset-resolver";
 import type { BundledSystemGalleryItem } from "../asset-store/pet-bundled-assets";
+import { collectGalleryClips, type GalleryClip } from "./clip-catalog";
+import { resolveActionEditorPickerItemAssetRef } from "./action-editor-picker";
+import { formatSuiteAssetRefKey } from "./action-editor-material-pool-actions";
 import { isBuiltinPetSuite, type PetGalleryItem, type PetPreferences, type PetSuite } from "../state/pet-preferences";
 import {
   createSuiteScopedBundledGalleryItems,
   createSuiteScopedGalleryItems,
   createSystemGalleryItems,
   resolveActivePetSuite,
+  resolveGalleryItemLabel,
   type PetSystemGalleryItem,
 } from "./panels";
 
@@ -35,12 +40,50 @@ function declaredSystemItems(suite: PetSuite): PetSystemGalleryItem[] {
   return [...items.values()];
 }
 
-/** The gallery shows explicit membership. Picker-only appearance fallbacks stay out of the grid and preview. */
-export function createGalleryPanelCatalog(suite: PetSuite, pickerSystemItems: PetSystemGalleryItem[]) {
-  return {
-    systemItems: isBuiltinPetSuite(suite) ? pickerSystemItems : declaredSystemItems(suite),
-    galleryItems: createSuiteScopedGalleryItems(suite),
-  };
+export interface GalleryPortrait {
+  itemId?: string;
+  src: string;
+  title: string;
+  clips: GalleryClip[];
+}
+
+/** Appearance-only portraits can be inspected from a binding without becoming image members. */
+export function createGalleryPanelCatalog(
+  suite: PetSuite,
+  pickerSystemItems: PetSystemGalleryItem[],
+  registry: InstalledAssetRegistry = {},
+  preferences: Pick<PetPreferences, "gallerySystemItemNames"> = { gallerySystemItemNames: {} },
+) {
+  const systemItems = isBuiltinPetSuite(suite) ? pickerSystemItems : declaredSystemItems(suite);
+  const galleryItems = createSuiteScopedGalleryItems(suite);
+  const clips = collectGalleryClips(suite);
+  const portraits = new Map<string, GalleryPortrait>();
+  const imagePortraits = new Map<string, GalleryPortrait>();
+  for (const item of [...galleryItems, ...systemItems]) {
+    const ref = resolveActionEditorPickerItemAssetRef(item);
+    if (!ref) continue;
+    const portrait = { itemId: item.id, title: resolveGalleryItemLabel(item, preferences), src: item.src, clips: [] };
+    portraits.set(formatSuiteAssetRefKey(ref), portrait);
+    imagePortraits.set(item.id, portrait);
+  }
+  for (const clip of clips) {
+    const seen = new Set<string>();
+    for (const { material: { assetRef } } of clip.bindings) {
+      const key = formatSuiteAssetRefKey(assetRef);
+      if (seen.has(key)) continue;
+      seen.add(key);
+      let portrait = portraits.get(key);
+      if (!portrait) {
+        const src = resolveSuiteAssetRef(assetRef, registry)?.src;
+        if (!src) continue;
+        const title = pickerSystemItems.find(item => item.assetId === key)?.title ?? "动作代表图";
+        portrait = { src, title, clips: [] };
+        portraits.set(key, portrait);
+      }
+      portrait.clips.push(clip);
+    }
+  }
+  return { systemItems, galleryItems, clips, portraits, imagePortraits };
 }
 
 export function createActionEditorPickerCatalog({

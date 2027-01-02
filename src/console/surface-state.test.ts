@@ -30,6 +30,7 @@ describe("console surface state", () => {
 		expect(state.getSnapshot()).toEqual({
 			activeSection: "gallery",
 			openGalleryMenuId: "gallery-item-1",
+			galleryMediaFilter: "all",
 			gallerySourceFilter: "system",
 			gallerySearchQuery: "手机",
 			galleryUsageFilter: "action-group-used",

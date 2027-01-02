@@ -80,7 +80,8 @@ import { mountDividerPanelInteractions } from "./divider-panel";
 import { mountGalleryPanelInteractions } from "./gallery-panel";
 import { resolveActivePetSuite } from "./panels";
 import type { PetConsoleSection } from "./section-contract";
-import type { PetGallerySourceFilter, PetGalleryUsageFilter } from "./gallery-contract";
+import type { PetGalleryMediaFilter, PetGallerySourceFilter, PetGalleryUsageFilter } from "./gallery-contract";
+import type { ActionEditorBlueprintSelection } from "./action-editor-assets-state";
 import { mountSuitePanelInteractions } from "./suite-panel";
 import { mountSuitePreviewMotion } from "./suite-preview-lifecycle";
 import { createAppDataAssetGeometryResolver } from "../asset-store/pet-app-data-asset-geometry";
@@ -287,6 +288,7 @@ export interface MountActiveConsoleSectionInteractionsOptions {
 	) => ReturnType<typeof createActionEditorGalleryCatalog>;
 	getOpenGalleryMenuId: () => string | null;
 	setOpenGalleryMenuId: (menuId: string | null) => void;
+	setGalleryMediaFilter: (filter: PetGalleryMediaFilter) => void;
 	getGallerySourceFilter: () => PetGallerySourceFilter;
 	setGallerySourceFilter: (filter: PetGallerySourceFilter) => void;
 	getGallerySearchQuery: () => string;
@@ -388,6 +390,7 @@ export function mountActiveConsoleSectionInteractions({
 	createGalleryCatalog,
 	getOpenGalleryMenuId,
 	setOpenGalleryMenuId,
+	setGalleryMediaFilter,
 	getGallerySourceFilter,
 	setGallerySourceFilter,
 	getGallerySearchQuery,
@@ -434,6 +437,23 @@ export function mountActiveConsoleSectionInteractions({
 	const mounted = createEmptyMountedConsoleSectionInteractions();
 	const { suiteLibrary } = getPreferences();
 	const { canEdit } = projectPetSuitePolicy(resolveActivePetSuite(suiteLibrary), suiteLibrary);
+	function navigateToBlueprint(selection?: ActionEditorBlueprintSelection): void {
+		actionEditorPanelState.activeAssetsPage = "list";
+		resetActionEditorPickerState(actionEditorPanelState);
+		if (selection) {
+			const workspace = actionEditorPanelState.blueprintWorkspaceState;
+			workspace.selectedActionGroupId = selection.actionGroupId;
+			workspace.stateGroupId = selection.stateGroupId;
+			workspace.revealSelectedAction = true;
+			workspace.canvasPanY = 0;
+			workspace.inspectorScrollTop = 0;
+		}
+		setActiveSection("blueprint");
+		syncMarkup();
+		if (selection) {
+			root.querySelector<HTMLElement>('[data-action-workflow-node][aria-pressed="true"]')?.focus({ preventScroll: true });
+		}
+	}
 
 	if (activeSection === "assistant-skills") {
 		mounted.assistantSkillsCleanup = mountAssistantSkillsPanelInteractions({
@@ -974,6 +994,11 @@ export function mountActiveConsoleSectionInteractions({
 		mountGalleryPanelInteractions({
 			root,
 			signal: mounted.galleryRootEventsController.signal,
+			installedAssetRegistry,
+			installedAssetStoreIndex,
+			autoplay: getPerformanceProfile().powerMode !== "low-power",
+			setGalleryMediaFilter,
+			navigateToBlueprint,
 			previewActions,
 			uploadInput: galleryUploadInput,
 			uploadTriggers: galleryUploadTriggers,
@@ -1428,20 +1453,7 @@ export function mountActiveConsoleSectionInteractions({
 			root,
 			signal: mounted.actionEditorPanelRootEventsController.signal,
 			state: actionEditorPanelState,
-			navigateToBlueprint: (selection) => {
-				actionEditorPanelState.activeAssetsPage = "list";
-				resetActionEditorPickerState(actionEditorPanelState);
-				if (selection) {
-					const workspace = actionEditorPanelState.blueprintWorkspaceState;
-					workspace.selectedActionGroupId = selection.actionGroupId;
-					workspace.stateGroupId = selection.stateGroupId;
-					workspace.revealSelectedAction = true;
-					workspace.canvasPanY = 0;
-					workspace.inspectorScrollTop = 0;
-				}
-				setActiveSection("blueprint");
-				syncMarkup();
-			},
+			navigateToBlueprint,
 			navigateToActionEditor: () => {
 				setActiveSection("action-editor");
 				actionEditorPanelState.activeAssetsPage = "advanced-editor";

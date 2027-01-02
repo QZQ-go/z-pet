@@ -51,6 +51,7 @@ describe("projectPetSuiteCardSummary", () => {
 
 		expect(summary.primaryPreviewSrc).toBe("/src/assets/pet-xiaoz-idle.webp");
 		expect(summary.imageCount).toBe(16);
+		expect(summary.clipCount).toBe(7);
 		expect(summary.actionGroupCount).toBe(21);
 		expect(summary.galleryItemCount).toBe(15);
 		expect(summary.completeness).toMatchObject({
@@ -59,6 +60,24 @@ describe("projectPetSuiteCardSummary", () => {
 			label: "3 / 3 核心素材",
 			tone: "success",
 		});
+	});
+
+	it("counts installed clip bytes once without treating the sheet as an image", () => {
+		const suite = createBuiltinPetSuite();
+		const assetId = "user:imported/test/sheet";
+		suite.clips!.butterfly.pages[0] = { type: "user", assetId };
+		suite.clips!.ice.pages[0] = { type: "user", assetId };
+		const summary = projectPetSuiteCardSummary({
+			suite, activeSuiteId: suite.id,
+			installedAssetStoreIndex: {
+				version: 1,
+				assets: [{
+					assetId, src: "asset://sheet.webp", mime: "image/webp", size: 4096,
+					imageSize: { width: 1374, height: 1224 }, source: "imported", packageId: "test",
+				}],
+			},
+		});
+		expect(summary).toMatchObject({ imageCount: 16, clipCount: 7, totalAssetBytes: 4096, maxImageSizeLabel: null });
 	});
 
 	it("keeps image counts stable after persistence resolves duplicate source URLs", () => {

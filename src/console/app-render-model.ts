@@ -151,6 +151,7 @@ export function createConsoleRenderModel({
 		bundledGalleryItems,
 		activeSection: surfaceSnapshot.activeSection,
 		openGalleryMenuId: surfaceSnapshot.openGalleryMenuId,
+		galleryMediaFilter: surfaceSnapshot.galleryMediaFilter,
 		gallerySourceFilter: surfaceSnapshot.gallerySourceFilter,
 		gallerySearchQuery: surfaceSnapshot.gallerySearchQuery,
 		galleryUsageFilter: surfaceSnapshot.galleryUsageFilter,

@@ -1,5 +1,6 @@
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { BUILT_IN_ASSET_REGISTRY } from "../asset-store/pet-asset-registry";
+import { collectGalleryClips, type GalleryClip } from "./clip-catalog";
 import type { PetVisualSlot } from "../asset-store/pet-appearance";
 import { isBuiltinPetSuite, type PetSuite, type SuiteAssetRef } from "../state/pet-preferences";
 import {
@@ -18,6 +19,7 @@ export interface PetSuiteCardSummary {
 	previewSources: string[];
 	primaryPreviewSrc: string | null;
 	imageCount: number;
+	clipCount: number;
 	galleryItemCount: number;
 	configuredSlotCount: number;
 	actionGroupCount: number;
@@ -62,7 +64,8 @@ export function projectPetSuiteCardSummary({
 	const configuredSlots = collectConfiguredSlots(suite);
 	const previewSources = collectPreviewSources(suite, installedAssetRegistry);
 	const imageCount = collectImageKeys(suite, installedAssetStoreIndex, installedAssetRegistry).size;
-	const assetStats = projectInstalledAssetStats(suite, installedAssetStoreIndex);
+	const clips = collectGalleryClips(suite);
+	const assetStats = projectInstalledAssetStats(suite, clips, installedAssetStoreIndex);
 	const createdActionGroupCount = suite.createdActionGroups.length;
 	const configuredCoreSlotLabels = PET_SUITE_CARD_CORE_APPEARANCE_SLOTS
 		.filter((slot) => configuredSlots.has(slot))
@@ -78,6 +81,7 @@ export function projectPetSuiteCardSummary({
 		previewSources,
 		primaryPreviewSrc: previewSources[0] ?? null,
 		imageCount,
+		clipCount: clips.length,
 		galleryItemCount: suite.galleryItems.length,
 		configuredSlotCount: configuredSlots.size,
 		actionGroupCount: countActionGroups(suite),
@@ -254,6 +258,7 @@ function collectImageKeys(
 
 function projectInstalledAssetStats(
 	suite: PetSuite,
+	clips: readonly GalleryClip[],
 	installedAssetStoreIndex: InstalledAssetStoreIndex,
 ): Pick<PetSuiteCardSummary, "totalAssetBytes" | "formatLabels" | "maxImageSizeLabel"> {
 	const installedAssetsById = new Map(
@@ -263,9 +268,16 @@ function projectInstalledAssetStats(
 		installedAssetStoreIndex.assets.map((asset) => [asset.src, asset.assetId]),
 	);
 	const referencedAssetIds = collectReferencedUserAssetIds(suite, installedAssetIdBySrc);
+	// A sheet contributes its installed bytes once, but its tiled dimensions are not a portrait size.
+	const pageIds = new Set<string>();
+	for (const { clip } of clips) {
+		for (const page of clip.pages) {
+			if (page.type === "user") pageIds.add(page.assetId);
+		}
+	}
 	const installedAssets: InstalledUserAssetEntry[] = [];
 
-	for (const assetId of referencedAssetIds) {
+	for (const assetId of new Set([...referencedAssetIds, ...pageIds])) {
 		const installedAsset = installedAssetsById.get(assetId);
 		if (!installedAsset) {
 			return {
@@ -294,7 +306,7 @@ function projectInstalledAssetStats(
 		installedAssets.map((asset) => formatInstalledAssetMime(asset.mime)),
 	)).sort();
 	const maxImageEdge = installedAssets.reduce<number | null>((maxEdge, asset) => {
-		if (!asset.imageSize) {
+		if (!asset.imageSize || pageIds.has(asset.assetId)) {
 			return maxEdge;
 		}
 

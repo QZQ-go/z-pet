@@ -353,6 +353,11 @@ button.pet-action-editor-material-pool__thumb:focus-visible {
   text-overflow: ellipsis;
 }
 
+.pet-clip-panel [data-clip-library] {
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
 .pet-clip-panel .pet-clip-panel__body {
   grid-template-columns: minmax(0, 0.88fr) minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
@@ -488,11 +493,24 @@ button.pet-action-editor-material-pool__thumb:focus-visible {
 }
 
 .pet-clip-panel__portrait img,
-.pet-clip-panel__row img {
+.pet-clip-panel__row img,
+.pet-clip-panel__poster,
+.pet-clip-panel__poster canvas {
   width: 46px;
   height: 54px;
   object-fit: contain;
   flex-shrink: 0;
+}
+
+.pet-clip-panel__poster {
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--pet-ui-surface-media-stage);
+}
+
+.pet-clip-panel__poster canvas:not([hidden]) + img,
+.pet-clip-panel__row[hidden] {
+  display: none;
 }
 
 .pet-clip-panel__settings p,
@@ -526,7 +544,12 @@ button.pet-action-editor-material-pool__thumb:focus-visible {
 
 .pet-clip-panel__choices {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 6px;
+  margin-bottom: 8px;
+}
+
+.pet-clip-panel__settings .pet-ui-search-field {
   margin-bottom: 8px;
 }
 

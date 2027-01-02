@@ -35,6 +35,9 @@ import {
 	BUILT_IN_ASSET_REGISTRY,
 } from "../asset-store/pet-asset-registry";
 import { getPetActionEditorActionGroupDefinition } from "../suite/pet-action-editor-model";
+import type { GalleryPortrait } from "./action-editor-gallery-catalog-adapter";
+import { formatSuiteAssetRefKey } from "./action-editor-material-pool-actions";
+import { clipDurationLabel, filterGalleryClips, type GalleryClip } from "./clip-catalog";
 import { collectSuiteAssetRefs } from "../state/pet-suite-asset-catalog";
 import { filterPetActionEffectPresets, PET_ACTION_EFFECT_PRESET_SEMANTICS, type PetActionEffectPreset } from "../runtime/pet-motion-contract";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
@@ -62,6 +65,7 @@ import {
 	PET_GALLERY_SOURCE_FILTER_OPTIONS,
 	PET_GALLERY_USAGE_FILTER_OPTIONS,
 	type GalleryDeleteRequest,
+	type PetGalleryMediaFilter,
 	type PetGallerySourceFilter,
 	type PetGalleryUsageFilter,
 } from "./gallery-contract";
@@ -281,7 +285,9 @@ function renderSuiteIdleMotionMenu(suiteId: string, style: PetIdleMotionStyle): 
 function renderSuiteMetadata(summary: PetSuiteCardSummary): string {
 	return `
 		<p class="pet-console-suite-card__metrics" aria-label="${escapeHtml(summary.name)} 套组摘要">
-			${isBuiltinPetSuiteId(summary.suiteId) ? "官方内置 · " : ""}${summary.imageCount} 张图片 · ${summary.actionGroupCount} 个动作组
+			${isBuiltinPetSuiteId(summary.suiteId) ? "官方内置 · " : ""}${summary.clipCount
+				? `${summary.imageCount} 张图 · ${summary.clipCount} 段短片 · ${summary.actionGroupCount} 组动作`
+				: `${summary.imageCount} 张图片 · ${summary.actionGroupCount} 个动作组`}
 		</p>
 	`.trim();
 }
@@ -292,7 +298,8 @@ function renderSuiteDetailsDialog(summary: PetSuiteCardSummary): string {
 			? [["更新方式", "随应用更新。可从官网导入小 Z 桌宠包，编辑独立副本。"]]
 			: [["导入时间", summary.importedAt ?? "未记录"]]),
 		["图片", `${summary.imageCount} 张`],
-		["图库", `${summary.galleryItemCount} 项`],
+		["短片", `${summary.clipCount} 段`],
+		["收录图片", `${summary.galleryItemCount} 张`],
 		["核心状态", summary.completeness.label],
 		["新动作", `${summary.createdActionGroupCount} 个`],
 		["估算大小", formatSuiteSizeLabel(summary.totalAssetBytes)],
@@ -988,7 +995,7 @@ function renderConsoleNavigationIcon(section: PetConsoleSection): string {
 		"assistant-skills": '<path d="M12 3l7 4v5c0 4.4-3 8.5-7 9-4-.5-7-4.6-7-9V7z"/><path d="M9.5 12l1.8 1.8L15 10"/>',
 		blueprint: '<rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M6 9v6a3 3 0 0 0 3 3h6M9 6h6a3 3 0 0 1 3 3v2"/>',
 		"action-templates": '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15.5 5v14"/><path d="m10 9.5 4.5 2.5-4.5 2.5z"/>',
-		gallery: '<rect x="3" y="3" width="18" height="18" rx="3"/><circle cx="8" cy="8" r="1.5"/><path d="m21 15-5-5L5 21"/>',
+		gallery: '<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 2h10M10 10l5 3-5 3z"/>',
 		advanced: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
 	};
 	return `<svg class="pet-console-nav__icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${icons[section] ?? icons.blueprint}</svg>`;
@@ -1067,6 +1074,7 @@ export function renderGalleryCards({
 	preferencesSnapshot,
 	selectionMode = false,
 	selectedItemIds = [],
+	imagePortraits,
 }: {
 	items: readonly (PetGalleryItem | PetSystemGalleryItem)[];
 	origin: PetGalleryOrigin;
@@ -1075,6 +1083,7 @@ export function renderGalleryCards({
 	preferencesSnapshot: Pick<PetPreferences, "gallerySystemItemNames">;
 	selectionMode?: boolean;
 	selectedItemIds?: readonly string[];
+	imagePortraits?: ReadonlyMap<string, GalleryPortrait>;
 }): string {
 	return items
 		.map((item) => {
@@ -1099,6 +1108,10 @@ export function renderGalleryCards({
 			const lockHint = escapeHtml(lockedReason);
 			const isSelected = selectedItemIds.includes(item.id);
 			const canSelect = origin === "user" && !isDeleteLocked;
+			const linked = imagePortraits?.get(item.id)?.clips;
+			const relatedClips = linked?.length && !selectionMode
+				? `<button type="button" class="pet-gallery-card__clips" data-gallery-portrait="${itemId}" aria-label="查看 ${title} 关联的 ${linked.length} 段短片">${linked.length} 段短片</button>`
+				: "";
 			// 选择态使用整卡高亮 + 左上角圆形勾选；锁定 / 系统卡不出选择控件，
 			// 只保留锁定徽标并降不透明度，仍可预览。
 			const selectionIndicator = selectionMode && canSelect
@@ -1190,6 +1203,7 @@ export function renderGalleryCards({
 						${selectionIndicator}
 						${lockBadge}
 						${previewMarkup}
+						${relatedClips}
 						${menuMarkup}
 					</div>
 					<p class="pet-gallery-card__caption" data-gallery-caption title="${title}">${title}</p>
@@ -1197,6 +1211,23 @@ export function renderGalleryCards({
 			`.trim();
 		})
 		.join("");
+}
+
+function renderGalleryClipCard(entry: GalleryClip, portraits?: ReadonlyMap<string, GalleryPortrait>): string {
+	const title = escapeHtml(entry.name);
+	const duration = clipDurationLabel(entry.clip);
+	const portrait = portraits?.get(formatSuiteAssetRefKey(entry.bindings[0].material.assetRef));
+	return `
+		<article class="pet-gallery-card" data-gallery-clip="${escapeHtml(entry.id)}">
+			<div class="pet-console-image-preview pet-gallery-card__preview">
+				<button class="pet-gallery-card__preview-button" type="button" data-gallery-clip-open aria-label="播放 ${title}，${duration}">
+					<canvas class="pet-gallery-card__image" data-gallery-poster hidden aria-hidden="true"></canvas>
+					${portrait ? `<img class="pet-gallery-card__image" src="${escapeHtml(portrait.src)}" alt="" />` : '<span>暂无封面</span>'}
+					<span class="pet-gallery-card__duration">${duration}</span>
+				</button>
+			</div>
+			<p class="pet-gallery-card__caption" title="${title}">${title}</p>
+		</article>`;
 }
 
 function isGalleryItemReferenced(item: PetGalleryRenderableItem): boolean {
@@ -1256,7 +1287,7 @@ function filterGalleryRenderableItems(
 }
 
 /**
- * 图片库当前结果集的唯一事实源：卡片渲染、空态判断和详情窗口的浏览序列
+ * 媒体库中图片的结果集：图片卡片、空态判断和详情窗口的浏览序列
  * 都从这里取同序列表，避免“看到的顺序”和“上一张 / 下一张的顺序”分叉。
  */
 export function resolveGalleryPanelItems({
@@ -1299,7 +1330,7 @@ export function getGallerySourceFilterLabel(
 ): string {
 	return (
 		PET_GALLERY_SOURCE_FILTER_OPTIONS.find((option) => option.value === filter)
-			?.label ?? "全部图片"
+			?.label ?? "全部来源"
 	);
 }
 
@@ -1348,65 +1379,83 @@ function renderGallerySelectionToolbar({
 }
 
 function renderGalleryLibraryToolbar({
+	mediaFilter,
+	imageCount,
+	clipCount,
+	selectionMode,
 	sourceFilter,
 	usageFilter,
 	searchQuery,
 	selectableIds = [],
 }: {
+	mediaFilter: PetGalleryMediaFilter;
+	imageCount: number;
+	clipCount: number;
+	selectionMode: boolean;
 	sourceFilter: PetGallerySourceFilter;
 	usageFilter: PetGalleryUsageFilter;
 	searchQuery: string;
 	selectableIds?: readonly string[];
 }): string {
+	const kinds = [
+		["all", "全部", imageCount + clipCount],
+		["image", "图片", imageCount],
+		["clip", "短片", clipCount],
+	] as const;
 	return `
 		<div class="pet-ui-list-toolbar pet-gallery-library__toolbar" data-gallery-toolbar data-gallery-selectable-ids="${escapeHtml(selectableIds.join(","))}">
+			${selectionMode ? "" : `<div class="pet-ui-segmented-control pet-gallery-library__kinds" role="group" aria-label="素材类型">
+				${kinds.map(([value, label, count]) => `<button type="button" class="pet-ui-segmented-control__item" data-gallery-media-filter="${value}" aria-pressed="${mediaFilter === value}">${label} <span>${count}</span></button>`).join("")}
+			</div>`}
 			<label class="${PET_CONSOLE_UI_CLASSES.searchField} pet-gallery-library__search">
 				${renderPetUiSearchFieldIcon()}
 				<input
 					type="search"
 					class="${PET_CONSOLE_UI_CLASSES.searchInput}"
 					data-gallery-search
-					placeholder="搜索名称 / 原始文件名"
-					aria-label="搜索图片"
+					placeholder="名称、动作或文件名"
+					aria-label="搜索素材"
 					value="${escapeHtml(searchQuery)}"
 				/>
 			</label>
-			<label class="pet-gallery-library__filter" for="gallery-source-filter">
-				<span>图片来源</span>
-				<select id="gallery-source-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-gallery-source-filter aria-label="图片来源筛选" aria-hidden="true" tabindex="-1">
-					${PET_GALLERY_SOURCE_FILTER_OPTIONS
-						.map(
-							(option) =>
-								`<option value="${option.value}"${sourceFilter === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
-						)
-						.join("")}
-				</select>
-				${renderSelectMenu({
-					options: PET_GALLERY_SOURCE_FILTER_OPTIONS,
-					currentValue: sourceFilter,
-					ariaLabel: "图片来源筛选",
-					menuAttribute: "data-gallery-source-filter-menu",
-					className: "pet-gallery-library__filter-menu",
-				})}
-			</label>
-			<label class="pet-gallery-library__filter" for="gallery-usage-filter">
-				<span>引用状态</span>
-				<select id="gallery-usage-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-gallery-usage-filter aria-label="引用状态筛选" aria-hidden="true" tabindex="-1">
-					${PET_GALLERY_USAGE_FILTER_OPTIONS
-						.map(
-							(option) =>
-								`<option value="${option.value}"${usageFilter === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
-						)
-						.join("")}
-				</select>
-				${renderSelectMenu({
-					options: PET_GALLERY_USAGE_FILTER_OPTIONS,
-					currentValue: usageFilter,
-					ariaLabel: "引用状态筛选",
-					menuAttribute: "data-gallery-usage-filter-menu",
-					className: "pet-gallery-library__filter-menu",
-				})}
-			</label>
+			<div class="pet-gallery-library__filters">
+				<label class="pet-gallery-library__filter" for="gallery-source-filter">
+					<span>来源</span>
+					<select id="gallery-source-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-gallery-source-filter aria-label="素材来源筛选" aria-hidden="true" tabindex="-1">
+						${PET_GALLERY_SOURCE_FILTER_OPTIONS
+							.map(
+								(option) =>
+									`<option value="${option.value}"${sourceFilter === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
+							)
+							.join("")}
+					</select>
+					${renderSelectMenu({
+						options: PET_GALLERY_SOURCE_FILTER_OPTIONS,
+						currentValue: sourceFilter,
+						ariaLabel: "素材来源筛选",
+						menuAttribute: "data-gallery-source-filter-menu",
+						className: "pet-gallery-library__filter-menu",
+					})}
+				</label>
+				<label class="pet-gallery-library__filter" for="gallery-usage-filter">
+					<span>引用状态</span>
+					<select id="gallery-usage-filter" class="${PET_CONSOLE_UI_CLASSES.select} pet-ui-native-select-proxy" data-gallery-usage-filter aria-label="引用状态筛选" aria-hidden="true" tabindex="-1">
+						${PET_GALLERY_USAGE_FILTER_OPTIONS
+							.map(
+								(option) =>
+									`<option value="${option.value}"${usageFilter === option.value ? " selected" : ""}>${escapeHtml(option.label)}</option>`,
+							)
+							.join("")}
+					</select>
+					${renderSelectMenu({
+						options: PET_GALLERY_USAGE_FILTER_OPTIONS,
+						currentValue: usageFilter,
+						ariaLabel: "引用状态筛选",
+						menuAttribute: "data-gallery-usage-filter-menu",
+						className: "pet-gallery-library__filter-menu",
+					})}
+				</label>
+			</div>
 		</div>
 	`.trim();
 }
@@ -1417,7 +1466,7 @@ function renderGalleryLibraryToolbar({
 function renderGalleryLibraryPagination({
 	pagination,
 }: {
-	pagination: ReturnType<typeof paginateListItems<PetGalleryRenderableItem>>;
+	pagination: ReturnType<typeof paginateListItems<unknown>>;
 }): string {
 	const pageTokens = getPaginatedListPageTokens({
 		page: pagination.page,
@@ -1449,14 +1498,19 @@ function renderGalleryLibraryPagination({
 
 function renderGalleryLibraryFooter({
 	sourceFilter,
+	mediaFilter,
 	pagination,
 }: {
 	sourceFilter: PetGallerySourceFilter;
-	pagination: ReturnType<typeof paginateListItems<PetGalleryRenderableItem>>;
+	mediaFilter: PetGalleryMediaFilter;
+	pagination: ReturnType<typeof paginateListItems<unknown>>;
 }): string {
+	const label = sourceFilter === "all"
+		? { all: "全部素材", image: "全部图片", clip: "全部短片" }[mediaFilter]
+		: getGallerySourceFilterLabel(sourceFilter);
 	return `
 		<div class="pet-gallery-library__footer" data-gallery-footer>
-			<span data-gallery-list-summary>${escapeHtml(getGallerySourceFilterLabel(sourceFilter))} · ${formatPaginatedListRangeLabel(pagination)}</span>
+			<span data-gallery-list-summary role="status">${escapeHtml(label)} · ${formatPaginatedListRangeLabel(pagination)}</span>
 			${renderGalleryLibraryPagination({ pagination })}
 		</div>
 	`.trim();
@@ -1464,17 +1518,26 @@ function renderGalleryLibraryFooter({
 
 function renderGalleryEmptyState({
 	suiteName,
+	mediaFilter,
 	sourceFilter,
 	isFiltered,
 	sourceHasItems,
 	canEdit,
 }: {
 	suiteName: string;
+	mediaFilter: PetGalleryMediaFilter;
 	sourceFilter: PetGallerySourceFilter;
 	isFiltered: boolean;
 	sourceHasItems: boolean;
 	canEdit: boolean;
 }): string {
+	if (mediaFilter === "clip") {
+		const empty = !isFiltered && sourceFilter === "all";
+		return `<div class="pet-gallery-library__empty pet-gallery-library__empty--quiet" data-gallery-empty>
+			<p class="pet-gallery-library__empty-title">${empty ? "当前桌宠还没有短片" : "没有匹配的短片"}</p>
+			${empty && canEdit ? '<p class="pet-gallery-library__empty-hint">在交互蓝图的自由活动或摸头动作中添加短片。</p>' : ""}
+		</div>`;
+	}
 	if (canEdit && !sourceHasItems && !isFiltered && sourceFilter !== "system") {
 		return `
 			<div class="pet-gallery-library__empty" data-gallery-empty>
@@ -1489,7 +1552,7 @@ function renderGalleryEmptyState({
 	}
 
 	const message = sourceHasItems || isFiltered || !canEdit
-		? "没有匹配的图片"
+		? (mediaFilter === "image" ? "没有匹配的图片" : "没有匹配的素材")
 		: "当前套组没有系统素材";
 	return `
 		<div class="pet-gallery-library__empty pet-gallery-library__empty--quiet" data-gallery-empty>
@@ -1513,9 +1576,9 @@ export function renderGalleryDeleteConfirmation({
 				<div class="pet-ui-modal__scrim pet-gallery-delete-modal__scrim" data-gallery-selection-action="cancel" data-gallery-delete-cancel></div>
 			<section class="pet-ui-dialog pet-gallery-delete-dialog" data-gallery-delete-dialog role="dialog" aria-modal="true" aria-labelledby="gallery-delete-title" aria-describedby="gallery-delete-description" tabindex="-1">
 				<div class="pet-ui-dialog__copy">
-					<p class="pet-ui-dialog__eyebrow">图片库</p>
+					<p class="pet-ui-dialog__eyebrow">媒体库</p>
 					<h3 id="gallery-delete-title" class="pet-ui-dialog__title">移出 ${itemCount} 项图片？</h3>
-					<p id="gallery-delete-description" class="pet-ui-dialog__body">将从套组「${escapeHtml(activeSuiteName)}」移除这些图库成员。底层图片文件会保留，其他套组不受影响；确认时会再次检查最新引用。</p>
+					<p id="gallery-delete-description" class="pet-ui-dialog__body">将从套组「${escapeHtml(activeSuiteName)}」移出这些图片。底层图片文件会保留，其他套组不受影响。确认时会再次检查最新引用。</p>
 				</div>
 				<div class="pet-ui-dialog__actions pet-ui-dialog__actions--comfortable">
 						<button class="${PET_CONSOLE_UI_CLASSES.buttonGhost}" type="button" data-gallery-selection-action="cancel" data-gallery-delete-cancel${isDeleting ? " disabled" : ""}>取消</button>
@@ -1527,6 +1590,10 @@ export function renderGalleryDeleteConfirmation({
 }
 
 export function renderGalleryPanel({
+	clips = [],
+	portraits,
+	imagePortraits,
+	mediaFilter = "all",
 	systemItems,
 	canEdit = true,
 	galleryItems,
@@ -1544,6 +1611,10 @@ export function renderGalleryPanel({
 	isDeletingGalleryItems = false,
 	activeSuiteName = "当前套组",
 }: {
+	clips?: readonly GalleryClip[];
+	portraits?: ReadonlyMap<string, GalleryPortrait>;
+	imagePortraits?: ReadonlyMap<string, GalleryPortrait>;
+	mediaFilter?: PetGalleryMediaFilter;
 	systemItems: readonly PetSystemGalleryItem[];
 	canEdit?: boolean;
 	galleryItems: readonly PetGalleryItem[];
@@ -1573,8 +1644,10 @@ export function renderGalleryPanel({
 		usage,
 		...filterOptions,
 	});
-	const pagination = paginateListItems({
-		items: filteredItems,
+	const visibleClips = filterGalleryClips(clips, { sourceFilter, usageFilter, searchQuery });
+	const kind = selectionMode ? "image" : mediaFilter;
+	const pagination = paginateListItems<GalleryClip | PetGalleryRenderableItem>({
+		items: kind === "image" ? filteredItems : kind === "clip" ? visibleClips : [...visibleClips, ...filteredItems],
 		page: activePage,
 		itemsPerPage: GALLERY_ITEMS_PER_PAGE,
 	});
@@ -1587,6 +1660,10 @@ export function renderGalleryPanel({
 		<section class="pet-console-panel" data-console-panel="gallery">
 			<div class="pet-gallery-library" data-gallery-library data-gallery-selection-mode="${selectionMode ? "true" : "false"}"${selectionSuiteId ? ` data-gallery-selection-suite-id="${escapeHtml(selectionSuiteId)}"` : ""}>
 				${renderGalleryLibraryToolbar({
+					mediaFilter: kind,
+					imageCount: filteredItems.length,
+					clipCount: visibleClips.length,
+					selectionMode,
 					sourceFilter,
 					usageFilter,
 					searchQuery,
@@ -1603,6 +1680,7 @@ export function renderGalleryPanel({
 						pagination.pageItems.length === 0
 							? renderGalleryEmptyState({
 								suiteName: activeSuiteName,
+								mediaFilter: kind,
 								sourceFilter,
 								isFiltered,
 								sourceHasItems: sourceItems.length > 0,
@@ -1611,15 +1689,16 @@ export function renderGalleryPanel({
 							: `
 								<div class="pet-gallery-grid" data-gallery-grid>
 									${pagination.pageItems
-										.map(({ item, origin }) =>
-											renderGalleryCards({
-												items: [item],
-												origin,
+										.map(entry => "clip" in entry ? renderGalleryClipCard(entry, portraits)
+											: renderGalleryCards({
+												items: [entry.item],
+												origin: entry.origin,
+												imagePortraits,
 												usage,
 												openMenuId,
 												preferencesSnapshot,
-														selectionMode,
-														selectedItemIds: [...selectedSet],
+												selectionMode,
+												selectedItemIds: [...selectedSet],
 											}),
 										)
 										.join("")}
@@ -1629,6 +1708,7 @@ export function renderGalleryPanel({
 				</div>
 				${renderGalleryLibraryFooter({
 					sourceFilter,
+					mediaFilter: kind,
 					pagination,
 				})}
 				${pendingDeleteRequest ? renderGalleryDeleteConfirmation({
@@ -1636,7 +1716,7 @@ export function renderGalleryPanel({
 					activeSuiteName,
 					isDeleting: isDeletingGalleryItems,
 				}) : ""}
-				${canEdit ? `<input
+				${canEdit && kind !== "clip" ? `<input
 					class="pet-gallery-library__upload-input"
 					data-gallery-upload
 					type="file"

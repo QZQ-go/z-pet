@@ -92,6 +92,7 @@ import {
 import { getPetConsoleSectionMeta, type PetConsoleSection } from "./section-contract";
 import type {
 	GalleryDeleteRequest,
+	PetGalleryMediaFilter,
 	PetGallerySourceFilter,
 	PetGalleryUsageFilter,
 } from "./gallery-contract";
@@ -138,6 +139,7 @@ export interface RenderConsoleMarkupOptions {
 	blueprintWorkspaceState: ActionWorkflowWorkspaceState;
 	actionTemplateState: ActionTemplatePanelState;
 	openGalleryMenuId: string | null;
+	galleryMediaFilter: PetGalleryMediaFilter;
 	gallerySourceFilter: PetGallerySourceFilter;
 	gallerySearchQuery: string;
 	galleryUsageFilter: PetGalleryUsageFilter;
@@ -632,6 +634,7 @@ function renderConsoleWorkspace({
 	activeActionEditorAssetsPage,
 	returnToBlueprint,
 	actionTemplateState,
+	galleryMediaFilter,
 	gallerySelectionMode,
 	canEditSuite,
 }: {
@@ -641,6 +644,7 @@ function renderConsoleWorkspace({
 	aiPersistenceFailureReason?: string;
 	activeActionEditorAssetsPage: PetActionEditorAssetsPage;
 	actionTemplateState: ActionTemplatePanelState;
+	galleryMediaFilter: PetGalleryMediaFilter;
 	gallerySelectionMode: boolean;
 	canEditSuite: boolean;
 }): string {
@@ -658,6 +662,7 @@ function renderConsoleWorkspace({
 		aiPersistenceFailureReason,
 		returnToBlueprint,
 		actionTemplateState,
+		galleryMediaFilter,
 		gallerySelectionMode,
 		canEditSuite,
 	});
@@ -694,6 +699,7 @@ function renderConsoleWorkspaceHeaderActions({
 	aiPersistenceFailureReason,
 	returnToBlueprint,
 	actionTemplateState,
+	galleryMediaFilter,
 	gallerySelectionMode,
 	canEditSuite,
 }: {
@@ -701,6 +707,7 @@ function renderConsoleWorkspaceHeaderActions({
 	aiPersistenceFailureReason?: string;
 	returnToBlueprint: boolean;
 	actionTemplateState: ActionTemplatePanelState;
+	galleryMediaFilter: PetGalleryMediaFilter;
 	gallerySelectionMode: boolean;
 	canEditSuite: boolean;
 }): string {
@@ -747,6 +754,7 @@ function renderConsoleWorkspaceHeaderActions({
 	}
 
 	if (activeSection === "gallery") {
+		if (galleryMediaFilter === "clip") return "";
 		// 页头一级入口：浏览态为「批量选择」+ 主色「上传图片」；选择态只保留退出。
 		if (gallerySelectionMode) {
 			return `<div class="pet-console-workspace-actions" data-console-workspace-actions>
@@ -843,6 +851,7 @@ export function renderConsoleMarkup({
 	blueprintWorkspaceState,
 	actionTemplateState,
 	openGalleryMenuId,
+	galleryMediaFilter,
 	gallerySourceFilter,
 	gallerySearchQuery,
 	galleryUsageFilter,
@@ -998,8 +1007,9 @@ export function renderConsoleMarkup({
 								: activeSection === "assistant-skills"
 									? renderAssistantSkillsPanel()
 							: activeSection === "gallery"
-																? renderGalleryPanel({
-										...createGalleryPanelCatalog(activeSuite, systemGalleryItems),
+								? renderGalleryPanel({
+										...createGalleryPanelCatalog(activeSuite, systemGalleryItems, installedAssetRegistry, { gallerySystemItemNames }),
+										mediaFilter: galleryMediaFilter,
 										canEdit: canEditSuite,
 										usage: galleryUsage,
 										openMenuId: openGalleryMenuId,
@@ -1007,12 +1017,12 @@ export function renderConsoleMarkup({
 										usageFilter: galleryUsageFilter,
 										searchQuery: gallerySearchQuery,
 										activePage: galleryPage,
-																selectionMode: gallerySelectionMode,
-																selectionSuiteId: gallerySelectionSuiteId,
-																selectedItemIds: gallerySelectedItemIds,
-																pendingDeleteRequest: pendingGalleryDeleteRequest,
-																isDeletingGalleryItems,
-																activeSuiteName: activeSuite.name,
+										selectionMode: gallerySelectionMode,
+										selectionSuiteId: gallerySelectionSuiteId,
+										selectedItemIds: gallerySelectedItemIds,
+										pendingDeleteRequest: pendingGalleryDeleteRequest,
+										isDeletingGalleryItems,
+										activeSuiteName: activeSuite.name,
 										preferencesSnapshot: { gallerySystemItemNames },
 								})
 						: activeSection === "advanced"
@@ -1046,6 +1056,7 @@ export function renderConsoleMarkup({
 						activeActionEditorAssetsPage,
 						returnToBlueprint,
 						actionTemplateState,
+						galleryMediaFilter,
 						gallerySelectionMode,
 						canEditSuite,
 	        })}

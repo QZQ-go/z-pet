@@ -1,6 +1,7 @@
 import { isPetConsoleSection, type PetConsoleSection } from "./section-contract";
 import type {
 	GalleryDeleteRequest,
+	PetGalleryMediaFilter,
 	PetGallerySourceFilter,
 	PetGalleryUsageFilter,
 } from "./gallery-contract";
@@ -9,6 +10,7 @@ import type { SuiteSpaceProbeState } from "../assistant/assistant-space-client";
 export interface ConsoleSurfaceStateSnapshot {
 	activeSection: PetConsoleSection;
 	openGalleryMenuId: string | null;
+	galleryMediaFilter: PetGalleryMediaFilter;
 	gallerySourceFilter: PetGallerySourceFilter;
 	gallerySearchQuery: string;
 	galleryUsageFilter: PetGalleryUsageFilter;
@@ -30,6 +32,7 @@ export interface ConsoleSurfaceStateController {
 	getSnapshot(): ConsoleSurfaceStateSnapshot;
 	setActiveSection(activeSection: PetConsoleSection): void;
 	setOpenGalleryMenuId(menuId: string | null): void;
+	setGalleryMediaFilter(filter: PetGalleryMediaFilter): void;
 	setGallerySourceFilter(filter: PetGallerySourceFilter): void;
 	setGallerySearchQuery(query: string): void;
 	setGalleryUsageFilter(filter: PetGalleryUsageFilter): void;
@@ -59,6 +62,7 @@ export function createConsoleSurfaceState({
 		? initialSection
 		: "general";
 	let openGalleryMenuId: string | null = null;
+	let galleryMediaFilter: PetGalleryMediaFilter = "all";
 	let gallerySourceFilter: PetGallerySourceFilter = "all";
 	let gallerySearchQuery = "";
 	let galleryUsageFilter: PetGalleryUsageFilter = "all";
@@ -80,6 +84,7 @@ export function createConsoleSurfaceState({
 			return {
 				activeSection,
 				openGalleryMenuId,
+				galleryMediaFilter,
 				gallerySourceFilter,
 				gallerySearchQuery,
 				galleryUsageFilter,
@@ -112,6 +117,11 @@ export function createConsoleSurfaceState({
 		},
 		setOpenGalleryMenuId(menuId) {
 			openGalleryMenuId = menuId;
+		},
+		setGalleryMediaFilter(filter) {
+			galleryMediaFilter = filter;
+			galleryPage = 1;
+			openGalleryMenuId = null;
 		},
 		setGallerySourceFilter(filter) {
 			gallerySourceFilter = filter;

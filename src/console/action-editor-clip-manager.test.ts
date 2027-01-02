@@ -116,6 +116,38 @@ describe("head-pat material clips", () => {
 });
 
 describe("free activity material clips", () => {
+  it("prioritizes this pet's library and preserves the source index across search and transition changes", async () => {
+    const prefs = withPopsicleAlternate(createEditablePetPreferences({ name: "当前副本" }));
+    const { root, input, button, field, bindings, choice } = await openMaterials(prefs);
+    const visible = () => [...root.querySelectorAll<HTMLButtonElement>("[data-clip-choice]:not([hidden])")];
+    button("open", 1).click();
+    button("library").click();
+    const search = field("search");
+    expect(document.activeElement).toBe(search);
+    expect(visible()[0].textContent).toContain("当前桌宠");
+    search.dispatchEvent(new CompositionEvent("compositionstart"));
+    input("search", "蝴蝶");
+    expect(visible().length).toBeGreaterThan(0);
+    search.dispatchEvent(new CompositionEvent("compositionend"));
+    expect(visible()).toHaveLength(0);
+    expect(root.querySelector<HTMLElement>("[data-clip-empty]")?.hidden).toBe(false);
+    button("kind=flip").click();
+    expect(field("search").value).toBe("蝴蝶");
+    expect(visible()[0]).toBe(choice("butterfly"));
+    expect(visible()[0].querySelector("canvas")).not.toBeNull();
+    expect(visible().length).toBeGreaterThan(1);
+    input("search", "猫娘");
+    expect(choice("butterfly").hidden).toBe(true);
+    const external = choice("butterfly", "猫娘小Z");
+    expect(visible()).toContain(external);
+    external.click();
+    expect(document.activeElement).toBe(choice("butterfly", "猫娘小Z"));
+    expect(bindings()[1]).toBeUndefined();
+    button("save").click();
+    await flushMicrotasks(48);
+    expect(bindings()[1]).toEqual({ id: "butterfly", enabled: true });
+  });
+
   it.each([
     [0.5, 900, 220], [1, 900, 440], [1.5, 900, 440], [1.5, 440, 252],
   ])("uses the desktop scale for a saved %s on a %s px screen", async (configured, height, desktopHeight) => {
@@ -666,6 +698,7 @@ describe("free activity material clips", () => {
     await flushMicrotasks(32);
     expect(readIndexJson).toHaveBeenCalledOnce();
     expect(root.querySelector<HTMLElement>("[data-clip-notice]")?.textContent ?? "").toContain("失效");
+    expect(button("library").disabled).toBe(false);
     expect(choice("ice", source.name).getAttribute("aria-pressed")).toBe("true");
     expect(bindings()[1]).toBeUndefined();
     choice("ice").click();

@@ -11,6 +11,7 @@ import { isBuiltinPetSuite } from "../suite/pet-suite-policy";
 import { updatePetActionGroupText } from "../suite/pet-action-group-updates";
 import { PetPreferencesMutationConflictError } from "../state/pet-preferences-repository-service";
 import type { PetRuntimePlaybackEvent } from "../runtime/pet-runtime-contract";
+import { bindComposingTextInput } from "../text-input";
 import type { MountActionEditorPanelInteractionsOptions } from "./action-editor-panel";
 import type { ActionEditorPickerCatalog } from "./action-editor-gallery-catalog-adapter";
 import { createActionEditorMaterialPoolCatalogItems } from "./action-editor-material-pool";
@@ -22,6 +23,7 @@ import {
 } from "./action-editor-clip-draft";
 import { createClipTimelineDraft, mountClipTimeline } from "./action-editor-clip-timeline";
 import { renderClipChangeConfirmation, renderClipDialog, renderClipReview, renderClipSettings } from "./action-editor-clip-view";
+import { mountClipPoster } from "./clip-poster";
 import { PET_CONSOLE_UI_CLASSES as ui } from "./ui-classes";
 import type { PetPerformanceProfile } from "../runtime/pet-performance-profile";
 
@@ -170,6 +172,7 @@ function openEditor(
   let confirmation: { element: HTMLElement; cancel(): void } | undefined;
   let changedBinding = false;
   let kind: PetSuiteClip["kind"] = first.clip?.kind ?? "idle";
+  let choiceQuery = "";
   let trial: ReturnType<typeof mountActionMaterialPreview> | undefined;
   let pending: AbortController | undefined;
   let playingId: number | undefined;
@@ -255,8 +258,31 @@ function openEditor(
     }
   }
 
+  function mountLibraryPicker(renderSignal: AbortSignal) {
+    const search = settings.querySelector<HTMLInputElement>("[data-clip-search]");
+    if (!search) return;
+    const empty = settings.querySelector<HTMLElement>("[data-clip-empty]")!;
+    const rows = [...settings.querySelectorAll<HTMLButtonElement>("[data-clip-choice]")].map(row => {
+      const choice = choices[Number(row.dataset.clipChoice)];
+      mountClipPoster(row.querySelector("canvas")!, choice.clip, registry, renderSignal);
+      return { row, text: [choice.name, choice.suiteName].join(" ").toLowerCase() };
+    });
+    // Filter in place so typing never resets playback, timeline edits or keyboard focus.
+    const filter = () => {
+      choiceQuery = search.value;
+      const query = choiceQuery.trim().toLowerCase();
+      for (const { row, text } of rows) row.hidden = !text.includes(query);
+      empty.hidden = rows.some(({ row }) => !row.hidden);
+    };
+    search.value = choiceQuery;
+    filter();
+    bindComposingTextInput(search, { signal: renderSignal, onCommit: filter });
+  }
+
   function render(focusSelector?: string) {
     stopTrial();
+    const controller = new AbortController();
+    pending = controller;
     const entries = clipMaterials(draft);
     target = entries.find(item => sameClipTarget(item, target))!;
     const binding = target.material.clipRef;
@@ -265,9 +291,10 @@ function openEditor(
     settings.innerHTML = review
       ? renderClipReview(entries.filter(item => item.clip?.kind === "flip"), target, registry)
       : renderClipSettings({
-          target, choices, portraits, registry, kind, readOnly,
+          target, choices, suiteId: base.id, portraits, registry, kind, readOnly,
           changedPortrait: !areSuiteAssetRefsEqual(first.material.assetRef, target.material.assetRef),
         });
+    mountLibraryPicker(controller.signal);
     const host = settings.querySelector<HTMLElement>("[data-clip-timeline]");
     editor = host && timeline ? mountClipTimeline(host, timeline, {
       notice, seek,
@@ -299,8 +326,6 @@ function openEditor(
     if (limit && binding) restrictPlacement(limit);
     else setStatus(playable ? "待试演" : "代表图或动作模板不可用");
     if (binding && playable) {
-      const controller = new AbortController();
-      pending = controller;
       availability.textContent = "正在检查短片…";
       void checkClip(data, draft.id, target, controller.signal).then(error => {
         if (controller.signal.aborted) return;
@@ -369,7 +394,7 @@ function openEditor(
     busy = false;
     checking = false;
     dialog.removeAttribute("aria-busy");
-    modal.querySelectorAll<HTMLButtonElement>("[data-clip-cancel]").forEach(item => { item.disabled = false; });
+    modal.querySelectorAll<HTMLButtonElement>("[data-clip-cancel], [data-clip-library]").forEach(item => { item.disabled = false; });
     render();
     notice.textContent = failure;
     save.focus();
@@ -458,6 +483,11 @@ function openEditor(
     trial?.stop();
   });
   save?.addEventListener("click", () => void submit());
+  modal.querySelector("[data-clip-library]")?.addEventListener("click", () => {
+    const search = settings.querySelector<HTMLInputElement>("[data-clip-search]")!;
+    search.focus({ preventScroll: true });
+    search.scrollIntoView?.({ block: "center" });
+  });
   modal.querySelectorAll("[data-clip-cancel]").forEach(action =>
     action.addEventListener("click", () => { if (!busy || checking) close(); }));
   settings.addEventListener("change", event => {

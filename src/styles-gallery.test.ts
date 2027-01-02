@@ -60,14 +60,17 @@ describe('gallery styles contract', () => {
 	      /font-size:\s*12px;/,
 	    ]);
 	    // ZP-2026-0133 Slice 2：图库搜索收敛为共享 pet-ui-search-field + pet-ui-search-input，
-	    // 页面只保留 30px / 8px / 12px 密度变量与工具条内宽度。
+	    // 媒体类型和筛选菜单占据固定空间，搜索框自适应剩余宽度。
 	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__search', [
 	      /--pet-ui-search-input-min-height:\s*30px;/,
 	      /--pet-ui-search-input-radius:\s*8px;/,
 	      /--pet-ui-search-input-font-size:\s*12px;/,
-	      /width:\s*190px;/,
-	      /min-width:\s*140px;/,
-	      /flex:\s*0\s+1\s+auto;/,
+	      /min-width:\s*0;/,
+	      /flex:\s*1\s+1\s+176px;/,
+	    ]);
+	    expectRuleContainsFrom(consoleAssetsGalleryStyles, '.pet-gallery-library__kinds [aria-pressed="true"]', [
+	      /background:\s*var\(--pet-ui-action-selected-bg\);/,
+	      /color:\s*var\(--pet-ui-action-selected-text\);/,
 	    ]);
 	    // 隐藏代理 select（pet-ui-native-select-proxy）上的历史背景 / hover 死样式已删除：
 	    // 可视控件是共享 select-menu trigger，代理不可见也不接收指针。

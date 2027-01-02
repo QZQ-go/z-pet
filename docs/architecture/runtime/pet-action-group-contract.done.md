@@ -2,7 +2,7 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2027-01-02（主动点击的摸头短片、素材绑定与试演）
+> 最后更新：2027-01-02（摸头短片、媒体库引用、素材绑定与试演）
 > 更新触发：统一 V2 写入边界，保护素材身份与空池语义，旧字段作为兼容投影；登记共享预览 session 的受控例外、presence lease 与动作模板库图库临时选图边界；动作模板播放语义、默认候选或退休 ID 兼容边界变化
 
 ## 职责
@@ -122,6 +122,8 @@
 
 可选的 `clipRef` 按组与素材编辑。自由活动组的 `free-activity` 槽可绑定静息衔接或翻牌演出。用户反馈组的 `feedback-head-pat` 槽只可绑定静息衔接，沿用触摸单句和素材描述。片中台词及阶段描述仅用于自由活动。素材的 `enabled` 控制参与选材，`clipRef.enabled` 控制片段表现。禁用片段保留代表图，传入 `null` 解除绑定。套组的 `clips` 提供片段声明与分页引用。[绑定编辑入口](../../../src/suite/pet-action-group-updates.ts)
 
+媒体库聚合有效动作素材的 `clipRef` 与套组 `clips`，供用户查看各项绑定及其启用状态。蓝图选择短片时优先展示当前套组的兼容短片，也保留其他已安装套组的候选。应用草稿仍经原有绑定 API 写入对应组和素材，跨套组引用和解除绑定沿用既有规则。[媒体库投影](../state/pet-suite-gallery-space.done.md#短片投影)
+
 自动与即时请求共用抽组顺序，运行时按套组和动作组维护素材轮换。已选素材在自动自由活动、点击绑定的摸头槽或指定试演中可以成为 `clip-candidate`，解析时按套组、组、素材、片段与资源版本核对归属。指定素材无法使用时，试演返回原因，随机进度留给原有调度。说话租约保留旧的失效回退。[运行时选材](../../../src/runtime/pet-runtime-material-selector.ts) · [自由活动短片](./pet-runtime.done.md#自由活动短片)
 
 内置小 Z 与用户套组共用动作组投影。只有本机 ID 为 `default-suite` 的内置小 Z 可以隐式使用官方默认素材池和匹配静息立绘的旁白姿势。同名导入、系统素材引用或包内来源标记都不能取得这项回退能力。[应用内置默认桌宠边界](../state/builtin-default-pet.done.md)
@@ -157,7 +159,7 @@
 
 注意：动作组更适合提供持续时间 / 结束条件的**合同字段或引用**，但具体“何时开始计时、何时取消、何时重建”仍由 `scheduler` 负责。
 
-素材走静图表现时使用动作组的模板和停留时长。短片从首帧实际可见后按有效帧数单次播放，由播放器报告结束，回落目标沿用动作组和路由。
+素材走静图表现时使用动作组的模板和停留时长。短片从首帧实际可见后按有效帧数单次播放，由播放器报告结束，回落目标沿用动作组和路由。媒体库详情直接查看片内帧，播放、暂停、重播、定位与逐帧仅改变查看状态。
 
 ### 6. Return Contract
 
@@ -337,7 +339,7 @@
 - 模板库切换临时素材时，隔离预览的播放素材与静息回落 appearance 必须一并切换，确保 stop 及 once 自然完成后仍显示所选图片。切到当前桌宠动作时恢复其真实 appearance，上述替换不改变主桌宠运行时的素材选择或调度。
 - 当前桌宠的模板聚合存在于 `action-templates-view-model.ts` 的 template → usage → material 读模型。usage 保留原 actionGroupId、slot、状态组和播放上下文；没有可解析地址的 usage 被过滤。当前桌宠页面只暴露 usage 选择器，resolver 自动采用当前组默认可预览素材并在隔离投影内构造请求；宿主原始 enabled、cover 与 pool 均不变，当前桌宠请求不能借用模板库示例图。预览身份仍包含 source、templateId、actionGroupId、materialId，同 URL 的不同条目也不会误复用。material ID 优先采用已有组内条目 ID，兼容缺失 ID 时仅生成页面会话键，不引入持久化字段。
 - session 在停止、自然回落 idle、重播、页面隐藏、失败与销毁时恢复原 actionGroups；resolver / playable gate 抛错同样转入可恢复错误态并清除临时覆盖。页面选择不调用 suite、gallery、preferences 保存路径，也不改变主 runtime 的 shuffle bag 或 scheduler。
-- 图库选择复用 `src/console/action-editor-picker.ts` 的候选、搜索与缩略图投影。预览用途只要求非空图片地址，不要求可持久化的 `SuiteAssetRef`；动作组素材保存用途保留稳定引用要求。二级窗口复用控制台共享 UI，不新增原生窗口或 Tauri 权限，图片上传仍通过图片库管理入口完成。
+- 图库选择复用 `src/console/action-editor-picker.ts` 的候选、搜索与缩略图投影。预览用途只要求非空图片地址，不要求可持久化的 `SuiteAssetRef`；动作组素材保存用途保留稳定引用要求。二级窗口复用控制台共享 UI，不新增原生窗口或 Tauri 权限，图片上传通过媒体库的图片管理入口完成。
 - 模板库中的 idle 模板可以为可理解的页面试演生成稳定的非持久合成动作组（例如使用 `action-template-preview:<slot>` 的同槽位承载），但该合成组只属于模板库隔离 projection；当前桌宠动作分区仍使用真实 idle 动作组上下文，若没有可执行 applied action，入口必须明确不可试演。
 - loop 预览不再伪造动作组停留时长，改走 runtime presence lease：`play-action-group` 携带 session 生成的 `presenceLeaseId` 与 `previewPlaybackMode: "loop"`，session 按 `PET_PRESENCE_HEARTBEAT_INTERVAL_MS`（15s）心跳 `renew-action-group-presence`，显式 `stop()` 用 `stop-action-group` 释放；心跳停止时由 runtime 自身 lease timeout（`PET_PRESENCE_LEASE_TIMEOUT_MS`，120s）回到静息。动作组 contract 中的 `duration` / hold 字段保持原值。
 - 该租约通道默认服务长期观察循环本体（`动作模板` 展览页、新增动作预览）。2026-10-04 起蓝图试演改用有界变体：请求声明 `loopHold: "group-duration"`，不生成 `presenceLeaseId`，于是 runtime 按临时态规则在动作组 `editable.durationMs` 到期时回落线路，而不是维持到显式停止。两种模式都保留动作组 `duration`，不把 loop keyframe 改播成 once。

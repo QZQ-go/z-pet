@@ -1,4 +1,10 @@
 import { createGalleryPanelCatalog } from "./action-editor-gallery-catalog-adapter";
+import type { ActionEditorBlueprintSelection } from "./action-editor-assets-state";
+import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
+import type { InstalledAssetStoreIndex } from "../asset-store/pet-installed-asset-store";
+import { filterGalleryClips } from "./clip-catalog";
+import { mountClipPoster } from "./clip-poster";
+import { openGalleryClipDetail } from "./gallery-clip-detail";
 import { getConsoleGalleryPreferences } from "./preferences-projection";
 import { isBuiltinPetSuite } from "../state/pet-preferences";
 import { openPetGalleryPreviewWindow } from "../shell/pet-gallery-preview-window";
@@ -11,6 +17,7 @@ import type {
 } from "../state/pet-preferences-service-operations";
 import type {
 	GalleryDeleteRequest,
+	PetGalleryMediaFilter,
 	PetGallerySourceFilter,
 	PetGalleryUsageFilter,
 } from "./gallery-contract";
@@ -33,6 +40,11 @@ import { bindComposingTextInput, restoreTextInputSelection } from "../text-input
 export interface MountGalleryPanelInteractionsOptions {
 	root: HTMLElement;
 	signal: AbortSignal;
+	installedAssetRegistry?: InstalledAssetRegistry;
+	installedAssetStoreIndex?: InstalledAssetStoreIndex;
+	autoplay: boolean;
+	setGalleryMediaFilter: (filter: PetGalleryMediaFilter) => void;
+	navigateToBlueprint: (selection: ActionEditorBlueprintSelection) => void;
 	previewActions: HTMLButtonElement[];
 	uploadInput: HTMLInputElement | null;
 	uploadTriggers: HTMLButtonElement[];
@@ -105,6 +117,11 @@ function readFileAsDataUrl(file: File): Promise<string> {
 export function mountGalleryPanelInteractions({
 	root,
 	signal,
+	installedAssetRegistry = {},
+	installedAssetStoreIndex,
+	autoplay,
+	setGalleryMediaFilter,
+	navigateToBlueprint,
 	previewActions,
 	uploadInput,
 	uploadTriggers,
@@ -203,7 +220,7 @@ export function mountGalleryPanelInteractions({
 			// current suite's selection and pending request remain untouched.
 			syncMarkup();
 			toastController.show({
-				title: outcome.status === "conflict" ? "图片库已发生变化" : "移出失败",
+				title: outcome.status === "conflict" ? "媒体库已发生变化" : "移出失败",
 				message: outcome.status === "conflict"
 					? "套组或图片引用已变化，请检查后重试。"
 					: "图片没有移出，当前选择仍保留。",
@@ -225,7 +242,7 @@ export function mountGalleryPanelInteractions({
 			...(summary.missingCount ? [`${summary.missingCount} 张已不存在`] : []),
 		].join("，");
 		toastController.show({
-			title: summary.removedCount > 0 ? "图片库已更新" : "没有图片被移出",
+			title: summary.removedCount > 0 ? "媒体库已更新" : "没有图片被移出",
 			message,
 			...(summary.removedCount > 0 ? { tone: "success" as const } : {}),
 		});
@@ -292,11 +309,14 @@ export function mountGalleryPanelInteractions({
 			?.focus();
 	};
 
+	const preferences = getPreferences();
+	const suite = resolveActivePetSuite(preferences.suiteLibrary);
+	const catalog = createGalleryPanelCatalog(
+		suite, createGalleryCatalog().systemItems, installedAssetRegistry, getConsoleGalleryPreferences(preferences),
+	);
 	// 详情窗口的浏览序列沿用图库当前筛选与排序，跨分页也能连续翻看，
 	// 与卡片渲染共用 resolveGalleryPanelItems 的同一列表。
-	const createGalleryPreviewSequence = (
-		catalog: ReturnType<typeof createGalleryPanelCatalog>,
-	): ReturnType<typeof createGalleryDetailWindowOptions>[] => {
+	const createGalleryPreviewSequence = (): ReturnType<typeof createGalleryDetailWindowOptions>[] => {
 		const preferences = getPreferences();
 		const preferencesSnapshot = getConsoleGalleryPreferences(preferences);
 		const { filteredItems } = resolveGalleryPanelItems({
@@ -316,8 +336,7 @@ export function mountGalleryPanelInteractions({
 	const openGalleryDetailWindow = async (
 		itemId: string | null,
 	): Promise<void> => {
-		const suite = resolveActivePetSuite(getPreferences().suiteLibrary);
-		const catalog = createGalleryPanelCatalog(suite, createGalleryCatalog().systemItems);
+		if (signal.aborted || getPreferences().suiteLibrary.activeSuiteId !== suite.id) return;
 		const galleryItem = findActionEditorPickerItemById(
 			[...catalog.galleryItems, ...catalog.systemItems],
 			itemId,
@@ -330,7 +349,7 @@ export function mountGalleryPanelInteractions({
 		setOpenGalleryMenuId(null);
 		syncGalleryMenuState();
 		const options = createGalleryDetailWindowOptions(galleryItem, getConsoleGalleryPreferences(getPreferences()));
-		const sequence = createGalleryPreviewSequence(catalog);
+		const sequence = createGalleryPreviewSequence();
 		await openPetGalleryPreviewWindow({
 			...options,
 			// 目标已不在当前筛选结果里时只带自己：窗口不提供可能误导的相邻跳转。
@@ -339,6 +358,48 @@ export function mountGalleryPanelInteractions({
 				: [options],
 		});
 	};
+
+	root.querySelectorAll<HTMLButtonElement>("[data-gallery-media-filter]").forEach(button => {
+		button.addEventListener("click", () => {
+			const filter = button.dataset.galleryMediaFilter;
+			if (button.getAttribute("aria-pressed") === "true") return;
+			if (filter !== "all" && filter !== "clip" && filter !== "image") return;
+			setGalleryMediaFilter(filter);
+			syncMarkup();
+			focusControl(`[data-gallery-media-filter="${filter}"]`);
+		}, { signal });
+	});
+
+	const sequence = filterGalleryClips(catalog.clips, {
+		sourceFilter: getGallerySourceFilter(),
+		usageFilter: getGalleryUsageFilter(),
+		searchQuery: getGallerySearchQuery(),
+	});
+	const openMedia = (opener: HTMLButtonElement) => {
+		if (signal.aborted || getPreferences().suiteLibrary.activeSuiteId !== suite.id) return;
+		const id = opener.closest<HTMLElement>("[data-gallery-clip]")?.dataset.galleryClip;
+		const initial = id ? sequence.find(item => item.id === id)
+			: catalog.imagePortraits.get(opener.dataset.galleryPortrait ?? "");
+		if (!initial) return;
+		openGalleryClipDetail({
+			root, signal, opener, initial, catalog, sequence, autoplay, navigateToBlueprint,
+			registry: installedAssetRegistry, index: installedAssetStoreIndex,
+			openImage: portrait => portrait.itemId ? openGalleryDetailWindow(portrait.itemId)
+				: openPetGalleryPreviewWindow({
+					suiteId: suite.id, itemId: null, editable: false, src: portrait.src,
+					title: portrait.title, fallbackTitle: portrait.title, originalImageName: portrait.title,
+				}),
+		});
+	};
+	root.querySelectorAll<HTMLButtonElement>("[data-gallery-clip-open], [data-gallery-portrait]").forEach(button => {
+		const canvas = button.querySelector<HTMLCanvasElement>("[data-gallery-poster]");
+		if (canvas) {
+			const id = button.closest<HTMLElement>("[data-gallery-clip]")?.dataset.galleryClip;
+			const entry = sequence.find(item => item.id === id);
+			if (entry) mountClipPoster(canvas, entry.clip, installedAssetRegistry, signal);
+		}
+		button.addEventListener("click", () => openMedia(button), { signal });
+	});
 
 	const closeAllMenus = (): void => {
 		setOpenGalleryMenuId(null);
@@ -404,12 +465,14 @@ export function mountGalleryPanelInteractions({
 			if (actionType === "clear") {
 				clearGallerySelection();
 				syncMarkup();
+				focusControl("[data-gallery-selection-all-current]");
 				return;
 			}
 			if (actionType === "select-all") {
 				const ids = getSelectableFilteredIds();
 				setGallerySelectedItemIds(Array.from(new Set([...getGallerySelectedItemIds(), ...ids])));
 				syncMarkup();
+				focusControl("[data-gallery-selection-all-current]");
 				return;
 			}
 			if (actionType === "delete") {
@@ -558,11 +621,7 @@ export function mountGalleryPanelInteractions({
 				setOpenGalleryMenuId(null);
 				syncMarkup();
 				// 重挂后把焦点还给来源筛选 trigger，保持筛选切换的键盘连续性。
-				root
-					.querySelector<HTMLElement>(
-						"[data-gallery-source-filter-menu] [data-select-menu-trigger]",
-					)
-					?.focus({ preventScroll: true });
+				focusControl("[data-gallery-source-filter-menu] [data-select-menu-trigger]");
 			}
 		},
 		{ signal },
@@ -617,6 +676,7 @@ export function mountGalleryPanelInteractions({
 				setGalleryPage(1);
 				setOpenGalleryMenuId(null);
 				syncMarkup();
+				focusControl("[data-gallery-usage-filter-menu] [data-select-menu-trigger]");
 			}
 		},
 		{ signal },
@@ -702,7 +762,7 @@ export function mountGalleryPanelInteractions({
 				uploadInput.value = "";
 				syncMarkup();
 				toastController.show({
-					title: "图片已加入图库",
+					title: "图片已加入媒体库",
 					message: nextGalleryItems.length === 1
 						? nextGalleryItems[0]?.originalImageName
 						: `${nextGalleryItems.length} 张图片`,
@@ -712,7 +772,7 @@ export function mountGalleryPanelInteractions({
 				uploadInput.value = "";
 				toastController.show({
 					title: "上传失败",
-					message: "图片没有加入图库，请重新选择文件。",
+					message: "图片没有加入媒体库，请重新选择文件。",
 				});
 			}
 		},

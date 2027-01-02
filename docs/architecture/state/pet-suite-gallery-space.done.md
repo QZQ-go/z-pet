@@ -2,16 +2,16 @@
 
 > 状态：done
 > 维护人：qzq
-> 最后更新：2026-12-31（内置小 Z 的只读图库、上传和独立详情窗口归属）
+> 最后更新：2027-01-02（媒体库、短片与代表图的双向查询）
 > 更新触发：套组图库、图库素材归属、套组导入导出、社区分享或素材替换入口变化
 
 ## 职责
 
-`Pet Suite Gallery Space` 负责定义 `z-pet` 中“每只桌宠自己的图片库空间”这一长期边界。
+`Pet Suite Gallery Space` 负责定义 `z-pet` 中每只桌宠的媒体库数据及其归属。控制台使用「媒体库」名称，内部 section ID 为 `gallery`，`galleryItems` 保存图片成员。
 
 它回答下面这些问题：
 
-1. 哪些图库条目属于一只可分享桌宠套组
+1. 哪些图片成员与短片引用属于一只可分享桌宠套组
 2. 已使用素材和候选替换素材如何共同构成套组图库空间
 3. 套组图库空间如何随套组保存、复制、导入和导出
 4. 它与系统内置素材、本机素材入口、installed asset store 和运行时图片解析之间如何分层
@@ -73,6 +73,14 @@
 
 `Local Source Asset` 表示用户从本机上传、reimport、拖拽或后续素材管理入口选择的原始素材来源。它本身不是可分享套组事实。只有当它被安装为 user asset 并加入某个 suite gallery space 后，才成为该套组的一部分。
 
+### 短片投影
+
+媒体库、套组短片计数和动作选片器共用 V2 动作素材的 `clipRef` 与 `suite.clips` 查询。查询只接受活动动作组和槽位兼容的短片，保留停用的素材和短片绑定。媒体库与计数按套组内的短片 ID 去重。选片器保留同一短片在不同动作中的名称和代表图，按套组区分来源。
+
+代表图通过素材的 `assetRef` 关联到各段短片。已收录图片提供双向入口。只作为外观或动作引用的代表图可以从短片详情只读查看，打开图片窗口时使用空成员 ID。
+
+`galleryItems` 只保存图片。短片分页随动作绑定按 v4 包规则保存、复制和分享，不进入图片计数、图片分页或图片批量选择。短片预览与引用浏览使用只读投影，绑定写入仍由动作编辑负责。
+
 ## 数据归属
 
 ### Suite-scoped Data
@@ -90,7 +98,7 @@
 以下内容不属于套组图库空间：
 
 - 当前 active suite id
-- 图库筛选条件、搜索关键字、滚动位置、最近打开的预览窗口状态
+- 媒体库类型、来源与引用筛选、搜索关键字、滚动位置、最近打开的预览窗口状态
 - 上传中、导入中、拖拽中、重命名表单草稿等临时 UI 状态
 - 用户本机所有素材的管理偏好
 
@@ -195,12 +203,13 @@ Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite 
 - `src/state/pet-suite-gallery-contamination-repair.ts`：已确认证据的残留修复规划、疑似诊断与提交身份；`src/state/pet-preferences-bootstrap.ts` 在 `convergeSuiteGalleryCatalog()` 之前用 raw repository 快照规划并经 CAS 提交，提交回读确认后才发布成功诊断。
 - `src/gallery/pet-gallery-upload.ts` 在安装首个素材前校验整批成员的目标 ID，拒绝无归属或指向内置小 Z 的上传。桌面上传串行安装到 app data asset store，保存 `user:upload/` 引用与本机图片 URL，非 PNG / WebP 图片先解码为 PNG。浏览器预览保留 Data URL fallback。同批失败会回滚已安装素材，重叠上传通过队列避免覆盖素材索引。
 - `src/console/gallery-panel.ts`：上传开始时固定目标 suite id，完成后通过 `prependSuiteGalleryItems()` 把新图片按本批顺序置于该套组最新图库的首位；用户期间切换套组不会把图片写入另一只桌宠。其他需要保留历史顺序的合并路径继续使用 `appendSuiteGalleryItems()`。
-- `src/console/panels.ts`：`createSuiteScopedGalleryItems()` 生成套组范围图库列表，并过滤本套组当前头像的成品与专用裁切源；图库与动作编辑器素材选择器共用该入口。
+- `src/console/panels.ts` 的 `createSuiteScopedGalleryItems()` 投影套组图片，并过滤当前头像的成品与专用裁切源。媒体库与动作编辑器的图片选择器共用该入口。
+- `src/console/clip-catalog.ts` 聚合套组短片与引用。`clip-poster.ts` 从分页绘制真实片内帧，`gallery-clip-detail.ts` 和 `gallery-clip-player.ts` 承接详情与播放状态。
 - `src/console/surface-state.ts`：`gallerySourceFilter` 初始值为 `all`；选择只存在于当前控制台会话，不写入偏好。
 - `src/suite/pet-suite-package-manifest.ts`：当前 portable manifest 已包含 suite gallery membership，并会把 gallery item 中的 user refs 重写为 package refs。
 - `src/suite/pet-suite-package-export.ts`：当前 export 服务会收集 active suite gallery space 中的 user/imported assets，并把 appearance refs、动作组 refs 与图库 refs 统一打包为 portable package assets。
 - `src/suite/pet-suite-package-import.ts`：当前 import 服务会把 manifest 中的 gallery items 恢复到新导入 suite 的 gallery membership，并把 package refs 重写成本机 user refs。
-- `src/console/app.ts`：控制台中的图库展示与动作编辑素材选择入口；图库主列表使用 active suite 的 gallery items，内置图库只读。用户套组展示自己显式声明的系统成员和用户图片，成员别名只作用于本套组。系统原图锁定，用户图片按引用情况提供删除操作。
+- `src/console/gallery-panel.ts` 将当前套组图片与短片合成媒体库列表。系统原图保留锁定状态，批量选择和移出以用户套组的图片成员为范围。
 - `src/gallery/pet-gallery-preview-app.ts` 接收带 `suiteId` 的独立窗口载荷，实际可写性仍按当前活动身份校验。浏览序列沿用发起套组，切到其他套组后关闭命名编辑。内置系统项采用官方原名。
 
 ## Non-goals
@@ -228,6 +237,7 @@ Runtime、orchestrator、scheduler、image manager 和 renderer 不理解 suite 
 - System assets 通过 system asset id 恢复，不复制进每个 package。
 - 本机全局图库浏览状态、临时 UI 状态和敏感凭据不属于 suite gallery space。
 - Runtime 不读取 gallery membership，也不理解 package 或 asset store。
+- 媒体库上传入口只接收图片。成品短片随动作绑定进入套组，沿用 v4 包与解绑规则。
 
 ## Related Docs
 

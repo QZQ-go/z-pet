@@ -13,39 +13,14 @@ import { bindPetActionMaterialClip, updatePetActionGroupState } from "../suite/p
 import type { PetActionGroupMaterialV2 } from "../suite/pet-action-group-v2";
 import type { PetActionDescription, PetActionLine } from "../suite/pet-action-lines";
 import type { PetSuite, PetSuiteClip, SuiteAssetRef } from "../suite/pet-suite-model";
-import { isPetClipSlotAllowed, isPetHeadPatClipSlot } from "../suite/pet-material-clip";
+import { isPetClipSlotAllowed } from "../suite/pet-material-clip";
+import { clipMaterials } from "./clip-catalog";
+
+export { CLIP_KIND_LABELS, clipMaterials, describeClip } from "./clip-catalog";
 
 export interface ClipTarget {
   actionGroupId: string;
   materialId: string;
-}
-
-export const CLIP_KIND_LABELS = { idle: "静息衔接", flip: "翻牌演出" };
-
-export function describeClip(clip: PetSuiteClip): string {
-  const seconds = Number((clip.frameCount / clip.fps).toFixed(2));
-  return `${CLIP_KIND_LABELS[clip.kind]} · ${seconds} 秒`;
-}
-
-export function clipMaterials(suite: PetSuite) {
-  return (suite.actionGroupsV2?.groups ?? []).flatMap(group => {
-    const { behavior: { stateGroupId }, visual: { slotRef } } = group;
-    if (group.lifecycle.state !== "active" || !isPetClipSlotAllowed(stateGroupId, slotRef, "idle")) return [];
-    const headPat = isPetHeadPatClipSlot(stateGroupId, slotRef);
-    return group.visual.materialPool.materials.map((material, index) => {
-      const actionName = group.display.name || suite.actionGroups?.find(item => item.id === group.id)?.name
-        || (headPat ? "摸头" : "自由活动");
-      const number = group.visual.materialPool.materials.length > 1 ? ` · 素材 ${index + 1}` : "";
-      const name = material.label ? `${actionName} · ${material.label}` : actionName + number;
-      const clipId = material.clipRef?.id;
-      const clip = clipId && suite.clips && Object.prototype.hasOwnProperty.call(suite.clips, clipId)
-          ? suite.clips[clipId] : undefined;
-      return {
-        actionGroupId: group.id, materialId: material.id, material, name, headPat,
-        clip: clip && isPetClipSlotAllowed(stateGroupId, slotRef, clip.kind) ? clip : undefined,
-      };
-    });
-  });
 }
 
 export function installedClipChoices(suites: readonly PetSuite[]) {
@@ -58,7 +33,7 @@ export function installedClipChoices(suites: readonly PetSuite[]) {
       const key = JSON.stringify([id, name, material.assetRef.type, material.assetRef.assetId]);
       if (seen.has(key)) return [];
       seen.add(key);
-      return [{ id, name, suiteName: suite.name, clip, assetRef: material.assetRef }];
+      return [{ id, name, suiteId: suite.id, suiteName: suite.name, clip, assetRef: material.assetRef }];
     });
   });
 }

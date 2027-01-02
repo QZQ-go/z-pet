@@ -83,9 +83,9 @@ export const PET_CONSOLE_SECTIONS = [
 		id: "gallery",
 		group: "regular",
 		visibleInNavigation: true,
-		title: "图片库",
-		eyebrow: "Gallery",
-		summary: "浏览系统图片，并管理上传图库。",
+		title: "媒体库",
+		eyebrow: "Media",
+		summary: "浏览当前桌宠的图片和动作短片。",
 	},
 	{
 		id: "advanced",

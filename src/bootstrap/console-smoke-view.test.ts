@@ -81,9 +81,17 @@ describe("console smoke scenarios", () => {
 			expect(sourceSelect).not.toBeNull();
 			sourceSelect!.value = "system";
 			sourceSelect!.dispatchEvent(new Event("change", { bubbles: true }));
+			expect(root.querySelectorAll("[data-gallery-clip]")).toHaveLength(7);
+			expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(17);
+			root.querySelector<HTMLButtonElement>('[data-gallery-media-filter="image"]')!.click();
+			expect(root.querySelector("[data-gallery-clip]")).toBeNull();
 			expect(root.querySelectorAll('[data-gallery-card][data-gallery-origin="system"]')).toHaveLength(24);
 			expect(root.querySelectorAll("[data-gallery-selection-toggle]")).toHaveLength(0);
 			expect(root.querySelectorAll("[data-gallery-preview-open]")).toHaveLength(24);
+		} else if (scenario.id === "gallery-clips") {
+			expect(root.querySelectorAll("[data-gallery-clip]")).toHaveLength(6);
+			expect(root.querySelector('[data-gallery-clip="butterfly"]')?.textContent).toContain("玩手机 / 扑蝴蝶");
+			expect(root.querySelector("[data-gallery-portrait]")?.textContent).toContain("5 段短片");
 		} else if (scenario.id === "gallery-pages") {
 			showUserGallery(root);
 			// 三页用户资产（24/24/10）：分页控件展示页码、边界禁用与直跳。

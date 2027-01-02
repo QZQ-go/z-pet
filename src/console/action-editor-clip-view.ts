@@ -1,9 +1,8 @@
 import type { InstalledAssetRegistry } from "../asset-store/pet-asset-registry";
 import { resolveSuiteAssetRef } from "../suite/pet-suite-asset-resolver";
 import type { PetSuiteClip, SuiteAssetRef } from "../suite/pet-suite-model";
-import {
-  CLIP_KIND_LABELS, describeClip, type clipMaterials, type installedClipChoices, sameClipTarget,
-} from "./action-editor-clip-draft";
+import { type installedClipChoices, sameClipTarget } from "./action-editor-clip-draft";
+import { CLIP_KIND_LABELS, clipDurationLabel, describeClip, type ClipBinding } from "./clip-catalog";
 import { computePreferencesMutationFingerprint } from "../state/pet-preferences-repository";
 import { areSuiteAssetRefsEqual } from "./action-editor-material-pool-actions";
 import type { ActionEditorMaterialPoolCatalogItem } from "./action-editor-material-pool";
@@ -11,9 +10,9 @@ import type { PetActionDescriptionCue, PetActionLineCue } from "../suite/pet-act
 import type { ClipTimelineDraft } from "./action-editor-clip-timeline";
 import { cueGraphemes } from "./action-editor-clip-alignment";
 import { escapeHtml } from "./rendering";
+import { renderPetUiSearchFieldIcon } from "./search-field";
 import { PET_CONSOLE_UI_CLASSES as ui } from "./ui-classes";
 
-type ClipEntry = ReturnType<typeof clipMaterials>[number];
 type ClipChoice = ReturnType<typeof installedClipChoices>[number];
 
 export function renderClipDialog(review: boolean, readOnly: boolean): string {
@@ -22,6 +21,7 @@ export function renderClipDialog(review: boolean, readOnly: boolean): string {
     <section class="${ui.secondaryWindow} pet-clip-panel" role="dialog" aria-modal="true" aria-labelledby="pet-clip-heading" tabindex="-1">
       <header class="${ui.secondaryWindowHeader}">
         <h2 class="${ui.secondaryWindowTitle}" id="pet-clip-heading">${review ? "换装检查" : "动作短片"}</h2>
+        ${review || readOnly ? "" : `<button type="button" class="${ui.buttonGhostCompact}" data-clip-library>从媒体库选片</button>`}
         <button type="button" class="${ui.secondaryWindowClose}" data-clip-cancel aria-label="关闭动作短片">×</button>
       </header>
       <div class="${ui.secondaryWindowBody} pet-clip-panel__body">
@@ -60,7 +60,7 @@ function rowCopy(name: string, caption: string): string {
 }
 
 export function renderClipReview(
-  entries: ClipEntry[], target: ClipEntry, registry: InstalledAssetRegistry,
+  entries: ClipBinding[], target: ClipBinding, registry: InstalledAssetRegistry,
 ): string {
   const enabled = entries.filter(entry => entry.material.clipRef?.enabled).length;
   return `
@@ -80,15 +80,16 @@ export function renderClipReview(
     </div>`;
 }
 
-function renderToggle(target: ClipEntry) {
+function renderToggle(target: ClipBinding) {
   return `<button type="button" class="${ui.buttonGhost}" data-clip-toggle>${target.material.clipRef?.enabled ? "停用短片" : "启用短片"}</button>`;
 }
 
 export function renderClipSettings({
-  target, choices, portraits, registry, kind, changedPortrait, readOnly,
+  target, choices, suiteId, portraits, registry, kind, changedPortrait, readOnly,
 }: {
-  target: ClipEntry;
+  target: ClipBinding;
   choices: ClipChoice[];
+  suiteId: string;
   portraits: ActionEditorMaterialPoolCatalogItem[];
   registry: InstalledAssetRegistry;
   kind: PetSuiteClip["kind"];
@@ -102,16 +103,24 @@ export function renderClipSettings({
     : ref ? "短片资源缺失" : "未绑定短片";
   const selected = portraits.findIndex(item => areSuiteAssetRefsEqual(item.assetRef, target.material.assetRef));
   const activeClip = target.clip && computePreferencesMutationFingerprint(target.clip);
-  const list = choices.map((choice, index) => {
-    if (choice.clip.kind !== kind) return "";
+  // Only the presentation order changes. The draft still selects by the original index.
+  const local: string[] = [];
+  const others: string[] = [];
+  choices.forEach((choice, index) => {
+    if (choice.clip.kind !== kind) return;
+    const sameSuite = choice.suiteId === suiteId;
+    const rows = sameSuite ? local : others;
     const current = activeClip === computePreferencesMutationFingerprint(choice.clip);
-    return `
+    rows.push(`
       <button class="pet-clip-panel__row" type="button" data-clip-choice="${index}" aria-pressed="${current}">
-        ${thumbnail(choice.assetRef, registry)}
-        ${rowCopy(choice.name, `${choice.suiteName} · ${describeClip(choice.clip)}`)}
+        <span class="pet-clip-panel__poster">
+          <canvas hidden aria-hidden="true"></canvas>
+          ${thumbnail(choice.assetRef, registry)}
+        </span>
+        ${rowCopy(choice.name, `${clipDurationLabel(choice.clip)} · ${sameSuite ? "当前桌宠" : choice.suiteName}`)}
         <span>${current ? "已绑定" : ref ? "替换" : "添加"}</span>
-      </button>`;
-  }).join("");
+      </button>`);
+  });
   return `
     ${timeline}
     <div class="pet-clip-panel__portrait">
@@ -138,8 +147,14 @@ export function renderClipSettings({
       ${(["idle", "flip"] as const).filter(mode => !(target.headPat && mode === "flip")).map(mode => `<button type="button" class="${ui.buttonGhost}" data-clip-kind="${mode}" aria-pressed="${mode === kind}">${CLIP_KIND_LABELS[mode]}</button>`).join("")}
     </div>
     <p>${kind === "idle" ? "从匹配的静息图自然起落。" : "直接翻到短片首帧，演完再翻回。"}</p>
+    <label class="${ui.searchField}">
+      ${renderPetUiSearchFieldIcon()}
+      <input type="search" class="${ui.searchInput}" data-clip-search aria-label="搜索媒体库短片" placeholder="搜索短片或桌宠名称" />
+    </label>
     <div class="pet-clip-panel__choices">
-      ${list || "<p>已安装的桌宠中没有这类短片。请先导入含此类短片的桌宠包。</p>"}
+      ${local.join("")}
+      ${others.join("")}
+      <p data-clip-empty hidden role="status">${local.length || others.length ? "没有匹配的短片" : "已安装的桌宠中没有这类短片。请先导入含此类短片的桌宠包。"}</p>
     </div>`;
 }
 

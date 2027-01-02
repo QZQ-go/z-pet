@@ -7,6 +7,7 @@ import { BUNDLED_SYSTEM_GALLERY_ITEMS, DEFAULT_BUNDLED_PET_ASSET_SOURCES, resolv
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
 import { DEFAULT_INSTALLED_ASSET_STORE_INDEX } from "../asset-store/pet-installed-asset-store";
 import type { PetConsoleAiConnectionTester, PetConsoleAiModelDiscoverer } from "../console/ai-settings-wiring";
+import { clipMaterials, selectMaterialClip, setMaterialClipEnabled } from "../console/action-editor-clip-draft";
 import { createBrowserSandboxPreferencesRepository } from "../state/pet-preferences-browser-sandbox-repository";
 import { type PetGalleryItem, type PetSuite } from "../state/pet-preferences";
 import { createDefaultPetPreferences } from "../state/pet-preferences-defaults";
@@ -288,6 +289,18 @@ async function seedPreferences(storage: Storage, scenario: ConsoleSmokeScenarioI
 	}
 	// 内置桌宠由应用投影，可编辑的图库和蓝图样例只挂在用户套组上。
 	const example = suites[0];
+	if (scenario === "gallery-clips") {
+		// A portable user suite can reuse a clip on two actions and disable only one binding.
+		const phone = clipMaterials(example).find(entry => entry.actionGroupId === "rest-phone")!;
+		const shared = selectMaterialClip(example, phone, { id: "butterfly", clip: example.clips!.butterfly });
+		const suite = setMaterialClipEnabled(shared, phone, false);
+		suite.galleryItems = [{
+			id: "smoke-portrait", suiteId: suite.id, name: "待机代表图", userImageName: "", originalImageName: "idle.webp",
+			assetRef: phone.material.assetRef, src: BUILT_IN_ASSET_REGISTRY[phone.material.assetRef.assetId].src,
+		}];
+		preferences.suiteLibrary.suites.push(suite);
+		preferences.suiteLibrary.activeSuiteId = suite.id;
+	}
 	if (scenario === undefined || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "blueprint-notices") {
 		preferences.suiteLibrary.suites.push(example);
 		preferences.suiteLibrary.activeSuiteId = example.id;
@@ -537,7 +550,7 @@ export async function createConsoleSmokeFixtures(scenario?: ConsoleSmokeScenario
 	const storage = createConsoleSmokeStorage();
 	// 套组、图库、动作模板和蓝图场景、dark 主题，以及无 scenario 的默认
 	// smoke 视图都走种子数据；?view=console-smoke&section=gallery 依赖这条路径拿到用户图库条目。
-	if (scenario === undefined || scenario === "suite-list" || scenario === "space-management" || scenario === "gallery-assets" || scenario === "gallery-pages" || scenario === "action-templates" || scenario.startsWith("blueprint-") || scenario === "assistant-skills" || dark) {
+	if (scenario === undefined || scenario === "suite-list" || scenario === "space-management" || scenario.startsWith("gallery-") || scenario === "action-templates" || scenario.startsWith("blueprint-") || scenario === "assistant-skills" || dark) {
 		await seedPreferences(storage, scenario, dark);
 	}
 	const aiCredentialStore = createMemoryAiCredentialStore();

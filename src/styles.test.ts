@@ -624,6 +624,7 @@ const EXPECTED_STYLE_IMPORTS = [
 	'./styles/action-editor-picker.css',
 	'./styles/action-editor-material-pool.css',
 	'./styles/console-assets-gallery.css',
+	'./styles/console-gallery-clip-player.css',
 	'./styles/console-action-templates.css',
 	'./styles/playground.css',
 	'./styles/playground-ui-governance.css',
@@ -879,6 +880,7 @@ const MIGRATED_PLAYGROUND_SHEET_NAMES = ['playground'] as const;
 const RAW_COLOR_SHEET_NAMES = [
 	'ui-primitives', 'console-ai-settings', 'console-backup', 'console-legacy-recovery',
 	'chat', 'quick-input', 'console-suite', 'console-assets-gallery', 'gallery-preview',
+	'console-gallery-clip-player',
 	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
 	'console', 'action-editor-create-group', 'action-editor-material-pool',
 	'console-action-templates',
@@ -898,6 +900,7 @@ const ALIAS_SCOPES: readonly (readonly [string, readonly string[]])[] = [
 	['quick-input', []],
 	['console-suite', ['console']],
 	['console-assets-gallery', ['console']],
+	['console-gallery-clip-player', []],
 	['gallery-preview', []],
 	// ZP-2026-0097.5 批次 C：assistant-skills 的 --pet-console-* 配色 / 字体
 	// alias 已逐项替换为 --pet-ui-* canonical / semantic，own 为空即可断言零回流。
@@ -936,7 +939,7 @@ const MIGRATED_CONSOLE_PAGE_SHEET_NAMES = [
 	'console-responsive', 'responsive',
 ] as const;
 const MIGRATED_CHAT_QUICK_PAGE_SHEET_NAMES = ['chat', 'quick-input', 'chat-assistant'] as const;
-const MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES = ['console-suite', 'console-assets-gallery', 'gallery-preview'] as const;
+const MIGRATED_SUITE_GALLERY_PAGE_SHEET_NAMES = ['console-suite', 'console-assets-gallery', 'console-gallery-clip-player', 'gallery-preview'] as const;
 const MIGRATED_CONSOLE_FAMILY_SHEET_NAMES = [
 	'console-assistant-skills', 'console-divider', 'action-editor', 'action-editor-card', 'action-editor-picker',
 	'console', 'action-editor-create-group', 'action-editor-material-pool', 'console-traits',
@@ -981,6 +984,7 @@ const STYLE_SHEET_CLASSIFICATIONS = {
 		'src/styles/quick-input.css',
 		'src/styles/console-suite.css',
 		'src/styles/console-assets-gallery.css',
+		'src/styles/console-gallery-clip-player.css',
 		// 动作模板查看器页（console-action-templates）：新 console 页面 sheet，
 		// 只消费 --pet-ui-* token 与自身 --console-action-templates-* 命名。
 		'src/styles/console-action-templates.css',

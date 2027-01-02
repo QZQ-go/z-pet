@@ -360,7 +360,7 @@ export function renderActionEditorMaterialPoolPage({
 					</section>
 					<section class="pet-action-editor-material-pool__catalog" aria-label="可加入素材">
 						<div class="pet-console-section__heading">
-							<h3>从当前套组图库加入</h3>
+							<h3>从媒体库添加图片</h3>
 						</div>
 						<div class="pet-action-editor-material-pool__catalog-grid">
 							${catalogItems

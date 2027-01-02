@@ -3,7 +3,10 @@
 import { getActiveSuite } from "../state/pet-preferences-service-state";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { mountPetConsoleApp } from "./app";
+import { collectGalleryClips, filterGalleryClips } from "./clip-catalog";
+import { createBuiltinPetSuite } from "../state/pet-system-suite-template";
 import { createDefaultPetAppearanceConfig } from "../asset-store/pet-appearance";
+import * as clipAssets from "../asset-store/pet-clip-assets";
 import { loadPetPreferences } from "../state/pet-preferences";
 import { DEFAULT_PET_REST_CONFIG } from "../runtime/pet-runtime-contract";
 import {
@@ -143,6 +146,89 @@ describe("gallery-panel", () => {
 		window.history.replaceState({}, "", "http://localhost:3000/");
 	});
 
+	it("groups shared clips by ID, including disabled bindings, and filters by every referring action", () => {
+		const suite = createBuiltinPetSuite();
+		const group = (id: string) => suite.actionGroupsV2!.groups.find(candidate => candidate.id === id)!;
+		const phone = group("rest-phone").visual.materialPool.materials[0];
+		const ice = group("rest-popsicle").visual.materialPool.materials[0];
+		phone.clipRef = { id: ice.clipRef!.id, enabled: false };
+		ice.enabled = false;
+		const headPat = collectGalleryClips(suite).find(entry => entry.bindings[0].headPat)!;
+		// A flip cannot be attached to a head pat, even if its ID resolves.
+		headPat.bindings[0].material.clipRef = { ...phone.clipRef };
+		const shared = suite.clips![phone.clipRef.id];
+		shared.pages = [{ type: "user", assetId: "user:imported/test/gallery-page" }];
+		const catalog = collectGalleryClips(suite);
+		expect(catalog).toHaveLength(5);
+		const filters = { sourceFilter: "user", usageFilter: "action-group-used", searchQuery: "吃冰棍" } as const;
+		const matches = filterGalleryClips(catalog, filters);
+		expect(matches).toHaveLength(1);
+		expect(matches[0].name).toBe("玩手机 / 吃冰棍");
+		expect(matches[0].bindings.map(binding => binding.material)).toEqual([phone, ice]);
+		expect(filterGalleryClips(catalog, { ...filters, sourceFilter: "system" })).toEqual([]);
+		expect(filterGalleryClips(catalog, { ...filters, usageFilter: "action-group-unused" })).toEqual([]);
+		group("rest-phone").lifecycle.state = "removed";
+		ice.clipRef!.id = "missing";
+		expect(collectGalleryClips(suite)).toHaveLength(4);
+	});
+
+	it("browses a portrait's clips, restores focus, and opens the referenced blueprint node", async () => {
+		vi.spyOn(clipAssets, "createPetClipReaders").mockReturnValue(null);
+		const root = document.createElement("div");
+		document.body.append(root);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		const dispose = await mountPetConsoleApp(root, { appearance: createDefaultBundledTestAppearance(), storage });
+		openGalleryPanelDefault(root);
+		const button = (selector: string) => root.querySelector<HTMLButtonElement>(selector)!;
+		const portrait = button('[data-gallery-portrait="idle"]');
+		portrait.click();
+		expect(root.querySelectorAll("[data-related-clip]")).toHaveLength(6);
+		button('[data-related-clip="0"]').click();
+		const detail = root.querySelector<HTMLElement>("[data-gallery-clip-detail]")!;
+		expect(detail.textContent).toContain("玩手机");
+		expect(detail.textContent).toContain("翻牌演出");
+		expect(detail.textContent).toContain("24 fps");
+		expect(detail.textContent).toContain("短片资源缺失");
+		expect(detail.textContent).toContain("MB");
+		expect(detail.querySelector("[data-gallery-clip-seek]")?.getAttribute("max")).toBe("240");
+		button("[data-clip-next]").click();
+		expect(detail.querySelector("h2")?.textContent).toBe("踮脚张望");
+		detail.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+		expect(document.activeElement).toBe(portrait);
+		expect(root.querySelector("[inert]")).toBeNull();
+		button('[data-gallery-media-filter="clip"]').click();
+		button('[data-gallery-clip="head-pat"] [data-gallery-clip-open]').click();
+		expect(root.querySelector("[data-gallery-clip-detail]")?.textContent).toContain("2.5 秒");
+		button("[data-gallery-clip-blueprint]").click();
+		expect(root.querySelector('[data-action-workflow-state-option="user-feedback"]')?.getAttribute("aria-selected")).toBe("true");
+		const selected = button('[data-action-workflow-node][aria-pressed="true"]');
+		expect(selected.textContent).toContain("摸头");
+		expect(document.activeElement).toBe(selected);
+		dispose();
+	});
+
+	it("inspects appearance-only portraits without adding or editing an image member", async () => {
+		vi.spyOn(clipAssets, "createPetClipReaders").mockReturnValue(null);
+		const storage = createStorageStub();
+		vi.stubGlobal("localStorage", storage);
+		await seedEditableSuitePreferences(storage);
+		const root = document.createElement("div");
+		document.body.append(root);
+		const dispose = await mountPetConsoleApp(root, { appearance: createDefaultBundledTestAppearance(), storage });
+		openGalleryPanelDefault(root);
+		const button = (selector: string) => root.querySelector<HTMLButtonElement>(selector)!;
+		button('[data-gallery-media-filter="clip"]').click();
+		expect(root.querySelector("[data-gallery-card], [data-gallery-upload-trigger], [data-gallery-selection-action]")).toBeNull();
+		button("[data-gallery-clip-open]").click();
+		button("[data-clip-portrait-link]").click();
+		expect(root.querySelectorAll("[data-related-clip]")).toHaveLength(6);
+		button("[data-portrait-open]").click();
+		expect(readPreviewWindowCall(0)).toMatchObject({ itemId: null, editable: false, title: "待机默认" });
+		expect(getActiveSuite(readSandboxPreferences(storage)).galleryItems).toHaveLength(0);
+		dispose();
+	});
+
 	it("renders batch selection controls with protected gallery members disabled", () => {
 		const root = document.createElement("div");
 		root.innerHTML = renderGalleryPanel({
@@ -271,7 +357,7 @@ describe("gallery-panel", () => {
 		await flushMicrotasks(16);
 		expect(root.querySelector("[data-gallery-selection-toolbar]")).toBeNull();
 		expect(getActiveSuite(readSandboxPreferences(storage)).galleryItems).toEqual([]);
-		expect(toastControllerShowMock).toHaveBeenLastCalledWith(expect.objectContaining({ title: "图片库已更新" }));
+		expect(toastControllerShowMock).toHaveBeenLastCalledWith(expect.objectContaining({ title: "媒体库已更新" }));
 	});
 
 	it("renders the gallery as a flat image-first grid with centered captions and editable user menus", async () => {
@@ -353,7 +439,8 @@ describe("gallery-panel", () => {
 		expect(root.querySelectorAll('[data-gallery-origin="system"]')).toHaveLength(0);
 
 		switchGallerySource(root, "all");
-		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部图片 · 1-1 / 1 项");
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toBe("全部素材 · 1-8 / 8 项");
+		expect(root.querySelectorAll("[data-gallery-clip-open]")).toHaveLength(7);
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
 		expect(root.querySelectorAll("[data-gallery-menu-trigger]")).toHaveLength(1);
 		const userPreview = root.querySelector<HTMLButtonElement>(
@@ -1188,7 +1275,7 @@ describe("gallery-panel", () => {
 		});
 		const activeSuiteId = readSandboxPreferences(storage).suiteLibrary.activeSuiteId;
 		finishUpload([{ ...upload.mock.calls[0][0][0], assetId: "user:upload/upload", src: "asset://local/uploads/upload.png" }]);
-		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "图片已加入图库" })));
+		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(expect.objectContaining({ title: "图片已加入媒体库" })));
 
 		const preferences = readSandboxPreferences(storage);
 		expect(preferences.suiteLibrary.activeSuiteId).toBe(activeSuiteId);
@@ -1253,7 +1340,7 @@ describe("gallery-panel", () => {
 		});
 		input.dispatchEvent(new Event("change"));
 		await vi.waitFor(() => expect(toastControllerShowMock).toHaveBeenCalledWith(
-			expect.objectContaining({ title: "图片已加入图库" }),
+			expect.objectContaining({ title: "图片已加入媒体库" }),
 		));
 
 		expect(getUserGalleryItems(readSandboxPreferences(storage).galleryItems)
@@ -1952,7 +2039,7 @@ describe("gallery-panel", () => {
 			expect(root.querySelector('[data-gallery-item-id="gallery-1"]')).not.toBeNull();
 			expect(toastControllerShowMock).toHaveBeenCalledWith({
 				title: "上传失败",
-				message: "图片没有加入图库，请重新选择文件。",
+				message: "图片没有加入媒体库，请重新选择文件。",
 			});
 		});
 
@@ -2320,7 +2407,7 @@ describe("gallery-panel", () => {
 		expect(noResultCommittedInput?.selectionDirection).toBe("backward");
 		// 搜索无结果时展示安静空态，而不是上传 CTA。
 		expect(root.querySelector("[data-gallery-grid]")).toBeNull();
-		expect(root.querySelector("[data-gallery-empty]")?.textContent).toContain("没有匹配的图片");
+		expect(root.querySelector("[data-gallery-empty]")?.textContent).toContain("没有匹配的素材");
 		expect(
 			root.querySelector("[data-gallery-empty] [data-gallery-upload-trigger]"),
 		).toBeNull();
@@ -2358,7 +2445,7 @@ describe("gallery-panel", () => {
 		).toBe("all");
 		expect(
 			root.querySelector("[data-gallery-list-summary]")?.textContent,
-		).toContain("全部图片");
+		).toContain("全部素材");
 
 		switchGallerySource(root, "user");
 
@@ -2400,7 +2487,7 @@ describe("gallery-panel", () => {
 		switchGallerySource(root, "all");
 
 		expect(root.querySelectorAll("[data-gallery-card]")).toHaveLength(1);
-		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toContain("全部图片");
+		expect(root.querySelector("[data-gallery-list-summary]")?.textContent).toContain("全部素材");
 		expect(document.activeElement).toBe(
 			root.querySelector("[data-gallery-source-filter-menu] [data-select-menu-trigger]"),
 		);
